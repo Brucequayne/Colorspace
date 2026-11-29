@@ -19,7 +19,7 @@ Ordner nacheinander, mit demselben Cache-Stempel `?v=…`. Kein Build-Schritt n�
 | `maps/start.js` | Start-Map des Spiels (`MA.MAP_START`, `null` = leeres Meer) |
 | `lighting.js` | Tageszeit, Licht, Schatten (aus Shizuku, Schatten mit Kamera-Versatz) |
 | `particles.js` | Blätter, Staub, Spritzer (aus Shizuku) |
-| `world.js` | Spielwelt mit Kamera und Zoom (`cam`, `zoom`, `follow`, `pan`, `setZoom`): Boden-Chunks werden bei Bedarf gebaut (Zeitbudget, max. 140 im Speicher), weit draußen Übersichtsbild (`ov`), Zonen-Ebene (`zc`), Pflanzen in Fächern |
+| `world.js` | Spielwelt mit Kamera und Zoom (`cam`, `zoom`, `follow`, `pan`, `setZoom`): Boden-Chunks werden bei Bedarf gebaut (Zeitbudget, max. 140 im Speicher), weit draußen Übersichtsbild (`ov`), Zonen-Ebene (`zc`), Pflanzen in Fächern. Seit v0.29.1 gebackene Vegetation und Boden-Aufbau in Scheiben (siehe unten) |
 | `character.js` | Figur (`MA.Character`): Laufen, Kollision, Schritte – Grundlage für Spieler und NPCs. Standard-Aussehen `"kid"` (seit v0.28, ohne Schwert und ohne langen Zopf) |
 | `scene-menu.js` | Hauptmenü |
 | `scene-walk.js` | Testlauf mit Kamera (später die Spielszene); beim Betreten einer Zone erscheint ihr Name |
@@ -99,3 +99,28 @@ Dev-Kit → Map-Editor → „GESAMTEN ARBEITSSTAND EXPORTIEREN“ erzeugt `mons
 Einbau ins Spiel: `node tools/einbauen.js <datei>` im Ordner `monstersarc/`. Das Gebäude hat noch keine feste Spieldatei (bleibt im Browser, geht aber in jeder Arbeitsstand-Datei mit). Nicht enthalten sind unfertige Entwürfe in den Editoren (Monster-Entwurf, Attacken-Entwurf), nur gespeicherte Listen.
 
 Stand v0.29: Der Arbeitsstand vom 28.11.2026 (02:02) ist eingebaut (`maps/start.js` 800 × 600, `monsters/liste.js` 6 Monster, `attacks/liste.js` 2 Attacken). Gebäude „Stadt_Haus_Groß_01“ liegt nur im Browser-Stand von Noah (noch keine feste Spieldatei).
+
+## Gebackene Vegetation (seit v0.29.1)
+Pflanzen sind reine Optik und waren der größte Posten pro Bild: jede Pflanze ein eigener Zeichenaufruf. In dichten
+Wiesen sind das rund 8000 pro Bild. Jetzt in `world.js`:
+- **Niedrige Pflanzen** (alles ohne `tall`): je Kachel `VT` = 128 px eine Ebene (`vegLayer`, Schlüssel `l<tx>,<ty>`).
+  Jede Pflanze steht in jeder Kachel, die ihr Bild berührt, in der alten Zeichenreihenfolge (`_vt` aus `vegIndex`).
+  Jede Kachel ist damit genau der Ausschnitt des früheren Bildes und wird nur im sichtbaren Teil gezeichnet (`blitLayer`).
+- **Hohe Pflanzen**: je Kachel-Spalte und Streifen von `VR` = 16 px Fußhöhe gebacken (`_vb`, Schlüssel
+  `t<tx>,<zeile>`), als ein Stück in die Tiefensortierung mit Objekten, Mauern und Figuren.
+  - Ein Objekt oder eine Mauer, deren Bild den Streifen berührt und deren Tiefe darin liegt, teilt ihn genau an dieser
+    Tiefe. Gleichstand wie vorher: Objekt vor Pflanze, Pflanze vor Mauer.
+  - Streifen, in denen eine Figur steht (±5 px), werden einzeln gezeichnet, damit sich die Pflanzen biegen.
+- **Wind**: Jede Ebene wird alle `VB` = 4 Bilder neu gebacken, versetzt je Kachel (`ph`). Bei Druckwellen (`push`)
+  wird alles live gezeichnet, wie vorher.
+- In der Spielansicht (Zoom 1) ist das Bild pixelgleich zum alten Zeichnen. Geprüft mit dem Vergleich alt gegen neu an
+  mehreren Stellen der Start-Map. Bei Zwischen-Zooms im Dev-Kit (z. B. 75 %) sind einzelne Pixel anders gerundet.
+- Ebenen werden bei jeder Pflanzen-Änderung verworfen (`vegIndex`). Im Speicher sind höchstens `VLMAX` Ebenen.
+- Neuer Helfer `world.vegAny(x, y, rx, ry, fn)`: Pflanze in der Nähe? Läuft über die Fächer. Genutzt für den weichen
+  Schritt in `character.js`.
+
+## Boden-Aufbau in Scheiben (seit v0.29.1)
+`MA.ground.startChunk(arena, cx, cy)` liefert einen Auftrag. `step(ms)` rechnet Pixelzeilen, bis `ms` verbraucht sind,
+und gibt danach den fertigen Chunk zurück, sonst `null`. `buildChunk` = `startChunk(...).step(null)` (alles auf einmal).
+`world.buildChunks` baut Chunks außerhalb des Bildes so über mehrere Bilder (offene Aufträge in `world.jobs`,
+Budget Standard 5 ms). Sichtbare Chunks werden wie bisher sofort fertig gebaut. Das Ergebnis ist Pixel für Pixel gleich.

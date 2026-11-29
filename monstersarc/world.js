@@ -6,11 +6,16 @@
    - Boden in Chunks (16 × 16 Kacheln), gebaut nur dort, wo man hinschaut, mit Zeitbudget pro Bild; gemerkt werden
      höchstens MAXCH Chunks. Weit herausgezoomt: Übersichtsbild (1 Pixel je Kachel, Farbe der Bodenart).
    - Pflanzen in Fächern (je Chunk) – gezeichnet wird nur, was sichtbar ist.
+   - Seit v0.29.1 gebackene Vegetation: niedrige Pflanzen werden je Kachel (VT px) zusammen in eine Ebene gezeichnet
+     (vegLayer) und alle VB Bilder neu gebacken (Wind), versetzt je Kachel. Hohe Pflanzen: je Kachel in Streifen von
+     VR px Fußhöhe gebacken und als ein Stück nach Tiefe einsortiert; Streifen, in denen Figur, Objekt oder Mauer
+     stehen, bleiben einzeln (exakte Verdeckung, Biegen beim Durchlaufen). Boden-Chunks außerhalb des Bildes werden in Scheiben gebaut.
    - Zonen-Ebene (Städte, Routen) für das Dev-Kit.
    Kampf-Teile aus Shizuku (Pfeile, Element-Effekte, Wegfindung der Gegner) sind hier nicht dabei. */
 (function () {
   var MA = window.MA, W = MA.W, H = MA.H, m = MA.m, T = MA.TILE;
   var MAXCH = 140, FAR = 0.2, VEGZ = 0.5;
+  var VB = 4, VT = 128, VR = 16, VUP = 20, VDN = 4, VLMAX = 700;   // Pflanzen-Ebenen: Kacheln VT px, Streifen VR px (Bild VUP darüber, VDN darunter), neu backen alle VB Bilder
 
   function World(map) {
     this.arena = map;   // Name wie in Shizuku, damit die übernommenen Module (Partikel) passen
@@ -24,7 +29,7 @@
     this.pushes = [];
     this.cam = { x: 0, y: 0 };
     this.zoom = 1;
-    this.chunks = {}; this.nChunks = 0; this.frame = 0;
+    this.chunks = {}; this.nChunks = 0; this.frame = 0; this.jobs = {}; this.vl = {}; this.nvl = 0;
     this.rebuild(true);
   }
   var Wd = World.prototype, CS = function () { return MA.ground.CS; };
@@ -33,7 +38,7 @@
   Wd.rebuild = function (full) {
     var a = this.arena;
     if (full || !this.ov || this.ov.width !== a.cols || this.ov.height !== a.rows) {
-      this.chunks = {}; this.nChunks = 0;
+      this.chunks = {}; this.nChunks = 0; this.jobs = {};
       this.ov = MA.canvas(a.cols, a.rows); this.ovImg = this.ov.ctx.createImageData(a.cols, a.rows);
       this.zc = MA.canvas(a.cols, a.rows); this.zcImg = this.zc.ctx.createImageData(a.cols, a.rows);
       this.paintOverview({ x0: 0, y0: 0, x1: a.cols, y1: a.rows });
@@ -43,7 +48,7 @@
       var d = a.dirty; a.dirty = null;
       this.paintOverview(d);
       var cs = CS(), c0x = Math.floor((d.x0 - 2) / cs), c1x = Math.floor((d.x1 + 1) / cs), c0y = Math.floor((d.y0 - 2) / cs), c1y = Math.floor((d.y1 + 1) / cs);
-      for (var cy = c0y; cy <= c1y; cy++) for (var cx = c0x; cx <= c1x; cx++) { var c = this.chunks[cx + "," + cy]; if (c) c.stale = true; }
+      for (var cy = c0y; cy <= c1y; cy++) for (var cx = c0x; cx <= c1x; cx++) { var c = this.chunks[cx + "," + cy]; if (c) c.stale = true; delete this.jobs[cx + "," + cy]; }
     }
     this.rev = a.rev;
     this.solids = a.solids();
@@ -84,13 +89,20 @@
     return out;
   };
   // Fehlende oder veraltete Chunks bauen. Sichtbare zuerst; ms = Zeitbudget (mind. ein Chunk pro Bild)
+  // Seit v0.29.1 in Scheiben (MA.ground.startChunk): nicht sichtbare Chunks werden über mehrere Bilder im Zeitbudget
+  // gebaut, statt einen ganzen Chunk (30–50 ms) in ein Bild zu packen. Sichtbare mit force werden sofort fertig.
   Wd.buildChunks = function (list, ms, force) {
     var t0 = performance.now(), built = 0, self = this;
     for (var i = 0; i < list.length; i++) {
       var q = list[i], k = q.cx + "," + q.cy, c = this.chunks[k];
       if (c && !c.stale) { c.used = this.frame; continue; }
-      if (!(force && q.vis) && built > 0 && performance.now() - t0 > ms) continue;
-      var nc = MA.ground.buildChunk(this.arena, q.cx, q.cy); nc.used = this.frame;
+      var now = force && q.vis, left = ms - (performance.now() - t0);
+      if (!now && left <= 0) continue;
+      var job = this.jobs[k] || (this.jobs[k] = MA.ground.startChunk(this.arena, q.cx, q.cy));
+      var nc = job.step(now ? null : left);
+      if (!nc) continue;   // im nächsten Bild weiter
+      delete this.jobs[k];
+      nc.used = this.frame;
       if (!c) this.nChunks++;
       this.chunks[k] = nc; built++;
     }
@@ -107,9 +119,75 @@
     var a = this.arena;
     if (this._vix && this._vixLen === a.veg.length && this._vixRev === a.vegRev) return this._vix;
     var cs = CS() * T, idx = {};
-    for (var i = 0; i < a.veg.length; i++) { var v = a.veg[i], k = Math.floor(v.x / cs) + "," + Math.floor(v.y / cs); (idx[k] || (idx[k] = [])).push(v); }
+    for (var i = 0; i < a.veg.length; i++) {
+      var v = a.veg[i], k = Math.floor(v.x / cs) + "," + Math.floor(v.y / cs), b = idx[k] || (idx[k] = { low: [], tall: [] });
+      (MA.VEG[v.t].tall ? b.tall : b.low).push(v);
+    }
+    // Kacheln für die gebackenen Ebenen: jede niedrige Pflanze in jede Kachel, die ihr Bild (mit Wiegen ±4 px) berührt,
+    // in der alten Zeichenreihenfolge (Chunks zeilenweise, darin Reihenfolge der Liste). So ist jede Kachel genau der
+    // passende Ausschnitt des früheren Bildes.
+    var vt = {}, keys = Object.keys(idx).map(function (k) { var q = k.split(","); return [+q[0], +q[1], k]; });
+    keys.sort(function (p, q) { return p[1] - q[1] || p[0] - q[0]; });
+    keys.forEach(function (kk) {
+      var L = idx[kk[2]].low;
+      for (var j = 0; j < L.length; j++) {
+        var v = L[j], d = MA.VEG[v.t], x0 = Math.round(v.x - d.ax) - 4, y0 = Math.round(v.y - d.ay), x1 = x0 + d.w + 8, y1 = y0 + d.h;
+        for (var ty = Math.floor(y0 / VT); ty <= Math.floor((y1 - 1) / VT); ty++) for (var tx = Math.floor(x0 / VT); tx <= Math.floor((x1 - 1) / VT); tx++) {
+          var tk = tx + "," + ty; (vt[tk] || (vt[tk] = [])).push(v);
+        }
+      }
+    });
+    this._vt = vt;
+    // Streifen der hohen Pflanzen: Schlüssel Kachel-Spalte, Streifen-Zeile (Fuß y / VR), sortiert nach y wie vorher
+    var vb = {};
+    keys.forEach(function (kk) {
+      var L = idx[kk[2]].tall;
+      for (var j = 0; j < L.length; j++) {
+        var v = L[j], d = MA.VEG[v.t], x0 = Math.round(v.x - d.ax) - 4, x1 = x0 + d.w + 8, br = Math.floor(v.y / VR);
+        for (var tx = Math.floor(x0 / VT); tx <= Math.floor((x1 - 1) / VT); tx++) { var bk = tx + "," + br; (vb[bk] || (vb[bk] = [])).push(v); }
+      }
+    });
+    for (var bk in vb) vb[bk].sort(function (p, q) { return p.y - q.y; });   // stabil: Gleichstand bleibt in alter Reihenfolge
+    this._vb = vb;
     this._vix = idx; this._vixLen = a.veg.length; this._vixRev = a.vegRev;
+    this.vl = {}; this.nvl = 0;   // Pflanzen geändert: Ebenen neu backen
     return idx;
+  };
+  // Gibt es eine Pflanze im Rechteck ±rx/±ry um (x, y), für die fn wahr ist? (über die Fächer statt alle Pflanzen)
+  Wd.vegAny = function (x, y, rx, ry, fn) {
+    var vix = this.vegIndex(), cs = CS() * T;
+    for (var by = Math.floor((y - ry) / cs); by <= Math.floor((y + ry) / cs); by++) for (var bx = Math.floor((x - rx) / cs); bx <= Math.floor((x + rx) / cs); bx++) {
+      var b = vix[bx + "," + by]; if (!b) continue;
+      for (var j = 0; j < 2; j++) { var L = j ? b.tall : b.low; for (var i = 0; i < L.length; i++) { var v = L[i]; if (Math.abs(v.x - x) < rx && Math.abs(v.y - y) < ry && fn(v)) return true; } }
+    }
+    return false;
+  };
+
+  // Gebackene Pflanzen-Ebene (seit v0.29.1): genau der Ausschnitt X0, Y0, w × h des früheren Einzelbildes, zum
+  // Backzeitpunkt pixelgleich. Neu gebacken alle VB Bilder (Wiegen im Wind), versetzt (ph), damit nicht alle im selben
+  // Bild fällig sind. Niedrige Pflanzen: Kacheln VT × VT. Hohe: Streifen (siehe render).
+  Wd.vegLayer = function (k, X0, Y0, w, h, list, ph, i0, i1) {
+    var L = this.vl[k], f = this.frame;
+    if (!L) { L = this.vl[k] = { cv: MA.canvas(w, h), f: -1, ph: ((ph % VB) + VB) % VB, X0: X0, Y0: Y0, w: w, h: h }; this.nvl++; }
+    if (L.f < 0 || ((f + L.ph) % VB === 0 && L.f !== f)) {
+      var c = L.cv.ctx;
+      c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, w, h);
+      c.setTransform(1, 0, 0, 1, -X0, -Y0);
+      for (var i = i0 || 0, ie = i1 == null ? list.length : i1; i < ie; i++) this.drawVeg(c, list[i], null);
+      L.f = f;
+    }
+    L.used = f;
+    return L;
+  };
+  // Sichtbaren Teil einer Ebene zeichnen
+  function blitLayer(ctx, L, view) {
+    var sx0 = Math.max(L.X0, Math.floor(view.x0)), sy0 = Math.max(L.Y0, Math.floor(view.y0)), sx1 = Math.min(L.X0 + L.w, Math.ceil(view.x1)), sy1 = Math.min(L.Y0 + L.h, Math.ceil(view.y1));
+    if (sx1 > sx0 && sy1 > sy0) ctx.drawImage(L.cv, sx0 - L.X0, sy0 - L.Y0, sx1 - sx0, sy1 - sy0, sx0, sy0, sx1 - sx0, sy1 - sy0);
+  }
+  Wd.trimLayers = function () {
+    if (this.nvl <= VLMAX) return;
+    var self = this, keys = Object.keys(this.vl).sort(function (p, q) { return self.vl[p].used - self.vl[q].used; });
+    for (var j = 0; j < keys.length && this.nvl > VLMAX; j++) { if (this.vl[keys[j]].used === this.frame) break; delete this.vl[keys[j]]; this.nvl--; }
   };
 
   // ---------- Kamera ----------
@@ -212,17 +290,20 @@
 
   // ---------- Zeichnen (wie Shizuku) ----------
   Wd.drawVeg = function (ctx, v, ents) {
-    var s = MA.sprite("veg", v.t, v.v), d = s.def;
+    var s = v._s;
+    if (!s || v._st !== v.t || v._sv !== v.v) { s = v._s = MA.sprite("veg", v.t, v.v); v._st = v.t; v._sv = v.v; }   // Sprite merken (keine Schlüssel-Texte je Bild)
+    var d = s.def;
     var x0 = Math.round(v.x - d.ax), y0 = Math.round(v.y - d.ay);
     if (d.flat) { ctx.drawImage(s.cv, x0, y0); return; }
-    var bend = this.bendAt(v.x, v.y);
+    var bend = this.pushes.length ? this.bendAt(v.x, v.y) : 0;
     if (d.tall && ents) for (var i = 0; i < ents.length; i++) {
       var e = ents[i], dx = v.x - e.x, dy = v.y - e.y;
       if (Math.abs(dx) < 8 && Math.abs(dy) < 5) bend += (dx >= 0 ? 1 : -1) * (2 - Math.abs(dx) / 4);
     }
     var amp = d.tall ? 1.4 : 0.9;
     var sw = Math.max(-4, Math.min(4, Math.round(Math.sin(this.clock * 1.7 + v.x * 0.07 + v.y * 0.05) * amp * this.wind + bend)));
-    ctx.drawImage(swaySprite(s, v.t, v.v, sw), x0 - 4, y0);
+    var sc = s.sw || (s.sw = []);
+    ctx.drawImage(sc[sw + 4] || (sc[sw + 4] = swaySprite(s, v.t, v.v, sw)), x0 - 4, y0);
   };
   // Pflanze in einer Wiegestellung (oben um sw Pixel versetzt), einmal gezeichnet und gemerkt
   var swayCache = {};
@@ -267,7 +348,7 @@
     if (z < FAR) ctx.drawImage(this.ov, 0, 0, a.cols, a.rows, 0, 0, a.pxW(), a.pxH());
     else {
       var list = this.visChunks(z >= 1 ? 1 : 0);
-      this.buildChunks(list, opts.build != null ? opts.build : 8, z >= 1);
+      this.buildChunks(list, opts.build != null ? opts.build : 5, z >= 1);
       for (var li = 0; li < list.length; li++) {
         var q = list[li]; if (!q.vis) continue;
         var c = this.chunks[q.cx + "," + q.cy];
@@ -283,27 +364,68 @@
     var ents = (opts.ents || []), items = [];
     if (z >= FAR) {
       // Vegetation (nur nah genug): niedrige direkt, hohe nach Tiefe mit Objekten und Figuren sortiert
-      var tall = [];
       if (z >= VEGZ) {
         var vix = this.vegIndex(), b0x = Math.floor(v.x0 / cs), b1x = Math.floor(v.x1 / cs), b0y = Math.floor(v.y0 / cs), b1y = Math.floor(v.y1 / cs);
-        for (var by = b0y; by <= b1y; by++) for (var bx = b0x; bx <= b1x; bx++) {
-          var bucket = vix[bx + "," + by]; if (!bucket) continue;
-          for (var i = 0; i < bucket.length; i++) {
-            var vv = bucket[i]; if (vv.x < v.x0 || vv.x > v.x1 || vv.y < v.y0 || vv.y > v.y1) continue;
-            if (MA.VEG[vv.t].tall) tall.push(vv); else self.drawVeg(ctx, vv, ents);
-          }
+        // niedrige Pflanzen: gebackene Kacheln, genau über dem Bildausschnitt
+        var scr = { x0: cx, y0: cy, x1: cx + vw, y1: cy + vh }, vt = this._vt, live = this.pushes.length > 0, tx0v = Math.floor(cx / VT), tx1v = Math.floor((cx + vw - 1) / VT);
+        for (var ty = Math.floor(cy / VT); ty <= Math.floor((cy + vh - 1) / VT); ty++) for (var tx = tx0v; tx <= tx1v; tx++) {
+          var tl = vt[tx + "," + ty]; if (!tl) continue;
+          if (live) { var lc = ctx; lc.save(); lc.beginPath(); lc.rect(tx * VT, ty * VT, VT, VT); lc.clip(); for (var li2 = 0; li2 < tl.length; li2++) this.drawVeg(lc, tl[li2], null); lc.restore(); }   // Druckwelle: live
+          else blitLayer(ctx, this.vegLayer("l" + tx + "," + ty, tx * VT, ty * VT, VT, VT, tl, tx * 3 + ty * 5), scr);
         }
         this.parts.drawLow(ctx);
       }
       a.obj.forEach(function (o) { var d = MA.OBJECTS[o.t]; if (o.x + d.w < v.x0 || o.x - d.w > v.x1 || o.y < v.y0 || o.y - d.h > v.y1) return; items.push({ y: o.s != null ? o.s : o.y, o: o }); });   // Hausdeko (o.s) direkt nach ihrem Haus
-      tall.forEach(function (q2) { items.push({ y: q2.y, v: q2 }); });
+      var nObj = items.length, rest = [];
       // Mauern (seit v0.13): je Kachel ein Stück, sortiert nach dem Fuß
       var wx0 = Math.max(0, Math.floor(v.x0 / T) - 1), wx1 = Math.min(a.cols - 1, Math.floor(v.x1 / T) + 1), wy0 = Math.max(0, Math.floor(v.y0 / T) - 1), wy1 = Math.min(a.rows - 1, Math.floor((v.y1 + 24) / T));
       for (var wy = wy0; wy <= wy1; wy++) for (var wxx = wx0; wxx <= wx1; wxx++) {
         if (a.wall[wy * a.cols + wxx] === "0") continue;
-        var wp = MA.walls.piece(a, wxx, wy); items.push({ y: wy * T + wp.ay - wp.H - 2, w: wp, wx: wxx * T, wy: wy * T, tx: wxx, ty: wy });
+        var wp = MA.walls.piece(a, wxx, wy); rest.push({ y: wy * T + wp.ay - wp.H - 2, w: wp, wx: wxx * T, wy: wy * T, tx: wxx, ty: wy });
       }
-      ents.forEach(function (e) { items.push({ y: e.y, e: e }); });
+      ents.forEach(function (e) { rest.push({ y: e.y, e: e }); });
+      if (z >= VEGZ) {
+        // Hohe Pflanzen. Streifen-Zeilen, in denen eine Figur steht (±5 px, dort biegen sich die Pflanzen), werden einzeln
+        // gezeichnet. Alle anderen als gebackene Streifen je Kachel, einsortiert an der Tiefe ihrer ersten Pflanze.
+        // Objekte und Mauern, deren Bild einen Streifen berührt und deren Tiefe darin liegt, teilen ihn genau an dieser
+        // Tiefe (cut) – so liegt jede Pflanze weiter exakt vor oder hinter ihnen wie vorher.
+        var indiv = {}, mark = function (y0, y1) { for (var r = Math.floor(y0 / VR); r <= Math.floor(y1 / VR); r++) indiv[r] = 1; };
+        rest.forEach(function (it) { if (it.e) mark(it.y - 5, it.y + 5); });
+        var blk = {};   // Zeile → [{x0, x1, y0, y1, c}] (c = Grenze: Pflanzen mit y < c liegen dahinter)
+        var addBlk = function (y, c, x0, y0, w2, h2) { var r = Math.floor(y / VR); (blk[r] || (blk[r] = [])).push({ x0: x0, x1: x0 + w2, y0: y0, y1: y0 + h2, c: c }); };
+        for (var ii = 0; ii < nObj; ii++) { var io = items[ii].o, idf = MA.OBJECTS[io.t]; addBlk(items[ii].y, items[ii].y, Math.round(io.x - idf.ax) - 3, Math.round(io.y - idf.ay), idf.w + 6, idf.h); }   // Objekt zuerst (Gleichstand: vor der Pflanze)
+        rest.forEach(function (it) { if (it.w) addBlk(it.y, it.y + 1e-6, it.wx - 2, it.wy - it.w.H - 2, it.w.cv.width, it.w.cv.height); });   // Mauer nach Pflanzen gleicher Tiefe
+        for (var by = b0y; by <= b1y; by++) for (var bx = b0x; bx <= b1x; bx++) {
+          var bucket = vix[bx + "," + by]; if (!bucket) continue;
+          var bt = bucket.tall;
+          for (var i = 0; i < bt.length; i++) { var vv = bt[i]; if (vv.x < v.x0 || vv.x > v.x1 || vv.y < v.y0 || vv.y > v.y1) continue; if (live || indiv[Math.floor(vv.y / VR)]) items.push({ y: vv.y, v: vv }); }
+        }
+        if (!live) {
+          var vb = this._vb, brow0 = Math.floor(v.y0 / VR), brow1 = Math.floor(v.y1 / VR);
+          for (var br = brow0; br <= brow1; br++) {
+            if (indiv[br]) continue;
+            var bs = br * VR, by0 = bs - VUP, by1 = bs + VR + VDN, rb = blk[br];
+            for (var tx2 = tx0v; tx2 <= tx1v; tx2++) {
+              var bl = vb[tx2 + "," + br]; if (!bl) continue;
+              var X0 = tx2 * VT, cuts = [bs];
+              if (rb) for (var bi = 0; bi < rb.length; bi++) { var q3 = rb[bi]; if (q3.x1 > X0 && q3.x0 < X0 + VT && q3.y1 > by0 && q3.y0 < by1) cuts.push(q3.c); }
+              cuts.push(bs + VR); cuts.sort(function (p, q) { return p - q; });
+              for (var ci = 0, j0 = 0; ci < cuts.length - 1; ci++) {
+                var c0 = cuts[ci], c1 = cuts[ci + 1], j1 = j0;
+                while (j0 < bl.length && bl[j0].y < c0) j0++;
+                j1 = j0; while (j1 < bl.length && bl[j1].y < c1) j1++;
+                if (j1 > j0) {
+                  var whole = j0 === 0 && j1 === bl.length;
+                  items.push({ y: c0, b: this.vegLayer("t" + tx2 + "," + br + (whole ? "" : ":" + c0 + ":" + c1), X0, by0, VT, by1 - by0, bl, tx2 * 3 + br * 5, j0, j1) });
+                }
+                j0 = j1;
+              }
+            }
+          }
+        }
+        this.trimLayers();
+      }
+      for (var ri = 0; ri < rest.length; ri++) items.push(rest[ri]);
       items.sort(function (p, q2) { return p.y - q2.y; });
 
       // Schatten (nur in der Spielansicht; Schattenbild in Bildgröße, Kamera über MA.light.off)
@@ -312,7 +434,7 @@
         sc.setTransform(1, 0, 0, 1, 0, 0); sc.clearRect(0, 0, W, H);
         MA.light.off.x = cx; MA.light.off.y = cy;
         items.forEach(function (it) {
-          if (it.v) return;
+          if (it.v || it.b) return;
           if (it.w && MA.walls.shadow(sc, shd, a, it.tx, it.ty)) return;
           if (it.w) { MA.light.shadowXf(sc, shd, it.wx + it.w.ax - 2, it.wy + it.w.ay - it.w.H - 2, it.w.ax, it.w.ay, 1); sc.drawImage(it.w.sil, 0, 0); return; }
           if (it.e) { if (it.e.drawShadow) it.e.drawShadow(sc, shd); return; }
@@ -331,6 +453,7 @@
       var faded = [];
       items.forEach(function (it) {
         if (it.v) { self.drawVeg(ctx, it.v, ents); return; }
+        if (it.b) { blitLayer(ctx, it.b, scr); return; }
         if (it.e) { it.e.draw(ctx); return; }
         if (it.w) { ctx.drawImage(it.w.cv, it.wx - 2, it.wy - it.w.H - 2); return; }
         var o = it.o, d0 = MA.OBJECTS[o.t], fr = d0.frames ? Math.floor(t * (d0.fps || 6) + o.x * 0.37 + o.y * 0.11) % d0.frames : 0;   // Banner flattern

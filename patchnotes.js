@@ -565,6 +565,17 @@ window.PATCHNOTES = {
         "House editor (separate from the map editor) with floors, walls in plaster, brick and wood with windows and doors, a roof with slopes and gables, and furniture. Houses are exported as .txt."] }
   ],
   monstersarc: [
+    { v: "0.29.1", t: "2026-11-29T09:45:00+01:00",
+      de: ["Vegetation wird jetzt gebacken: Niedrige Pflanzen werden je 128-px-Kachel zusammen in ein Bild gezeichnet, statt jede einzeln in jedem Bild. Hohe Pflanzen (hohes Gras, Korn, Schilf, Wildblumen) werden in Streifen gebacken und an der richtigen Tiefe einsortiert. Wo die Figur steht, bleiben sie einzeln, damit sie sich beim Durchlaufen weiter biegen.",
+           "Der Look bleibt gleich: In der Spielansicht ist jedes Bild pixelgenau wie vorher. Das Wiegen im Wind wird je Kachel alle 4 Bilder neu gebacken, also 15-mal pro Sekunde, und versetzt, damit nie alle Kacheln im selben Bild dran sind.",
+           "Gemessen in der dichtesten Wiese der Start-Map (rund 7800 Pflanzen im Bild): Die Zeichenzeit für Pflanzen sinkt von etwa 13,8 auf 5,4 ms pro Bild, am Startpunkt von 5,8 auf 2,5 ms.",
+           "Beim Laufen gibt es keine Ruckler mehr durch den Boden: Bodenstücke außerhalb des Bildes werden jetzt in Scheiben über mehrere Bilder gebaut. Vorher brauchte ein Stück 30 bis 50 ms in einem einzigen Bild. Die längste gemessene Bildzeit beim Laufen sinkt von 50 auf 15 ms.",
+           "Ob unter den Füßen Pflanzen sind (weicher Schritt), wird jetzt nur noch in der Umgebung geprüft statt über alle Pflanzen der Map."],
+      en: ["Vegetation is now baked: low plants are drawn together into one image per 128 px tile instead of each one separately every frame. Tall plants (tall grass, grain, reeds, wildflowers) are baked in strips and sorted in at the right depth. Where the character stands they stay separate, so they still bend as you walk through.",
+           "The look is unchanged: in the game view every frame is pixel-identical to before. Swaying in the wind is re-baked per tile every 4 frames (15 times per second), staggered so not all tiles are due in the same frame.",
+           "Measured in the densest meadow of the start map (about 7800 plants on screen): plant drawing time drops from about 13.8 to 5.4 ms per frame, at the spawn point from 5.8 to 2.5 ms.",
+           "No more stutter from the ground while walking: ground pieces outside the view are now built in slices over several frames. Before, one piece took 30 to 50 ms in a single frame. The longest measured frame while walking drops from 50 to 15 ms.",
+           "Checking for plants underfoot (soft step) now only looks at the surrounding area instead of every plant on the map."] },
     { v: "0.29", t: "2026-11-28T03:00:00+01:00",
       de: ["Dein Arbeitsstand vom 28.11. ist jetzt fest im Spiel: die Start-Map (800 × 600 Kacheln mit Dorf, Feldern und Küste), 6 Monster (Liplea, Lipos, Mirux, Sniebel, Snorbet, Borregan) und 2 Attacken (Hydro Burst, Hochdruck Wäsche).",
         "Dadurch sehen alle Spieler diese Karte, Monster und Attacken, auch ohne eigenen Browser-Stand. Dein eigener Stand im Browser hat im Dev-Kit weiter Vorrang."],

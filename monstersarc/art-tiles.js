@@ -191,7 +191,10 @@
   }
 
   // Einen Chunk bauen (cx, cy in Chunk-Koordinaten). Ergebnis: base, moss (Canvas), wmask (Wasser-Pixel), x0/y0 in Weltpixeln
-  function buildChunk(arena, cx, cy) {
+  function buildChunk(arena, cx, cy) { return startChunk(arena, cx, cy).step(null); }
+  // Seit v0.29.1 in Scheiben: startChunk bereitet vor, step(ms) rechnet Pixelzeilen, bis ms verbraucht sind
+  // (null = ganz fertig). Ergebnis wie buildChunk, sonst null (im nächsten Bild weiter). Pixel für Pixel gleich.
+  function startChunk(arena, cx, cy) {
     var C = arena.cols, R = arena.rows, seed = arena.seed | 0;
     var tx0 = cx * CS, ty0 = cy * CS, tx1 = Math.min(C, tx0 + CS), ty1 = Math.min(R, ty0 + CS), nw = tx1 - tx0, nh = ty1 - ty0;
     var px0 = tx0 * T, py0 = ty0 * T, cw = nw * T, chh = nh * T;
@@ -248,7 +251,12 @@
       return best;
     }
 
-    for (var y = py0; y < py0 + chh; y++) {
+    var y = py0, done = null;
+    function step(ms) {
+    if (done) return done;
+    var t0 = ms == null ? 0 : performance.now(), yStart = y;
+    for (; y < py0 + chh; y++) {
+      if (ms != null && y > yStart && performance.now() - t0 > ms) return null;
       var ty = (y / T) | 0, ly = y - ty * T;
       for (var x = px0; x < px0 + cw; x++) {
         var tx = (x / T) | 0, lx = x - tx * T, ch = arena.tiles[ty * C + tx], li = (y - py0) * cw + (x - px0), i = li * 4, col = null;
@@ -338,7 +346,9 @@
       }
     }
     cv.ctx.putImageData(img, 0, 0); mcv.ctx.putImageData(mimg, 0, 0);
-    return { base: cv, moss: mcv, wmask: wmask, x0: px0, y0: py0, w: cw, h: chh, cx: cx, cy: cy };
+    return (done = { base: cv, moss: mcv, wmask: wmask, x0: px0, y0: py0, w: cw, h: chh, cx: cx, cy: cy });
+    }
+    return { step: step };
   }
 
   // Wasser: wandernde Lichtlinien und Glitzern – nur sichtbare Chunks, nur bei Spielansicht (Zoom 1)
@@ -370,5 +380,5 @@
   var SEA = "rgb(19,40,49)";
   function drawSea(ctx) { ctx.fillStyle = SEA; ctx.fillRect(0, 0, MA.W, MA.H); }
 
-  MA.ground = { buildChunk: buildChunk, CS: CS, drawWater: drawWater, drawSea: drawSea, isWater: isWater };
+  MA.ground = { buildChunk: buildChunk, startChunk: startChunk, CS: CS, drawWater: drawWater, drawSea: drawSea, isWater: isWater };
 })();
