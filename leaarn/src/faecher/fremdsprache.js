@@ -2,6 +2,7 @@
 // Aufbau eines Fachs: siehe faecher/index.js. Themen ohne Aufgaben (geplant: true) erscheinen auf dem Laptop als „bald“.
 // Die Fach-ID bleibt „fremdsprache“, damit Statistik und Boni im Spielstand weiterpassen.
 import { L2 } from "le/core.js";
+import { FAMILIA } from "le/faecher/familia.js";   // Minispiel seit v0.22
 import { VOK_ES, vokWertung } from "le/faecher/vokabeln.js";
 
 // Vokabeltest Spanisch (seit v0.20.3): aufgebaut wie Englisch – 5 Wörter, Themengebiet und Schwierigkeit vor dem Start, gleiche Punkte und Belohnung.
@@ -22,6 +23,7 @@ export default {
   // Spielarten, die für dieses Fach geplant sind (neben Multiple Choice und Eingabe)
   spiele: [{ id: "vokabelsprint", name: L2("Vokabel-Sprint", "Vocabulary sprint") }, { id: "konjugation", name: L2("Konjugations-Trainer", "Conjugation trainer") }],
   themen: [
+    FAMILIA,
     vokabeln("de", L2("Vokabeln: Deutsch → Spanisch", "Vocabulary: German → Spanish"), L2("Du siehst 5 deutsche Wörter und schreibst sie auf Spanisch.", "You see 5 German words and write them in Spanish.")),
     vokabeln("es", L2("Vokabeln: Spanisch → Deutsch", "Vocabulary: Spanish → German"), L2("Du siehst 5 spanische Wörter und schreibst sie auf Deutsch.", "You see 5 Spanish words and write them in German.")),
     { id: "spanisch-ser-estar", name: L2("ser und estar", "ser and estar"), klasse: 6, geplant: true },

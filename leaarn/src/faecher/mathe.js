@@ -1,13 +1,15 @@
 // ===== faecher/mathe.js · Mathe (Klasse 5–10) =====
 // Aufbau eines Fachs: siehe faecher/index.js. Themen ohne Aufgaben (geplant: true) erscheinen auf dem Laptop als „bald“.
 import { L2 } from "le/core.js";
+import { KOPFRECHNEN } from "le/faecher/kopfrechnen.js";   // Minispiel seit v0.22
 import { shuffle } from "le/faecher/werkzeug.js";
 
 export default {
   id: "mathe", name: L2("Mathe", "Maths"), kurz: "M", farbe: "#ED6A5E",
   // Spielarten, die für dieses Fach geplant sind (neben Multiple Choice und Eingabe)
-  spiele: [{ id: "zahlenstrahl", name: L2("Zahlenstrahl", "Number line") }, { id: "rechenrennen", name: L2("Rechen-Rennen (Kopfrechnen auf Zeit)", "Mental maths race") }, { id: "geometrie", name: L2("Geometrie-Baukasten (Winkel, Flächen)", "Geometry kit") }],
+  spiele: [{ id: "zahlenstrahl", name: L2("Zahlenstrahl", "Number line") }, { id: "geometrie", name: L2("Geometrie-Baukasten (Winkel, Flächen)", "Geometry kit") }],
   themen: [
+    KOPFRECHNEN,
     // Test für v0.1: kleines Einmaleins, 10 Aufgaben, Ergebnis eintippen. Keine Aufgabe doppelt, ×1 nur selten.
     {
       id: "einmaleins", name: L2("Kleines 1×1", "Times tables"), klasse: 5, art: "eingabe", anzahl: 10,

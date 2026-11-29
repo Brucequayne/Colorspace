@@ -1,12 +1,14 @@
 // ===== faecher/geschichte.js · Geschichte (Klasse 5–10) =====
 // Aufbau eines Fachs: siehe faecher/index.js. Themen ohne Aufgaben (geplant: true) erscheinen auf dem Laptop als „bald“.
 import { L2 } from "le/core.js";
+import { ZEITSTRAHL } from "le/faecher/zeitstrahl.js";   // Minispiel seit v0.22
 
 export default {
   id: "geschichte", name: L2("Geschichte", "History"), kurz: "G", farbe: "#C6C5B9",
   // Spielarten, die für dieses Fach geplant sind (neben Multiple Choice und Eingabe)
-  spiele: [{ id: "zeitleiste", name: L2("Zeitleiste sortieren", "Sort the timeline") }, { id: "quellen", name: L2("Quellen zuordnen", "Match the sources") }],
+  spiele: [{ id: "quellen", name: L2("Quellen zuordnen", "Match the sources") }],
   themen: [
+    ZEITSTRAHL,
     { id: "steinzeit", name: L2("Steinzeit", "Stone Age"), klasse: 5, geplant: true },
     { id: "antikes-rom", name: L2("Antikes Rom", "Ancient Rome"), klasse: 6, geplant: true },
     { id: "mittelalter", name: L2("Mittelalter", "Middle Ages"), klasse: 7, geplant: true },

@@ -219,6 +219,11 @@ Wandfarben: Index 7 eines Wandteils `[[Farbe, Stil] | null (Seite entlang der Ka
 Pool: Bodenteil `pool`; `poolParts` baut Rand + Becken. Becken liegt unter dem Weltboden: Maske schreibt Stencil, `POOL_F` setzt dort die Tiefe zurück, dann Inneres und Wasser (Renderer mit `stencil: true`). Nicht begehbar (Kasten-Kollision).
 Licht: Gelände `castShadow`, Sonne in engine.js (Kern, Strahlen, Schein), Linsenreflex `flare()` mit Verdeckung über `world.sunBlocked`. Figur: `SCALE` 0,9 in player.js.
 
+## Minispiele (seit v0.22)
+Ein Minispiel ist ein Thema mit `art: "spiel"`. learn.js bleibt allgemein: Einstellungen (`renderGSetup`, Stufen-Regler `data-gl`, gespeichert in leaarn-ui-v1 unter `g_<Thema-ID>`), Kopfzeile `gHead`, Ende `gEnd(punkte, details)` → `finish()`, Ergebnis `renderGDone`. Das Spiel selbst ist ein Objekt `spiel = { render(L, a), click(L, e), key(L, e), input(L, e), review(L, q) }`; Zeitgeber laufen in `L.pt` (Intervall) / `L.ptm` (Timeout) und werden von `gStop()` bei Start, Navigation und Ende gelöscht.
+Gemeinsames in `faecher/spiele.js`: `stufen()` (Leicht/Mittel/Schwer, Faktor 1 / 1,3 / 1,6), `wertung()` (0–10 Punkte → 150 / 75 / 25 / 5 € wie beim Periodensystem), `minispiel()`, `mcSpiel()` (Multiple Choice mit Erklärung).
+Spiele: `kopfrechnen.js` (Mathe), `fehler.js` (Deutsch und Englisch, Sätze mit `{falsch|richtig}`), `familia.js` (Spanisch, Stammbaum, Hinweise werden aus den Verwandtschaften erzeugt und sind immer eindeutig), `tierklassen.js` (Biologie), `phaenomene.js` (Physik), `zeitstrahl.js` (Geschichte).
+
 ## Speicher im Browser
 
 `leaarn-scene-v1` (Map), `leaarn-save-v1` (Geld, Lernstatistik), `leaarn-houses-v1` (Häuser aus dem Haus-Editor),

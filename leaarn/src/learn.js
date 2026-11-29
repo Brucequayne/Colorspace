@@ -112,13 +112,13 @@ export class Learn {
       else if (e.target.hasAttribute && e.target.hasAttribute("data-si") && e.key === "Enter") { e.preventDefault(); e.stopPropagation(); this.tNextField(e.target.getAttribute("data-si")); }
       else if (e.target.hasAttribute && e.target.hasAttribute("data-vi") && e.key === "Enter") { e.preventDefault(); e.stopPropagation(); this.vConfirm(+e.target.getAttribute("data-vi"), false); }
     });
-    this.root.addEventListener("input", (e) => { if (e.target.hasAttribute("data-si")) { if (this.q && this.q.inp) this.q.inp[e.target.getAttribute("data-si")] = e.target.value.trim(); return; } if (e.target.hasAttribute("data-kl")) { this.kopt({ lvl: +e.target.value }); this.kLvlInfo(); return; } if (e.target.hasAttribute("data-tl")) { this.topt({ lvl: +e.target.value }); this.tLvlInfo(); return; } if (e.target.hasAttribute("data-g")) this.gInput(); else if (e.target.hasAttribute("data-vl")) { this.vopt({ lvl: +e.target.value }); this.vLvlInfo(); } else if (e.target.hasAttribute("data-pl")) { this.popt({ lvl: +e.target.value }); this.pLvlInfo(); } else if (e.target.hasAttribute("data-sl")) { this.sopt({ lvl: +e.target.value }); this.sLvlInfo(); } });
+    this.root.addEventListener("input", (e) => { if (e.target.hasAttribute("data-gl")) { this.gopt({ lvl: +e.target.value }); this.gLvlInfo(); return; } if (this.view === "quiz" && this.th && this.th.art === "spiel" && this.th.spiel.input && this.th.spiel.input(this, e)) return; if (e.target.hasAttribute("data-si")) { if (this.q && this.q.inp) this.q.inp[e.target.getAttribute("data-si")] = e.target.value.trim(); return; } if (e.target.hasAttribute("data-kl")) { this.kopt({ lvl: +e.target.value }); this.kLvlInfo(); return; } if (e.target.hasAttribute("data-tl")) { this.topt({ lvl: +e.target.value }); this.tLvlInfo(); return; } if (e.target.hasAttribute("data-g")) this.gInput(); else if (e.target.hasAttribute("data-vl")) { this.vopt({ lvl: +e.target.value }); this.vLvlInfo(); } else if (e.target.hasAttribute("data-pl")) { this.popt({ lvl: +e.target.value }); this.pLvlInfo(); } else if (e.target.hasAttribute("data-sl")) { this.sopt({ lvl: +e.target.value }); this.sLvlInfo(); } });
     // Schalenmodell: Rechtsklick auf eine Schale nimmt ein Elektron weg
     this.root.addEventListener("contextmenu", (e) => { const r = e.target.closest && e.target.closest("[data-ring]"); if (r) { e.preventDefault(); this.sEl(+r.getAttribute("data-ring"), -1); } });
     this.bi = setInterval(() => this.bTick(), 1000);
     this.render();
   }
-  dispose() { clearTimeout(this.tm); clearInterval(this.gi); clearInterval(this.bi); this.root.remove(); }
+  dispose() { clearTimeout(this.tm); clearInterval(this.gi); clearInterval(this.bi); clearInterval(this.pt); clearTimeout(this.ptm); this.root.remove(); }
   // Vollbild: der Bildschirm des Laptops füllt das ganze Fenster (Einstellung wird gemerkt)
   full(on) {
     this.isFull = on; this.root.classList.toggle("le-full", on);
@@ -126,7 +126,7 @@ export class Learn {
     const u = store.get(KEYS.ui, {}); u.lapFull = on; store.set(KEYS.ui, u);
   }
   // Menü links: Fächer / Statistiken / Schließen (läuft eine Runde, wird vorher nachgefragt)
-  nav(to) {
+  nav(to) { this.gStop();
     if (to === "close") { this.close(); return; }
     if (this.view === "quiz" && this.q && this.q.res.length && !confirmLite(t("lQuit"))) return;
     clearTimeout(this.tm); clearInterval(this.gi); this.view = to; this.render();
@@ -161,17 +161,18 @@ export class Learn {
           return '<div class="le-topic' + (ok ? "" : " le-off") + '">' + stufe(th) + "<div><b>" + esc(tl(th.name)) + "</b>" + (th.info ? "<small>" + esc(tl(th.info)) + "</small>" : "") + (st ? "<small>" + (th.art === "guess" ? fmt(t("pBestPts"), { b: num(st.best), n: st.n }) : th.wertung ? fmt(t("pBestPts"), { b: st.best, n: st.n }) : fmt(t("lBest"), { b: st.best, m: th.anzahl || 10, n: st.n })) + "</small>" : "") + "</div>" +
             (ok ? '<button class="le-pri" data-t="' + th.id + '">' + t("lStart") + "</button>" : '<em>' + t("lSoon") + "</em>") + "</div>";
         }).join("") + "</div>" + (f.spiele && f.spiele.length ? '<p class="le-dim">' + t("lPlanned") + ": " + f.spiele.map((s) => esc(tl(s.name))).join(" · ") + "</p>" : ""));
-    } else if (this.view === "setup") { if (this.th && this.th.art === "pse") this.renderPseSetup(); else if (this.th && this.th.art === "schale") this.renderSchaleSetup(); else if (this.th && this.th.art === "steck") this.renderSteckSetup(); else if (this.th && this.th.art === "karte") this.renderKarteSetup(); else this.renderSetup(); }
+    } else if (this.view === "setup") { if (this.th && this.th.art === "spiel") this.renderGSetup(); else if (this.th && this.th.art === "pse") this.renderPseSetup(); else if (this.th && this.th.art === "schale") this.renderSchaleSetup(); else if (this.th && this.th.art === "steck") this.renderSteckSetup(); else if (this.th && this.th.art === "karte") this.renderKarteSetup(); else this.renderSetup(); }
     else if (this.view === "quiz") this.renderQ();
     else if (this.view === "done") this.renderDone();
   }
   start(th) {
-    this.th = th; const R = rng((Date.now() ^ (Math.random() * 1e9)) >>> 0);
-    const opt = th.setup ? Object.assign({}, th.art === "pse" ? this.popt() : th.art === "schale" ? this.sopt() : th.art === "steck" ? this.topt() : th.art === "karte" ? this.kopt() : this.vopt()) : null;
+    this.th = th; const R = rng((Date.now() ^ (Math.random() * 1e9)) >>> 0); this.gStop();
+    const opt = th.setup ? Object.assign({}, th.art === "spiel" ? this.gopt() : th.art === "pse" ? this.popt() : th.art === "schale" ? this.sopt() : th.art === "steck" ? this.topt() : th.art === "karte" ? this.kopt() : this.vopt()) : null;
     this.q = { list: runde(th, R, opt), i: 0, res: [], lock: false, ph: "show", t0: performance.now(), opt: opt }; this.view = "quiz"; this.render();
   }
   renderQ() {
     const q = this.q, a = q.list[q.i], n = q.list.length, f = this.f;
+    if (a.art === "spiel") { this.th.spiel.render(this, a, q); return; }   // Minispiele mit eigenem Ablauf (seit v0.22)
     if (a.art === "farbe") { this.renderFarbe(); return; }
     if (a.art === "guess") { this.renderGuess(); return; }
     if (a.art === "vokabel") { this.renderVok(); return; }
@@ -247,6 +248,7 @@ export class Learn {
       '<button class="le-colbig" data-l="collect2"' + (n ? "" : " disabled") + ">" + t("pCollect") + (n ? " (" + euro(n) + ")" : "") + '</button><button data-l="close">' + t("lClose") + "</button></div>";
   }
   renderDone() {
+    if (this.th.art === "spiel") { this.renderGDone(); return; }
     if (this.th.art === "vokabel") { this.renderVokDone(); return; }
     if (this.th.art === "pse") { this.renderPseDone(); return; }
     if (this.th.art === "schale") { this.renderSchaleDone(); return; }
@@ -265,6 +267,40 @@ export class Learn {
         const your = a.art === "mc" ? a.optionen[x.e] : a.art === "wahrfalsch" ? t(x.e ? "lTrue" : "lFalse") : x.e;
         return "<span>" + esc(a.frage) + " = <b>" + esc(right) + "</b> <em>" + fmt(t("lYour"), { e: esc(your) }) + "</em></span>";
       }).join("") + "</div>" : '<p class="le-good">' + t("lNoMist") + "</p>") + this.doneBtns() + "</div>");
+  }
+  // ---------- Minispiele mit eigenem Ablauf (seit v0.22) ----------
+  // Thema: art "spiel", spiel = { render(L, a, q), click(L, e), key(L, e), input(L, e), review(L, q) }, stufen (Leicht/Mittel/Schwer mit faktor, info),
+  // regeln (Text vor dem Start), wertung (Punkte 0–10 → Euro). Das Spiel ruft am Ende L.gEnd(punkte, details) auf.
+  gopt(set) {
+    const key = "g_" + (this.th ? this.th.id : ""), u = store.get(KEYS.ui, {}), o = Object.assign({ lvl: 0 }, u[key] || {});
+    if (set) { Object.assign(o, set); u[key] = o; store.set(KEYS.ui, u); }
+    if (!(o.lvl >= 0 && o.lvl <= 2)) o.lvl = 0; return o;
+  }
+  gStufe() { const S = this.th.stufen; return S[((this.q && this.q.opt) ? this.q.opt.lvl : this.gopt().lvl) | 0] || S[0]; }
+  renderGSetup() {
+    const f = this.f, th = this.th, o = this.gopt();
+    this.body('<div class="le-lhead"><button data-l="fach">← ' + t("lBack") + '</button><i style="background:' + f.farbe + '">' + esc(f.kurz) + "</i><h2>" + esc(tl(th.name)) + "</h2></div>" + this.bonusBar(f) +
+      '<div class="le-tset le-gset"><p>' + esc(tl(th.regeln)) + "</p>" +
+      '<div class="le-vlvl"><b>' + t("vLevel") + '</b><input type="range" data-gl min="0" max="2" step="1" value="' + o.lvl + '"><div class="le-vlab">' + th.stufen.map((x, i) => '<span data-gls="' + i + '">' + esc(tl(x.name)) + "</span>").join("") + '</div><p id="le-glinfo"></p></div>' +
+      '<p class="le-dim" id="le-gtiers"></p><div class="le-btns"><button class="le-pri le-vgo" data-l="vgo">Start ↵</button></div></div>');
+    this.gLvlInfo();
+  }
+  gLvlInfo() {
+    const o = this.gopt(), st = this.th.stufen[o.lvl];
+    this.root.querySelectorAll("[data-gls]").forEach((x) => x.classList.toggle("le-vsel", +x.getAttribute("data-gls") === o.lvl));
+    const inf = this.root.querySelector("#le-glinfo"); if (inf) inf.innerHTML = "<b>" + esc(tl(st.info)) + "</b> · " + (st.faktor > 1 ? '<em class="le-good">' + fmt(t("vBonusPct"), { p: Math.round((st.faktor - 1) * 100) }) + "</em>" : t("vBase"));
+    const ti = this.root.querySelector("#le-gtiers"); if (ti) ti.innerHTML = "<b>" + t("vRewards") + ":</b> " + (this.th.tiers ? this.th.tiers(st.faktor) : pseTiers(st.faktor));
+  }
+  // Kopfzeile im Spiel: Fach, Thema, Stufe, rechts eigener Text (z. B. Fortschritt)
+  gHead(right) { const f = this.f, st = this.gStufe(); return '<div class="le-lhead"><i style="background:' + f.farbe + '">' + esc(f.kurz) + "</i><h2>" + esc(tl(this.th.name)) + '</h2><span class="le-sp"></span><span class="le-dim">' + esc(tl(st.name)) + (right ? " · " + right : "") + "</span></div>"; }
+  gEnd(punkte, d) { if (!this.q || this.view !== "quiz") return; this.gStop(); this.q.res = [{ score: punkte, ok: punkte > 0, d: d }]; this.finish(); }
+  gStop() { clearInterval(this.pt); clearTimeout(this.ptm); this.pt = this.ptm = 0; }
+  renderGDone() {
+    const q = this.q, w = q.w, st = this.th.stufen[(q.opt && q.opt.lvl) | 0] || this.th.stufen[0], max = this.th.maxPunkte || 10;
+    this.body('<div class="le-done"><h2>' + t("lDone") + '</h2><div class="le-big">' + w.summe + "<small>/" + max + "</small></div>" +
+      "<p>" + fmt(t("vPts"), { p: w.summe }) + (st.faktor > 1 ? ' · <span class="le-dim">' + fmt(t("vMult"), { s: tl(st.name), b: euro(w.basis), f: String(st.faktor).replace(".", PR.lang === "en" ? "." : ","), e: euro(w.euro) }) + "</span>" : "") + "</p>" +
+      '<div class="le-earn">' + t("lEarn") + " <b>+" + euro(q.lohn) + "</b> <small>" + t("pToPend") + "</small></div>" + this.boostHtml() + '<p class="le-dim">' + (this.th.tiers ? this.th.tiers(st.faktor, w.summe) : pseTiers(st.faktor, w.summe)) + "</p>" +
+      (this.th.spiel.review ? this.th.spiel.review(this, q) : "") + this.doneBtns() + "</div>");
   }
   // ---------- Farb-Spiel (Kunst: Farbenlehre) ----------
   // mischen: A + ? = Ziel – eine der drei Farben auf A ziehen, A wird zur Mischung, dann Vergleich mit dem Ziel
@@ -826,6 +862,7 @@ export class Learn {
   }
   click(e) {
     const nv = e.target.closest("[data-nav]"); if (nv) { this.nav(nv.getAttribute("data-nav")); return; }
+    if (this.view === "quiz" && this.th && this.th.art === "spiel" && this.th.spiel.click && this.th.spiel.click(this, e)) return;   // Minispiel (seit v0.22)
     const st = e.target.closest("[data-st]"); if (st) { if (this.stats.click(st)) this.render(); return; }
     const fb = e.target.closest("[data-f]"); if (fb) { const f = fach(fb.getAttribute("data-f")); if (f) { this.f = f; this.view = "fach"; this.render(); } return; }
     const tb = e.target.closest("[data-t]"); if (tb) { const th = this.f.themen.find((x) => x.id === tb.getAttribute("data-t")); if (th) { if (th.setup) { this.th = th; this.view = "setup"; this.render(); } else this.start(th); } return; }
@@ -885,6 +922,7 @@ export class Learn {
     if (this.view === "setup") { if ((e.code === "Enter" || e.code === "NumpadEnter") && e.target.tagName !== "BUTTON") { this.start(this.th); return true; } return false; }
     if (this.view === "quiz") {
       const a = this.q.list[this.q.i];
+      if (a.art === "spiel") return this.th.spiel.key ? !!this.th.spiel.key(this, e) : false;
       if (a.art === "karte") {
         const pop = this.root.querySelector("#le-kpop"), open = pop && !pop.hidden;
         if (e.code === "Escape" && open && this.q.ph !== "shown") { this.kClose(); return true; }

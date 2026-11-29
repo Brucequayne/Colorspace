@@ -1,6 +1,7 @@
 // ===== faecher/englisch.js · Englisch (Klasse 5–10) =====
 // Aufbau eines Fachs: siehe faecher/index.js. Themen ohne Aufgaben (geplant: true) erscheinen auf dem Laptop als „bald“.
 import { L2 } from "le/core.js";
+import { FEHLER_EN } from "le/faecher/fehler.js";   // Minispiel seit v0.22
 import { ziehen, vokWertung } from "le/faecher/vokabeln.js";
 
 // Vokabeltest (seit v0.15): 5 Wörter je Durchgang, Themengebiet und Schwierigkeit wählt man vor dem Start (setup).
@@ -18,6 +19,7 @@ export default {
   // Spielarten, die für dieses Fach geplant sind (neben Multiple Choice und Eingabe)
   spiele: [{ id: "vokabelsprint", name: L2("Vokabel-Sprint", "Vocabulary sprint") }, { id: "zeitformen", name: L2("Zeitformen-Maschine", "Tense machine") }, { id: "hoeren", name: L2("Hörverstehen", "Listening") }],
   themen: [
+    FEHLER_EN,
     vokabeln("de", L2("Vokabeln: Deutsch → Englisch", "Vocabulary: German → English"), L2("Du siehst 5 deutsche Wörter und schreibst sie auf Englisch.", "You see 5 German words and write them in English.")),
     vokabeln("en", L2("Vokabeln: Englisch → Deutsch", "Vocabulary: English → German"), L2("Du siehst 5 englische Wörter und schreibst sie auf Deutsch.", "You see 5 English words and write them in German.")),
     { id: "simple-present", name: L2("Simple Present", "Simple present"), klasse: 5, geplant: true },
