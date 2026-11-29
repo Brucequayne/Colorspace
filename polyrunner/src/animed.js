@@ -27,7 +27,7 @@ addTexts({
   an_rough: L2("Korrekturschritte", "Correction steps"), an_stairsUp: L2("Treppe hoch", "Stairs up"), an_stairsDown: L2("Treppe runter", "Stairs down"), an_hop: L2("Mini-Hüpfer", "Mini hop"), an_swing: L2("Schwung-Klettern", "Swing vault"), an_flank: L2("Mauer-Flanke", "Wall side vault"),
   an_jump: L2("Sprung", "Jump"), an_fall: L2("Fallen", "Fall"), an_land: L2("Landen", "Landing"), an_roll: L2("Abrollen", "Roll"), an_stun: L2("Stolpern", "Stumble"),
   an_slide: L2("Slide", "Slide"), an_getup: L2("Aufstehen", "Get up"), an_wallrun: L2("Wallrun", "Wallrun"), an_climb: L2("Wand hoch", "Wall climb"), an_hang: L2("Hängen", "Hang"),
-  an_pullup: L2("Hochziehen", "Pull up"), an_pullover: L2("Hochziehen über Mauer", "Pull over wall"), an_vaultHands: L2("Überklettern (Hände)", "Vault (hands)"), an_vaultStep: L2("Aufsteigen (Fuß)", "Step up (foot)"),
+  an_pullup: L2("Hochziehen", "Pull up"), an_hangSwing: L2("Schwingen (frei hängen)", "Swing (free hang)"), an_hangTurn: L2("Umdrehen an der Kante", "Turn at the ledge"), an_pullover: L2("Hochziehen über Mauer", "Pull over wall"), an_vaultHands: L2("Überklettern (Hände)", "Vault (hands)"), an_vaultStep: L2("Aufsteigen (Fuß)", "Step up (foot)"),
   ap_hips: L2("Becken", "Pelvis"), ap_spine: L2("Bauch", "Belly"), ap_chest: L2("Brust", "Chest"), ap_neck: L2("Hals", "Neck"), ap_head: L2("Kopf", "Head"),
   ap_shoulder: L2("Schultern", "Shoulders"), ap_uarm: L2("Oberarme", "Upper arms"), ap_larm: L2("Unterarme", "Forearms"), ap_hand: L2("Hände", "Hands"),
   ap_uleg: L2("Oberschenkel", "Thighs"), ap_lleg: L2("Unterschenkel", "Shins"), ap_foot: L2("Füße", "Feet"),
@@ -35,11 +35,12 @@ addTexts({
   af_arms: L2("Armschwung", "Arm swing"), af_elbow: L2("Ellbogen beugen", "Elbow bend"), af_sway: L2("Hüftschwung", "Hip sway"), af_twist: L2("Oberkörper zum Blick", "Torso to view"), af_spring: L2("Gelenk-Tempo", "Joint speed"), af_damp: L2("Gelenk-Dämpfung", "Joint damping")
 });
 
-const GROUPS = { loco: ["idle", "walk", "run", "sprint", "crouch"], terrain: ["rough", "stairsUp", "stairsDown", "hop", "swing", "flank"], air: ["jump", "fall", "land", "roll", "stun"], parkour: ["slide", "getup", "wallrun", "climb", "hang", "pullup", "pullover", "vaultHands"] };
+const GROUPS = { loco: ["idle", "walk", "run", "sprint", "crouch"], terrain: ["rough", "stairsUp", "stairsDown", "hop", "swing", "flank"], air: ["jump", "fall", "land", "roll", "stun"], parkour: ["slide", "getup", "wallrun", "climb", "hang", "hangTurn", "hangSwing", "pullup", "pullover", "vaultHands"] };
 const FACT = [["stride", 0.6, 1.6], ["lift", 0, 2.5], ["bob", 0, 3], ["lean", 0, 3], ["roll", 0, 2.5], ["arms", 0, 2.5], ["elbow", 0, 2], ["sway", 0, 3], ["twist", 0, 2], ["spring", 0.3, 2], ["damp", 0.3, 1.5]];
 
 // ---------- Prüfstrecke (echte Meter): Bahnen entlang +x ----------
 const box = (x0, x1, z0, z1, y0, h) => ({ s: "rect", o: [x0, y0, z1], n: [0, 1, 0], u: [1, 0, 0], pts: [[0, 0], [x1 - x0, 0], [x1 - x0, z1 - z0], [0, z1 - z0]], h: h });
+const bar = (x, y, r, z0, z1) => { const pts = []; for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; pts.push([Math.cos(a) * r, Math.sin(a) * r]); } return { s: "circle", o: [x, y, z0], n: [0, 0, 1], u: [1, 0, 0], pts: pts, h: z1 - z0 }; };
 const log = (x, r, z0, z1, sink) => { const pts = []; for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; pts.push([Math.cos(a) * r, Math.sin(a) * r]); } return { s: "circle", o: [x, r * (1 - (sink || 0.35)), z0], n: [0, 0, 1], u: [1, 0, 0], pts: pts, h: z1 - z0 }; };
 function course() {
   const S = [], A = (d, c) => { d.c = c || "#9EA1A5"; S.push(d); };
@@ -57,8 +58,12 @@ function course() {
   A(box(9, 11, 19.6, 22.4, 0, 2.0), "#A3A7AB"); A(box(19, 20.4, 19.6, 22.4, 0, 1.0), "#B0A59A");
   // Bahn E (z 28, seit v0.23): dünne Mauern – niedrig (Flanke) und hoch (hängen, drüberziehen)
   A(box(12, 12.08, 26.6, 29.4, 0, 0.84), "#9EA1A5"); A(box(24, 24.18, 26.6, 29.4, 0, 2.0), "#9EA1A5");
+  // Bahn F (z 35, seit v0.24): Stange zum Schwingen (2,3 m hoch, 4 cm dick)
+  A(bar(12, 2.3, 0.04, 33.6, 36.4), "#7D8389");
   return { format: "polyrunner-map", v: 1, id: "pruefstrecke", name: "Prüfstrecke", sky: { time: 15.2, cycle: false, speed: 1 }, start: null, finish: null, test: null, structs: S };
 }
+// Kamera-Winkel je Vorführung: Standard schräg von vorn, far = von der anderen Seite, cy = eigener Winkel
+const camYaw = (D) => D.cy != null ? D.cy : D.far ? Math.PI - 0.45 : 0.45;
 // Vorführung je Animation: Laufband (tm = Tempo in 1,8-m-Einheiten) oder Bahn (z), Start (x, y), Ende x, Tasten
 const DEMO = {
   idle: { tm: 0 }, walk: { tm: 1.6 }, run: { tm: "run" }, sprint: { tm: "sprint" }, crouch: { tm: 1.6, crouch: true },
@@ -70,7 +75,8 @@ const DEMO = {
   wallrun: { far: 1, z: 14.85, x: 0, end: 23, sprint: true, jumpX: 3.6 }, climb: { far: 1, z: 14, x: 22.5, end: 31, sprint: true, jumpX: 28.6 },
   hang: { far: 1, z: 21, x: 3, end: 12, sprint: false, jumpX: 7.9, pullT: 2.2 }, pullup: { far: 1, z: 21, x: 3, end: 12, jumpX: 7.9, pullT: 0.9 },
   vaultHands: { far: 1, z: 21, x: 13.5, end: 22, jumpX: 18.1 },
-  flank: { z: 28.2, x: 6, end: 16.5, lmb: true }, pullover: { far: 1, z: 28, x: 18, end: 28, jumpX: 22.9, pullT: 0.9 }
+  flank: { z: 28.2, x: 6, end: 16.5, lmb: true },
+  hangTurn: { cy: -2.2, z: 21, x: 3, end: 16, jumpX: 7.9, turn: 1 }, hangSwing: { z: 35, x: 5, end: 22, jumpX: 10.35, pump: 1 }, pullover: { far: 1, z: 28, x: 18, end: 28, jumpX: 22.9, pullT: 0.9 }
 };
 
 export class AnimEd {
@@ -84,7 +90,7 @@ export class AnimEd {
     const u = store.get(KEYS.ui, {}) || {};
     this.sel = u.anSel && DEMO[u.anSel] ? u.anSel : "sprint"; this.part = u.anPart || "spine"; this.slow = 1; this.paused = false; this.figMode = u.fig === "dummy" ? "dummy" : "char";
     // far: Kamera von der anderen Seite (sonst steht die Wand im Bild)
-    this.cam = { yaw: DEMO[this.sel].far ? Math.PI - 0.45 : 0.45, pitch: 0.1, dist: 3.3 }; this.camT = Object.assign({}, this.cam); this.camP = null;
+    this.cam = { yaw: camYaw(DEMO[this.sel]), pitch: 0.1, dist: 3.3 }; this.camT = Object.assign({}, this.cam); this.camP = null;
     // eigene kleine Welt
     this.mw = new World(this.engine); this.mw.load(course()); Object.values(this.mw.markers).forEach((m) => { m.visible = false; });
     this.k = kOf(); this.sw = new ScaledWorld(this.mw, this.k);
@@ -143,7 +149,7 @@ export class AnimEd {
   bind() {
     this.root.addEventListener("click", (e) => {
       const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
-      if (d.an) { const was = DEMO[this.sel]; this.sel = d.an; this.saveUI(); this.render(); this.restart(); const D = DEMO[this.sel]; if (!!D.far !== !!(was && was.far)) this.camT.yaw = D.far ? Math.PI - 0.45 : 0.45; }
+      if (d.an) { const was = DEMO[this.sel]; this.sel = d.an; this.saveUI(); this.render(); this.restart(); const D = DEMO[this.sel]; if (camYaw(D) !== camYaw(was || {})) this.camT.yaw = camYaw(D); }
       else if (d.ap) { this.part = d.ap; this.saveUI(); this.render(); }
       else if (d.slow) { this.slow = +d.slow; this.render(); }
       else if (d.fig) { this.figMode = d.fig; this.saveUI(); this.syncFig(); this.render(); }
@@ -208,6 +214,17 @@ export class AnimEd {
         // geradeaus, dabei die Spur halten
         const dz = D.z - mv.pos.z * K; inp.wish.set(1, 0, clamp(dz * 0.8, -0.5, 0.5)).normalize();
         inp.aim = Math.PI / 2; inp.sprint = !!D.sprint; inp.lmb = !!D.lmb; inp.crouchHeld = false;
+        if (D.turn && mv.mode === "hang") {
+          // Kamera langsam nach hinten drehen, dann abspringen
+          inp.wish.set(0, 0, 0); this.pullAt = this.pullAt == null ? 0 : this.pullAt + step;
+          inp.aim = Math.PI / 2 + Math.PI * clamp((this.pullAt - 0.4) / 1.1, 0, 1); if (this.pullAt > 2.1) { inp.jump = true; this.pullAt = -9; }
+        } else if (D.turn && this.pullAt != null && this.pullAt < -5) inp.aim = -Math.PI / 2;
+        if (D.pump && mv.mode === "hang") {
+          // vorwärts pumpen, nach ~3 s am vorderen Umkehrpunkt loslassen
+          const H = mv.hang; this.pullAt = this.pullAt == null ? 0 : this.pullAt + step;
+          inp.wish.set(H.om >= 0 ? 1 : -1, 0, 0);
+          if (this.pullAt > 3 && H.th > 0.8 && Math.abs(H.om) < 0.6) { inp.jump = true; this.pullAt = -9; }
+        }
         if (this.sel === "hang" || this.sel === "pullup" || this.sel === "pullover") { if (mv.mode === "hang") { inp.wish.set(0, 0, 0); this.pullAt = this.pullAt == null ? 0 : this.pullAt + step; if (this.pullAt > D.pullT) { inp.jump = true; this.pullAt = -9; } } }
         if (D.jumpX != null && !this.didJump && x > D.jumpX) { inp.jump = true; this.didJump = true; }
         if (D.slideX != null && !this.didSlide && x > D.slideX) { inp.slide = "L"; this.didSlide = true; }
@@ -219,9 +236,10 @@ export class AnimEd {
         if (this.fig && this.figMode === "char") { this.fig.follow(this.runner, K); this.wind.copy(mv.vel).multiplyScalar(-K); this.fig.simulate(step, this.wind); }
         // Ende der Bahn, Beinbruch oder zu lange: kurz warten, neu
         this.dt0 += step;
-        if (x > D.end || mv.mode === "broken" || this.dt0 > 14) { this.wait += step; if (this.wait > (mv.mode === "broken" ? 1.6 : 0.5)) this.restart(); }
+        if (x > D.end || mv.mode === "broken" || this.dt0 > 14 || (D.turn && this.pullAt != null && this.pullAt < -5 && mv.grounded)) { this.wait += step; if (this.wait > (mv.mode === "broken" ? 1.6 : 0.5)) this.restart(); }
       }
-      this.camFollow(mv.view.clone().multiplyScalar(K), dt);
+      const fh = mv.mode === "hang" && mv.hang && mv.hang.free ? mv.hang : null;
+      this.camFollow((fh ? fh.grip.clone().setY(fh.grip.y - 1.6) : mv.view.clone()).multiplyScalar(K), dt);
     }
     // wie stark läuft die gewählte Animation gerade?
     const w = this.runner.pw ? this.runner.pw[this.sel] || 0 : 0;

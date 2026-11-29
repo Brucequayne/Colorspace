@@ -13,8 +13,8 @@ addTexts({
   pDone: L2("Ziel!", "Finish!"), pNew: L2("Neue Bestzeit", "New best time"), pTop: L2("Deine besten Zeiten", "Your best times"),
   pNoFinish: L2("Kein Ziel gesetzt – freies Testen", "No finish placed – free testing"),
   pPause: L2("Pause", "Paused"), pCont: L2("Weiter", "Continue"), pRestart: L2("Neu starten (R)", "Restart (R)"), pBack: L2("Zurück zum Editor (Esc)", "Back to the editor (Esc)"),
-  pKeys: L2("WASD laufen (Blick = Maus) · Shift sprinten · Leertaste springen, an der Wand abstoßen, an der Kante hochziehen, beim Aufkommen abrollen · Linke Maustaste halten: niedriges Gelände automatisch (Mini-Hüpfer, Schwung-Klettern, Mauer-Flanke), kurz vor dem Sprung: beidbeinig · Q/E Slide auf linker/rechter Hüfte · Strg/C ducken, Kante loslassen · R neu · Esc Pause · T Tweaker · F Dummy/Charakter",
-    "WASD run (look = mouse) · Shift sprint · Space jump, kick off walls, pull up on a ledge, roll on landing · hold left mouse button: low terrain automatically (mini hop, swing vault, wall side vault), just before a jump: two-footed · Q/E slide on left/right hip · Ctrl/C crouch, let go of a ledge · R restart · Esc pause · T tweaker · F dummy/character"),
+  pKeys: L2("WASD laufen (Blick = Maus) · Shift sprinten · Leertaste springen, an der Wand abstoßen, an der Kante hochziehen (Kamera von der Wand weg gedreht: abstoßen), beim Aufkommen abrollen · Frei hängen (Plattform-Rand, Stange): W/S schwingen, Leertaste loslassen, W + Leertaste hochziehen · Linke Maustaste halten: niedriges Gelände automatisch (Mini-Hüpfer, Schwung-Klettern, Mauer-Flanke), kurz vor dem Sprung: beidbeinig · Q/E Slide auf linker/rechter Hüfte · Strg/C ducken, Kante loslassen · R neu · Esc Pause · T Tweaker · F Dummy/Charakter",
+    "WASD run (look = mouse) · Shift sprint · Space jump, kick off walls, pull up on a ledge (camera turned away from the wall: push off), roll on landing · Free hang (platform edge, bar): W/S swing, Space let go, W + Space pull up · hold left mouse button: low terrain automatically (mini hop, swing vault, wall side vault), just before a jump: two-footed · Q/E slide on left/right hip · Ctrl/C crouch, let go of a ledge · R restart · Esc pause · T tweaker · F dummy/character"),
   pBroken: L2("Beine gebrochen", "Broken legs"), pBrokenSub: L2("Zu tief gefallen. Ab 3 m: Leertaste beim Aufkommen zum Abrollen, ab 10 m hilft auch das nicht mehr.", "Fell too far. From 3 m: press Space on landing to roll; from 10 m even that won't help.")
 });
 
@@ -162,8 +162,10 @@ export class Play {
   }
   camera(dt) {
     const mv = this.mover, cam = this.engine.camera;
-    const K = this.k, tgt = (mv.mode === "broken" && this.runner.rag ? this.runner.rag.pts[0].p.clone().add(_up) : mv.view.clone()).multiplyScalar(K);
-    if (mv.mode !== "broken") tgt.y += (mv.low ? 1.05 : mv.mode === "hang" ? 1.75 : 1.55) * K;
+    const K = this.k, H = mv.mode === "hang" && mv.hang && mv.hang.free ? mv.hang : null;
+    // frei hängen: Kamera bleibt ruhig unter den Händen, statt jedem Schwung der Füße zu folgen
+    const tgt = (mv.mode === "broken" && this.runner.rag ? this.runner.rag.pts[0].p.clone().add(_up) : H ? H.grip.clone().setY(H.grip.y - 0.35) : mv.view.clone()).multiplyScalar(K);
+    if (mv.mode !== "broken" && !H) tgt.y += (mv.low ? 1.05 : mv.mode === "hang" ? 1.75 : 1.55) * K;
     if (!this.camTgt) this.camTgt = tgt.clone(); else { this.camTgt.x = damp(this.camTgt.x, tgt.x, 30, dt); this.camTgt.z = damp(this.camTgt.z, tgt.z, 30, dt); this.camTgt.y = damp(this.camTgt.y, tgt.y, 12, dt); }
     const T = this.camTgt, cp = Math.cos(this.camPitch);
     const back = new THREE.Vector3(Math.sin(this.camYaw) * cp, Math.sin(this.camPitch), Math.cos(this.camYaw) * cp);
@@ -175,8 +177,19 @@ export class Play {
     if (hit) want = Math.max(0.6, hit.distance - 0.3);
     this.camD = want < this.camD ? want : damp(this.camD, want, 4, dt);
     cam.position.copy(piv).addScaledVector(back, this.camD);
+    // an einer Wand hängen und die Kamera von der Wand weg gedreht (seit v0.24): Kamera hoch über der Kante (hinter der Wand),
+    // Blick in Kamerarichtung schräg nach unten – man sieht die Figur an der Kante und dahinter das Ziel
+    let look = piv;
+    const HW = mv.mode === "hang" && mv.hang && !mv.hang.free ? mv.hang : null, tw = HW ? clamp((Math.abs(HW.turn || 0) - 1.1) / 1.0, 0, 1) : 0;
+    if (tw > 0) {
+      const w = tw * tw * (3 - 2 * tw), n = HW.n, fwd = back.clone().negate().setY(0).normalize();
+      const e = HW.edge.clone().multiplyScalar(K), top = HW.top * K;
+      const sp2 = e.clone().addScaledVector(fwd, -1.3 * K).addScaledVector(side, 0.8); sp2.y = top + 1.55 * K;
+      const lk = e.clone().addScaledVector(fwd, 2.6 * K); lk.y = top - 0.35 * K;
+      cam.position.lerp(sp2, w); look = piv.clone().lerp(lk, w);
+    }
     if (cam.position.y < 0.15) cam.position.y = 0.15;
-    cam.lookAt(piv);
+    cam.lookAt(look);
     if (this.shake > 0) { const a = this.shake * this.shake * 0.12; cam.position.x += (Math.random() - 0.5) * a; cam.position.y += (Math.random() - 0.5) * a; }
     // Sichtfeld weitet sich bei hohem Tempo
     const sp = Math.hypot(mv.vel.x, mv.vel.z) * K, fov = this.fov + clamp((sp - 7) / 4, 0, 1) * 8;

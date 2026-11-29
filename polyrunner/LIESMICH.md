@@ -244,3 +244,21 @@ automatisch hochziehen, niedrige Hindernisse bis 1,25 m im Lauf überklettern.
 - **Animation** (runner.js, Vault-Zweig `over`/`pullover`): Stützhand per IK (`hands.only`), Körper rollt über den Stützarm (`roll = side · 0,85`), Beine weit vor und zur anderen Seite, freier Arm hoch.
   Haltungen im Animations-Editor: `flank` und `pullover`. Prüfstrecke Bahn E (z 28): Mauer 0,84 m × 8 cm, Mauer 2,0 m × 18 cm.
 - Test: Bot auf Noahs Mauer-Map (W + linke Maus, Sprung vor hohen Wänden, Leertaste beim Hängen): Flanke über 0,84 m, Hochstemmen über 1,47 m, Hochziehen + drüber an 2,43 m (zwei Mauern), keine Hänger/Sprünge/Rückwürfe.
+
+## Frei hängen, Schwingen, Abstoßen (seit v0.24)
+
+- **Wand unter der Kante?** `Mover.wallBelow(L)`: drei waagrechte Strahlen 0,45/0,9/1,35 unter der Oberkante von außen zur Kante. Keine Wand → `startSwing` (frei), sonst Hängen wie bisher.
+  Stange = frei und oben nicht tiefer als 0,36 (`wallDepth`). Griffpunkt `H.grip` (Stange: Mitte oben, Kante: 4 cm innen), Körper hängt `H.D` = hangDrop + 0,08 darunter.
+- **Pendel** (`stepSwing`): Winkel `H.th` (> 0 = Füße nach vorn, unter die Kante), `H.om`; Länge 1,15, Dämpfung klein mit W/S, sonst 0,55. W pumpt vorwärts (`swingPump`), S rückwärts, Grenze `swingMax`.
+  Körperplatz über Kugeln entlang Hände → Füße (`bodyFree`), anstoßen = abprallen. Hangeln nur bei |th| < 0,3 (Oberfläche per Strahl von oben).
+  Leertaste: W + Leertaste und oben Platz (keine Stange) → `pullup`; sonst loslassen: Richtung = Vorzeichen von th, Stärke `k = smooth(|th| / swingMax)`, vel = f·(1,2 + relH·k) + up·(1,5 + relV·k).
+  `leaveSwing` setzt die Kapsel unter den Körperschwerpunkt an einen freien Platz, die Anzeige gleitet über `smooth` nach. Strg/C: fallen mit Bahn-Tempo.
+- **Kante im Flug fangen** (`airCatch`, ohne Wandkontakt): in Flugrichtung `probe(…, 1.2, reach)`, nur echte Kante (`L.real`: Wandfläche getroffen oder Rand ertastet), Abstand bis R + 0,38, keine Decke über dem Kopf.
+  `probe` tastet bei dünnen Stangen ohne getroffene Seitenfläche von der Trefferstelle zurück, bis die Oberfläche aufhört (Kante).
+- **Abstoßen** (`stepHang`): `H.turn` = Winkel Kamera ↔ Blick zur Wand (gedämpft), Figur dreht bis 0,62 rad mit, Rest in Bauch/Brust/Hals/Kopf (runner.js). Blick von der Wand weg (aim·n > 0,2) oder S + Leertaste →
+  vel = Blickrichtung (mind. 0,35 von der Wand weg)·`hangKick` + up·`hangKickUp`. S allein lässt nicht mehr los (nur Strg/C).
+- **Kamera** (play.js): frei hängend ruhig unter den Händen; an einer Wand hängend und umgedreht hoch über der Kante (hinter der Wand), Blick schräg nach unten in Kamerarichtung.
+- **Animation:** frei hängend dreht `applyPendulum` die Figur um `H.grip` mit th aus der Bewegung (`freePend`); vorn Hüfte gebeugt, hinten gestreckt. Haltungen `hangSwing`, `hangTurn` (Gewicht nach |turn|).
+  Prüfstrecke Bahn F (z 35): Stange 2,3 m, 4 cm (`bar()` in animed.js = Kreis-Prisma mit n entlang z). Vorführung `cy` = eigener Kamerawinkel.
+- Badehose: `BASE_BOTTOM` = Noahs Netz (mesh.rev 1760). `cloneDesign` ersetzt ältere Kopien derselben id (kleinere rev) durch die Grundform, Farbe/Malerei bleiben.
+- Testgelände: `TESTMAPS` „mauern“ (v0.23) und „kanten“ (v0.24). Test: Szenario-Bot `kante` (Wand hoch → hängen → Kamera drehen → abstoßen → Rand fangen → schwingen → hoch → Ziel, 6,7 s), Loslassen bei verschiedenen Winkeln.

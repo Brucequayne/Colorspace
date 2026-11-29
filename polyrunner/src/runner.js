@@ -16,10 +16,12 @@ export const ANIM_DEF = Object.assign({}, ANIM);
 // Vorneigung des ganzen Körpers (Grad) und Hüfthöhe (cm). Gewichtet damit, wie stark die Animation gerade läuft.
 // Paare (Schultern, Arme, Hände, Beine, Füße) gelten für links, rechts gespiegelt. Standard = POSE_DEF, Noahs Werte aus PolyRunner_Animationen.json hier eintragen.
 export const POSE_PARTS = [["hips", "Hips"], ["spine", "Spine"], ["chest", "Chest"], ["neck", "Neck"], ["head", "Head"], ["shoulder", "Shoulder", 1], ["uarm", "UpperArm", 1], ["larm", "LowerArm", 1], ["hand", "Hand", 1], ["uleg", "UpperLeg", 1], ["lleg", "LowerLeg", 1], ["foot", "Foot", 1]];
-export const ANIM_KEYS = ["idle", "walk", "run", "sprint", "crouch", "rough", "stairsUp", "stairsDown", "hop", "swing", "flank", "jump", "fall", "land", "roll", "slide", "getup", "wallrun", "climb", "hang", "pullup", "pullover", "vaultHands", "vaultStep", "stun"];
+export const ANIM_KEYS = ["idle", "walk", "run", "sprint", "crouch", "rough", "stairsUp", "stairsDown", "hop", "swing", "flank", "jump", "fall", "land", "roll", "slide", "getup", "wallrun", "climb", "hang", "hangSwing", "hangTurn", "pullup", "pullover", "vaultHands", "vaultStep", "stun"];
 export const POSE_DEF = {
-  // Sprint: mehr nach vorne (Noah: „beim Sprinten ist der Körper zu gerade“), Kopf bleibt oben
-  sprint: { lean: 5, hip: -1, parts: { spine: [5, 0, 0], chest: [4, 0, 0], neck: [-6, 0, 0], head: [-3, 0, 0] } }
+  // Noahs Werte aus PolyRunner_Animationen.json (v0.24)
+  walk: { lean: 0, hip: 0, parts: { uleg: [-1, 13.5, 0] } },
+  run: { lean: 0, hip: 0, parts: { larm: [-47, 0, 0], hand: [-24.5, 0, 0], uleg: [0, 3.5, 2], lleg: [0, 4, 0], foot: [-6.5, 0, 0] } },
+  sprint: { lean: 5, hip: -1, parts: { spine: [5, 0, 0], chest: [4, 0, 0], neck: [-6, 0, 0], head: [-3, 0, 0], shoulder: [-4, 0, 0], uleg: [5, 0, 3.5], lleg: [19.5, 0, 0] } }
 };
 export function clonePose(o) {
   const r = {}; ANIM_KEYS.forEach((k) => { const a = o && o[k]; if (!a) return; const q = { lean: +a.lean || 0, hip: +a.hip || 0, parts: {} };
@@ -320,16 +322,28 @@ export class Runner {
       }
     } else if (mode === "hang") {
       // Hängen: Hände auf der Kante, Körper dicht an der Wand; mit Schwung pendelt er nach, Beine schlenkern hinterher
-      const H = s.hang, mv = H.move, ph = H.phase * Math.PI * 2, pd = this.pendulum(dt, H);
-      lean = -0.06; comp = lean; pivZ = 0.2;
+      const H = s.hang, mv = H.move, ph = H.phase * Math.PI * 2, pd = H.free ? this.freePend(H) : this.pendulum(dt, H);
+      lean = -0.06; comp = lean; pivZ = H.free ? 0 : 0.2;
       const lag = clamp(-pd.thv * 0.12, -0.5, 0.5), latLag = clamp(-pd.phv * 0.1, -0.35, 0.35);
       leg("Left", 0.2 + 0.05 * Math.sin(ph) + lag * 0.4, 0.74 - 0.04 * Math.abs(mv) * Math.max(0, Math.sin(ph)) - Math.abs(lag) * 0.1, 0.05 + latLag * 0.4);
       leg("Right", 0.18 - 0.05 * Math.sin(ph) + lag * 0.55, 0.76 - 0.04 * Math.abs(mv) * Math.max(0, -Math.sin(ph)) - Math.abs(lag) * 0.12, -0.05 + latLag * 0.5);
       roll = mv * 0.05 * Math.sin(ph);
       arm("Left", -2.9, -0.1, 0.25); arm("Right", -2.9, -0.1, 0.25);
       P.Neck = [-0.25, 0, 0]; P.Spine = [-0.05 + lag * 0.3, 0, latLag * 0.4]; P.Chest = [lag * 0.2, 0, latLag * 0.3];
-      const right = new THREE.Vector3(H.n.z, 0, -H.n.x), base = H.edge.clone().addScaledVector(H.n, -0.04); base.y = H.top + 0.035;
+      const right = new THREE.Vector3(H.n.z, 0, -H.n.x), base = H.grip ? H.grip.clone() : H.edge.clone().addScaledVector(H.n, -0.04); if (!H.grip) base.y = H.top + 0.035;
       const sh = mv ? 0.09 * Math.sin(ph) * mv : 0;
+      if (H.free) {
+        // Schwingen (seit v0.24): vorne Beine anziehen (Hüfte beugen), hinten Körper strecken und leicht ins Hohlkreuz; Beine schlenkern dem Schwung nach
+        const th = H.th, fr = Math.max(0, Math.sin(th)), bk = Math.max(0, -Math.sin(th)), lg = clamp(H.om * 0.08, -0.35, 0.35);
+        leg("Left", 0.05 + fr * 0.55 - bk * 0.25 + lg * 0.5, 0.78 - fr * 0.22, 0.05);
+        leg("Right", 0.02 + fr * 0.5 - bk * 0.3 + lg * 0.65, 0.79 - fr * 0.2, -0.05);
+        P.Spine = [fr * 0.25 - bk * 0.22, 0, 0]; P.Chest = [fr * 0.12 - bk * 0.12, 0, 0]; P.Neck = [-0.2 - bk * 0.25, 0, 0];
+        lean = 0; comp = 0; roll = 0;
+      }
+      // Kamera umgedreht: Oberkörper und Kopf drehen schon in die neue Richtung (Figur selbst dreht bis ~35°)
+      if (!H.free && H.turn) { const tw = clamp(H.turn, -2.7, 2.7), tr = tw - clamp(tw * 0.3, -0.62, 0.62);
+        P.Spine = [P.Spine[0], tr * 0.11, P.Spine[2]]; P.Chest = [P.Chest[0], tr * 0.11, P.Chest[2]]; P.Neck = [P.Neck[0], tr * 0.22, 0]; P.Head = [0, tr * 0.18, 0];
+        const at = Math.min(1, Math.abs(tw) / 2.2), sg = Math.sign(tw); leg(sg > 0 ? "Left" : "Right", 0.2 - at * 0.15, 0.74, (sg > 0 ? 0.05 : -0.05) + sg * at * 0.15); }
       hands = { L: base.clone().addScaledVector(right, -0.21 + sh), R: base.clone().addScaledVector(right, 0.21 + sh), n: H.n, right: right, w: H.grab };
     } else if (mode === "vault" || mode === "pullup") {
       const C = s.climb, k = C.k, right = new THREE.Vector3(C.n.z, 0, -C.n.x), base = C.edge.clone().addScaledVector(C.n, -0.06); base.y = C.top + 0.035;
@@ -506,6 +520,7 @@ export class Runner {
     } else if (mode === "air") { if (s.hop) W.hop = 1; else if (s.vy > 0) W.jump = 1; else W.fall = 1; }
     else if (mode === "vault") { const kd = s.climb && s.climb.kind; W[kd === "swing" ? "swing" : kd === "over" ? "flank" : kd === "pullover" ? "pullover" : kd === "hands" ? "vaultHands" : "vaultStep"] = 1; }
     else if (mode === "impact" || mode === "stun") W.stun = 1;
+    else if (mode === "hang" && s.hang) { if (s.hang.free) W.hangSwing = 1; else { const tw = Math.min(1, Math.abs(s.hang.turn || 0) / 2.2); W.hangTurn = tw; W.hang = 1 - tw; } }
     else if (ANIM_KEYS.indexOf(mode) >= 0) W[mode] = 1;
     return W;
   }
@@ -528,9 +543,15 @@ export class Runner {
     }
     return Pd;
   }
+  // frei hängen: Winkel kommt aus der Bewegung (th > 0 = Füße nach vorn), hier th > 0 = Füße von der Wand weg
+  freePend(H) {
+    this.pend = { id: H.id, th: -H.th, thv: -H.om, ph: 0, phv: 0, free: true }; return this.pend;
+  }
   applyPendulum(H) {
-    const Pd = this.pend; if (Math.abs(Pd.th) < 1e-4 && Math.abs(Pd.ph) < 1e-4) return;
-    const right = new THREE.Vector3(H.n.z, 0, -H.n.x), hp = H.edge.clone().addScaledVector(H.n, -0.04); hp.y = H.top + 0.035;
+    const Pd = this.pend;
+    if (H.free && H.grip) { this.root.position.set(H.grip.x, H.grip.y - H.D, H.grip.z); }
+    if (Math.abs(Pd.th) < 1e-4 && Math.abs(Pd.ph) < 1e-4) return;
+    const right = new THREE.Vector3(H.n.z, 0, -H.n.x), hp = H.grip ? H.grip.clone() : H.edge.clone().addScaledVector(H.n, -0.04); if (!H.grip) hp.y = H.top + 0.035;
     const yaw = this.root.rotation.y, q = new THREE.Quaternion().setFromEuler(new THREE.Euler(Pd.th, yaw, Pd.ph, "YXZ")), qy = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0));
     const off = this.root.position.clone().sub(hp).applyQuaternion(qy.clone().invert()).applyQuaternion(q);
     this.root.position.copy(hp).add(off);

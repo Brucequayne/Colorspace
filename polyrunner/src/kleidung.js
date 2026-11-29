@@ -24,6 +24,10 @@ export function newDesign(kind, name) {
 }
 export function cloneDesign(d) {
   const o = JSON.parse(JSON.stringify(d || newDesign("top")));
+  // ältere Kopie der Grundform (Badehose): Netz und Schnitt auf den neuen Stand, Farbe/Malerei bleiben
+  if (o.id === BASE_BOTTOM.id && o.mesh && (o.mesh.rev || 0) < BASE_BOTTOM.mesh.rev) {
+    const B = JSON.parse(JSON.stringify(BASE_BOTTOM)); o.mesh = B.mesh; o.waist = B.waist; o.leg = B.leg; o.thick = B.thick; o.stiff = B.stiff;
+  }
   if (o.kind === "bottom") { o.leg = (o.leg && o.leg.length ? o.leg : [{ L: 0, ease: 0 }]).sort((a, b) => a.L - b.L); o.waist = Object.assign({ y: 0.786, ease: 0 }, o.waist); }
   else { o.torso = (o.torso && o.torso.length ? o.torso : [{ y: 0.865, ease: 0.008 }]).sort((a, b) => a.y - b.y); o.sleeve = (o.sleeve && o.sleeve.length ? o.sleeve : [{ t: 0, ease: 0.008 }]).sort((a, b) => a.t - b.t); o.neck = Object.assign({ d: 0.02, w: 0.5, ease: 0.004 }, o.neck); if (o.arm == null) o.arm = 0.015; }
   o.thick = o.thick == null ? 1.5 : o.thick; o.stiff = o.stiff == null ? 0.5 : o.stiff; o.color = o.color || "#E9E5DC";

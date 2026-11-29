@@ -24,6 +24,11 @@ export const TUNE = {
   flank: 1.55, wallD: 0.9,
   // Klettern (Höhen über den Füßen)
   vaultHands: 1.5643, reach: 3.1457, hangDrop: 1.78, shimmy: 1.3,
+  // Frei hängen und schwingen (seit v0.24): Plattform-Rand ohne Wand darunter, Stangen. Schwung bis swingMax (rad), W/S pumpt,
+  // Leertaste lässt los: je weiter außen, desto mehr Schwung in diese Richtung (relH/relV am äußersten Punkt)
+  swingMax: 1.25, swingPump: 4.2, relH: 7.2, relV: 4.6,
+  // Abstoßen von der Wand beim Hängen (Kamera umgedreht + Leertaste)
+  hangKick: 7.6, hangKickUp: 7.0,
   // Fallhöhen in Metern: bis safe nichts, bis stumble Stolpern ohne Abrollen, darüber Beinbruch ohne Abrollen, ab deadly hilft auch Abrollen nicht
   safe: 3.3143, stumble: 5.6, deadly: 10.4286, rollWin: 0.37, lateRoll: 0.13
 };
@@ -137,12 +142,19 @@ export class Mover {
       const top = hit.point.y, up = top - this.pos.y; if (up < minUp || up > maxUp) continue;
       // Wandfläche knapp unter der Kante suchen
       const wo = new THREE.Vector3(this.pos.x, top - 0.08, this.pos.z), wh = this.world.ray(wo, dir, Math.max(R + 0.7, d + 0.35), true);
-      let edge, wn;
+      let edge, wn, real = !!(wh && wh.face);
       if (wh && wh.face) { wn = wh.face.normal.clone().transformDirection(wh.object.matrixWorld); wn.y = 0; if (wn.lengthSq() < 0.3) wn = dir.clone().negate(); wn.normalize(); edge = new THREE.Vector3(wh.point.x, top, wh.point.z); }
-      else { wn = dir.clone().negate(); edge = new THREE.Vector3(this.pos.x + dir.x * R, top, this.pos.z + dir.z * R); }
+      else {
+        // keine Wandfläche getroffen (dünne Stange): von der Trefferstelle zurück zur Figur tasten, bis die Oberfläche aufhört
+        wn = dir.clone().negate(); edge = new THREE.Vector3(this.pos.x + dir.x * R, top, this.pos.z + dir.z * R);
+        for (let e = d - 0.03; e > 0.05; e -= 0.03) {
+          const eh = this.world.ray(new THREE.Vector3(this.pos.x + dir.x * e, top + 0.12, this.pos.z + dir.z * e), DOWN, 0.24, true);
+          if (!eh || Math.abs(eh.point.y - top) > 0.1) { edge.set(this.pos.x + dir.x * (e + 0.03), top, this.pos.z + dir.z * (e + 0.03)); real = true; break; }
+        }
+      }
       // Normale muss uns zugewandt sein (an Ecken trifft der Strahl sonst eine Seitenfläche → falsche Richtung, Rückwurf)
       if (wn.dot(dir) > -0.35) wn = dir.clone().negate();
-      return { top: top, up: up, edge: edge, n: wn };
+      return { top: top, up: up, edge: edge, n: wn, real: real };
     }
     return null;
   }
@@ -334,6 +346,12 @@ export class Mover {
       if (toward && this.grabLedge(dir)) return;
     }
 
+    // --- In der Luft eine Kante ohne Wand darunter fangen (Plattform-Rand, Stange), seit v0.24 ---
+    if (this.mode === "normal" && !wasG && !jumped && this.regrab <= 0 && this.wallT >= 0.1 && !this.low && this.vel.y < 4.5) {
+      const hv = new THREE.Vector3(this.vel.x, 0, this.vel.z), hs = hv.length();
+      if (hs > 1.2) { hv.multiplyScalar(1 / hs); if ((wl < 0.1 || wish.dot(hv) / wl > 0.35) && this.airCatch(hv)) return; }
+    }
+
     // --- Bewegen und Kollision ---
     const vy0 = this.vel.y, vhBefore = new THREE.Vector3(this.vel.x, 0, this.vel.z); this.preVel.copy(this.vel);
     this.pos.addScaledVector(this.vel, dt);
@@ -439,6 +457,8 @@ export class Mover {
       this.startVault(hands ? "hands" : "step", onTop, L, hands ? 0.36 + L.up * 0.14 : 0.2, hs * (hands ? 0.55 : 0.85), hs > 0.5 ? hv.multiplyScalar(1 / hs) : dir);
       this.yaw = yaw; return true;
     }
+    // keine Wand unter der Kante (Plattform-Rand, Stange): frei hängen und schwingen
+    if (!this.wallBelow(L)) { const dp = this.wallDepth(L); return this.startSwing(L, dp <= 0.36, dp); }
     // festhalten: Körper hängt unter der Kante
     const hp = L.edge.clone().addScaledVector(L.n, R + 0.1); hp.y = L.top - T.hangDrop;
     const g = this.world.ray(new THREE.Vector3(hp.x, L.top - 0.3, hp.z), DOWN, T.hangDrop, false);
@@ -448,6 +468,100 @@ export class Mover {
     this.mode = "hang"; this.hang = { edge: L.edge.clone(), n: L.n.clone(), top: L.top, t: 0, from: this.pos.clone(), to: hp, move: 0, phase: 0, swing: Math.min(1, Math.hypot(this.vel.x, this.vel.z) / 6), v0: this.preVel.clone(), feetFree: feetFree, id: (this.hang ? this.hang.id || 0 : 0) + 1 };
     this.vel.set(0, 0, 0); this.yaw = yaw; this.low = false; this.events.push("grab");
     return true;
+  }
+  // Kante voraus in Griffhöhe, ohne die Wand zu berühren (Plattform-Rand, Stange)
+  airCatch(dir) {
+    const L = this.probe(dir, 1.2, TUNE.reach, [R + 0.06, R + 0.2, R + 0.34]); if (!L || !L.real) return false;
+    if (L.n.dot(dir) > -0.4) return false;
+    const dist = L.edge.clone().sub(this.pos).dot(dir); if (dist < R * 0.5 || dist > R + 0.38) return false;
+    // nicht von unten durch eine Decke greifen
+    const up = this.world.ray(new THREE.Vector3(this.pos.x, this.pos.y + 1.0, this.pos.z), new THREE.Vector3(0, 1, 0), Math.max(0.05, L.top - this.pos.y - 1.05), true);
+    if (up) return false;
+    return this.grabLedge(dir);
+  }
+  // Wand unter der Kante? (sonst hängt man frei und kann schwingen)
+  wallBelow(L) {
+    const m = new THREE.Vector3(-L.n.x, 0, -L.n.z).normalize();
+    for (const h of [0.45, 0.9, 1.35]) {
+      const o = new THREE.Vector3(L.edge.x + L.n.x * 0.7, L.top - h, L.edge.z + L.n.z * 0.7), w = this.world.ray(o, m, 1.05, true);
+      if (w && w.face) { const wn = w.face.normal.clone().transformDirection(w.object.matrixWorld); if (Math.abs(wn.y) < 0.4) return true; }
+    }
+    return false;
+  }
+  // Frei hängen: Hände an der Kante (Stange: oben drauf), Körper pendelt darunter (th > 0 = Füße nach vorn, unter die Kante)
+  startSwing(L, bar, depth) {
+    const f = new THREE.Vector3(-L.n.x, 0, -L.n.z).normalize(), D = TUNE.hangDrop + 0.08;
+    const grip = L.edge.clone().addScaledVector(f, bar ? Math.min(depth, 0.3) * 0.5 : 0.04); grip.y = L.top + (bar ? 0.01 : 0.035);
+    const rest = grip.clone(); rest.y -= D;
+    if (!this.free(rest, 1.4, R - 0.06)) return false;
+    // Anfangswinkel aus der Lage, Anfangsschwung aus dem Tempo zur Kante hin
+    const rel = this.pos.clone().sub(grip), th0 = clamp(Math.atan2(rel.dot(f), Math.max(0.3, -rel.y)), -0.9, 0.9);
+    const om0 = clamp(this.preVel.dot(f), -9, 9) / D * 0.85;
+    const old = this.view.clone();
+    this.mode = "hang"; this.low = false;
+    this.hang = { free: true, bar: bar, edge: L.edge.clone(), n: L.n.clone(), top: L.top, grip: grip, D: D, th: th0, om: om0, t: 0, move: 0, phase: 0, swing: 0,
+      v0: this.preVel.clone(), feetFree: true, from: this.pos.clone(), to: rest.clone(), turn: 0, id: (this.hang ? this.hang.id || 0 : 0) + 1 };
+    this.swingPos(); this.smooth.add(old.sub(this.pos)).clampLength(0, 1.2);
+    this.vel.set(0, 0, 0); this.yaw = Math.atan2(f.x, f.z); this.events.push(bar ? "bar" : "grab");
+    return true;
+  }
+  // Platz für den schräg hängenden Körper (Kugeln entlang der Linie Hände → Füße)
+  bodyFree(H) {
+    const f = new THREE.Vector3(-H.n.x, 0, -H.n.z), d = f.multiplyScalar(Math.sin(H.th)); d.y = -Math.cos(H.th);
+    const c = new THREE.Vector3();
+    for (const s of [0.62, 1.0, 1.4, 1.75]) { c.copy(H.grip).addScaledVector(d, s); const b = c.clone(); this.world.collideSphere(c, 0.15, null); if (c.distanceToSquared(b) > 1e-6) return false; }
+    return true;
+  }
+  swingPos() {
+    const H = this.hang, f = new THREE.Vector3(-H.n.x, 0, -H.n.z);
+    this.pos.copy(H.grip).addScaledVector(f, Math.sin(H.th) * H.D); this.pos.y = H.grip.y - Math.cos(H.th) * H.D;
+  }
+  // Schwingen: Pendel um die Hände, W pumpt nach vorn, S nach hinten; Leertaste lässt los (W + Leertaste: hochziehen, wenn oben Platz ist)
+  stepSwing(dt, inp) {
+    const T = TUNE, H = this.hang; H.t += dt;
+    const f = new THREE.Vector3(-H.n.x, 0, -H.n.z), right = new THREE.Vector3(H.n.z, 0, -H.n.x), wish = inp.wish, wl = wish.length();
+    const fw = wl > 0.1 ? wish.dot(f) / wl : 0, sd = wl > 0.1 ? wish.dot(right) / wl : 0, g = T.gravity, Lp = 1.15;
+    let a = -(g / Lp) * Math.sin(H.th) - (Math.abs(fw) > 0.3 ? 0.1 : 0.55) * H.om;
+    if (fw > 0.3 && H.om > -0.2) a += T.swingPump; else if (fw < -0.3 && H.om < 0.2) a -= T.swingPump;
+    H.om += a * dt; H.th += H.om * dt;
+    if (Math.abs(H.th) > T.swingMax) { H.th = Math.sign(H.th) * T.swingMax; if (H.om * H.th > 0) H.om = 0; }
+    // Füße stoßen an etwas (Wand, Boden): Schwung prallt ab
+    H.move = 0;
+    if (Math.abs(H.th) < 0.3 && Math.abs(sd) > 0.45 && Math.abs(fw) < 0.7) {
+      const sg = Math.sign(sd), ng = H.grip.clone().addScaledVector(right, sg * T.shimmy * dt), look = H.grip.clone().addScaledVector(right, sg * 0.35);
+      const ok = (q) => { const h = this.world.ray(new THREE.Vector3(q.x + f.x * (H.bar ? 0 : 0.05), H.top + 0.15, q.z + f.z * (H.bar ? 0 : 0.05)), DOWN, 0.3, true); return h && Math.abs(h.point.y - H.top) < 0.08; };
+      const rest = ng.clone(); rest.y -= H.D;
+      if (ok(ng) && ok(look) && this.free(rest, 1.4, R - 0.06)) { H.grip.copy(ng); H.edge.addScaledVector(right, sg * T.shimmy * dt); H.move = sg; H.phase += T.shimmy * dt / 0.55; }
+    }
+    const prev = this.pos.clone(); this.swingPos();
+    if (!this.bodyFree(H)) { this.pos.copy(prev); H.th -= H.om * dt; H.om *= -0.3; }
+    this.vel.set(0, 0, 0);
+    if (H.t < 0.12) return;
+    if (this.jumpBuf > 0) {
+      this.jumpBuf = 0;
+      const onTop = H.edge.clone().addScaledVector(H.n, -0.45); onTop.y = H.top + 0.01;
+      if (!H.bar && fw > 0.5 && Math.abs(H.th) < 0.7 && this.free(onTop, H_LOW)) { this.startVault("pullup", onTop, { edge: H.edge, n: H.n, top: H.top }, 1.0, 0); return; }
+      // loslassen: Richtung = Seite, auf der man gerade ist; je weiter außen (später), desto mehr Schwung
+      const eff = clamp(Math.abs(H.th) / T.swingMax, 0, 1), sg = Math.abs(H.th) > 0.06 ? Math.sign(H.th) : (Math.sign(H.om) || 1);
+      const k = eff * eff * (3 - 2 * eff);
+      this.vel.copy(f).multiplyScalar(sg * (1.2 + T.relH * k)); this.vel.y = 1.5 + T.relV * k;
+      this.leaveSwing(); this.events.push("swingjump"); this.jumpId++; this.lastRelease = { th: H.th, eff: eff, v: this.vel.clone() };
+    } else if (inp.crouchHeld) {
+      // fallen lassen: Bahn-Geschwindigkeit mitnehmen
+      const tv = H.om * H.D; this.vel.copy(f).multiplyScalar(tv * Math.cos(H.th)); this.vel.y = tv * Math.sin(H.th);
+      this.leaveSwing(); this.events.push("drop");
+    }
+  }
+  // vom Pendel in die Luft: Kapsel an einen freien Platz unter den Händen, Anzeige gleitet hinterher
+  leaveSwing() {
+    const H = this.hang, f = new THREE.Vector3(-H.n.x, 0, -H.n.z), old = this.view.clone();
+    const com = H.grip.clone().addScaledVector(f, Math.sin(H.th) * 1.0); com.y = H.grip.y - Math.cos(H.th) * 1.0;
+    const p = com.clone(); p.y -= 0.9; let ok = false;
+    for (let i = 0; i < 16 && !ok; i++) { if (this.free(p, H_STAND)) ok = true; else p.y -= 0.1; }
+    if (!ok) { p.copy(H.to); p.copy(H.grip); p.y -= H.D; }
+    this.pos.copy(p); this.prev.copy(p);
+    this.smooth.add(old.sub(p)).clampLength(0, 1.5);
+    this.mode = "normal"; this.grounded = false; this.coyote = 0; this.regrab = 0.35; this.apex = this.pos.y; this.airT = 0;
   }
   startVault(kind, target, L, dur, keep, dir) {
     this.mode = "vault";
@@ -535,8 +649,9 @@ export class Mover {
       this.vel.copy(C.dir).multiplyScalar(C.keep); this.grounded = true; this.coyote = TUNE.coyote; this.resolve(); this.ground(true, false); this.apex = this.pos.y;
     }
   }
-  // Hängen an der Kante: hangeln (links/rechts), hochziehen (Leertaste oder vorwärts), loslassen (Strg/C oder rückwärts), Rücksprung (rückwärts + Leertaste)
+  // Hängen an der Kante: hangeln (links/rechts), hochziehen (Leertaste), loslassen (Strg/C), abstoßen (Kamera von der Wand weg drehen oder rückwärts, dann Leertaste)
   stepHang(dt, inp) {
+    if (this.hang.free) return this.stepSwing(dt, inp);
     const T = TUNE, H = this.hang; H.t += dt;
     const right = new THREE.Vector3(H.n.z, 0, -H.n.x), wish = inp.wish, wl = wish.length();
     const toWall = wl > 0.1 ? wish.dot(H.n.clone().negate()) / wl : 0, side = wl > 0.1 ? wish.dot(right) / wl : 0;
@@ -558,16 +673,24 @@ export class Mover {
     this.pos.copy(H.from).lerp(H.to, kg * kg * (3 - 2 * kg));
     if (kg >= 1) H.from.copy(H.to);
     this.vel.set(0, 0, 0);
+    // Kamera umgedreht (seit v0.24): Figur dreht sich schon etwas mit, Leertaste stößt sich von der Wand in Blickrichtung ab
+    const yaw0 = Math.atan2(-H.n.x, -H.n.z), aim = inp.aim != null ? inp.aim : yaw0, turnA = wrap(aim - yaw0);
+    H.turn = damp(H.turn || 0, clamp(turnA, -2.7, 2.7), 6, dt);
+    this.yaw = yaw0 + clamp(H.turn * 0.3, -0.62, 0.62);
+    const aimD = new THREE.Vector3(Math.sin(aim), 0, Math.cos(aim)), away = aimD.dot(H.n) > 0.2;
     if (kg < 1) return;
     const onTop = H.edge.clone().addScaledVector(H.n, -0.45); onTop.y = H.top + 0.01;
-    if (this.jumpBuf > 0 && toWall < -0.5) {
-      // Rücksprung von der Wand
-      this.mode = "normal"; this.vel.set(H.n.x * 5.2, 6.4, H.n.z * 5.2); this.yaw = Math.atan2(H.n.x, H.n.z); this.regrab = 0.5; this.jumpBuf = 0; this.wallJump = 0.3; this.events.push("walljump");
+    if (this.jumpBuf > 0 && (away || toWall < -0.5)) {
+      // abstoßen: in Blickrichtung (mindestens etwas von der Wand weg), sonst (rückwärts gedrückt) gerade weg
+      const d = away ? aimD.clone() : H.n.clone(); d.y = 0; d.normalize();
+      if (d.dot(H.n) < 0.35) { d.addScaledVector(H.n, 0.35 - d.dot(H.n)).normalize(); }
+      this.mode = "normal"; this.vel.copy(d).multiplyScalar(T.hangKick); this.vel.y = T.hangKickUp; this.pos.addScaledVector(H.n, 0.04);
+      this.yaw = Math.atan2(d.x, d.z); this.regrab = 0.3; this.jumpBuf = 0; this.wallJump = 0.3; this.jumpId++; this.events.push("hangjump");
     } else if (this.jumpBuf > 0 && H.t > 0.25) {
       const HL = { edge: H.edge, n: H.n, top: H.top }, dp = this.wallDepth(HL);
       if (dp <= T.wallD && this.startOver("pullover", HL, dp, H.n.clone().negate().addScaledVector(right, side * 0.3), 0)) this.jumpBuf = 0;
       else if (this.free(onTop, H_LOW)) { this.jumpBuf = 0; this.startVault("pullup", onTop, { edge: H.edge, n: H.n, top: H.top }, 0.95 + Math.max(0, H.top - this.pos.y - 1.6) * 0.15, 0); }
-    } else if (inp.crouchHeld || toWall < -0.6) {
+    } else if (inp.crouchHeld) {
       this.mode = "normal"; this.vel.set(H.n.x * 1.0, 0, H.n.z * 1.0); this.regrab = 0.45; this.events.push("drop");
     }
   }
@@ -685,7 +808,8 @@ export class Mover {
       slideSide: this.slideSide || 1, slideT: this.slideT || 0,
       getup: md === "getup" ? { k: clamp(this.getup.t / this.getup.dur, 0, 1), side: this.getup.side, fast: this.getup.fast } : null,
       climb: md === "vault" ? { kind: C.kind, k: clamp(C.t / C.dur, 0, 1), edge: C.edge, n: C.n, top: C.top, side: C.side || 0, hand: C.hand || null, pull: !!C.pull, cu: C.cu || 0, pre: C.pre || 0, depth: C.depth || 0, dir: C.dir } : null,
-      hang: md === "hang" ? { edge: H.edge, n: H.n, top: H.top, move: H.move, phase: H.phase, grab: clamp(H.t / 0.16, 0, 1), swing: H.swing, t: H.t, v0: H.v0, feetFree: H.feetFree, id: H.id } : null,
+      hang: md === "hang" ? { edge: H.edge, n: H.n, top: H.top, move: H.move, phase: H.phase, grab: clamp(H.t / 0.16, 0, 1), swing: H.swing, t: H.t, v0: H.v0, feetFree: H.feetFree, id: H.id,
+        free: !!H.free, bar: !!H.bar, grip: H.grip || null, D: H.D || 0, th: H.th || 0, om: H.om || 0, turn: H.turn || 0 } : null,
       impactK: md === "impact" ? 1 : 0, breakVel: this.breakVel,
       jumpId: this.jumpId, jumpBoth: this.jumpBoth, brush: this.brush, grounded: this.grounded,
       // Gelände für die Beine: Treppe hoch/runter, unruhiger Boden, Mini-Hüpfer, letzte Stufe
