@@ -16,7 +16,9 @@ import { World } from "pru/world.js";
 import { charCSS } from "pru/chared.js";
 
 addTexts({
-  aTitle: L2("Animationen", "Animations"), aHint: L2("Linke Maus: drehen · Rad: zoomen · Leertaste: Pause · Esc: zurück", "Left mouse: orbit · wheel: zoom · Space: pause · Esc: back"),
+  aTitle: L2("Animationen", "Animations"), aHint: L2("Linke Maus: drehen · Rad: zoomen · Leertaste: Pause · bei Pause Gelenkpunkte ziehen (Umschalt = um die Längsachse drehen) · Esc: zurück", "Left mouse: orbit · wheel: zoom · Space: pause · when paused drag joint points (Shift = twist) · Esc: back"),
+  aJoint: L2("Gelenke direkt: Pause, dann einen Gelenkpunkt an der Figur ziehen. Es entsteht automatisch ein Keyframe an dieser Stelle. Umschalt + ziehen dreht das Körperteil um sich selbst.", "Joints directly: pause, then drag a joint point on the figure. A keyframe is created automatically at that spot. Shift + drag twists the body part."),
+  aNotActive: L2("Die Animation läuft an dieser Stelle nicht – erst in der Zeitleiste dorthin springen.", "The animation isn't running here – jump there in the timeline first."),
   aBack: L2("Zurück", "Back"), aExport: L2("Exportieren", "Export"), aImport: L2("Importieren …", "Import …"), aBad: L2("Das sind keine PolyRunner-Animationen.", "These are not PolyRunner animations."),
   aLoaded: L2("Animationen geladen", "Animations loaded"), aActive: L2("läuft gerade zu {p} %", "currently at {p} %"),
   aPose: L2("Haltung", "Posture"), aLean: L2("Vorneigung ganzer Körper", "Forward lean, whole body"), aHip: L2("Hüfthöhe", "Hip height"), aPart: L2("Körperteil", "Body part"),
@@ -37,7 +39,7 @@ addTexts({
   aTl: L2("Zeitleiste", "Timeline"), aTrack: L2("Spur", "Track"), aBody: L2("Ganzer Körper", "Whole body"), aKeySet: L2("Keyframe setzen (K)", "Set keyframe (K)"), aKeyDel: L2("Löschen (Entf)", "Delete (Del)"),
   aKeyPrev: L2("◀ Keyframe", "◀ Keyframe"), aKeyNext: L2("Keyframe ▶", "Keyframe ▶"), aStep: L2("Bild ▶ (→)", "Frame ▶ (→)"), aKeyNone: L2("Kein Keyframe gewählt: an eine Stelle springen (in die Zeitleiste klicken) und „Keyframe setzen“, oder einen Keyframe (Raute) anklicken. Rauten lassen sich ziehen.", "No keyframe selected: jump to a spot (click the timeline) and “Set keyframe”, or click a keyframe (diamond). Diamonds can be dragged."),
   aKeyAt: L2("Keyframe bei {p} %", "Keyframe at {p} %"), aInactive: L2("nicht aktiv", "not active"), aTrackClear: L2("Alle Keyframes dieser Spur löschen", "Delete all keyframes on this track"),
-  aGait: L2("Gangzyklus: rechts läuft dasselbe einen halben Schritt später, gespiegelt – nur links einstellen.", "Gait cycle: the right side does the same half a step later, mirrored – only set the left."),
+  aGait: L2("Gangzyklus: ohne eigene rechte Spur läuft rechts dasselbe einen halben Schritt später, gespiegelt.", "Gait cycle: without its own right track, the right side does the same half a step later, mirrored."),
   aSideOwn: L2("Rechts eigene Spur", "Own track for the right"), aSideL: L2("Links", "Left"), aSideR: L2("Rechts", "Right"), aSideMir: L2("Rechts = Spiegelbild von links", "Right = mirror of left"),
   aCyc: L2("Schleife", "Loop"), aOnce: L2("einmal", "once"), aBase: L2("Grundhaltung (ganze Animation, ohne Zeit)", "Base posture (whole animation, no timing)"),
   aSeeking: L2("springe …", "seeking …"),
@@ -74,6 +76,14 @@ function course() {
 }
 // Kamera-Winkel je Vorführung: Standard schräg von vorn, far = von der anderen Seite, cy = eigener Winkel
 const camYaw = (D) => D.cy != null ? D.cy : D.far ? Math.PI - 0.45 : 0.45;
+// Gelenkpunkte: Knochen → [Teil, Seite] und Endpunkt (Kind-Knochen oder Punkt im eigenen Knochen)
+const BONE_PART = {}; POSE_PARTS.forEach(([p, bn, pair]) => { if (pair) { BONE_PART["Left" + bn] = [p, "L"]; BONE_PART["Right" + bn] = [p, "R"]; } else BONE_PART[bn] = [p, null]; });
+const JTIP = {}; Object.keys(BONE_PART).forEach((bn) => {
+  const s = bn.startsWith("Left") ? "Left" : bn.startsWith("Right") ? "Right" : "", b = bn.slice(s.length);
+  const C = { Hips: "Spine", Spine: "Chest", Chest: "Neck", Neck: "Head", Shoulder: "UpperArm", UpperArm: "LowerArm", LowerArm: "Hand", UpperLeg: "LowerLeg", LowerLeg: "Foot", Foot: "Toes" }[b];
+  JTIP[bn] = C ? [(C === "Spine" || C === "Chest" || C === "Neck" || C === "Head" ? "" : s) + C] : [null, b === "Head" ? [0, 0.17, 0.02] : [0, -0.09, 0]];
+});
+const wrapA = (a) => ((a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
 // Vorführung je Animation: Laufband (tm = Tempo in 1,8-m-Einheiten) oder Bahn (z), Start (x, y), Ende x, Tasten
 const DEMO = {
   idle: { tm: 0 }, walk: { tm: 1.6 }, run: { tm: "run" }, sprint: { tm: "sprint" }, crouch: { tm: 1.6, crouch: true },
@@ -137,7 +147,7 @@ export class AnimEd {
   // ---------- Keyframes: Spur der Auswahl ----------
   isGait() { return KEY_TIME[this.sel] === "g"; }
   isPair() { return !!(POSE_PARTS.find((p) => p[0] === this.part) || [])[2]; }
-  trackName() { if (this.part === "body") return "body"; return this.part + (this.isPair() && !this.isGait() && this.side === "R" && this.hasR() ? "R" : ""); }
+  trackName() { if (this.part === "body") return "body"; return this.part + (this.isPair() && this.side === "R" && this.hasR() ? "R" : ""); }
   hasR() { const A = AKEYS[this.sel]; return !!(A && A.parts[this.part + "R"]); }
   track(create) {
     const k = this.sel, n = this.trackName();
@@ -170,12 +180,17 @@ export class AnimEd {
     if (!K && cyc) K = dir > 0 ? L[0] : L[L.length - 1];
     if (!K) return; this.kSel = K; this.seek(K[0]);
   }
-  // rechte Seite eigene Spur an/aus (nicht im Gangzyklus): an = Kopie des Spiegelbilds von links, aus = rechte Spur löschen
-  setOwnR(on) {
-    const A = AKEYS[this.sel] || (AKEYS[this.sel] = { parts: {} }), p = this.part;
-    if (on) { const L = A.parts[p] || []; A.parts[p + "R"] = L.map((q) => [q[0], q[1], -q[2], -q[3]]); this.side = "R"; }
+  // rechte Seite eigene Spur an/aus: an = Kopie dessen, was rechts gerade läuft (Spiegelbild von links, im Gangzyklus einen halben Zyklus versetzt),
+  // dadurch ändert sich beim Einschalten nichts am Bild; aus = rechte Spur löschen
+  setOwnR(on, quiet) {
+    const A = AKEYS[this.sel] || (AKEYS[this.sel] = { parts: {} }), p = this.part, g = this.isGait();
+    if (on) {
+      const L = A.parts[p] || []; let R = L.map((q) => [g ? Math.round(((q[0] + 0.5) % 1) * 1000) / 1000 : q[0], q[1], -q[2], -q[3]]).sort((a, b) => a[0] - b[0]);
+      if (!R.length) R = [[Math.round(this.curT() * 1000) / 1000, 0, 0, 0]];   // leere Spur würde sofort verworfen: ein neutraler Keyframe hält sie
+      A.parts[p + "R"] = R; this.side = "R";
+    }
     else { delete A.parts[p + "R"]; this.side = "L"; }
-    this.kSel = null; this.cleanKeys(); this.saveKeys(); this.render(); this.preview();
+    this.kSel = null; this.cleanKeys(); this.saveKeys(); if (!quiet) { this.render(); this.preview(); }
   }
   // Vorschau bei Pause: Keyframes neu auf die stehende Figur legen
   preview() {
@@ -195,7 +210,7 @@ export class AnimEd {
     const A = POSE[this.sel] || { lean: 0, hip: 0, parts: {} }, pv = A.parts[this.part] || [0, 0, 0], KA = AKEYS[this.sel];
     const rng = (key, lab, min, max, step, val, unit) => "<h4>" + lab + ' <em data-aout="' + key + '">' + fmt(val) + unit + '</em></h4><input type="range" data-av="' + key + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + val + '">';
     const krng = (i, lab, min, max, val, unit) => "<h4>" + lab + ' <em data-kout="' + i + '">' + fmt(val) + unit + '</em></h4><input type="range" data-kv="' + i + '" min="' + min + '" max="' + max + '" step="0.5" value="' + val + '">';
-    const pair = this.isPair(), gait = this.isGait(), own = pair && !gait && this.hasR();
+    const pair = this.isPair(), gait = this.isGait(), own = pair && this.hasR();
     if (this.kSel && (this.track(false) || []).indexOf(this.kSel) < 0) this.kSel = null;
     const hasTrack = (p) => !!KA && (p === "body" ? !!KA.body : !!(KA.parts[p] || KA.parts[p + "R"]));
     let h = "<h4 class=\"pru-atit\">" + esc(t("an_" + this.sel)) + ' <small>' + (KEY_TIME[this.sel] ? t("aCyc") : t("aOnce")) + "</small></h4>" +
@@ -204,14 +219,15 @@ export class AnimEd {
       '<div class="pru-tlb"><button class="pru-pri" data-a="kset">' + t("aKeySet") + '</button><button data-a="kdel"' + (this.kSel ? "" : " disabled") + ">" + t("aKeyDel") + "</button></div>" +
       "<h4>" + t("aTrack") + '</h4><div class="pru-opts pru-aparts"><button data-ap="body" aria-pressed="' + (this.part === "body") + '">' + t("aBody") + (hasTrack("body") ? " ◆" : "") + "</button>" +
       POSE_PARTS.map(([p]) => '<button data-ap="' + p + '" aria-pressed="' + (p === this.part) + '">' + esc(t("ap_" + p)) + (hasTrack(p) ? " ◆" : "") + "</button>").join("") + "</div>";
-    if (pair && gait) h += "<p>" + t("aGait") + "</p>";
-    if (pair && !gait) h += '<label class="pru-chk"><input type="checkbox" data-a2="ownr"' + (own ? " checked" : "") + "> " + t("aSideOwn") + "</label>" +
-      (own ? '<div class="pru-seg"><button data-side="L" aria-pressed="' + (this.side !== "R") + '">' + t("aSideL") + '</button><button data-side="R" aria-pressed="' + (this.side === "R") + '">' + t("aSideR") + "</button></div>" : "<p>" + t("aSideMir") + "</p>");
+    if (pair && gait && !own) h += "<p>" + t("aGait") + "</p>";
+    if (pair) h += '<label class="pru-chk"><input type="checkbox" data-a2="ownr"' + (own ? " checked" : "") + "> " + t("aSideOwn") + "</label>" +
+      (own ? '<div class="pru-seg"><button data-side="L" aria-pressed="' + (this.side !== "R") + '">' + t("aSideL") + '</button><button data-side="R" aria-pressed="' + (this.side === "R") + '">' + t("aSideR") + "</button></div>" : gait ? "" : "<p>" + t("aSideMir") + "</p>");
     if (this.kSel) {
       const K = this.kSel; h += '<h4 class="pru-kat">' + t("aKeyAt").replace("{p}", fmt(K[0] * 100)) + "</h4>";
       h += this.part === "body" ? krng(1, t("aLean"), -45, 45, K[1], "°") + krng(2, t("aHip"), -30, 20, K[2], " cm") : krng(1, t("aX"), -120, 120, K[1], "°") + krng(2, t("aY"), -120, 120, K[2], "°") + krng(3, t("aZ"), -120, 120, K[3], "°");
     } else h += "<p>" + t("aKeyNone") + "</p>";
     if (this.track(false)) h += '<div class="pru-col"><button data-a="kclear">' + t("aTrackClear") + "</button></div>";
+    h += '<p class="pru-ajh">' + t("aJoint") + "</p>";
     h += '<details class="pru-agen pru-abase"' + (this.baseOpen ? " open" : "") + "><summary>" + t("aBase") + "</summary>" +
       rng("lean", t("aLean"), -40, 40, 0.5, A.lean, "°") + rng("hip", t("aHip"), -25, 15, 0.5, A.hip, " cm") +
       (this.part !== "body" ? "<h4>" + esc(t("ap_" + this.part)) + "</h4>" + rng("x", t("aX"), -90, 90, 0.5, pv[0], "°") + rng("y", t("aY"), -90, 90, 0.5, pv[1], "°") + rng("z", t("aZ"), -90, 90, 0.5, pv[2], "°") + (pair ? "<p>" + t("aPair") + "</p>" : "") : "") + "</details>" +
@@ -286,9 +302,9 @@ export class AnimEd {
       } else this.seek(tAt(e.clientX));
     });
     this.h = {
-      down: (e) => { e.preventDefault(); this.drag = { x: e.clientX, y: e.clientY }; },
-      move: (e) => { if (!this.drag) return; const dx = e.clientX - this.drag.x, dy = e.clientY - this.drag.y; this.drag.x = e.clientX; this.drag.y = e.clientY; this.camT.yaw -= dx * 0.008; this.camT.pitch = clamp(this.camT.pitch + dy * 0.006, -0.5, 1.2); },
-      up: () => { this.drag = null; },
+      down: (e) => { e.preventDefault(); if (e.button === 0 && this.jointDown(e)) return; this.drag = { x: e.clientX, y: e.clientY }; },
+      move: (e) => { if (this.jdrag) { this.jointMove(e); return; } if (!this.drag) { this.jointHover(e); return; } const dx = e.clientX - this.drag.x, dy = e.clientY - this.drag.y; this.drag.x = e.clientX; this.drag.y = e.clientY; this.camT.yaw -= dx * 0.008; this.camT.pitch = clamp(this.camT.pitch + dy * 0.006, -0.5, 1.2); },
+      up: () => { this.drag = null; if (this.jdrag) { this.jdrag = null; this.saveKeys(); this.render(); } },
       wheel: (e) => { e.preventDefault(); this.camT.dist = clamp(this.camT.dist * Math.exp(e.deltaY * 0.0012), 1.2, 9); },
       ctx: (e) => e.preventDefault()
     };
@@ -377,7 +393,78 @@ export class AnimEd {
     const act = this.$("#pru-aact"); const txt = t("aActive").replace("{p}", Math.round(this.actW * 100)); if (act.textContent !== txt) act.textContent = txt;
     act.style.setProperty("--w", Math.round(this.actW * 100) + "%");
     this.tlUpdate(false);
+    this.jointHandles();
     this.engine.tick(dt);
+  }
+  // ---------- Gelenkpunkte direkt ziehen (seit v0.25.2) ----------
+  // Je Körperteil ein Punkt an seinem Ende (Knie für den Oberschenkel, Knöchel für den Unterschenkel …). Ziehen dreht das Körperteil so, dass sein
+  // Ende der Maus folgt (Umschalt: um die Längsachse). Das wird als Keyframe der gewählten Animation an der aktuellen Stelle gespeichert.
+  skel() { return this.fig && this.figMode === "char" ? this.fig.b : this.runner.b; }
+  tipPos(bn, S) {
+    const T = JTIP[bn]; if (!T) return null;
+    if (T[0]) return S[T[0]].getWorldPosition(new THREE.Vector3());
+    return S[bn].localToWorld(new THREE.Vector3(T[1][0], T[1][1], T[1][2]));
+  }
+  jointHandles() {
+    const show = this.paused && !this.seeking;
+    if (!this.hg) {
+      this.hg = new THREE.Group(); this.hgeo = new THREE.SphereGeometry(1, 12, 8); this.engine.scene.add(this.hg);
+      Object.keys(BONE_PART).forEach((bn) => { const m = new THREE.Mesh(this.hgeo, new THREE.MeshBasicMaterial({ color: 0xC6C5B9, depthTest: false, transparent: true, opacity: 0.9 })); m.renderOrder = 40; m.name = bn; this.hg.add(m); });
+    }
+    this.hg.visible = show; if (!show) return;
+    const S = this.skel(); if (this.fig && this.figMode === "char") this.fig.root.updateMatrixWorld(true); else this.runner.root.updateMatrixWorld(true);
+    const cam = this.engine.camera;
+    this.hg.children.forEach((m) => {
+      const p = this.tipPos(m.name, S); if (!p) { m.visible = false; return; } m.visible = true; m.position.copy(p);
+      const [pt, sd] = BONE_PART[m.name], sel = pt === this.part && (!sd || (this.jSide || "L") === sd);
+      m.scale.setScalar(cam.position.distanceTo(p) * (sel || m.name === this.jHover ? 0.011 : 0.0075));
+      m.material.color.set(sel ? 0xE2621B : m.name === this.jHover ? 0xECEAE4 : 0xC6C5B9);
+    });
+  }
+  // nächster Gelenkpunkt unter der Maus (Bildpunkte), höchstens 14 px entfernt
+  jointAt(e) {
+    if (!this.paused || !this.hg || !this.hg.visible) return null;
+    const r = this.cv.getBoundingClientRect(), cam = this.engine.camera; let best = null, bd = 14 * 14;
+    this.hg.children.forEach((m) => { if (!m.visible) return; const v = m.position.clone().project(cam); if (v.z > 1) return; const x = (v.x + 1) / 2 * r.width + r.left, y = (1 - v.y) / 2 * r.height + r.top, d = (x - e.clientX) ** 2 + (y - e.clientY) ** 2; if (d < bd) { bd = d; best = m.name; } });
+    return best;
+  }
+  jointHover(e) { const h = this.jointAt(e); if (h !== this.jHover) { this.jHover = h; this.cv.style.cursor = h ? "grab" : ""; } }
+  jointDown(e) {
+    const bn = this.jointAt(e); if (!bn) return false;
+    const w = this.runner.kw ? this.runner.kw[this.sel] || 0 : 0; if (w < 0.05) { this.app.toast(t("aNotActive")); return true; }
+    const [part, side] = BONE_PART[bn], mir = !!(this.runner.km && this.runner.km[this.sel]);
+    this.part = part; this.jSide = side;
+    // Paare: jede Seite bekommt ihre eigene Spur (sonst würde die andere Seite mitwandern); gespiegelte Ausführung: Seiten getauscht
+    if (side) { if (!this.hasR()) this.setOwnR(true, true); this.side = mir ? (side === "L" ? "R" : "L") : side; } else this.side = "L";
+    this.saveUI(); this.setKey();
+    this.jdrag = { bn: bn, sgn: mir ? -1 : 1, x: e.clientX, y: e.clientY, w: w };
+    this.cv.style.cursor = "grabbing";
+    return true;
+  }
+  jointMove(e) {
+    const J = this.jdrag, K = this.kSel; if (!K) return;
+    const S = this.skel(), bone = S[J.bn], rb = this.runner.b[J.bn]; if (!bone || !rb) return;
+    if (this.fig && this.figMode === "char") this.fig.root.updateMatrixWorld(true); else this.runner.root.updateMatrixWorld(true);
+    let d = [0, 0, 0];
+    if (e.shiftKey) d[1] = (e.clientX - J.x) * 0.012;   // um die Längsachse drehen
+    else {
+      const A = bone.getWorldPosition(new THREE.Vector3()), B = this.tipPos(J.bn, S), cam = this.engine.camera, r = this.cv.getBoundingClientRect();
+      const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), cam);
+      const n = cam.getWorldDirection(new THREE.Vector3()), pl = new THREE.Plane().setFromNormalAndCoplanarPoint(n, B), P = ray.ray.intersectPlane(pl, new THREE.Vector3()); if (!P) return;
+      const d0 = B.clone().sub(A), d1 = P.clone().sub(A); if (d0.lengthSq() < 1e-8 || d1.lengthSq() < 1e-8) return;
+      const qw = new THREE.Quaternion().setFromUnitVectors(d0.normalize(), d1.normalize()), pq = bone.parent.getWorldQuaternion(new THREE.Quaternion());
+      const ql = pq.clone().invert().multiply(qw).multiply(pq), qn = ql.multiply(rb.quaternion.clone()), en = new THREE.Euler().setFromQuaternion(qn, "XYZ");
+      d = [wrapA(en.x - rb.rotation.x), wrapA(en.y - rb.rotation.y), wrapA(en.z - rb.rotation.z)];
+      if (Math.max(Math.abs(d[0]), Math.abs(d[1]), Math.abs(d[2])) > 0.9) return;   // Euler-Sprung (Winkel-Mehrdeutigkeit): diesen Schritt auslassen
+    }
+    J.x = e.clientX; J.y = e.clientY;
+    const deg = 180 / Math.PI / Math.max(0.05, J.w), cl = (v) => Math.round(clamp(v, -180, 180) * 10) / 10;
+    K[1] = cl(K[1] + d[0] * deg); K[2] = cl(K[2] + J.sgn * d[1] * deg); K[3] = cl(K[3] + J.sgn * d[2] * deg);
+    this.preview(); this.syncKeyInputs();
+  }
+  syncKeyInputs() {
+    const K = this.kSel; if (!K) return;
+    for (let i = 1; i < K.length; i++) { const inp = this.root.querySelector('[data-kv="' + i + '"]'), o = this.root.querySelector('[data-kout="' + i + '"]'); if (inp) inp.value = K[i]; if (o) o.textContent = fmt(K[i]) + "°"; }
   }
   camFollow(p, dt) {
     const c = this.cam, T = this.camT; c.yaw = damp(c.yaw, T.yaw, 10, dt); c.pitch = damp(c.pitch, T.pitch, 10, dt); c.dist = damp(c.dist, T.dist, 8, dt);
@@ -391,7 +478,7 @@ export class AnimEd {
     this.engine.focus(this.camP);
   }
   dispose() {
-    this.dead = true; clearTimeout(this.st); clearTimeout(this.sk); store.set(KEYS.pose, clonePose(POSE)); store.set(KEYS.akeys, cloneKeys(AKEYS));
+    this.dead = true; clearTimeout(this.st); clearTimeout(this.sk); if (this.hg) { this.engine.scene.remove(this.hg); this.hgeo.dispose(); this.hg.children.forEach((m) => m.material.dispose()); } store.set(KEYS.pose, clonePose(POSE)); store.set(KEYS.akeys, cloneKeys(AKEYS));
     this.cv.removeEventListener("mousedown", this.h.down); window.removeEventListener("mousemove", this.h.move); window.removeEventListener("mouseup", this.h.up);
     this.cv.removeEventListener("wheel", this.h.wheel); this.cv.removeEventListener("contextmenu", this.h.ctx);
     if (this.fig) this.fig.dispose(); this.runner.dispose(); this.engine.scene.remove(this.rg); this.mw.dispose(); this.root.remove();
@@ -416,7 +503,7 @@ const CSS = `
 .pru-tl i.on{background:#E2621B;outline:2px solid #ECEAE4}
 .pru-tl u{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:#E2621B;pointer-events:none;text-decoration:none}
 .pru-tlb{display:flex;gap:4px;margin-bottom:4px}.pru-tlb button{flex:1;font-size:11px!important;padding:6px 4px!important}
-.pru-kat{color:#E2621B!important}
+.pru-kat{color:#E2621B!important}.pru-ajh{color:#8E9298!important;font-size:11px!important}
 .pru-chk{display:flex;align-items:center;gap:6px;font-size:12px;color:#C6C5B9;margin:6px 0}
 .pru-agen{margin-top:12px;border-top:1px solid #3A3D42;padding-top:6px}.pru-agen summary{cursor:pointer;font-weight:700;color:#C6C5B9}
 `;

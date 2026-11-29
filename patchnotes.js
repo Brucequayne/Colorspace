@@ -3,6 +3,15 @@
    Die Versionsnummer auf den Kacheln kommt aus dem obersten Eintrag. */
 window.PATCHNOTES = {
   polyrunner: [
+    { v: "0.25.2", t: "2026-11-29T11:35:00+01:00",
+      de: ["Animations-Editor: Gelenke direkt mit der Maus ausrichten. Bei Pause zeigt die Figur Gelenkpunkte, je Körperteil einer an seinem Ende (Knie für den Oberschenkel, Knöchel für den Unterschenkel, Ellbogen für den Oberarm …). Einen Punkt ziehen dreht das Körperteil so, dass sein Ende der Maus folgt. Mit Umschalt + ziehen dreht es sich um die eigene Längsachse.",
+           "Beim Ziehen entsteht automatisch ein Keyframe an der aktuellen Stelle der Zeitleiste (oder der vorhandene dort wird geändert). Die Regler laufen dabei mit, du kannst danach fein nachstellen.",
+           "Links und rechts getrennt, auch beim Gehen, Laufen und Sprinten: Zieht man einen Gelenkpunkt einer Seite, bekommt dieses Körperteil automatisch eine eigene Spur für rechts, und nur die gezogene Seite bewegt sich. Über „Rechts eigene Spur“ und die Knöpfe Links/Rechts geht das auch mit den Reglern. Ohne eigene Spur läuft rechts wie bisher gespiegelt (im Gangzyklus einen halben Schritt später).",
+           "Beim Einschalten der eigenen rechten Spur wird übernommen, was rechts gerade läuft, das Bild ändert sich dadurch nicht."],
+      en: ["Animation editor: pose joints directly with the mouse. While paused, the figure shows joint points, one per body part at its end (knee for the thigh, ankle for the shin, elbow for the upper arm …). Dragging a point turns the body part so its end follows the mouse. Shift + drag twists it around its own long axis.",
+           "Dragging automatically creates a keyframe at the current spot on the timeline (or changes the one already there). The sliders follow along, so you can fine-tune afterwards.",
+           "Left and right separately, also when walking, running and sprinting: when you drag a joint point on one side, that body part automatically gets its own track for the right, and only the dragged side moves. With “Own track for the right” and the Left/Right buttons this also works with the sliders. Without its own track, the right side is mirrored as before (in the gait cycle half a step later).",
+           "When you switch on the own right track, whatever is currently running on the right is copied, so the picture doesn't change."] },
     { v: "0.25.1", t: "2026-11-29T11:25:00+01:00",
       de: ["Haare gelen: Im Charakter-Editor gibt es unter Haare die neuen Werkzeuge Gel und Auswaschen. Mit gedrückter linker Maus über den Kopf ziehen kämmt die Strähnen unter dem Pinsel in Zugrichtung, wie mit einem Kamm durch die Haare. So entstehen Frisuren statt einfach herunterhängender Haare: nach hinten gegelt, Seitenscheitel, Stacheln, Tolle.",
            "Drei Regler für das Gel: Stärke (wie viel ein Strich verändert, mehrmals drüberziehen = stärker), Anheben (flach am Kopf bis senkrecht abstehend) und Halt (locker und fallend bis fest wie Gel).",

@@ -35,7 +35,7 @@ export function setPose(o) { for (const k in POSE) delete POSE[k]; Object.assign
 // ---------- Keyframes je Animation (seit v0.25, Animations-Editor) ----------
 // Jede Animation hat eine Zeitleiste 0…1. Darauf liegen Spuren: body [Vorneigung Grad, Hüfthöhe cm] und je Körperteil [x, y, z] in Grad
 // (vor/zurück, drehen, seitlich). Paare: Spur „uleg“ = links; „ulegR“ = rechts, fehlt sie, ist rechts das Spiegelbild von links.
-// Gangzyklen (KEY_TIME „g“): rechts = links einen halben Zyklus später, gespiegelt – man stellt nur ein Bein ein.
+// Gangzyklen (KEY_TIME „g“): ohne eigene rechte Spur ist rechts = links einen halben Zyklus später, gespiegelt; mit „ulegR“ (seit v0.25.2) gilt die eigene Spur.
 // Zwischen Keyframes weich interpoliert (Catmull-Rom, bei Schleifen über das Ende hinweg). Die Werte kommen nach den Gelenk-Federn auf die
 // fertige Bewegung obendrauf, gewichtet damit, wie stark die Animation gerade läuft – die eigentliche Bewegung (Tempo, Gelände, IK) bleibt.
 // Spurformat: body: [[t, lean, hip], …], parts.<teil>: [[t, x, y, z], …]
@@ -599,8 +599,9 @@ export class Runner {
         const L = A.parts[pk], R = A.parts[pk + "R"]; if (!L && !R) return;
         if (!pair) { const v = evalTrack(L, t, cyc, 3); addB(bn, v[0] * DEG * w, (mir ? -1 : 1) * v[1] * DEG * w, (mir ? -1 : 1) * v[2] * DEG * w); return; }
         const vl = evalTrack(L, t, cyc, 3);
-        const vr = gait ? evalTrack(L, (t + 0.5) % 1, cyc, 3) : R ? evalTrack(R, t, cyc, 3) : vl;
-        const own = [vl[0], vl[1], vl[2]], oth = gait || !R ? [vr[0], -vr[1], -vr[2]] : [vr[0], vr[1], vr[2]];   // rechts gespiegelt, wenn es keine eigene Spur hat
+        // rechts: eigene Spur (seit v0.25.2 auch im Gangzyklus, gleiche Zeit), sonst Spiegelbild von links (im Gangzyklus einen halben Zyklus später)
+        const vr = R ? evalTrack(R, t, cyc, 3) : gait ? evalTrack(L, (t + 0.5) % 1, cyc, 3) : vl;
+        const own = [vl[0], vl[1], vl[2]], oth = R ? [vr[0], vr[1], vr[2]] : [vr[0], -vr[1], -vr[2]];
         const left = mir ? [oth[0], -oth[1], -oth[2]] : own, right = mir ? [own[0], -own[1], -own[2]] : oth;   // gespiegelte Ausführung: Seiten tauschen
         addB("Left" + bn, left[0] * DEG * w, left[1] * DEG * w, left[2] * DEG * w); addB("Right" + bn, right[0] * DEG * w, right[1] * DEG * w, right[2] * DEG * w);
       });
