@@ -2,14 +2,18 @@
 // Aufbau eines Fachs: siehe faecher/index.js. Themen ohne Aufgaben (geplant: true) erscheinen auf dem Laptop als „bald“.
 import { L2 } from "le/core.js";
 import { KOPFRECHNEN } from "le/faecher/kopfrechnen.js";   // Minispiel seit v0.22
+import { WERTETABELLE, RABATT, FLAECHE, GLUECKSRAD } from "le/faecher/mathe7.js";   // seit v0.23
+import { TERMWAAGE } from "le/faecher/termwaage.js";
+import { WINKEL } from "le/faecher/winkel.js";
+import { SYMMETRIE } from "le/faecher/symmetrie.js";
 import { shuffle } from "le/faecher/werkzeug.js";
 
 export default {
   id: "mathe", name: L2("Mathe", "Maths"), kurz: "M", farbe: "#ED6A5E",
   // Spielarten, die für dieses Fach geplant sind (neben Multiple Choice und Eingabe)
-  spiele: [{ id: "zahlenstrahl", name: L2("Zahlenstrahl", "Number line") }, { id: "geometrie", name: L2("Geometrie-Baukasten (Winkel, Flächen)", "Geometry kit") }],
+  spiele: [{ id: "zahlenstrahl", name: L2("Zahlenstrahl", "Number line") }],
   themen: [
-    KOPFRECHNEN,
+    KOPFRECHNEN, WINKEL, SYMMETRIE, FLAECHE, WERTETABELLE, RABATT, TERMWAAGE, GLUECKSRAD,
     // Test für v0.1: kleines Einmaleins, 10 Aufgaben, Ergebnis eintippen. Keine Aufgabe doppelt, ×1 nur selten.
     {
       id: "einmaleins", name: L2("Kleines 1×1", "Times tables"), klasse: 5, art: "eingabe", anzahl: 10,
@@ -21,7 +25,6 @@ export default {
       }
     },
     { id: "brueche", name: L2("Brüche", "Fractions"), klasse: 6, geplant: true },
-    { id: "prozent", name: L2("Prozentrechnung", "Percentages"), klasse: 7, geplant: true },
     { id: "gleichungen", name: L2("Lineare Gleichungen", "Linear equations"), klasse: 8, geplant: true },
     { id: "pythagoras", name: L2("Satz des Pythagoras", "Pythagorean theorem"), klasse: 9, geplant: true },
     { id: "quadratisch", name: L2("Quadratische Funktionen", "Quadratic functions"), klasse: 10, geplant: true }

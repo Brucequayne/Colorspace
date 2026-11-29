@@ -224,6 +224,8 @@ Ein Minispiel ist ein Thema mit `art: "spiel"`. learn.js bleibt allgemein: Einst
 Gemeinsames in `faecher/spiele.js`: `stufen()` (Leicht/Mittel/Schwer, Faktor 1 / 1,3 / 1,6), `wertung()` (0–10 Punkte → 150 / 75 / 25 / 5 € wie beim Periodensystem), `minispiel()`, `mcSpiel()` (Multiple Choice mit Erklärung).
 Spiele: `kopfrechnen.js` (Mathe), `fehler.js` (Deutsch und Englisch, Sätze mit `{falsch|richtig}`), `familia.js` (Spanisch, Stammbaum, Hinweise werden aus den Verwandtschaften erzeugt und sind immer eindeutig), `tierklassen.js` (Biologie), `phaenomene.js` (Physik), `zeitstrahl.js` (Geschichte).
 
+Mathe seit v0.23: `aufgaben.js` ist ein gemeinsamer Ablauf für Aufgaben mit Eingabefeldern (`zahl` mit Toleranz, `bruch` – 3/8, 0,375 und 37,5 % zählen gleich –, `wahl` als Knöpfe; optional `nachher` ersetzt nach dem Prüfen das Bild). Darauf laufen `mathe7.js` (Wertetabelle füllen, Rabatt-Shop, Fläche & Umfang, Glücksrad-Wette) und `symmetrie.js` (Achse oder Punkt?, Symmetrien werden aus den Koordinaten berechnet). Eigene Abläufe haben `termwaage.js` (Gleichungen an der Balkenwaage, Zustand a·x + b = c·x + d) und `winkel.js` (Schenkel ziehen, Pointer-Events direkt am SVG).
+
 ## Speicher im Browser
 
 `leaarn-scene-v1` (Map), `leaarn-save-v1` (Geld, Lernstatistik), `leaarn-houses-v1` (Häuser aus dem Haus-Editor),
