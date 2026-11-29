@@ -331,6 +331,15 @@ window.PATCHNOTES = {
       en: ["WeFX is here: a new video tool for creative effects, built like Frame Painter (large preview, player with I/O range, fullscreen, foldable bar)", "Effect chain: effects work one after another from top to bottom, each gets the result of the one before. Change the order by drag and drop on the handle or with the arrow keys", "Every effect has its own sliders, a mix slider for its strength, and can be switched off, duplicated and reset", "First three effects: wave, RGB split and pixel (blocks or dot grid)", "Export as Full HD MP4 at 24, 25, 30 or 60 frames per second, with sound and only inside the I/O range, plus single frame as PNG", "Each effect lives in its own file, so effects can grow as deep as needed later without making the tool shaky"] }
   ],
   leaarn: [
+    { v: "0.24.1", t: "2026-11-30T00:49:00+01:00",
+      de: ["Hotfix: Hast du neben dem Starterhaus ein gemietetes oder gekauftes Haus, ist das jetzt immer dein Zuhause. „Wohnung einrichten“ öffnet dieses Haus, auch wenn du es schon vor v0.24 gemietet hattest.",
+        "Neben dem Starterhaus kannst du nur noch ein Haus haben. Willst du ein anderes kaufen oder mieten, fragt der Makler nach. Das alte Haus wird abgegeben, deine Möbel kommen ins Lager, und ein Kaufpreis wird erstattet.",
+        "Gekaufte Häuser kannst du an der Tür wieder verkaufen (voller Kaufpreis zurück).",
+        "Das Möbel-Lager hat unbegrenzt Platz."],
+      en: ["Hotfix: if you have a rented or bought house besides the starter house, it is now always your home. “Furnish your home” opens that house, even if you rented it before v0.24.",
+        "Besides the starter house you can only have one house. If you want to buy or rent another one, the estate agent asks first. The old house is given up, your furniture goes into storage and a purchase price is refunded.",
+        "Bought houses can be sold again at the door (full price back).",
+        "Furniture storage has unlimited space."] },
     { v: "0.24", t: "2026-11-30T00:25:00+01:00",
       de: ["Neu am Laptop: „Wohnung einrichten“. Von oben auf dein Zuhause schauen, Möbel anklicken, woanders abstellen und mit R drehen. Grün heißt passt, rot heißt kein Platz.",
         "Möbel-Lager: Mit Entf (oder „Ins Lager“) räumst du Möbel aus der Wohnung, aus dem Lager stellst du sie wieder auf. Das Lager siehst du nur beim Einrichten.",

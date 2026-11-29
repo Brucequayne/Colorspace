@@ -109,6 +109,15 @@ export function einziehen(world, h) {
   const nh = world.houses.find((x) => hausId(x) === id); if (nh) rebuild(world, nh);
   return n ? fm(t("woMoved"), { h: hausName(h.e.k), n: n }) : fm(t("woMoved0"), { h: hausName(h.e.k) });
 }
+// Zuhause prüfen (seit v0.24.1): Hat man neben dem Starterhaus ein gekauftes/gemietetes Haus, ist das immer das Zuhause
+// (auch bei Spielständen, in denen vor v0.24 gemietet wurde). Gehört einem das Zuhause nicht mehr, zurück ins Starterhaus.
+export function pruefen(world) {
+  const w = W(), B = save().besitz || {}, own = world.houses.find((h) => !h.e.home && B[h.e.k] && kaufbar(h.e.k));
+  const cur = world.houses.find((h) => hausId(h) === w.haus);
+  if (cur && !cur.e.home && !B[cur.e.k]) return ausziehen(world, cur.e.k);
+  if (own && (!cur || cur.e.home)) return einziehen(world, own);
+  return null;
+}
 // Mietvertrag für Hausart k beendet (nicht bezahlt oder gekündigt)
 export function ausziehen(world, k) {
   const w = W(); let msg = null;

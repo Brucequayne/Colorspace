@@ -14,7 +14,7 @@ import { Outfit } from "le/outfit.js";
 import { outfitPruefen } from "le/kleidung.js";
 import { LH } from "le/houses.js";
 import { LAGER, ITEMS, inv, sel, take } from "le/items.js";
-import { Einrichten, applyAll, restoreAll, wohnHaus, einziehen, ausziehen } from "le/wohnung.js";   // Wohnung einrichten (seit v0.24)
+import { Einrichten, applyAll, restoreAll, wohnHaus, einziehen, ausziehen, pruefen } from "le/wohnung.js";   // Wohnung einrichten (seit v0.24)
 
 addTexts({
   pHelp: L2("WASD/Pfeile laufen · Umschalt rennen · Leertaste springen · E benutzen · F essen/trinken (am Kleiderschrank: Outfit) · I Inventar · 1–9 Schnellauswahl · Maus bewegen dreht die Kamera · Rad zoomt · Esc Pause", "WASD/arrows walk · Shift run · Space jump · E use · F eat/drink (at the wardrobe: outfit) · I inventory · 1–9 hotbar · move the mouse to turn the camera · wheel zooms · Esc pause"),
@@ -47,9 +47,10 @@ export class Play {
       this.shown = geld(); this.money();
       // Umzug (seit v0.24): gekauftes/gemietetes Haus wird das Zuhause, Möbel des alten Zuhauses ins Lager; Kündigung: zurück ins Starterhaus
       if (a === "buy" || a === "rent") { const h = this.mkH && this.mkH.e.k === k && this.world.houses.includes(this.mkH) ? this.mkH : this.world.houses.find((x) => x.e.k === k); if (h) { const m = einziehen(this.world, h); if (m) this.app.toast(m); } }
-      if (a === "cancel") { const m = ausziehen(this.world, k); if (m) this.app.toast(m); this.lockDoors(k); }
+      if (a === "cancel" || a === "sell" || a === "gone") { const m = ausziehen(this.world, k); if (m && a !== "gone") this.app.toast(m); this.lockDoors(k); }   /* gone: altes Haus beim Wechsel abgegeben (seit v0.24.1) */
     });
     this.rent();
+    { const m = pruefen(this.world); if (m) this.app.toast(m); }   /* gemietetes/gekauftes Haus ist das Zuhause (seit v0.24.1) */
     applyAll(this.world);   // gespeicherte Möbel-Aufstellung in die Häuser (seit v0.24)
     this.spawn();
     const c = app.engine.renderer.domElement;
@@ -187,6 +188,7 @@ export class Play {
   }
   // ---------- Wohnung einrichten (seit v0.24) ----------
   openWohnung() {
+    { const m = pruefen(this.world); if (m) this.app.toast(m); }
     const h = wohnHaus(this.world); this.closeLearn(); if (!h) { this.app.toast(t("pNoHome")); return; }
     if (this.seat) this.stand();
     this.einr = new Einrichten(this, h); this.hud.classList.add("le-dimhud", "le-wohud");
