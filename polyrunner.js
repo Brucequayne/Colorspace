@@ -16,6 +16,7 @@
     "menu.js",    // Hauptmenü, Einstellungen
     "haare.js",   // Haare: Anime-Strähnen mit Physik, Malen auf der Kopfhaut
     "rig.js",     // Rig der Spielfigur: Gelenke + Gewichte
+    "model_remap.js", // Übersetzung alter Kleidungsnetze auf das Modell vom 29.11.2026 (Punktnummern, seit v0.24.1)
     "kleider_basis.js", // Grundformen für neue Kleidung (Badehose als Punkt-Netz)
     "kleidung.js",// Kleidung: Entwürfe aus Ringen → Stoffnetz mit Dicke und Physik
     "figur.js",   // Spielfigur: Modell (model/figur.bin) auf dem Skelett, Haut, Augen, Brauen, enge Kleidung

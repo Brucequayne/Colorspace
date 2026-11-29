@@ -3,6 +3,15 @@
    Die Versionsnummer auf den Kacheln kommt aus dem obersten Eintrag. */
 window.PATCHNOTES = {
   polyrunner: [
+    { v: "0.24.1", t: "2026-11-29T10:50:00+01:00",
+      de: ["Neues Spielermodell: Dein überarbeitetes FBX vom 29.11. ist jetzt die Spielfigur. Dein Rig, die Gelenke und alle Animationen laufen unverändert darauf. Das Modell lag im FBX etwa 2 cm weiter vorn als das alte, das wird beim Einbauen ausgeglichen.",
+           "Die Badehose passt wieder: Kleidungsnetze hängen mit Punktnummern an der Haut des Modells, und die Nummern haben sich mit dem neuen FBX geändert. Deine Badehosen-Grundform ist auf die neue Haut übersetzt. Der Abstand zur Haut bleibt gleich, die Hose wandert mit dem Körper mit.",
+           "Auch deine im Browser gespeicherten Hosen und alte exportierte Kleidungs-Dateien (PolyRunner_Kleid_*.json) werden beim Laden automatisch auf das neue Modell übersetzt. Farbe und Malerei bleiben erhalten. Neue Netze tragen die Modell-Nummer, damit nichts doppelt übersetzt wird.",
+           "Haare bleiben, wo sie sind: Die Haarwurzeln sitzen auf der Kopfhaut, und der Kopf hat sich nur um wenige Millimeter verändert."],
+      en: ["New player model: your revised FBX from 29 Nov is now the player character. Your rig, the joints and all animations work unchanged on it. The model sat about 2 cm further forward in the FBX than the old one, this is compensated when it is built in.",
+           "The swim trunks fit again: clothing meshes are attached to the model's skin by point numbers, and the numbers changed with the new FBX. Your swim trunks base shape has been translated to the new skin. The distance to the skin stays the same, the trunks move with the body.",
+           "Your swim trunks saved in the browser and old exported clothing files (PolyRunner_Kleid_*.json) are also translated to the new model automatically when loaded. Colour and painting are kept. New meshes carry the model number so nothing is translated twice.",
+           "Hair stays where it is: the hair roots sit on the scalp, and the head only changed by a few millimetres."] },
     { v: "0.24", t: "2026-11-29T00:25:00+01:00",
       de: ["Frei hängen und schwingen: Hängt er an einer Kante ohne Wand darunter (z. B. Rand einer schwebenden Plattform) oder an einer dünnen Stange (Zylinder, waagrecht), pendelt er frei darunter. W holt Schwung nach vorn, S nach hinten.",
         "Loslassen mit der Leertaste: Er springt in die Richtung, auf deren Seite er gerade ist. Je weiter außen (je später) man loslässt, desto weiter und höher geht es. Ganz unten loslassen bringt kaum etwas. W + Leertaste zieht ihn hoch, wenn oben Platz ist (an einer Plattform, nicht an einer Stange).",

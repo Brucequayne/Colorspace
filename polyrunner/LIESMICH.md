@@ -262,3 +262,15 @@ automatisch hochziehen, niedrige Hindernisse bis 1,25 m im Lauf überklettern.
   Prüfstrecke Bahn F (z 35): Stange 2,3 m, 4 cm (`bar()` in animed.js = Kreis-Prisma mit n entlang z). Vorführung `cy` = eigener Kamerawinkel.
 - Badehose: `BASE_BOTTOM` = Noahs Netz (mesh.rev 1760). `cloneDesign` ersetzt ältere Kopien derselben id (kleinere rev) durch die Grundform, Farbe/Malerei bleiben.
 - Testgelände: `TESTMAPS` „mauern“ (v0.23) und „kanten“ (v0.24). Test: Szenario-Bot `kante` (Wand hoch → hängen → Kamera drehen → abstoßen → Rand fangen → schwingen → hoch → Ziel, 6,7 s), Loslassen bei verschiedenen Winkeln.
+
+## Neues Spielermodell vom 29.11.2026 (v0.24.1)
+- Ablauf bei einem neuen FBX von Noah (Noah ändert nur Kleinigkeiten, Claude baut ein): neues FBX nach `model/quelle/Charakter_Polyrunner.fbx`, dann
+  1. `node polyrunner/werkzeuge/figur_bauen.js dump` und `node polyrunner/werkzeuge/figur_bauen.js` (schreibt `figur.bin` mit Auto-Rig, `figur_roh.json` nicht hochladen),
+  2. `node polyrunner/werkzeuge/rig_einbauen.js` (Noahs Rig, Gewichte),
+  3. Vorher/Nachher vergleichen: Punktabgleich alt gegen neu (Verschiebung, Abweichung je Höhe). Das FBX vom 29.11. lag um 10,14 Rohdaten-Einheiten (≈ 2,1 cm) in z verschoben → `Z_SHIFT` in `figur_bauen.js`. Kommt ein weiteres FBX in derselben Lage, bleibt `Z_SHIFT`.
+- **Kleidungsnetze hängen mit `src` (Punktnummer) an der Haut.** Ändert sich die Punktreihenfolge (jedes neue FBX tut das), muss man sie übersetzen:
+  `node polyrunner/werkzeuge/modell_remap_bauen.js <alte figur.bin> <neue figur.bin>` schreibt `src/model_remap.js` (`MODEL_REV`, `REMAP`: je alter Hautpunkt der neue Punkt + geglättete Hautverschiebung, `migrateMesh`). Der Stoff wandert mit der Haut (Abstand bleibt).
+  Netze tragen `mesh.model`; fehlt es (oder ist es kleiner als `MODEL_REV`), übersetzt `cloneDesign` das Netz beim Laden (gespeicherte Hosen, importierte `PolyRunner_Kleid_*.json`). `BASE_BOTTOM` (kleider_basis.js) ist schon übersetzt (`model: 2`). Beim nächsten Modellwechsel: `MODEL_REV` erhöhen und die Tabelle neu bauen, dabei die alte Tabelle als Zwischenschritt beachten (Netze mit `model: 1` brauchen dann 1→2→3, oder die Tabelle baut direkt 1→3 aus der alten figur.bin).
+  `model_remap.js` steht in `MODULES` in `polyrunner.js` (Import-Map), sonst lädt das Spiel nicht.
+- Haare: Wurzeln sind Weltpositionen auf der Kopfhaut, Kopf hat sich nur um wenige mm geändert → nichts nötig.
+

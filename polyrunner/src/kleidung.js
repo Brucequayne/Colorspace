@@ -12,6 +12,7 @@ import * as THREE from "three";
 import { BONES } from "pru/runner.js";
 import { store, KEYS } from "pru/core.js";
 import { BASE_BOTTOM } from "pru/kleider_basis.js";
+import { MODEL_REV, migrateMesh } from "pru/model_remap.js";
 
 export const CLOTHC = ["#E9E5DC", "#C6C5B9", "#9EA1A5", "#3A3C40", "#1E1F22", "#ED6A5E", "#E2621B", "#E8C547", "#7A9E7E", "#2F5D50", "#62929E", "#4A6D7C", "#3F7CAC", "#14457A", "#8E6C8A", "#C97B84", "#B5835A"];
 let NEXT = 1;
@@ -28,6 +29,7 @@ export function cloneDesign(d) {
   if (o.id === BASE_BOTTOM.id && o.mesh && (o.mesh.rev || 0) < BASE_BOTTOM.mesh.rev) {
     const B = JSON.parse(JSON.stringify(BASE_BOTTOM)); o.mesh = B.mesh; o.waist = B.waist; o.leg = B.leg; o.thick = B.thick; o.stiff = B.stiff;
   }
+  if (o.mesh) migrateMesh(o.mesh);   // Netz vom alten Modell (vor 29.11.2026): auf die Haut des neuen Modells übersetzen
   if (o.kind === "bottom") { o.leg = (o.leg && o.leg.length ? o.leg : [{ L: 0, ease: 0 }]).sort((a, b) => a.L - b.L); o.waist = Object.assign({ y: 0.786, ease: 0 }, o.waist); }
   else { o.torso = (o.torso && o.torso.length ? o.torso : [{ y: 0.865, ease: 0.008 }]).sort((a, b) => a.y - b.y); o.sleeve = (o.sleeve && o.sleeve.length ? o.sleeve : [{ t: 0, ease: 0.008 }]).sort((a, b) => a.t - b.t); o.neck = Object.assign({ d: 0.02, w: 0.5, ease: 0.004 }, o.neck); if (o.arm == null) o.arm = 0.015; }
   o.thick = o.thick == null ? 1.5 : o.thick; o.stiff = o.stiff == null ? 0.5 : o.stiff; o.color = o.color || "#E9E5DC";
@@ -190,7 +192,7 @@ function fillBins(A, N, R) { for (let it = 0; it < 8; it++) for (let r = 0; r < 
 const r5 = (v) => Math.round(v * 1e5) / 1e5;
 export function bakeMesh(data, D) {
   const B = buildGarment(data, Object.assign({}, D, { mesh: null }));
-  return { rev: 1, pos: Array.from(B.pos, r5), tris: B.tris.slice(), src: Array.from(B.src), pin: Array.from(B.pin, (v) => Math.round(v * 1000) / 1000), extra: Array.from(B.extra) };
+  return { rev: 1, model: MODEL_REV, pos: Array.from(B.pos, r5), tris: B.tris.slice(), src: Array.from(B.src), pin: Array.from(B.pin, (v) => Math.round(v * 1000) / 1000), extra: Array.from(B.extra) };
 }
 function meshGarment(M) {
   const n = M.pos.length / 3;

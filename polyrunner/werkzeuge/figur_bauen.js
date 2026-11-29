@@ -7,6 +7,10 @@ const fs = require("fs"), path = require("path");
 const ROOT = path.resolve(__dirname, "../.."), FBX = "polyrunner/model/quelle/Charakter_Polyrunner.fbx";
 const RAW = path.join(__dirname, "figur_roh.json"), OUT = path.join(ROOT, "polyrunner/model/figur.bin");
 const HEIGHT = 1.4;
+// Neues Modell vom 29.11.2026: das ganze Modell lag im FBX um 10,14 Einheiten weiter vorn (z) als das alte. Damit Noahs Rig
+// (Gelenke in festen Koordinaten), die Badehose und die Haare weiter passen, wird es hier zurückgeschoben (rohe FBX-Einheiten).
+// Gemessen per Punktabgleich alt gegen neu: Verschiebung (x 0,09, y 0, z 10,14), x ergibt sich schon aus der Mittenzentrierung.
+const Z_SHIFT = 10.14;
 
 if (process.argv[2] === "dump") {
   const { chromium } = require("playwright"), http = require("http");
@@ -32,7 +36,7 @@ for (let i = 0; i < P.length; i += 3) for (let k = 0; k < 3; k++) { mn[k] = Math
 const S = HEIGHT / (mx[1] - mn[1]), cx = (mn[0] + mx[0]) / 2;
 const key = new Map(), V = [], I = [], triMat = R.tm;
 for (let i = 0; i < P.length; i += 3) {
-  const x = (P[i] - cx) * S, y = (P[i + 1] - mn[1]) * S, z = P[i + 2] * S, k = Math.round(x * 1e5) + "," + Math.round(y * 1e5) + "," + Math.round(z * 1e5);
+  const x = (P[i] - cx) * S, y = (P[i + 1] - mn[1]) * S, z = (P[i + 2] - Z_SHIFT) * S, k = Math.round(x * 1e5) + "," + Math.round(y * 1e5) + "," + Math.round(z * 1e5);
   let id = key.get(k); if (id == null) { id = V.length / 3; V.push(x, y, z); key.set(k, id); } I.push(id);
 }
 const n = V.length / 3, T = I.length / 3, pv = (i) => [V[i * 3], V[i * 3 + 1], V[i * 3 + 2]];
