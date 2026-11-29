@@ -34,7 +34,7 @@ addTexts({
   stHow: L2("Enter springt zum nächsten Feld, im letzten Feld prüft Enter", "Enter jumps to the next field, in the last field Enter checks"), stEnd: L2("Zur Auswertung", "See results"),
   bBanner: L2("+{p} % Bonus", "+{p} % bonus"), bLeft: L2("noch {t}", "{t} left"), bBar: L2("{f}-Bonus: +{p} % Geld auf alle Aufgaben", "{f} bonus: +{p} % money on every task"),
   bUntil: L2("bis {d}", "until {d}"), bEarn: L2("{f}-Bonus +{p} %: +{e}", "{f} bonus +{p} %: +{e}"),
-  lHello: L2("Fächer", "Subjects"), nSubj: L2("Fächer", "Subjects"), nStats: L2("Statistiken", "Statistics"), nClose: L2("Schließen", "Close"), lFull: L2("Vollbild", "Fullscreen"), lWin: L2("Fenster", "Window"), lSoon: L2("bald", "soon"), lBack: L2("Zurück", "Back"), lClose: L2("Laptop zuklappen", "Close laptop"),
+  lHello: L2("Fächer", "Subjects"), nSubj: L2("Fächer", "Subjects"), nStats: L2("Statistiken", "Statistics"), nHome: L2("Wohnung einrichten", "Furnish home"), nClose: L2("Schließen", "Close"), lFull: L2("Vollbild", "Fullscreen"), lWin: L2("Fenster", "Window"), lSoon: L2("bald", "soon"), lBack: L2("Zurück", "Back"), lClose: L2("Laptop zuklappen", "Close laptop"),
   lClass: L2("Klasse", "Grade"), lStart: L2("Starten", "Start"), lBest: L2("Bestes: {b}/{m} · {n}× gespielt", "Best: {b}/{m} · played {n}×"),
   cDrop: L2("Zieh eine Farbe auf die erste Farbe (oder klick sie an, Tasten 1–3)", "Drag a colour onto the first colour (or click it, keys 1–3)"),
   cDrop2: L2("Zieh das Ergebnis in das Feld mit dem Fragezeichen (oder klick es an, Tasten 1–3)", "Drag the result into the box with the question mark (or click it, keys 1–3)"),
@@ -98,10 +98,10 @@ function stufe(th) {
 }
 
 export class Learn {
-  constructor(app, onClose, onCollect) {
-    this.app = app; this.onClose = onClose; this.onCollect = onCollect; this.view = "home"; this.f = null; this.th = null; this.q = null;
+  constructor(app, onClose, onCollect, onWohnung) {
+    this.app = app; this.onClose = onClose; this.onCollect = onCollect; this.onWohnung = onWohnung; this.view = "home"; this.f = null; this.th = null; this.q = null;
     this.root = el("div", "le-lap", '<div class="le-lapf"><div class="le-scr"><div class="le-bar"><b>LEAARN</b><span class="le-sp"></span><span class="le-lfok" id="le-lfok" title="' + t("fLap") + '"><span>' + t("fLap") + '</span><i><b></b></i><em></em></span><span class="le-pend" id="le-lpend"></span><button class="le-col" data-l="collect" id="le-lcol"></button><button class="le-fullb" data-l="full" id="le-lfull"></button><button data-l="close" title="Esc">×</button></div>' +
-      '<div class="le-lmain"><nav class="le-nav"><button data-nav="home">' + t("nSubj") + '</button><button data-nav="stats">' + t("nStats") + '</button><span class="le-sp"></span><button data-nav="close">' + t("nClose") + '</button></nav><div class="le-lbody" id="le-lbody"></div></div></div><div class="le-lbase"></div><div class="le-lhint">' + t("lEsc") + "</div></div>");
+      '<div class="le-lmain"><nav class="le-nav"><button data-nav="home">' + t("nSubj") + '</button><button data-nav="stats">' + t("nStats") + "</button>" + (onWohnung ? '<button data-nav="wohnung" class="le-navwo">' + t("nHome") + "</button>" : "") + '<span class="le-sp"></span><button data-nav="close">' + t("nClose") + '</button></nav><div class="le-lbody" id="le-lbody"></div></div></div><div class="le-lbase"></div><div class="le-lhint">' + t("lEsc") + "</div></div>");
     app.ui.appendChild(this.root); this.stats = new Stats();
     this.full(!!(store.get(KEYS.ui, {}).lapFull));
     this.root.addEventListener("click", (e) => this.click(e));
@@ -129,6 +129,7 @@ export class Learn {
   nav(to) { this.gStop();
     if (to === "close") { this.close(); return; }
     if (this.view === "quiz" && this.q && this.q.res.length && !confirmLite(t("lQuit"))) return;
+    if (to === "wohnung") { if (this.onWohnung) this.onWohnung(); return; }   // Wohnung einrichten (seit v0.24): Laptop zu, Einrichten-Ansicht
     clearTimeout(this.tm); clearInterval(this.gi); this.view = to; this.render();
   }
   // Zwischenkonto oben in der Leiste + Knopf „Belohnungen einsammeln“

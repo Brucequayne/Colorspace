@@ -463,6 +463,20 @@ const CSS = `
 .le-wkfix{stroke:#ECEAE4;stroke-width:4}.le-wkarm{stroke:#ED6A5E;stroke-width:4}.le-wkknob{fill:#ED6A5E;stroke:#fff;stroke-width:2}.le-wkv{fill:#ECEAE4}.le-wkread{fill:#fff;font:800 26px var(--f-display,system-ui,sans-serif);text-anchor:middle}
 .le-wkbox .le-mcxe{align-self:stretch}.le-wkbox .le-btns{justify-content:center}
 @media (max-width:720px){.le-twrow{grid-template-columns:1fr}}
+/* v0.24: Wohnung einrichten */
+.le-wo{position:absolute;right:16px;top:86px;bottom:96px;width:340px;z-index:7;display:flex;pointer-events:none}
+.le-wobox{pointer-events:auto;background:#1B1C1F;border:1px solid #44474D;padding:14px 16px;display:flex;flex-direction:column;gap:8px;width:100%;max-height:100%;overflow:auto}
+.le-wobox h3{margin:0}.le-wobox>small{color:#A9ACB2;font-weight:700;margin-top:-6px}.le-wobox h4{margin:6px 0 0;font-size:14px}
+.le-wolvl{display:flex;align-items:center;gap:8px}.le-wolvl span{color:#A9ACB2;font-size:13px;font-weight:700}.le-wolvl b{flex:1;text-align:center}.le-root .le-wolvl button,.le-wolvl button{width:34px;padding:4px 0!important}
+.le-wogrid{position:relative;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;min-height:80px;padding:6px;background:rgba(74,109,124,.12);border:1px dashed #4A6D7C;align-content:start}
+.le-wogrid p{grid-column:1/-1;margin:4px;font-size:13px}.le-wogrid.le-wodrop{border-color:#ED6A5E;background:rgba(237,106,94,.12);cursor:pointer}
+.le-wodroph{grid-column:1/-1;text-align:center;font-weight:800;color:#ED6A5E;font-size:13px;padding:6px 0}
+button.le-slot2.le-wot{width:auto;height:auto;min-height:72px;flex-direction:column;gap:2px;padding:6px 2px!important;background:rgba(74,109,124,.22);border-color:#4A6D7C;color:#ECEAE4}
+.le-wot svg{width:34px;height:34px}.le-wot span{font-size:10px;line-height:1.15;font-weight:700;text-align:center;word-break:break-word}.le-wot b{top:2px;bottom:auto}
+.le-wohold{background:#33403F;border-left:4px solid #ED6A5E;padding:8px 10px;display:flex;flex-direction:column;gap:6px}.le-wohold>div:first-child{display:flex;align-items:center;gap:8px}.le-wohold svg{width:32px;height:32px}
+.le-wohold .le-btns{margin:0;gap:4px;flex-wrap:wrap}.le-wohold .le-btns button{padding:5px 8px!important;font-size:12px!important}
+.le-wohelp{font-size:12px;line-height:1.45;margin:0}.le-wohud .le-hotbar,.le-wohud~.le-hotbar{display:none}
+.le-nav button.le-navwo{color:#E8C66A}
 `;
 
 let A = null;

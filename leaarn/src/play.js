@@ -14,6 +14,7 @@ import { Outfit } from "le/outfit.js";
 import { outfitPruefen } from "le/kleidung.js";
 import { LH } from "le/houses.js";
 import { LAGER, ITEMS, inv, sel, take } from "le/items.js";
+import { Einrichten, applyAll, restoreAll, wohnHaus, einziehen, ausziehen } from "le/wohnung.js";   // Wohnung einrichten (seit v0.24)
 
 addTexts({
   pHelp: L2("WASD/Pfeile laufen · Umschalt rennen · Leertaste springen · E benutzen · F essen/trinken (am Kleiderschrank: Outfit) · I Inventar · 1–9 Schnellauswahl · Maus bewegen dreht die Kamera · Rad zoomt · Esc Pause", "WASD/arrows walk · Shift run · Space jump · E use · F eat/drink (at the wardrobe: outfit) · I inventory · 1–9 hotbar · move the mouse to turn the camera · wheel zooms · Esc pause"),
@@ -42,15 +43,21 @@ export class Play {
     // Hunger und Häuser (seit v0.20)
     this.hu = hunger(); this.huSave = 0; this.huUi(true); this.rentT = 0;
     this.outfit = new Outfit(app, (o) => this.wear(o));   // Kleiderschrank: F (seit v0.21)
-    this.mk = new Makler(app, (k, a) => { this.shown = geld(); this.money(); if (a === "cancel") this.lockDoors(k); });
+    this.mk = new Makler(app, (k, a) => {
+      this.shown = geld(); this.money();
+      // Umzug (seit v0.24): gekauftes/gemietetes Haus wird das Zuhause, Möbel des alten Zuhauses ins Lager; Kündigung: zurück ins Starterhaus
+      if (a === "buy" || a === "rent") { const h = this.mkH && this.mkH.e.k === k && this.world.houses.includes(this.mkH) ? this.mkH : this.world.houses.find((x) => x.e.k === k); if (h) { const m = einziehen(this.world, h); if (m) this.app.toast(m); } }
+      if (a === "cancel") { const m = ausziehen(this.world, k); if (m) this.app.toast(m); this.lockDoors(k); }
+    });
     this.rent();
+    applyAll(this.world);   // gespeicherte Möbel-Aufstellung in die Häuser (seit v0.24)
     this.spawn();
     const c = app.engine.renderer.domElement;
-    this.onDown = (e) => { if (this.learn || this.paused) return; this.btn = e.button; this.last = [e.clientX, e.clientY]; const ae = document.activeElement; if (ae && ae.blur && ae !== document.body) ae.blur(); };
+    this.onDown = (e) => { if (this.learn || this.paused || this.einr) return; this.btn = e.button; this.last = [e.clientX, e.clientY]; const ae = document.activeElement; if (ae && ae.blur && ae !== document.body) ae.blur(); };
     this.onMove = (e) => { if (document.pointerLockElement === c) { this.cam.yaw -= e.movementX * 0.0028; this.cam.pitch = clamp(this.cam.pitch + e.movementY * 0.0022, -0.15, 1.35); return; }   // Maus gefangen: Kamera wie im Shooter (seit v0.20.2)
       if (this.btn < 0) return; const dx = e.clientX - this.last[0], dy = e.clientY - this.last[1]; this.last = [e.clientX, e.clientY]; this.cam.yaw -= dx * 0.0055; this.cam.pitch = clamp(this.cam.pitch + dy * 0.004, -0.15, 1.35); };
     this.onUp = () => { this.btn = -1; };
-    this.onWheel = (e) => { e.preventDefault(); if (!this.learn) this.cam.dist = clamp(this.cam.dist * Math.exp(e.deltaY * 0.0012), 2.2, 12); };
+    this.onWheel = (e) => { e.preventDefault(); if (!this.learn && !this.einr) this.cam.dist = clamp(this.cam.dist * Math.exp(e.deltaY * 0.0012), 2.2, 12); };
     this.onCtx = (e) => e.preventDefault();
     this.gest = 0; this.lockAt = 0; this.lockLost = 0; this.wasLocked = false;
     this.onGest = () => { this.gest = performance.now(); };   // Mausfang geht nur nach Klick oder Taste
@@ -66,7 +73,8 @@ export class Play {
     c.removeEventListener("pointerdown", this.onDown); window.removeEventListener("pointermove", this.onMove); window.removeEventListener("pointerup", this.onUp);
     c.removeEventListener("wheel", this.onWheel); c.removeEventListener("contextmenu", this.onCtx);
     if (this.learn) this.learn.dispose(); if (this.pm) this.pm.remove();
-    this.world.houses.forEach((h) => h.cutAbove(null)); this.world.sensor = null;
+    if (this.einr) { this.einr.close(); this.einr = null; }
+    this.world.houses.forEach((h) => h.cutAbove(null)); restoreAll(this.world); this.world.sensor = null;
     this.pl.dispose(); this.hud.remove();
   }
   // Kontostand oben rechts: zeigt "shown" (zählt beim Einsammeln mit den ankommenden Scheinen hoch)
@@ -95,7 +103,7 @@ export class Play {
   }
   // Start vor der Tür des Zuhauses, Blick zum Haus
   spawn() {
-    const h = this.world.home();
+    const h = wohnHaus(this.world);
     if (!h) { this.app.toast(t("pNoHome")); this.pl.place(0, 0, 0); this.cam.yaw = Math.PI; this.cam.snap = true; return; }
     const d = h.b.doors[0];
     if (d) {
@@ -132,7 +140,7 @@ export class Play {
     if (this.seat) { this.stand(); return; }
     const A = this.act; if (!A) return;
     if (A.a.type === "tuer") { const d = A.a.door; d.want = d.want > 0.5 ? 0 : 1; }
-    else if (A.a.type === "kauf") this.mk.show(A.a.k);
+    else if (A.a.type === "kauf") { this.mkH = A.h; this.mk.show(A.a.k); }
     else if (A.a.type === "lernen") this.openLearn(A);
     else if (A.a.type === "musik") { const w = A.h.toWorld(A.a.cx, A.a.cz); this.musik.show({ x: w.x, z: w.z }); }
     else if (A.a.type === "sitzen") this.sit(A.h, A.a, "rest");
@@ -140,7 +148,8 @@ export class Play {
     else if (A.a.type === "laden") this.shop.show(A.a.laden);
   }
   // Speicherplatz eines Möbel-Lagers: Zuhause (bleibt erhalten, wenn das Haus verschoben wird) oder Haus nach Art und Lage + Bauteil-Nummer
-  storeKey(h, a) { const e = h.e; return (e.home ? "home" : e.k + "@" + Math.round(e.x) + "," + Math.round(e.z)) + ":" + a.pi; }
+  storeKey(h, a) { const p = h.def && h.def.parts[a.pi]; if (p && p[8]) return "m:" + p[8];   // Möbel mit fester Nummer (seit v0.24): Inhalt bleibt beim Umstellen erhalten
+    const e = h.e; return (e.home ? "home" : e.k + "@" + Math.round(e.x) + "," + Math.round(e.z)) + ":" + a.pi; }
   // ---------- Sitzen (seit v0.16) ----------
   sit(h, a, pose) {
     const k = pose === "lap" ? 0.12 : 0, w = h.toWorld(a.sx + a.fx * k, a.sz + a.fz * k), f = h.dirToWorld(a.fx, a.fz);   // am Laptop etwas an den Tisch gerückt
@@ -165,7 +174,7 @@ export class Play {
     this.pl.frozen = true;
     // Kamera hinter die Figur, Blick auf den Laptop
     const c = h.toWorld(a.cx, a.cz), sd = { x: -f.z, z: f.x }; this.learnCam = { look: new THREE.Vector3(c.x, h.e.y + a.y + 0.8, c.z), pos: new THREE.Vector3(c.x + f.x * 2.0 + sd.x * 0.7, h.e.y + a.y + 2.25, c.z + f.z * 2.0 + sd.z * 0.7) };
-    this.learn = new Learn(this.app, () => this.closeLearn(), (n, r) => this.collect(n, r));
+    this.learn = new Learn(this.app, () => this.closeLearn(), (n, r) => this.collect(n, r), () => this.openWohnung());
     this.hud.classList.add("le-dimhud");
   }
   // Aufstehen: was noch auf dem Zwischenkonto liegt, wird automatisch eingesammelt
@@ -176,6 +185,18 @@ export class Play {
     if (this.seat) this.stand();   // Laptop zu: wieder aufstehen
     if (n) this.collect(n, r ? { left: r.left + r.width / 2 - 60, top: r.top + r.height / 2 - 30, width: 120, height: 60 } : null); else { this.shown = geld(); this.money(); }
   }
+  // ---------- Wohnung einrichten (seit v0.24) ----------
+  openWohnung() {
+    const h = wohnHaus(this.world); this.closeLearn(); if (!h) { this.app.toast(t("pNoHome")); return; }
+    if (this.seat) this.stand();
+    this.einr = new Einrichten(this, h); this.hud.classList.add("le-dimhud", "le-wohud");
+  }
+  einrichtenEnde(h) {
+    this.einr = null; const p = this.pl; p.m.group.visible = true; p.frozen = false; this.hud.classList.remove("le-dimhud", "le-wohud"); this.app.engine.renderer.domElement.style.cursor = "";
+    const a = h && h.b.acts.find((x) => x.type === "lernen");   // vor den Laptop-Schreibtisch stellen (er kann verschoben worden sein)
+    if (a) { const w = h.toWorld(a.x, a.z), f = h.dirToWorld(a.fx, a.fz); p.place(w.x, w.z, Math.atan2(-f.x, -f.z)); p.p.y = h.e.y + a.y; p.sync(0); this.cam.yaw = Math.atan2(f.x, f.z); } else this.spawn();
+    this.cam.snap = true;
+  }
   gain(n) { const g = document.getElementById("le-gain"); if (!g) return; g.textContent = "+" + euro(n); g.classList.remove("le-show"); void g.offsetWidth; g.classList.add("le-show"); }
   key(e) {
     if (this.inv.open) { if (e.code === "KeyI" || e.code === "Escape" || (e.code === "KeyE" && this.inv.store && !e.repeat)) { this.inv.toggle(false); return true; } return false; }
@@ -183,6 +204,7 @@ export class Play {
     if (this.shop.open) { if ((e.code === "KeyE" && !e.repeat) || e.code === "Escape") { this.shop.hide(); return true; } return false; }
     if (this.mk.open) { if ((e.code === "KeyE" && !e.repeat) || e.code === "Escape") { this.mk.hide(); return true; } return false; }
     if (this.faint) return true;
+    if (this.einr) return this.einr.key(e);
     if (this.musik.open && !this.learn) { if (e.code === "KeyE" || e.code === "Escape") { this.musik.hide(); return true; } return false; }
     if (this.learn) return this.learn.key(e);
     if (e.code === "Escape") { if (performance.now() - this.lockLost < 300) return true; this.pause(!this.paused); return true; }   // Esc hat die Maus schon freigegeben und pausiert
@@ -202,6 +224,10 @@ export class Play {
     this.app.ui.appendChild(this.pm);
   }
   update(dt) {
+    if (this.einr) {   // Wohnung einrichten: eigene Kamera und Maus, Hunger und Miete laufen weiter
+      const cv = this.app.engine.renderer.domElement; if (document.pointerLockElement === cv) { this.selfUnlock = true; document.exitPointerLock(); }
+      this.einr.update(dt); this.hungerTick(dt); if ((this.rentT += dt) > 30) { this.rentT = 0; this.rent(); } if (this.einr) return;
+    }
     const inp = this.app.input, c = this.cam, p = this.pl, pad = inp.poll();
     // Steuerung relativ zur Kamera
     let f = 0, s = 0, run = inp.k("ShiftLeft", "ShiftRight"), jump = false;
@@ -233,7 +259,7 @@ export class Play {
       const A = this.act ? this.act.a : null;
       const it = this.food(), txt = this.seat ? "E  " + t("pStand") : A ? "E  " + (A.type === "kauf" ? t("bPrompt").replace("{n}", hausName(A.k)) : A.type === "tuer" ? t(A.door.want > 0.5 ? "pShut" : "pOpen") : A.type === "musik" ? t("pMusic") : A.type === "sitzen" ? t("pSit") : A.type === "lager" ? fmtN(t("pStore"), tl(LAGER[A.lager].n)) + (A.lager === "kleidung" ? "   F  " + t("pOutfit") : "") : A.type === "laden" ? fmtN(t("pShop"), tl((LADEN[A.laden] || LADEN.allg).n)) : t("pLearn")) : it ? "F  " + t(it.trink ? "pDrink" : "pEat").replace("{n}", tl(it.n)).replace("{p}", Math.round(it.satt * 100)) : "";
       if (pr && pr.textContent !== txt) { pr.textContent = txt; pr.style.display = txt ? "" : "none"; }
-      const wh = document.getElementById("le-where"), home = this.world.home(), wt = p.house && p.house === home ? t("pHome") : "";
+      const wh = document.getElementById("le-where"), home = wohnHaus(this.world), wt = p.house && p.house === home ? t("pHome") : "";
       if (wh && wh.textContent !== wt) wh.textContent = wt;
     }
     this.musik.update(this.pl.p);
@@ -268,7 +294,7 @@ export class Play {
   // Ohnmacht: Bild wird schwarz, alles schließt, man wacht im Bett des Zuhauses sitzend auf (25 % Hunger)
   faintNow() {
     if (this.faint) return; this.faint = true;
-    if (this.learn) this.closeLearn(); this.shop.hide(); this.mk.hide(); if (this.inv.open) this.inv.toggle(false); this.musik.hide(); if (this.seat) this.stand();
+    if (this.einr) this.einr.close(); if (this.learn) this.closeLearn(); this.shop.hide(); this.mk.hide(); if (this.inv.open) this.inv.toggle(false); this.musik.hide(); if (this.seat) this.stand();
     const f = this.fadeEl = el("div", "le-faint", "<p>" + t("pFaint") + "</p>"); this.app.ui.appendChild(f);
     requestAnimationFrame(() => f.classList.add("le-on"));
     setTimeout(() => {
@@ -281,12 +307,16 @@ export class Play {
   }
   // Bett im Zuhause (sonst in einem Haus, das einem gehört)
   bed() {
-    const hs = this.world.houses, home = this.world.home(), list = [home].concat(hs.filter((h) => h !== home && kaufbar(h.e.k) && frei(h.e.k))).filter(Boolean);
+    const hs = this.world.houses, home = wohnHaus(this.world), list = [home].concat(hs.filter((h) => h !== home && kaufbar(h.e.k) && frei(h.e.k))).filter(Boolean);
     for (const h of list) { const a = h.b.acts.find((x) => x.type === "sitzen" && x.id === "bett"); if (a) return { h: h, a: a }; }
     return null;
   }
   // ---------- Miete (seit v0.20) ----------
-  rent() { const r = abrechnen(); r.msg.forEach((m) => this.app.toast(m)); r.ended.forEach((k) => this.lockDoors(k)); if (r.msg.length) { this.shown = geld(); this.money(); } }
+  rent() {
+    const r = abrechnen(); r.msg.forEach((m) => this.app.toast(m));
+    r.ended.forEach((k) => { if (this.einr) this.einr.close(); const m = ausziehen(this.world, k); if (m) this.app.toast(m); this.lockDoors(k); });   /* Mietende: zurück ins Starterhaus, Möbel ins Lager (seit v0.24) */
+    if (r.msg.length) { this.shown = geld(); this.money(); }
+  }
   lockDoors(k) { this.world.houses.forEach((h) => { if (h.e.k === k && this.pl.house !== h) h.b.doors.forEach((d) => { if (!d.auto) d.want = 0; }); }); }   // wer drin ist, kommt über die Innenseite raus
   // ---------- Fokus (seit v0.17) ----------
   // lädt nur während einer Lern-Challenge (nicht im Laptop-Menü), sinkt in der offenen Welt, steht in Pause und Laptop-Menü

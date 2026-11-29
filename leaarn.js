@@ -18,6 +18,7 @@
     "houses.js",      // Haus-Bauteile, Hausbau, Kollision, Türen, Interaktionen
     "haeuser.js",     // fertige Häuser für den Map-Editor (Starterhaus)
     "besitz.js",      // Häuser kaufen und mieten (seit v0.20)
+    "wohnung.js",     // Wohnung einrichten, Möbel-Lager, Umzug (seit v0.24)
     "world.js",       // Welt = Gelände + Straßen + Vegetation + Häuser; Standard-Hub
     "sceneio.js",     // Map als .txt exportieren/importieren, automatisch speichern
     "input.js",       // Tastatur und Controller

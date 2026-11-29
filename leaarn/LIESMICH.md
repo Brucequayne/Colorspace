@@ -226,6 +226,11 @@ Spiele: `kopfrechnen.js` (Mathe), `fehler.js` (Deutsch und Englisch, Sätze mit 
 
 Mathe seit v0.23: `aufgaben.js` ist ein gemeinsamer Ablauf für Aufgaben mit Eingabefeldern (`zahl` mit Toleranz, `bruch` – 3/8, 0,375 und 37,5 % zählen gleich –, `wahl` als Knöpfe; optional `nachher` ersetzt nach dem Prüfen das Bild). Darauf laufen `mathe7.js` (Wertetabelle füllen, Rabatt-Shop, Fläche & Umfang, Glücksrad-Wette) und `symmetrie.js` (Achse oder Punkt?, Symmetrien werden aus den Koordinaten berechnet). Eigene Abläufe haben `termwaage.js` (Gleichungen an der Balkenwaage, Zustand a·x + b = c·x + d) und `winkel.js` (Schenkel ziehen, Pointer-Events direkt am SVG).
 
+## Wohnung einrichten (seit v0.24)
+`wohnung.js`: Am Laptop (Navigation „Wohnung einrichten“) schaltet `Play.openWohnung()` in die Einrichten-Ansicht (`Einrichten`): eigene Kamera von oben, Möbel aufnehmen/abstellen auf dem Raster, R dreht, Entf lagert ein, Bild ↑/↓ wechselt die Etage.
+Spielstand `save.wohnung = { haus, layout, lager, next }`: `layout[Haus-ID]` ersetzt die Möbel (Bauteile mit `cat: "obj"` oder `"deko"`) aus dem Bauplan dieses Hauses, `lager` sind eingelagerte Möbel. Jedes Möbel hat eine feste `uid` (steht im Bauteil an Stelle 8); Lager-Möbel speichern ihren Inhalt unter `save.lager["m:<uid>"]` (alte Schlüssel „home:<Nummer>“ werden beim ersten Einrichten umgezogen).
+Umzug (`einziehen`) beim Kaufen/Mieten, Mietende/Kündigung (`ausziehen`): siehe Kommentar oben in wohnung.js. Neue Möbel/Deko für das Spiel: als Bauteil in houses.js mit `cat: "obj"` (oder `"deko"`) anlegen, dann sind sie automatisch verschiebbar und einlagerbar; ein Lager-Symbol kommt in `ICO` (sonst ein Platzhalter).
+
 ## Speicher im Browser
 
 `leaarn-scene-v1` (Map), `leaarn-save-v1` (Geld, Lernstatistik), `leaarn-houses-v1` (Häuser aus dem Haus-Editor),
