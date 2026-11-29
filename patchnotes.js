@@ -3,6 +3,11 @@
    Die Versionsnummer auf den Kacheln kommt aus dem obersten Eintrag. */
 window.PATCHNOTES = {
   polyrunner: [
+    { v: "0.25.3", t: "2026-11-29T12:05:00+01:00",
+      de: ["Noahs Keyframes sind jetzt Standard im Spiel: Stehen, Gehen, Sprinten, Ducken und Abrollen laufen mit seinen Anpassungen aus PolyRunner_Animationen.json (63 Keyframes, beim Gehen und Sprinten mit eigenen Spuren für das rechte Bein und den rechten Unterarm).",
+           "Grundhaltungen und Animations-Faktoren in der Datei waren schon Standard und bleiben unverändert."],
+      en: ["Noah's keyframes are now the game's default: stand, walk, sprint, crouch and roll run with his adjustments from PolyRunner_Animationen.json (63 keyframes, for walking and sprinting with their own tracks for the right leg and right forearm).",
+           "Base postures and animation factors in the file were already the default and stay unchanged."] },
     { v: "0.25.2", t: "2026-11-29T11:35:00+01:00",
       de: ["Animations-Editor: Gelenke direkt mit der Maus ausrichten. Bei Pause zeigt die Figur Gelenkpunkte, je Körperteil einer an seinem Ende (Knie für den Oberschenkel, Knöchel für den Unterschenkel, Ellbogen für den Oberarm …). Einen Punkt ziehen dreht das Körperteil so, dass sein Ende der Maus folgt. Mit Umschalt + ziehen dreht es sich um die eigene Längsachse.",
            "Beim Ziehen entsteht automatisch ein Keyframe an der aktuellen Stelle der Zeitleiste (oder der vorhandene dort wird geändert). Die Regler laufen dabei mit, du kannst danach fein nachstellen.",
