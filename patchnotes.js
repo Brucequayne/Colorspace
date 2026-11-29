@@ -3,6 +3,17 @@
    Die Versionsnummer auf den Kacheln kommt aus dem obersten Eintrag. */
 window.PATCHNOTES = {
   polyrunner: [
+    { v: "0.25.1", t: "2026-11-29T11:25:00+01:00",
+      de: ["Haare gelen: Im Charakter-Editor gibt es unter Haare die neuen Werkzeuge Gel und Auswaschen. Mit gedrückter linker Maus über den Kopf ziehen kämmt die Strähnen unter dem Pinsel in Zugrichtung, wie mit einem Kamm durch die Haare. So entstehen Frisuren statt einfach herunterhängender Haare: nach hinten gegelt, Seitenscheitel, Stacheln, Tolle.",
+           "Drei Regler für das Gel: Stärke (wie viel ein Strich verändert, mehrmals drüberziehen = stärker), Anheben (flach am Kopf bis senkrecht abstehend) und Halt (locker und fallend bis fest wie Gel).",
+           "Flach gegeltes Haar liegt der Kopfform an, solange es auf dem Kopf liegt, danach geht es frei weiter. Mit viel Halt hängt es kaum durch und hält seine Form auch beim Sprinten und Springen, die Physik federt nur leicht nach.",
+           "Das Gel wirkt auf alle Haare unter dem Pinsel, egal aus welcher Gruppe, außer du setzt „Nur die gewählte Gruppe“. Symmetrie gilt auch fürs Gel, die rechte Seite wird gespiegelt gekämmt. Auswaschen (Pinsel oder ganze Gruppe) macht die Strähnen wieder natürlich. Strg+Z macht einen Strich rückgängig.",
+           "Ungegelte Haare sehen genauso aus wie vorher. Gespeicherte Figuren und Exporte bleiben gültig, das Gel wird mit der Figur gespeichert und exportiert."],
+      en: ["Hair gel: in the character editor under Hair there are the new tools Gel and Wash out. Dragging over the head with the left mouse button held combs the strands under the brush in the drag direction, like running a comb through the hair. This gives you hairstyles instead of hair that just hangs down: slicked back, side part, spikes, quiff.",
+           "Three sliders for the gel: strength (how much one stroke changes, drag over again = stronger), lift (flat on the head up to standing straight out) and hold (loose and falling up to firm like gel).",
+           "Hair gelled flat follows the shape of the head while it lies on the head, then continues freely. With a lot of hold it barely sags and keeps its shape even when sprinting and jumping, the physics only bounces slightly.",
+           "Gel works on all hair under the brush, whatever its group, unless you tick “Only the selected group”. Symmetry also applies to gel, the right side is combed mirrored. Wash out (brush or whole group) makes the strands natural again. Ctrl+Z undoes a stroke.",
+           "Hair without gel looks exactly as before. Saved figures and exports stay valid, the gel is saved and exported with the figure."] },
     { v: "0.25", t: "2026-11-29T11:05:00+01:00",
       de: ["Badehose liegt am Körper: Neuer Wert „Am Körper anliegen“ im Kleidungs-Editor. Bei 100 % sitzt der Stoff wie die Haut selbst: gleiche Knochen-Gewichte, kein Flattern, kein Abklappen beim hohen Knie, nie unter der Haut. Badehosen und Slips stehen auf 100 %, auch deine gespeicherten. Weite Kleidung bleibt bei 0 % (Stoff-Physik wie bisher). Beim Ziehen am Stoff im Editor gilt weiter die Physik.",
            "Animations-Editor mit Zeitleiste: Jede der 27 Animationen hat jetzt eine Zeitleiste von 0 bis 100 %. Darauf setzt du Keyframes je Spur (ganzer Körper: Vorneigung und Hüfthöhe; oder ein Körperteil: vor/zurück, drehen, seitlich). Zwischen den Keyframes wird weich übergeblendet, bei Schleifen (Stehen, Gehen, Laufen, Sprinten, Ducken, Gelände, Wallrun, Hängen, Schwingen) auch über das Ende hinweg.",

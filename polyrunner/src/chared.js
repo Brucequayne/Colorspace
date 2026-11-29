@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { t, addTexts, L2, el, esc, store, KEYS, clamp, damp, download } from "pru/core.js";
 import { Runner } from "pru/runner.js";
 import { Figur, loadFigur, cloneLook, LOOK_DEFAULT, SKINS, IRIS, BROWC, EYE_TYPES, BROW_TYPES } from "pru/figur.js";
-import { HAIR_TYPES, HAIRC, newGroup } from "pru/haare.js";
+import { HAIR_TYPES, HAIRC, newGroup, restDir, LIFT0 } from "pru/haare.js";
 import { cloneDesign, designList } from "pru/kleidung.js";
 import { RigEd } from "pru/riged.js";
 
@@ -21,7 +21,10 @@ addTexts({
   cClothNote: L2("Kleidung entwirfst du im Kleidungs-Editor: Ringe ziehen, Stoff wählen, dehnen. Fertige Teile exportieren und an Claude schicken, dann kommen sie als feste Kleidung ins Spiel.",
     "Design clothes in the clothing editor: drag rings, pick the fabric, stretch it. Export finished pieces and send them to Claude, then they come into the game as fixed clothing."),
   cTop: L2("Oberteil", "Top"), cLegs: L2("Hose", "Bottoms"), cNoneW: L2("Nichts", "Nothing"), cOpenK: L2("Kleidungs-Editor öffnen", "Open the clothing editor"),
-  hTool: L2("Werkzeug", "Tool"), hBrush: L2("Pinsel", "Brush"), hErase: L2("Radierer", "Eraser"), hSize: L2("Pinselgröße", "Brush size"), hGap: L2("Abstand der Strähnen", "Strand spacing"),
+  hTool: L2("Werkzeug", "Tool"), hBrush: L2("Pinsel", "Brush"), hErase: L2("Radierer", "Eraser"), hGel: L2("Gel", "Gel"), hWash: L2("Auswaschen", "Wash out"),
+  hGelStr: L2("Gel-Pinsel Stärke", "Gel brush strength"), hLift: L2("Anheben", "Lift"), hLiftLo: L2("flach am Kopf", "flat on the head"), hLiftHi: L2("steht ab", "stands up"),
+  hHold: L2("Halt", "Hold"), hHoldLo: L2("locker, fällt", "loose, falls"), hHoldHi: L2("fest wie Gel", "firm like gel"), hWashAll: L2("Gruppe ganz auswaschen", "Wash out the whole group"), hOnlyG: L2("Nur die gewählte Gruppe", "Only the selected group"),
+  hGelHint: L2("Gel: mit gedrückter linker Maus über den Kopf ziehen. Die Strähnen unter dem Pinsel werden in Zugrichtung gekämmt, Anheben und Halt kommen dazu. Mehrmals drüberziehen = stärker. Auswaschen macht sie wieder natürlich.", "Gel: drag over the head with the left mouse button held. Strands under the brush are combed in the drag direction, with lift and hold. Drag over again = stronger. Wash out makes them natural again."), hSize: L2("Pinselgröße", "Brush size"), hGap: L2("Abstand der Strähnen", "Strand spacing"),
   hSym: L2("Symmetrie (links = rechts)", "Symmetry (left = right)"), hGroups: L2("Gruppen", "Groups"), hGroup: L2("Gruppe {n}", "Group {n}"), hAdd: L2("+ Gruppe", "+ Group"), hDel: L2("Gruppe löschen", "Delete group"),
   hStrands: L2("{n} Strähnen", "{n} strands"), hLen: L2("Haarlänge", "Hair length"), hThick: L2("Strähnen-Breite", "Strand width"), hType: L2("Haartyp", "Hair type"), hCol: L2("Haarfarbe", "Hair colour"),
   hFill: L2("Kopf füllen (Haaransatz)", "Fill the head (hairline)"), hClear: L2("Alle Haare löschen", "Delete all hair"), hClearQ: L2("Alle Haare löschen?", "Delete all hair?"),
@@ -37,6 +40,7 @@ addTexts({
 });
 
 const CSS = `
+.pru-lr{display:flex;justify-content:space-between;color:#8A8E96;font-size:11px;margin-top:-4px}
 .pru-ce{position:absolute;inset:0}
 .pru-cp{position:absolute;right:14px;top:62px;bottom:62px;width:300px;display:flex;flex-direction:column;background:rgba(20,21,24,.92);border:1px solid #3A3D42;backdrop-filter:blur(8px)}
 .pru-ctab{display:flex;border-bottom:1px solid #3A3D42}.pru-ctab button{flex:1;border:0!important;background:transparent!important;color:#A9ACB2!important;padding:10px 2px!important;border-bottom:2px solid transparent!important}
@@ -73,7 +77,7 @@ export class CharEd {
     this.cam = { yaw: 0.45, pitch: 0.1, dist: 2.7, ty: 0.72 }; this.camT = Object.assign({}, this.cam);
     this.look = cloneLook(store.get(KEYS.char, null));
     { const ds = designList(); ["top", "bottom"].forEach((k) => { const w = this.look.wear[k]; if (!w) return; const d = ds.find((x) => x.id === w.id); this.look.wear[k] = d ? cloneDesign(d) : null; }); }
-    this.hb = Object.assign({ tool: "brush", size: 0.025, gap: 0.024, sym: true, gid: this.look.hair.groups[0].id }, ui.hb || {}); if (!this.look.hair.groups.some((g) => g.id === this.hb.gid)) this.hb.gid = this.look.hair.groups[0].id;
+    this.hb = Object.assign({ tool: "brush", size: 0.025, gap: 0.024, sym: true, gid: this.look.hair.groups[0].id, gs: 0.45, lift: 0.12, hold: 0.75 }, ui.hb || {}); if (!this.look.hair.groups.some((g) => g.id === this.hb.gid)) this.hb.gid = this.look.hair.groups[0].id;
     this.undo = []; this.wind = new THREE.Vector3();
     this.runner = new Runner(this.engine.scene); this.runner.setVisible(false); this.runner.world = FAKEWORLD;
     this.state = { mode: "idle", speed: 0, acc: 0, lat: 0, land: 0, moveRel: 0, turning: false, back: false, jumpId: 0, jumpBoth: false, twist: 0, vy: 0, airT: 0 };
@@ -132,8 +136,13 @@ export class CharEd {
   }
   hairHTML(rng, sw, pct) {
     const H = this.look.hair, B = this.hb, G = H.groups.find((g) => g.id === B.gid) || H.groups[0], cnt = (id) => H.roots.filter((r) => r[6] === id).length;
-    return "<h4>" + t("hTool") + '</h4><div class="pru-seg"><button data-hb="tool" data-v="brush" aria-pressed="' + (B.tool === "brush") + '">' + t("hBrush") + '</button><button data-hb="tool" data-v="erase" aria-pressed="' + (B.tool === "erase") + '">' + t("hErase") + "</button></div>" +
+    const gelT = B.tool === "gel", pc = (v) => Math.round(v * 100) + " %";
+    return "<h4>" + t("hTool") + '</h4><div class="pru-seg">' + [["brush", "hBrush"], ["erase", "hErase"], ["gel", "hGel"], ["wash", "hWash"]].map(([k, l]) => '<button data-hb="tool" data-v="' + k + '" aria-pressed="' + (B.tool === k) + '">' + t(l) + "</button>").join("") + "</div>" +
       '<h4>' + t("hSize") + ' <em data-hout="size">' + Math.round(B.size * 1000) + ' mm</em></h4><input type="range" data-hb="size" min="0.008" max="0.06" step="0.001" value="' + B.size + '">' +
+      (gelT ? '<h4>' + t("hGelStr") + ' <em data-hout="gs">' + pc(B.gs) + '</em></h4><input type="range" data-hb="gs" min="0.05" max="1" step="0.01" value="' + B.gs + '">' +
+        '<h4>' + t("hLift") + ' <em data-hout="lift">' + pc(B.lift) + '</em></h4><input type="range" data-hb="lift" min="0" max="1" step="0.01" value="' + B.lift + '"><div class="pru-lr"><span>' + t("hLiftLo") + "</span><span>" + t("hLiftHi") + "</span></div>" +
+        '<h4>' + t("hHold") + ' <em data-hout="hold">' + pc(B.hold) + '</em></h4><input type="range" data-hb="hold" min="0" max="1" step="0.01" value="' + B.hold + '"><div class="pru-lr"><span>' + t("hHoldLo") + "</span><span>" + t("hHoldHi") + "</span></div>" : "") +
+      (gelT || B.tool === "wash" ? '<label class="pru-chk"><input type="checkbox" data-hb="onlyG"' + (B.onlyG ? " checked" : "") + "> " + t("hOnlyG") + "</label><p>" + t("hGelHint") + '</p><div class="pru-col"><button data-hc="washall">' + t("hWashAll") + "</button></div>" : "") +
       '<h4>' + t("hGap") + ' <em data-hout="gap">' + Math.round(B.gap * 1000) + ' mm</em></h4><input type="range" data-hb="gap" min="0.008" max="0.035" step="0.001" value="' + B.gap + '">' +
       '<label class="pru-chk"><input type="checkbox" data-hb="sym"' + (B.sym ? " checked" : "") + "> " + t("hSym") + "</label>" +
       "<h4>" + t("hGroups") + '</h4><div class="pru-hg">' + H.groups.map((g, i) => '<button data-hg="' + g.id + '" aria-pressed="' + (g.id === G.id) + '"><i style="background:' + g.color + '"></i>' + t("hGroup").replace("{n}", i + 1) + " · " + t("ht_" + g.type) + "<small>" + t("hStrands").replace("{n}", cnt(g.id)) + "</small></button>").join("") + "</div>" +
@@ -160,6 +169,7 @@ export class CharEd {
     else if (c === "del") { if (H.groups.length < 2) { this.app.toast(t("hDelLast")); return; } this.pushUndo(); H.roots = H.roots.filter((r) => r[6] !== this.hb.gid); H.groups = H.groups.filter((g) => g.id !== this.hb.gid); this.hb.gid = H.groups[0].id; this.saveHB(); }
     else if (c === "clear") { if (!confirm(t("hClearQ"))) return; this.pushUndo(); H.roots = []; }
     else if (c === "fill") { this.pushUndo(); this.fillHead(); }
+    else if (c === "washall") { this.pushUndo(); H.roots.forEach((r) => { if (r[6] === this.hb.gid) r.length = 7; }); }
     this.hairChanged();
   }
   // Kopfhaut bis zum Haaransatz mit Wurzeln der gewählten Gruppe füllen
@@ -200,6 +210,32 @@ export class CharEd {
       const s = this.fig.hair.onSkin(q); if (s.y < 1.15) continue; this.addRoot(s, hit.n, B.sym);
     }
     return H.roots.length !== n0;
+  }
+  // Gel-Pinsel (seit v0.25.1): Strähnen im Pinsel in Zugrichtung d (Ruhe-Koordinaten, null = nur Anheben/Halt) kämmen
+  gelDab(hit, d) {
+    const H = this.look.hair, B = this.hb, R = B.size, r3 = (v) => Math.round(v * 1000) / 1000; let ch = false;
+    const apply = (c, dir) => {
+      for (const r of H.roots) {
+        if (B.onlyG && r[6] !== B.gid) continue;   // Standard: alle Haare unter dem Pinsel, egal welche Gruppe
+        const d2 = (r[0] - c.x) ** 2 + (r[1] - c.y) ** 2 + (r[2] - c.z) ** 2; if (d2 > R * R) continue;
+        if (B.tool === "wash") { if (r.length > 7) { r.length = 7; ch = true; } continue; }
+        const w = B.gs * Math.pow(1 - Math.sqrt(d2) / R, 0.6), n = new THREE.Vector3(r[3], r[4], r[5]).normalize();
+        const g = r.length >= 12, cur = g ? new THREE.Vector3(r[7], r[8], r[9]) : restDir(n), lf = g ? r[10] : LIFT0, hd = g ? r[11] : 0;
+        if (dir) { const tg = dir.clone().addScaledVector(n, -dir.dot(n)); if (tg.lengthSq() > 1e-10) { cur.lerp(tg.normalize(), w); if (cur.lengthSq() < 1e-6) cur.copy(tg); cur.normalize(); } }
+        r[7] = r3(cur.x); r[8] = r3(cur.y); r[9] = r3(cur.z); r[10] = r3(lf + (B.lift - lf) * w); r[11] = r3(hd + (B.hold - hd) * w); ch = true;
+      }
+    };
+    apply(hit.p, d);
+    if (B.sym) apply(new THREE.Vector3(-hit.p.x, hit.p.y, hit.p.z), d ? new THREE.Vector3(-d.x, d.y, d.z) : null);
+    return ch;
+  }
+  // ein Schritt des Pinsels (je nach Werkzeug); beim Gel zählt die Zugrichtung seit dem letzten Schritt (ab 3 mm)
+  stroke(hit, first) {
+    const B = this.hb;
+    if (B.tool !== "gel" && B.tool !== "wash") return this.dab(hit);
+    if (first) { this.paint.prev = hit.p.clone(); return B.tool === "wash" ? this.gelDab(hit, null) : this.gelDab(hit, null); }
+    const d = hit.p.clone().sub(this.paint.prev); if (d.length() < 0.003) return false;
+    this.paint.prev.copy(hit.p); return this.gelDab(hit, d.normalize());
   }
   ray(e) {
     const r = this.cv.getBoundingClientRect(), m = new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
@@ -249,7 +285,7 @@ export class CharEd {
     this.root.addEventListener("input", (e) => {
       const i = e.target; if (!i.dataset) return;
       if (this.tab === "rig" && this.rg.input(i, "input")) return;
-      if (i.dataset.hb) { this.hb[i.dataset.hb] = i.type === "checkbox" ? i.checked : +i.value; this.saveHB(); const o = this.root.querySelector('[data-hout="' + i.dataset.hb + '"]'); if (o) o.textContent = Math.round(+i.value * 1000) + " mm"; this.cursorSize(); return; }
+      if (i.dataset.hb) { this.hb[i.dataset.hb] = i.type === "checkbox" ? i.checked : +i.value; this.saveHB(); const o = this.root.querySelector('[data-hout="' + i.dataset.hb + '"]'); if (o) o.textContent = /gs|lift|hold/.test(i.dataset.hb) ? Math.round(+i.value * 100) + " %" : Math.round(+i.value * 1000) + " mm"; this.cursorSize(); return; }
       if (i.dataset.hgSet) {
         const G = this.look.hair.groups.find((g) => g.id === this.hb.gid); if (!G) return;
         G[i.dataset.hgSet] = i.type === "range" ? +i.value : i.value; this.hairChanged(false);
@@ -269,7 +305,7 @@ export class CharEd {
         if (this.tab === "rig" && this.rg.down(e)) return;
         if (this.tab === "hair" && e.button === 0 && this.fig) {
           const hit = this.fig.hair.pick(this.ray(e));
-          if (hit) { this.pushUndo(); this.paint = { changed: false }; if (this.dab(hit)) { this.paint.changed = true; this.hairChanged(false); } return; }
+          if (hit) { this.pushUndo(); this.paint = { changed: false }; if (this.stroke(hit, true)) { this.paint.changed = true; this.hairChanged(false); } return; }
         }
         this.drag = { b: e.button, x: e.clientX, y: e.clientY };
       },
@@ -277,7 +313,7 @@ export class CharEd {
         if (this.rg.move(e)) return;
         if (this.tab === "hair" && this.fig && !this.drag) {
           const hit = this.fig.hair.pick(this.ray(e)); this.showCursor(hit);
-          if (this.paint && hit && this.dab(hit)) { this.paint.changed = true; this.hairChanged(false); }
+          if (this.paint && hit && this.stroke(hit, false)) { this.paint.changed = true; this.hairChanged(false); }
           return;
         }
         if (!this.drag) return; const dx = e.clientX - this.drag.x, dy = e.clientY - this.drag.y; this.drag.x = e.clientX; this.drag.y = e.clientY;
@@ -346,7 +382,7 @@ export class CharEd {
     this.ring.visible = !!hit && this.tab === "hair"; if (!hit) return;
     const M = this.fig.hair.headMatrix(), p = hit.p.clone().applyMatrix4(M), n = hit.n.clone().transformDirection(M);
     this.ring.position.copy(p).addScaledVector(n, 0.002); this.ring.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
-    this.ring.material.color.set(this.hb.tool === "erase" ? 0xFFFFFF : 0xE2621B); this.cursorSize();
+    this.ring.material.color.set(this.hb.tool === "erase" || this.hb.tool === "wash" ? 0xFFFFFF : this.hb.tool === "gel" ? 0x5FC2CF : 0xE2621B); this.cursorSize();
   }
   cursorSize() { if (this.ring) this.ring.scale.setScalar(this.hb.size); }
   dispose() {

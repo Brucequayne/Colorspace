@@ -1,5 +1,8 @@
 // ===== haare.js · Haare (seit v0.15): Strähnen im Anime-Stil mit leichter Physik =====
 // Daten (im Look): hair = { groups: [{ id, len (m), type, color, thick }], roots: [[x, y, z, nx, ny, nz, gruppe], …] }
+// Seit v0.25.1 Gel: eine Wurzel kann 5 weitere Werte haben [… , gx, gy, gz, anheben, halt] – Kämm-Richtung (Ruhe-Koordinaten, wird auf die
+// Kopfhaut projiziert), Anheben 0 = flach am Kopf … 1 = steht senkrecht ab, Halt 0 = fällt locker … 1 = fest wie Gel (kaum Durchhängen, steife Physik).
+// Ohne diese Werte fällt die Strähne wie bisher der Schwerkraft nach.
 // Wurzeln liegen in Ruhe-Koordinaten der Figur (wie position im Modell). Jede Wurzel = eine breite, spitz zulaufende Strähne (keine Einzelhaare).
 // Ruheform: vom Scheitel aus der Schwerkraft folgend am Kopf entlang gekämmt, dann fallend; Typ verformt (Wellen, Locken, wild, Braids, Dreads).
 // Physik je Strähne: Punktkette (Verlet), Wurzel fest am Kopf, Rückzug zur Ruheform (an der Wurzel stark, an der Spitze schwach),
@@ -12,8 +15,11 @@ export const HAIRC = ["#1E1A18", "#3B2A22", "#6B4630", "#A0703F", "#D9B36A", "#F
 export function newGroup(id, color) { return { id: id, len: 0.14, type: "glatt", color: color || "#3B2A22", thick: 1 }; }
 export function cloneHair(h) {
   const o = h || {}, g = (o.groups && o.groups.length ? o.groups : [newGroup(1)]).map((x) => Object.assign(newGroup(x.id), x));
-  return { groups: g, roots: (o.roots || []).filter((r) => r && r.length >= 7).map((r) => r.slice(0, 7)) };
+  return { groups: g, roots: (o.roots || []).filter((r) => r && r.length >= 7).map((r) => (r.length >= 12 && r.slice(7, 12).every((v) => isFinite(v)) ? r.slice(0, 12) : r.slice(0, 7))) };
 }
+// natürliche Kämm-Richtung einer Wurzel (ohne Gel): Schwerkraft auf die Kopfhaut projiziert; oben auf dem Scheitel nach hinten
+export function restDir(n) { let gt = DOWN.clone().addScaledVector(n, -DOWN.dot(n)); if (gt.length() < 0.25) gt = BACK.clone().addScaledVector(n, -BACK.dot(n)); return gt.normalize(); }
+export const LIFT0 = 0.19;   // Anheben ohne Gel (entspricht dem bisherigen leichten Abstand vom Kopf)
 
 // ---------- Kopf-Höhenkarte: größter Abstand der Haut vom Kopfmittelpunkt je Richtung ----------
 const NA = 64, NB = 40, HC = new THREE.Vector3(0, 1.285, -0.012);
@@ -54,7 +60,7 @@ function surfR(H, d) {   // Hautabstand in Richtung d (normiert, vom Kopfmittelp
   const g = (a, b) => H.m[b * NA + ((a % NA) + NA) % NA];
   return (g(a0, b0) * (1 - ta) + g(a0 + 1, b0) * ta) * (1 - tb) + (g(a0, b0 + 1) * (1 - ta) + g(a0 + 1, b0 + 1) * ta) * tb;
 }
-const _d = new THREE.Vector3();
+const _d = new THREE.Vector3(), _h = new THREE.Vector3();
 // Punkt (Ruhe-Koordinaten) aus dem Kopf schieben: mindestens shell über der Haut
 function pushHead(H, p, shell) {
   _d.copy(p).sub(HC); const r = _d.length(); if (r < 1e-5) return false; _d.multiplyScalar(1 / r);
@@ -100,25 +106,35 @@ export class Hair {
     this.h.roots.forEach((r) => {
       const g = G[r[6]] || this.h.groups[0]; if (!g) return;
       const root = new THREE.Vector3(r[0], r[1], r[2]), n = new THREE.Vector3(r[3], r[4], r[5]).normalize();
-      this.strands.push(this.makeStrand(root, n, g, (Math.round(r[0] * 1e4) * 73856093) ^ (Math.round(r[1] * 1e4) * 19349663) ^ (Math.round(r[2] * 1e4) * 83492791)));
+      const gel = r.length >= 12 ? { d: new THREE.Vector3(r[7], r[8], r[9]), lift: r[10], hold: r[11] } : null;
+      this.strands.push(this.makeStrand(root, n, g, (Math.round(r[0] * 1e4) * 73856093) ^ (Math.round(r[1] * 1e4) * 19349663) ^ (Math.round(r[2] * 1e4) * 83492791), gel));
     });
     this.alloc(); this.reset(); this.tint();
   }
-  makeStrand(root, n, g, seed) {
+  makeStrand(root, n, g, seed, gel) {
     const R = rng(seed), type = g.type, len = Math.max(0.02, g.len), th = g.thick || 1;
     const round = type === "braids" || type === "dreads" || type === "dreadsdick";
     const N = Math.max(5, Math.min(18, Math.round(len / 0.022) + 3)), seg = len / (N - 1);
     const shell = (round ? (type === "dreadsdick" ? 0.007 : type === "braids" ? 0.006 : 0.004) * th : 0.005 * th) + 0.004 + R() * 0.008;
     const lift = type === "wild" ? 0.42 + R() * 0.25 : 0.18 + R() * 0.1;
-    let gt = DOWN.clone().addScaledVector(n, -DOWN.dot(n)); if (gt.length() < 0.25) gt = BACK.clone().addScaledVector(n, -BACK.dot(n)); gt.normalize();
-    let dir = gt.clone().addScaledVector(n, lift).normalize();
+    let gt = restDir(n), dir, hold = 0;
+    if (gel) {
+      // Gel: Start in Kämm-Richtung auf der Kopfhaut, je nach Anheben vom Kopf weg; Halt nimmt das Durchhängen
+      const tg = gel.d.clone().addScaledVector(n, -gel.d.dot(n)); if (tg.lengthSq() > 1e-8) gt = tg.normalize();
+      const L = Math.max(0, Math.min(1, gel.lift)); hold = Math.max(0, Math.min(1, gel.hold));
+      dir = gt.clone().multiplyScalar(1 - L).addScaledVector(n, L + (type === "wild" ? 0.15 : 0)).normalize();
+    } else dir = gt.clone().addScaledVector(n, lift).normalize();
+    const droop = 0.3 * (1 - hold * 0.95), droopW = 0.13 * (1 - hold * 0.95);
+    // flach gegelt: Strähne liegt der Kopfform an, solange sie nah am Kopf ist (bis 3,5 cm), danach geht sie frei weiter
+    const hug = gel ? Math.pow(1 - Math.max(0, Math.min(1, gel.lift)), 2) * 0.85 : 0;
     const pts = [root.clone().addScaledVector(n, shell * 0.4)], jit = new THREE.Vector3();
     for (let i = 1; i < N; i++) {
       const p = pts[i - 1], q = p.clone().addScaledVector(dir, seg);
       pushHead(this.H, q, shell + i * 0.0003);
+      if (hug > 0) { _h.copy(q).sub(HC); const r = _h.length(), rs = surfR(this.H, _h.multiplyScalar(1 / r)) + shell + i * 0.0003, ex = r - rs; if (ex > 0 && ex < 0.035) q.copy(HC).addScaledVector(_h, r - ex * hug); }
       dir = q.clone().sub(p).normalize();
-      if (type === "wild") { jit.set(R() - 0.5, R() - 0.5, R() - 0.5).multiplyScalar(0.2); dir.addScaledVector(DOWN, 0.13).add(jit).normalize(); }
-      else dir.addScaledVector(DOWN, 0.3).normalize();
+      if (type === "wild") { jit.set(R() - 0.5, R() - 0.5, R() - 0.5).multiplyScalar(0.2); dir.addScaledVector(DOWN, droopW).add(jit).normalize(); }
+      else dir.addScaledVector(DOWN, droop).normalize();
       pts.push(q);
     }
     // Typ-Verformung quer zur Strähne
@@ -143,7 +159,8 @@ export class Hair {
     };
     const col = new THREE.Color(g.color);
     return { rest: pts, n: n, N: N, seg: seg, shell: shell, prof: prof, round: round, col: col, type: type, len: len,
-      p: pts.map((v) => v.clone()), q: pts.map((v) => v.clone()), stiff: type === "dreadsdick" || type === "braids" ? 0.75 : type === "wild" ? 1.4 : 1 };
+      p: pts.map((v) => v.clone()), q: pts.map((v) => v.clone()), stiff: type === "dreadsdick" || type === "braids" ? 0.75 : type === "wild" ? 1.4 : 1,
+      hold: hold, grav: 1 - 0.9 * hold };
   }
   // ---------- Netz: je Strähne Ringe (zwischen den Punkten verfeinert) × 6 Seiten + Spitze ----------
   alloc() {
@@ -207,8 +224,8 @@ export class Hair {
       for (let i = 1; i < N; i++) {
         const P = s.p[i], Q = s.q[i], A = s.p[i - 1], t = i / (N - 1);
         rd.copy(s.rest[i]).sub(s.rest[i - 1]).transformDirection(this.M);
-        const stiff = (5.5 * Math.pow(1 - t, 1.2) + 1.1) * s.stiff, drag = 0.32;
-        nx.copy(P).sub(Q).multiplyScalar(1 - drag).add(P).addScaledVector(rd, stiff * h).add(wv); nx.y -= 0.45 * h;
+        const stiff = (5.5 * Math.pow(1 - t, 1.2) + 1.1 + 9 * s.hold) * s.stiff, drag = 0.32 + 0.3 * s.hold;   // Gel: steifer, weniger Nachschwingen
+        nx.copy(P).sub(Q).multiplyScalar(1 - drag).add(P).addScaledVector(rd, stiff * h).addScaledVector(wv, 1 - 0.8 * s.hold); nx.y -= 0.45 * h * s.grav;
         nx.sub(A); const l = nx.length() || 1e-6; nx.multiplyScalar(s.seg / l).add(A);
         // Kollision: Kopf (Höhenkarte) und Körper, danach Länge wieder herstellen
         loc.copy(nx).applyMatrix4(this.Mi); if (pushHead(this.H, loc, s.shell * 0.85)) nx.copy(loc).applyMatrix4(this.M);
