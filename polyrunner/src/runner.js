@@ -31,6 +31,50 @@ export function clonePose(o) {
 }
 export const POSE = clonePose(POSE_DEF);
 export function setPose(o) { for (const k in POSE) delete POSE[k]; Object.assign(POSE, clonePose(o)); }
+
+// ---------- Keyframes je Animation (seit v0.25, Animations-Editor) ----------
+// Jede Animation hat eine Zeitleiste 0…1. Darauf liegen Spuren: body [Vorneigung Grad, Hüfthöhe cm] und je Körperteil [x, y, z] in Grad
+// (vor/zurück, drehen, seitlich). Paare: Spur „uleg“ = links; „ulegR“ = rechts, fehlt sie, ist rechts das Spiegelbild von links.
+// Gangzyklen (KEY_TIME „g“): rechts = links einen halben Zyklus später, gespiegelt – man stellt nur ein Bein ein.
+// Zwischen Keyframes weich interpoliert (Catmull-Rom, bei Schleifen über das Ende hinweg). Die Werte kommen nach den Gelenk-Federn auf die
+// fertige Bewegung obendrauf, gewichtet damit, wie stark die Animation gerade läuft – die eigentliche Bewegung (Tempo, Gelände, IK) bleibt.
+// Spurformat: body: [[t, lean, hip], …], parts.<teil>: [[t, x, y, z], …]
+export const KEY_TIME = { idle: "c", walk: "g", run: "g", sprint: "g", crouch: "g", rough: "g", stairsUp: "g", stairsDown: "g", wallrun: "g", hang: "c", hangSwing: "c" };
+export const KEY_PARTS = POSE_PARTS.map((p) => p[0]).concat(POSE_PARTS.filter((p) => p[2]).map((p) => p[0] + "R"));
+export const KEYS_DEF = {};
+export function cloneKeys(o) {
+  const r = {}, num = (v) => (isFinite(+v) ? Math.round(+v * 1000) / 1000 : 0), tr = (L, n) => (Array.isArray(L) ? L.filter((k) => Array.isArray(k) && k.length >= n + 1 && isFinite(+k[0])).map((k) => [clamp(num(k[0]), 0, 1)].concat(k.slice(1, n + 1).map(num))).sort((a, b) => a[0] - b[0]) : []);
+  ANIM_KEYS.forEach((k) => {
+    const a = o && o[k]; if (!a) return; const q = { parts: {} }, bo = tr(a.body, 2);
+    if (bo.length) q.body = bo;
+    KEY_PARTS.forEach((p) => { const L = tr(a.parts && a.parts[p], 3); if (L.length) q.parts[p] = L; });
+    if (q.body || Object.keys(q.parts).length) r[k] = q;
+  });
+  return r;
+}
+export const AKEYS = cloneKeys(KEYS_DEF);
+export function setKeys(o) { for (const k in AKEYS) delete AKEYS[k]; Object.assign(AKEYS, cloneKeys(o)); }
+// Wert einer Spur zur Zeit t (cyc = Schleife). n = Anzahl Werte je Keyframe.
+export function evalTrack(L, t, cyc, n) {
+  const out = new Array(n).fill(0); if (!L || !L.length) return out;
+  if (L.length === 1) { for (let i = 0; i < n; i++) out[i] = L[0][i + 1]; return out; }
+  const m = L.length; let j = -1; for (let i = 0; i < m; i++) if (L[i][0] <= t) j = i;
+  let a, b, ta, tb;
+  if (cyc) {
+    if (j < 0) j = m - 1; a = j; b = (j + 1) % m; ta = L[a][0]; tb = L[b][0]; if (tb <= ta) tb += 1; if (t < ta) t += 1;
+  } else {
+    if (j < 0) { for (let i = 0; i < n; i++) out[i] = L[0][i + 1]; return out; }
+    if (j >= m - 1) { for (let i = 0; i < n; i++) out[i] = L[m - 1][i + 1]; return out; }
+    a = j; b = j + 1; ta = L[a][0]; tb = L[b][0];
+  }
+  const u = tb > ta ? clamp((t - ta) / (tb - ta), 0, 1) : 0;
+  const p0 = cyc ? L[(a - 1 + m) % m] : L[Math.max(0, a - 1)], p3 = cyc ? L[(b + 1) % m] : L[Math.min(m - 1, b + 1)];
+  for (let i = 0; i < n; i++) {
+    const y0 = p0[i + 1], y1 = L[a][i + 1], y2 = L[b][i + 1], y3 = p3[i + 1];
+    out[i] = 0.5 * (2 * y1 + (-y0 + y2) * u + (2 * y0 - 5 * y1 + 4 * y2 - y3) * u * u + (-y0 + 3 * y1 - 3 * y2 + y3) * u * u * u);
+  }
+  return out;
+}
 const DEG = Math.PI / 180;
 export const HIP_H = 0.9, L_THIGH = 0.415, L_SHIN = 0.415, ANKLE = 0.07, L_UARM = 0.28, L_LARM = 0.3;
 // [Name, Elternknochen, Position relativ zum Eltern]
@@ -138,7 +182,7 @@ export class Runner {
     const al = Math.acos(clamp((l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist), -1, 1));
     const u = dirT.clone().applyAxisAngle(n, al), elbow = pA.clone().addScaledVector(u, l1);
     aimBone(A, u, w); aimBone(B, pA.clone().addScaledVector(dirT, dist).sub(elbow).normalize(), w);
-    [A, B].forEach((bn) => { const c = this.cur[bn.name]; if (c) { c[0] = bn.rotation.x; c[1] = bn.rotation.y; c[2] = bn.rotation.z; } });
+    [A, B].forEach((bn) => { const c = this.cur[bn.name], o = this.ko && this.ko[bn.name]; if (c) { c[0] = bn.rotation.x - (o ? o[0] : 0); c[1] = bn.rotation.y - (o ? o[1] : 0); c[2] = bn.rotation.z - (o ? o[2] : 0); } if (this.ikB) this.ikB[bn.name] = 1; });
   }
   armIK(side, target, pole, w) { this.limbIK(side + "UpperArm", side + "LowerArm", L_UARM, L_LARM, target, pole, w); }
   // lokaler Punkt der Figur (x links, y hoch, z vorne, ab Füßen) → Welt
@@ -496,10 +540,12 @@ export class Runner {
     const leanPiv = loco || mode === "crouch" || mode === "impact" || mode === "stun" ? comp : this.lean;
     this.pivot.position.set(0, HIP_H + this.hipY + bob + this.pelOff, this.pivZ);
     this.pivot.rotation.set(leanPiv + this.flip, 0, this.roll, "YXZ");
+    // Keyframes aus dem Animations-Editor (seit v0.25): auf die fertige Bewegung obendrauf
+    this.keyStep(PW, s, mode, dt); this.applyKeys();
     // Pendeln beim Hängen: der ganze Körper dreht um die Hände
     if (mode === "hang" && this.pend) this.applyPendulum(s.hang);
     // IK: Hände an Kante/Wand, Beine beim Slide an Bodenpunkte
-    this.ikW = damp(this.ikW, hands ? hands.w : 0, 14, dt);
+    this.ikB = {}; this.ikW = damp(this.ikW, hands ? hands.w : 0, 14, dt);
     if ((hands && this.ikW > 0.01) || legIKs) this.root.updateMatrixWorld(true);
     if (hands && this.ikW > 0.01) {
       const away = hands.n.clone().multiplyScalar(0.6);
@@ -508,6 +554,64 @@ export class Runner {
     }
     if (legIKs) { this.legW = damp(this.legW || 0, 1, 12, dt); legIKs.forEach((L) => this.limbIK(L.side + "UpperLeg", L.side + "LowerLeg", L_THIGH, L_SHIN, L.target, L.pole, this.legW)); }
     else this.legW = 0;
+  }
+  // Zeit (0…1) und Spiegelung je laufender Animation für die Keyframes; Gewichte weich nachgeführt (kein Springen beim Moduswechsel)
+  keyStep(PW, s, mode, dt) {
+    const kw = this.kw || (this.kw = {}), kt = this.kt || (this.kt = {}), km = this.km || (this.km = {}), clk = this.kclk || (this.kclk = {});
+    ANIM_KEYS.forEach((k) => {
+      const w = PW[k] || 0; kw[k] = damp(kw[k] || 0, w, 14, dt); if (kw[k] < 0.002) kw[k] = 0;
+      if (w > 0.002) { if (!clk[k]) (this.kst || (this.kst = {}))[k] = { vy: s.vy || 0, land: s.land || 0 }; clk[k] = (clk[k] || 0) + dt; const r = this.keyTime(k, s, clk[k]); kt[k] = r[0]; km[k] = r[1]; } else clk[k] = 0;
+    });
+    this.base = { y: this.pivot.position.y, x: this.pivot.rotation.x };
+  }
+  keyTime(k, s, c) {
+    const H = s.hang, C = s.climb, cl = (v) => clamp(v, 0, 1), st = (this.kst && this.kst[k]) || {};
+    switch (k) {
+      case "idle": return [(this.t / 4) % 1, false];
+      case "walk": case "run": case "sprint": case "crouch": case "rough": case "stairsUp": case "stairsDown": case "wallrun": return [this.phase % 1, false];
+      case "climb": { const U = s.climbUp; return [U ? cl(U.t / Math.max(0.1, U.dur || 0.52)) : 0, false]; }   // ganzer Lauf die Wand hoch (alle Schritte) = 0 → 1
+      case "hang": return [H ? (((H.phase + c / 3) % 1) + 1) % 1 : 0, false];   // Hangeln schiebt die Zeit weiter, sonst Schleife über 3 s
+      case "hangSwing": return [H && H.free ? ((Math.atan2(-(H.om || 0) / 4.4, H.th || 0) / (Math.PI * 2)) + 1) % 1 : 0, false];
+      case "hangTurn": return [H ? cl(Math.abs(H.turn || 0) / 2.2) : 0, H ? (H.turn || 0) < 0 : false];
+      case "flank": case "pullover": return [C ? cl(C.k) : 0, C ? (C.side || 1) < 0 : false];
+      case "swing": return [C ? cl(C.k) : 0, (this.swingSide || 1) < 0];
+      case "vaultHands": case "vaultStep": case "pullup": return [C ? cl(C.k) : 0, false];
+      case "slide": return [cl((s.slideT || c) / 0.45), (s.slideSide || 1) < 0];
+      case "getup": return [s.getup ? cl(s.getup.k) : 0, s.getup ? s.getup.side < 0 : false];
+      case "roll": return [cl(s.rollK || 0), false];
+      case "hop": return [s.hop ? cl(s.hop.t / 0.42) : cl(c / 0.42), false];
+      case "jump": return [st.vy > 0.5 ? cl(1 - (s.vy || 0) / st.vy) : cl(c / 0.4), false];   // Absprung 0 → höchster Punkt 1
+      case "fall": return [cl(c / 1.0), false];
+      case "land": return [st.land > 0.01 ? cl(1 - (s.land || 0) / st.land) : cl(c / 0.3), false];   // Aufprall 0 → wieder aufgerichtet 1
+      case "stun": return [cl(c / 1.0), false];
+    }
+    return [cl(c), false];
+  }
+  // Keyframe-Werte berechnen (ko je Knochen in Bogenmaß, kLean, kHip) und auf Knochen und Becken legen.
+  // Auch im Editor bei Pause aufrufbar (Vorschau): dann aus cur + Werte, IK-Knochen bleiben, wie sie sind.
+  applyKeys(preview) {
+    const ko = this.ko = {}; let kl = 0, kh = 0; const kw = this.kw || {}, kt = this.kt || {}, km = this.km || {};
+    const addB = (n, x, y, z) => { const o = ko[n] || (ko[n] = [0, 0, 0]); o[0] += x; o[1] += y; o[2] += z; };
+    for (const k in AKEYS) {
+      const w = kw[k]; if (!w) continue; const A = AKEYS[k], t = kt[k] || 0, cyc = !!KEY_TIME[k], gait = KEY_TIME[k] === "g", mir = !!km[k];
+      if (A.body) { const v = evalTrack(A.body, t, cyc, 2); kl += v[0] * DEG * w; kh += v[1] * 0.01 * w; }
+      POSE_PARTS.forEach(([pk, bn, pair]) => {
+        const L = A.parts[pk], R = A.parts[pk + "R"]; if (!L && !R) return;
+        if (!pair) { const v = evalTrack(L, t, cyc, 3); addB(bn, v[0] * DEG * w, (mir ? -1 : 1) * v[1] * DEG * w, (mir ? -1 : 1) * v[2] * DEG * w); return; }
+        const vl = evalTrack(L, t, cyc, 3);
+        const vr = gait ? evalTrack(L, (t + 0.5) % 1, cyc, 3) : R ? evalTrack(R, t, cyc, 3) : vl;
+        const own = [vl[0], vl[1], vl[2]], oth = gait || !R ? [vr[0], -vr[1], -vr[2]] : [vr[0], vr[1], vr[2]];   // rechts gespiegelt, wenn es keine eigene Spur hat
+        const left = mir ? [oth[0], -oth[1], -oth[2]] : own, right = mir ? [own[0], -own[1], -own[2]] : oth;   // gespiegelte Ausführung: Seiten tauschen
+        addB("Left" + bn, left[0] * DEG * w, left[1] * DEG * w, left[2] * DEG * w); addB("Right" + bn, right[0] * DEG * w, right[1] * DEG * w, right[2] * DEG * w);
+      });
+    }
+    this.kLean = kl; this.kHip = kh;
+    for (const n in this.b) {
+      if (preview && this.ikB && this.ikB[n]) continue;
+      const c = this.cur[n]; if (preview && c) this.b[n].rotation.set(c[0], c[1], c[2]);
+      const o = ko[n]; if (o) this.b[n].rotation.set(this.b[n].rotation.x + o[0], this.b[n].rotation.y + o[1], this.b[n].rotation.z + o[2]);
+    }
+    if (this.base) { this.pivot.position.y = this.base.y + kh; this.pivot.rotation.x = this.base.x + kl; }
   }
   // Gewicht je Animation (0…1) für die Haltungen aus dem Animations-Editor
   poseWeights(s, mode, sp) {

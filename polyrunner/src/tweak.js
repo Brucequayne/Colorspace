@@ -4,7 +4,7 @@
 // Gespeichert (roh, intern) unter KEYS.tune; Presets unter KEYS.tunePre. Export: polyrunner-tune (echte Werte + roh).
 import { t, addTexts, L2, el, esc, store, KEYS, download, PRU } from "pru/core.js";
 import { TUNE, TUNE_DEF } from "pru/move.js";
-import { ANIM, ANIM_DEF, POSE_DEF, setPose } from "pru/runner.js";
+import { ANIM, ANIM_DEF, POSE_DEF, setPose, KEYS_DEF, setKeys } from "pru/runner.js";
 
 export const SIZE_DEF = 1.4;
 export const TW = { size: SIZE_DEF };
@@ -101,6 +101,7 @@ function shown(p) { const v = srcObj(p[2])[p[1]]; return p[2] === "T" && sc(p[3]
 function setShown(p, v) { srcObj(p[2])[p[1]] = p[2] === "T" && sc(p[3]) ? v / kOf() : v; }
 export function loadTune() {
   setPose(store.get(KEYS.pose, null) || POSE_DEF);   // Haltungen aus dem Animations-Editor
+  setKeys(store.get(KEYS.akeys, null) || KEYS_DEF);   // Keyframes aus dem Animations-Editor (seit v0.25)
   const o = store.get(KEYS.tune, null);
   Object.assign(TUNE, TUNE_DEF); Object.assign(ANIM, ANIM_DEF); TW.size = SIZE_DEF;
   // Speicher vor v0.22 (ohne v): „step“ war die alte Stufenhöhe (bis Kniehöhe) – heißt jetzt Korrekturschritt, alter Wert gilt nicht mehr

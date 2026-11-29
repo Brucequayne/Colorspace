@@ -815,7 +815,7 @@ export class Mover {
       // Gelände für die Beine: Treppe hoch/runter, unruhiger Boden, Mini-Hüpfer, letzte Stufe
       up: Math.max(0, this.upT) / 0.75, down: Math.max(0, this.downT) / 0.75, rough: Math.max(0, this.roughT) / 0.9, hop: this.hop ? { h: this.hop.h, t: this.hop.t } : null,
       stepH: this.stepH, stepId: this.stepId, lmb: !!(inp && inp.lmb), lag: -this.smooth.y,
-      climbUp: md === "climb" ? { t: this.climbT, step: Math.max(0, this.climbStep), steps: this.climbSteps, n: this.wallN } : null };
+      climbUp: md === "climb" ? { t: this.climbT, step: Math.max(0, this.climbStep), steps: this.climbSteps, dur: this.climbSteps * TUNE.wallStepT, n: this.wallN } : null };
   }
 }
 function wrap(a) { return ((a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI; }

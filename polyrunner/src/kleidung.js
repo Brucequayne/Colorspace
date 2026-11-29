@@ -10,7 +10,7 @@
 // nie unter die Haut, Beine/Arme schieben losen Stoff weg. Mit grab()/drag()/release() kann man den Stoff mit der Maus ziehen.
 import * as THREE from "three";
 import { BONES } from "pru/runner.js";
-import { store, KEYS } from "pru/core.js";
+import { store, KEYS, clamp } from "pru/core.js";
 import { BASE_BOTTOM } from "pru/kleider_basis.js";
 import { MODEL_REV, migrateMesh } from "pru/model_remap.js";
 
@@ -33,6 +33,8 @@ export function cloneDesign(d) {
   if (o.kind === "bottom") { o.leg = (o.leg && o.leg.length ? o.leg : [{ L: 0, ease: 0 }]).sort((a, b) => a.L - b.L); o.waist = Object.assign({ y: 0.786, ease: 0 }, o.waist); }
   else { o.torso = (o.torso && o.torso.length ? o.torso : [{ y: 0.865, ease: 0.008 }]).sort((a, b) => a.y - b.y); o.sleeve = (o.sleeve && o.sleeve.length ? o.sleeve : [{ t: 0, ease: 0.008 }]).sort((a, b) => a.t - b.t); o.neck = Object.assign({ d: 0.02, w: 0.5, ease: 0.004 }, o.neck); if (o.arm == null) o.arm = 0.015; }
   o.thick = o.thick == null ? 1.5 : o.thick; o.stiff = o.stiff == null ? 0.5 : o.stiff; o.color = o.color || "#E9E5DC";
+  // Anliegen (seit v0.25): 1 = Stoff folgt exakt der Haut (eng, ohne Physik), 0 = Stoff fällt frei. Standard: Badehosen/Slips 1, alles andere 0
+  if (o.fit == null) o.fit = o.kind === "bottom" && (o.mesh || !(o.leg || []).some((r) => r.L > 0.16)) ? 1 : 0;
   if (o.rough == null) o.rough = 0.86; if (o.metal == null) o.metal = 0; if (!Array.isArray(o.paint)) o.paint = [];
   return o;
 }
@@ -417,11 +419,15 @@ export class Cloth {
   update(dt, wind) {
     this.fig.root.updateMatrixWorld(true); this.skin();
     if (this.first) { this.first = false; this.p.set(this.anc); this.q.set(this.anc); }
+    // Anliegen (seit v0.25): ganz anliegend = Stoff sitzt wie die Haut selbst (gleiche Knochen-Gewichte), nur nie unter der Haut.
+    // Beim Greifen im Kleidungs-Editor gilt immer die Physik, damit man den Stoff ziehen kann.
+    const fit = this.grabbed >= 0 ? 0 : clamp(this.D.fit || 0, 0, 1);
+    if (fit >= 0.999) { this.p.set(this.anc); this.q.set(this.anc); this.pushOut(); this.write(); return; }
     const steps = Math.max(1, Math.min(3, Math.ceil(dt / (1 / 75)))), h = dt / steps, m = this.m, p = this.p, q = this.q, A = this.anc, pin = this.B.pin, st = this.D.stiff;
     const g = -9.81 * h * h, wx = (wind ? wind.x : 0) * 0.06 * h, wz = (wind ? wind.z : 0) * 0.06 * h, damp = 0.95;
     const hold = this.grabbed >= 0 ? 0.35 : 1;   // beim Ziehen gibt der Stoff mehr nach, damit man die Straffheit spürt
     if (!this.kk || this.kk.length !== m) this.kk = new Float32Array(m);
-    for (let j = 0; j < m; j++) this.kk[j] = 1 - Math.pow(1 - Math.min(0.95, (pin[j] * pin[j] * 0.55 + 0.02) * hold), h * 60);
+    for (let j = 0; j < m; j++) this.kk[j] = 1 - (1 - fit) * Math.pow(1 - Math.min(0.95, (pin[j] * pin[j] * 0.55 + 0.02) * hold), h * 60);
     const slack = 1 + (1 - st) * 0.35, corr = 0.25 + 0.75 * st, iters = 2 + Math.round(st * 3), G = this.grabbed;
     for (let s = 0; s < steps; s++) {
       for (let j = 0; j < m; j++) {
@@ -439,12 +445,7 @@ export class Cloth {
         const fa = wa / sw, fb = wb / sw;
         p[a] += dx * c * fa; p[a + 1] += dy * c * fa; p[a + 2] += dz * c * fa; p[b] -= dx * c * fb; p[b + 1] -= dy * c * fb; p[b + 2] -= dz * c * fb;
       }
-      // nie unter die Haut
-      const HB = this.hb, HN = this.hn;
-      for (let j = 0; j < m; j++) {
-        const i = j * 3, d = (p[i] - HB[i]) * HN[i] + (p[i + 1] - HB[i + 1]) * HN[i + 1] + (p[i + 2] - HB[i + 2]) * HN[i + 2], mn = this.mn[j];
-        if (d < mn && (d > -0.06 || !this.B.extra.has(j))) { const c = mn - d; p[i] += HN[i] * c; p[i + 1] += HN[i + 1] * c; p[i + 2] += HN[i + 2] * c; }
-      }
+      this.pushOut();
       // Beine/Unterarme schieben losen Stoff weg
       for (const C of this.caps) {
         const ax = C.A.x, ay = C.A.y, az = C.A.z, bx = C.B.x - ax, by = C.B.y - ay, bz = C.B.z - az, ll = bx * bx + by * by + bz * bz;
@@ -457,6 +458,14 @@ export class Cloth {
       }
     }
     this.write();
+  }
+  // nie unter die Haut: Abstand entlang der Hautnormale mindestens mn
+  pushOut() {
+    const p = this.p, HB = this.hb, HN = this.hn, m = this.m;
+    for (let j = 0; j < m; j++) {
+      const i = j * 3, d = (p[i] - HB[i]) * HN[i] + (p[i + 1] - HB[i + 1]) * HN[i + 1] + (p[i + 2] - HB[i + 2]) * HN[i + 2], mn = this.mn[j];
+      if (d < mn && (d > -0.06 || !this.B.extra.has(j))) { const c = mn - d; p[i] += HN[i] * c; p[i + 1] += HN[i + 1] * c; p[i + 2] += HN[i + 2] * c; }
+    }
   }
   // Außen- und Innenhaut schreiben (innen = außen − Normale × Dicke)
   // Ruheform zeigen (Punkt-Editor: Figur steht in der Bind-Pose, keine Physik)

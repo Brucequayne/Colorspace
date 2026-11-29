@@ -16,6 +16,7 @@ addTexts({
   kDelQ: L2("Diesen Entwurf löschen?", "Delete this design?"), kName: L2("Name", "Name"), kTop: L2("Oberteil", "Top"), kBottom: L2("Hose", "Bottoms"),
   kFabric: L2("Stoff", "Fabric"), kColor: L2("Farbe", "Colour"), kThick: L2("Stoffdicke", "Fabric thickness"), kStiff: L2("Straffheit", "Firmness"),
   kStiffLo: L2("dehnbar", "stretchy"), kStiffHi: L2("straff", "firm"),
+  kFit: L2("Am Körper anliegen", "Hug the body"), kFitLo: L2("fällt frei (Physik)", "hangs freely (physics)"), kFitHi: L2("wie die Haut", "like the skin"),
   kRings: L2("Ringe", "Rings"), kSel: L2("Gewählter Ring", "Selected ring"), kAdd: L2("+ Ring", "+ Ring"), kRem: L2("Ring entfernen", "Remove ring"),
   kLen: L2("Position / Länge", "Position / length"), kEase: L2("Weite (eng ↔ locker)", "Width (tight ↔ loose)"), kDepth: L2("Ausschnitt-Tiefe (− = Kragen)", "Neckline depth (− = collar)"), kNW: L2("Ausschnitt-Breite", "Neckline width"),
   kArm: L2("Armausschnitt", "Armhole"), kRough: L2("Stoff-Roughness (100 % = matt)", "Fabric roughness (100 % = matt)"), kMetal: L2("Stoff-Metallic", "Fabric metallic"), kEdit: L2("Bearbeiten", "Edit"),
@@ -104,6 +105,7 @@ export class KleidEd {
       "<h4>" + t("kFabric") + '</h4><div class="pru-sws">' + CLOTHC.map((c) => '<button class="pru-sw" style="background:' + c + '" data-kc="' + c + '" aria-pressed="' + (c.toLowerCase() === D.color.toLowerCase()) + '"></button>').join("") + '<label class="pru-sw pru-cust" title="' + t("cCustom") + '"><input type="color" data-kci="1" value="' + D.color + '"></label></div>' +
       rng("thick", t("kThick"), 0.3, 8, 0.1, D.thick, (v) => v.toFixed(1) + " mm") +
       rng("stiff", t("kStiff"), 0, 1, 0.01, D.stiff, (v) => pct(v) + " %") + '<div class="pru-lr"><span>' + t("kStiffLo") + "</span><span>" + t("kStiffHi") + "</span></div>" +
+      rng("fit", t("kFit"), 0, 1, 0.01, D.fit == null ? 0 : D.fit, (v) => pct(v) + " %") + '<div class="pru-lr"><span>' + t("kFitLo") + "</span><span>" + t("kFitHi") + "</span></div>" +
       rng("rough", t("kRough"), 0.05, 1, 0.01, D.rough == null ? 0.86 : D.rough, (v) => pct(v) + " %") + rng("metal", t("kMetal"), 0, 1, 0.01, D.metal || 0, (v) => pct(v) + " %");
     if (D.kind !== "bottom") h += rng("arm", t("kArm"), 0, 0.06, 0.001, D.arm, (v) => Math.round(v * 1000) + " mm");
     h += '<h4>' + t("kEdit") + '</h4><div class="pru-seg">' + [["ringe", t("pRings")], ["punkte", t("pTitle")], ["malen", t("mTitle")]].map(([k, l]) => '<button data-km="' + k + '" aria-pressed="' + (this.mode === k) + '">' + l + "</button>").join("") + "</div>";
@@ -127,7 +129,7 @@ export class KleidEd {
     this.$("#pru-kbody").innerHTML = h;
     function rng(key, lab, min, max, step, val, f) { return "<h4>" + lab + ' <em data-kout="' + key + '">' + f(val) + '</em></h4><input type="range" data-ks="' + key + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + val + '">'; }
   }
-  fmtOut(key, v) { return key === "thick" ? v.toFixed(1) + " mm" : key === "stiff" || key === "r.w" || key === "rough" || key === "metal" ? Math.round(v * 100) + " %" : key === "arm" || key === "r.d" ? Math.round(v * 1000) + " mm" : key === "r.ease" ? (v * 1000).toFixed(1) + " mm" : Math.round(v * 100) + " cm"; }
+  fmtOut(key, v) { return key === "thick" ? v.toFixed(1) + " mm" : key === "stiff" || key === "fit" || key === "r.w" || key === "rough" || key === "metal" ? Math.round(v * 100) + " %" : key === "arm" || key === "r.d" ? Math.round(v * 1000) + " mm" : key === "r.ease" ? (v * 1000).toFixed(1) + " mm" : Math.round(v * 100) + " cm"; }
   ringRef(s) { const D = this.cur; if (!D || !s) return null; if (s.k === "neck") return D.neck; if (s.k === "waist") return D.waist; const L = D[s.k]; return L ? L[s.i] : null; }
   coordKey(s) { return s.k === "torso" || s.k === "waist" ? "y" : s.k === "sleeve" ? "t" : s.k === "leg" ? "L" : "d"; }
   limits(s) {

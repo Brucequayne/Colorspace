@@ -3,9 +3,12 @@
 // auf der ein Bot die gewählte Animation in Schleife vorführt – mit derselben Bewegung (move.js) und Animation (runner.js) wie im Testlauf.
 // Einstellbar je Animation: Vorneigung, Hüfthöhe und je Körperteil eine Zusatz-Drehung (vor/zurück, drehen, seitlich), Paare gespiegelt.
 // Dazu die allgemeinen Animations-Faktoren (wie im Tweaker). Gespeichert unter KEYS.pose, Export PolyRunner_Animationen.json → Claude macht es zum Standard.
+// Seit v0.25 Zeitleiste mit Keyframes je Animation (runner.js AKEYS): Spur wählen (ganzer Körper oder Körperteil), an jeder Stelle der Animation
+// Keyframes setzen, verschieben, löschen; Werte je Keyframe. Klick in die Zeitleiste springt an die Stelle (die Vorführung wird bis dahin
+// durchgerechnet), bei Pause zeigt die Figur Änderungen sofort. Gespeichert unter KEYS.akeys, im Export als „keys“.
 import * as THREE from "three";
 import { t, addTexts, L2, el, esc, store, KEYS, clamp, damp, download, PRU } from "pru/core.js";
-import { Runner, ANIM, ANIM_DEF, POSE, POSE_DEF, POSE_PARTS, setPose, clonePose } from "pru/runner.js";
+import { Runner, ANIM, ANIM_DEF, POSE, POSE_DEF, POSE_PARTS, setPose, clonePose, AKEYS, KEYS_DEF, KEY_TIME, setKeys, cloneKeys, evalTrack } from "pru/runner.js";
 import { Mover, ScaledWorld, TUNE } from "pru/move.js";
 import { loadTune, saveTune, kOf, TW } from "pru/tweak.js";
 import { Figur, loadFigur, cloneLook } from "pru/figur.js";
@@ -21,7 +24,7 @@ addTexts({
   aResetOne: L2("Diese Animation zurücksetzen", "Reset this animation"), aResetAll: L2("Alles auf Standard", "Everything to default"), aResetQ: L2("Alle Haltungen und Faktoren auf Standard zurücksetzen?", "Reset all postures and factors to default?"),
   aGeneral: L2("Allgemein (alle Animationen)", "General (all animations)"), aSlow: L2("Tempo", "Speed"), aFig: L2("Figur", "Figure"), aDummy: L2("Dummy", "Dummy"), aChar: L2("Charakter", "Character"),
   aRestart: L2("Neu starten", "Restart"), aPause: L2("Pause", "Pause"), aChanged: L2("geändert", "changed"),
-  aNote: L2("Exportierte Animationen (.json) an Claude schicken, dann werden sie der Standard im Spiel. Im Testlauf gelten sie sofort.", "Send exported animations (.json) to Claude, then they become the game's default. They apply in the test run right away."),
+  aNote: L2("Exportierte Animationen (.json, mit Grundhaltungen, Keyframes und Faktoren) an Claude schicken, dann werden sie der Standard im Spiel. Im Testlauf gelten sie sofort.", "Send exported animations (.json, with base postures, keyframes and factors) to Claude, then they become the game's default. They apply in the test run right away."),
   ag_loco: L2("Laufen", "Locomotion"), ag_terrain: L2("Gelände", "Terrain"), ag_air: L2("Luft", "Air"), ag_parkour: L2("Parkour", "Parkour"),
   an_idle: L2("Stehen", "Stand"), an_walk: L2("Gehen", "Walk"), an_run: L2("Laufen", "Run"), an_sprint: L2("Sprinten", "Sprint"), an_crouch: L2("Ducken", "Crouch"),
   an_rough: L2("Korrekturschritte", "Correction steps"), an_stairsUp: L2("Treppe hoch", "Stairs up"), an_stairsDown: L2("Treppe runter", "Stairs down"), an_hop: L2("Mini-Hüpfer", "Mini hop"), an_swing: L2("Schwung-Klettern", "Swing vault"), an_flank: L2("Mauer-Flanke", "Wall side vault"),
@@ -31,6 +34,13 @@ addTexts({
   ap_hips: L2("Becken", "Pelvis"), ap_spine: L2("Bauch", "Belly"), ap_chest: L2("Brust", "Chest"), ap_neck: L2("Hals", "Neck"), ap_head: L2("Kopf", "Head"),
   ap_shoulder: L2("Schultern", "Shoulders"), ap_uarm: L2("Oberarme", "Upper arms"), ap_larm: L2("Unterarme", "Forearms"), ap_hand: L2("Hände", "Hands"),
   ap_uleg: L2("Oberschenkel", "Thighs"), ap_lleg: L2("Unterschenkel", "Shins"), ap_foot: L2("Füße", "Feet"),
+  aTl: L2("Zeitleiste", "Timeline"), aTrack: L2("Spur", "Track"), aBody: L2("Ganzer Körper", "Whole body"), aKeySet: L2("Keyframe setzen (K)", "Set keyframe (K)"), aKeyDel: L2("Löschen (Entf)", "Delete (Del)"),
+  aKeyPrev: L2("◀ Keyframe", "◀ Keyframe"), aKeyNext: L2("Keyframe ▶", "Keyframe ▶"), aStep: L2("Bild ▶ (→)", "Frame ▶ (→)"), aKeyNone: L2("Kein Keyframe gewählt: an eine Stelle springen (in die Zeitleiste klicken) und „Keyframe setzen“, oder einen Keyframe (Raute) anklicken. Rauten lassen sich ziehen.", "No keyframe selected: jump to a spot (click the timeline) and “Set keyframe”, or click a keyframe (diamond). Diamonds can be dragged."),
+  aKeyAt: L2("Keyframe bei {p} %", "Keyframe at {p} %"), aInactive: L2("nicht aktiv", "not active"), aTrackClear: L2("Alle Keyframes dieser Spur löschen", "Delete all keyframes on this track"),
+  aGait: L2("Gangzyklus: rechts läuft dasselbe einen halben Schritt später, gespiegelt – nur links einstellen.", "Gait cycle: the right side does the same half a step later, mirrored – only set the left."),
+  aSideOwn: L2("Rechts eigene Spur", "Own track for the right"), aSideL: L2("Links", "Left"), aSideR: L2("Rechts", "Right"), aSideMir: L2("Rechts = Spiegelbild von links", "Right = mirror of left"),
+  aCyc: L2("Schleife", "Loop"), aOnce: L2("einmal", "once"), aBase: L2("Grundhaltung (ganze Animation, ohne Zeit)", "Base posture (whole animation, no timing)"),
+  aSeeking: L2("springe …", "seeking …"),
   af_stride: L2("Schrittlänge", "Stride length"), af_lift: L2("Fuß anheben", "Foot lift"), af_bob: L2("Auf und Ab", "Bounce"), af_lean: L2("Vorneigung (Laufen)", "Lean (running)"), af_roll: L2("Kurvenlage", "Banking"),
   af_arms: L2("Armschwung", "Arm swing"), af_elbow: L2("Ellbogen beugen", "Elbow bend"), af_sway: L2("Hüftschwung", "Hip sway"), af_twist: L2("Oberkörper zum Blick", "Torso to view"), af_spring: L2("Gelenk-Tempo", "Joint speed"), af_damp: L2("Gelenk-Dämpfung", "Joint damping")
 });
@@ -53,7 +63,7 @@ function course() {
   // Bahn B (z 7): Sprung auf der Fläche, hoher Block zum Runterfallen (3,6 m), niedriger Block zum Landen (1,6 m)
   A(box(12, 16, 5.6, 8.4, 0, 3.6), "#9AA0A6"); A(box(22, 25, 5.6, 8.4, 0, 1.6), "#9AA0A6");
   // Bahn C (z 14): Wand für den Wallrun (links), Wand frontal zum Hochlaufen
-  A(box(4, 22, 15.2, 15.6, 0, 3.2), "#A3A7AB"); A(box(30, 31, 12.4, 15.6, 0, 3.4), "#A3A7AB");
+  A(box(4, 22, 15.2, 15.6, 0, 3.2), "#A3A7AB"); A(box(30, 31, 12.4, 15.6, 0, 5.2), "#A3A7AB");   // seit v0.25 höher: Wand-hoch läuft ganz durch (Keyframes)
   // Bahn D (z 21): Kante zum Greifen (2 m), Kasten 1 m (Hände)
   A(box(9, 11, 19.6, 22.4, 0, 2.0), "#A3A7AB"); A(box(19, 20.4, 19.6, 22.4, 0, 1.0), "#B0A59A");
   // Bahn E (z 28, seit v0.23): dünne Mauern – niedrig (Flanke) und hoch (hängen, drüberziehen)
@@ -88,7 +98,7 @@ export class AnimEd {
     this.envOld = Object.assign({}, this.engine.env); this.engine.setEnv({ time: 15.2, cycle: false });
     loadTune(); setPose(store.get(KEYS.pose, null) || POSE_DEF);
     const u = store.get(KEYS.ui, {}) || {};
-    this.sel = u.anSel && DEMO[u.anSel] ? u.anSel : "sprint"; this.part = u.anPart || "spine"; this.slow = 1; this.paused = false; this.figMode = u.fig === "dummy" ? "dummy" : "char";
+    this.sel = u.anSel && DEMO[u.anSel] ? u.anSel : "sprint"; this.part = u.anPart || "spine"; this.side = "L"; this.kSel = null; this.slow = 1; this.paused = false; this.figMode = u.fig === "dummy" ? "dummy" : "char";
     // far: Kamera von der anderen Seite (sonst steht die Wand im Bild)
     this.cam = { yaw: camYaw(DEMO[this.sel]), pitch: 0.1, dist: 3.3 }; this.camT = Object.assign({}, this.cam); this.camP = null;
     // eigene kleine Welt
@@ -120,23 +130,106 @@ export class AnimEd {
     this.$ = (q) => this.root.querySelector(q);
     this.render();
   }
-  changed(k) { const a = POSE[k]; return !!a && JSON.stringify(a) !== JSON.stringify(clonePose(POSE_DEF)[k] || null); }
+  changed(k) {
+    const a = POSE[k], kd = cloneKeys(KEYS_DEF)[k] || null, ka = AKEYS[k] || null;
+    return (!!a && JSON.stringify(a) !== JSON.stringify(clonePose(POSE_DEF)[k] || null)) || JSON.stringify(ka) !== JSON.stringify(kd);
+  }
+  // ---------- Keyframes: Spur der Auswahl ----------
+  isGait() { return KEY_TIME[this.sel] === "g"; }
+  isPair() { return !!(POSE_PARTS.find((p) => p[0] === this.part) || [])[2]; }
+  trackName() { if (this.part === "body") return "body"; return this.part + (this.isPair() && !this.isGait() && this.side === "R" && this.hasR() ? "R" : ""); }
+  hasR() { const A = AKEYS[this.sel]; return !!(A && A.parts[this.part + "R"]); }
+  track(create) {
+    const k = this.sel, n = this.trackName();
+    let A = AKEYS[k]; if (!A) { if (!create) return null; A = AKEYS[k] = { parts: {} }; }
+    if (n === "body") { if (!A.body && create) A.body = []; return A.body || null; }
+    if (!A.parts[n] && create) A.parts[n] = []; return A.parts[n] || null;
+  }
+  nVals() { return this.part === "body" ? 2 : 3; }
+  cleanKeys() {
+    const A = AKEYS[this.sel]; if (!A) return;
+    if (A.body && !A.body.length) delete A.body;
+    for (const p in A.parts) if (!A.parts[p].length) delete A.parts[p];
+    if (!A.body && !Object.keys(A.parts).length) delete AKEYS[this.sel];
+  }
+  curT() { return this.runner.kt && this.runner.kt[this.sel] != null ? this.runner.kt[this.sel] : 0; }
+  saveKeys() { clearTimeout(this.sk); this.sk = setTimeout(() => store.set(KEYS.akeys, cloneKeys(AKEYS)), 200); }
+  setKey() {
+    const L = this.track(true), t = Math.round(this.curT() * 1000) / 1000, n = this.nVals();
+    let K = L.find((q) => Math.abs(q[0] - t) < 0.004);
+    if (!K) { const v = evalTrack(L, t, !!KEY_TIME[this.sel], n); K = [t].concat(v.map((x) => Math.round(x * 10) / 10)); L.push(K); L.sort((a, b) => a[0] - b[0]); }
+    this.kSel = K; this.saveKeys(); this.render(); this.preview();
+  }
+  delKey() {
+    const L = this.track(false); if (!L || !this.kSel) return; const i = L.indexOf(this.kSel); if (i >= 0) L.splice(i, 1);
+    this.kSel = null; this.cleanKeys(); this.saveKeys(); this.render(); this.preview();
+  }
+  jumpKey(dir) {
+    const L = this.track(false); if (!L || !L.length) return; const t = this.curT(), cyc = !!KEY_TIME[this.sel];
+    let K = dir > 0 ? L.find((q) => q[0] > t + 0.002) : L.slice().reverse().find((q) => q[0] < t - 0.002);
+    if (!K && cyc) K = dir > 0 ? L[0] : L[L.length - 1];
+    if (!K) return; this.kSel = K; this.seek(K[0]);
+  }
+  // rechte Seite eigene Spur an/aus (nicht im Gangzyklus): an = Kopie des Spiegelbilds von links, aus = rechte Spur löschen
+  setOwnR(on) {
+    const A = AKEYS[this.sel] || (AKEYS[this.sel] = { parts: {} }), p = this.part;
+    if (on) { const L = A.parts[p] || []; A.parts[p + "R"] = L.map((q) => [q[0], q[1], -q[2], -q[3]]); this.side = "R"; }
+    else { delete A.parts[p + "R"]; this.side = "L"; }
+    this.kSel = null; this.cleanKeys(); this.saveKeys(); this.render(); this.preview();
+  }
+  // Vorschau bei Pause: Keyframes neu auf die stehende Figur legen
+  preview() {
+    if (!this.paused) return;
+    this.runner.applyKeys(true); this.runner.root.updateMatrixWorld(true);
+    if (this.fig && this.figMode === "char") { this.fig.follow(this.runner, this.k); this.fig.simulate(1 / 240, this.wind); }
+  }
+  tlHTML() {
+    const A = AKEYS[this.sel], L = this.track(false) || [], all = [];
+    if (A) { if (A.body) A.body.forEach((q) => all.push(q[0])); for (const p in A.parts) A.parts[p].forEach((q) => all.push(q[0])); }
+    return '<div class="pru-tlbar"></div>' + all.map((t) => '<s style="left:' + (t * 100).toFixed(2) + '%"></s>').join("") +
+      L.map((q, i) => '<i data-ki="' + i + '" class="' + (q === this.kSel ? "on" : "") + '" style="left:' + (q[0] * 100).toFixed(2) + '%"></i>').join("") + '<u id="pru-tlh"></u>';
+  }
   render() {
     const L = this.$("#pru-alist");
     L.innerHTML = Object.keys(GROUPS).map((g) => "<b>" + t("ag_" + g) + "</b>" + GROUPS[g].map((k) => '<button data-an="' + k + '" aria-pressed="' + (k === this.sel) + '">' + esc(t("an_" + k)) + (this.changed(k) ? ' <i title="' + t("aChanged") + '">•</i>' : "") + "</button>").join("")).join("");
-    const A = POSE[this.sel] || { lean: 0, hip: 0, parts: {} }, pv = A.parts[this.part] || [0, 0, 0];
+    const A = POSE[this.sel] || { lean: 0, hip: 0, parts: {} }, pv = A.parts[this.part] || [0, 0, 0], KA = AKEYS[this.sel];
     const rng = (key, lab, min, max, step, val, unit) => "<h4>" + lab + ' <em data-aout="' + key + '">' + fmt(val) + unit + '</em></h4><input type="range" data-av="' + key + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + val + '">';
-    const pair = (POSE_PARTS.find((p) => p[0] === this.part) || [])[2];
-    let h = "<h4 class=\"pru-atit\">" + esc(t("an_" + this.sel)) + "</h4>" +
-      "<h4>" + t("aPose") + "</h4>" + rng("lean", t("aLean"), -40, 40, 0.5, A.lean, "°") + rng("hip", t("aHip"), -25, 15, 0.5, A.hip, " cm") +
-      "<h4>" + t("aPart") + '</h4><div class="pru-opts pru-aparts">' + POSE_PARTS.map(([p]) => '<button data-ap="' + p + '" aria-pressed="' + (p === this.part) + '">' + esc(t("ap_" + p)) + (A.parts[p] ? " •" : "") + "</button>").join("") + "</div>" +
-      rng("x", t("aX"), -90, 90, 0.5, pv[0], "°") + rng("y", t("aY"), -90, 90, 0.5, pv[1], "°") + rng("z", t("aZ"), -90, 90, 0.5, pv[2], "°") + (pair ? "<p>" + t("aPair") + "</p>" : "") +
+    const krng = (i, lab, min, max, val, unit) => "<h4>" + lab + ' <em data-kout="' + i + '">' + fmt(val) + unit + '</em></h4><input type="range" data-kv="' + i + '" min="' + min + '" max="' + max + '" step="0.5" value="' + val + '">';
+    const pair = this.isPair(), gait = this.isGait(), own = pair && !gait && this.hasR();
+    if (this.kSel && (this.track(false) || []).indexOf(this.kSel) < 0) this.kSel = null;
+    const hasTrack = (p) => !!KA && (p === "body" ? !!KA.body : !!(KA.parts[p] || KA.parts[p + "R"]));
+    let h = "<h4 class=\"pru-atit\">" + esc(t("an_" + this.sel)) + ' <small>' + (KEY_TIME[this.sel] ? t("aCyc") : t("aOnce")) + "</small></h4>" +
+      "<h4>" + t("aTl") + ' <em id="pru-tlt"></em></h4><div class="pru-tl" id="pru-tl">' + this.tlHTML() + "</div>" +
+      '<div class="pru-tlb"><button data-a="kprev">' + t("aKeyPrev") + '</button><button data-a="step">' + t("aStep") + '</button><button data-a="knext">' + t("aKeyNext") + "</button></div>" +
+      '<div class="pru-tlb"><button class="pru-pri" data-a="kset">' + t("aKeySet") + '</button><button data-a="kdel"' + (this.kSel ? "" : " disabled") + ">" + t("aKeyDel") + "</button></div>" +
+      "<h4>" + t("aTrack") + '</h4><div class="pru-opts pru-aparts"><button data-ap="body" aria-pressed="' + (this.part === "body") + '">' + t("aBody") + (hasTrack("body") ? " ◆" : "") + "</button>" +
+      POSE_PARTS.map(([p]) => '<button data-ap="' + p + '" aria-pressed="' + (p === this.part) + '">' + esc(t("ap_" + p)) + (hasTrack(p) ? " ◆" : "") + "</button>").join("") + "</div>";
+    if (pair && gait) h += "<p>" + t("aGait") + "</p>";
+    if (pair && !gait) h += '<label class="pru-chk"><input type="checkbox" data-a2="ownr"' + (own ? " checked" : "") + "> " + t("aSideOwn") + "</label>" +
+      (own ? '<div class="pru-seg"><button data-side="L" aria-pressed="' + (this.side !== "R") + '">' + t("aSideL") + '</button><button data-side="R" aria-pressed="' + (this.side === "R") + '">' + t("aSideR") + "</button></div>" : "<p>" + t("aSideMir") + "</p>");
+    if (this.kSel) {
+      const K = this.kSel; h += '<h4 class="pru-kat">' + t("aKeyAt").replace("{p}", fmt(K[0] * 100)) + "</h4>";
+      h += this.part === "body" ? krng(1, t("aLean"), -45, 45, K[1], "°") + krng(2, t("aHip"), -30, 20, K[2], " cm") : krng(1, t("aX"), -120, 120, K[1], "°") + krng(2, t("aY"), -120, 120, K[2], "°") + krng(3, t("aZ"), -120, 120, K[3], "°");
+    } else h += "<p>" + t("aKeyNone") + "</p>";
+    if (this.track(false)) h += '<div class="pru-col"><button data-a="kclear">' + t("aTrackClear") + "</button></div>";
+    h += '<details class="pru-agen pru-abase"' + (this.baseOpen ? " open" : "") + "><summary>" + t("aBase") + "</summary>" +
+      rng("lean", t("aLean"), -40, 40, 0.5, A.lean, "°") + rng("hip", t("aHip"), -25, 15, 0.5, A.hip, " cm") +
+      (this.part !== "body" ? "<h4>" + esc(t("ap_" + this.part)) + "</h4>" + rng("x", t("aX"), -90, 90, 0.5, pv[0], "°") + rng("y", t("aY"), -90, 90, 0.5, pv[1], "°") + rng("z", t("aZ"), -90, 90, 0.5, pv[2], "°") + (pair ? "<p>" + t("aPair") + "</p>" : "") : "") + "</details>" +
       '<div class="pru-col"><button data-a="resetone">' + t("aResetOne") + "</button></div>" +
       '<details class="pru-agen"' + (this.genOpen ? " open" : "") + "><summary>" + t("aGeneral") + "</summary>" + FACT.map(([k, mn, mx]) => "<h4>" + t("af_" + k) + ' <em data-aout="f_' + k + '">×' + fmt(ANIM[k], 2) + '</em></h4><input type="range" data-af="' + k + '" min="' + mn + '" max="' + mx + '" step="0.01" value="' + ANIM[k] + '">').join("") + "</details>" +
       '<div class="pru-col"><button data-a="resetall">' + t("aResetAll") + "</button></div><p>" + t("aNote") + "</p>";
-    this.$("#pru-abody").innerHTML = h;
+    const body = this.$("#pru-abody"), sc = body.scrollTop; body.innerHTML = h; body.scrollTop = sc;
     this.$("#pru-aslow").innerHTML = [[1, "1×"], [0.5, "½×"], [0.25, "¼×"], [0.1, "⅒×"]].map(([v, l]) => '<button data-slow="' + v + '" aria-pressed="' + (this.slow === v) + '">' + l + "</button>").join("") + '<button data-a="pause" aria-pressed="' + this.paused + '">' + t("aPause") + '</button><button data-a="restart">' + t("aRestart") + "</button>";
     this.$("#pru-afig").innerHTML = '<button data-fig="dummy" aria-pressed="' + (this.figMode !== "char") + '">' + t("aDummy") + '</button><button data-fig="char" aria-pressed="' + (this.figMode === "char") + '">' + t("aChar") + "</button>";
+    this.tlUpdate(true);
+  }
+  // Zeitleiste: Abspielkopf und Zeit (jedes Bild); full = Rauten neu
+  tlUpdate(full) {
+    const tl = this.$("#pru-tl"); if (!tl) return;
+    if (full) tl.innerHTML = this.tlHTML();
+    const act = this.runner.pw && (this.runner.pw[this.sel] || 0) > 0.05, tt = this.curT(), hd = this.$("#pru-tlh"), o = this.$("#pru-tlt");
+    if (hd) { hd.style.left = (tt * 100).toFixed(2) + "%"; hd.style.opacity = act ? 1 : 0.35; }
+    const txt = this.seeking ? t("aSeeking") : act ? fmt(tt * 100) + " %" : t("aInactive"); if (o && o.textContent !== txt) o.textContent = txt;
   }
   save() { clearTimeout(this.st); this.st = setTimeout(() => store.set(KEYS.pose, clonePose(POSE)), 200); }
   setVal(key, v) {
@@ -149,29 +242,49 @@ export class AnimEd {
   bind() {
     this.root.addEventListener("click", (e) => {
       const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
-      if (d.an) { const was = DEMO[this.sel]; this.sel = d.an; this.saveUI(); this.render(); this.restart(); const D = DEMO[this.sel]; if (camYaw(D) !== camYaw(was || {})) this.camT.yaw = camYaw(D); }
-      else if (d.ap) { this.part = d.ap; this.saveUI(); this.render(); }
+      if (d.an) { const was = DEMO[this.sel]; this.sel = d.an; this.kSel = null; this.saveUI(); this.render(); this.restart(); const D = DEMO[this.sel]; if (camYaw(D) !== camYaw(was || {})) this.camT.yaw = camYaw(D); }
+      else if (d.ap) { this.part = d.ap; this.kSel = null; this.side = "L"; this.saveUI(); this.render(); }
+      else if (d.side) { this.side = d.side; this.kSel = null; this.render(); }
       else if (d.slow) { this.slow = +d.slow; this.render(); }
       else if (d.fig) { this.figMode = d.fig; this.saveUI(); this.syncFig(); this.render(); }
       else if (d.a === "pause") { this.paused = !this.paused; this.render(); }
       else if (d.a === "restart") this.restart();
-      else if (d.a === "resetone") { const def = clonePose(POSE_DEF)[this.sel]; if (def) POSE[this.sel] = def; else delete POSE[this.sel]; this.save(); this.render(); }
-      else if (d.a === "resetall") { if (confirm(t("aResetQ"))) { setPose(POSE_DEF); Object.assign(ANIM, ANIM_DEF); saveTune(); this.save(); this.render(); } }
-      else if (d.a === "export") download("PolyRunner_Animationen.json", JSON.stringify({ format: "polyrunner-anim", v: 1, pose: clonePose(POSE), faktoren: Object.assign({}, ANIM) }, null, 1));
+      else if (d.a === "kset") this.setKey();
+      else if (d.a === "kdel") this.delKey();
+      else if (d.a === "kprev") this.jumpKey(-1);
+      else if (d.a === "knext") this.jumpKey(1);
+      else if (d.a === "step") this.frameStep();
+      else if (d.a === "kclear") { const A = AKEYS[this.sel], n = this.trackName(); if (A) { if (n === "body") delete A.body; else delete A.parts[n]; } this.kSel = null; this.cleanKeys(); this.saveKeys(); this.render(); this.preview(); }
+      else if (d.a === "resetone") { const def = clonePose(POSE_DEF)[this.sel]; if (def) POSE[this.sel] = def; else delete POSE[this.sel]; const kd = cloneKeys(KEYS_DEF)[this.sel]; if (kd) AKEYS[this.sel] = kd; else delete AKEYS[this.sel]; this.kSel = null; this.save(); this.saveKeys(); this.render(); this.preview(); }
+      else if (d.a === "resetall") { if (confirm(t("aResetQ"))) { setPose(POSE_DEF); setKeys(KEYS_DEF); Object.assign(ANIM, ANIM_DEF); saveTune(); this.kSel = null; this.save(); this.saveKeys(); this.render(); this.preview(); } }
+      else if (d.a === "export") download("PolyRunner_Animationen.json", JSON.stringify({ format: "polyrunner-anim", v: 2, pose: clonePose(POSE), keys: cloneKeys(AKEYS), faktoren: Object.assign({}, ANIM) }, null, 1));
       else if (d.a === "import") this.$("#pru-afile").click();
       else if (d.a === "back") this.back();
     });
     this.root.addEventListener("input", (e) => {
       const i = e.target;
-      if (i.dataset.av) { const v = +i.value; this.setVal(i.dataset.av, v); const o = this.root.querySelector('[data-aout="' + i.dataset.av + '"]'); if (o) o.textContent = fmt(v) + (i.dataset.av === "hip" ? " cm" : "°"); }
+      if (i.dataset.av) { const v = +i.value; this.setVal(i.dataset.av, v); const o = this.root.querySelector('[data-aout="' + i.dataset.av + '"]'); if (o) o.textContent = fmt(v) + (i.dataset.av === "hip" ? " cm" : "°"); this.preview(); }
+      else if (i.dataset.kv && this.kSel) { const n = +i.dataset.kv, v = +i.value; this.kSel[n] = v; const o = this.root.querySelector('[data-kout="' + n + '"]'); if (o) o.textContent = fmt(v) + (this.part === "body" && n === 2 ? " cm" : "°"); this.saveKeys(); this.preview(); }
       else if (i.dataset.af) { const k = i.dataset.af; ANIM[k] = +i.value; saveTune(); const o = this.root.querySelector('[data-aout="f_' + k + '"]'); if (o) o.textContent = "×" + fmt(ANIM[k], 2); }
+      else if (i.dataset.a2 === "ownr") this.setOwnR(i.checked);
     });
     this.root.addEventListener("change", (e) => {
       const i = e.target;
-      if (i.dataset.av) this.render();   // Punkte (•) in den Listen nachziehen
-      if (i.id === "pru-afile") { const f = i.files[0]; if (f) f.text().then((s) => { let o = null; try { o = JSON.parse(s); } catch (x) {} if (!o || o.format !== "polyrunner-anim") { this.app.toast(t("aBad")); return; } setPose(o.pose || {}); if (o.faktoren) { for (const k in o.faktoren) if (k in ANIM && isFinite(o.faktoren[k])) ANIM[k] = +o.faktoren[k]; saveTune(); } store.set(KEYS.pose, clonePose(POSE)); this.render(); this.app.toast(t("aLoaded")); }); i.value = ""; }
+      if (i.dataset.av || i.dataset.kv) this.render();   // Punkte (•) in den Listen nachziehen
+      if (i.id === "pru-afile") { const f = i.files[0]; if (f) f.text().then((s) => { let o = null; try { o = JSON.parse(s); } catch (x) {} if (!o || o.format !== "polyrunner-anim") { this.app.toast(t("aBad")); return; } setPose(o.pose || {}); if (o.keys) setKeys(o.keys); if (o.faktoren) { for (const k in o.faktoren) if (k in ANIM && isFinite(o.faktoren[k])) ANIM[k] = +o.faktoren[k]; saveTune(); } store.set(KEYS.pose, clonePose(POSE)); store.set(KEYS.akeys, cloneKeys(AKEYS)); this.kSel = null; this.render(); this.preview(); this.app.toast(t("aLoaded")); }); i.value = ""; }
     });
-    this.root.addEventListener("toggle", (e) => { if (e.target.classList && e.target.classList.contains("pru-agen")) this.genOpen = e.target.open; }, true);
+    this.root.addEventListener("toggle", (e) => { if (e.target.classList && e.target.classList.contains("pru-agen")) { if (e.target.classList.contains("pru-abase")) this.baseOpen = e.target.open; else this.genOpen = e.target.open; } }, true);
+    // Zeitleiste: Raute anklicken/ziehen, sonst an die Stelle springen
+    this.root.addEventListener("pointerdown", (e) => {
+      const tl = e.target.closest && e.target.closest("#pru-tl"); if (!tl) return; e.preventDefault();
+      const r = tl.getBoundingClientRect(), tAt = (x) => clamp((x - r.left) / r.width, 0, 1), L = this.track(false);
+      if (e.target.dataset && e.target.dataset.ki != null && L) {
+        const K = L[+e.target.dataset.ki]; this.kSel = K; this.render(); let moved = false;
+        const mv = (ev) => { moved = true; K[0] = Math.round(tAt(ev.clientX) * 1000) / 1000; L.sort((a, b) => a[0] - b[0]); this.tlUpdate(true); this.preview(); };
+        const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); this.saveKeys(); this.render(); if (!moved) this.seek(K[0]); };
+        window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
+      } else this.seek(tAt(e.clientX));
+    });
     this.h = {
       down: (e) => { e.preventDefault(); this.drag = { x: e.clientX, y: e.clientY }; },
       move: (e) => { if (!this.drag) return; const dx = e.clientX - this.drag.x, dy = e.clientY - this.drag.y; this.drag.x = e.clientX; this.drag.y = e.clientY; this.camT.yaw -= dx * 0.008; this.camT.pitch = clamp(this.camT.pitch + dy * 0.006, -0.5, 1.2); },
@@ -187,6 +300,9 @@ export class AnimEd {
     if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName) && e.target.type !== "range" && e.target.type !== "checkbox") return false;
     if (e.key === "Escape") { this.back(); return true; }
     if (e.code === "Space") { this.paused = !this.paused; this.render(); return true; }
+    if (e.code === "KeyK") { this.setKey(); return true; }
+    if (e.key === "Delete" || e.key === "Backspace") { this.delKey(); return true; }
+    if (e.key === "ArrowRight") { this.frameStep(); return true; }
     return false;
   }
   // ---------- Vorführung ----------
@@ -197,55 +313,70 @@ export class AnimEd {
     this.mover.spawn([D.x / this.k, (D.y || 0) / this.k, D.z / this.k], Math.PI / 2);
     this.runner.rag = null;
   }
-  update(dt) {
-    const step = this.paused ? 0 : dt * this.slow, D = DEMO[this.sel], K = this.k;
+  // ein Rechenschritt der Vorführung (Bot + Animation); fast = ohne Figur-Physik (beim Springen an eine Stelle)
+  simStep(step, fast) {
+    const D = DEMO[this.sel], K = this.k;
     if (this.tread) {
       // Laufband: Runner auf der Stelle, Tempo wie im Spiel
       const v = D.tm === "run" ? TUNE.run : D.tm === "sprint" ? TUNE.sprint : D.tm, S = this.tm;
       S.speed = damp(S.speed, v, 3.5, step); S.mode = D.crouch ? "crouch" : S.speed > 0.05 || v > 0 ? "run" : "idle"; S.sprint = D.tm === "sprint";
-      const pos = new THREE.Vector3(-30 / K, 0, -6 / K);
-      this.runner.place(pos, Math.PI / 2); if (step > 0) this.runner.update(step, S);
-      this.camFollow(pos.clone().multiplyScalar(K), dt);
-      if (this.fig && this.figMode === "char") { this.fig.follow(this.runner, K); this.wind.set(-S.speed * K, 0, 0); if (step > 0) this.fig.simulate(step, this.wind); }
+      this.runner.place(new THREE.Vector3(-30 / K, 0, -6 / K), Math.PI / 2); this.runner.update(step, S);
+      this.wind.set(-S.speed * K, 0, 0);
     } else {
-      const mv = this.mover, inp = this.inp;
-      if (step > 0) {
-        const x = mv.pos.x * K;
-        // geradeaus, dabei die Spur halten
-        const dz = D.z - mv.pos.z * K; inp.wish.set(1, 0, clamp(dz * 0.8, -0.5, 0.5)).normalize();
-        inp.aim = Math.PI / 2; inp.sprint = !!D.sprint; inp.lmb = !!D.lmb; inp.crouchHeld = false;
-        if (D.turn && mv.mode === "hang") {
-          // Kamera langsam nach hinten drehen, dann abspringen
-          inp.wish.set(0, 0, 0); this.pullAt = this.pullAt == null ? 0 : this.pullAt + step;
-          inp.aim = Math.PI / 2 + Math.PI * clamp((this.pullAt - 0.4) / 1.1, 0, 1); if (this.pullAt > 2.1) { inp.jump = true; this.pullAt = -9; }
-        } else if (D.turn && this.pullAt != null && this.pullAt < -5) inp.aim = -Math.PI / 2;
-        if (D.pump && mv.mode === "hang") {
-          // vorwärts pumpen, nach ~3 s am vorderen Umkehrpunkt loslassen
-          const H = mv.hang; this.pullAt = this.pullAt == null ? 0 : this.pullAt + step;
-          inp.wish.set(H.om >= 0 ? 1 : -1, 0, 0);
-          if (this.pullAt > 3 && H.th > 0.8 && Math.abs(H.om) < 0.6) { inp.jump = true; this.pullAt = -9; }
-        }
-        if (this.sel === "hang" || this.sel === "pullup" || this.sel === "pullover") { if (mv.mode === "hang") { inp.wish.set(0, 0, 0); this.pullAt = this.pullAt == null ? 0 : this.pullAt + step; if (this.pullAt > D.pullT) { inp.jump = true; this.pullAt = -9; } } }
-        if (D.jumpX != null && !this.didJump && x > D.jumpX) { inp.jump = true; this.didJump = true; }
-        if (D.slideX != null && !this.didSlide && x > D.slideX) { inp.slide = "L"; this.didSlide = true; }
-        inp.slideHeld = this.didSlide && x < D.slideX + 2.2;
-        if (D.roll && !this.didRoll && !mv.grounded && mv.airT > D.roll) { inp.jump = true; this.didRoll = true; }
-        const s = mv.update(step, inp); inp.jump = false; inp.slide = null;
-        mv.events.length = 0;
-        this.runner.place(mv.view, mv.yaw); this.runner.update(step, s);
-        if (this.fig && this.figMode === "char") { this.fig.follow(this.runner, K); this.wind.copy(mv.vel).multiplyScalar(-K); this.fig.simulate(step, this.wind); }
-        // Ende der Bahn, Beinbruch oder zu lange: kurz warten, neu
-        this.dt0 += step;
-        if (x > D.end || mv.mode === "broken" || this.dt0 > 14 || (D.turn && this.pullAt != null && this.pullAt < -5 && mv.grounded)) { this.wait += step; if (this.wait > (mv.mode === "broken" ? 1.6 : 0.5)) this.restart(); }
+      const mv = this.mover, inp = this.inp, x = mv.pos.x * K;
+      // geradeaus, dabei die Spur halten
+      const dz = D.z - mv.pos.z * K; inp.wish.set(1, 0, clamp(dz * 0.8, -0.5, 0.5)).normalize();
+      inp.aim = Math.PI / 2; inp.sprint = !!D.sprint; inp.lmb = !!D.lmb; inp.crouchHeld = false;
+      if (D.turn && mv.mode === "hang") {
+        // Kamera langsam nach hinten drehen, dann abspringen
+        inp.wish.set(0, 0, 0); this.pullAt = this.pullAt == null ? 0 : this.pullAt + step;
+        inp.aim = Math.PI / 2 + Math.PI * clamp((this.pullAt - 0.4) / 1.1, 0, 1); if (this.pullAt > 2.1) { inp.jump = true; this.pullAt = -9; }
+      } else if (D.turn && this.pullAt != null && this.pullAt < -5) inp.aim = -Math.PI / 2;
+      if (D.pump && mv.mode === "hang") {
+        // vorwärts pumpen, nach ~3 s am vorderen Umkehrpunkt loslassen
+        const H = mv.hang; this.pullAt = this.pullAt == null ? 0 : this.pullAt + step;
+        inp.wish.set(H.om >= 0 ? 1 : -1, 0, 0);
+        if (this.pullAt > 3 && H.th > 0.8 && Math.abs(H.om) < 0.6) { inp.jump = true; this.pullAt = -9; }
       }
-      const fh = mv.mode === "hang" && mv.hang && mv.hang.free ? mv.hang : null;
-      this.camFollow((fh ? fh.grip.clone().setY(fh.grip.y - 1.6) : mv.view.clone()).multiplyScalar(K), dt);
+      if (this.sel === "hang" || this.sel === "pullup" || this.sel === "pullover") { if (mv.mode === "hang") { inp.wish.set(0, 0, 0); this.pullAt = this.pullAt == null ? 0 : this.pullAt + step; if (this.pullAt > D.pullT) { inp.jump = true; this.pullAt = -9; } } }
+      if (D.jumpX != null && !this.didJump && x > D.jumpX) { inp.jump = true; this.didJump = true; }
+      if (D.slideX != null && !this.didSlide && x > D.slideX) { inp.slide = "L"; this.didSlide = true; }
+      inp.slideHeld = this.didSlide && x < D.slideX + 2.2;
+      if (D.roll && !this.didRoll && !mv.grounded && mv.airT > D.roll) { inp.jump = true; this.didRoll = true; }
+      const s = mv.update(step, inp); inp.jump = false; inp.slide = null;
+      mv.events.length = 0;
+      this.runner.place(mv.view, mv.yaw); this.runner.update(step, s);
+      this.wind.copy(mv.vel).multiplyScalar(-K);
+      // Ende der Bahn, Beinbruch oder zu lange: kurz warten, neu
+      this.dt0 += step;
+      if (x > D.end || mv.mode === "broken" || this.dt0 > 14 || (D.turn && this.pullAt != null && this.pullAt < -5 && mv.grounded)) { this.wait += step; if (this.wait > (mv.mode === "broken" ? 1.6 : 0.5)) this.restart(); }
     }
+    if (!fast && this.fig && this.figMode === "char") { this.fig.follow(this.runner, K); this.fig.simulate(step, this.wind); }
+  }
+  // An eine Stelle der Zeitleiste springen: Vorführung bis dorthin durchrechnen (Schleifen ab jetzt weiter, sonst von vorn), dann Pause
+  seek(tt) {
+    const k = this.sel, cyc = !!KEY_TIME[k], R = this.runner, h = 1 / 120;
+    const on = () => R.pw && (R.pw[k] || 0) > 0.05;
+    const near = (a) => { let d = tt - a; if (cyc) d = (((d % 1) + 1.5) % 1) - 0.5; return cyc ? Math.abs(d) < 0.01 : a >= tt - 0.002; };
+    if (!(cyc && on())) this.restart();
+    let n = 0, hit = false;
+    while (n++ < 14 * 120) { this.simStep(h, true); if (on() && near(R.kt[k])) { hit = true; break; } }
+    if (this.fig && this.figMode === "char") { this.fig.follow(R, this.k); for (let i = 0; i < 20; i++) this.fig.simulate(1 / 120, this.wind); }
+    this.paused = true; this.render();
+    return hit;
+  }
+  frameStep() { this.paused = true; this.simStep(1 / 60); this.render(); }
+  update(dt) {
+    const step = this.paused ? 0 : dt * this.slow, D = DEMO[this.sel], K = this.k;
+    if (step > 0) this.simStep(step);
+    if (this.tread) this.camFollow(new THREE.Vector3(-30, 0, -6), dt);
+    else { const mv = this.mover, fh = mv.mode === "hang" && mv.hang && mv.hang.free ? mv.hang : null; this.camFollow((fh ? fh.grip.clone().setY(fh.grip.y - 1.6) : mv.view.clone()).multiplyScalar(K), dt); }
     // wie stark läuft die gewählte Animation gerade?
     const w = this.runner.pw ? this.runner.pw[this.sel] || 0 : 0;
     this.actW = damp(this.actW || 0, w, 6, dt);
     const act = this.$("#pru-aact"); const txt = t("aActive").replace("{p}", Math.round(this.actW * 100)); if (act.textContent !== txt) act.textContent = txt;
     act.style.setProperty("--w", Math.round(this.actW * 100) + "%");
+    this.tlUpdate(false);
     this.engine.tick(dt);
   }
   camFollow(p, dt) {
@@ -260,7 +391,7 @@ export class AnimEd {
     this.engine.focus(this.camP);
   }
   dispose() {
-    this.dead = true; clearTimeout(this.st); store.set(KEYS.pose, clonePose(POSE));
+    this.dead = true; clearTimeout(this.st); clearTimeout(this.sk); store.set(KEYS.pose, clonePose(POSE)); store.set(KEYS.akeys, cloneKeys(AKEYS));
     this.cv.removeEventListener("mousedown", this.h.down); window.removeEventListener("mousemove", this.h.move); window.removeEventListener("mouseup", this.h.up);
     this.cv.removeEventListener("wheel", this.h.wheel); this.cv.removeEventListener("contextmenu", this.h.ctx);
     if (this.fig) this.fig.dispose(); this.runner.dispose(); this.engine.scene.remove(this.rg); this.mw.dispose(); this.root.remove();
@@ -277,6 +408,15 @@ const CSS = `
 .pru-ae .pru-chint{left:196px}
 .pru-aact{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:rgba(20,21,24,.86);padding:6px 12px;font-weight:700;color:#ECEAE4;font-variant-numeric:tabular-nums;pointer-events:none!important;background-image:linear-gradient(90deg,rgba(226,98,27,.55) var(--w,0%),transparent var(--w,0%))}
 .pru-aparts{grid-template-columns:repeat(3,1fr)!important}.pru-aparts button{font-size:11px!important}
-.pru-atit{color:#ECEAE4!important;font-size:15px!important}
+.pru-atit{color:#ECEAE4!important;font-size:15px!important}.pru-atit small{color:#8E9298;font-weight:400;font-size:11px;margin-left:6px}
+.pru-tl{position:relative;height:30px;background:#1A1B1E;border:1px solid #3A3D42;margin:4px 0 6px;cursor:pointer;touch-action:none;user-select:none}
+.pru-tl .pru-tlbar{position:absolute;left:0;right:0;top:50%;height:1px;background:#3A3D42}
+.pru-tl s{position:absolute;top:4px;bottom:4px;width:1px;background:rgba(198,197,185,.28);pointer-events:none}
+.pru-tl i{position:absolute;top:50%;width:11px;height:11px;margin:-6px 0 0 -6px;background:#C6C5B9;transform:rotate(45deg);cursor:ew-resize}
+.pru-tl i.on{background:#E2621B;outline:2px solid #ECEAE4}
+.pru-tl u{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:#E2621B;pointer-events:none;text-decoration:none}
+.pru-tlb{display:flex;gap:4px;margin-bottom:4px}.pru-tlb button{flex:1;font-size:11px!important;padding:6px 4px!important}
+.pru-kat{color:#E2621B!important}
+.pru-chk{display:flex;align-items:center;gap:6px;font-size:12px;color:#C6C5B9;margin:6px 0}
 .pru-agen{margin-top:12px;border-top:1px solid #3A3D42;padding-top:6px}.pru-agen summary{cursor:pointer;font-weight:700;color:#C6C5B9}
 `;
