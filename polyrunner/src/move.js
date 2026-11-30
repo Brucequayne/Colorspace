@@ -30,7 +30,12 @@ export const TUNE = {
   // Abstoßen von der Wand beim Hängen (Kamera umgedreht + Leertaste)
   hangKick: 7.6, hangKickUp: 7.0,
   // Fallhöhen in Metern: bis safe nichts, bis stumble Stolpern ohne Abrollen, darüber Beinbruch ohne Abrollen, ab deadly hilft auch Abrollen nicht
-  safe: 3.3143, stumble: 5.6, deadly: 10.4286, rollWin: 0.37, lateRoll: 0.13
+  safe: 3.3143, stumble: 5.6, deadly: 10.4286, rollWin: 0.37, lateRoll: 0.13,
+  // Stufensprung (seit v0.26): rechte Maus halten + springen. Landet er auf etwas Höherem, stößt er sich an dessen Kante von selbst wieder ab,
+  // 2. Stufe Sprungkraft × chain2, 3. Stufe × chain3, dazu je Stufe chainFwd mehr Tempo nach vorn
+  chain2: 1.2, chain3: 1.4, chainFwd: 0.6,
+  // Flug-Slide (seit v0.26): Q/E bis airSlideWin s nach dem Absprung, direkt danach bis airSlide mehr Tempo (später weniger), Landung ohne Abrollen
+  airSlide: 0.32, airSlideWin: 0.45
 };
 export const TUNE_DEF = Object.assign({}, TUNE);
 // Welt im Maßstab der Bewegung: Die Bewegung rechnet in 1,8-m-Einheiten, die Figur ist k-mal so groß (k = Größe / 1,8).
@@ -67,6 +72,7 @@ export class Mover {
     this.preVel = new THREE.Vector3(); this.jumpId = 0; this.jumpBoth = false; this.bothBuf = 0; this.brush = null; this.climbSteps = 0; this.climbStep = 0;
     // Gelände (seit v0.22): Treppe hoch/runter, unruhiger Boden, Mini-Hüpfer
     this.upT = 0; this.downT = 0; this.roughT = 0; this.hopCd = 0; this.jumpAge = 9; this.hopId = 0; this.hop = null; this.stepH = 0; this.stepId = 0; this.smoothK = 13;
+    this.chain = null; this.chainN = 0; this.airSlide = null;   // Stufensprung, Flug-Slide (seit v0.26)
   }
   spawn(p, yaw) {
     this.reset();
@@ -218,7 +224,7 @@ export class Mover {
       // ganz kurzes Zeitfenster nach dem Aufprall: Leertaste rollt noch ab
       const I = this.impact; I.t += dt; vh.multiplyScalar(Math.exp(-6 * dt)); this.vel.x = vh.x; this.vel.z = vh.z;
       this.pos.addScaledVector(this.vel, dt); this.resolve(); this.ground(true, false);
-      if (I.roll) { this.startRoll(I.fall, I.speed); this.events.push("lateroll"); }
+      if (I.roll && !I.noRoll) { this.startRoll(I.fall, I.speed); this.events.push("lateroll"); }
       else if (I.t >= T.lateRoll) { if (I.fall > T.stumble) this.breakLegs(I.vel); else { this.mode = "stun"; this.stunT = 0.5 + (I.fall - T.safe) * 0.12; this.land = 1; this.events.push("hard"); } }
       return;
     }
@@ -277,6 +283,46 @@ export class Mover {
       if ((dir.dot(wn) > 0.5 && this.obstacle(dir, sp2)) || (dir.dot(wn) < 0.94 && this.obstacle(wn, Math.max(sp2, 2)))) return;
     }
 
+    // --- Stufensprung (seit v0.26): rechte Maus gehalten. Flache Stufen voraus nimmt er im Lauf als Trittsteine (kurzer Abstoß hinauf, jede zählt als Stufe),
+    // an der letzten Kante (oder vor etwas zu Hohem) folgt der große Absprung: nach einer Stufe × chain2, ab zwei Stufen × chain3 ---
+    if (this.chain && (!inp.rmb || this.mode !== "normal")) this.chain = null;
+    if (this.chain && wasG && !jumped && !(this.chainCd > 0)) {
+      const C = this.chain;
+      if (C.air) {
+        if (this.pos.y < C.y + 0.12) this.chain = null;                                                  // nicht höher gelandet: Kette endet
+        else { C.air = false; C.g = 0; if (C.top != null && this.pos.y > C.top + 0.12 && C.n < 3) { C.n++; this.chainN = C.n; } }   // über die Stufe hinweg auf die nächste: zählt mit
+      }
+      else if ((C.g += dt) > 1.4) this.chain = null;                                                   // zu lange herumgestanden
+    }
+    if (this.chainCd > 0) this.chainCd -= dt;
+    if (inp.rmb && wasG && !jumped && !(this.chainCd > 0) && this.mode === "normal" && sp > 1.5 && !this.low && this.jumpBuf <= 0 && !(this.chain && this.chain.n >= 3)) {
+      const d = vh.clone().multiplyScalar(1 / sp), n0 = this.chain ? this.chain.n : 0;
+      let kick = 0, vy = 0, top = null;
+      // Stufe voraus? Waagrechter Strahl knapp über den Füßen, dann Oberkante suchen
+      const reachD = R + sp * 0.09, w = this.world.ray(new THREE.Vector3(this.pos.x, this.pos.y + 0.1, this.pos.z), d, reachD + 0.6, false);
+      if (w) {
+        const t = this.world.ray(new THREE.Vector3(w.point.x + d.x * 0.25, this.pos.y + T.swing + 0.4, w.point.z + d.z * 0.25), DOWN, T.swing + 0.4, false);
+        const dh = t ? t.point.y - this.pos.y : 9, dist = w.distance;
+        if (dh > 0.12 && dh <= T.hop && dist <= reachD) { kick = 1; vy = Math.sqrt(2 * T.gravity * (dh + 0.2)); top = this.pos.y + dh; }   // Trittstein
+        else if (dh > T.hop && n0 >= 1 && dist <= reachD * 1.4) kick = 2;                                          // zu hoch: großer Absprung darauf zu
+      }
+      if (!kick && n0 >= 1) {
+        // Kante voraus? Boden ein Stück vor den Füßen fehlt oder liegt deutlich tiefer
+        const look = R * 0.55 + sp * 0.045;
+        const h = this.world.ray(new THREE.Vector3(this.pos.x + d.x * look, this.pos.y + 0.12, this.pos.z + d.z * look), DOWN, 0.42, false);
+        if (!h || h.point.y < this.pos.y - 0.22) kick = 2;
+      }
+      if (kick) {
+        const n = Math.min(3, n0 + 1);
+        let s2 = sp;
+        if (kick === 2) { vy = T.jump * (n >= 3 ? T.chain3 : T.chain2); s2 = Math.min(sp + T.chainFwd, Math.max(sp, T.sprint * 1.12)); }
+        this.vel.x = d.x * s2; this.vel.z = d.z * s2; this.vel.y = vy;
+        this.chain = kick === 2 ? { n: 3, y: this.pos.y, g: 0, air: true } : { n: n, y: this.pos.y, g: 0, air: true, top: top }; this.chainN = n; this.chainCd = 0.2;
+        this.jumpBoth = false; this.jumpBuf = 0; this.coyote = 0; jumped = true; this.grounded = false; this.jumpAge = 0; this.jumpId++;
+        this.events.push(kick === 2 ? "chain" + n : "chainstep" + n);
+      }
+    }
+
     // --- Springen ---
     if (this.jumpBuf > 0 && (this.mode === "normal" || this.mode === "slide")) {
       if (this.coyote > 0) {
@@ -292,6 +338,8 @@ export class Mover {
           this.jumpBoth = this.bothBuf > 0 || sp < 1.2; this.bothBuf = 0;
           this.vel.y = T.jump * (this.jumpBoth ? 1.06 : 1) + (sp > T.run + 0.5 ? 0.25 : 0); if (this.mode === "slide") this.mode = "normal";
           if (this.jumpBoth) { this.vel.x *= 0.9; this.vel.z *= 0.9; }
+          // rechte Maus gehalten: Stufensprung beginnt (1. Stufe = normaler Sprung)
+          this.chain = inp.rmb ? { n: 1, y: this.pos.y, g: 0, air: true } : null; this.chainN = this.chain ? 1 : 0;
           this.jumpId++; this.events.push(this.jumpBoth ? "jump2" : "jump");
         }
         this.low = !this.free(this.pos, H_STAND) && this.low;
@@ -315,7 +363,7 @@ export class Mover {
     }
 
     // --- Wallrun ---
-    if (this.mode === "normal" && !wasG && !jumped && this.vel.y > -7 && wl > 0.1) {
+    if (this.mode === "normal" && !wasG && !jumped && this.vel.y > -7 && wl > 0.1 && !this.airSlide) {
       // Wallrun: bei Kontakt oder schon kurz davor (Wand bis 25 cm neben der Kapsel), wenn der Winkel zur Wand flacher als ~50° ist
       const side = this.wallT < 0.06 ? this.sideFromContact(vh, sp) : this.sideWall(vh, sp, 0.25);
       if (side && wish.dot(this.wallN) < 0.35 && !(this.lastKick === this.wallId && this.kickT < 0.35)) { this.startWallrun(side.t, side.ts); this.vel.y = Math.max(this.vel.y, 2.6); }
@@ -350,6 +398,18 @@ export class Mover {
     if (this.mode === "normal" && !wasG && !jumped && this.regrab <= 0 && this.wallT >= 0.1 && !this.low && this.vel.y < 4.5) {
       const hv = new THREE.Vector3(this.vel.x, 0, this.vel.z), hs = hv.length();
       if (hs > 1.2) { hv.multiplyScalar(1 / hs); if ((wl < 0.1 || wish.dot(hv) / wl > 0.35) && this.airCatch(hv)) return; }
+    }
+
+    // --- Flug-Slide (seit v0.26): Q/E direkt nach dem Absprung → flach in den Slide, mehr Weite, aber bei der Landung kein Abrollen ---
+    if (this.airSlide) { if (this.mode !== "normal" || wasG) this.airSlide = null; else { this.airSlide.t += dt; this.slideT = this.airSlide.t; } }
+    if (this.mode === "normal" && !wasG && !jumped && this.slideBuf && !this.airSlide && this.jumpAge < T.airSlideWin) {
+      const hv = new THREE.Vector3(this.vel.x, 0, this.vel.z), hs = hv.length();
+      if (hs > 1.5) {
+        const k = clamp(1 - this.jumpAge / (T.airSlideWin * 1.35), 0, 1), b = 1 + T.airSlide * k;
+        this.vel.x *= b; this.vel.z *= b; this.yaw = Math.atan2(this.vel.x, this.vel.z);
+        this.airSlide = { side: this.slideBuf.side === "R" ? -1 : 1, t: 0, boost: b }; this.slideSide = this.airSlide.side; this.slideT = 0;
+        this.low = true; this.slideBuf = null; this.chain = null; this.events.push("airslide");
+      }
     }
 
     // --- Bewegen und Kollision ---
@@ -767,6 +827,16 @@ export class Mover {
     const T = TUNE, fall = Math.max(0, this.apex - this.pos.y), vh = new THREE.Vector3(this.vel.x, 0, this.vel.z), speed = vh.length();
     this.fallH = fall; this.apex = this.pos.y;
     if (this.mode === "slide" || this.mode === "roll") return;
+    const as = this.airSlide; this.airSlide = null;
+    if (as) {
+      // Landung aus dem Flug-Slide: kein Abrollen möglich. Hoch gefallen → Aufprall wie ohne Abrollen, sonst direkt weiter in den Slide
+      this.rollBuf = 0;
+      if (fall > T.deadly) { this.breakLegs(new THREE.Vector3(this.vel.x, vy, this.vel.z)); return; }
+      if (fall > T.safe) { this.mode = "impact"; this.impact = { t: 0, fall: fall, speed: speed, roll: false, noRoll: true, vel: new THREE.Vector3(this.vel.x, vy, this.vel.z) }; this.land = 1; this.events.push("impact"); return; }
+      if (speed > 2.6) { const d = vh.clone().normalize(); this.mode = "slide"; this.low = true; this.slideT = 0; this.slideSide = as.side; this.slideDir = d; this.yaw = Math.atan2(d.x, d.z); this.events.push("slide"); return; }
+      if (fall > 0.7) { this.land = clamp((fall - 0.7) / 2.6, 0.12, 0.85); this.events.push("land"); }
+      return;
+    }
     if (fall > T.deadly) { this.breakLegs(new THREE.Vector3(this.vel.x, vy, this.vel.z)); return; }
     if (fall > T.safe) {
       if (this.rollBuf > 0) this.startRoll(fall, speed);
@@ -796,6 +866,7 @@ export class Mover {
     if (md === "slide" || md === "wallrun" || md === "climb" || md === "roll" || md === "stun" || md === "hang" || md === "getup" || md === "impact" || md === "broken") a = md;
     else if (md === "vault") a = this.climbing.kind === "pullup" ? "pullup" : "vault";
     else if (this.grounded) a = this.low ? "crouch" : sp > 0.6 ? "run" : "idle";
+    else if (this.airSlide) a = "slide";   // Flug-Slide: Slide-Haltung schon in der Luft
     this.anim = a;
     const aim = inp && inp.aim != null ? inp.aim : this.yaw, vy0 = Math.atan2(this.vel.x, this.vel.z);
     const twist = md === "normal" ? clamp(wrap(aim - this.yaw), -1.35, 1.35) : 0;
@@ -805,7 +876,7 @@ export class Mover {
       moveRel: sp > 0.3 ? wrap(vy0 - this.yaw) : 0, sprint: !!(inp && inp.sprint), wallSide: this.wallSide || 1, land: this.land, wallJump: this.wallJump,
       airT: this.airT, fall: Math.max(0, this.apex - this.pos.y),
       rollK: this.roll ? clamp(this.roll.t / this.roll.dur, 0, 1) : 0,
-      slideSide: this.slideSide || 1, slideT: this.slideT || 0,
+      slideSide: this.slideSide || 1, slideT: this.slideT || 0, airSlide: !!this.airSlide && !this.grounded, chain: this.chain ? this.chain.n : 0,
       getup: md === "getup" ? { k: clamp(this.getup.t / this.getup.dur, 0, 1), side: this.getup.side, fast: this.getup.fast } : null,
       climb: md === "vault" ? { kind: C.kind, k: clamp(C.t / C.dur, 0, 1), edge: C.edge, n: C.n, top: C.top, side: C.side || 0, hand: C.hand || null, pull: !!C.pull, cu: C.cu || 0, pre: C.pre || 0, depth: C.depth || 0, dir: C.dir } : null,
       hang: md === "hang" ? { edge: H.edge, n: H.n, top: H.top, move: H.move, phase: H.phase, grab: clamp(H.t / 0.16, 0, 1), swing: H.swing, t: H.t, v0: H.v0, feetFree: H.feetFree, id: H.id,

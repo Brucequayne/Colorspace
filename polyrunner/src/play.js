@@ -13,8 +13,8 @@ addTexts({
   pDone: L2("Ziel!", "Finish!"), pNew: L2("Neue Bestzeit", "New best time"), pTop: L2("Deine besten Zeiten", "Your best times"),
   pNoFinish: L2("Kein Ziel gesetzt – freies Testen", "No finish placed – free testing"),
   pPause: L2("Pause", "Paused"), pCont: L2("Weiter", "Continue"), pRestart: L2("Neu starten (R)", "Restart (R)"), pBack: L2("Zurück zum Editor (Esc)", "Back to the editor (Esc)"),
-  pKeys: L2("WASD laufen (Blick = Maus) · Shift sprinten · Leertaste springen, an der Wand abstoßen, an der Kante hochziehen (Kamera von der Wand weg gedreht: abstoßen), beim Aufkommen abrollen · Frei hängen (Plattform-Rand, Stange): W/S schwingen, Leertaste loslassen, W + Leertaste hochziehen · Linke Maustaste halten: niedriges Gelände automatisch (Mini-Hüpfer, Schwung-Klettern, Mauer-Flanke), kurz vor dem Sprung: beidbeinig · Q/E Slide auf linker/rechter Hüfte · Strg/C ducken, Kante loslassen · R neu · Esc Pause · T Tweaker · F Dummy/Charakter",
-    "WASD run (look = mouse) · Shift sprint · Space jump, kick off walls, pull up on a ledge (camera turned away from the wall: push off), roll on landing · Free hang (platform edge, bar): W/S swing, Space let go, W + Space pull up · hold left mouse button: low terrain automatically (mini hop, swing vault, wall side vault), just before a jump: two-footed · Q/E slide on left/right hip · Ctrl/C crouch, let go of a ledge · R restart · Esc pause · T tweaker · F dummy/character"),
+  pKeys: L2("WASD laufen (Blick = Maus) · Shift sprinten · Leertaste springen, an der Wand abstoßen, an der Kante hochziehen (Kamera von der Wand weg gedreht: abstoßen), beim Aufkommen abrollen · Frei hängen (Plattform-Rand, Stange): W/S schwingen, Leertaste loslassen, W + Leertaste hochziehen · Linke Maustaste halten: niedriges Gelände automatisch (Mini-Hüpfer, Schwung-Klettern, Mauer-Flanke), kurz vor dem Sprung: beidbeinig · Rechte Maustaste halten + springen: Stufensprung (auf jeder höheren Stufe stößt er sich an der Kante wieder ab, jedes Mal höher) · Q/E Slide auf linker/rechter Hüfte, direkt nach dem Absprung: Flug-Slide (weiter, aber kein Abrollen) · Alt halten: Kamera frei um die Figur drehen · Strg/C ducken, Kante loslassen · R neu · Esc Pause · T Tweaker · F Dummy/Charakter",
+    "WASD run (look = mouse) · Shift sprint · Space jump, kick off walls, pull up on a ledge (camera turned away from the wall: push off), roll on landing · Free hang (platform edge, bar): W/S swing, Space let go, W + Space pull up · hold left mouse button: low terrain automatically (mini hop, swing vault, wall side vault), just before a jump: two-footed · hold right mouse button + jump: step jump (on every higher step he kicks off at the edge again, higher each time) · Q/E slide on left/right hip, right after take-off: air slide (further, but no roll) · hold Alt: orbit the camera freely around the figure · Ctrl/C crouch, let go of a ledge · R restart · Esc pause · T tweaker · F dummy/character"),
   pBroken: L2("Beine gebrochen", "Broken legs"), pBrokenSub: L2("Zu tief gefallen. Ab 3 m: Leertaste beim Aufkommen zum Abrollen, ab 10 m hilft auch das nicht mehr.", "Fell too far. From 3 m: press Space on landing to roll; from 10 m even that won't help.")
 });
 
@@ -44,13 +44,18 @@ export class Play {
     app.ui.appendChild(this.ui);
     this.$ = (q) => this.ui.querySelector(q);
     this.h = {
-      down: (e) => { if (!this.locked() && e.button === 0 && this.$("#pru-over").hidden) this.lock(); else if (this.locked() && e.button === 0) { this.inp.both = true; this.lmb = true; } },
-      up: (e) => { if (e.button === 0) this.lmb = false; },
-      move: (e) => { if (!this.locked()) return; this.camYaw -= e.movementX * 0.0024 * this.sens; this.camPitch = clamp(this.camPitch + e.movementY * 0.0022 * this.sens * (this.invert ? -1 : 1), -0.9, 1.25); },
+      down: (e) => { if (!this.locked() && e.button === 0 && this.$("#pru-over").hidden) this.lock(); else if (this.locked() && e.button === 0) { this.inp.both = true; this.lmb = true; } else if (this.locked() && e.button === 2) this.rmb = true; },
+      up: (e) => { if (e.button === 0) this.lmb = false; if (e.button === 2) this.rmb = false; },
+      move: (e) => {
+        if (!this.locked()) return; const dy = -e.movementX * 0.0024 * this.sens;
+        this.camYaw += dy; this.camPitch = clamp(this.camPitch + e.movementY * 0.0022 * this.sens * (this.invert ? -1 : 1), -0.9, 1.25);
+        if (this.camBack) this.camBack.yaw += dy;   // Kamera kehrt gerade zurück: Mausbewegung zählt weiter
+      },
+      ctx: (e) => e.preventDefault(),
       lock: () => { const L = this.locked(), end = this.state === "done" || (this.state === "fail" && !this.$("#pru-over").hidden); this.$("#pru-click").hidden = L || end; if (!L && !end && this.wasLocked && !(this.tw && this.tw.open)) this.pause(true); this.wasLocked = L; },
-      kup: (e) => { this.keys[e.code] = false; }, blur: () => { this.keys = {}; this.lmb = false; }
+      kup: (e) => { this.keys[e.code] = false; }, blur: () => { this.keys = {}; this.lmb = false; this.rmb = false; }
     };
-    this.cv.addEventListener("mousedown", this.h.down); document.addEventListener("mousemove", this.h.move); window.addEventListener("mouseup", this.h.up);
+    this.cv.addEventListener("mousedown", this.h.down); document.addEventListener("mousemove", this.h.move); window.addEventListener("mouseup", this.h.up); this.cv.addEventListener("contextmenu", this.h.ctx);
     document.addEventListener("pointerlockchange", this.h.lock); window.addEventListener("keyup", this.h.kup); window.addEventListener("blur", this.h.blur);
     this.ui.addEventListener("click", (e) => { const b = e.target.closest("[data-p]"); if (!b) return; const a = b.getAttribute("data-p"); if (a === "cont") { this.pause(false); this.lock(); } else if (a === "restart") { this.restart(); this.lock(); } else if (a === "back") this.back(); });
     this.tw = new Tweak(this);
@@ -78,7 +83,7 @@ export class Play {
   restart() {
     const sp = this.spawnAt;
     this.mover.spawn([sp.p[0] / this.k, sp.p[1] / this.k, sp.p[2] / this.k], sp.yaw || 0); this.runner.rag = null; this.brokenT = 0; this.shake = 0; this.$("#pru-hurt").style.opacity = 0;
-    this.camYaw = (sp.yaw || 0) + Math.PI; this.camPitch = 0.28; this.camD = this.camDist;
+    this.camYaw = (sp.yaw || 0) + Math.PI; this.camPitch = 0.28; this.camD = this.camDist; this.freeCam = null; this.camBack = null;
     this.camPos = null; this.time = 0; this.state = "ready"; this.paused = false;
     this.$("#pru-over").hidden = true;
     this.best = this.loadBest();
@@ -128,16 +133,21 @@ export class Play {
       if (c === "KeyQ") this.inp.slide = "L"; if (c === "KeyE") this.inp.slide = "R";
     }
     this.keys[c] = true;
-    return /^(Space|KeyW|KeyA|KeyS|KeyD|KeyC|KeyQ|KeyE|ControlLeft|ControlRight|ShiftLeft|ShiftRight|ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/.test(c);
+    return /^(Space|KeyW|KeyA|KeyS|KeyD|KeyC|KeyQ|KeyE|ControlLeft|ControlRight|ShiftLeft|ShiftRight|AltLeft|AltRight|ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/.test(c);
   }
   update(dt) {
     dt *= this.tw.slow;
     const k = this.keys, mv = this.mover, K = this.k;
     if (!this.paused && this.state !== "done") {
       const fx = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0), sx = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
-      const f = new THREE.Vector3(-Math.sin(this.camYaw), 0, -Math.cos(this.camYaw)), r = new THREE.Vector3(-f.z, 0, f.x);
+      // Alt gehalten (seit v0.26): Kamera dreht frei um die Figur, Lauf- und Blickrichtung bleiben, wo sie beim Drücken waren; beim Loslassen zurück
+      const alt = !!(k.AltLeft || k.AltRight);
+      if (alt && !this.freeCam) { this.freeCam = { yaw: this.camBack ? this.camBack.yaw : this.camYaw, pitch: this.camBack ? this.camBack.pitch : this.camPitch }; this.camBack = null; }
+      else if (!alt && this.freeCam) { this.camBack = this.freeCam; this.freeCam = null; }
+      const by = this.freeCam ? this.freeCam.yaw : this.camBack ? this.camBack.yaw : this.camYaw;
+      const f = new THREE.Vector3(-Math.sin(by), 0, -Math.cos(by)), r = new THREE.Vector3(-f.z, 0, f.x);
       const w = this.inp.wish.set(0, 0, 0).addScaledVector(f, fx).addScaledVector(r, sx); if (w.lengthSq() > 1) w.normalize();
-      this.inp.sprint = !!(k.ShiftLeft || k.ShiftRight); this.inp.lmb = !!this.lmb || !!this.botLmb; this.inp.aim = this.camYaw + Math.PI; this.inp.crouchHeld = !!(k.ControlLeft || k.ControlRight || k.KeyC); this.inp.slideHeld = !!(k.KeyQ || k.KeyE);
+      this.inp.sprint = !!(k.ShiftLeft || k.ShiftRight); this.inp.lmb = !!this.lmb || !!this.botLmb; this.inp.rmb = !!this.rmb || !!this.botRmb; this.inp.aim = by + Math.PI; this.inp.crouchHeld = !!(k.ControlLeft || k.ControlRight || k.KeyC); this.inp.slideHeld = !!(k.KeyQ || k.KeyE);
       if (this.state === "ready" && (w.lengthSq() > 0.01 || this.inp.jump)) { this.state = "run"; if (this.world.map.finish && this.from === "start") this.$("#pru-sub").textContent = this.best.length ? t("pBest") + " " + ftime(this.best[0]) : ""; }
       const s = mv.update(dt, this.inp);
       this.inp.jump = false; this.inp.crouch = false; this.inp.slide = null; this.inp.both = false;
@@ -162,6 +172,11 @@ export class Play {
   }
   camera(dt) {
     const mv = this.mover, cam = this.engine.camera;
+    if (this.camBack) {
+      // nach freiem Umsehen (Alt): Kamera fährt zügig hinter die Figur zurück
+      this.camYaw = dampAngle(this.camYaw, this.camBack.yaw, 9, dt); this.camPitch = damp(this.camPitch, this.camBack.pitch, 9, dt);
+      if (Math.abs(((this.camYaw - this.camBack.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI) < 0.01 && Math.abs(this.camPitch - this.camBack.pitch) < 0.01) this.camBack = null;
+    }
     const K = this.k, H = mv.mode === "hang" && mv.hang && mv.hang.free ? mv.hang : null;
     // frei hängen: Kamera bleibt ruhig unter den Händen, statt jedem Schwung der Füße zu folgen
     const tgt = (mv.mode === "broken" && this.runner.rag ? this.runner.rag.pts[0].p.clone().add(_up) : H ? H.grip.clone().setY(H.grip.y - 0.35) : mv.view.clone()).multiplyScalar(K);
@@ -207,7 +222,7 @@ export class Play {
     this.mt = (this.mt || 0) + dt; if (this.mt > 0.1) { this.mt = 0; this.tw.measure(M); }
   }
   dispose() {
-    this.cv.removeEventListener("mousedown", this.h.down); document.removeEventListener("mousemove", this.h.move); window.removeEventListener("mouseup", this.h.up);
+    this.cv.removeEventListener("mousedown", this.h.down); document.removeEventListener("mousemove", this.h.move); window.removeEventListener("mouseup", this.h.up); this.cv.removeEventListener("contextmenu", this.h.ctx);
     document.removeEventListener("pointerlockchange", this.h.lock); window.removeEventListener("keyup", this.h.kup); window.removeEventListener("blur", this.h.blur);
     if (this.locked() && document.exitPointerLock) document.exitPointerLock();
     this.dead = true; this.tw.dispose(); if (this.fig) this.fig.dispose();

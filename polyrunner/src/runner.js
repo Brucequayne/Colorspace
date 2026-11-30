@@ -354,6 +354,7 @@ export class Runner {
       const sd = mode === "slide" ? s.slideSide : s.getup.side, L = sd > 0 ? "Left" : "Right", U = sd > 0 ? "Right" : "Left", o = sd > 0 ? 1 : -1;
       const g = mode === "getup" ? smoothK(s.getup.k) : 0, sk = 1 - g;
       lean = lerp(-0.62, 0.42, g); hipY = lerp(-0.62, -0.12, g); roll = -o * 0.55 * sk; leanW = 16; rollW = 16; hipZ = 0.75;
+      if (s.airSlide) { hipY = -0.22; lean = -0.5; }   // Flug-Slide (seit v0.26): gleiche Haltung, aber der Körper sackt in der Luft nicht ab
       if (mode === "slide") {
         // Beine per IK an Weltpunkte, damit nichts durch den Boden geht
         legIKs = [

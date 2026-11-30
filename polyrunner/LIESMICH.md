@@ -291,3 +291,10 @@ automatisch hochziehen, niedrige Hindernisse bis 1,25 m im Lauf überklettern.
 - `jointMove`: Ende des Knochens auf die Ebene senkrecht zur Blickrichtung → Drehung `setFromUnitVectors` (Welt) → in den Eltern-Rahmen → neue Euler-Winkel (XYZ) des Runner-Knochens → Differenz ÷ Gewicht der Animation (`kw`) in Grad auf den Keyframe. Sprünge > 0,9 rad je Schritt werden ausgelassen (Euler-Mehrdeutigkeit). Umschalt = nur y (Längsachse).
 - Gangzyklus mit eigener rechter Spur (`<teil>R`): gilt zur selben Zeit t (runner.js `applyKeys`), ohne sie weiter links bei t + 0,5 gespiegelt.
 
+
+## Stufensprung, Flug-Slide, freie Kamera (seit v0.26)
+- Eingabe: `play.js` setzt `inp.rmb` (rechte Maus, Bot: `P.botRmb`), Kontextmenü auf der Leinwand gesperrt.
+- Stufensprung (`move.js`, Block „Stufensprung“): `this.chain = { n, y, g, air, top }`. Rechte Maus + Lauf: waagrechter Strahl knapp über den Füßen findet eine Stufe (Höhe 0,12 … `hop`) innerhalb `R + Tempo·0,09` → Trittstein-Abstoß (vy reicht für Stufe + 0,2), n+1. Über eine Stufe hinweg auf eine höhere gelandet (`top`) zählt mit. Ab n ≥ 1 an einer Kante (Boden fällt ab) oder vor etwas Höherem als `hop` → großer Absprung `jump × chain2` (n wird 2) bzw. `× chain3` (n wird 3) + `chainFwd`. Kette endet bei losgelassener Maus, Landung nicht höher, > 1,4 s am Boden oder n = 3. `chainCd` 0,2 s gegen Doppelauslösung. Leertaste + rechte Maus startet mit n = 1.
+- Flug-Slide: Q/E bis `airSlideWin` nach dem Absprung, Tempo × (1 + `airSlide` · Anteil), `this.airSlide`; Landung: kein Abrollen (`impact` mit `noRoll`), schnell genug → Boden-Slide. Pose: runner.js Slide-Zweig mit `s.airSlide`.
+- Alt-Kamera (`play.js`): `freeCam` hält Lauf-/Blickrichtung (`by`), beim Loslassen `camBack` → Kamera dämpft zurück.
+- Gemessen (Bot): Noahs Stufen-Map (Stufen 0,32/0,65 m, Mauer 2,32 m) mit rechter Maus über die Mauer, ohne davor gestoppt; Flug-Slide flach +28,7 % (Sprint), +21 % nach 0,1 s.

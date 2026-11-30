@@ -3,6 +3,17 @@
    Die Versionsnummer auf den Kacheln kommt aus dem obersten Eintrag. */
 window.PATCHNOTES = {
   polyrunner: [
+    { v: "0.26", t: "2026-11-30T17:30:00+01:00",
+      de: ["Stufensprung: Rechte Maustaste halten. Flache Stufen voraus nimmt er im Lauf als Trittsteine (kurzer Abstoß hinauf, auch ohne Leertaste), an der letzten Kante springt er groß ab: nach einer Stufe 1,2-mal so kräftig, ab zwei Stufen 1,4-mal, dazu etwas mehr Tempo nach vorn. Mit Leertaste + rechter Maus zählt der Sprung selbst als erste Stufe.",
+           "Auf der Stufen-Testmap kommt er so über die 2,32-m-Mauer, ohne rechte Maus prallt er davor ab.",
+           "Flug-Slide: Q/E direkt nach dem Absprung (bis 0,45 s) legt ihn in der Luft auf die Hüfte. Direkt danach rund 28 % weiter als ein normaler Sprung, später weniger. Landung geht in den Boden-Slide über, Abrollen ist dabei nicht möglich.",
+           "Alt halten: Kamera dreht frei um die Figur, Lauf- und Blickrichtung bleiben. Beim Loslassen fährt die Kamera zurück.",
+           "Neue Werte im Tweaker (T): Stufensprung 2./3. Stufe, Stufensprung Schwung, Flug-Slide Weite und Zeitfenster."],
+      en: ["Step jump: hold the right mouse button. He takes flat steps ahead as stepping stones while running (short kick up, no Space needed) and makes a big jump at the last edge: 1.2 times as strong after one step, 1.4 times after two or more, plus some extra forward speed. With Space + right mouse the jump itself counts as the first step.",
+           "On the step test map this gets him over the 2.32 m wall; without the right mouse he bounces off it.",
+           "Air slide: Q/E right after take-off (up to 0.45 s) puts him on his hip in the air. Right away about 28 % further than a normal jump, less later. The landing turns into the ground slide, and no roll is possible.",
+           "Hold Alt: the camera orbits freely around the figure while running and facing direction stay. On release the camera moves back.",
+           "New values in the tweaker (T): step jump stage 2/3, step jump momentum, air slide distance and window."] },
     { v: "0.25.3", t: "2026-11-29T12:05:00+01:00",
       de: ["Noahs Keyframes sind jetzt Standard im Spiel: Stehen, Gehen, Sprinten, Ducken und Abrollen laufen mit seinen Anpassungen aus PolyRunner_Animationen.json (63 Keyframes, beim Gehen und Sprinten mit eigenen Spuren für das rechte Bein und den rechten Unterarm).",
            "Grundhaltungen und Animations-Faktoren in der Datei waren schon Standard und bleiben unverändert."],
