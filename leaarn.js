@@ -25,6 +25,8 @@
     "input.js",       // Tastatur und Controller
     "car.js",         // Fahrzeug (aus Poly Racer, später: Auto kaufen)
     "drive.js",       // Auto-Test im Map-Editor
+    "autos.js",       // Autos aus dem Auto-Ersteller, Kennwerte per Simulation (seit v0.26)
+    "careditor.js",   // Auto-Ersteller (seit v0.26)
     "save.js",        // Spielstand: Geld, Zwischenkonto, Lernstatistik
     "items.js",       // Gegenstände, Inventar-Daten
     "kleidung.js",    // Kleidung: Formen, Varianten, Figur-Aufbau, Schaufensterpuppen (seit v0.21)

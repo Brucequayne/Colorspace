@@ -234,6 +234,10 @@ Umzug (`einziehen`) beim Kaufen/Mieten, Mietende/Kündigung (`ausziehen`): siehe
 ## Blender-Modelle (seit v0.25)
 Noahs FBX-Dateien werden nicht zur Laufzeit geladen, sondern einmal umgerechnet in `fbxdaten.js` (Netz in Millimetern, Farbe je Dreieck, Farben wie in Blender). Möbel: Bauteil in houses.js mit `fbx: "<Schlüssel>"` (+ `box`, optional `sit`). Map-Objekte: Eintrag in objekte.js mit `build: fbxObj("<Schlüssel>")` und `col` oder `cols` (mehrere Kollisionskreise). Vorne = +z.
 
+## Autos (seit v0.26)
+`careditor.js` ist der Auto-Ersteller (Modus „cars“, aus Hauptmenü und Map-Editor). Die Autos liegen lokal unter `leaarn-cars-v1` (`autos.js`: `loadCars`, `saveCars`, `aktuellesAuto`); das gewählte Auto fährt im Auto-Test. `kennwerte()` simuliert 0–100, Vmax und Verbrauch mit der echten Fahrphysik auf einer flachen bzw. 6 % steilen Teststrecke.
+`car.js`: alle Werte in `CAR_DEF` (neu: `steerRate`, `steerSens`, `vmax`, `abs`, `tcs`, `downF`, `downR`, `tank`, `eta`, `idleL`, `cut`). Verbrauch = Motorleistung / (Wirkungsgrad · 32 MJ/l), Wirkungsgrad aus Drehzahl und Last (`effic`), Schubabschaltung, Leerlauf als Minimum. `car.fuelX` (Spiel-Faktor) bestimmt, wie schnell der Tank im Spiel leer wird. Tempomat: `car.setCruise(m/s)`.
+
 ## Speicher im Browser
 
 `leaarn-scene-v1` (Map), `leaarn-save-v1` (Geld, Lernstatistik), `leaarn-houses-v1` (Häuser aus dem Haus-Editor),

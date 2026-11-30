@@ -12,7 +12,7 @@ import { HOUSES } from "le/haeuser.js";
 import { HouseInst, MAT } from "le/houses.js";
 
 addTexts({
-  eTitle: L2("Map-Editor", "Map editor"), eDrive: L2("Auto-Test", "Car test"), ePlay: L2("Spielen", "Play"), eHouseEd: L2("Haus-Editor", "House editor"), eMenu: L2("Hauptmenü", "Main menu"),
+  eTitle: L2("Map-Editor", "Map editor"), eDrive: L2("Auto-Test", "Car test"), eCars: L2("Auto-Ersteller", "Car creator"), ePlay: L2("Spielen", "Play"), eHouseEd: L2("Haus-Editor", "House editor"), eMenu: L2("Hauptmenü", "Main menu"),
   tTerrain: L2("Gelände", "Terrain"), tPaint: L2("Boden malen", "Paint ground"), tRoad: L2("Straße", "Road"), tVeg: L2("Vegetation", "Vegetation"), tHouse: L2("Häuser", "Houses"), tEnv: L2("Umgebung", "Environment"), tFile: L2("Datei", "File"),
   mRaise: L2("Anheben", "Raise"), mLower: L2("Absenken", "Lower"), mSmooth: L2("Glätten", "Smooth"), mFlatten: L2("Ebnen", "Flatten"), mNoise: L2("Aufrauen", "Roughen"), mErode: L2("Erosion", "Erosion"),
   hErode: L2("Erosion: Regen läuft an Hängen ab etwa 18° bergab, gräbt Rinnen und lagert das Material unten wieder ab. Flache Stellen bleiben unverändert. Länger halten = tiefere Rinnen, Stärke regelt das Tempo.", "Erosion: rain runs down slopes from about 18°, carves gullies and deposits the material further down. Flat ground stays as it is. Hold longer for deeper gullies, strength sets the speed."),
@@ -121,7 +121,7 @@ export class Editor {
   buildUI() {
     const r = this.root = el("div", "le-ed");
     r.innerHTML = '<div class="le-top"><b>' + t("eTitle") + '</b><span class="le-name" id="le-ename"></span><span class="le-sp"></span>' +
-      '<button data-e="undo" title="Strg+Z">↶</button><button data-e="redo" title="Strg+Y">↷</button><button data-e="play" class="le-pri">▶ ' + t("ePlay") + '</button><button data-e="drive">' + t("eDrive") + '</button><button data-e="house">' + t("eHouseEd") + '</button><button data-e="menu">' + t("eMenu") + "</button></div>" +
+      '<button data-e="undo" title="Strg+Z">↶</button><button data-e="redo" title="Strg+Y">↷</button><button data-e="play" class="le-pri">▶ ' + t("ePlay") + '</button><button data-e="drive">' + t("eDrive") + '</button><button data-e="cars">' + t("eCars") + '</button><button data-e="house">' + t("eHouseEd") + '</button><button data-e="menu">' + t("eMenu") + "</button></div>" +
       '<div class="le-tools">' + TOOLS.map((x, i) => '<button data-tool="' + x[0] + '"><i>' + (i + 1) + "</i>" + t(x[1]) + "</button>").join("") + "</div>" +
       '<div class="le-panel" id="le-panel"></div><div class="le-status"><span id="le-st"></span><span>' + t("hCam") + "</span></div>" +
       '<input type="file" id="le-file" accept=".txt,.json,text/plain" hidden>';
@@ -217,6 +217,7 @@ export class Editor {
     const a = b.getAttribute("data-e"), w = this.world, R = this.rd(), p = this.pt();
     if (a === "undo") this.doUndo(); else if (a === "redo") this.doRedo();
     else if (a === "drive") { autosave(w, true); this.app.go("drive", { fromEditor: true }); }
+    else if (a === "cars") { autosave(w, true); this.app.go("cars"); }   // Auto-Ersteller (seit v0.26)
     else if (a === "play") { autosave(w, true); this.app.go("play", { fromEditor: true }); }
     else if (a === "house") { autosave(w, true); this.app.go("house"); }
     else if (a === "odel" && this.osel) { this.push(); w.objs.remove(this.osel); this.osel = null; this.panel(); autosave(w); }

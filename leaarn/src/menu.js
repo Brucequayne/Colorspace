@@ -5,7 +5,7 @@ import { geld, euro, offen, charakter, reset } from "le/save.js";
 
 addTexts({
   sGrass: L2("Gras-Sichtweite", "Grass view distance"), sFar: L2("Unbegrenzt", "Unlimited"), sGrassH: L2("Weniger Gras = schneller auf langsamen Rechnern", "Less grass = faster on slow computers"),
-  mPlay: L2("Spielen", "Play"), mMap: L2("Map-Editor", "Map editor"), mHouse: L2("Haus-Editor", "House editor"),
+  mPlay: L2("Spielen", "Play"), mMap: L2("Map-Editor", "Map editor"), mHouse: L2("Haus-Editor", "House editor"), mCars: L2("Auto-Ersteller", "Car creator"),
   mChar: L2("Charakter", "Character"), mReset: L2("Spielstand zurücksetzen", "Reset progress"),
   mSure: L2("Bist du dir sicher? Dein gesamter Spielfortschritt geht verloren.", "Are you sure? All your progress will be lost."),
   mSureSub: L2("Geld, Lernstatistik und Charakter werden gelöscht. Maps und Häuser aus den Editoren bleiben erhalten.", "Money, learning stats and character are deleted. Maps and houses from the editors are kept."),
@@ -29,6 +29,7 @@ export class Menu {
       '<button class="le-mb" data-m="char">' + t("mChar") + "</button>" +
       '<button class="le-mb" data-m="map">' + t("mMap") + "</button>" +
       '<button class="le-mb" data-m="house">' + t("mHouse") + "</button>" +
+      '<button class="le-mb" data-m="cars">' + t("mCars") + "</button>" +
       '<div class="le-code" id="le-code" hidden><label>' + t("mCode") + '</label><div><input type="password" inputmode="numeric" id="le-codein" autocomplete="off"><button data-m="code">' + t("mOk") + '</button></div><span id="le-codemsg"></span></div>' +
       '<details class="le-set"><summary>' + t("mSet") + "</summary>" +
       '<label>' + t("sShadow") + "</label>" + seg("shadows", [[true, "sOn"], [false, "sOff"]]) +
@@ -56,7 +57,7 @@ export class Menu {
     else if (m === "reset") this.askReset();
     else if (m === "resetyes") { reset(); this.app.go("char", { first: true }); }
     else if (m === "resetno") { const d = this.root.querySelector(".le-dlg"); if (d) d.remove(); }
-    else if (m === "map" || m === "house") { this.want = m === "map" ? "editor" : "house"; if (store.raw(KEYS.dev) === DEV_CODE) this.app.go(this.want); else { const c = this.root.querySelector("#le-code"); c.hidden = false; c.querySelector("input").focus(); } }
+    else if (m === "map" || m === "house" || m === "cars") { this.want = m === "map" ? "editor" : m; if (store.raw(KEYS.dev) === DEV_CODE) this.app.go(this.want); else { const c = this.root.querySelector("#le-code"); c.hidden = false; c.querySelector("input").focus(); } }
     else if (m === "code") this.tryCode();
   }
   // Spielstand löschen: eigene Nachfrage (kein Browser-Dialog)

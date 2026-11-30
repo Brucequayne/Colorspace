@@ -6,6 +6,7 @@ import { Input } from "le/input.js";
 import { Menu } from "le/menu.js";
 import { Editor } from "le/editor.js";
 import { Drive } from "le/drive.js";
+import { CarEditor } from "le/careditor.js";
 import { Play } from "le/play.js";
 import { HouseEditor } from "le/houseeditor.js";
 import { CharEditor } from "le/charedit.js";
@@ -477,6 +478,20 @@ button.le-slot2.le-wot{width:auto;height:auto;min-height:72px;flex-direction:col
 .le-wohold .le-btns{margin:0;gap:4px;flex-wrap:wrap}.le-wohold .le-btns button{padding:5px 8px!important;font-size:12px!important}
 .le-wohelp{font-size:12px;line-height:1.45;margin:0}.le-wohud .le-hotbar,.le-wohud~.le-hotbar{display:none}
 .le-nav button.le-navwo{color:#E8C66A}
+/* v0.26: Auto-Ersteller, Tank und Tempomat */
+.le-hud .le-tank{top:14px}.le-tank i b{transition:width .3s linear}
+.le-cruise{position:absolute;right:28px;bottom:196px;font-weight:800;font-size:14px;color:#7FC8D4;text-shadow:0 1px 4px rgba(0,0,0,.8);background:rgba(22,23,26,.6);padding:3px 8px}.le-cruise:empty{display:none}
+.le-cons{position:absolute;left:20px;bottom:70px;color:#ECEAE4;font-weight:700;font-size:13px;text-shadow:0 1px 4px rgba(0,0,0,.8);font-variant-numeric:tabular-nums}
+.le-celist{background:rgba(22,23,26,.95);border:1px solid #2E3035;padding:10px;overflow-y:auto;width:250px}.le-celist h4{margin:0 0 4px;font-size:13px;color:#A9ACB2}.le-celist p{font-size:12px;line-height:1.4;margin:6px 0 0}
+.le-cecars{display:flex;flex-direction:column;gap:4px}.le-cecars button{display:flex;align-items:center;gap:8px;text-align:left;padding:7px 9px!important}.le-cecars button[aria-pressed="true"]{background:#4A6D7C;border-color:#62929E;color:#fff}
+.le-cecars i{width:14px;height:14px;flex:none;border:1px solid rgba(255,255,255,.4)}
+.le-celist .le-btns{flex-direction:row;flex-wrap:wrap;gap:4px;margin-top:8px}.le-celist .le-btns button{flex:1 1 45%;font-size:12px!important;padding:6px 6px!important}
+.le-cepanel{width:340px}.le-cegr{border-top:1px solid #2E3035;padding:6px 0}.le-cegr summary{cursor:pointer;font-weight:800;font-size:13px;padding:4px 0;color:#ECEAE4;list-style:none}.le-cegr summary::before{content:"▸ ";color:#ED6A5E}.le-cegr[open] summary::before{content:"▾ "}
+.le-cegr .le-row input[type=text]{width:100%;margin-top:4px}.le-cecol input{width:100%;height:30px;margin-top:4px;padding:0;border:1px solid #44474D;background:none}
+.le-cechk{display:flex!important;align-items:center;gap:8px}.le-cechk span{display:inline!important}.le-cegr .le-seg{margin-top:4px}
+.le-cestats{background:#20262A;border-left:4px solid #ED6A5E;padding:8px 10px;margin-bottom:8px}.le-cestats h4{margin:0 0 6px!important;color:#fff!important}
+.le-cestats div{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:2px 0;border-bottom:1px solid #2E3035}.le-cestats div span{color:#A9ACB2}.le-cestats div b{color:#fff;font-variant-numeric:tabular-nums;text-align:right}
+.le-cestats p{margin:6px 0 0!important}
 `;
 
 let A = null;
@@ -497,7 +512,7 @@ export function mount(host, lang, stamp) {
   app.go = (name, opts) => {
     if (app.mode) app.mode.dispose();
     app.modeName = name; ui.setAttribute("data-mode", name);
-    app.mode = name === "editor" ? new Editor(app) : name === "drive" ? new Drive(app, opts) : name === "play" ? new Play(app, opts) : name === "house" ? new HouseEditor(app) : name === "char" ? new CharEditor(app, opts) : new Menu(app);
+    app.mode = name === "editor" ? new Editor(app) : name === "drive" ? new Drive(app, opts) : name === "play" ? new Play(app, opts) : name === "house" ? new HouseEditor(app) : name === "char" ? new CharEditor(app, opts) : name === "cars" ? new CarEditor(app) : new Menu(app);
   };
   app.toast = (msg) => { const tEl = el("div", "le-toast", ""); tEl.textContent = msg; ui.appendChild(tEl); setTimeout(() => tEl.remove(), 2600); };
   app.onKey = (e) => { if (app.mode && app.mode.key && app.mode.key(e)) e.preventDefault(); else if (app.modeName === "drive" && /^(Space|ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/.test(e.code)) e.preventDefault(); };
