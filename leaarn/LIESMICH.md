@@ -238,6 +238,12 @@ Noahs FBX-Dateien werden nicht zur Laufzeit geladen, sondern einmal umgerechnet 
 `careditor.js` ist der Auto-Ersteller (Modus „cars“, aus Hauptmenü und Map-Editor). Die Autos liegen lokal unter `leaarn-cars-v1` (`autos.js`: `loadCars`, `saveCars`, `aktuellesAuto`); das gewählte Auto fährt im Auto-Test. `kennwerte()` simuliert 0–100, Vmax und Verbrauch mit der echten Fahrphysik auf einer flachen bzw. 6 % steilen Teststrecke.
 `car.js`: alle Werte in `CAR_DEF` (neu: `steerRate`, `steerSens`, `vmax`, `abs`, `tcs`, `downF`, `downR`, `tank`, `eta`, `idleL`, `cut`). Verbrauch = Motorleistung / (Wirkungsgrad · 32 MJ/l), Wirkungsgrad aus Drehzahl und Last (`effic`), Schubabschaltung, Leerlauf als Minimum. `car.fuelX` (Spiel-Faktor) bestimmt, wie schnell der Tank im Spiel leer wird. Tempomat: `car.setCruise(m/s)`.
 
+## Möbelhaus, Böden, E-Autos (seit v0.27)
+Möbelhaus: `moebelhaus()` in haeuser.js (16×12, `laden: true`). Die vier Theken sind Bauteile `moebel-tresen-*` (houses.js, `act: "laden"`, `laden: "mo-<abteilung>"`, `tresen: true`). Sortiment und Preise in `MOEBEL` (shop.js, Abteilung → [Bauteil-ID, Preis]); Kaufen legt `{ id, uid }` in `save.wohnung.lager`.
+Böden: `boden-asphalt`, `boden-bodenplatte` (Fugen), `boden-parkplatz` (Linie an Kante r, dreht mit R), `boden-strom` (`strom: true`). `buildHouse` sammelt Ladeplatten-Felder in `b.strom` ([x, z, Etage]); drive.js `aufLadeplatte()` prüft sie.
+Häuser drehen: `H.e.a` in Grad mit 0,1° Genauigkeit (`hdreh` in editor.js).
+E-Autos: `CAR_DEF.elektro`, `akku` (kWh), `etaE`, `reku`, `ladeKW`; `capOf(d)` liefert Akku bzw. Tank. Bei Elektro sind `car.fuel`/`used` in kWh; Verbrauch = Antriebsleistung / etaE + Standby − Rekuperation (Schub und Bremse).
+
 ## Speicher im Browser
 
 `leaarn-scene-v1` (Map), `leaarn-save-v1` (Geld, Lernstatistik), `leaarn-houses-v1` (Häuser aus dem Haus-Editor),

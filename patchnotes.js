@@ -3,17 +3,6 @@
    Die Versionsnummer auf den Kacheln kommt aus dem obersten Eintrag. */
 window.PATCHNOTES = {
   polyrunner: [
-    { v: "0.26", t: "2026-11-30T17:30:00+01:00",
-      de: ["Stufensprung: Rechte Maustaste halten. Flache Stufen voraus nimmt er im Lauf als Trittsteine (kurzer Abstoß hinauf, auch ohne Leertaste), an der letzten Kante springt er groß ab: nach einer Stufe 1,2-mal so kräftig, ab zwei Stufen 1,4-mal, dazu etwas mehr Tempo nach vorn. Mit Leertaste + rechter Maus zählt der Sprung selbst als erste Stufe.",
-           "Auf der Stufen-Testmap kommt er so über die 2,32-m-Mauer, ohne rechte Maus prallt er davor ab.",
-           "Flug-Slide: Q/E direkt nach dem Absprung (bis 0,45 s) legt ihn in der Luft auf die Hüfte. Direkt danach rund 28 % weiter als ein normaler Sprung, später weniger. Landung geht in den Boden-Slide über, Abrollen ist dabei nicht möglich.",
-           "Alt halten: Kamera dreht frei um die Figur, Lauf- und Blickrichtung bleiben. Beim Loslassen fährt die Kamera zurück.",
-           "Neue Werte im Tweaker (T): Stufensprung 2./3. Stufe, Stufensprung Schwung, Flug-Slide Weite und Zeitfenster."],
-      en: ["Step jump: hold the right mouse button. He takes flat steps ahead as stepping stones while running (short kick up, no Space needed) and makes a big jump at the last edge: 1.2 times as strong after one step, 1.4 times after two or more, plus some extra forward speed. With Space + right mouse the jump itself counts as the first step.",
-           "On the step test map this gets him over the 2.32 m wall; without the right mouse he bounces off it.",
-           "Air slide: Q/E right after take-off (up to 0.45 s) puts him on his hip in the air. Right away about 28 % further than a normal jump, less later. The landing turns into the ground slide, and no roll is possible.",
-           "Hold Alt: the camera orbits freely around the figure while running and facing direction stay. On release the camera moves back.",
-           "New values in the tweaker (T): step jump stage 2/3, step jump momentum, air slide distance and window."] },
     { v: "0.25.3", t: "2026-11-29T12:05:00+01:00",
       de: ["Noahs Keyframes sind jetzt Standard im Spiel: Stehen, Gehen, Sprinten, Ducken und Abrollen laufen mit seinen Anpassungen aus PolyRunner_Animationen.json (63 Keyframes, beim Gehen und Sprinten mit eigenen Spuren für das rechte Bein und den rechten Unterarm).",
            "Grundhaltungen und Animations-Faktoren in der Datei waren schon Standard und bleiben unverändert."],
@@ -342,6 +331,19 @@ window.PATCHNOTES = {
       en: ["WeFX is here: a new video tool for creative effects, built like Frame Painter (large preview, player with I/O range, fullscreen, foldable bar)", "Effect chain: effects work one after another from top to bottom, each gets the result of the one before. Change the order by drag and drop on the handle or with the arrow keys", "Every effect has its own sliders, a mix slider for its strength, and can be switched off, duplicated and reset", "First three effects: wave, RGB split and pixel (blocks or dot grid)", "Export as Full HD MP4 at 24, 25, 30 or 60 frames per second, with sound and only inside the I/O range, plus single frame as PNG", "Each effect lives in its own file, so effects can grow as deep as needed later without making the tool shaky"] }
   ],
   leaarn: [
+    { v: "0.27", t: "2026-11-30T17:31:00+01:00",
+      de: ["Neu: Möbelhaus als platzierbares Gebäude (Map-Editor, Gruppe Läden). Etwa doppelt so groß wie die anderen Läden, mit Glasfront, vier Abteilungen (Wohnen, Schlafen, Küche & Bad, Deko) und einem Parkplatz davor.",
+        "Möbel kaufen: An jeder Abteilungs-Theke gibt es die passenden Möbel. Gekaufte Möbel landen im Lager und werden über „Wohnung einrichten“ aufgestellt.",
+        "Häuser feiner drehen: Im Map-Editor gibt es einen Dreh-Regler in 0,1°-Schritten und Knöpfe für ±1° und ±0,1°. Tasten Komma/Punkt drehen um 1°, mit Shift um 0,1°.",
+        "Neue Böden im Haus-Editor: Beton-Bodenplatte (für Einfahrten), Parkplatz (die Markierung dreht sich mit R), Asphalt und Ladeplatte für E-Autos.",
+        "E-Autos: Im Auto-Ersteller lässt sich ein Auto auf Elektro umstellen. Dann hat es einen Akku statt Tank, eigene Einstellungen für Akkugröße, Wirkungsgrad, Rekuperation und Ladeleistung, sofort volles Drehmoment und nur einen Gang.",
+        "Laden: Mit einem E-Auto auf einer Ladeplatte anhalten, dann lädt der Akku (bei 11 kW in etwa 50 Sekunden voll). Beim Bremsen und Rollen wird Energie zurückgewonnen. Der Verbrauch wird in kWh/100 km angezeigt."],
+      en: ["New: furniture store as a placeable building (map editor, shops group). About twice the size of the other shops, with a glass front, four departments (living, bedroom, kitchen & bath, decor) and a car park in front.",
+        "Buying furniture: each department counter sells matching furniture. Bought furniture goes to storage and is placed via “Furnish home”.",
+        "Finer house rotation: the map editor has a rotation slider in 0.1° steps and buttons for ±1° and ±0.1°. Comma/period keys rotate by 1°, with Shift by 0.1°.",
+        "New floors in the house editor: concrete slab (for driveways), parking space (the marking turns with R), asphalt and a charging pad for electric cars.",
+        "Electric cars: in the car creator a car can be switched to electric. It then has a battery instead of a tank, its own settings for battery size, efficiency, regeneration and charging power, full torque from standstill and a single gear.",
+        "Charging: stop an electric car on a charging pad and the battery charges (about 50 seconds to full at 11 kW). Braking and coasting recover energy. Consumption is shown in kWh/100 km."] },
     { v: "0.26", t: "2026-11-30T05:38:00+01:00",
       de: ["Neu: Auto-Ersteller (Hauptmenü oder Map-Editor). Autos anlegen, duplizieren, exportieren und importieren, mit über 50 Einstellungen in 11 Gruppen: Gewicht, Schwerpunkt, Radstand, Gewichtsverteilung, Spurweite, Leistung (PS), Drehzahl, Motor-Charakter, Getriebe, Begrenzer, Antrieb, Bremsen, ABS, Traktionskontrolle, Grip, Lenkung, Federung, Stabis, Luftwiderstand, Front- und Heckspoiler, Tank und Verbrauch.",
         "Kennwerte live: 0–100 km/h, Höchstgeschwindigkeit und Verbrauch bei 50/100/130 km/h und bergauf werden mit derselben Fahrphysik simuliert, mit der man auch fährt.",

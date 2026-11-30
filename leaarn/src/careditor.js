@@ -14,7 +14,7 @@ addTexts({
   ceReset: L2("Auf Testwagen zurücksetzen", "Reset to test car"), ceCopied: L2("Auto-Daten in die Zwischenablage kopiert.", "Car data copied to the clipboard."), ceImpOk: L2("{n} importiert.", "{n} imported."), ceImpBad: L2("Die Datei ist kein Auto aus dem Auto-Ersteller.", "That file isn't a car from the car creator."),
   ceDelQ: L2("{n} wirklich löschen?", "Really delete {n}?"), ceActive: L2("fährt im Auto-Test", "used in car test"),
   ceStats: L2("Kennwerte", "Figures"), ceCalc: L2("rechnet …", "calculating …"), cePow: L2("Leistung", "Power"), ceTq: L2("Drehmoment", "Torque"), ceW: L2("Leistungsgewicht", "Power-to-weight"), ce100: L2("0–100 km/h", "0–100 km/h"), ceVmax: L2("Höchstgeschw.", "Top speed"),
-  ceL: L2("Verbrauch 50 / 100 / 130", "Consumption 50 / 100 / 130"), ceLB: L2("80 km/h bergauf (6 %)", "80 km/h uphill (6 %)"), ceNone: L2("nicht erreicht", "not reached"), ceHint: L2("Verbrauch mit Tempomat, echte Liter. Im Spiel leert sich der Tank um den Spiel-Faktor schneller.", "Consumption with cruise control, real litres. In the game the tank empties faster by the game factor."),
+  ceL: L2("Verbrauch 50 / 100 / 130", "Consumption 50 / 100 / 130"), ceLB: L2("80 km/h bergauf (6 %)", "80 km/h uphill (6 %)"), ceNone: L2("nicht erreicht", "not reached"), ceHint: L2("Verbrauch mit Tempomat, echte Liter (beim E-Auto kWh). Im Spiel leert sich der Tank um den Spiel-Faktor schneller.", "Consumption with cruise control, real litres (kWh for electric cars). In the game the tank empties faster by the game factor."),
   ceStatus: L2("Maus ziehen: Auto drehen · Rad: Zoom · Werte werden automatisch gespeichert", "Drag: turn car · Wheel: zoom · Values are saved automatically"),
   ceNoModel: L2("Noch Platzhalter-Modell: Maße und Farbe ändern die Physik, das Aussehen kommt mit den echten Modellen.", "Placeholder model for now: size and colour change the physics, the look comes with the real models.")
 });
@@ -32,7 +32,8 @@ const GR = [
   [L2("Lenkung", "Steering"), [["steer", L2("Lenkeinschlag", "Steering lock"), 15, 50, 1, "°"], ["steerRate", L2("Lenkgeschwindigkeit", "Steering speed"), 1, 8, 0.1, ""], ["steerSens", L2("Weniger Einschlag bei Tempo", "Less lock at speed"), 0, 2, 0.05, ""]]],
   [L2("Federung", "Suspension"), [["k", L2("Federhärte", "Spring rate"), 15000, 150000, 1000, " N/m"], ["c", L2("Dämpfung", "Damping"), 1000, 12000, 100, ""], ["rest", L2("Federweg", "Suspension travel"), 0.1, 0.5, 0.01, " m"], ["arb.0", L2("Stabilisator vorne", "Anti-roll bar front"), 0, 60000, 1000, ""], ["arb.1", L2("Stabilisator hinten", "Anti-roll bar rear"), 0, 60000, 1000, ""], ["rollC", L2("Rollzentrum (gegen Kippen)", "Roll centre (anti-tip)"), 0, 1, 0.02, ""]]],
   [L2("Aerodynamik und Spoiler", "Aero and spoilers"), [["cd", L2("Luftwiderstand (cw)", "Drag coefficient"), 0.18, 0.6, 0.01, ""], ["area", L2("Stirnfläche", "Frontal area"), 1.4, 3.2, 0.05, " m²"], ["down", L2("Abtrieb Unterboden", "Underbody downforce"), 0, 1, 0.01, ""], ["downF", L2("Frontspoiler", "Front spoiler"), 0, 1.5, 0.01, ""], ["downR", L2("Heckspoiler", "Rear spoiler"), 0, 1.5, 0.01, ""]]],
-  [L2("Tank und Verbrauch", "Fuel"), [["tank", L2("Tankgröße", "Tank size"), 10, 120, 1, " l"], ["eta", L2("Motor-Wirkungsgrad (höher = sparsamer)", "Engine efficiency (higher = thriftier)"), 0.15, 0.42, 0.01, " %", 100], ["idleL", L2("Leerlauf-Verbrauch", "Idle consumption"), 0.3, 3, 0.05, " l/h"], ["cut", L2("Schubabschaltung (kein Sprit beim Rollen im Gang)", "Fuel cut on overrun"), "chk"], ["fuelX", L2("Spiel-Faktor Verbrauch (alle Autos)", "Game fuel factor (all cars)"), 1, 50, 1, "×"]]]
+  [L2("Tank und Verbrauch", "Fuel"), [["tank", L2("Tankgröße", "Tank size"), 10, 120, 1, " l"], ["eta", L2("Motor-Wirkungsgrad (höher = sparsamer)", "Engine efficiency (higher = thriftier)"), 0.15, 0.42, 0.01, " %", 100], ["idleL", L2("Leerlauf-Verbrauch", "Idle consumption"), 0.3, 3, 0.05, " l/h"], ["cut", L2("Schubabschaltung (kein Sprit beim Rollen im Gang)", "Fuel cut on overrun"), "chk"], ["fuelX", L2("Spiel-Faktor Verbrauch (alle Autos)", "Game fuel factor (all cars)"), 1, 50, 1, "×"]]],
+  [L2("Elektro (Akku statt Tank)", "Electric (battery instead of tank)"), [["elektro", L2("Elektroauto (stellt Motor und Getriebe passend ein)", "Electric car (sets up motor and gearbox)"), "chk"], ["akku", L2("Akku", "Battery"), 10, 150, 1, " kWh"], ["etaE", L2("Wirkungsgrad Motor", "Motor efficiency"), 0.75, 0.97, 0.01, " %", 100], ["reku", L2("Rekuperation (Bremsenergie zurück)", "Regeneration (braking energy back)"), 0, 0.9, 0.05, " %", 100], ["ladeKW", L2("Ladeleistung an der Ladeplatte", "Charging power at the pad"), 3.7, 150, 0.1, " kW"]]]
 ];
 const PFAD = (d, k) => k.split(".").reduce((o, p) => (o == null ? o : o[p]), d);
 function setPfad(d, k, v) { const ps = k.split("."), last = ps.pop(), o = ps.reduce((a, p) => a[p], d); o[last] = v; }
@@ -71,7 +72,13 @@ export class CarEditor {
   set(k, v) {
     const d = this.d;
     if (k === "wb" || k === "wf" || k === "track") { const g = geoOf(d); g[k] = v; d.wheels = wheelsOf(g); }
-    else if (k === "ps" || k === "red" || k === "char") { const e = d.engine, ps = k === "ps" ? v : this.get("ps"), red = k === "red" ? v : e.red, ch = k === "char" ? v : this.get("char"); e.ps = ps; e.red = red; e.char = ch; e.torque = genTorque(ps, red, ch); }
+    else if (k === "ps" || k === "red" || k === "char") { const e = d.engine, ps = k === "ps" ? v : this.get("ps"), red = k === "red" ? v : e.red, ch = k === "char" ? v : this.get("char"); e.ps = ps; e.red = red; e.char = ch; e.torque = genTorque(ps, red, ch, d.elektro); }
+    else if (k === "elektro") {   // Umschalten Verbrenner ↔ Elektro (seit v0.27): Motor-Kennlinie und Getriebe passend einstellen
+      const ps = this.get("ps"); d.elektro = !!v;
+      if (v) { d.engine.red = 14000; d.gears = [1]; d.final = 9.5; d.shiftTime = 0.05; d.engine.brakeTq = 90; }
+      else { d.engine.red = CAR_DEF.engine.red; d.gears = CAR_DEF.gears.slice(); d.final = CAR_DEF.final; d.shiftTime = CAR_DEF.shiftTime; d.engine.brakeTq = CAR_DEF.engine.brakeTq; }
+      d.engine.ps = ps; d.engine.torque = genTorque(ps, d.engine.red, this.get("char"), d.elektro);
+    }
     else if (k === "nG" || k === "g1" || k === "gN") { const n = k === "nG" ? v : d.gears.length, a = k === "g1" ? v : d.gears[0], b = k === "gN" ? v : d.gears[d.gears.length - 1]; d.gears = Array.from({ length: n }, (_, i) => +(a * Math.pow(b / a, n > 1 ? i / (n - 1) : 0)).toFixed(3)); }
     else if (k === "fuelX") this.C.fuelX = v;
     else setPfad(d, k, v);
@@ -117,7 +124,7 @@ export class CarEditor {
     const line = (a, b) => "<div><span>" + a + "</span><b>" + b + "</b></div>";
     box.innerHTML = "<h4>" + t("ceStats") + (this.calcT > 0 || !s ? ' <small class="le-dim">' + t("ceCalc") + "</small>" : "") + "</h4>" +
       line(t("cePow"), Math.round(ps) + " PS · " + Math.round(ps * 0.7355) + " kW") + line(t("ceTq"), Math.round(peakNm(d)) + " Nm") + line(t("ceW"), this.fmt(d.mass / ps, 0.1) + " kg/PS") +
-      (s ? line(t("ce100"), s.t100 == null ? t("ceNone") : this.fmt(s.t100, 0.1) + " s") + line(t("ceVmax"), Math.round(s.vmax) + " km/h") + line(t("ceL"), lx(s.l50) + " / " + lx(s.l100) + " / " + lx(s.l130) + " l") + line(t("ceLB"), lx(s.lBerg) + " l/100 km") : "") +
+      (s ? line(t("ce100"), s.t100 == null ? t("ceNone") : this.fmt(s.t100, 0.1) + " s") + line(t("ceVmax"), Math.round(s.vmax) + " km/h") + line(t("ceL"), lx(s.l50) + " / " + lx(s.l100) + " / " + lx(s.l130) + (d.elektro ? " kWh" : " l")) + line(t("ceLB"), lx(s.lBerg) + (d.elektro ? " kWh/100 km" : " l/100 km")) : "") +
       '<p class="le-dim">' + t("ceHint") + "</p>";
   }
   kennwerte() { this.calcT = 0.45; this.statsHtml(); }   // nach kurzer Pause neu rechnen (beim Ziehen am Regler nicht dauernd)
@@ -152,6 +159,7 @@ export class CarEditor {
     let v = e.target.type === "checkbox" ? e.target.checked : e.target.type === "range" ? +e.target.value : e.target.value;
     this.set(k, v);
     if (e.target.type === "range") { const q = GR.flatMap((g) => g[1]).find((x) => x[0] === k), em = this.root.querySelector("#cv-" + k.replace(/\./g, "_")); if (em && q) em.textContent = this.fmt(v, q[4], q[6]) + q[5]; }
+    if (k === "elektro") { this.panel(); this.kennwerte(); return; }
     if (k === "name") this.liste(); if (k === "color") { this.liste(); this.model(); }
     if (k === "wb" || k === "wf" || k === "track" || k === "R" || k === "rest") this.model();
     if (k !== "name" && k !== "color") this.kennwerte(); else this.statsHtml();

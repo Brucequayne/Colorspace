@@ -4,10 +4,12 @@ import { t, addTexts, L2, clamp, el } from "le/core.js";
 import { Car } from "le/car.js";
 import { Race, CheckpointMarkers, fmtTime, fmtDelta } from "le/race.js";
 import { aktuellesAuto } from "le/autos.js";
+import { capOf } from "le/car.js";
 
 addTexts({
   dHelp: L2("W/↑ Gas · S/↓ Bremse, im Stand rückwärts · A/D lenken · Leertaste Handbremse · T Tempomat (Q/E −/+ 5 km/h) · F tanken · C Kamera · R zurück zum Start · Esc Pause", "W/↑ throttle · S/↓ brake, reverse when stopped · A/D steer · Space handbrake · T cruise control (Q/E −/+ 5 km/h) · F refuel · C camera · R back to start · Esc pause"),
-  dTank: L2("Tank", "Fuel"), dCruise: L2("Tempomat {v} km/h", "Cruise {v} km/h"), dCruiseOff: L2("Tempomat aus", "Cruise off"), dCruiseMin: L2("Tempomat ab 20 km/h", "Cruise control from 20 km/h"),
+  dTank: L2("Tank", "Fuel"), dAkku: L2("Akku", "Battery"), dEvF: L2("E-Auto: auf einer Ladeplatte anhalten, dann lädt der Akku.", "Electric car: stop on a charging pad to charge the battery."),
+  dLaedt: L2("⚡ Lädt · {p} %", "⚡ Charging · {p} %"), dEmptyE: L2("Akku leer! Zu einer Ladeplatte schieben lassen (R = zurück zum Start).", "Battery empty! R = back to start."), dConsE: L2("{n} kWh/100 km · Ø {a} · Reichweite {r} km", "{n} kWh/100 km · avg {a} · range {r} km"), dCruise: L2("Tempomat {v} km/h", "Cruise {v} km/h"), dCruiseOff: L2("Tempomat aus", "Cruise off"), dCruiseMin: L2("Tempomat ab 20 km/h", "Cruise control from 20 km/h"),
   dEmpty: L2("Tank leer! F zum Tanken.", "Out of fuel! F to refuel."), dFuel: L2("Getankt: +{l} l · Tank {p} %", "Refuelled: +{l} l · fuel {p} %"), dFull: L2("Der Tank ist voll.", "The tank is full."),
   dCons: L2("{n} l/100 km · Ø {a} · Reichweite {r} km", "{n} l/100 km · avg {a} · range {r} km"), dCarEd: L2("Zum Auto-Ersteller", "To car creator"),
   dPause: L2("Pause", "Paused"), dGo: L2("Weiterfahren", "Continue"), dRestart: L2("Zum Start", "Back to start"), dEditor: L2("Zum Map-Editor", "To map editor"), dMenu: L2("Hauptmenü", "Main menu"),
@@ -28,12 +30,12 @@ export class Drive {
     if (race && !(this.world.road && this.world.road.closed && this.world.road.S.length > 1)) { this.app.toast(t("dRaceNo")); this.opts.race = false; }
     this.race = new Race(this.world, this.opts.race); this.cpm = new CheckpointMarkers(this.world, this.opts.race); this.cpm.build();
     this.hud = el("div", "le-hud", '<div class="le-cpd" id="le-cpd"></div><div class="le-delta" id="le-delta"></div>' + (this.opts.race ? '<div class="le-timer" id="le-timer"></div>' : "") + '<div class="le-spd"><b id="le-kmh">0</b><span>km/h</span></div><div class="le-gear" id="le-gear">1</div>' +
-      '<div class="le-rpm"><i id="le-rpmb"></i></div><div class="le-info" id="le-info"></div><div class="le-hunger le-tank" id="le-tank"><span>' + t("dTank") + '</span><i><b id="le-tbar"></b></i><em id="le-tpct"></em></div><div class="le-cruise" id="le-cruise"></div><div class="le-cons" id="le-cons"></div><div class="le-help">' + t("dHelp") + "</div>");
+      '<div class="le-rpm"><i id="le-rpmb"></i></div><div class="le-info" id="le-info"></div><div class="le-hunger le-tank" id="le-tank"><span>' + t(this.car.def.elektro ? "dAkku" : "dTank") + '</span><i><b id="le-tbar"></b></i><em id="le-tpct"></em></div><div class="le-cruise" id="le-cruise"></div><div class="le-cons" id="le-cons"></div><div class="le-help">' + t("dHelp") + "</div>");
     app.ui.appendChild(this.hud);
     this.reset();
   }
   reset() {
-    this.car.fuel = this.car.def.tank; this.car.setCruise(null);   // zurück zum Start = voll getankt (seit v0.26)
+    this.car.fuel = capOf(this.car.def); this.car.setCruise(null);   // zurück zum Start = voll getankt (seit v0.26)
     const s = this.world.road.start(8);
     if (!s) { this.app.toast(t("dNoRoad")); this.car.place(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, 1)); }
     else this.car.place(s.p, s.t);
@@ -113,19 +115,34 @@ export class Drive {
   }
   // Tanken wie Essen (seit v0.26): ein Kanister = 10 Liter. In der Testfahrt unbegrenzt, im Spiel später an der Tankstelle bzw. mit Kanister aus dem Inventar.
   tanken() {
+    if (this.car.def.elektro) { this.app.toast(t("dEvF")); return; }
     const c = this.car, cap = c.def.tank, add = Math.min(10, cap - c.fuel);
     if (add < 0.05) { this.app.toast(t("dFull")); return; }
     c.fuel += add; this.app.toast(t("dFuel").replace("{l}", add.toFixed(1).replace(".", this.app.lang === "en" ? "." : ",")).replace("{p}", Math.round(c.fuel / cap * 100)));
   }
   fuelHud(dt) {
-    const c = this.car, p = c.fuel / c.def.tank, b = document.getElementById("le-tbar"), pe = document.getElementById("le-tpct"), box = document.getElementById("le-tank");
+    const c = this.car, ev = c.def.elektro, cap = capOf(c.def);
+    // Laden (seit v0.27): E-Auto steht auf einer Ladeplatte (Boden „Ladeplatte“ aus dem Haus-Editor) → Akku füllt sich, bei 11 kW in etwa 50 s
+    this.laedt = ev && Math.abs(c.fwdSpeed()) < 0.6 && this.aufLadeplatte();
+    if (this.laedt) c.fuel = Math.min(cap, c.fuel + cap * 0.02 * Math.min(4, c.def.ladeKW / 11) * dt);
+    const p = c.fuel / cap, b = document.getElementById("le-tbar"), pe = document.getElementById("le-tpct"), box = document.getElementById("le-tank");
     if (b) { b.style.width = (p * 100).toFixed(1) + "%"; b.style.background = p < 0.15 ? "#ED6A5E" : "#E3C567"; }
     if (pe) pe.textContent = Math.ceil(p * 100) + " %"; if (box) box.classList.toggle("le-low", p < 0.15);
     const v = Math.abs(c.fwdSpeed()), now = v > 1 ? c.flow / v * 100000 : 0; this.consS += (Math.min(now, 99) - this.consS) * (1 - Math.exp(-dt * 1.5));
     const avg = c.dist > 200 ? c.used / c.dist * 100000 : null, fx = (n) => n == null ? "–" : n.toFixed(1).replace(".", this.app.lang === "en" ? "." : ",");
     const rng = avg ? Math.round(c.fuel / (avg * c.fuelX) * 100) : null;
-    this.set("le-cons", c.fuel <= 0 ? t("dEmpty") : t("dCons").replace("{n}", v > 1 ? fx(this.consS) : "–").replace("{a}", fx(avg)).replace("{r}", rng == null ? "–" : rng));
-    this.set("le-cruise", c.cruise ? t("dCruise").replace("{v}", Math.round(c.cruise.v * 3.6)) : "");
+    this.set("le-cons", c.fuel <= 0 ? t(ev ? "dEmptyE" : "dEmpty") : t(ev ? "dConsE" : "dCons").replace("{n}", v > 1 ? fx(this.consS) : "–").replace("{a}", fx(avg)).replace("{r}", rng == null ? "–" : rng));
+    this.set("le-cruise", this.laedt ? t("dLaedt").replace("{p}", Math.floor(p * 100)) : c.cruise ? t("dCruise").replace("{v}", Math.round(c.cruise.v * 3.6)) : "");
+  }
+  // steht das Auto auf einer Ladeplatte eines Hauses (Erdgeschoss)?
+  aufLadeplatte() {
+    const P = this.car.p;
+    for (const h of this.world.houses) {
+      const S = h.b && h.b.strom; if (!S || Math.abs(h.e.x - P.x) > 80 || Math.abs(h.e.z - P.z) > 80 || Math.abs(P.y - h.e.y) > 2.5) continue;
+      const q = h.toLocal(P.x, P.z), cx = Math.floor(q.x), cz = Math.floor(q.z);
+      if (S.some((c) => c[2] === 0 && c[0] === cx && c[1] === cz)) return true;
+    }
+    return false;
   }
   set(id, v) { const e = document.getElementById(id); if (e && e.textContent !== String(v)) e.textContent = v; }
   dispose() { this.cpm.dispose(); this.car.dispose(); this.hud.remove(); if (this.pm) this.pm.remove(); }

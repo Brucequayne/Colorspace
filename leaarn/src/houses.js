@@ -38,6 +38,10 @@ export const PARTS = {
   "boden-beton": { kind: "floor", cat: "floor", n: L2("Beton", "Concrete"), c: COL.beton },
   "boden-teppich": { kind: "floor", cat: "floor", n: L2("Teppichboden", "Carpet"), c: COL.teppich },
   "boden-platten": { kind: "floor", cat: "floor", n: L2("Steinplatten (Terrasse)", "Paving (terrace)"), c: COL.platten, tile: true },
+  "boden-asphalt": { kind: "floor", cat: "floor", n: L2("Asphalt (Einfahrt, Parkplatz ohne Linie)", "Asphalt (driveway, parking without line)"), c: "#45484C" },   // seit v0.27
+  "boden-bodenplatte": { kind: "floor", cat: "floor", n: L2("Beton-Bodenplatte (Auffahrt)", "Concrete slab (driveway)"), c: "#A8A69E", slab: true },   // seit v0.27
+  "boden-parkplatz": { kind: "floor", cat: "floor", n: L2("Parkplatz (Linie drehen mit R)", "Parking space (rotate line with R)"), c: "#45484C", park: true },
+  "boden-strom": { kind: "floor", cat: "floor", n: L2("Ladeplatte für E-Autos", "EV charging pad"), c: "#7E8A86", strom: true },   // Zellen in b.strom: dort lädt ein E-Auto im Stand
   "pool": { kind: "floor", cat: "floor", n: L2("Pool (1 m tief)", "Pool (1 m deep)"), c: "#3FA7C9", pool: true },   // seit v0.21.1: Zellen nebeneinander werden ein Becken
   // Wände (Putz, Ziegel, Holz) mit Fenster und Tür
   "wand-putz": { kind: "wall", cat: "wall", n: L2("Wand Putz", "Wall plaster"), c: COL.putz },
@@ -115,6 +119,11 @@ export const PARTS = {
   "obstregal": { kind: "obj", cat: "objekte", n: L2("Obst- und Gemüseregal (Einkaufen, E)", "Fruit & veg stand (shop, E)"), c: "#C9483C", box: [1.8, 0.9], act: "laden", laden: "obst" },
   "warenregal": { kind: "obj", cat: "objekte", n: L2("Supermarktregal (Einkaufen, E)", "Supermarket shelf (shop, E)"), c: COL.stahl, box: [1.8, 0.6], act: "laden", laden: "allg" },
   // Klamottenladen (seit v0.21): Regale und Ständer verkaufen Kleidung (shop.js, Ware aus kleidung.js), Puppen und Kabine sind Deko
+  // Möbelhaus (seit v0.27): Verkaufstheken je Abteilung, gekaufte Möbel kommen ins Wohnungs-Lager
+  "moebel-tresen-wohnen": { kind: "obj", cat: "objekte", n: L2("Möbel-Theke Wohnzimmer (Einkaufen, E)", "Furniture counter living room (shop, E)"), c: "#ED6A5E", box: [1.0, 0.55], act: "laden", laden: "mo-wohnen", tresen: true },
+  "moebel-tresen-schlaf": { kind: "obj", cat: "objekte", n: L2("Möbel-Theke Schlafen & Arbeiten (Einkaufen, E)", "Furniture counter bedroom & study (shop, E)"), c: "#62929E", box: [1.0, 0.55], act: "laden", laden: "mo-schlaf", tresen: true },
+  "moebel-tresen-kueche": { kind: "obj", cat: "objekte", n: L2("Möbel-Theke Küche & Bad (Einkaufen, E)", "Furniture counter kitchen & bath (shop, E)"), c: "#E3C567", box: [1.0, 0.55], act: "laden", laden: "mo-kueche", tresen: true },
+  "moebel-tresen-deko": { kind: "obj", cat: "objekte", n: L2("Möbel-Theke Deko (Einkaufen, E)", "Furniture counter decor (shop, E)"), c: "#7FA36B", box: [1.0, 0.55], act: "laden", laden: "mo-deko", tresen: true },
   "kleiderstaender": { kind: "obj", cat: "objekte", n: L2("Kleiderstange mit Pullis (Einkaufen, E)", "Clothes rail with jumpers (shop, E)"), c: "#E07B39", box: [1.8, 0.6], act: "laden", laden: "kl-pulli" },
   "rundstaender": { kind: "obj", cat: "objekte", n: L2("Runder Ständer mit Mänteln (Einkaufen, E)", "Round rack with coats (shop, E)"), c: "#6B6E3E", box: [1.1, 1.1], act: "laden", laden: "kl-mantel" },
   "kleiderregal": { kind: "obj", cat: "objekte", n: L2("Hosenregal (Einkaufen, E)", "Trouser shelf (shop, E)"), c: "#3F5F86", box: [1.8, 0.5], act: "laden", laden: "kl-hose" },
@@ -266,8 +275,17 @@ function wallParts(def, E, y0, seed, out, paint) {
   }
   if (def.quarter) bx(out, E, a - 0.02, b + 0.02, y0 + H, y0 + H + 0.04, t + 0.06, shade(c, 0.9), 0, seed + 30);   // Abdeckung oben (1/4-Wand)
 }
-function floorParts(def, x, z, y0, seed, out) {
+function floorParts(def, x, z, y0, seed, out, r) {
   out.push(part(new THREE.BoxGeometry(1, FLOOR, 1), def.c, M(x + 0.5, y0 + FLOOR / 2, z + 0.5, 1), 0, seed));
+  const top = y0 + FLOOR + 0.003, deck = (w, d, c, cx, cz, sd) => out.push(part(new THREE.BoxGeometry(w, 0.008, d), c, M(x + cx, top, z + cz, 1), 0, seed + sd));
+  // seit v0.27: Bodenplatte (Fugen am Rand), Parkplatz (weiße Linie an der Kante in Richtung r), Ladeplatte (Blitz, Rahmen)
+  if (def.slab) { deck(1, 0.03, shade(def.c, 0.72), 0.5, 0.015, 1); deck(0.03, 1, shade(def.c, 0.72), 0.015, 0.5, 2); }
+  if (def.park) { const e = [[0.5, 0.045, 1, 0.09], [0.955, 0.5, 0.09, 1], [0.5, 0.955, 1, 0.09], [0.045, 0.5, 0.09, 1]][(r | 0) & 3]; deck(e[2], e[3], "#ECEAE4", e[0], e[1], 3); }
+  if (def.strom) {
+    deck(1, 0.05, "#3FB37F", 0.5, 0.025, 4); deck(1, 0.05, "#3FB37F", 0.5, 0.975, 5); deck(0.05, 1, "#3FB37F", 0.025, 0.5, 6); deck(0.05, 1, "#3FB37F", 0.975, 0.5, 7);
+    const bolt = (cx, cz, w, d, rot, sd) => out.push(part(new THREE.BoxGeometry(w, 0.01, d), "#E3C567", new THREE.Matrix4().makeTranslation(x + cx, top + 0.002, z + cz).multiply(new THREE.Matrix4().makeRotationY(rot)), 0, seed + sd));
+    bolt(0.56, 0.32, 0.12, 0.42, -0.45, 8); bolt(0.5, 0.5, 0.3, 0.09, 0, 9); bolt(0.44, 0.68, 0.12, 0.42, -0.45, 10);
+  }
   if (def.plank) for (let k = 1; k < 5; k++) out.push(part(new THREE.BoxGeometry(1, 0.006, 0.012), shade(def.c, 0.78), M(x + 0.5, y0 + FLOOR + 0.002, z + k / 5, 1), 0, seed + k));
   if (def.tile) { out.push(part(new THREE.BoxGeometry(1, 0.006, 0.014), shade(def.c, 0.8), M(x + 0.5, y0 + FLOOR + 0.002, z + 0.5, 1), 0, seed + 1)); out.push(part(new THREE.BoxGeometry(0.014, 0.006, 1), shade(def.c, 0.8), M(x + 0.5, y0 + FLOOR + 0.002, z + 0.5, 1), 0, seed + 2)); }
 }
@@ -330,6 +348,13 @@ function awningParts(def, E, y0, f, seed, out) {
 function objParts(id, seed) {
   if (PARTS[id] && PARTS[id].fbx) { const g = fbxGeo(PARTS[id].fbx); return g ? [g] : []; }   // Blender-Modell (seit v0.25)
   const P = [], B = (w, h, d, x, y, z, c, ry) => P.push(part(new THREE.BoxGeometry(w, h, d), c, M(x, y, z, 1, 1, 1, ry || 0), 0, seed + P.length));
+  if (PARTS[id] && PARTS[id].tresen) {   // Möbel-Theke (seit v0.27): heller Tresen mit Farbstreifen der Abteilung, Bildschirm, Schild an einer Stange
+    const c = PARTS[id].c;
+    B(1.0, 0.9, 0.46, 0, 0.45, -0.04, "#F2F0EA"); B(1.04, 0.05, 0.52, 0, 0.925, -0.04, shade(c, 0.85)); B(1.0, 0.16, 0.02, 0, 0.66, 0.2, c);
+    B(0.38, 0.26, 0.03, 0.18, 1.1, -0.12, "#2B2E30"); B(0.34, 0.22, 0.01, 0.18, 1.1, -0.1, "#7FC8D4"); B(0.06, 0.1, 0.06, 0.18, 0.98, -0.14, "#2B2E30");
+    B(0.04, 1.3, 0.04, -0.42, 1.6, -0.2, "#8A8E96"); B(0.5, 0.32, 0.04, -0.42, 2.25, -0.2, c); B(0.38, 0.06, 0.045, -0.42, 2.25, -0.2, "#F2F0EA");
+    return P;
+  }
   const Cy = (r0, r1, h, x, y, z, c, n) => P.push(part(new THREE.CylinderGeometry(r0, r1, h, n || 8), c, M(x, y, z, 1), 0, seed + P.length));
   const col = PARTS[id] && PARTS[id].col;
   if (col) {   // Säulen (seit v0.21.1): vom Boden bis unter die Decke (2,68 m)
@@ -554,7 +579,7 @@ export function buildHouse(def, opts) {
     const id = p[0], def2 = PARTS[id]; if (!def2) return;
     const x = p[1] | 0, z = p[2] | 0, r = (p[3] | 0) & 3, l = p[4] | 0, s = p[5] | 0, f = p[6] | 0, y0 = l * LH, seed = (x * 73 + z * 151 + l * 37 + i) | 0, list = L(l), n0 = list.length;
     if (def2.kind === "floor" && def2.pool) { pools.push({ x: x, z: z, l: l, pi: i }); out.boxes.push({ cx: x + 0.5, cz: z + 0.5, hw: 0.5, hd: 0.5, l: l, y1: y0 + 1, pool: true }); for (let k = 0; k < l; k++) out.cover.add(cellKey(x, z, k)); ext(x, z); ext(x + 1, z + 1); }   // Pool (seit v0.21.1): Becken nach der Schleife, nicht begehbar
-    else if (def2.kind === "floor") { floorParts(def2, x, z, y0, seed, list); out.cells.add(cellKey(x, z, l)); for (let k = 0; k < l; k++) out.cover.add(cellKey(x, z, k)); ext(x, z); ext(x + 1, z + 1); }
+    else if (def2.kind === "floor") { floorParts(def2, x, z, y0, seed, list, r); if (def2.strom) (out.strom = out.strom || []).push([x, z, l]); out.cells.add(cellKey(x, z, l)); for (let k = 0; k < l; k++) out.cover.add(cellKey(x, z, k)); ext(x, z); ext(x + 1, z + 1); }
     else if (def2.kind === "wall") {
       const E = edgeOf(x, z, r), gard = def2.fence || def2.hedge; wallParts(def2, E, y0, seed, list, Array.isArray(p[7]) ? p[7] : null);
       if (!gard) { ext(E.ax, E.az); ext(E.ax + E.ux, E.az + E.uz); }   // Zaun/Hecke zählen nicht zur Grundfläche des Hauses (Drehpunkt bleibt gleich)

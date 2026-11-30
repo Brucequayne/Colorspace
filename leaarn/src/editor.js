@@ -66,7 +66,7 @@ addTexts({
   hsList: L2("Platzierte Häuser", "Placed houses"), hsMove: L2("Verschieben (M)", "Move (M)"), hsMoving: L2("Haus hängt an der Maus: Klick setzt es ab, Esc bricht ab.", "House follows the mouse: click to drop it, Esc cancels."),
   hsGo: L2("Kamera hin", "Go to"), hsHomeTag: L2("Zuhause", "Home"),
   hsSel: L2("Gewähltes Haus", "Selected house"), hsRot: L2("Drehung", "Rotation"), hsY: L2("Höhe", "Height"), hsHome: L2("Zuhause (Spielstart)", "Home (game start)"), hsDel: L2("Haus löschen", "Delete house"), hsNone: L2("Kein Haus gewählt", "No house selected"),
-  hsHelp: L2("Klick ins Freie setzt das gewählte Haus (Gelände wird darunter geebnet, Pflanzen verschwinden). Klick auf ein Haus (oder in der Liste) wählt es, Ziehen oder M verschiebt es. R dreht um 15° (Umschalt: 90°), Entf löscht. Esc hebt die Auswahl auf.", "Click on free ground places the selected house (terrain is levelled, plants are removed). Click a house (or pick it in the list) to select it, drag or press M to move it. R rotates by 15° (Shift: 90°), Del deletes. Esc deselects."),
+  hsHelp: L2("Klick ins Freie setzt das gewählte Haus (Gelände wird darunter geebnet, Pflanzen verschwinden). Klick auf ein Haus (oder in der Liste) wählt es, Ziehen oder M verschiebt es. R dreht um 15° (Umschalt: 90°), , und . um 1° (Umschalt: 0,1°), Entf löscht. Esc hebt die Auswahl auf.", "Click on free ground places the selected house (terrain is levelled, plants are removed). Click a house (or pick it in the list) to select it, drag or press M to move it. R rotates by 15° (Shift: 90°), , and . by 1° (Shift: 0.1°), Del deletes. Esc deselects."),
   hsCount: L2("{n} Häuser in der Map", "{n} houses in the map"),
   fSure: L2("Aktuelle Szene verwerfen? (Rückgängig geht)", "Discard the current scene? (Undo works)"), fDone: L2("Exportiert: {f}", "Exported: {f}"), fBad: L2("Datei konnte nicht gelesen werden.", "The file could not be read."), fLoaded: L2("Geladen: {n}", "Loaded: {n}")
 });
@@ -185,7 +185,8 @@ export class Editor {
       const H = this.hsel;
       // Liste der platzierten Häuser (seit v0.18): Klick wählt das Haus und fährt die Kamera hin
       h += "<h4>" + t("hsList") + " (" + w.houses.length + ')</h4><div class="le-groups">' + w.houses.map((x, i) => '<button data-hs="' + i + '" aria-pressed="' + (x === H) + '">' + esc(x.def.name || x.e.k) + (x.e.home ? " · " + t("hsHomeTag") : "") + "</button>").join("") + "</div>";
-      if (H) h += '<div class="le-box"><b>' + t("hsSel") + '</b> <span class="le-dim">' + esc(H.def.name || H.e.k) + "</span>" + sl("hrot", t("hsRot"), 0, 359, 1, Math.round(H.e.a || 0), "°") + sl("hy", t("hsY"), -50, 150, 0.05, H.e.y, " m") +
+      if (H) h += '<div class="le-box"><b>' + t("hsSel") + '</b> <span class="le-dim">' + esc(H.def.name || H.e.k) + "</span>" + sl("hrot", t("hsRot"), 0, 359.9, 0.1, +(H.e.a || 0).toFixed(1), "°") +
+        '<div class="le-btns le-hrfine">' + [-1, -0.1, 0.1, 1].map((v) => '<button data-hr="' + v + '">' + (v > 0 ? "+" : "−") + String(Math.abs(v)).replace(".", ",") + "°</button>").join("") + "</div>" + sl("hy", t("hsY"), -50, 150, 0.05, H.e.y, " m") +
         chk("hhome", t("hsHome"), !!H.e.home) + (this.hmove ? '<p class="le-good">' + t("hsMoving") + "</p>" : "") + '<div class="le-btns"><button data-e="hmove"' + (this.hmove ? ' aria-pressed="true"' : "") + ">" + t("hsMove") + '</button><button data-e="hgo">' + t("hsGo") + '</button><button data-e="hdel">' + t("hsDel") + "</button></div></div>";
       else h += '<p class="le-dim">' + t("hsNone") + "</p>";
       h += "<p>" + t("hsHelp") + "</p>";
@@ -204,9 +205,12 @@ export class Editor {
     function fmtv(v, st) { return st < 1 ? (+v).toFixed(st < 0.1 ? 2 : 1) : v; }
   }
   status(msg) { const e = this.root.querySelector("#le-st"); if (e) e.textContent = msg || ""; }
+  // Haus fein drehen (seit v0.27): Schritte bis 0,1°
+  hdreh(d) { const H = this.hsel; if (!H) return; this.push(); H.e.a = +((((H.e.a || 0) + d) % 360 + 360) % 360).toFixed(1); H.place(); this.world.housesChanged(); autosave(this.world); this.panel(); }
   click(e) {
     const tb = e.target.closest("[data-tool]"); if (tb) { this.setTool(tb.getAttribute("data-tool")); return; }
     const hs = e.target.closest("[data-hs]"); if (hs) { const H = this.world.houses[+hs.getAttribute("data-hs")]; if (H) { if (this.hmove) this.moveCancel(); this.hsel = H; this.cam.x = H.e.x; this.cam.z = H.e.z; this.cam.dist = Math.min(this.cam.dist, 60); this.panel(); this.saveUI(); } return; }
+    const hr = e.target.closest("[data-hr]"); if (hr && this.hsel) { this.hdreh(+hr.getAttribute("data-hr")); return; }   // Feindrehung (seit v0.27)
     const hk = e.target.closest("[data-hk]"); if (hk) { this.s.hk = hk.getAttribute("data-hk"); this.hgk = ""; this.panel(); this.saveUI(); return; }
     const sg = e.target.closest("[data-seg]");
     if (sg) { const k = sg.getAttribute("data-seg"), v = sg.getAttribute("data-v"); this.s[k] = /^(layer|vg|rterr)$/.test(k) ? +v : v;
@@ -616,6 +620,7 @@ export class Editor {
     }
     if (this.s.tool === "house") {
       if ((e.code === "Delete" || e.code === "Backspace") && this.hsel) { this.hmove = null; this.push(); this.world.removeHouse(this.hsel); this.hsel = null; this.world.housesChanged(); this.panel(); autosave(this.world); return true; }
+      if ((e.code === "Comma" || e.code === "Period") && this.hsel) { this.hdreh((e.code === "Period" ? 1 : -1) * (e.shiftKey ? 0.1 : 1)); return true; }   // , / . = 1° (Umschalt 0,1°)
       if (e.code === "KeyR") {
         const st = e.shiftKey ? 90 : 15;
         if (this.hsel) { this.push(); this.hsel.e.a = ((this.hsel.e.a || 0) + st) % 360; this.hsel.place(); this.world.housesChanged(); autosave(this.world); }

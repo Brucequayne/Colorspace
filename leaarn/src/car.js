@@ -22,14 +22,18 @@ export const CAR_DEF = {
   steer: 31, cd: 0.33, area: 2.05, down: 0.35,
   // seit v0.26 (Auto-Ersteller): Lenkung, Begrenzer, Assistenten, Spoiler, Verbrauch
   steerRate: 3.2, steerSens: 1, vmax: 0, abs: false, tcs: false, downF: 0, downR: 0,
-  tank: 50, eta: 0.3, idleL: 0.9, cut: true
+  tank: 50, eta: 0.3, idleL: 0.9, cut: true,
+  // seit v0.27: Elektroauto (Akku statt Tank): Kapazität kWh, Wirkungsgrad Motor+Elektronik, Rekuperation (Anteil Bremsenergie zurück), Ladeleistung kW
+  elektro: false, akku: 60, etaE: 0.9, reku: 0.6, ladeKW: 11
 };
+export const capOf = (d) => (d.elektro ? d.akku : d.tank);   // Tank in Litern bzw. Akku in kWh
 const G = 9.81, DT = 1 / 240, LHV = 32.0e6;   // Heizwert Benzin ≈ 32 MJ pro Liter
 const FORM = [0, 0.135, 0.34, 0.54, 0.74, 0.88, 1, 1.08];   // Drehzahl-Stützstellen relativ zur Drehzahlgrenze
 const LOW = [0.55, 0.86, 1, 1, 0.95, 0.85, 0.72, 0.5], HIGH = [0.42, 0.58, 0.78, 0.93, 1, 0.97, 0.88, 0.6];   // Drehmoment-Form: Turbo (viel unten) ↔ Sauger (dreht hoch)
 // Drehmomentkurve aus Leistung (PS), Drehzahlgrenze und Charakter (0 = viel Drehmoment unten, 1 = dreht hoch)
-export function genTorque(ps, red, ch) {
-  const tab = FORM.map((f, i) => [Math.round(f * red), lerp(LOW[i], HIGH[i], ch)]);
+const EFORM = [0, 0.1, 0.2, 0.35, 0.5, 0.7, 0.85, 1, 1.08];   // Elektromotor: volles Drehmoment ab 0, ab etwa 35 % der Höchstdrehzahl konstante Leistung
+export function genTorque(ps, red, ch, ev) {
+  const tab = ev ? EFORM.map((f) => [Math.round(f * red), f <= 0.35 ? 1 : f > 1 ? 0.2 : 0.35 / f]) : FORM.map((f, i) => [Math.round(f * red), lerp(LOW[i], HIGH[i], ch)]);
   let pk = 0; for (let r = 500; r <= red; r += 50) pk = Math.max(pk, curve(tab, r) * r);
   const k = ps * 735.5 / (pk * Math.PI / 30); return tab.map((x) => [x[0], Math.round(x[1] * k)]);
 }
@@ -66,7 +70,7 @@ export class Car {
     this.gear = 1; this.rpm = d.engine.idle; this.shiftT = 0; this.steerA = 0; this.revT = 0; this.acc = 0;
     this.ctl = { throttle: 0, brake: 0, steer: 0, hand: false };
     // Tank und Verbrauch (seit v0.26): fuel in Litern, fuelX = Spiel-Faktor (wie schnell der Tank im Spiel leer wird), used/dist für l/100 km
-    this.fuel = d.tank; this.fuelX = 1; this.flow = 0; this.used = 0; this.dist = 0; this.thrS = 0; this.cruise = null;
+    this.fuel = capOf(d); this.fuelX = 1; this.flow = 0; this.used = 0; this.dist = 0; this.thrS = 0; this.cruise = null;
     const mdl = carModel(d.color); this.group = mdl.group; this.wheelMeshes = mdl.wheels; world.engine.scene.add(this.group);
     this.wheelMeshes.forEach((m) => m.mesh.scale.setScalar(d.R / 0.33));   // Reifenradius aus den Fahrzeugdaten
     this.gr = {}; this._v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
@@ -120,14 +124,19 @@ export class Car {
     let rpmW = Math.abs(omD * ratio) * 60 / (2 * Math.PI); this.rpmW = rpmW;   // Drehzahl aus den Rädern (für die Schaltpunkte, ohne schleifende Kupplung)
     const launch = d.engine.idle + thr * 2600;
     // seit v0.26: schleifende Kupplung nur beim Anfahren (1. Gang/Rückwärts), sonst ist die Kupplung zu und die Drehzahl kommt von den Rädern
-    const slipC = thr > 0.05 && (this.gear === 1 || this.gear === -1);
+    const slipC = thr > 0.05 && (this.gear === 1 || this.gear === -1) && !d.elektro;   // Elektromotor braucht keine schleifende Kupplung
     this.rpm = lerp(this.rpm, ratio ? Math.max(rpmW, slipC ? Math.min(launch, d.engine.red) : d.engine.idle) : d.engine.idle + thr * (d.engine.red - d.engine.idle), 1 - Math.exp(-dt * 18));
     let te = curve(d.engine.torque, this.rpm) * thr;
     if (this.rpm > d.engine.red) te = 0;                                  // Begrenzer
     if (thr < 0.05 && ratio) te = -d.engine.brakeTq * clamp(this.rpm / d.engine.red, 0, 1);   // Motorbremse
     if (this.shiftT > 0) { this.shiftT -= dt; te = 0; }
     // Verbrauch (seit v0.26): Motorleistung / (Wirkungsgrad · Heizwert) + Leerlauf; im Schub ohne Gas abgeschaltet (Schubabschaltung)
-    { const Pe = te > 0 ? te * this.rpm * Math.PI / 30 : 0; let fl = this.fuel > 0 && !(d.cut && thr < 0.05 && ratio && this.rpm > 1300) ? d.idleL / 3600 : 0;
+    if (d.elektro) {   // Elektro (seit v0.27): kWh. Antrieb / Wirkungsgrad, Motorbremse und ein Teil der Bremse laden den Akku (Rekuperation)
+      const om = this.rpm * Math.PI / 30, Pe = te > 0 ? te * om : 0, wv = Math.abs(vf);
+      let Pr = te < 0 ? -te * om * d.reku : 0; if (brk > 0.05 && wv > 1 && !rev) Pr += Math.min(4 * brk * d.brake * wv / d.R * 0.5, (this.pkW || (this.pkW = peakPS(d) * 735.5)) * 0.6) * d.reku;
+      const fl = (Pe / d.etaE + (wv > 0.1 || thr > 0 ? 300 : 0) - Pr * d.etaE) / 3.6e6;
+      this.flow = fl; this.used += fl * dt; this.dist += wv * dt; this.fuel = clamp(this.fuel - fl * dt * this.fuelX, 0, d.akku);
+    } else { const Pe = te > 0 ? te * this.rpm * Math.PI / 30 : 0; let fl = this.fuel > 0 && !(d.cut && thr < 0.05 && ratio && this.rpm > 1300) ? d.idleL / 3600 : 0;
       if (Pe > 0) fl = Math.max(fl, Pe / (effic(d, this.rpm, thr) * LHV));   // Leerlaufverbrauch ist das Minimum, solange der Motor läuft
       this.flow = fl; this.used += fl * dt; this.dist += Math.abs(vf) * dt; this.fuel = Math.max(0, this.fuel - fl * dt * this.fuelX); }
     const wheelTq = te * ratio * d.eff;
