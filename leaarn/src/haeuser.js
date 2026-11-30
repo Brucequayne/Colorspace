@@ -48,8 +48,9 @@ function klamottenladen() {
   for (let x = 0; x < W; x++) { wall("wand-putz", x, 0, 0); P.push(["boden-platten", x, D, 0, 0]); P.push(["boden-platten", x, D + 1, 0, 0]); }
   for (let z = 0; z < D; z++) { wall(z === 2 || z === 6 ? "fenster-putz" : "wand-putz", 0, z, 3); wall(z === 2 || z === 6 ? "fenster-putz" : "wand-putz", W - 1, z, 1); }
   // Front: Schaufenster links und rechts, Automatik-Tür in der Mitte
-  ["wand-putz", "schaufenster-glas", "schaufenster-glas", "schaufenster-glas", "wand-putz", "tuer-schiebe", "wand-putz", "schaufenster-glas", "schaufenster-glas", "schaufenster-glas", "wand-putz"].forEach((id, x) => {
-    wall(id, x, D - 1, 2, FRONT); if (id === "schaufenster-glas") P.push(["markise-kassette", x, D, 0, 0, 0, 0]); });
+  // seit v0.25: großes, cleanes Schaufenster (bodentief), je drei Felder als durchgehende Glasfront
+  ["wand-putz", "schaufenster-gross", "schaufenster-gross", "schaufenster-gross", "wand-putz", "tuer-schiebe", "wand-putz", "schaufenster-gross", "schaufenster-gross", "schaufenster-gross", "wand-putz"].forEach((id, x) => {
+    wall(id, x, D - 1, 2, FRONT); });   // ohne Markisen, damit die Glasfront frei bleibt
   // Schaufenster-Bereich: 1/4-Wände als Brüstung, dahinter drei Puppen
   [1, 2, 3, 7, 8, 9].forEach((x) => P.push(["wand-viertel-putz", x, 7, 0, 0, 0, 0, [["#F2F0EA", 0], ["#F2F0EA", 0]]]));
   P.push(["puppe-winter", 1, 7, 0, 0]); P.push(["puppe-sommer", 3, 7, 0, 0]); P.push(["puppe-street", 8, 7, 0, 0]);
@@ -77,9 +78,9 @@ const VILLA = {"v":1,"name":"Villa Sensei","parts":[["boden-holz",0,-1,0,0],["bo
 
 export const HOUSES = {
   starter: { n: L2("Starterhaus", "Starter house"), d: { v: 1, name: "Starterhaus", parts: STARTER.parts, plot: STARTER.plot } },
-  supermarkt: { n: L2("Supermarkt", "Supermarket"), d: supermarkt() },
+  supermarkt: { n: L2("Supermarkt", "Supermarket"), d: supermarkt(), laden: true },   // laden: im Map-Editor unter „Läden“ (seit v0.25)
   villa: { n: L2("Villa Sensei", "Villa Sensei"), d: VILLA, preis: 75000, miete: 3500 },   // preis/miete: kaufbar (seit v0.20)
-  klamotten: { n: L2("Klamottenladen", "Clothes shop"), d: klamottenladen() }   // seit v0.21.1
+  klamotten: { n: L2("Klamottenladen", "Clothes shop"), d: klamottenladen(), laden: true }   // seit v0.21.1
 };
 // Hausdaten zu einem Map-Eintrag
 export function houseDef(e) { if (e.d) return e.d; const h = HOUSES[e.k]; return h ? h.d : { v: 1, name: "?", parts: [] }; }

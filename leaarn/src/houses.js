@@ -10,6 +10,7 @@ import * as THREE from "three";
 import { L2, tl, hash2 } from "le/core.js";
 import { part as part0, merge, M } from "le/models.js";
 import { puppeParts } from "le/kleidung.js";
+import { fbxGeo } from "le/fbxdaten.js";
 // Haus-Teile einfarbig (ohne Farbrauschen je Dreieck), damit Wände und Böden sauber wirken (seit v0.14)
 function part(geo, color, m, jit, seed) {
   const g = part0(geo, color, m, jit, seed), c = new THREE.Color(color), a = g.attributes.color;
@@ -86,6 +87,12 @@ export const PARTS = {
   "pflanze": { kind: "obj", cat: "obj", n: L2("Zimmerpflanze", "House plant"), box: null },
   "teppich": { kind: "obj", cat: "obj", n: L2("Teppich", "Rug"), box: null },
   "ghettoblaster": { kind: "obj", cat: "obj", n: L2("Ghettoblaster (Musik, E)", "Boombox (music, E)"), box: [0.66, 0.26], act: "musik" },
+  // seit v0.25: Noahs Blender-Möbel (fbxdaten.js), vorne = Seite des Nutzers
+  "couch-braun": { kind: "obj", cat: "obj", n: L2("Couch braun", "Couch brown"), box: [2.25, 1.0], fbx: "sofa_braun", sit: [[-0.5, 0.1, 0, 1, 0.5], [0.5, 0.1, 0, 1, 0.5]] },
+  "couch-gruen": { kind: "obj", cat: "obj", n: L2("Couch grün", "Couch green"), box: [2.25, 1.0], fbx: "sofa_gruen", sit: [[-0.5, 0.1, 0, 1, 0.5], [0.5, 0.1, 0, 1, 0.5]] },
+  "fernseher": { kind: "obj", cat: "obj", n: L2("Fernseher mit TV-Bank", "TV with TV stand"), box: [1.8, 0.42], fbx: "fernseher" },
+  "badewanne": { kind: "obj", cat: "obj", n: L2("Badewanne", "Bathtub"), box: [0.8, 1.8], fbx: "badewanne" },
+  "waschmaschine": { kind: "obj", cat: "obj", n: L2("Waschmaschine", "Washing machine"), box: [0.6, 0.64], fbx: "waschmaschine" },
   // Garten (seit v0.17): Grundstücksgrenze, auf Zellkanten wie Wände
   "zaun": { kind: "wall", cat: "garden", n: L2("Holzzaun", "Wooden fence"), c: COL.holz, fence: true },
   "hecke": { kind: "wall", cat: "garden", n: L2("Hecke", "Hedge"), c: COL.hecke, hedge: true },
@@ -94,6 +101,7 @@ export const PARTS = {
   "schaufenster-boutique": { kind: "wall", cat: "wall", n: L2("Schaufenster Boutique", "Shop window boutique"), c: COL.schiefer, shopwin: 2 },
   "schaufenster-laden": { kind: "wall", cat: "wall", n: L2("Schaufenster Laden", "Shop window store"), c: COL.fliese, shopwin: 3 },
   "schaufenster-glas": { kind: "wall", cat: "wall", n: L2("Schaufenster Ganzglas (schlicht)", "Shop window full glass (plain)"), c: COL.putz, shopwin: 4 },   // seit v0.21.1, Wandteile färbbar
+  "schaufenster-gross": { kind: "wall", cat: "wall", n: L2("Schaufenster groß (bodentief, clean)", "Shop window large (floor-to-ceiling, clean)"), c: "#2B2E30", shopwin: 5 },   // seit v0.25: nebeneinander eine durchgehende Glasfront
   // Automatik-Schiebetür (seit v0.19.7): zwei Glasflügel, öffnet nach beiden Seiten, sobald der Spieler vor der Tür steht
   "tuer-schiebe": { kind: "wall", cat: "wall", n: L2("Automatik-Schiebetür (Supermarkt)", "Automatic sliding door (supermarket)"), c: COL.stahl, door: true, auto: true },
   // Objekte (seit v0.19.7): Markisen hängen an der Hauswand (Kante, wie Wände; ragen in die angeklickte Zelle), dazu Supermarkt-Ausstattung
@@ -194,7 +202,11 @@ function wallParts(def, E, y0, seed, out, paint) {
     const glass = (u0, u1, ya, yb) => { bx(out, E, u0, u1, y0 + ya, y0 + yb, 0.02, COL.glas, 0, seed + 30); out[out.length - 1].userData.glass = true; };
     const stick = (u0, u1, ya, yb, col) => { bx(out, E, u0, u1, y0 + ya, y0 + yb, 0.004, col, 0.013, seed + 40); bx(out, E, u0, u1, y0 + ya, y0 + yb, 0.004, col, -0.013, seed + 41); };
     const cx = E.ax + E.ux * 0.5, cz = E.az + E.uz * 0.5, cyl = (r0, r1, h, yc, col, n) => out.push(part(new THREE.CylinderGeometry(r0, r1, h, n || 6), col, M(cx, y0 + yc, cz, 1), 0, seed + 50));
-    if (kind === 4) {   // Ganzglas (seit v0.21.1): dunkler Sockel, schmaler Rahmen, Wand oben und an den Seiten färbbar
+    if (kind === 5) {   // groß und clean (seit v0.25): Glas fast vom Boden bis unter die Decke, nur schmale dunkle Profile, kein Mauerwerk
+      bx(out, E, a, b, y0, y0 + 0.08, t, COL.dunkel, 0, seed); bx(out, E, a, b, y0 + H - 0.12, y0 + H, t, COL.dunkel, 0, seed + 1);
+      glass(a, b, 0.08, H - 0.12);
+      bx(out, E, a, a + 0.025, y0 + 0.08, y0 + H - 0.12, t * 0.6, COL.dunkel, 0, seed + 2); bx(out, E, b - 0.025, b, y0 + 0.08, y0 + H - 0.12, t * 0.6, COL.dunkel, 0, seed + 3);
+    } else if (kind === 4) {   // Ganzglas (seit v0.21.1): dunkler Sockel, schmaler Rahmen, Wand oben und an den Seiten färbbar
       W(a, 0.05, y0, y0 + H, seed); W(0.95, b, y0, y0 + H, seed + 1); W(0.05, 0.95, y0 + 2.42, y0 + H, seed + 2);
       bx(out, E, 0.05, 0.95, y0, y0 + 0.3, t, COL.dunkel, 0, seed + 3); glass(0.08, 0.92, 0.33, 2.39);
       bx(out, E, 0.05, 0.95, y0 + 0.3, y0 + 0.33, t + 0.02, COL.dunkel, 0, seed + 4); bx(out, E, 0.05, 0.95, y0 + 2.39, y0 + 2.42, t + 0.02, COL.dunkel, 0, seed + 5);
@@ -316,6 +328,7 @@ function awningParts(def, E, y0, f, seed, out) {
 }
 // Möbel (lokal um die Zellmitte, vorne = +z)
 function objParts(id, seed) {
+  if (PARTS[id] && PARTS[id].fbx) { const g = fbxGeo(PARTS[id].fbx); return g ? [g] : []; }   // Blender-Modell (seit v0.25)
   const P = [], B = (w, h, d, x, y, z, c, ry) => P.push(part(new THREE.BoxGeometry(w, h, d), c, M(x, y, z, 1, 1, 1, ry || 0), 0, seed + P.length));
   const Cy = (r0, r1, h, x, y, z, c, n) => P.push(part(new THREE.CylinderGeometry(r0, r1, h, n || 8), c, M(x, y, z, 1), 0, seed + P.length));
   const col = PARTS[id] && PARTS[id].col;

@@ -331,6 +331,17 @@ window.PATCHNOTES = {
       en: ["WeFX is here: a new video tool for creative effects, built like Frame Painter (large preview, player with I/O range, fullscreen, foldable bar)", "Effect chain: effects work one after another from top to bottom, each gets the result of the one before. Change the order by drag and drop on the handle or with the arrow keys", "Every effect has its own sliders, a mix slider for its strength, and can be switched off, duplicated and reset", "First three effects: wave, RGB split and pixel (blocks or dot grid)", "Export as Full HD MP4 at 24, 25, 30 or 60 frames per second, with sound and only inside the I/O range, plus single frame as PNG", "Each effect lives in its own file, so effects can grow as deep as needed later without making the tool shaky"] }
   ],
   leaarn: [
+    { v: "0.25", t: "2026-11-30T01:08:00+01:00",
+      de: ["Neue Möbel aus Blender: Couch braun, Couch grün (mit Sitzplätzen), Fernseher mit TV-Bank, Badewanne und Waschmaschine. Sie sind im Haus-Editor unter Möbel und lassen sich in der Wohnung verschieben und einlagern.",
+        "Neue Objekte für den Map-Editor: Bushaltestelle, Hotdog-Stand, Geldautomat, Hydrant, Müllcontainer und Betonsperre, mit Kollision. Mit „zur Straße drehen“ zeigt die Vorderseite zur Straße.",
+        "Neues Schaufenster „groß (bodentief, clean)“: Glas vom Boden bis unter die Decke mit schmalen dunklen Profilen. Nebeneinander gesetzt ergibt es eine durchgehende Glasfront.",
+        "Der Klamottenladen hat jetzt diese großen Schaufenster.",
+        "Map-Editor: Supermarkt und Klamottenladen stehen bei den Häusern unter „Läden“. Einfach platzieren, im Spiel kauft man dort mit E ein (Lebensmittel bzw. Outfits)."],
+      en: ["New furniture from Blender: brown couch, green couch (with seats), TV with TV stand, bathtub and washing machine. They're in the house editor under furniture and can be moved and stored in your home.",
+        "New map editor objects: bus stop, hot dog stand, cash machine, hydrant, dumpster and concrete barrier, with collision. With “face the road” the front points to the road.",
+        "New shop window “large (floor-to-ceiling, clean)”: glass from floor to ceiling with slim dark frames. Placed side by side it forms one continuous glass front.",
+        "The clothes shop now has these large shop windows.",
+        "Map editor: the supermarket and the clothes shop are listed under “Shops” in the houses tool. Just place them, and in the game players buy there with E (food or outfits)."] },
     { v: "0.24.1", t: "2026-11-30T00:49:00+01:00",
       de: ["Hotfix: Hast du neben dem Starterhaus ein gemietetes oder gekauftes Haus, ist das jetzt immer dein Zuhause. „Wohnung einrichten“ öffnet dieses Haus, auch wenn du es schon vor v0.24 gemietet hattest.",
         "Neben dem Starterhaus kannst du nur noch ein Haus haben. Willst du ein anderes kaufen oder mieten, fragt der Makler nach. Das alte Haus wird abgegeben, deine Möbel kommen ins Lager, und ein Kaufpreis wird erstattet.",

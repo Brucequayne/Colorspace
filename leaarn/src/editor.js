@@ -59,7 +59,7 @@ addTexts({
   envNote: L2("Wetter, Wolken mit Wolkenschatten und Lichtquellen folgen in den nächsten Updates.", "Weather, clouds with cloud shadows and light sources follow in the next updates."),
   fName: L2("Streckenname", "Track name"), fExport: L2("Exportieren (.txt)", "Export (.txt)"), fImport: L2("Importieren (.txt)", "Import (.txt)"), fNew: L2("Neue leere Fläche", "New blank area"), fStd: L2("Standardkarte (Hub) laden", "Load standard map (hub)"),
   fNote: L2("Die Map wird automatisch im Browser gespeichert. Für das Spiel: exportieren und mir die .txt schicken.", "The map is saved automatically in the browser. For the game: export and send me the .txt."),
-  hsFix: L2("Fertige Häuser", "Finished houses"), hsLocal: L2("Aus dem Haus-Editor (lokal)", "From the house editor (local)"), hsNoLocal: L2("Noch keine – im Haus-Editor bauen.", "None yet – build some in the house editor."),
+  hsFix: L2("Fertige Häuser", "Finished houses"), hsShops: L2("Läden (Spieler kaufen dort mit E ein)", "Shops (players buy there with E)"), hsLocal: L2("Aus dem Haus-Editor (lokal)", "From the house editor (local)"), hsNoLocal: L2("Noch keine – im Haus-Editor bauen.", "None yet – build some in the house editor."),
   tObj: L2("Objekte", "Objects"), oAssets: L2("Assets", "Assets"), oRot: L2("Drehung (R)", "Rotation (R)"), oAuto: L2("Zur Straße ausrichten", "Face the road"),
   oCount: L2("{n} Objekte auf der Map", "{n} objects on the map"), oSel: L2("Gewähltes Objekt", "Selected object"), oDel: L2("Objekt löschen", "Delete object"),
   oHelp: L2("Klick ins Freie setzt das gewählte Asset (auf Straße und Gehweg in deren Höhe). Klick auf ein Objekt wählt es, Ziehen verschiebt es. R dreht um 15° (Umschalt: 90°), Entf löscht, Esc hebt die Auswahl auf. Laternen drehen ihren Ausleger automatisch zur nächsten Straße.", "Click on free ground places the selected asset (on roads and sidewalks at their height). Click an object to select it, drag to move it. R rotates by 15° (Shift: 90°), Del deletes, Esc deselects. Lamps turn their arm towards the nearest road automatically."),
@@ -178,7 +178,8 @@ export class Editor {
       h += '<p class="le-dim">' + fmt(t("vCount"), { n: V.count() }) + "</p><p>" + t("hVeg") + "</p>";
     } else if (s.tool === "house") {
       const loc = store.get(KEYS.houses, []), hb = (k, n) => '<button data-hk="' + esc(k) + '" aria-pressed="' + (s.hk === k) + '">' + esc(n) + "</button>";
-      h = "<h3>" + t("tHouse") + '</h3><p class="le-dim">' + fmt(t("hsCount"), { n: w.houses.length }) + "</p><h4>" + t("hsFix") + '</h4><div class="le-groups">' + Object.keys(HOUSES).map((k) => hb(k, tl(HOUSES[k].n))).join("") + "</div>" +
+      h = "<h3>" + t("tHouse") + '</h3><p class="le-dim">' + fmt(t("hsCount"), { n: w.houses.length }) + "</p><h4>" + t("hsFix") + '</h4><div class="le-groups">' + Object.keys(HOUSES).filter((k) => !HOUSES[k].laden).map((k) => hb(k, tl(HOUSES[k].n))).join("") + "</div>" +
+        "<h4>" + t("hsShops") + '</h4><div class="le-groups">' + Object.keys(HOUSES).filter((k) => HOUSES[k].laden).map((k) => hb(k, tl(HOUSES[k].n))).join("") + "</div>" +   /* seit v0.25 */
         "<h4>" + t("hsLocal") + "</h4>" + (Array.isArray(loc) && loc.length ? '<div class="le-groups">' + loc.map((d, i) => hb("lokal:" + i, d.name || "?")).join("") + "</div>" : '<p class="le-dim">' + t("hsNoLocal") + "</p>") +
         sl("ha", t("hsRot"), 0, 345, 15, s.ha, "°");
       const H = this.hsel;

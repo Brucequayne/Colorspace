@@ -6,9 +6,15 @@
 import * as THREE from "three";
 import { L2, tl } from "le/core.js";
 import { part, merge, M } from "le/models.js";
+import { fbxGeo } from "le/fbxdaten.js";
 
 const MAT = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 const LIGHT = new THREE.MeshBasicMaterial({ color: 0xFFE6A8 });   // Leuchtfläche (unbeleuchtet hell)
+
+// Noahs Blender-Modelle (seit v0.25, fbxdaten.js): vorne = +z, mit „zur Straße drehen“ zeigt die Vorderseite zur Straße.
+// cols = Kollisionskreise [dx, dz, Radius] relativ zum Objekt (werden mitgedreht), für lange Objekte statt eines Kreises.
+function fbxObj(k) { return () => { const g = new THREE.Group(), m = new THREE.Mesh(fbxGeo(k), MAT); m.geometry.computeVertexNormals(); m.castShadow = true; m.receiveShadow = true; g.add(m); return g; }; }
+const reihe = (w, z, r) => { const n = Math.max(2, Math.ceil(w / (r * 1.6))), out = []; for (let i = 0; i < n; i++) out.push([-w / 2 + r + (w - 2 * r) * i / (n - 1), z, r]); return out; };
 
 export const OBJEKTE = {
   laterne: {
@@ -31,6 +37,14 @@ export const OBJEKTE = {
     }
   }
 };
+Object.assign(OBJEKTE, {
+  bushaltestelle: { n: L2("Bushaltestelle", "Bus stop"), cols: reihe(5.0, -0.6, 0.18).concat([[-2.45, 0.55, 0.12], [2.45, 0.55, 0.12]]), build: fbxObj("bushaltestelle") },
+  hotdog: { n: L2("Hotdog-Stand", "Hot dog stand"), col: 0.75, build: fbxObj("hotdog") },
+  atm: { n: L2("Geldautomat", "Cash machine"), col: 0.45, build: fbxObj("atm") },
+  hydrant: { n: L2("Hydrant", "Hydrant"), col: 0.2, build: fbxObj("hydrant") },
+  container: { n: L2("Müllcontainer", "Dumpster"), cols: reihe(2.0, 0, 0.52), build: fbxObj("container") },
+  betonsperre: { n: L2("Betonsperre", "Concrete barrier"), cols: reihe(2.0, 0, 0.4), build: fbxObj("betonsperre") }
+});
 export const objName = (k) => (OBJEKTE[k] ? tl(OBJEKTE[k].n) : k);
 
 export class Objekte {
@@ -45,7 +59,18 @@ export class Objekte {
   clear() { this.list.slice().forEach((o) => this.remove(o)); }
   at(x, z, r) { let best = null, bd = r || 1; for (const o of this.list) { const d = Math.hypot(o.e.x - x, o.e.z - z); if (d < bd) { bd = d; best = o; } } return best; }
   // Kollision: Kreise (x, z, Radius) in der Nähe
-  near(x, z, R, cb) { for (const o of this.list) { const c = (OBJEKTE[o.e.k] || {}).col; if (!c) continue; if (Math.abs(o.e.x - x) < R && Math.abs(o.e.z - z) < R) cb(o.e.x, o.e.z, c); } }
+  near(x, z, R, cb) {
+    for (const o of this.list) {
+      const A = OBJEKTE[o.e.k] || {};
+      if (A.cols) {   // mehrere Kreise (seit v0.25), mit dem Objekt gedreht (rotation.y = a)
+        if (Math.abs(o.e.x - x) > R + 3 || Math.abs(o.e.z - z) > R + 3) continue;
+        const a = (o.e.a || 0) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+        A.cols.forEach((q) => cb(o.e.x + q[0] * ca + q[1] * sa, o.e.z - q[0] * sa + q[1] * ca, q[2]));
+        continue;
+      }
+      const c = A.col; if (!c) continue; if (Math.abs(o.e.x - x) < R && Math.abs(o.e.z - z) < R) cb(o.e.x, o.e.z, c);
+    }
+  }
   // Bodenhöhe eines Objekts: Straße/Gehweg, sonst Gelände
   groundY(x, z) { return this.world.ground(x, z, {}).h; }
   // Drehung, damit der Ausleger zur nächsten Straße zeigt (null = keine Straße in der Nähe)

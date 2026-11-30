@@ -231,6 +231,9 @@ Mathe seit v0.23: `aufgaben.js` ist ein gemeinsamer Ablauf für Aufgaben mit Ein
 Spielstand `save.wohnung = { haus, layout, lager, next }`: `layout[Haus-ID]` ersetzt die Möbel (Bauteile mit `cat: "obj"` oder `"deko"`) aus dem Bauplan dieses Hauses, `lager` sind eingelagerte Möbel. Jedes Möbel hat eine feste `uid` (steht im Bauteil an Stelle 8); Lager-Möbel speichern ihren Inhalt unter `save.lager["m:<uid>"]` (alte Schlüssel „home:<Nummer>“ werden beim ersten Einrichten umgezogen).
 Umzug (`einziehen`) beim Kaufen/Mieten, Mietende/Kündigung (`ausziehen`): siehe Kommentar oben in wohnung.js. Neue Möbel/Deko für das Spiel: als Bauteil in houses.js mit `cat: "obj"` (oder `"deko"`) anlegen, dann sind sie automatisch verschiebbar und einlagerbar; ein Lager-Symbol kommt in `ICO` (sonst ein Platzhalter).
 
+## Blender-Modelle (seit v0.25)
+Noahs FBX-Dateien werden nicht zur Laufzeit geladen, sondern einmal umgerechnet in `fbxdaten.js` (Netz in Millimetern, Farbe je Dreieck, Farben wie in Blender). Möbel: Bauteil in houses.js mit `fbx: "<Schlüssel>"` (+ `box`, optional `sit`). Map-Objekte: Eintrag in objekte.js mit `build: fbxObj("<Schlüssel>")` und `col` oder `cols` (mehrere Kollisionskreise). Vorne = +z.
+
 ## Speicher im Browser
 
 `leaarn-scene-v1` (Map), `leaarn-save-v1` (Geld, Lernstatistik), `leaarn-houses-v1` (Häuser aus dem Haus-Editor),
