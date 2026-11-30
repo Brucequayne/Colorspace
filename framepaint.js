@@ -3,8 +3,11 @@
 (function () {
   "use strict";
 
-  var VERSION = "0.72", RATES = [5, 15, 30];
+  var VERSION = "0.73", RATES = [5, 15, 30];
   var lang = "de";
+  // Seit v0.73 läuft dieselbe Datei auch als Hintergrund-Thread (Web Worker), der Striche parallel rechnet
+  var WK = typeof window === "undefined" && typeof importScripts === "function";
+  var SELF_URL = !WK && document.currentScript && document.currentScript.src ? document.currentScript.src : "framepaint.js";
   function L2(de, en) { return { de: de, en: en }; }
 
   var TX = {
@@ -24,6 +27,21 @@
     rendH: L2("Rendern", "Render"), rendCount: L2("{n} Layer zusammen", "{n} layers together"), rendFrame: L2("Auf diesen Frame (Enter)", "On this frame (Enter)"),
     rendNext: L2("Ab hier bis zum Ende des Bereichs", "From here to the end of the range"), rendAll: L2("Ganzen Bereich rendern", "Render the whole range"),
     other: L2("Andere Datei", "Other file"),
+    hwRetry: L2("Der Hardware-Encoder ist ausgefallen, beim nächsten Export nimmt Frame Painter den Standardweg. Bitte noch einmal exportieren.", "The hardware encoder failed, the next export uses the standard path. Please export again."),
+    pfH: L2("Leistung", "Performance"),
+    pfTurbo: L2("Turbo: parallel rechnen, Video am Stück dekodieren", "Turbo: compute in parallel, decode video in one go"),
+    pfGpu: L2("Grafik: {g}", "Graphics: {g}"), pfSoft: L2("läuft ohne Grafikkarte, im Browser ist die Hardwarebeschleunigung aus", "running without a graphics card, hardware acceleration is off in the browser"),
+    pfThreads: L2("{n} Hintergrund-Threads für Striche", "{n} background threads for strokes"), pfNoThreads: L2("Striche im Hauptthread", "Strokes on the main thread"),
+    pfDecHw: L2("Video: am Stück über den Decoder ({c})", "Video: decoded in one go ({c})"), pfDecTry: L2("Video: wird beim ersten Stapel oder Export geprüft", "Video: checked at the first batch or export"),
+    pfDecNo: L2("Video: Standardweg, Bild für Bild angesprungen ({w})", "Video: standard path, seeking frame by frame ({w})"),
+    pfWhy: { container: L2("Format oder Drehung nicht unterstützt", "format or rotation not supported"), codec: L2("Codec nicht unterstützt", "codec not supported"), mismatch: L2("Bilder weichen ab", "frames differ"), webcodecs: L2("Browser ohne WebCodecs", "browser without WebCodecs"), other: L2("nicht möglich", "not possible") },
+    pfEnc: L2("Encoder: {e}", "Encoder: {e}"), pfEncHw: L2("Grafikkarte", "graphics card"), pfEncSw: L2("Standard des Browsers", "browser default"),
+    pfLast: L2("Letzter Lauf: {k}, {n} Frames in {t} s, {s} s pro Frame", "Last run: {k}, {n} frames in {t} s, {s} s per frame"),
+    pfKind: { mp: L2("Magic Paint", "Magic Paint"), qp: L2("Quickpaint und Layer", "Quickpaint and layers"), export: L2("Export", "Export") },
+    pfPh: { video: L2("Video", "Video"), analyse: L2("Analyse", "Analysis"), strokes: L2("Striche", "Strokes"), store: L2("Speichern", "Storing"), paint: L2("Bemalung laden", "Loading paint"), encode: L2("Encodieren", "Encoding") },
+    pfNote2: L2("Mit Turbo aus und an jeweils einmal laufen lassen, dann siehst du den Unterschied auf deinem Gerät.", "Run it once with Turbo off and once on to see the difference on your device."),
+    pfPar: L2("Im Schnitt {x} Threads gleichzeitig am Malen", "On average {x} threads painting at once"),
+    pfPer: L2("Dauer {t} s, {s} s pro Frame.", "Took {t} s, {s} s per frame."),
     sure: L2("Neues Video verwirft die ganze Bemalung.", "A new video discards all painting."), sureYes: L2("Trotzdem laden", "Load anyway"), sureNo: L2("Abbrechen", "Cancel"),
     prev: L2("Frame zurück", "Previous frame"), next: L2("Frame vor", "Next frame"),
     frame: L2("Frame {i} / {n}", "Frame {i} / {n}"),
@@ -119,7 +137,7 @@
   function t(k) { return TX[k][lang]; }
   function fmt(s, o) { return s.replace(/\{(\w+)\}/g, function (_, k) { return o[k]; }); }
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
-  function canvas(w, h) { var c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
+  function canvas(w, h) { if (WK) return new OffscreenCanvas(w, h); var c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
   function dec(v, n) { var s = v.toFixed(n); return lang === "de" ? s.replace(".", ",") : s; }
 
   // ---------- Werkzeuge ----------
@@ -170,7 +188,7 @@
   function loadFile(file) {
     var isImg = !!file && (/^image\/(jpeg|png|webp)$/.test(file.type || "") || /\.(jpe?g|png|webp)$/i.test(file.name || ""));
     if (!file || !isImg && !/^video\//.test(file.type || "") && !/\.(mp4|mov|m4v|webm|mkv)$/i.test(file.name || "")) { note(t("bad")); return; }
-    stopPlay();
+    stopPlay(); dropReader();
     if (F && F.url) URL.revokeObjectURL(F.url);
     F = { file: file, url: URL.createObjectURL(file), name: (file.name || "video").replace(/\.[^.]+$/, ""), dur: 0, vw: 0, vh: 0, fps: RATES[S.fpsI], n: 1, ow: 1920, oh: 1080, idx: 0, paints: {}, photo: isImg, inF: null, outF: null };
     buildUI();
@@ -194,7 +212,7 @@
 
   // Videobild "contain" auf Schwarz in die Full-HD-Fläche
   function drawVideo(ctx, vid, W, H) {
-    var vw = vid.videoWidth || vid.naturalWidth, vh = vid.videoHeight || vid.naturalHeight;
+    var vw = vid.videoWidth || vid.naturalWidth || vid.displayWidth, vh = vid.videoHeight || vid.naturalHeight || vid.displayHeight;
     ctx.fillStyle = F && F.photo ? "#fff" : "#000"; ctx.fillRect(0, 0, W, H);
     var s = Math.min(W / vw, H / vh), w = vw * s, h = vh * s;
     ctx.imageSmoothingQuality = "high"; ctx.drawImage(vid, (W - w) / 2, (H - h) / 2, w, h);
@@ -216,11 +234,16 @@
   function storeCurrent() {
     if (!F || !V || !V.layer || !V.dirty) return;
     V.dirty = false;
-    var i = F.idx;
-    if (!hasInk(V.layer)) { delete F.paints[i]; drawStrip(); return; }
+    var i = F.idx, ts0 = performance.now();
+    // Seit v0.73 wird die Kopie geprüft, nicht die Malebene selbst: häufiges Zurücklesen würde die Malebene im Browser
+    // von der Grafikkarte in den Hauptspeicher verschieben, danach wäre jedes Zeichnen langsamer
     var copy = canvas(F.ow, F.oh); copy.getContext("2d").drawImage(V.layer, 0, 0);
-    var rec = { cv: copy }; F.paints[i] = rec;
-    copy.toBlob(function (b) { if (F && F.paints[i] === rec && b) { delete rec.cv; rec.blob = b; } }, "image/png");
+    storeCanvas(i, copy); pfAdd("store", performance.now() - ts0);
+  }
+  function storeCanvas(i, copy) {   // fertige Bemalung eines Frames ablegen (Leinwand wird übernommen)
+    if (!hasInk(copy)) { delete F.paints[i]; drawStrip(); return; }
+    var rec = { cv: copy }, ff = F; F.paints[i] = rec;
+    copy.toBlob(function (b) { if (ff.paints[i] === rec && b) { delete rec.cv; rec.blob = b; } }, "image/png");
     drawStrip();
   }
   function paintSource(i) {
@@ -239,14 +262,17 @@
     var tok = ++loadTok;
     F.idx = i; V.loading = true; V.undo = []; V.redo = [];
     updateBar();
-    var res = await Promise.all([paintSource(i), S.onion && i > 0 ? paintSource(i - 1) : null, F.photo ? null : seek(V.vid, tFrame(i))]);
+    var tv0 = performance.now(), rd = V.batch && !F.photo ? await getReader() : null;   // im Stapel: Decoder statt Springen
+    var res = await Promise.all([paintSource(i), S.onion && i > 0 ? paintSource(i - 1) : null, F.photo || rd ? null : seek(V.vid, tFrame(i)), rd ? rd.at(tFrame(i)).catch(function () { return null; }) : null]);
+    if (rd && !res[3] && V && F) { F.rd = false; await seek(V.vid, tFrame(i)); }
+    pfAdd("video", performance.now() - tv0);
     if (tok !== loadTok || !V) { [res[0], res[1]].forEach(function (b) { if (b && b.close) b.close(); }); return; }
     V.lx.globalCompositeOperation = "source-over"; V.lx.globalAlpha = 1;
     V.lx.clearRect(0, 0, F.ow, F.oh);
     if (res[0]) { V.lx.drawImage(res[0], 0, 0); if (res[0].close) res[0].close(); }
     if (V.onionBmp && V.onionBmp.close) V.onionBmp.close();
     V.onionBmp = res[1] || null;
-    drawVideo(V.frameCv.getContext("2d"), F.photo ? V.img : V.vid, F.ow, F.oh);
+    drawVideo(V.frameCv.getContext("2d"), F.photo ? V.img : res[3] || V.vid, F.ow, F.oh);
     V.loading = false; V.dirty = false;
     updateBar(); need();
     if (V.mp) mpRefresh();
@@ -632,6 +658,19 @@
       else { if (!layFresh(L)) layBuild(L); V.lx.drawImage(L.sk, 0, 0); }
     });
   }
+  function qpJobs() {   // Turbo: gespeicherte Layer an die Threads, die offene Einstellung rechnet der Hauptthread
+    var G = qpGrids().m, st = qpStack(), jobs = st.map(function (L) {
+      if (!L) return null;
+      var o = layOpts(L.set, L.color, "ql" + L.id), raw = maskOf(G, L.key, L.set.hard); if (o.calm != null) o.pan = calmPan();
+      var keep = raw.slice(); return { raw: keep, o: o, qg: qpGrids(), p: poolSketch(raw, o) };
+    });
+    st.forEach(function (L, i) {
+      if (L || V.qp.stage !== "tune") return;
+      if (V.qp.gen || !V.qp.sketch || V.qp.skIdx !== F.idx) { buildSketch(); V.qp.gen = 0; }
+      var c = canvas(F.ow, F.oh); c.getContext("2d").drawImage(V.qp.sketch, 0, 0); jobs[i] = { cv: c };
+    });
+    return jobs;
+  }
   function qpApply() {
     if (!qpCanRender()) return;
     pushUndo(); qpPaintFrame();
@@ -645,24 +684,40 @@
     var io = ioRange(), q = V.qp, from = all ? io.a : Math.max(F.idx, io.a), to = io.b, start = F.idx, list = [];
     for (var i = from; i <= to; i++) if (!q.done[i]) list.push(i);
     if (!list.length) { note(t("qpAllDone")); return; }
-    V.batch = { stop: false, i: 0, n: list.length }; qpPanel();
+    V.batch = { stop: false, i: 0, n: list.length }; qpPanel(); pfStart("qp", list.length);
+    var pend = null, ff = F, turbo = poolOn() && V.qpl.length > 0;
+    async function land(pd) {
+      var tl = performance.now(), cv = canvas(ff.ow, ff.oh), x = cv.getContext("2d");
+      x.drawImage(pd.base, 0, 0); await composeJobs(pd.jobs, cv);
+      if (V && F === ff) { storeCanvas(pd.idx, cv); q.done[pd.idx] = true; if (PF.run) PF.run.done = (PF.run.done || 0) + 1; }
+      pfAdd("strokes", performance.now() - tl);
+    }
     try {
       for (var k = 0; k < list.length; k++) {
         if (V.batch.stop || !V || V.qp !== q) break;
         V.batch.i = k + 1; qpBatchNote();
         if (F.idx !== list[k]) await goFrame(list[k]);
         if (!V || V.qp !== q || F.idx !== list[k]) break;
+        if (turbo) {
+          var ta = performance.now(), pd = { idx: F.idx, jobs: qpJobs(), base: snap() }; pfAdd("analyse", performance.now() - ta);
+          if (pend) { var p0 = pend; pend = null; await land(p0); }
+          pend = pd; q.applied = true; need();
+          await new Promise(function (r) { setTimeout(r, 0); });
+          continue;
+        }
+        var ts0 = performance.now();
         if (q.stage === "tune") { q.gen = 0; buildSketch(); }
-        qpPaintFrame();
-        V.dirty = true; q.done[F.idx] = true; q.applied = true; need();
+        qpPaintFrame(); pfAdd("strokes", performance.now() - ts0);
+        V.dirty = true; q.done[F.idx] = true; q.applied = true; need(); if (PF.run) PF.run.done = k + 1;
         await new Promise(function (r) { setTimeout(r, 0); });
       }
     } finally {
+      if (pend) { try { if (V && V.qp === q) await land(pend); else dropJobs(pend.jobs); } catch (er) {} pend = null; }
       var stopped = V && V.batch && V.batch.stop, cnt = V && V.batch ? V.batch.i : 0;
       if (V) {
-        V.batch = null;
+        V.batch = null; storeCurrent(); var pr = pfEnd(cnt);
         if (V.qp === q) { await goFrame(start); q.applied = !!q.done[F.idx]; q.mask = q.applied ? null : q.mask; qpPanel(); need(); }
-        note(fmt(t(stopped ? "qpBatchStop" : "qpBatchDone"), { n: cnt }));
+        note(fmt(t(stopped ? "qpBatchStop" : "qpBatchDone"), { n: cnt }) + pfNote(pr));
         updateSide();
       }
     }
@@ -692,7 +747,7 @@
     if (!V.cs || V.cs.F !== F || V.cs.fps !== F.fps) V.cs = { F: F, fps: F.fps, pans: {}, lums: {}, masks: {} };
     return V.cs;
   }
-  function calmReset() { if (V.cs) V.cs.masks = {}; }
+  function calmReset() { if (V.cs) V.cs.masks = {}; poolPost({ t: "reset" }); }
   function lumSmall() {
     var w = 320, h = Math.max(1, Math.round(w * F.oh / F.ow)), c = V.lumCv && V.lumCv.width === w && V.lumCv.height === h ? V.lumCv : (V.lumCv = canvas(w, h)), x = c.getContext("2d", { willReadFrequently: true });
     x.imageSmoothingQuality = "high"; x.drawImage(V.frameCv, 0, 0, w, h);
@@ -855,7 +910,7 @@
       bl[y * mw + x] = sum / cnt;
     }
     var M = new Uint8Array(n); for (i = 0; i < n; i++) M[i] = bl[i] >= 0.5 ? 1 : 0;
-    var calm = o.calm != null, pan = calm ? calmPan() : null;
+    var calm = o.calm != null, pan = calm ? (o.pan || calmPan()) : null;
     if (calm) calmMask(M, bl, mw, mh, o.key, o.calm / 100, pan);
     var f = mw / F.ow, h = o.human / 100, sc = F.oh / 1080, w = o.width * sc, R = rng(o.seed), keep = o.keep == null ? 1 : o.keep, am = 1, type = o.type || "stroke";
     var organic = o.guide === "organic", FF = organic ? calmFlow(flowField(bl, mw, mh), o, calm ? pan : null) : null, hrgb = hexRgb(o.color);
@@ -1176,6 +1231,337 @@
     g2.globalAlpha = 1; g2.globalCompositeOperation = "destination-in"; g2.drawImage(big2, 0, 0);
     g2.globalCompositeOperation = "source-over";
   }
+  // ---------- Leistungsmessung (seit v0.73) ----------
+  // Ein Lauf (Magic Paint auf mehrere Frames, Layer rendern, Export) sammelt Zeiten je Abschnitt
+  var PF = { run: null, last: null };
+  function pfStart(kind, n) { PF.run = { kind: kind, n: n, t0: performance.now(), ph: {} }; }
+  function pfAdd(ph, ms) { if (PF.run) PF.run.ph[ph] = (PF.run.ph[ph] || 0) + ms; }
+  function pfNote(r) { return r && r.done ? " " + fmt(t("pfPer"), { s: dec(r.ms / 1000 / r.done, 2), t: dec(r.ms / 1000, 1) }) : ""; }
+  function pfEnd(done) { var r = PF.run; if (!r) return null; r.ms = performance.now() - r.t0; r.done = done; PF.last = r; PF.run = null; if (V && S.tab === "export") updateSide(); return r; }
+  // ---------- Video am Stück dekodieren (seit v0.73) ----------
+  // Für Export und „alle Frames“ wird das Video nicht mehr für jeden Frame neu angesprungen. Ein eigener kleiner MP4-Leser
+  // holt die komprimierten Bilder aus der Datei, der Hardware-Decoder der Grafikkarte (WebCodecs) entpackt sie der Reihe nach.
+  // Geht etwas nicht (WebM, fragmentiertes MP4, gedrehtes Handyvideo, unbekannter Codec, Abweichung zum Video), bleibt
+  // es beim alten Weg über das Video-Element.
+  function hex2(v) { return (v < 16 ? "0" : "") + v.toString(16); }
+  function boxes(dv, a, b) {
+    var out = [], o = a;
+    while (o + 8 <= b) {
+      var sz = dv.getUint32(o), ty = String.fromCharCode(dv.getUint8(o + 4), dv.getUint8(o + 5), dv.getUint8(o + 6), dv.getUint8(o + 7)), hd = 8;
+      if (sz === 1) { sz = dv.getUint32(o + 8) * 4294967296 + dv.getUint32(o + 12); hd = 16; } else if (sz === 0) sz = b - o;
+      if (sz < hd || o + sz > b) break;
+      out.push({ t: ty, s: o + hd, e: o + sz }); o += sz;
+    }
+    return out;
+  }
+  function box(dv, list, path) {   // Pfad wie "mdia/minf/stbl"
+    var parts = path.split("/"), cur = list, hit = null;
+    for (var i = 0; i < parts.length; i++) {
+      hit = null; for (var j = 0; j < cur.length; j++) if (cur[j].t === parts[i]) { hit = cur[j]; break; }
+      if (!hit) return null;
+      if (i < parts.length - 1) cur = boxes(dv, hit.s, hit.e);
+    }
+    return hit;
+  }
+  function fileRead(file, off, len) { return file.slice(off, off + len).arrayBuffer(); }
+  async function mp4Index(file) {
+    var off = 0, moov = null, size = file.size;
+    while (off + 8 <= size) {
+      var h = new DataView(await fileRead(file, off, 16)), sz = h.getUint32(0), ty = String.fromCharCode(h.getUint8(4), h.getUint8(5), h.getUint8(6), h.getUint8(7));
+      if (sz === 1) sz = h.getUint32(8) * 4294967296 + h.getUint32(12); else if (sz === 0) sz = size - off;
+      if (sz < 8) return null;
+      if (ty === "moov") { if (sz > 256e6) return null; moov = new DataView(await fileRead(file, off, sz)); break; }
+      off += sz;
+    }
+    if (!moov) return null;
+    var top = boxes(moov, 8, moov.byteLength);
+    if (box(moov, top, "mvex")) return null;   // fragmentiert: alter Weg
+    var traks = top.filter(function (b) { return b.t === "trak"; });
+    for (var ti = 0; ti < traks.length; ti++) {
+      var tk = boxes(moov, traks[ti].s, traks[ti].e), hdlr = box(moov, tk, "mdia/hdlr");
+      if (!hdlr || String.fromCharCode(moov.getUint8(hdlr.s + 8), moov.getUint8(hdlr.s + 9), moov.getUint8(hdlr.s + 10), moov.getUint8(hdlr.s + 11)) !== "vide") continue;
+      return trakIndex(moov, tk);
+    }
+    return null;
+  }
+  function trakIndex(dv, tk) {
+    var tkhd = box(dv, tk, "tkhd"), mdhd = box(dv, tk, "mdia/mdhd"), st = box(dv, tk, "mdia/minf/stbl");
+    if (!tkhd || !mdhd || !st) return null;
+    var mo = tkhd.s + (dv.getUint8(tkhd.s) === 1 ? 52 : 40), ma = dv.getInt32(mo), mb = dv.getInt32(mo + 4);
+    if (Math.abs(Math.atan2(mb, ma)) > 0.01) return null;   // gedrehtes Video (Handy hochkant): alter Weg
+    var ts = dv.getUint32(mdhd.s + (dv.getUint8(mdhd.s) === 1 ? 20 : 12));
+    var sb = boxes(dv, st.s, st.e);
+    function g(n) { for (var i = 0; i < sb.length; i++) if (sb[i].t === n) return sb[i]; return null; }
+    var stsd = g("stsd"), stts = g("stts"), ctts = g("ctts"), stsc = g("stsc"), stsz = g("stsz"), stco = g("stco"), co64 = g("co64"), stss = g("stss");
+    if (!stsd || !stts || !stsc || !stsz || !(stco || co64) || !ts) return null;
+    // Codec und Beschreibung aus dem ersten Eintrag
+    var en = stsd.s + 8, ety = String.fromCharCode(dv.getUint8(en + 4), dv.getUint8(en + 5), dv.getUint8(en + 6), dv.getUint8(en + 7)), eend = en + dv.getUint32(en);
+    var cw = dv.getUint16(en + 32), ch = dv.getUint16(en + 34), kids = boxes(dv, en + 86, eend), codec = null, desc = null, i, k;
+    function kid(n) { for (var q = 0; q < kids.length; q++) if (kids[q].t === n) return kids[q]; return null; }
+    function bytes(b) { return new Uint8Array(dv.buffer.slice(dv.byteOffset + b.s, dv.byteOffset + b.e)); }
+    if (ety === "avc1" || ety === "avc3") { var ac = kid("avcC"); if (!ac) return null; desc = bytes(ac); codec = ety + "." + hex2(desc[1]) + hex2(desc[2]) + hex2(desc[3]); }
+    else if (ety === "hvc1" || ety === "hev1") {
+      var hc = kid("hvcC"); if (!hc) return null; desc = bytes(hc);
+      var b1 = desc[1], comp = (desc[2] << 24 | desc[3] << 16 | desc[4] << 8 | desc[5]) >>> 0, rev = 0;
+      for (i = 0; i < 32; i++) { rev = (rev << 1 | comp & 1) >>> 0; comp >>>= 1; }
+      var cons = Array.prototype.slice.call(desc, 6, 12); while (cons.length && !cons[cons.length - 1]) cons.pop();
+      codec = ety + "." + ["", "A", "B", "C"][b1 >> 6] + (b1 & 31) + "." + rev.toString(16) + "." + (b1 & 32 ? "H" : "L") + desc[12] + cons.map(function (c) { return "." + c.toString(16); }).join("");
+    }
+    else if (ety === "vp09") { var vc = kid("vpcC"); if (!vc) return null; var vb = bytes(vc); codec = "vp09." + (vb[4] < 10 ? "0" : "") + vb[4] + "." + (vb[5] < 10 ? "0" : "") + vb[5] + "." + ((vb[6] >> 4) < 10 ? "0" : "") + (vb[6] >> 4); }
+    else if (ety === "av01") { var a1 = kid("av1C"); if (!a1) return null; desc = bytes(a1); var bd = desc[2] & 64 ? (desc[2] & 32 ? 12 : 10) : 8; codec = "av01." + (desc[1] >> 5) + "." + ((desc[1] & 31) < 10 ? "0" : "") + (desc[1] & 31) + (desc[2] & 128 ? "H" : "M") + "." + (bd < 10 ? "0" : "") + bd; }
+    else return null;
+    // Probentabellen
+    var nS = dv.getUint32(stsz.s + 8), fix = dv.getUint32(stsz.s + 4), size = new Uint32Array(nS);
+    for (i = 0; i < nS; i++) size[i] = fix || dv.getUint32(stsz.s + 12 + i * 4);
+    var dts = new Float64Array(nS), cts = new Float64Array(nS), t0 = 0, si = 0, ne = dv.getUint32(stts.s + 4);
+    for (k = 0; k < ne; k++) { var cnt = dv.getUint32(stts.s + 8 + k * 8), dl = dv.getUint32(stts.s + 12 + k * 8); for (i = 0; i < cnt && si < nS; i++) { dts[si++] = t0; t0 += dl; } }
+    if (si < nS) return null;
+    for (i = 0; i < nS; i++) cts[i] = dts[i];
+    if (ctts) { var nc = dv.getUint32(ctts.s + 4); si = 0; for (k = 0; k < nc; k++) { var c2 = dv.getUint32(ctts.s + 8 + k * 8), co = dv.getInt32(ctts.s + 12 + k * 8); for (i = 0; i < c2 && si < nS; i++) cts[si++] += co; } }
+    var nco = dv.getUint32((stco || co64).s + 4), coff = new Float64Array(nco);
+    for (k = 0; k < nco; k++) coff[k] = stco ? dv.getUint32(stco.s + 8 + k * 4) : dv.getUint32(co64.s + 8 + k * 8) * 4294967296 + dv.getUint32(co64.s + 12 + k * 8);
+    var nsc = dv.getUint32(stsc.s + 4), offs = new Float64Array(nS); si = 0;
+    for (k = 0; k < nsc; k++) {
+      var fc = dv.getUint32(stsc.s + 8 + k * 12) - 1, spc = dv.getUint32(stsc.s + 12 + k * 12), lc = k + 1 < nsc ? dv.getUint32(stsc.s + 8 + (k + 1) * 12) - 1 : nco;
+      for (var c3 = fc; c3 < lc && si < nS; c3++) { var o2 = coff[c3]; for (i = 0; i < spc && si < nS; i++) { offs[si] = o2; o2 += size[si]; si++; } }
+    }
+    if (si < nS) return null;
+    var key = new Uint8Array(nS);
+    if (stss) { var nk = dv.getUint32(stss.s + 4); for (k = 0; k < nk; k++) { var kn = dv.getUint32(stss.s + 8 + k * 4) - 1; if (kn < nS) key[kn] = 1; } } else key.fill(1);
+    key[0] = 1;
+    var mn = Infinity; for (i = 0; i < nS; i++) mn = Math.min(mn, cts[i]);
+    var pts = new Float64Array(nS); for (i = 0; i < nS; i++) pts[i] = Math.round((cts[i] - mn) / ts * 1e6);   // Mikrosekunden ab dem ersten Bild
+    var ord = Array.from({ length: nS }, function (_, q) { return q; }).sort(function (a, b) { return pts[a] - pts[b]; });
+    return { codec: codec, desc: desc, w: cw, h: ch, n: nS, size: size, off: offs, key: key, pts: pts, ord: ord };
+  }
+  function makeReader(file, ix, cfg) {
+    var R = { ix: ix, dec: null, feed: 0, out: [], cur: null, err: null, wake: null, buf: null, bo: 0, ended: false, last: -1 };
+    function onOut(fr) { R.out.push(fr); if (R.wake) { var w = R.wake; R.wake = null; w(); } }
+    function onErr(e) { R.err = e || new Error("decoder"); if (R.wake) { var w = R.wake; R.wake = null; w(); } }
+    function open() {
+      if (R.dec && R.dec.state !== "closed") try { R.dec.close(); } catch (e) {}
+      R.out.forEach(function (f) { f.close(); }); R.out = []; R.ended = false;
+      R.dec = new VideoDecoder({ output: onOut, error: onErr }); R.dec.configure(cfg);
+    }
+    async function bytesOf(i) {
+      var o = ix.off[i], n = ix.size[i];
+      if (!R.buf || o < R.bo || o + n > R.bo + R.buf.byteLength) { R.bo = o; R.buf = await fileRead(file, o, Math.max(n, 8 << 20)); }
+      return new Uint8Array(R.buf, o - R.bo, n);
+    }
+    function target(us) {   // letztes Bild, das zur Zeit us schon zu sehen ist (wie der Browser: Zeit auf Mikrosekunden abgeschnitten)
+      var a = 0, b = ix.n - 1, best = ix.ord[0];
+      while (a <= b) { var m = (a + b) >> 1, s = ix.ord[m]; if (ix.pts[s] <= us) { best = s; a = m + 1; } else b = m - 1; }
+      return best;
+    }
+    function keyBefore(i) { while (i > 0 && !ix.key[i]) i--; return i; }
+    function wait() { return new Promise(function (r) { R.wake = r; setTimeout(function () { if (R.wake === r) { R.wake = null; r(); } }, 50); }); }
+    R.at = async function (sec) {
+      if (R.err) throw R.err;
+      var s = target(Math.floor(sec * 1e6 + 1e-6)), tp = ix.pts[s];
+      if (R.cur && R.cur.timestamp === tp) return R.cur;
+      var kb = keyBefore(s);
+      // neu ansetzen: rückwärts, nach dem Ende, oder wenn der Zielframe hinter dem nächsten Schlüsselbild liegt
+      if (!R.dec || R.ended || tp < R.last || kb > R.feed) { open(); R.feed = kb; }
+      for (var guard = 0; guard < 100000; guard++) {
+        if (R.err) throw R.err;
+        while (R.out.length && R.out[0].timestamp < tp) R.out.shift().close();
+        if (R.out.length) {
+          if (R.cur) R.cur.close();
+          R.cur = R.out.shift(); R.last = R.cur.timestamp; return R.cur;
+        }
+        if (R.feed < ix.n) {
+          while (R.feed < ix.n && R.dec.decodeQueueSize < 6) {
+            var i = R.feed++, data = await bytesOf(i);
+            R.dec.decode(new EncodedVideoChunk({ type: ix.key[i] ? "key" : "delta", timestamp: ix.pts[i], data: data }));
+          }
+          await wait();
+        } else if (!R.ended) { R.ended = true; await R.dec.flush(); }
+        else { if (R.cur) return R.cur; throw new Error("frame"); }
+      }
+      throw new Error("frame");
+    };
+    R.close = function () { if (R.dec && R.dec.state !== "closed") try { R.dec.close(); } catch (e) {} R.out.forEach(function (f) { f.close(); }); R.out = []; if (R.cur) R.cur.close(); R.cur = null; R.buf = null; };
+    return R;
+  }
+  // Kleines Vergleichsbild, um den neuen Weg gegen das Video-Element zu prüfen
+  function thumbOf(src) { var c = canvas(64, 36), x = c.getContext("2d", { willReadFrequently: true }); drawVideo(x, src, 64, 36); return x.getImageData(0, 0, 64, 36).data; }
+  function thumbDiff(a, b) { var s = 0; for (var i = 0; i < a.length; i += 4) s += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]); return s / (a.length / 4 * 3); }
+  // F.rd: undefined = noch nicht versucht, false = nicht möglich, sonst der Leser
+  async function getReader() {
+    if (!F || F.photo || S.turbo === false) return null;
+    if (F.rd !== undefined) return F.rd ? (F.rd.err ? null : F.rd) : null;
+    var ff = F; ff.rd = false; ff.rdWhy = "";
+    try {
+      if (typeof VideoDecoder === "undefined" || typeof EncodedVideoChunk === "undefined") throw new Error("webcodecs");
+      var ix = await mp4Index(ff.file); if (!ix) throw new Error("container");
+      var cfg = { codec: ix.codec, codedWidth: ix.w, codedHeight: ix.h, hardwareAcceleration: "prefer-hardware" };
+      if (ix.desc) cfg.description = ix.desc;
+      var sup = await VideoDecoder.isConfigSupported(cfg).catch(function () { return { supported: false }; });
+      if (!sup.supported) { delete cfg.hardwareAcceleration; sup = await VideoDecoder.isConfigSupported(cfg).catch(function () { return { supported: false }; }); }
+      if (!sup.supported) throw new Error("codec " + ix.codec);
+      var rd = makeReader(ff.file, ix, cfg);
+      // Prüfen: zwei Frames müssen wie beim Video-Element aussehen (Zeitversatz, Größe, Farbe)
+      var ev = document.createElement("video"); ev.muted = true; ev.playsInline = true; ev.preload = "auto"; ev.src = ff.url;
+      await new Promise(function (res, rej) { ev.onloadeddata = res; ev.onerror = function () { rej(new Error("video")); }; });
+      var io = ioRange(), probe = [io.a, Math.min(io.b, io.a + Math.max(3, Math.round(ff.fps / 2)))], worst = 0;
+      for (var q = 0; q < probe.length; q++) {
+        var fr = await rd.at(tFrame(probe[q]));
+        if (Math.abs(fr.displayWidth / fr.displayHeight - ff.vw / ff.vh) > 0.02) throw new Error("size");
+        await seek(ev, tFrame(probe[q])); worst = Math.max(worst, thumbDiff(thumbOf(fr), thumbOf(ev)));
+      }
+      ev.removeAttribute("src"); ev.load();
+      if (worst > 6) { rd.close(); throw new Error("mismatch " + dec(worst, 1)); }
+      if (F !== ff) { rd.close(); return null; }
+      ff.rd = rd; ff.rdDiff = worst; ff.rdHw = !!cfg.hardwareAcceleration; ff.rdCodec = ix.codec.split(".")[0];
+      return rd;
+    } catch (e) { ff.rdWhy = String(e && e.message || e); return null; }
+  }
+  function dropReader() { if (F && F.rd) { F.rd.close(); } if (F) F.rd = undefined; }
+  var GPU = null;
+  function gpuName() {   // Name der Grafikkarte, die der Browser zum Zeichnen nutzt
+    if (GPU !== null) return GPU;
+    GPU = "";
+    try {
+      var gl = document.createElement("canvas").getContext("webgl2") || document.createElement("canvas").getContext("webgl");
+      if (gl) {
+        var ex = gl.getExtension("WEBGL_debug_renderer_info"), r = String(ex ? gl.getParameter(ex.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER) || "");
+        var m = /ANGLE \([^,]*,\s*(.+?)\s*(\(0x[0-9a-f]+\)\s*)?(Direct3D|OpenGL|Vulkan|Metal|,|\))/i.exec(r);
+        var soft = /swiftshader|llvmpipe|software|basic render/i.test(r);
+        GPU = { name: soft ? "Software" : (m ? m[1] : r).replace(/\s+/g, " ").trim(), soft: soft };
+        var lc = gl.getExtension("WEBGL_lose_context"); if (lc) lc.loseContext();
+      }
+    } catch (e) { GPU = ""; }
+    return GPU;
+  }
+  function tx2(o, k) { return (o[k] || o.other)[lang]; }
+  function perfHTML() {
+    var g = gpuName(), P = S.turbo !== false ? poolGet() : null, rows = [];
+    if (g) rows.push(fmt(t("pfGpu"), { g: g.name }) + (g.soft ? " (" + t("pfSoft") + ")" : ""));
+    rows.push(P ? fmt(t("pfThreads"), { n: P.n }) : t("pfNoThreads"));
+    if (F && !F.photo) {
+      if (F.rd) rows.push(fmt(t("pfDecHw"), { c: { avc1: "H.264", avc3: "H.264", hvc1: "HEVC", hev1: "HEVC", vp09: "VP9", av01: "AV1" }[F.rdCodec] || F.rdCodec }));
+      else if (F.rd === false && S.turbo !== false) rows.push(fmt(t("pfDecNo"), { w: tx2(TX.pfWhy, String(F.rdWhy || "").split(" ")[0]) }));
+      else if (S.turbo !== false) rows.push(t("pfDecTry"));
+    }
+    if (encHw !== null) rows.push(fmt(t("pfEnc"), { e: t(encHw ? "pfEncHw" : "pfEncSw") }));
+    var last = "", r = PF.last;
+    if (r && r.done) {
+      var tot = 0, ks = ["video", "analyse", "strokes", "store", "paint", "encode"], cols = { video: "#62929E", analyse: "#C6C5B9", strokes: "#0A0908", store: "#A39E93", paint: "#A39E93", encode: "#546A7B" };
+      ks.forEach(function (k) { tot += r.ph[k] || 0; });
+      last = '<p class="fp-desc">' + fmt(t("pfLast"), { k: tx2(TX.pfKind, r.kind), n: r.done, t: dec(r.ms / 1000, 1), s: dec(r.ms / 1000 / r.done, 2) }) + (r.ph.thr ? ". " + fmt(t("pfPar"), { x: dec(r.ph.thr / r.ms, 1) }) : "") + "</p>";
+      if (tot > 0) {
+        last += '<div class="fp-pfbar">' + ks.map(function (k) { var v = (r.ph[k] || 0) / tot * 100; return v >= 0.5 ? '<span style="width:' + v.toFixed(1) + "%;background:" + cols[k] + '"></span>' : ""; }).join("") + "</div>" +
+          '<p class="fp-desc fp-pfleg">' + ks.map(function (k) { var v = (r.ph[k] || 0) / tot * 100; return v >= 0.5 ? '<span><i style="background:' + cols[k] + '"></i>' + tx2(TX.pfPh, k) + " " + Math.round(v) + " %</span>" : ""; }).join("") + "</p>";
+      }
+    }
+    return '<div class="fp-box"><h3>' + t("pfH") + '</h3><label class="fp-chk"><input type="checkbox" data-opt="turbo"' + (S.turbo !== false ? " checked" : "") + (busy || (V && V.batch) ? " disabled" : "") + "> " + t("pfTurbo") + "</label>" +
+      '<p class="fp-desc">' + rows.join("<br>") + "</p>" + last + '<p class="fp-desc">' + t("pfNote2") + "</p></div>";
+  }
+  // ---------- Turbo (seit v0.73): Striche parallel in Hintergrund-Threads ----------
+  // Jeder Thread lädt diese Datei noch einmal und rechnet sketch() auf einer eigenen OffscreenCanvas. Ein Layer (Schlüssel)
+  // bleibt immer im selben Thread, damit das Gedächtnis von „Ruhig“ (Masken der Nachbarframes) dort erhalten bleibt.
+  // Ergebnis kommt als ImageBitmap zurück und wird im Hauptthread in fester Reihenfolge übereinandergelegt.
+  var POOL = null, gridTok = 0, fileTok = 0;
+  function poolGet() {
+    if (WK) return null;
+    if (POOL !== null) return POOL && !POOL.broken ? POOL : null;
+    try {
+      if (typeof Worker === "undefined" || typeof OffscreenCanvas === "undefined" || typeof createImageBitmap === "undefined") throw new Error("no worker");
+      var t0 = new OffscreenCanvas(2, 2); if (!t0.getContext("2d") || !t0.transferToImageBitmap) throw new Error("no offscreen 2d");
+      var hc = navigator.hardwareConcurrency || 2, n = clamp(hc - 1, 1, 8);
+      if (window.FP_WORKERS) n = window.FP_WORKERS;   // nur zum Testen
+      else if (hc < 4) throw new Error("few cores");   // mit nur einem Thread lohnt sich der Umweg nicht
+      else if (window.matchMedia && matchMedia("(pointer: coarse)").matches) n = Math.min(n, 3);   // Handy/Tablet: weniger Speicher
+      POOL = { n: n, ws: [], jobs: {}, id: 0, broken: false };
+      for (var i = 0; i < n; i++) {
+        var w = new Worker(SELF_URL);
+        w.onmessage = poolMsg; w.onerror = poolFail;
+        POOL.ws.push({ w: w, grid: 0, file: 0 });
+      }
+    } catch (e) { POOL = false; }
+    return POOL || null;
+  }
+  function poolKill() { if (POOL) { POOL.ws.forEach(function (w) { w.w.terminate(); }); poolFail(); } POOL = null; }
+  function poolOn() { return S.turbo !== false && !!poolGet(); }
+  function poolFail(e) {
+    if (!POOL) return; POOL.broken = true;
+    Object.keys(POOL.jobs).forEach(function (k) { POOL.jobs[k].rej(new Error("worker")); }); POOL.jobs = {};
+    if (e && e.preventDefault) e.preventDefault();
+  }
+  function poolMsg(e) {
+    var d = e.data, j = POOL && POOL.jobs[d.id]; if (!j) { if (d.bmp) d.bmp.close(); return; }
+    delete POOL.jobs[d.id]; if (d.ms) pfAdd("thr", d.ms);
+    if (d.err) j.rej(new Error(d.err)); else j.res(d.empty ? null : d.bmp);
+  }
+  function poolPost(m) { if (POOL && !POOL.broken) POOL.ws.forEach(function (w) { w.w.postMessage(m); }); }
+  function poolCancel() { if (POOL && !POOL.broken) poolPost({ t: "cancel", upTo: POOL.id }); }
+  function keyHash(k) { var h = 0; k = String(k); for (var i = 0; i < k.length; i++) h = Math.imul(h ^ k.charCodeAt(i), 16777619) >>> 0; return h; }
+  // raw wird übertragen (danach im Hauptthread leer), o.pan muss schon gesetzt sein, wenn „Ruhig“ an ist
+  // mpi (Magic Paint): statt raw rechnet der Thread die Maske selbst aus Palette und Schicht
+  function poolSketch(raw, o, mpi) {
+    var P = poolGet(); if (!P) return Promise.reject(new Error("pool"));
+    // Magic Paint: die Grundschicht (die meiste Arbeit) bekommt einen Thread für sich, die übrigen Schichten werden reihum verteilt;
+    // die Zuordnung bleibt von Frame zu Frame gleich, damit das Gedächtnis von „Ruhig“ im selben Thread bleibt
+    var slot = mpi ? (mpi.li === 0 || P.n < 2 ? 0 : 1 + (mpi.li - 1) % (P.n - 1)) : keyHash(o.key) % P.n;
+    var G = qpGrids(), wk = P.ws[slot], id = ++P.id;
+    if (!G.tok) G.tok = ++gridTok;
+    if (!F.tok) F.tok = ++fileTok;
+    var m = { t: "sk", id: id, file: F.tok, fps: F.fps, idx: F.idx, ow: F.ow, oh: F.oh, vw: F.vw, vh: F.vh, gtok: G.tok, raw: raw, o: o, mp: mpi || null };
+    if (wk.grid !== G.tok) { m.grid = { w: G.m.w, h: G.m.h, L: G.m.L }; wk.grid = G.tok; }
+    if (mpi && wk.ptok !== mpi.ptok) wk.ptok = mpi.ptok; else if (mpi) m.mp = { li: mpi.li, ptok: mpi.ptok, vb: mpi.vb, set: mpi.set };   // Palette nur einmal je Thread schicken
+    return new Promise(function (res, rej) { P.jobs[id] = { res: res, rej: rej }; wk.w.postMessage(m, raw ? [raw.buffer] : []); });
+  }
+  // Fallback, falls ein Thread ausfällt: dieselbe Skizze im Hauptthread, mit dem Raster des Frames, für den der Auftrag war
+  function jobFallback(jb) {
+    var cv = V.mpFb && V.mpFb.width === F.ow && V.mpFb.height === F.oh ? V.mpFb : (V.mpFb = canvas(F.ow, F.oh)), sq = V.qg, si = F.idx;
+    if (jb.qg) { V.qg = jb.qg; F.idx = jb.qg.idx; }
+    try {
+      if (jb.mp) {
+        var A = mpArrays(V.qg.m, jb.mp.pal, jb.mp.vb), ls = mpLayerSet(jb.mp.pal, jb.mp.li, jb.mp.set), area = mpLayerRaw(A, V.qg.m, jb.mp.pal, jb.mp.li, ls);
+        if (mpUse(area, A.n, jb.mp.li)) sketch(A.raw, jb.o, cv); else cv.getContext("2d").clearRect(0, 0, F.ow, F.oh);
+      } else sketch(jb.raw, jb.o, cv);
+    } finally { V.qg = sq; F.idx = si; }
+    return cv;
+  }
+  function workerMain() {
+    var out = null, file = 0, A = null, grids = {}, pals = {};
+    V = { tmp: null };
+    // Eigene Warteschlange: so kann ein überholter Auftrag (Regler wurde weiterbewegt) übersprungen werden
+    var Q = [], busyW = false;
+    function kick() { if (!busyW && Q.length) { busyW = true; setTimeout(function () { var m = Q.shift(); try { run(m); } finally { busyW = false; kick(); } }, 0); } }
+    self.onmessage = function (e) {
+      var m = e.data;
+      if (m.t === "reset") { if (V.cs) V.cs.masks = {}; return; }
+      if (m.t === "cancel") { Q = Q.filter(function (q) { if (q.id <= m.upTo) { self.postMessage({ id: q.id, empty: true }); return false; } return true; }); return; }
+      if (m.t !== "sk") return;
+      // Raster und Palette gleich beim Empfang ablegen (nach Nummer), auch wenn der Auftrag selbst später übersprungen wird
+      if (m.grid) { grids[m.gtok] = m.grid; m.grid = null; Object.keys(grids).forEach(function (k) { if (+k < m.gtok - 8) delete grids[k]; }); }
+      if (m.mp && m.mp.pal) { pals[m.mp.ptok] = m.mp.pal; m.mp.pal = null; Object.keys(pals).forEach(function (k) { if (+k < m.mp.ptok - 40) delete pals[k]; }); }
+      Q.push(m); kick();
+    };
+    function run(m) {
+      var t0 = performance.now();
+      try {
+        if (m.file !== file || !F || F.fps !== m.fps) { file = m.file; F = { ow: m.ow, oh: m.oh, fps: m.fps, idx: 0 }; V.cs = null; }
+        F.idx = m.idx;
+        var grid = grids[m.gtok], gtok = m.gtok; if (!grid) throw new Error("grid");
+        if (!V.tmp || V.tmp.width !== F.ow || V.tmp.height !== F.oh) V.tmp = new OffscreenCanvas(F.ow, F.oh);
+        if (!out || out.width !== F.ow || out.height !== F.oh) out = new OffscreenCanvas(F.ow, F.oh);
+        V.qg = { idx: F.idx, F: F, fps: F.fps, m: grid, s: grid };
+        var raw = m.raw;
+        if (m.mp) {   // Magic Paint: Zuordnung je Frame einmal pro Thread, dann die Maske dieser Schicht
+          var ptok = m.mp.ptok, pal = pals[ptok]; if (!pal) throw new Error("pal");
+          if (!A || A.gtok !== gtok || A.ptok !== ptok) { A = mpArrays(grid, pal, m.mp.vb); A.gtok = gtok; A.ptok = ptok; }
+          var ls = mpLayerSet(pal, m.mp.li, m.mp.set), area = mpLayerRaw(A, grid, pal, m.mp.li, ls);
+          if (!mpUse(area, A.n, m.mp.li)) { self.postMessage({ id: m.id, empty: true, ms: performance.now() - t0 }); return; }
+          raw = A.raw;
+        }
+        sketch(raw, m.o, out);
+        var bmp = out.transferToImageBitmap();
+        self.postMessage({ id: m.id, bmp: bmp, ms: performance.now() - t0 }, [bmp]);
+      } catch (er) { self.postMessage({ id: m.id, err: String(er && er.message || er) }); }
+    }
+  }
   // ---------- Magic Paint: viele Quickpaint-Schichten automatisch ----------
   // V.mp = { pal, result, preview, gen, busy, layers, applied }
   // pal = feste Palette { N, C (Lab-Zentren), list: [{ k, col, wf, mf, ao, seed }] }: bleibt über Frames gleich,
@@ -1201,6 +1587,17 @@
     if (V.mp.done[F.idx]) { mpTok++; V.mp.applied = true; V.mp.busy = false; V.mp.gen = 0; V.mp.result = null; V.mp.preview = null; mpPanel(); return; }
     mpTok++; V.mp.result = null; V.mp.preview = null; V.mp.applied = false; V.mp.busy = true; V.mp.gen = performance.now() + 60; mpPanel();
   }
+  async function composeJobs(jobs, cv) {   // Turbo-Ergebnisse in fester Reihenfolge übereinanderlegen
+    var x = cv.getContext("2d"); x.globalAlpha = 1; x.globalCompositeOperation = "source-over";
+    for (var li = 0; li < jobs.length; li++) {
+      var jb = jobs[li]; if (!jb) continue;
+      if (jb.cv) { x.drawImage(jb.cv, 0, 0); continue; }
+      var bmp = null, fb = false; try { bmp = await jb.p; } catch (er) { fb = true; }
+      if (bmp) { x.drawImage(bmp, 0, 0); bmp.close(); }
+      else if (fb) x.drawImage(jobFallback(jb), 0, 0);
+    }
+  }
+  function dropJobs(jobs) { (jobs || []).forEach(function (jb) { if (jb && jb.p) jb.p.then(function (b) { b.close(); }, function () {}); }); }
   async function mpBatch(all) {
     if (!V.mp || !V.mp.pal || V.batch) return;
     var mp = V.mp, start = F.idx, list = [];
@@ -1208,25 +1605,43 @@
     for (var i = all ? io.a : Math.max(F.idx, io.a); i <= io.b; i++) if (!mp.done[i]) list.push(i);
     if (!list.length) { note(t("qpAllDone")); return; }
     mpTok++; mp.gen = 0;
-    V.batch = { stop: false, i: 0, n: list.length }; mpPanel(true);
+    V.batch = { stop: false, i: 0, n: list.length }; mpPanel(true); pfStart("mp", list.length);
+    var pend = null, ff = F;
+    // Turbo: während die Threads die Layer von Frame k malen, lädt und analysiert der Hauptthread schon Frame k + 1
+    async function land(pd) {
+      var tl = performance.now(), cv = canvas(ff.ow, ff.oh), x = cv.getContext("2d");
+      x.drawImage(pd.base, 0, 0); await composeJobs(pd.jobs, cv);
+      if (V && F === ff) { storeCanvas(pd.idx, cv); mp.done[pd.idx] = true; if (PF.run) PF.run.done = (PF.run.done || 0) + 1; }
+      pfAdd("strokes", performance.now() - tl);
+    }
     try {
       for (var k = 0; k < list.length; k++) {
         if (V.batch.stop || V.mp !== mp) break;
         V.batch.i = k + 1; qpBatchNote();
         if (F.idx !== list[k]) await goFrame(list[k]);
         if (!V || V.mp !== mp || F.idx !== list[k]) break;
+        if (poolOn()) {
+          mp.gen = 0; var J = await buildMagic(true);
+          if (!V || V.mp !== mp || !J) break;
+          var pd = { idx: F.idx, jobs: J.jobs, base: snap() };
+          if (pend) { var p0 = pend; pend = null; await land(p0); }
+          pend = pd; mp.result = null; mp.preview = null; mp.applied = true; need();
+          continue;
+        }
         mp.gen = 0; await buildMagic();
         if (!V || V.mp !== mp || !mp.result) break;
         V.lx.globalAlpha = 1; V.lx.globalCompositeOperation = "source-over"; V.lx.drawImage(mp.result, 0, 0);
         V.dirty = true; mp.done[F.idx] = true; mp.result = null; mp.preview = null; mp.applied = true; need();
+        if (PF.run) PF.run.done = k + 1;
         await new Promise(function (r) { setTimeout(r, 0); });
       }
     } finally {
+      if (pend) { try { if (V && V.mp === mp) await land(pend); else dropJobs(pend.jobs); } catch (er) {} pend = null; }
       var stopped = V && V.batch && V.batch.stop, cnt = V && V.batch ? V.batch.i : 0;
       if (V) {
-        V.batch = null;
+        V.batch = null; storeCurrent(); var pr = pfEnd(cnt);
         if (V.mp === mp) { await goFrame(start); mpPanel(true); }
-        note(fmt(t(stopped ? "qpBatchStop" : "mpBatchDone"), { n: cnt }));
+        note(fmt(t(stopped ? "qpBatchStop" : "mpBatchDone"), { n: cnt }) + pfNote(pr));
         updateSide();
       }
     }
@@ -1271,14 +1686,9 @@
     list.forEach(function (l, li) { l.wf = 0.85 + 0.3 * R(); l.mf = 0.7 + 0.6 * R(); l.ao = (R() - 0.5) * 50; l.seed = S.mp.seed * 101 + li * 13; delete l.area; });
     return { N: N, C: C, list: list };
   }
-  async function buildMagic() {
-    var mp = V.mp, tok = ++mpTok;
-    mp.busy = true; mp.result = null; mp.prog = 0; mp.layers = [];
-    if (!mp.pal || mp.pal.N !== S.mp.layers) { mp.pal = makePalette(); calmReset(); }
-    var pal = mp.pal, C = pal.C, N = pal.N, G = qpGrids(), Gm = G.m, vb = vidBox(), n = Gm.w * Gm.h, i, j, k;
-    mp.n = pal.list.length; mpPanel(); need();
-    // Pixel den festen Palettenfarben zuordnen
-    var dmin = new Float32Array(n), own = new Uint8Array(n), vin = new Uint8Array(n);
+  // Magic Paint, Teil 1: Pixel den festen Palettenfarben zuordnen (läuft im Hauptthread oder, mit Turbo, in jedem Thread selbst)
+  function mpArrays(Gm, pal, vb) {
+    var C = pal.C, N = pal.N, n = Gm.w * Gm.h, dmin = new Float32Array(n), own = new Uint8Array(n), vin = new Uint8Array(n), i, j, k;
     for (i = 0, j = 0; i < n; i++, j += 3) {
       vin[i] = inVid(i % Gm.w, Math.floor(i / Gm.w), Gm, vb) ? 1 : 0;
       if (!vin[i]) { own[i] = 255; continue; }
@@ -1286,53 +1696,97 @@
       for (k = 0; k < N; k++) { var c0 = Gm.L[j] - C[k * 3], c1 = Gm.L[j + 1] - C[k * 3 + 1], c2 = Gm.L[j + 2] - C[k * 3 + 2], dv = c0 * c0 + c1 * c1 + c2 * c2; if (dv < bdd) { bdd = dv; bk = k; } }
       dmin[i] = Math.sqrt(bdd); own[i] = bk;
     }
+    // Eigene Fläche schützen: Rang jeder Farbe in der Malreihenfolge. Eine Schicht darf nur dort über ihren Bereich hinaus,
+    // wo später noch eine andere Schicht malt. Auf schon gemalte Schichten nur in einem schmalen Randstreifen (Toleranz),
+    // damit Übergänge natürlich bleiben und keine Lücken entstehen.
+    var rank = new Int16Array(256).fill(9999); pal.list.forEach(function (P0, r0) { rank[P0.k] = r0; }); rank[255] = -1;
+    return { dmin: dmin, own: own, vin: vin, rank: rank, n: n, raw: new Float32Array(n), Om: new Uint8Array(n), Dm: new Uint8Array(n), Tm: new Uint8Array(n) };
+  }
+  function dilate(src, dst, tmp, W2, H2, r) {
+    var x2, y2, last;
+    for (y2 = 0; y2 < H2; y2++) { last = -1e9; for (x2 = 0; x2 < W2; x2++) { if (src[y2 * W2 + x2]) last = x2; tmp[y2 * W2 + x2] = x2 - last <= r ? 1 : 0; }
+      last = 1e9; for (x2 = W2 - 1; x2 >= 0; x2--) { if (src[y2 * W2 + x2]) last = x2; if (last - x2 <= r) tmp[y2 * W2 + x2] = 1; } }
+    for (x2 = 0; x2 < W2; x2++) { last = -1e9; for (y2 = 0; y2 < H2; y2++) { if (tmp[y2 * W2 + x2]) last = y2; dst[y2 * W2 + x2] = y2 - last <= r ? 1 : 0; }
+      last = 1e9; for (y2 = H2 - 1; y2 >= 0; y2--) { if (tmp[y2 * W2 + x2]) last = y2; if (last - y2 <= r) dst[y2 * W2 + x2] = 1; } }
+  }
+  // Teil 2: Einstellungen einer Schicht (ohne Pixel)
+  function mpLayerSet(pal, li, set) {
+    var L = pal.list.length, P = pal.list[li], t2 = L > 1 ? li / (L - 1) : 0;
+    // Untere Schichten: großzügige Maske, dicke Striche, volle Deckung. Obere: enger, feiner und lichter, damit darunter durchscheint.
+    var width = Math.max(2, set.width * (1.9 - 1.35 * t2) * P.wf);
+    // Härte: nur die Grundschicht ist großzügig (gegen Lücken), alle weiteren Schichten bleiben eng an ihrem Farbton (Härte etwa 75 bis 95 %),
+    // damit Abstufungen als eigene Schichten sichtbar werden statt von einer weichen Maske verschluckt zu werden
+    var margin = li === 0 ? 30 * P.mf : (2 + 6 * Math.pow(1 - t2, 1.3)) * (0.85 + 0.3 * (P.mf - 0.7) / 0.6);
+    var keep = 1 - 0.5 * Math.pow(t2, 0.8);
+    return { P: P, t2: t2, width: width, margin: margin, keep: keep, info: { col: P.col, w: Math.round(width), hard: Math.round(clamp(100 - margin * 3, 5, 95)), keep: Math.round(keep * 100) },
+      so: { color: P.col, width: width, human: set.human, angle: set.angle + P.ao, seed: P.seed, keep: keep, base: t2 < 0.5, type: set.type, guide: set.guide, calm: set.flow === "calm" ? set.calm : null, key: "m" + P.k } };
+  }
+  // Teil 3: Maske einer Schicht; liefert die Fläche, raw liegt in A.raw
+  function mpLayerRaw(A, Gm, pal, li, ls) {
+    var n = A.n, raw = A.raw, own = A.own, vin = A.vin, dmin = A.dmin, rank = A.rank, kk = ls.P.k, C = pal.C, margin = ls.margin, area = 0, i, j;
+    var TOL = Math.max(1, Math.round(3 * Gm.w / 960)), cx0 = C[kk * 3], cx1 = C[kk * 3 + 1], cx2 = C[kk * 3 + 2];
+    if (li > 0) { for (i = 0; i < n; i++) A.Om[i] = own[i] === kk ? 1 : 0; dilate(A.Om, A.Dm, A.Tm, Gm.w, Gm.h, TOL); }
+    for (i = 0, j = 0; i < n; i++, j += 3) {
+      if (!vin[i]) { raw[i] = 0; continue; }
+      if (own[i] === kk) { raw[i] = 1; area++; continue; }
+      if (li > 0 && rank[own[i]] < li && !A.Dm[i]) { raw[i] = 0; continue; }   // Fläche einer früheren Schicht: nur im Randstreifen
+      var e0 = Gm.L[j] - cx0, e1 = Gm.L[j + 1] - cx1, e2 = Gm.L[j + 2] - cx2, dk = Math.sqrt(e0 * e0 + e1 * e1 + e2 * e2) - dmin[i];
+      raw[i] = dk <= margin ? 1 : dk >= margin * 1.6 ? 0 : 1 - (dk - margin) / (margin * 0.6);
+    }
+    return area;
+  }
+  function mpUse(area, n, li) { return area > n * 0.0008 || li === 0; }
+  async function buildMagic(defer) {   // defer (Turbo im Stapel): nur verteilen, die Layer legt der Stapel selbst zusammen
+    var mp = V.mp, tok = ++mpTok;
+    mp.busy = true; mp.result = null; mp.prog = 0; mp.layers = [];
+    if (!mp.pal || mp.pal.N !== S.mp.layers) { mp.pal = makePalette(); calmReset(); }
+    var ta0 = performance.now(), par = poolOn(), jobs = [], skMs = 0, li;
+    var pal = mp.pal, G = qpGrids(), Gm = G.m, vb = vidBox(), L = pal.list.length, set = S.mp;
+    mp.n = L; mpPanel(); need();
+    if (par && !defer && !V.batch) poolCancel();   // ältere, überholte Vorschau-Aufträge verwerfen
+    if (par) {   // Turbo: jeder Thread ordnet die Pixel selbst zu und rechnet die Maske seiner Schichten, der Hauptthread ist sofort frei
+      if (!pal.tok) pal.tok = ++gridTok;
+      var pan = set.flow === "calm" ? calmPan() : null, mset = { width: set.width, human: set.human, angle: set.angle, type: set.type, guide: set.guide, flow: set.flow, calm: set.calm };
+      for (li = 0; li < L; li++) {
+        var ls0 = mpLayerSet(pal, li, set); mp.layers.push(ls0.info);
+        if (pan) ls0.so.pan = pan;
+        jobs.push({ mp: { li: li, pal: pal, vb: vb, set: mset }, o: ls0.so, qg: G, p: poolSketch(null, ls0.so, { li: li, pal: pal, ptok: pal.tok, vb: vb, set: mset }) });
+      }
+      pfAdd("analyse", performance.now() - ta0);
+      if (defer) { mp.prog = L; mp.busy = false; return { jobs: jobs }; }
+      var res0 = mp.canvas && mp.canvas.width === F.ow ? mp.canvas : (mp.canvas = canvas(F.ow, F.oh)), rx0 = res0.getContext("2d"), tw0 = performance.now();
+      rx0.globalCompositeOperation = "source-over"; rx0.globalAlpha = 1; rx0.clearRect(0, 0, F.ow, F.oh);
+      for (li = 0; li < jobs.length; li++) {
+        var bmp = null, fb = false; try { bmp = await jobs[li].p; } catch (er) { fb = true; }
+        if (tok !== mpTok || !V || V.mp !== mp) { if (bmp) bmp.close(); dropJobs(jobs.slice(li + 1)); return; }
+        if (bmp) { rx0.drawImage(bmp, 0, 0); bmp.close(); }
+        else if (fb) rx0.drawImage(jobFallback(jobs[li]), 0, 0);
+        mp.prog = li + 1; mp.preview = res0; mpPanel(); need();
+      }
+      pfAdd("strokes", performance.now() - tw0);
+      mp.result = res0; mp.busy = false; mpPanel(); need(); updateSide();
+      return;
+    }
+    var A = mpArrays(Gm, pal, vb);
     await new Promise(function (r2) { setTimeout(r2, 0); });
     if (tok !== mpTok || !V || V.mp !== mp) return;
     var res = mp.canvas && mp.canvas.width === F.ow ? mp.canvas : (mp.canvas = canvas(F.ow, F.oh)), rx = res.getContext("2d");
     var lay = mp.lay && mp.lay.width === F.ow ? mp.lay : (mp.lay = canvas(F.ow, F.oh));
     rx.globalCompositeOperation = "source-over"; rx.globalAlpha = 1; rx.clearRect(0, 0, F.ow, F.oh);
-    var L = pal.list.length, raw = new Float32Array(n);
-    // Eigene Fläche schützen: Rang jeder Farbe in der Malreihenfolge. Eine Schicht darf nur dort über ihren Bereich hinaus,
-    // wo später noch eine andere Schicht malt. Auf schon gemalte Schichten nur in einem schmalen Randstreifen (Toleranz),
-    // damit Übergänge natürlich bleiben und keine Lücken entstehen.
-    var rank = new Int16Array(256).fill(9999); pal.list.forEach(function (P0, r0) { rank[P0.k] = r0; }); rank[255] = -1;
-    var TOL = Math.max(1, Math.round(3 * Gm.w / 960)), Om = new Uint8Array(n), Dm = new Uint8Array(n), Tm = new Uint8Array(n);
-    function dilate(src, dst, tmp, W2, H2, r) {
-      var x2, y2, c2, last;
-      for (y2 = 0; y2 < H2; y2++) { last = -1e9; for (x2 = 0; x2 < W2; x2++) { if (src[y2 * W2 + x2]) last = x2; tmp[y2 * W2 + x2] = x2 - last <= r ? 1 : 0; }
-        last = 1e9; for (x2 = W2 - 1; x2 >= 0; x2--) { if (src[y2 * W2 + x2]) last = x2; if (last - x2 <= r) tmp[y2 * W2 + x2] = 1; } }
-      for (x2 = 0; x2 < W2; x2++) { last = -1e9; for (y2 = 0; y2 < H2; y2++) { if (tmp[y2 * W2 + x2]) last = y2; dst[y2 * W2 + x2] = y2 - last <= r ? 1 : 0; }
-        last = 1e9; for (y2 = H2 - 1; y2 >= 0; y2--) { if (tmp[y2 * W2 + x2]) last = y2; if (last - y2 <= r) dst[y2 * W2 + x2] = 1; } }
-    }
-    for (var li = 0; li < L; li++) {
-      var P = pal.list[li], t2 = L > 1 ? li / (L - 1) : 0, kk = P.k;
-      // Untere Schichten: großzügige Maske, dicke Striche, volle Deckung. Obere: enger, feiner und lichter, damit darunter durchscheint.
-      var width = Math.max(2, S.mp.width * (1.9 - 1.35 * t2) * P.wf);
-      // Härte: nur die Grundschicht ist großzügig (gegen Lücken), alle weiteren Schichten bleiben eng an ihrem Farbton (Härte etwa 75 bis 95 %),
-      // damit Abstufungen als eigene Schichten sichtbar werden statt von einer weichen Maske verschluckt zu werden
-      var margin = li === 0 ? 30 * P.mf : (2 + 6 * Math.pow(1 - t2, 1.3)) * (0.85 + 0.3 * (P.mf - 0.7) / 0.6);
-      var keep = 1 - 0.5 * Math.pow(t2, 0.8), alpha = 1 - 0.32 * t2;
-      var hardness = Math.round(clamp(100 - margin * 3, 5, 95)), area = 0;
-      var cx0 = C[kk * 3], cx1 = C[kk * 3 + 1], cx2 = C[kk * 3 + 2];
-      if (li > 0) { for (i = 0; i < n; i++) Om[i] = own[i] === kk ? 1 : 0; dilate(Om, Dm, Tm, Gm.w, Gm.h, TOL); }
-      for (i = 0, j = 0; i < n; i++, j += 3) {
-        if (!vin[i]) { raw[i] = 0; continue; }
-        if (own[i] === kk) { raw[i] = 1; area++; continue; }
-        if (li > 0 && rank[own[i]] < li && !Dm[i]) { raw[i] = 0; continue; }   // Fläche einer früheren Schicht: nur im Randstreifen
-        var e0 = Gm.L[j] - cx0, e1 = Gm.L[j + 1] - cx1, e2 = Gm.L[j + 2] - cx2, dk = Math.sqrt(e0 * e0 + e1 * e1 + e2 * e2) - dmin[i];
-        raw[i] = dk <= margin ? 1 : dk >= margin * 1.6 ? 0 : 1 - (dk - margin) / (margin * 0.6);
-      }
-      mp.layers.push({ col: P.col, w: Math.round(width), hard: hardness, keep: Math.round(keep * 100) });
-      if (area > n * 0.0008 || li === 0) {
-        sketch(raw, { color: P.col, width: width, human: S.mp.human, angle: S.mp.angle + P.ao, seed: P.seed, keep: keep, base: t2 < 0.5, type: S.mp.type, guide: S.mp.guide, calm: S.mp.flow === "calm" ? S.mp.calm : null, key: "m" + kk }, lay);
-        rx.drawImage(lay, 0, 0);
-      }
+    for (li = 0; li < L; li++) {
+      var ls = mpLayerSet(pal, li, set), area = mpLayerRaw(A, Gm, pal, li, ls);
+      mp.layers.push(ls.info);
+      var ts0 = performance.now();
+      if (mpUse(area, A.n, li)) { sketch(A.raw, ls.so, lay); rx.drawImage(lay, 0, 0); }
+      skMs += performance.now() - ts0; pfAdd("strokes", performance.now() - ts0);
       mp.prog = li + 1; mp.preview = res; mpPanel(); need();
       await new Promise(function (r3) { setTimeout(r3, 0); });
       if (tok !== mpTok || !V || V.mp !== mp) return;
     }
+    pfAdd("analyse", performance.now() - ta0 - skMs);
     mp.result = res; mp.busy = false; mpPanel(); need(); updateSide();
   }
+
   function slotSave(i) { if (!V.mp || !V.mp.pal) return; MPSLOTS[i] = { pal: V.mp.pal, set: Object.assign({}, S.mp) }; updateSide(); note(fmt(t("mpSaved"), { n: i + 1 })); }
   function slotLoad(i) { var sl = MPSLOTS[i]; if (!sl) return; if (V.mp) endMP(); startMP(sl); updateSide(); }
   function slotsHTML() {
@@ -1554,11 +2008,17 @@
     if (window.Mp4Muxer) return Promise.resolve();
     return new Promise(function (res, rej) { var s = document.createElement("script"); s.src = "mp4-muxer.js"; s.onload = res; s.onerror = function () { rej(new Error("mp4-muxer.js")); }; document.head.appendChild(s); });
   }
+  var encHw = null, noHwEnc = false;
   async function pickVideoCodec(w, h, br, fps) {
     var list = ["avc1.640028", "avc1.4d0028", "avc1.42e028"];
     for (var i = 0; i < list.length; i++) {
-      var cfg = { codec: list[i], width: w, height: h, bitrate: br, bitrateMode: "variable", framerate: fps, latencyMode: "quality", avc: { format: "avc" } };
-      try { var r = await VideoEncoder.isConfigSupported(cfg); if (r.supported) return cfg; } catch (e) {}
+      var cfg = { codec: list[i], width: w, height: h, bitrate: br, bitrateMode: "variable", framerate: fps, latencyMode: "quality", avc: { format: "avc" }, hardwareAcceleration: "prefer-hardware" };
+      // seit v0.73 zuerst der Hardware-Encoder der Grafikkarte (bei NVIDIA: NVENC), sonst der Standardweg des Browsers
+      for (var hw = 0; hw < 2; hw++) {
+        if (hw) delete cfg.hardwareAcceleration;
+        if (!hw && noHwEnc) continue;
+        try { var r = await VideoEncoder.isConfigSupported(cfg); if (r.supported) { encHw = !hw; return cfg; } } catch (e) {}
+      }
     }
     return null;
   }
@@ -1596,26 +2056,35 @@
       var encErr = null;
       var venc = new VideoEncoder({ output: function (c, m) { muxer.addVideoChunk(c, m); }, error: function (e) { encErr = e; } });
       venc.configure(vcfg);
-      var ev = null;
-      if (S.mode === "video") {
+      var ev = null, rd = S.mode === "video" ? await getReader() : null;
+      pfStart("export", n);
+      if (S.mode === "video" && !rd) {
         ev = document.createElement("video"); ev.muted = true; ev.playsInline = true; ev.preload = "auto"; ev.src = F.url;
         await new Promise(function (res, rej) { ev.onloadeddata = res; ev.onerror = function () { rej(new Error("video")); }; });
       }
-      var cv = canvas(OW, OH), x = cv.getContext("2d");
+      var cv = canvas(OW, OH), x = cv.getContext("2d"), pNext = paintSource(i0), ta;
       for (var i = 0; i < n; i++) {
         if (cancelReq || encErr) break;
+        ta = performance.now();
+        if (rd) { var fr = null; try { fr = await rd.at(tFrame(i0 + i)); } catch (er) { fr = null; }
+          if (!fr) { rd = null; ev = document.createElement("video"); ev.muted = true; ev.playsInline = true; ev.preload = "auto"; ev.src = F.url; await new Promise(function (res, rej) { ev.onloadeddata = res; ev.onerror = function () { rej(new Error("video")); }; }); }
+          else drawVideo(x, fr, OW, OH); }
         if (ev) { await seek(ev, tFrame(i0 + i)); drawVideo(x, ev, OW, OH); }
-        else { x.fillStyle = "#fff"; x.fillRect(0, 0, OW, OH); }
-        var p = await paintSource(i0 + i);
+        else if (!rd) { x.fillStyle = "#fff"; x.fillRect(0, 0, OW, OH); }
+        pfAdd("video", performance.now() - ta); ta = performance.now();
+        var p = await pNext; pNext = i + 1 < n ? paintSource(i0 + i + 1) : null;   // nächste Bemalung entpackt schon, während dieser Frame encodiert
         if (p) { x.drawImage(p, 0, 0); if (p.close) p.close(); }
+        pfAdd("paint", performance.now() - ta); ta = performance.now();
         var vf = new VideoFrame(cv, { timestamp: Math.round(i * us), duration: Math.round(us) });
         venc.encode(vf, { keyFrame: i % (FPS * 2) === 0 }); vf.close();
-        while (venc.encodeQueueSize > 6) await new Promise(function (r2) { setTimeout(r2, 4); });
+        while (venc.encodeQueueSize > 8) await new Promise(function (r2) { venc.addEventListener("dequeue", r2, { once: true }); setTimeout(r2, 20); });
+        pfAdd("encode", performance.now() - ta); if (PF.run) PF.run.done = i + 1;
         if (i % 3 === 0) note(fmt(t("working"), { i: i + 1, n: n, p: Math.round(i / n * (audio ? 94 : 100)) }));
       }
+      if (pNext) pNext.then(function (b) { if (b && b.close) b.close(); }, function () {});
       if (encErr) throw encErr;
       if (cancelReq) { venc.close(); note(t("cancelled")); return; }
-      await venc.flush(); venc.close();
+      ta = performance.now(); await venc.flush(); venc.close(); pfAdd("encode", performance.now() - ta);
       if (audio) {
         note(t("audioW"));
         var aenc = new AudioEncoder({ output: function (c, m) { muxer.addAudioChunk(c, m); }, error: function (e) { encErr = e; } });
@@ -1636,10 +2105,12 @@
       var blob = new Blob([target.buffer], { type: "video/mp4" }), url = URL.createObjectURL(blob), a = document.createElement("a");
       a.href = url; a.download = F.name + "-framepaint" + (S.mode === "video" ? "" : "-nur-painting") + ".mp4"; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
-      note([fmt(t("done"), { mb: dec(blob.size / 1048576, 1) })].concat(notes).join(" "));
+      var pr = pfEnd(n);
+      note([fmt(t("done"), { mb: dec(blob.size / 1048576, 1) }) + pfNote(pr)].concat(notes).join(" "));
     } catch (e) {
-      note(fmt(t("failed"), { e: (e && e.message) || e }));
-    } finally { busy = false; updateSide(); }
+      if (encHw && !noHwEnc) { noHwEnc = true; note(fmt(t("failed"), { e: (e && e.message) || e }) + " " + t("hwRetry")); }
+      else note(fmt(t("failed"), { e: (e && e.message) || e }));
+    } finally { if (PF.run && PF.run.kind === "export") pfEnd(PF.run.done || 0); busy = false; updateSide(); }
   }
 
   // ---------- Oberfläche ----------
@@ -1724,6 +2195,8 @@
     ".fp-row label span{color:var(--soft);font-weight:500;font-variant-numeric:tabular-nums}" +
     ".fp-row input{width:100%;accent-color:var(--ink)}.fp-row input:disabled{opacity:.4}" +
     ".fp-ticks{display:flex;justify-content:space-between;font-size:.76rem;color:var(--soft)}" +
+    ".fp-pfbar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--line);margin:2px 0}.fp-pfbar span{display:block;height:100%}" +
+    ".fp-pfleg{display:flex;flex-wrap:wrap;gap:4px 12px}.fp-pfleg span{display:inline-flex;align-items:center;gap:5px}.fp-pfleg i{display:inline-block;width:9px;height:9px;border-radius:2px}" +
     ".fp-desc{margin:0;color:var(--soft);font-size:.82rem;line-height:1.45}" +
     ".fp-seg{display:flex;flex-wrap:wrap;border:1px solid var(--ink);border-radius:10px;overflow:hidden}" +
     ".fp-seg button{flex:1 1 auto;font:600 .84rem var(--f-body);padding:8px 10px;border:0;background:transparent;color:var(--ink);cursor:pointer}" +
@@ -1888,7 +2361,7 @@
         '<div class="fp-box"><h3>' + t("frameH") + '</h3><p class="fp-desc">' + fmt(t("frameInfo"), { w: vw0, h: vh0 }) + '</p><button type="button" class="fp-qpbtn" data-fp="frame"' + (ready && !busy ? "" : " disabled") + ">" + t("frameSave") + "</button></div>" +
         '<div class="fp-box"><h3>' + t("fps") + '</h3><div class="fp-row"><label for="fp-fps">' + t("fps") + '<span id="fp-fps-v">' + RATES[S.fpsI] + ' fps</span></label>' +
         '<input type="range" id="fp-fps" min="0" max="2" step="1" value="' + S.fpsI + '"' + (locked ? " disabled" : "") + '><div class="fp-ticks"><span>5</span><span>15</span><span>30</span></div></div>' +
-        '<p class="fp-desc">' + (F && F.vw ? fmt(t("fpsInfo"), { n: F.n.toLocaleString(lang === "de" ? "de-DE" : "en-GB"), f: F.fps }) + ". " : "") + (locked ? t("fpsLock") : "") + "</p></div>";
+        '<p class="fp-desc">' + (F && F.vw ? fmt(t("fpsInfo"), { n: F.n.toLocaleString(lang === "de" ? "de-DE" : "en-GB"), f: F.fps }) + ". " : "") + (locked ? t("fpsLock") : "") + "</p></div>" + perfHTML();
     }
     sc.innerHTML = html2;
     if (S.tab === "paint" && S.cmode === "mix") hslTracks();
@@ -2147,6 +2620,7 @@
     if (el.dataset.hsl) { S.recent = [S.color].concat(S.recent.filter(function (q) { return q !== S.color; })).slice(0, 10); var rc = V.root.querySelector(".fp-mbody"); if (rc) updateSide(); return; }
     if (el.dataset.opt) {
       S[el.dataset.opt] = el.checked;
+      if (el.dataset.opt === "turbo") { if (!el.checked) poolKill(); updateSide(); }
       if (el.dataset.opt === "onion") reloadOnion(); else need();
       el.blur();
     }
@@ -2185,7 +2659,7 @@
     if (fsEl()) { try { var ex = document.exitFullscreen || document.webkitExitFullscreen; var pr = ex.call(document); if (pr && pr.catch) pr.catch(function () {}); } catch (er) {} }
     if (!V) return;
     cancelReq = true;
-    storeCurrent();
+    storeCurrent(); dropReader(); poolKill();
     if (V.vid) { V.vid.pause(); }
     window.removeEventListener("pointermove", onMove); window.removeEventListener("pointerup", onUp); window.removeEventListener("pointercancel", onUp);
     window.removeEventListener("keydown", onKey); window.removeEventListener("keyup", onKeyUp); window.removeEventListener("blur", onBlurWin); window.removeEventListener("resize", onResize);
@@ -2196,5 +2670,6 @@
     V = null;
   }
 
-  window.FramePainter = { mount: mount, unmount: unmount, _debug: function () { return { F: F, V: V, S: S, goFrame: goFrame, exportMP4: doExport }; } };
+  if (WK) workerMain();
+  else window.FramePainter = { mount: mount, unmount: unmount, _debug: function () { return { F: F, V: V, S: S, goFrame: goFrame, exportMP4: doExport, pool: poolGet, reader: getReader, perf: PF }; } };
 })();
