@@ -310,3 +310,12 @@ automatisch hochziehen, niedrige Hindernisse bis 1,25 m im Lauf überklettern.
 - `td_<anim>`: Bedeutung von 0–100 % je Animation (unter dem Titel).
 - Zeitbasis: Mini-Hüpfer `hop.dur` (Flugzeit, move.js), Stolpern `stunK` (Aufprall + Stolpern, move.js `stunDur`). Vorführung: Landeblock 2,4 m, Slide gehalten (`hold`), Hängen 3,3 s, Laufband startet mit Zieltempo.
 - Prüfwerkzeug (flüchtig): /tmp/lt26/audit.js misst je Animation Anteil aktiv, max. Stärke, erreichte Zeit 0–100 %.
+
+## Körpermaße, Schlüsselbein, Gewichte malen (seit v0.27)
+- `Runner.setBody(body)`: Knochen-Abstände + IK-Längen (`this.L`: thigh, shin, uarm, larm, ankle) in Runner-Einheiten. `Figur.runnerBody()` liefert sie aus der eigenen Figur (Knochenposition ÷ k, larm + 4 cm Griffpunkt in der Handfläche). Gesetzt in `syncFig` (play.js, animed.js) und in `Figur.follow`. Dummy = `setBody(null)` = alte Konstanten. Gemessen: Hände beim Hängen/Hochziehen vorher 10–15 cm neben dem IK-Ziel, jetzt 0.
+- Hängen: reichen die Arme nicht (`uarm + larm`), hebt `this.reach` den Körper (pivot) an, höchstens 0,35.
+- `Figur.follow`: `spread` (Arme vom Körper) wird mit dem Hand-IK-Gewicht ausgeblendet, sonst rutschen die Hände vom Griff.
+- `clavicle()` (runner.js, `CLAV` k/max): ab ~45° Armhebung (im Brust-Raum) dreht das Schlüsselbein um die Vorwärtsachse nach oben, Oberarm gegengedreht. Läuft vor dem Hand-IK.
+- rig.js: `denseWeights` (Segment → Glättung mit `softB` je Körperteil → Tupfer `paint`), `applyDab`, `packWeights`, `computeWeights` = alles zusammen. Standard-Rig ohne softB/paint gibt bitgenau die Gewichte aus figur.bin. Tupfer `[Knochen, 1|-1|0, x, y, z, r, Stärke, gespiegelt]` in A-Pose-Koordinaten (unabhängig von Punktnummern).
+- riged.js: Pinsel nur in der A-Pose (Treffer über ungeskinntes Hilfsnetz `pm`), dichte Gewichte `this.W` einmal je Figur, jeder Tupfer packt nur die betroffenen Punkte neu. Strich-Ende → `rigDirty()` (figur.js), damit Testlauf/Animations-Editor die Figur neu aus dem gespeicherten Rig rechnen.
+- Noahs Rig mit Strichen fest einbauen: in `RIG_DEFAULT` eintragen (softB, paint) und `werkzeuge/rig_einbauen.js` laufen lassen (figur.bin neu), sonst passen Standard-Rig und figur.bin nicht zusammen.

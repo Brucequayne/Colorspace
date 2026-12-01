@@ -161,7 +161,7 @@ export class AnimEd {
     loadFigur().then((d) => { if (this.dead) return; this.fig = new Figur(this.engine.scene, d, cloneLook(store.get(KEYS.char, null))); this.fig.root.scale.setScalar(TW.size / 1.4); this.syncFig(); }).catch(() => {});
     this.syncFig();
   }
-  syncFig() { const c = this.figMode === "char" && !!this.fig; this.runner.setVisible(!c); if (this.fig) this.fig.setVisible(c); }
+  syncFig() { const c = this.figMode === "char" && !!this.fig; this.runner.setVisible(!c); if (this.fig) this.fig.setVisible(c); this.runner.setBody(c ? this.fig.runnerBody() : null); }
   saveUI() { const u = store.get(KEYS.ui, {}) || {}; u.anSel = this.sel; u.anPart = this.part; u.fig = this.figMode; store.set(KEYS.ui, u); }
   // ---------- Oberfläche ----------
   buildUI() {

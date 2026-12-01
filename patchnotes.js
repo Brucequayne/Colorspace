@@ -3,6 +3,19 @@
    Die Versionsnummer auf den Kacheln kommt aus dem obersten Eintrag. */
 window.PATCHNOTES = {
   polyrunner: [
+    { v: "0.27", t: "2026-12-01T09:30:00+01:00",
+      de: ["Die Animation rechnet jetzt mit den echten Körpermaßen deiner Figur. Vorher nahm sie die Maße des Dummys, die Arme der Figur sind aber deutlich kürzer (Unterarm gut ein Drittel). Dadurch griffen die Hände beim Hängen, Schwingen und Hochziehen 10–15 cm neben die Kante, jetzt sitzen sie genau.",
+           "Beim Hängen hängt der Körper so hoch, dass die Arme die Kante wirklich erreichen. Die Arme sind dabei gestreckt statt angewinkelt.",
+           "Schlüsselbein geht mit: Hebt sich ein Arm über etwa 45°, dreht das Schlüsselbein bis zu 24° nach oben mit. Schulter und Hals werden bei Armen über dem Kopf weniger gezogen. Gilt für Figur und Dummy.",
+           "Rig-Reiter: Gewichte malen. Pinsel an, Gelenk wählen, mit der linken Maus auf die Haut malen (Mehr / Weniger / Glätten, Größe, Stärke, Symmetrie; Strg = umgekehrt, Umschalt = glätten). Die Farben zeigen live, wie stark sich die Haut mit dem Teil bewegt.",
+           "Die Striche werden als Tupfer im Raum gespeichert, nicht an Punktnummern. Sie bleiben also auch nach einem Modellwechsel erhalten. Sie gelten im Testlauf und im Animations-Editor und werden mit „Rig exportieren“ mitgeliefert.",
+           "Rig-Reiter: Weichheit nur für das gewählte Körperteil, damit z. B. das Knie härter und die Schulter weicher übergehen kann. „wie überall“ nimmt wieder den gemeinsamen Wert."],
+      en: ["The animation now uses the real body proportions of your figure. Before, it used the dummy's, but the figure's arms are clearly shorter (forearm by about a third). Because of that the hands missed the ledge by 10–15 cm when hanging, swinging and pulling up; now they sit exactly on it.",
+           "When hanging, the body hangs high enough for the arms to really reach the ledge. The arms are straight instead of bent.",
+           "The collarbone follows: when an arm rises above about 45°, the collarbone turns up by up to 24°. Shoulder and neck are pulled less with arms over the head. Applies to figure and dummy.",
+           "Rig tab: paint weights. Brush on, pick a joint, paint on the skin with the left mouse (More / Less / Smooth, size, strength, symmetry; Ctrl = inverse, Shift = smooth). The colours show live how strongly the skin moves with the part.",
+           "Strokes are stored as dabs in space, not as point numbers, so they survive a model change. They apply in the test run and the animation editor and are included with “Export rig”.",
+           "Rig tab: softness for the selected body part only, so e.g. the knee can be harder and the shoulder softer. “as everywhere” uses the shared value again."] },
     { v: "0.26.2", t: "2026-12-01T05:15:00+01:00",
       de: ["Animations-Editor: Die Gelenkpunkte sitzen jetzt genau auf den Drehpunkten aus dem Rig (Charakter-Editor → Rig), dazu Linien für die Körperteile wie dort. Vorher lagen die Punkte am Ende des jeweiligen Körperteils, deshalb saß z. B. der Bauch-Punkt auf Brusthöhe. Die Animationen selbst drehten schon immer um die richtigen Punkte aus dem Rig.",
            "Beim Überfahren steht am Mauszeiger, welcher Drehpunkt das ist und welches Körperteil sich beim Ziehen dreht (z. B. „Knie → Unterschenkel“). Man greift am Drehpunkt, das Körperteil folgt der Mausbewegung.",

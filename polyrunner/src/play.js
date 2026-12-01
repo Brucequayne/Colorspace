@@ -72,7 +72,7 @@ export class Play {
     }
     this.syncFig();
   }
-  syncFig() { const c = this.figMode === "char" && !!this.fig; this.runner.setVisible(!c); if (this.fig) this.fig.setVisible(c); }
+  syncFig() { const c = this.figMode === "char" && !!this.fig; this.runner.setVisible(!c); if (this.fig) this.fig.setVisible(c); this.runner.setBody(c ? this.fig.runnerBody() : null); }
   // Körpergröße geändert: Maßstab überall nachziehen
   rescale() {
     this.k = kOf(); this.sw.k = this.k; this.runner.ws = this.k; this.rg.scale.setScalar(this.k);

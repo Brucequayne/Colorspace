@@ -93,12 +93,14 @@ export const BONES = [
   ["LeftUpperLeg", "Hips", [0.1, 0, 0]], ["LeftLowerLeg", "LeftUpperLeg", [0, -L_THIGH, 0]], ["LeftFoot", "LeftLowerLeg", [0, -L_SHIN, 0]], ["LeftToes", "LeftFoot", [0, -0.05, 0.13]],
   ["RightUpperLeg", "Hips", [-0.1, 0, 0]], ["RightLowerLeg", "RightUpperLeg", [0, -L_THIGH, 0]], ["RightFoot", "RightLowerLeg", [0, -L_SHIN, 0]], ["RightToes", "RightFoot", [0, -0.05, 0.13]]
 ];
+export const CLAV = { k: 0.32, max: 0.42 };   // Schlüsselbein: Anteil der Armhebung über ~45°, höchstens (Bogenmaß)
+const FWD = new THREE.Vector3(0, 0, 1);
 const REST = new THREE.Vector3(0, -1, 0), UPV = new THREE.Vector3(0, 1, 0), DOWN = new THREE.Vector3(0, -1, 0);
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
 
 // Zwei-Knochen-IK in der Seitenebene: Fuß f Meter vor und d Meter unter der Hüfte → [Oberschenkel x, Knie x]
-function legIK(f, d) {
-  const L1 = L_THIGH, L2 = L_SHIN, D = clamp(Math.hypot(f, d), 0.12, L1 + L2 - 0.002);
+function legIK(f, d, L1, L2) {
+  const D = clamp(Math.hypot(f, d), 0.12, L1 + L2 - 0.002);
   const knee = Math.PI - Math.acos(clamp((L1 * L1 + L2 * L2 - D * D) / (2 * L1 * L2), -1, 1));
   const phi = Math.atan2(f, d), alpha = Math.acos(clamp((L1 * L1 + D * D - L2 * L2) / (2 * L1 * D), -1, 1));
   return [-(phi + alpha), knee];
@@ -127,7 +129,15 @@ export class Runner {
     this.t = 0; this.phase = 0; this.lean = 0; this.roll = 0; this.flip = 0; this.hipY = 0; this.armPh = 0; this.airPh = 0;
     this.pelOff = 0; this.foot = { Left: { o: 0, p: 0, dx: 0, w: 1 }, Right: { o: 0, p: 0, dx: 0, w: 1 } }; this.ikW = 0; this.rag = null;
     this.terr = { up: 0, dn: 0, rough: 0 };   // Gelände: Treppe hoch/runter, Hindernisse (geglättet)
+    this.L = { thigh: L_THIGH, shin: L_SHIN, uarm: L_UARM, larm: L_LARM, ankle: ANKLE };   // Gliedmaßen für die IK (seit v0.27 je Figur)
     this.lastMode = "idle"; this.blend = 0; this.jump = null; this.lastJumpId = 0; this.gaitBeta = 0.3; this.pend = null; this.pivZ = 0; this.brushW = 0; this.hipPrev = 0;
+  }
+  // Körpermaße der sichtbaren Figur übernehmen (seit v0.27): Knochen-Abstände + IK-Längen in Runner-Einheiten; null = Dummy-Maße
+  setBody(body) {
+    if ((body || null) === (this.body || null)) return; this.body = body || null;
+    BONES.forEach(([n, , pos]) => { const p = body && body.pos[n] ? body.pos[n] : pos; this.b[n].position.set(p[0], p[1], p[2]); });
+    this.L = body ? Object.assign({}, body.L) : { thigh: L_THIGH, shin: L_SHIN, uarm: L_UARM, larm: L_LARM, ankle: ANKLE };
+    this.root.updateMatrixWorld(true);
   }
   buildBody(hex) {
     const mat = this.mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(hex), roughness: 0.7, metalness: 0, flatShading: true });
@@ -191,7 +201,7 @@ export class Runner {
     aimBone(A, u, w); aimBone(B, pA.clone().addScaledVector(dirT, dist).sub(elbow).normalize(), w);
     [A, B].forEach((bn) => { const c = this.cur[bn.name], o = this.ko && this.ko[bn.name]; if (c) { c[0] = bn.rotation.x - (o ? o[0] : 0); c[1] = bn.rotation.y - (o ? o[1] : 0); c[2] = bn.rotation.z - (o ? o[2] : 0); } if (this.ikB) this.ikB[bn.name] = 1; });
   }
-  armIK(side, target, pole, w) { this.limbIK(side + "UpperArm", side + "LowerArm", L_UARM, L_LARM, target, pole, w); }
+  armIK(side, target, pole, w) { this.limbIK(side + "UpperArm", side + "LowerArm", this.L.uarm, this.L.larm, target, pole, w); }
   // lokaler Punkt der Figur (x links, y hoch, z vorne, ab Füßen) → Welt
   local(x, y, z) { const c = Math.cos(this.root.rotation.y), s = Math.sin(this.root.rotation.y), r = this.root.position; return new THREE.Vector3(r.x + x * c + z * s, r.y + y, r.z - x * s + z * c); }
   ldir(x, y, z) { const c = Math.cos(this.root.rotation.y), s = Math.sin(this.root.rotation.y); return new THREE.Vector3(x * c + z * s, y, -x * s + z * c); }
@@ -232,12 +242,12 @@ export class Runner {
         if (own) { const F = this.foot[side]; d -= F.o; if (wp != null) wp += F.p; else wp = F.p; }
         else if (terrain) { const F = this.ground(side, f, lat || 0); F.o = damp(F.o, F.tgt, 22, dt); F.p = damp(F.p, F.pt, 14, dt); d -= F.o; if (wp != null) wp += F.p; else wp = F.p; }
       }
-      const c = Math.cos(comp), sn = Math.sin(comp), a = legIK(f * c + d * sn, d * c - f * sn);
+      const c = Math.cos(comp), sn = Math.sin(comp), a = legIK(f * c + d * sn, d * c - f * sn, this.L.thigh, this.L.shin);
       P[side + "UpperLeg"] = [a[0], 0, lat ? Math.atan2(lat, Math.max(0.3, d)) : 0]; P[side + "LowerLeg"] = [a[1], 0, 0];
       P[side + "Foot"] = [wp != null ? clamp(wp - (a[0] + a[1]) - comp, -1.3, 1.3) : clamp(-(a[0] + a[1]) - comp, -0.9, 0.9) * 0.7, 0, 0];
     };
     const arm = (side, sh, el, out) => { const sg = side === "Left" ? 1 : -1; P[side + "UpperArm"] = [sh, 0, sg * (out || 0.12)]; P[side + "LowerArm"] = [el, 0, 0]; };
-    const stand = HIP_H - ANKLE;
+    const stand = HIP_H - this.L.ankle;
     const add = (n, x, y, z) => { const p = P[n] || (P[n] = [0, 0, 0]); p[0] += x || 0; p[1] += y || 0; p[2] += z || 0; };
 
     if (loco) {
@@ -552,16 +562,42 @@ export class Runner {
     this.keyStep(PW, s, mode, dt); this.applyKeys();
     // Pendeln beim Hängen: der ganze Körper dreht um die Hände
     if (mode === "hang" && this.pend) this.applyPendulum(s.hang);
+    // Schlüsselbein hebt sich mit, wenn der Arm hochgeht (seit v0.27), sonst zieht der Arm Hals und Brust mit
+    this.clavicle();
     // IK: Hände an Kante/Wand, Beine beim Slide an Bodenpunkte
     this.ikB = {}; this.ikW = damp(this.ikW, hands ? hands.w : 0, 14, dt);
     if ((hands && this.ikW > 0.01) || legIKs) this.root.updateMatrixWorld(true);
+    // Hängen (seit v0.27): reichen die Arme der Figur nicht bis zur Kante, hängt der Körper entsprechend höher (sonst greifen die Hände ins Leere)
+    let reach = 0;
+    if (hands && this.ikW > 0.01 && mode === "hang") {
+      const rl = this.L.uarm + this.L.larm - 0.012;
+      ["Left", "Right"].forEach((sd) => { if (hands.only && hands.only !== sd) return; const tg = sd === "Left" ? hands.L : hands.R, sp = this.b[sd + "UpperArm"].getWorldPosition(_v).divideScalar(this.ws), dd = sp.distanceTo(tg) - rl;
+        if (dd > 0) reach = Math.max(reach, dd / Math.max(0.6, (tg.y - sp.y) / Math.max(1e-4, sp.distanceTo(tg)))); });
+    }
+    this.reach = damp(this.reach || 0, Math.min(0.35, reach), 16, dt);
+    if (this.reach > 0.001) { this.pivot.position.y += this.reach; this.root.updateMatrixWorld(true); }
     if (hands && this.ikW > 0.01) {
       const away = hands.n.clone().multiplyScalar(0.6);
       if (!hands.only || hands.only === "Left") this.armIK("Left", hands.L, away.clone().addScaledVector(hands.right, -0.7).add(_v.set(0, -0.3, 0)), this.ikW);
       if (!hands.only || hands.only === "Right") this.armIK("Right", hands.R, away.clone().addScaledVector(hands.right, 0.7).add(_v.set(0, -0.3, 0)), this.ikW);
     }
-    if (legIKs) { this.legW = damp(this.legW || 0, 1, 12, dt); legIKs.forEach((L) => this.limbIK(L.side + "UpperLeg", L.side + "LowerLeg", L_THIGH, L_SHIN, L.target, L.pole, this.legW)); }
+    if (legIKs) { this.legW = damp(this.legW || 0, 1, 12, dt); legIKs.forEach((L) => this.limbIK(L.side + "UpperLeg", L.side + "LowerLeg", this.L.thigh, this.L.shin, L.target, L.pole, this.legW)); }
     else this.legW = 0;
+  }
+  // Schulterblatt-Rhythmus (seit v0.27): ab ~45° Armhebung (nach vorn oder zur Seite) dreht das Schlüsselbein nach oben, bis ~24° bei Arm über Kopf.
+  // Der Oberarm wird gegengedreht und behält seine Richtung, nur das Schultergelenk wandert mit hoch.
+  clavicle() {
+    const C = this.b.Chest; if (!C) return;
+    this.root.updateMatrixWorld(true); C.getWorldQuaternion(_q); _q.invert();
+    ["Left", "Right"].forEach((sd) => {
+      const S = this.b[sd + "Shoulder"], U = this.b[sd + "UpperArm"], Lo = this.b[sd + "LowerArm"];
+      const dir = Lo.getWorldPosition(_v2).sub(U.getWorldPosition(_v)).normalize().applyQuaternion(_q);
+      const elev = Math.acos(clamp(-dir.y, -1, 1)), r = clamp((elev - 0.75) * CLAV.k, 0, CLAV.max);
+      if (r < 0.002) return;
+      _q2.setFromAxisAngle(FWD, (sd === "Left" ? 1 : -1) * r);
+      S.quaternion.multiply(_q2); U.quaternion.premultiply(_q2.invert());
+    });
+    this.root.updateMatrixWorld(true);
   }
   // Zeit (0…1) und Spiegelung je laufender Animation für die Keyframes; Gewichte weich nachgeführt (kein Springen beim Moduswechsel)
   keyStep(PW, s, mode, dt) {

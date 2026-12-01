@@ -35,8 +35,11 @@ let DATA = null, LOADING = null, BASE = null;
 // Rig (seit v0.21): ohne eigenes Rig gelten die Gewichte aus figur.bin, sonst werden sie im Browser neu berechnet (rig.js)
 function withRig(rig) { const r = cloneRig(rig); DATA = sameRig(r, RIG_DEFAULT) ? Object.assign({}, BASE, { rig: cloneRig(RIG_DEFAULT), base: BASE }) : rigData(BASE, r); return DATA; }
 export function setRig(rig) { if (!BASE) return null; return withRig(rig); }
+// Gewichte wurden im Rig-Reiter gemalt (seit v0.27): beim nächsten Laden (Testlauf, Animations-Editor) neu aus dem gespeicherten Rig rechnen
+export function rigDirty() { DATA = null; }
 export function loadFigur() {
   if (DATA) return Promise.resolve(DATA);
+  if (BASE) return Promise.resolve(withRig(store.get(KEYS.rig, null)));
   if (LOADING) return LOADING;
   LOADING = fetch("./polyrunner/model/figur.bin" + (PRU.stamp ? "?v=" + PRU.stamp : "")).then((r) => { if (!r.ok) throw new Error("figur.bin " + r.status); return r.arrayBuffer(); }).then((buf) => {
     const dv = new DataView(buf), hl = dv.getUint32(4, true);
@@ -193,6 +196,7 @@ function makeMaterial(head) {
 }
 
 // ---------- Figur ----------
+const clamp01 = (v) => v < 0 ? 0 : v > 1 ? 1 : v;
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), DN = new THREE.Vector3(0, -1, 0);
 export class Figur {
   constructor(scene, data, look) {
@@ -260,14 +264,24 @@ export class Figur {
   }
   // Pose vom (unsichtbaren) Runner übernehmen: lokale Drehungen 1:1, Becken skaliert
   follow(r, ws) {
+    if (r.setBody && r.body !== this.runnerBody()) r.setBody(this.runnerBody());   // Runner rechnet mit den Maßen dieser Figur (ab dem nächsten Bild)
     for (const n in this.b) this.b[n].quaternion.copy(r.b[n].quaternion);
     // Arme etwas weiter vom Körper (breitere Hüfte als beim Runner), sonst streifen die Hände die Oberschenkel
-    const sp = this.data.rig ? this.data.rig.spread : 0.12;
+    const sp = (this.data.rig ? this.data.rig.spread : 0.12) * (1 - clamp01(r.ikW || 0));   // nicht, solange die Hände per IK greifen (sonst rutschen sie vom Griff)
     this.b.LeftUpperArm.quaternion.premultiply(_q.setFromAxisAngle(_v.set(0, 0, 1), sp));
     this.b.RightUpperArm.quaternion.premultiply(_q.setFromAxisAngle(_v.set(0, 0, 1), -sp));
     this.pivot.position.copy(r.pivot.position).multiplyScalar(this.k);
     this.pivot.quaternion.copy(r.pivot.quaternion);
     this.root.position.copy(r.root.position).multiplyScalar(ws || 1); this.root.quaternion.copy(r.root.quaternion);
+  }
+  // Maße für den Runner (seit v0.27): Knochen-Abstände dieser Figur in Runner-Einheiten (÷ k), dazu die IK-Längen.
+  // Der Runner rechnet damit Haltung und IK, die Figur übernimmt die Drehungen 1:1 – Hände und Füße landen so dort, wo sie sollen.
+  runnerBody() {
+    if (this._rb) return this._rb;
+    const pos = {}, k = this.k, len = (n) => this.b[n].position.length() / k;
+    for (const n in this.b) pos[n] = this.b[n].position.toArray().map((v) => v / k);
+    const palm = 0.04;      // Griffpunkt etwas in der Handfläche (wie beim Dummy: 0,30 Unterarm-IK bei 0,26 Knochen)
+    return (this._rb = { pos: pos, L: { thigh: len("LeftLowerLeg"), shin: len("LeftFoot"), uarm: len("LeftLowerArm"), larm: len("LeftHand") + palm, ankle: this.data.head.joints.LeftFoot[1] / k } });
   }
   setVisible(v) { this.root.visible = v; }
   // Rig-Editor: Gewichte eines Knochens einfärben (blau wenig → rot voll), Röntgen = halb durchsichtig, damit man die Gelenke sieht
