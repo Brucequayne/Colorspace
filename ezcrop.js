@@ -1,10 +1,10 @@
-/* EZ Crop 0.4 – Videos im Browser auf 9:16, 4:5 oder 1:1 zuschneiden, Crop-Fahrt live per Maus aufnehmen. Für Color Space.
+/* EZ Crop 0.41 – Videos im Browser auf 9:16, 4:5 oder 1:1 zuschneiden, Crop-Fahrt live per Maus aufnehmen. Für Color Space.
    Einbindung: ezcrop.js per script-Tag laden, dann EzCrop.mount(element, "de" | "en") und EzCrop.unmount().
    Für den Export wird mp4-muxer.js (MIT) aus demselben Ordner nachgeladen. Videos verlassen nie das Gerät. */
 (function () {
   "use strict";
 
-  var VERSION = "0.4", FPS = 30, BITRATE = 40000000;   // hohe Bitrate: Export ist Zwischenmaterial fürs Schnittprogramm
+  var VERSION = "0.41", FPS = 30, BITRATE = 40000000;   // hohe Bitrate: Export ist Zwischenmaterial fürs Schnittprogramm
   // TikTok-Variante: fertige Datei zum direkten Hochladen. Mäßige, gleichmäßige Bitrate, damit TikTok möglichst schonend neu kodiert
   var TT_BR30 = 12000000, TT_BR60 = 15000000, TT_HFR = 47;   // ab 47 Bilder/s in der Quelle (50, 59,94, 60) wird mit 60 exportiert
   // Formate: Seitenverhältnis und Full-HD-Ausgabe (Breite immer 1080)
@@ -48,6 +48,7 @@
     noSupport: L2("Dein Browser kann keine Videos kodieren. Bitte Chrome, Edge, Opera oder Safari in aktueller Version verwenden.", "Your browser cannot encode video. Please use a current Chrome, Edge, Opera or Safari."),
     opusNote: L2("Hinweis: Dieser Browser kann kein AAC kodieren, der Ton ist deshalb Opus. Für TikTok besser Chrome oder Edge unter Windows oder macOS nutzen.", "Note: this browser cannot encode AAC, so the audio is Opus. For TikTok, better use Chrome or Edge on Windows or macOS."),
     noAudio: L2("Ohne Ton exportiert: Die Tonspur ließ sich nicht lesen.", "Exported without audio: the audio track could not be read."),
+    swRoute: L2("Der Hardware-Encoder hat Bilder verloren, deshalb wurde mit dem Software-Encoder exportiert (langsamer, aber vollständig).", "The hardware encoder lost frames, so it was exported with the software encoder (slower, but complete)."),
     silentAudio: L2("Die Tonspur ließ sich nicht lesen, der Ton ist deshalb still.", "The audio track could not be read, so the audio is silent."),
     failed: L2("Export fehlgeschlagen: {e}", "Export failed: {e}"),
     bad: L2("Diese Datei konnte nicht als Video geöffnet werden.", "This file could not be opened as a video."),
@@ -272,16 +273,16 @@
     return { w: w, h: h, br: br, fps: FPS };
   }
   function mb1(v) { var s = (v / 1e6).toFixed(1); return lang === "de" ? s.replace(".", ",") : s; }
-  async function pickVideoCodec(sp) {
+  async function pickVideoCodec(sp, swOnly) {
     // Level 4.2 erlaubt die hohe Bitrate (High bis 62,5 Mbit/s), Level 4.0 als Rückfall mit gedeckelter Bitrate.
     // Seit v0.4: je Eintrag zuerst der Hardware-Encoder (Grafikkarte), dann der Software-Encoder – Qualitätsstufe geht vor Hardware.
     var list = [["avc1.64002a", 62.5e6], ["avc1.4d002a", 50e6], ["avc1.42e02a", 50e6], ["avc1.640028", 25e6], ["avc1.4d0028", 20e6], ["avc1.42e028", 20e6]];
     for (var i = 0; i < list.length; i++) {
       var modes = sp.cbr ? ["constant", "variable"] : ["variable"];   // TikTok: gleichmäßige Bitrate ohne Spitzen, falls der Browser das kann
       for (var j = 0; j < modes.length; j++) {
-        for (var hw = 0; hw < 2; hw++) {
+        for (var hw = swOnly ? 1 : 0; hw < 2; hw++) {
           var cfg = { codec: list[i][0], width: sp.w, height: sp.h, bitrate: Math.min(sp.br, list[i][1]), bitrateMode: modes[j], framerate: sp.fps, latencyMode: "quality", avc: { format: "avc" } };
-          if (hw === 0) cfg.hardwareAcceleration = "prefer-hardware";
+          cfg.hardwareAcceleration = hw === 0 ? "prefer-hardware" : swOnly ? "prefer-software" : "no-preference";
           try { var r = await VideoEncoder.isConfigSupported(cfg); if (r.supported) return cfg; } catch (e) {}
         }
       }
@@ -381,7 +382,8 @@
     var cto = null;
     if (vt.ctts) {
       cto = new Array(n).fill(0); var v1 = dv.getUint8(vt.ctts) === 1, nCt = dv.getUint32(vt.ctts + 4), k3 = 0;
-      for (var e3 = 0; e3 < nCt; e3++) { var cc = dv.getUint32(vt.ctts + 8 + e3 * 8), ov = v1 ? dv.getInt32(vt.ctts + 12 + e3 * 8) : dv.getUint32(vt.ctts + 12 + e3 * 8); for (var q3 = 0; q3 < cc && k3 < n; q3++) cto[k3++] = ov; }
+      // Versatz immer mit Vorzeichen lesen: manche Encoder schreiben negative Werte auch in Version 0
+      for (var e3 = 0; e3 < nCt; e3++) { var cc = dv.getUint32(vt.ctts + 8 + e3 * 8), ov = dv.getInt32(vt.ctts + 12 + e3 * 8); for (var q3 = 0; q3 < cc && k3 < n; q3++) cto[k3++] = ov; }
     }
     var key = null;
     if (vt.stss) { key = new Uint8Array(n); var nSs = dv.getUint32(vt.stss + 4); for (var e4 = 0; e4 < nSs; e4++) { var ki = dv.getUint32(vt.stss + 8 + e4 * 4) - 1; if (ki >= 0 && ki < n) key[ki] = 1; } }
@@ -437,6 +439,8 @@
     x.drawImage(src, 0, 0, fw, fh); x.setTransform(1, 0, 0, 1, 0, 0);
   }
 
+  function retryErr(kind) { var e = new Error("retry-" + kind); e.ezRetry = kind; return e; }
+
   // Schneller Weg (seit v0.4): Videospur einmal am Stück mit dem VideoDecoder lesen. Für jedes Ausgabebild gilt das Quellbild,
   // das zu diesem Zeitpunkt zu sehen wäre (letztes Bild mit pts ≤ t), genau wie beim Springen im Video.
   // Liefert false, wenn dieser Weg nicht geht (dann alter Weg); wirft bei Fehlern mitten im Export.
@@ -452,7 +456,16 @@
     lastI = Math.min(S.length - 1, Math.max(lastI, firstI) + 4);   // ein paar Proben mehr: Umsortierung bei B-Bildern
     var outQ = [], wake = null, decErr = null, flushed = false, flushDone = false;
     var ping = function () { if (wake) { var w = wake; wake = null; w(); } };
-    var dec = new VideoDecoder({ output: function (f) { outQ.push(f); ping(); }, error: function (e) { decErr = e; ping(); } });
+    // Seit v0.41: Zeitstempel der entschlüsselten Bilder nicht vom Decoder übernehmen (Hardware-Decoder liefern sie nicht immer zuverlässig),
+    // sondern selbst vergeben: Der Decoder gibt die Bilder in Anzeige-Reihenfolge aus, also bekommt jedes das kleinste noch offene pts.
+    var pend = [], st = ctx.stats;
+    var stampOf = function (f) {
+      var ts = f.timestamp, j = -1;
+      for (var q = 0; q < pend.length && q < 16; q++) if (Math.abs(pend[q] - ts) <= 1000) { j = q; break; }
+      if (j >= 0) { st.decSkip += j; return pend.splice(0, j + 1)[j]; }
+      st.decOdd++; return pend.length ? pend.shift() : ts;
+    };
+    var dec = new VideoDecoder({ output: function (f) { outQ.push({ f: f, t: stampOf(f) }); ping(); }, error: function (e) { decErr = e; ping(); } });
     dec.addEventListener("dequeue", ping);
     dec.configure(cfg);
     var read = chunkReader(E.file), held = null, oi = 0, si = start;
@@ -463,25 +476,26 @@
         if (decErr) throw decErr;
         if (outQ.length) {
           var f = outQ.shift();
-          if (!held && f.timestamp > tOut(oi) + EPS) { while (oi < n && f.timestamp > tOut(oi) + EPS) await emit(f); }   // Lücke am Anfang
-          while (held && oi < n && f.timestamp > tOut(oi) + EPS) await emit(held);
-          if (held) held.close(); held = f;
+          if (!held && f.t > tOut(oi) + EPS) { while (oi < n && f.t > tOut(oi) + EPS) await emit(f.f); }   // Lücke am Anfang
+          while (held && oi < n && f.t > tOut(oi) + EPS) await emit(held.f);
+          if (held) held.f.close(); held = f;
           continue;
         }
         if (si <= lastI) {
           if (dec.decodeQueueSize < 6 && outQ.length < 3) {
             var smp = S[si], data = await read(smp.o, smp.n);
             dec.decode(new EncodedVideoChunk({ type: smp.key ? "key" : "delta", timestamp: smp.pts, data: data }));
+            var pi = pend.length; while (pi > 0 && pend[pi - 1] > smp.pts) pi--; pend.splice(pi, 0, smp.pts);   // sortiert einfügen
             si++; continue;
           }
         } else if (!flushed) { flushed = true; dec.flush().then(function () { flushDone = true; ping(); }, function (e) { decErr = decErr || e; ping(); }); }
         else if (flushDone && !outQ.length) break;
         await new Promise(function (res) { wake = res; setTimeout(ping, 50); });
       }
-      while (!ctx.stop() && held && oi < n) await emit(held);   // Rest: letztes Bild steht
+      while (!ctx.stop() && held && oi < n) await emit(held.f);   // Rest: letztes Bild steht
       if (!ctx.stop() && oi < n) throw new Error("decode");
     } finally {
-      if (held) held.close(); outQ.forEach(function (f2) { f2.close(); });
+      if (held) held.f.close(); outQ.forEach(function (f2) { f2.f.close(); });
       try { dec.close(); } catch (e) {}
     }
     return true;
@@ -506,7 +520,7 @@
     try {
       await loadMuxer();
       var sp = spec(), OW = sp.w, OH = sp.h, FR = sp.fps;
-      var vcfg = await pickVideoCodec(sp);
+      var vcfg = await pickVideoCodec(sp, !!E.swEnc);
       if (!vcfg) { note(t("noSupport")); return; }
       // Ton wird sofort im Hintergrund gelesen (läuft parallel zum Video)
       var audioP = readAudio();
@@ -524,7 +538,15 @@
       var target = new Mp4Muxer.ArrayBufferTarget();
       var muxer = new Mp4Muxer.Muxer({ target: target, video: { codec: "avc", width: OW, height: OH, frameRate: FR },
         audio: acfg ? { codec: acfg.mux, sampleRate: 48000, numberOfChannels: ach } : undefined, fastStart: "in-memory", firstTimestampBehavior: "offset" });
-      venc = new VideoEncoder({ output: function (c, m) { muxer.addVideoChunk(c, m); }, error: function (e) { encErr = e; } });
+      // Seit v0.41: Zeitstempel der kodierten Bilder selbst vergeben (Liste der geschickten Zeiten), statt sie vom Encoder zu übernehmen.
+      // Passt ein Zeitstempel zu einem späteren Eintrag, hat der Encoder Bilder verloren (encDrop) → danach mit Software-Encoder neu.
+      var stats = { decOdd: 0, decSkip: 0, encOdd: 0, encDrop: 0 }, sent = [];
+      venc = new VideoEncoder({ output: function (c, m) {
+        var ts = c.timestamp, j = -1;
+        for (var q = 0; q < sent.length && q < 64; q++) if (Math.abs(sent[q] - ts) <= 1000) { j = q; break; }
+        var use; if (j >= 0) { stats.encDrop += j; use = sent.splice(0, j + 1)[j]; } else { stats.encOdd++; use = sent.length ? sent.shift() : ts; }
+        muxer.addVideoChunk(c, m, use);
+      }, error: function (e) { encErr = e; } });
       venc.configure(vcfg);
       var cv = document.createElement("canvas"); cv.width = OW; cv.height = OH;
       var x = cv.getContext("2d", { alpha: false, desynchronized: true }); x.imageSmoothingQuality = "high";
@@ -552,12 +574,12 @@
       if (acfg) audioTask = (audioKnown ? Promise.resolve(audio) : audioP).then(function (buf) { if (!buf && !audioKnown) notes.push(t("silentAudio")); return encodeAudio(buf); });
 
       var ctx = {
-        T0: T0, FR: FR, n: n, stop: function () { return cancelReq || !!encErr; },
+        T0: T0, FR: FR, n: n, stats: stats, stop: function () { return cancelReq || !!encErr; },
         frame: async function (i, src, rot) {
           var tm = Math.min(T0 + i / FR, E.dur - 0.001);
           drawCrop(x, src, rect(path(tm)), OW, OH, rot);
           var vf = new VideoFrame(cv, { timestamp: Math.round(i * us), duration: Math.round(us) });
-          venc.encode(vf, { keyFrame: i % FR === 0 }); vf.close();   // jede Sekunde ein Keyframe: flüssigeres Scrubben im Schnittprogramm
+          sent.push(Math.round(i * us)); venc.encode(vf, { keyFrame: i % FR === 0 }); vf.close();   // jede Sekunde ein Keyframe: flüssigeres Scrubben im Schnittprogramm
           var w = roomIn(venc, 8); if (w) await w;
           if (i % 5 === 0) {
             var el = (performance.now() - tStart) / 1000, fps = el > 0.5 ? Math.round((i + 1) / el) : 0;
@@ -571,6 +593,8 @@
       if (encErr) throw encErr;
       if (cancelReq) { venc.close(); if (audioTask) await audioTask.catch(function () {}); note(t("cancelled")); return; }
       await venc.flush(); venc.close();
+      stats.encDrop += sent.length; sent.length = 0;
+      if (stats.encDrop > 0 && !E.swEnc) throw retryErr("sw");
       if (audioTask) { note(t("audio")); await audioTask; }
       if (encErr) throw encErr;
       muxer.finalize();
@@ -578,11 +602,14 @@
       a.href = url; a.download = E.name + "-ezcrop-" + E.ar.replace(":", "x") + (E.mode === "low" ? "-" + OW + "x" + OH : E.mode === "tt" ? "-tiktok-" + FR + "fps" : "") + (E.inP != null || E.outP != null ? "-" + Math.floor(T0) + "s-" + Math.ceil(T1) + "s" : "") + ".mp4"; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
       var mb = blob.size / 1048576, mbit = blob.size * 8 / (n / FR) / 1e6, secs = (performance.now() - tStart) / 1000;
-      V.lastExport = { fast: fast, secs: secs, n: n, hw: vcfg.hardwareAcceleration || "", codec: vcfg.codec };
+      V.lastExport = { fast: fast, secs: secs, n: n, hw: vcfg.hardwareAcceleration || "", codec: vcfg.codec, stats: stats };
+      if (E.swEnc === "auto") notes.push(t("swRoute"));
       note([fmt(t("done"), { mb: mb.toFixed(1).replace(".", lang === "de" ? "," : "."), mbit: mbit.toFixed(1).replace(".", lang === "de" ? "," : ".") }) + " " + fmt(t("took"), { s: secs.toFixed(1).replace(".", lang === "de" ? "," : "."), x: (n / FR / secs).toFixed(1).replace(".", lang === "de" ? "," : ".") })].concat(notes).join(" "));
     } catch (e) {
       // schneller Weg mittendrin gescheitert (z. B. Decoder kennt das Format doch nicht): noch einmal über den alten Weg
-      if (fastTry && !cancelReq) { retry = true; E.noFast = true; encErr = encErr || e; try { venc.close(); } catch (e2) {} }
+      // Hardware-Encoder hat Bilder verloren: Export startet automatisch neu mit dem Software-Encoder
+      if (e && e.ezRetry && !cancelReq) { retry = true; E.swEnc = "auto"; encErr = encErr || e; try { venc.close(); } catch (e2) {} V.lastFail = stats; }
+      else if (fastTry && !cancelReq) { retry = true; E.noFast = "auto"; encErr = encErr || e; try { venc.close(); } catch (e2) {} }
       else note(fmt(t("failed"), { e: (e && e.message) || e }));
     } finally { busy = false; updateSide(); if (retry) doExport(); }
   }

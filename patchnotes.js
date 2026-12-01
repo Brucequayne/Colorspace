@@ -1161,6 +1161,15 @@ window.PATCHNOTES = {
   ],
 
   ezcrop: [
+    { v: "0.41", t: "2026-12-01T21:45:00+01:00",
+      de: ["Behoben: Im exportierten Video schwankte manchmal das Tempo (vorgespult, dann langsamer, dann wieder schneller). Wahrscheinliche Ursache: Bei Hardware-Beschleunigung gibt der Encoder der Grafikkarte die Zeitpunkte der Bilder nicht zuverlässig zurück, z. B. nach seiner eigenen Uhr statt nach dem Video. Mit dem schnelleren Export aus v0.4 schwankt das dann mit dem Export-Tempo.",
+           "EZ Crop vergibt die Zeitpunkte jetzt selbst: Jedes Bild bekommt genau seinen Platz im Video, egal was Decoder oder Encoder der Grafikkarte zurückmelden. Das Tempo ist damit immer das Original-Tempo, auch bei 60 Bildern pro Sekunde und bei Aufnahmen mit schwankender Bildrate (z. B. NVIDIA-Bildschirmaufnahmen).",
+           "Verliert der Hardware-Encoder unterwegs Bilder, merkt EZ Crop das am Ende und exportiert automatisch noch einmal mit dem Software-Encoder (langsamer, aber vollständig). Das steht dann in der Meldung nach dem Export.",
+           "Zeittabellen mit negativen Versatzwerten werden jetzt richtig gelesen."],
+      en: ["Fixed: the speed in the exported video sometimes varied (fast-forwarded, then slower, then faster again). Likely cause: with hardware acceleration the graphics card's encoder does not reliably return the frame times, e.g. using its own clock instead of the video's. With the faster export from v0.4 this then varied with the export speed.",
+           "EZ Crop now assigns the frame times itself: every frame gets exactly its place in the video, whatever the graphics card's decoder or encoder reports. The speed is therefore always the original speed, also at 60 frames per second and for recordings with a varying frame rate (e.g. NVIDIA screen recordings).",
+           "If the hardware encoder loses frames along the way, EZ Crop notices at the end and automatically exports again with the software encoder (slower, but complete). The message after the export then says so.",
+           "Time tables with negative offsets are now read correctly."] },
     { v: "0.4", t: "2026-12-01T12:30:00+01:00",
       de: ["Deutlich schnellerer Export bei MP4 und MOV: Das Video wird jetzt einmal am Stück entschlüsselt, statt für jedes Bild neu an die Stelle zu springen. Im Test war der Export rund 20-mal so schnell wie vorher.",
            "Wenn der Browser es erlaubt, übernimmt die Grafikkarte das Entschlüsseln und das Kodieren (Hardware-Beschleunigung). Bei gleicher Qualitätsstufe wird immer die Hardware bevorzugt, sonst läuft es wie bisher über den Prozessor.",
