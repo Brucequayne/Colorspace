@@ -3,6 +3,13 @@
    Die Versionsnummer auf den Kacheln kommt aus dem obersten Eintrag. */
 window.PATCHNOTES = {
   polyrunner: [
+    { v: "0.27.1", t: "2026-12-01T10:20:00+01:00",
+      de: ["Neuer Standard-Charakter: Haut, Augen, Brauen, Haare und die Badehose (inklusive Malerei) stammen jetzt aus deinem Export vom 01.12. Wer einen neuen Look anlegt oder „Zurücksetzen“ drückt, startet damit.",
+           "Die Badehose als Grundform ist das neue Netz (rev 7621) samt Farbe, Stoffwerten und Malerei. Ältere Kopien der Grundform werden beim Laden darauf umgestellt.",
+           "Dein angepasstes Rig vom 01.12. ist jetzt fest eingebaut (Becken, Brust, Kopf, Schlüsselbein, Schulter, Ellbogen, Handgelenk, Hüfte), die Gewichte sind dafür neu in die Figur gerechnet. Ein gespeichertes Rig im Browser, das genau dem entspricht, gilt weiter als Standard."],
+      en: ["New default character: skin, eyes, brows, hair and the swim trunks (including painting) now come from your export of 1 December. A new look or “Reset” starts with them.",
+           "The swim trunks base shape is the new mesh (rev 7621) including colour, fabric values and painting. Older copies of the base shape are switched to it on load.",
+           "Your adjusted rig of 1 December is now built in (pelvis, chest, head, collarbone, shoulder, elbow, wrist, hip), with the weights recalculated into the figure. A rig saved in the browser that matches it exactly still counts as the default."] },
     { v: "0.27", t: "2026-12-01T09:30:00+01:00",
       de: ["Die Animation rechnet jetzt mit den echten Körpermaßen deiner Figur. Vorher nahm sie die Maße des Dummys, die Arme der Figur sind aber deutlich kürzer (Unterarm gut ein Drittel). Dadurch griffen die Hände beim Hängen, Schwingen und Hochziehen 10–15 cm neben die Kante, jetzt sitzen sie genau.",
            "Beim Hängen hängt der Körper so hoch, dass die Arme die Kante wirklich erreichen. Die Arme sind dabei gestreckt statt angewinkelt.",

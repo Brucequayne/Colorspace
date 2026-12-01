@@ -25,9 +25,9 @@ export function newDesign(kind, name) {
 }
 export function cloneDesign(d) {
   const o = JSON.parse(JSON.stringify(d || newDesign("top")));
-  // ältere Kopie der Grundform (Badehose): Netz und Schnitt auf den neuen Stand, Farbe/Malerei bleiben
+  // ältere Kopie der Grundform (Badehose): Netz, Schnitt, Farbe und Malerei auf den neuen Stand (seit v0.27.1 gehört die Malerei zur Grundform)
   if (o.id === BASE_BOTTOM.id && o.mesh && (o.mesh.rev || 0) < BASE_BOTTOM.mesh.rev) {
-    const B = JSON.parse(JSON.stringify(BASE_BOTTOM)); o.mesh = B.mesh; o.waist = B.waist; o.leg = B.leg; o.thick = B.thick; o.stiff = B.stiff;
+    const B = JSON.parse(JSON.stringify(BASE_BOTTOM)); o.mesh = B.mesh; o.waist = B.waist; o.leg = B.leg; o.thick = B.thick; o.stiff = B.stiff; o.color = B.color; o.rough = B.rough; o.metal = B.metal; o.paint = B.paint; o.fit = B.fit;
   }
   if (o.mesh) migrateMesh(o.mesh);   // Netz vom alten Modell (vor 29.11.2026): auf die Haut des neuen Modells übersetzen
   if (o.kind === "bottom") { o.leg = (o.leg && o.leg.length ? o.leg : [{ L: 0, ease: 0 }]).sort((a, b) => a.L - b.L); o.waist = Object.assign({ y: 0.786, ease: 0 }, o.waist); }

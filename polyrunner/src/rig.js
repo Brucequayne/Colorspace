@@ -6,14 +6,14 @@
 import * as THREE from "three";
 import { BONES } from "pru/runner.js";
 
-// Standard = Noahs Rig vom 28.11.2026 (PolyRunner_Rig.json, v0.22). Neues Rig von Noah → hier eintragen und figur.bin neu bauen
+// Standard = Noahs Rig vom 01.12.2026 (PolyRunner_Rig.json, seit v0.27.1; soft 32, armY, legY, spread, ohne gemalte Gewichte). Neues Rig von Noah → hier eintragen und figur.bin neu bauen
 // (werkzeuge/rig_einbauen.js rechnet die Gewichte mit derselben Rechnung wie unten und schreibt sie in figur.bin).
 export const RIG_DEFAULT = {
   format: "polyrunner-rig", v: 1,
   joints: {
-    _HipsLow: [0, 0.7133, -0.0311], Hips: [0, 0.7712, -0.0263], Spine: [0, 0.907, 0.0011], Chest: [0, 1.07, -0.0248], Neck: [0, 1.1437, -0.0217], Head: [0, 1.165, -0.02], _HeadEnd: [0, 1.4, -0.02],
-    LeftShoulder: [0.0528, 1.1208, -0.0053], LeftUpperArm: [0.1097, 1.1064, -0.0403], LeftLowerArm: [0.2068, 0.9246, -0.0518], LeftHand: [0.3185, 0.8066, -0.0003], _LeftHandEnd: [0.36, 0.712, 0.03],
-    LeftUpperLeg: [0.0783, 0.7674, -0.0335], LeftLowerLeg: [0.0925, 0.4288, -0.0458], LeftFoot: [0.08, 0.065, -0.065], LeftToes: [0.0804, 0.0159, 0.0431], _LeftToesEnd: [0.0797, 0.01, 0.0659]
+    _HipsLow: [0, 0.7133, -0.0311], Hips: [0, 0.7258, -0.03], Spine: [0, 0.907, 0.0011], Chest: [0, 1.0493, -0.0214], Neck: [0, 1.1437, -0.0217], Head: [0, 1.1937, -0.0236], _HeadEnd: [0, 1.4, -0.02],
+    LeftShoulder: [0.0466, 1.1288, -0.0281], LeftUpperArm: [0.102, 1.1196, -0.0446], LeftLowerArm: [0.2197, 0.9198, -0.0555], LeftHand: [0.321, 0.8035, 0.0006], _LeftHandEnd: [0.36, 0.712, 0.03],
+    LeftUpperLeg: [0.0832, 0.7264, -0.03], LeftLowerLeg: [0.0925, 0.4288, -0.0458], LeftFoot: [0.08, 0.065, -0.065], LeftToes: [0.0804, 0.0159, 0.0431], _LeftToesEnd: [0.0797, 0.01, 0.0659]
   },
   soft: 32,        // Glättungs-Runden der Gewichte (weichere Übergänge an den Gelenken)
   armY: 0.625,      // Arme/Hände/Schultern bekommen nur Punkte oberhalb dieser Höhe
