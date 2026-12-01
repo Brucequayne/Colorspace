@@ -40,7 +40,9 @@ Neue Module: in `MODULES` in `polyrunner.js` eintragen. Modul-Präfix: `pru/`.
 { format: "polyrunner-map", v: 1, id, name,
   sky: { time, cycle, speed },
   start: { p: [x, y, z], yaw }, finish: { p: [x, y, z] }, test: { p, yaw } | null,
-  structs: [ { id, s, o: [x,y,z], n: [..], u: [..], pts: [[a,b], …], h, c } ] }
+  structs: [ { id, s, o: [x,y,z], n: [..], u: [..], pts: [[a,b], …], h, c } ],
+  cps: [ { id, o, n, u, pts } ],   // seit v0.27.5: Checkpoints (flaches Viereck wie eine Struktur ohne h), Reihenfolge = Nummer
+  mission: false }                 // seit v0.27.5: Missionsmarker im Testlauf an/aus
 ```
 
 - Jede Struktur ist ein gerades Prisma: konvexes Vieleck `pts` (gegen den Uhrzeiger) in der Ebene durch `o` mit den Achsen
@@ -322,3 +324,8 @@ automatisch hochziehen, niedrige Hindernisse bis 1,25 m im Lauf überklettern.
 
 ## Standard-Charakter (seit v0.27.1)
 `LOOK_DEFAULT` in figur.js (Haut, Augen, Brauen, Haare) und `BASE_BOTTOM` in kleider_basis.js (Badehose mit Netz rev 7621, Farbe, Stoffwerte, Malerei) = Noahs Export vom 01.12.2026 (`PolyRunner_Figur.json` / `PolyRunner_Kleid_Badehose.json`). `cloneDesign` stellt ältere Kopien der Grundform (kleinere `mesh.rev`) komplett auf diesen Stand um. Das Rig (`RIG_DEFAULT` in rig.js, Noahs `PolyRunner_Rig.json` vom 01.12.2026) steckt zusätzlich fest in `model/figur.bin` (neu gebaut mit `werkzeuge/rig_einbauen.js`).
+
+## Checkpoints und Missionsmarker (seit v0.27.5)
+- Daten: `map.cps` (Reihenfolge = Nummer), `map.mission` (Schalter). world.js: `CpArea` (Ebene + Viereck, `center`, `contains(p)` mit Höhe `-CP_LOW … CP_H` = -0,6 … 4 m über der Fläche), `addCp/removeCp/moveCp`, Anzeige `syncCps` (Fläche, Rand, Nummern-Sprite) in `cpGroup` (hängt in `world.group`, blendet mit den Strukturen aus), `setCpState({ done, t })` = Spielanzeige (nächster gelb pulsierend, erreichte blass, keine Nummern), `null` = Editor.
+- Editor: Werkzeug `cp` (Taste K), zeichnet über `startDraw(h, e, true)` immer ein Viereck, kein Hochziehen (`endDraw`, Mindestfläche 0,25 m²), nur ebene Flächen (n.y ≥ 0,7). `,`/`.` über einem Checkpoint = `moveCp(-1/+1)`. Ecken der Checkpoints sind Einrastpunkte. Leiste `#pru-ctx-cp` (Anzahl, Drehung, Schalter `#pru-mission`).
+- Testlauf (play.js): `checkCps` jedes Bild (höchster noch nicht erreichter Checkpoint, der die Füße enthält → `cpDone`, `cpAt`), Meldung `#pru-cpmsg`. `respawnCp` (R): Mitte des Checkpoints, Blick zu `nextTarget()`, Uhr läuft weiter, auch aus `fail`. Shift+R / ohne Checkpoint = `restart`. Ziel ab Start nur mit allen Checkpoints. `missionMarker()`: Projektion von `nextTarget()` + 1,4 m, außerhalb des Bildes an den Rand (Pfeil gedreht), Text Nummer/Ziel + Meter.

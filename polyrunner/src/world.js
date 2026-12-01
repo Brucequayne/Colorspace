@@ -1,4 +1,4 @@
-// ===== world.js · Map-Daten, Strukturen (Prismen aus Formen), Kollision, Start/Ziel/Test-Start-Marker =====
+// ===== world.js · Map-Daten, Strukturen (Prismen aus Formen), Kollision, Start/Ziel/Test-Start-Marker, Checkpoints (seit v0.27.5) =====
 // Jede Struktur ist ein gerades Prisma: ein konvexes Vieleck auf einer Ebene (Boden, Dach oder Wand einer anderen Struktur),
 // entlang der Ebenen-Normale um h Meter herausgezogen. Daten: { id, s, o:[x,y,z], n:[…], u:[…], pts:[[a,b],…], h, c }
 //   o = Ursprung auf der Ebene, n = Zugrichtung, u = erste Achse in der Ebene, v = n × u, pts = Ecken in (u, v), gegen den Uhrzeiger.
@@ -135,8 +135,35 @@ function beam(color, r, hgt, op) {
   });
   const b = new THREE.Mesh(g, m); b.renderOrder = 5; return b;
 }
-export const MARK = { start: "#5FC2CF", finish: "#E2621B", test: "#E8C547" };
+export const MARK = { start: "#5FC2CF", finish: "#E2621B", test: "#E8C547", cp: "#62929E", cpNext: "#E8C547", cpDone: "#C6C5B9" };
 export const FINISH_R = 1.4;
+// Checkpoints (seit v0.27.5): flache Vierecke auf ebenen Flächen, map.cps = [{ id, o, n, u, pts }] (Reihenfolge = Nummer).
+// Ausgelöst, wenn die Füße über der Fläche stehen und höchstens CP_H Meter darüber sind (bzw. CP_LOW darunter).
+export const CP_H = 4, CP_LOW = 0.6;
+// Checkpoint als Geometrie-Helfer (Ebene + Viereck): Mitte, Enthalten-Test
+export class CpArea {
+  constructor(d) {
+    this.d = d; this.o = V(d.o); this.n = V(d.n).normalize(); this.u = V(d.u).normalize(); this.v = new THREE.Vector3().crossVectors(this.n, this.u).normalize();
+    this.pts = ccw(d.pts);
+    this.edges = this.pts.map((p, i) => { const q = this.pts[(i + 1) % this.pts.length], ea = q[0] - p[0], eb = q[1] - p[1], L = Math.hypot(ea, eb) || 1, nx = eb / L, ny = -ea / L; return { nx: nx, ny: ny, d: nx * p[0] + ny * p[1] }; });
+    let cx = 0, cy = 0; this.pts.forEach((p) => { cx += p[0]; cy += p[1]; }); this.c2 = [cx / this.pts.length, cy / this.pts.length];
+    this.center = this.at(this.c2[0], this.c2[1], 0);
+  }
+  at(a, b, s, out) { return (out || new THREE.Vector3()).copy(this.o).addScaledVector(this.u, a).addScaledVector(this.v, b).addScaledVector(this.n, s || 0); }
+  contains(p, margin) {
+    const rx = p.x - this.o.x, ry = p.y - this.o.y, rz = p.z - this.o.z;
+    const s = rx * this.n.x + ry * this.n.y + rz * this.n.z; if (s < -CP_LOW || s > CP_H) return false;
+    const a = rx * this.u.x + ry * this.u.y + rz * this.u.z, b = rx * this.v.x + ry * this.v.y + rz * this.v.z, m = margin || 0;
+    for (let i = 0; i < this.edges.length; i++) { const e = this.edges[i]; if (e.nx * a + e.ny * b - e.d > m) return false; }
+    return true;
+  }
+}
+function numberSprite(n, col) {
+  const c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d");
+  g.fillStyle = col; g.fillRect(14, 14, 100, 100); g.fillStyle = "#1A1B1E"; g.font = "800 72px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(String(n), 64, 68);
+  const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, depthTest: false, transparent: true })); sp.renderOrder = 21; sp.scale.setScalar(0.9); return sp;
+}
 
 function makeMarker(kind) {
   const g = new THREE.Group(), col = MARK[kind];
@@ -159,10 +186,12 @@ export class World {
     this.items = [];          // { d, prism, mesh, lines }
     this.markers = { start: makeMarker("start"), finish: makeMarker("finish"), test: makeMarker("test") };
     Object.values(this.markers).forEach((m) => { m.visible = false; engine.scene.add(m); });
+    // Checkpoints hängen in group: werden mit den Strukturen aus-/eingeblendet (Charakter-/Animations-Editor)
+    this.cpGroup = new THREE.Group(); this.group.add(this.cpGroup); this.cpItems = []; this.cpState = null; this.cpLabels = true;
     this.map = World.empty();
     this.onChange = null;
   }
-  static empty() { return { format: MAP_FORMAT, v: 1, id: uid(), name: "Neue Map", sky: { time: 15, cycle: true, speed: 1 }, start: null, finish: null, test: null, structs: [] }; }
+  static empty() { return { format: MAP_FORMAT, v: 1, id: uid(), name: "Neue Map", sky: { time: 15, cycle: true, speed: 1 }, start: null, finish: null, test: null, structs: [], cps: [], mission: false }; }
   meshes() { return this.items.map((it) => it.mesh); }
   load(map) {
     this.items.forEach((it) => this.dropItem(it)); this.items = [];
@@ -171,7 +200,8 @@ export class World {
     m.structs = (m.structs || []).filter((d) => d && d.pts && d.pts.length >= 3 && d.h > 0);
     this.map = m;
     m.structs.forEach((d) => this.items.push(this.makeItem(d)));
-    this.syncMarkers();
+    m.cps = (m.cps || []).filter((d) => d && d.pts && d.pts.length >= 3 && d.o && d.n && d.u); m.mission = !!m.mission;
+    this.syncMarkers(); this.syncCps();
     this.engine.setEnv({ time: m.sky.time, cycle: m.sky.cycle, speed: m.sky.speed });
   }
   makeItem(d) {
@@ -204,6 +234,40 @@ export class World {
     });
   }
   setShowTest(b) { this.showTest = b; this.syncMarkers(); }
+  // ---------- Checkpoints ----------
+  addCp(d) { d.id = d.id || uid(); d.o = d.o.map(r3); d.n = d.n.map(r3); d.u = d.u.map(r3); d.pts = ccw(d.pts).map((p) => [r3(p[0]), r3(p[1])]); this.map.cps.push(d); this.syncCps(); this.changed(); return d; }
+  removeCp(id) { this.map.cps = this.map.cps.filter((d) => d.id !== id); this.syncCps(); this.changed(); }
+  // Reihenfolge ändern: Checkpoint um dir (−1 früher, +1 später) verschieben
+  moveCp(id, dir) { const L = this.map.cps, i = L.findIndex((d) => d.id === id), j = i + dir; if (i < 0 || j < 0 || j >= L.length) return false; const x = L[i]; L[i] = L[j]; L[j] = x; this.syncCps(); this.changed(); return true; }
+  cpAreas() { return this.cpItems.map((it) => it.area); }
+  // Anzeige: state = null (Editor: alle gleich, mit Nummern) oder { done: Anzahl erreicht, t: Zeit fürs Pulsieren }
+  setCpState(st) { this.cpState = st; this.paintCps(); }
+  clearCps() { this.cpItems.forEach((it) => { it.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); this.cpGroup.remove(it.group); }); this.cpItems = []; }
+  syncCps() {
+    this.clearCps();
+    this.cpItems = (this.map.cps || []).map((d, i) => {
+      const A = new CpArea(d), g = new THREE.Group(), P = A.pts.map((p) => A.at(p[0], p[1], 0.012)), a = [];
+      for (let k = 1; k < P.length - 1; k++) a.push(P[0].x, P[0].y, P[0].z, P[k].x, P[k].y, P[k].z, P[k + 1].x, P[k + 1].y, P[k + 1].z);
+      const fg = new THREE.BufferGeometry(); fg.setAttribute("position", new THREE.Float32BufferAttribute(a, 3));
+      const fill = new THREE.Mesh(fg, new THREE.MeshBasicMaterial({ color: MARK.cp, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3 }));
+      const lp = []; P.concat([P[0]]).forEach((q) => lp.push(q.x, q.y, q.z)); const lg = new THREE.BufferGeometry(); lg.setAttribute("position", new THREE.Float32BufferAttribute(lp, 3));
+      const line = new THREE.Line(lg, new THREE.LineBasicMaterial({ color: MARK.cp, transparent: true, opacity: 0.95 }));
+      const lab = numberSprite(i + 1, MARK.cp); lab.position.copy(A.center).addScaledVector(A.n, 0.9);
+      fill.userData.cp = d.id; line.raycast = () => {}; lab.raycast = () => {};
+      g.add(fill); g.add(line); g.add(lab); this.cpGroup.add(g);
+      return { d: d, area: A, group: g, fill: fill, line: line, lab: lab, i: i };
+    });
+    this.paintCps();
+  }
+  paintCps() {
+    const st = this.cpState;
+    this.cpItems.forEach((it) => {
+      let col = MARK.cp, op = 0.28;
+      if (st) { if (it.i < st.done) { col = MARK.cpDone; op = 0.12; } else if (it.i === st.done) { col = MARK.cpNext; op = 0.22 + 0.14 * (0.5 + 0.5 * Math.sin((st.t || 0) * 4)); } }
+      it.fill.material.color.set(col); it.fill.material.opacity = op; it.line.material.color.set(col);
+      it.lab.visible = !st && this.cpLabels;
+    });
+  }
   changed() { if (this.onChange) this.onChange(); }
   snapshot() { return JSON.stringify(this.map); }
   restore(s) { this.load(JSON.parse(s)); }
@@ -213,6 +277,7 @@ export class World {
   bounds() {
     const b = new THREE.Box3(); this.items.forEach((it) => b.union(it.prism.box));
     ["start", "finish", "test"].forEach((k) => { const m = this.map[k]; if (m) b.expandByPoint(new THREE.Vector3(m.p[0], m.p[1], m.p[2])); });
+    this.cpItems.forEach((it) => b.expandByPoint(it.area.center));
     if (b.isEmpty()) return { c: new THREE.Vector3(0, 2, 0), r: 12 };
     const c = b.getCenter(new THREE.Vector3()), sz = b.getSize(new THREE.Vector3());
     return { c: c, r: Math.max(12, Math.hypot(sz.x, sz.z) * 0.55) };
@@ -242,6 +307,7 @@ export class World {
   dispose() {
     this.items.forEach((it) => this.dropItem(it)); this.items = [];
     this.engine.scene.remove(this.group);
+    this.clearCps();
     Object.values(this.markers).forEach((m) => this.engine.scene.remove(m));
   }
 }

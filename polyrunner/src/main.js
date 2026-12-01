@@ -56,6 +56,13 @@ const CSS = `
 .pru-hud{position:absolute;inset:0}.pru-hurt{position:absolute;inset:0;pointer-events:none!important;opacity:0;transition:opacity .15s;background:radial-gradient(ellipse at center,rgba(160,20,10,0) 45%,rgba(160,20,10,.55) 100%)}
 .pru-time{position:absolute;left:50%;top:18px;transform:translateX(-50%);font:800 34px/1 var(--f-display,system-ui,sans-serif);color:#fff;font-variant-numeric:tabular-nums;text-shadow:0 2px 12px rgba(0,0,0,.35);pointer-events:none!important}
 .pru-sub{position:absolute;left:50%;top:58px;transform:translateX(-50%);color:#fff;opacity:.85;font-weight:600;text-shadow:0 1px 6px rgba(0,0,0,.5);white-space:nowrap;pointer-events:none!important}
+.pru-cpmsg{position:absolute;left:50%;top:92px;transform:translateX(-50%);padding:7px 14px;background:rgba(232,197,71,.92);color:#1A1B1E;font-weight:800;letter-spacing:.02em;white-space:nowrap;opacity:0;transition:opacity .25s;pointer-events:none!important}
+.pru-mm{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:4px;pointer-events:none!important}.pru-mm[hidden]{display:none}
+.pru-mm i{display:block;width:18px;height:18px;background:#E8C547;transform-origin:50% 50%;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);box-shadow:0 0 0 2px rgba(26,27,30,.6);font-style:normal}
+.pru-mm.pru-off i{clip-path:polygon(50% 0,100% 100%,50% 72%,0 100%)}
+.pru-mm span{padding:2px 7px;background:rgba(26,27,30,.75);color:#E8C547;font-weight:700;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pru-ctxchk{margin:0 8px 0 4px!important;color:#C6C5B9;font-size:13px;white-space:nowrap}
+#pru-ctx-cp{left:170px;transform:none}
 .pru-keys{position:absolute;left:14px;top:14px;max-width:min(380px,30vw);line-height:1.4;color:#fff;opacity:.75;font-size:11.5px;text-shadow:0 1px 5px rgba(0,0,0,.6);pointer-events:none!important}
 .pru-click{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(20,21,24,.8);padding:10px 16px;font-weight:700;pointer-events:none!important}.pru-click[hidden]{display:none}
 .pru-over{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(10,11,13,.35)}.pru-over[hidden]{display:none}

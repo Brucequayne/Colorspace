@@ -1,4 +1,4 @@
-// ===== editor.js · Map-Editor: Bauwerkzeug (Formen markieren und herausziehen), Start/Ziel/Test-Start, Farbe, Löschen, Himmel, Datei =====
+// ===== editor.js · Map-Editor: Bauwerkzeug (Formen markieren und herausziehen), Start/Ziel/Test-Start, Checkpoints (seit v0.27.5), Farbe, Löschen, Himmel, Datei =====
 import * as THREE from "three";
 import { t, addTexts, L2, el, esc, store, KEYS, PRU, clamp, r3, uid, download, DEG } from "pru/core.js";
 import { concrete } from "pru/engine.js";
@@ -6,7 +6,7 @@ import { Prism, ccw, area, DEFAULT_COLOR, MAP_FORMAT, MARK } from "pru/world.js"
 import { TESTMAPS } from "pru/testmaps.js";
 
 addTexts({
-  tBuild: L2("Bauen", "Build"), tStart: L2("Start", "Start"), tFinish: L2("Ziel", "Finish"), tTest: L2("Test-Start", "Test start"), tPaint: L2("Farbe", "Paint"), tErase: L2("Löschen", "Erase"),
+  tBuild: L2("Bauen", "Build"), tStart: L2("Start", "Start"), tFinish: L2("Ziel", "Finish"), tTest: L2("Test-Start", "Test start"), tCp: L2("Checkpoint", "Checkpoint"), tPaint: L2("Farbe", "Paint"), tErase: L2("Löschen", "Erase"),
   sRect: L2("Viereck", "Rectangle"), sTri: L2("Dreieck", "Triangle"), sCircle: L2("Kreis", "Circle"), sHex: L2("Hexagon", "Hexagon"),
   eTestS: L2("Testen", "Test"), eTestFrom: L2("ab Test-Start", "from test start"), eTestStart: L2("ab Start", "from start"),
   eSky: L2("Himmel", "Sky"), eChar: L2("Charakter", "Character"), eAnim: L2("Animationen", "Animations"), eFile: L2("Datei", "File"), eMenu: L2("Menü", "Menu"),
@@ -21,6 +21,10 @@ addTexts({
   hBuild: L2("Ziehen: Form markieren · loslassen, Maus bewegen: hochziehen · Klick: fertig · Zahl tippen: genaue Höhe · Strg: 0,25-m-Schritte · Alt: ohne Einrasten · Shift: Quadrat / rechtwinklig", "Drag: mark a shape · release, move the mouse: pull it out · click: done · type a number: exact height · Ctrl: 0.25 m steps · Alt: no snapping · Shift: square / right angle"),
   hMark: L2("Klicken: setzen · ziehen: Blickrichtung", "Click: place · drag: facing direction"), hFinish: L2("Klicken: Ziel setzen", "Click: place the finish"),
   hPaint: L2("Klick: Struktur füllen · Alt+Klick: Farbe aufnehmen", "Click: fill a structure · Alt+click: pick its colour"), hErase: L2("Klick: Struktur oder Marker löschen", "Click: delete a structure or marker"),
+  hCp: L2("Ziehen: Checkpoint-Fläche markieren (nur ebene Flächen) · Q/E drehen · Shift: Quadrat · Alt: ohne Einrasten · Maus über Checkpoint + , / . : früher / später in der Reihenfolge", "Drag: mark a checkpoint area (flat surfaces only) · Q/E rotate · Shift: square · Alt: no snapping · mouse over a checkpoint + , / . : earlier / later in the order"),
+  eCpN: L2("{n} Checkpoints", "{n} checkpoints"), eMission: L2("Missionsmarker", "Mission marker"),
+  eMissionT: L2("Zeigt im Testlauf einen Marker zum nächsten Checkpoint bzw. zum Ziel (fürs Tutorial; normale Level brauchen ihn nicht).", "Shows a marker to the next checkpoint or the finish in the test run (for the tutorial; normal levels don't need it)."),
+  eCpOrder: L2("Checkpoint {a} → {b}", "Checkpoint {a} → {b}"),
   hCam: L2("Rechte Maus: drehen · Mitte / Shift+Rechts: schieben · Rad: zoomen · WASD: fahren", "Right mouse: orbit · middle / Shift+right: pan · wheel: zoom · WASD: move")
 });
 
@@ -31,6 +35,7 @@ const ICO = {
   test: '<circle cx="10" cy="8" r="4.2"/><path d="M10 12.2V18M7 18h6"/>',
   paint: '<path d="M10 2.8c3.2 4.2 5 6.8 5 9.3a5 5 0 0 1-10 0c0-2.5 1.8-5.1 5-9.3z"/>',
   erase: '<path d="M5 5l10 10M15 5 5 15"/>',
+  cp: '<path d="M3 6.5 10 3l7 3.5-7 3.5z"/><path d="M3 11 10 14.5 17 11"/><path d="M10 10v8"/>',
   rect: '<rect x="3.5" y="5" width="13" height="10"/>', tri: '<path d="M10 3.5 17 16H3z"/>', circle: '<circle cx="10" cy="10" r="6.6"/>', hex: '<path d="M6.3 3.8h7.4L17.4 10l-3.7 6.2H6.3L2.6 10z"/>',
   sky: '<circle cx="10" cy="10" r="3.6"/><path d="M10 2v2.2M10 15.8V18M2 10h2.2M15.8 10H18M4.3 4.3l1.6 1.6M14.1 14.1l1.6 1.6M4.3 15.7l1.6-1.6M14.1 5.9l1.6-1.6"/>',
   file: '<path d="M5 2.5h7l3 3v12H5z"/><path d="M12 2.5v3h3"/>', play: '<path d="M6 4l10 6-10 6z"/>',
@@ -69,7 +74,7 @@ export class Editor {
     const env = this.engine.env;
     this.root = el("div", "pru-ed",
       '<div class="pru-brand">POLY<b>RUNNER</b><span id="pru-mname"></span></div>' +
-      '<div class="pru-tools">' + tool("build", "B") + tool("start") + tool("finish") + tool("test") + tool("paint", "F") + tool("erase", "X") +
+      '<div class="pru-tools">' + tool("build", "B") + tool("start") + tool("finish") + tool("test") + tool("cp", "K") + tool("paint", "F") + tool("erase", "X") +
         '<i class="pru-sep"></i><button class="pru-ib" data-a="undo" title="' + T("eUndo") + ' (Strg+Z)">' + svg("undo") + '</button><button class="pru-ib" data-a="redo" title="' + T("eRedo") + ' (Strg+Y)">' + svg("redo") + "</button></div>" +
       '<div class="pru-right">' +
         '<button class="pru-ib" data-pop="sky" title="' + T("eSky") + '">' + svg("sky") + "</button>" +
@@ -87,6 +92,8 @@ export class Editor {
         "<label>" + T("eTestMaps") + '</label><div class="pru-col">' + TESTMAPS.map((m, i) => '<button data-tm="' + i + '" title="' + esc(PRU.lang === "en" ? m.note.en : m.note.de) + '">' + esc(PRU.lang === "en" ? m.en : m.de) + "</button>").join("") + "</div>" +
         '<p id="pru-count"></p><input type="file" id="pru-file" accept=".json,.txt,application/json" hidden></div>' +
       '<div class="pru-ctx" id="pru-ctx-build">' + shp("rect", "sRect", 1) + shp("tri", "sTri", 2) + shp("circle", "sCircle", 3) + shp("hex", "sHex", 4) + '<span class="pru-rot" id="pru-rot"></span></div>' +
+      '<div class="pru-ctx" id="pru-ctx-cp"><span class="pru-rot" id="pru-cpn"></span><span class="pru-rot" id="pru-rot2"></span>' +
+        '<label class="pru-chk pru-ctxchk" title="' + esc(T("eMissionT")) + '"><input type="checkbox" id="pru-mission"> ' + T("eMission") + "</label></div>" +
       '<div class="pru-ctx" id="pru-ctx-paint">' + PALETTE.map((c) => '<button class="pru-sw" data-col="' + c + '" style="background:' + c + '"></button>').join("") +
         '<label class="pru-sw pru-cust" title="' + T("eCustom") + '"><input type="color" id="pru-cust"></label></div>' +
       '<div class="pru-hint" id="pru-hint"></div><div class="pru-dim" id="pru-dim" hidden></div>');
@@ -98,6 +105,7 @@ export class Editor {
     $("#pru-cycle").addEventListener("change", (e) => { this.engine.setEnv({ cycle: e.target.checked }); this.saveSky(); });
     $("#pru-name").addEventListener("input", (e) => { this.world.map.name = e.target.value || "Map"; this.dirty = true; this.refreshInfo(); });
     $("#pru-file").addEventListener("change", (e) => this.importFile(e.target.files && e.target.files[0]));
+    $("#pru-mission").addEventListener("change", (e) => { this.commit(() => { this.world.map.mission = e.target.checked; }); this.save(); e.target.blur(); });
     $("#pru-cust").addEventListener("input", (e) => { this.color = e.target.value; this.refreshPalette(); this.saveUI(); });
     this.markSpeed();
   }
@@ -127,13 +135,13 @@ export class Editor {
     this.cancel(); this.tool = k;
     this.root.querySelectorAll("[data-tool]").forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute("data-tool") === k)));
     this.root.querySelectorAll("[data-shape]").forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute("data-shape") === this.shape)));
-    this.$("#pru-ctx-build").hidden = k !== "build"; this.$("#pru-ctx-paint").hidden = k !== "paint";
+    this.$("#pru-ctx-build").hidden = k !== "build"; this.$("#pru-ctx-paint").hidden = k !== "paint"; this.$("#pru-ctx-cp").hidden = k !== "cp";
     this.refreshPalette(); this.refreshRot(); this.saveUI();
-    const h = { build: "hBuild", start: "hMark", test: "hMark", finish: "hFinish", paint: "hPaint", erase: "hErase" }[k];
+    const h = { build: "hBuild", start: "hMark", test: "hMark", finish: "hFinish", cp: "hCp", paint: "hPaint", erase: "hErase" }[k];
     this.$("#pru-hint").innerHTML = "<b>" + esc(t(h)) + "</b><span>" + esc(t("hCam")) + "</span>";
   }
   refreshPalette() { this.root.querySelectorAll("[data-col]").forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute("data-col") === this.color))); const c = this.$("#pru-cust"); if (c && PALETTE.indexOf(this.color) < 0) c.value = this.color; c.parentNode.style.background = PALETTE.indexOf(this.color) < 0 ? this.color : ""; c.parentNode.setAttribute("aria-pressed", String(PALETTE.indexOf(this.color) < 0)); }
-  refreshRot() { this.$("#pru-rot").textContent = t("eRot").replace("{a}", String(Math.round(this.rot))); }
+  refreshRot() { const s = t("eRot").replace("{a}", String(Math.round(this.rot))); this.$("#pru-rot").textContent = s; this.$("#pru-rot2").textContent = s; }
   refreshInfo() {
     const m = this.world.map;
     this.$("#pru-mname").textContent = m.name;
@@ -142,6 +150,8 @@ export class Editor {
     this.$("#pru-tv").textContent = fmtClock(this.engine.env.time);
     this.$("#pru-tfrom").textContent = m.test ? t("eTestFrom") : t("eTestStart");
     this.$("#pru-test0").hidden = !m.test;
+    this.$("#pru-cpn").textContent = t("eCpN").replace("{n}", (m.cps || []).length);
+    const mi = this.$("#pru-mission"); if (mi) mi.checked = !!m.mission;
   }
   toast(s) { this.app.toast(s); }
 
@@ -197,10 +207,11 @@ export class Editor {
   pick(e, withMarkers) {
     const rc = this.rc || (this.rc = new THREE.Raycaster()); rc.setFromCamera(this.ndc(e), this.engine.camera); rc.far = 3000;
     const objs = this.world.meshes().concat([this.engine.ground]);
-    if (withMarkers) Object.values(this.world.markers).forEach((m) => { if (m.visible) objs.push(m); });
+    if (withMarkers) { Object.values(this.world.markers).forEach((m) => { if (m.visible) objs.push(m); }); this.world.cpItems.forEach((it) => objs.push(it.fill)); }
     const hits = rc.intersectObjects(objs, true); if (!hits.length) return null;
     const h = hits[0];
     if (h.object.userData.marker) return { marker: h.object.userData.marker, point: h.point };
+    if (h.object.userData.cp) return { cp: h.object.userData.cp, point: h.point };
     if (h.object === this.engine.ground) return { ground: true, point: h.point, n: new THREE.Vector3(0, 1, 0) };
     const it = this.world.itemOf(h.object); if (!it) return null;
     const fi = h.object.geometry.userData.faceOf[h.faceIndex];
@@ -223,11 +234,18 @@ export class Editor {
     if (c === "Escape") { if (this.draw || this.drag) { this.cancel(); return true; } this.root.querySelectorAll(".pru-pop").forEach((p) => { p.hidden = true; }); return true; }
     if (c === "Enter" || c === "NumpadEnter") { this.test(e.shiftKey || !this.world.map.test ? "start" : "test"); return true; }
     if (c === "KeyB") { this.setTool("build"); return true; }
+    if (c === "KeyK") { this.setTool("cp"); return true; }
+    if ((c === "Comma" || c === "Period") && this.tool === "cp" && this.lastE) {
+      const h = this.pick(this.lastE, true); if (!h || !h.cp) return true;
+      const L = this.world.map.cps, i = L.findIndex((d) => d.id === h.cp), dir = c === "Comma" ? -1 : 1;
+      if (i + dir >= 0 && i + dir < L.length) { this.commit(() => this.world.moveCp(h.cp, dir)); this.toast(t("eCpOrder").replace("{a}", i + 1).replace("{b}", i + 1 + dir)); this.save(); }
+      return true;
+    }
     if (c === "KeyF") { this.setTool("paint"); return true; }
     if (c === "KeyX" || c === "Delete") { this.setTool("erase"); return true; }
     const sh = { Digit1: "rect", Digit2: "tri", Digit3: "circle", Digit4: "hex" }[c];
     if (sh) { this.shape = sh; this.setTool("build"); return true; }
-    if ((c === "KeyQ" || c === "KeyE") && this.tool === "build") { this.rot = ((this.rot + (c === "KeyE" ? 1 : -1) * (e.shiftKey ? 1 : 15)) % 360 + 360) % 360; this.refreshRot(); this.saveUI(); if (this.draw) this.updateDraw(); return true; }
+    if ((c === "KeyQ" || c === "KeyE") && (this.tool === "build" || this.tool === "cp")) { this.rot = ((this.rot + (c === "KeyE" ? 1 : -1) * (e.shiftKey ? 1 : 15)) % 360 + 360) % 360; this.refreshRot(); this.saveUI(); if (this.draw) this.updateDraw(); return true; }
     if (/^Key[WASD]$/.test(c)) { this.keys[c] = true; return true; }
     return false;
   }
@@ -246,6 +264,10 @@ export class Editor {
       if (this.draw && this.draw.phase === "pull") { this.finishPull(); return; }
       const h = this.pick(e); if (!h) return;
       this.startDraw(h, e);
+    } else if (this.tool === "cp") {
+      const h = this.pick(e); if (!h || h.marker) return;
+      if (h.n.y < 0.7) { this.toast(t("eFlat")); return; }
+      this.startDraw(h, e, true);
     } else if (this.tool === "start" || this.tool === "test" || this.tool === "finish") {
       const h = this.pick(e); if (!h || h.marker) return;
       if (h.n.y < 0.7) { this.toast(t("eFlat")); return; }
@@ -259,6 +281,7 @@ export class Editor {
     } else if (this.tool === "erase") {
       const h = this.pick(e, true); if (!h) return;
       if (h.marker) this.commit(() => this.world.setMarker(h.marker, null));
+      else if (h.cp) this.commit(() => this.world.removeCp(h.cp));
       else if (h.item) this.commit(() => this.world.remove(h.item.d.id));
       this.hover(e);
     }
@@ -299,10 +322,12 @@ export class Editor {
 
   // ---------- Hover ----------
   hover(e) {
-    const h = this.pick(e, this.tool === "erase");
+    const h = this.pick(e, this.tool === "erase" || this.tool === "cp");
+    if (h && h.cp && this.tool === "cp") { const it = this.world.cpItems.find((x) => x.d.id === h.cp); this.cursor.visible = false; if (it) this.showOutline(it.area.pts.map((p) => it.area.at(p[0], p[1], 0.03))); return; }
     this.cursor.visible = false; this.hoverLines.visible = false;
     if (!h) return;
-    if (this.tool === "build" || this.tool === "start" || this.tool === "test" || this.tool === "finish") {
+    if (this.tool === "erase" && h.cp) { const it = this.world.cpItems.find((x) => x.d.id === h.cp); if (it) this.showOutline(it.area.pts.map((p) => it.area.at(p[0], p[1], 0.03))); return; }
+    if (this.tool === "build" || this.tool === "cp" || this.tool === "start" || this.tool === "test" || this.tool === "finish") {
       if (h.marker) return;
       this.cursor.visible = true; this.cursor.position.copy(h.point).addScaledVector(h.n, 0.01);
       this.cursor.lookAt(h.point.clone().add(h.n)); this.cursor.scale.setScalar(this.wpp(h.point) * 40);
@@ -318,7 +343,7 @@ export class Editor {
   }
 
   // ---------- Bauen: Ebene, Form zeichnen ----------
-  startDraw(h, e) {
+  startDraw(h, e, cp) {
     let o, n, u;
     if (h.ground) { n = new THREE.Vector3(0, 1, 0); o = new THREE.Vector3(h.point.x, 0, h.point.z); const a = this.rot * DEG; u = new THREE.Vector3(Math.cos(a), 0, -Math.sin(a)); }
     else { const f = h.item.prism.face(h.fi); n = f.n.clone(); u = f.u.clone(); o = h.point.clone().addScaledVector(n, n.dot(f.o.clone().sub(h.point))); }
@@ -327,7 +352,7 @@ export class Editor {
     const pl = { o: o, n: n, u: u, v: v, ground: !!h.ground, item: h.item ? h.item.d.id : null };
     this.collectSnaps(pl, h);
     const s2 = this.snap2(pl, this.to2(pl, h.point), h.point, e.altKey);
-    this.draw = { phase: "draw", pl: pl, s: s2, c: s2.slice(), pts: null };
+    this.draw = { phase: "draw", pl: pl, s: s2, c: s2.slice(), pts: null, cp: !!cp };
     this.cursor.visible = false; this.hoverLines.visible = false;
     this.updateDraw(e);
   }
@@ -350,6 +375,8 @@ export class Editor {
       if (!round) pr.pts.forEach((p) => { const A = pr.at(p[0], p[1], 0), B = pr.at(p[0], p[1], pr.h); if (on(A) && on(B)) segs.push([this.to2(pl, A), this.to2(pl, B)]); });
       if (round) { const c0 = pr.at(pr.c2[0], pr.c2[1], 0), c1 = pr.at(pr.c2[0], pr.c2[1], pr.h); if (on(c0)) pts.push(this.to2(pl, c0)); if (on(c1)) pts.push(this.to2(pl, c1)); }
     });
+    // Ecken der Checkpoints
+    this.world.cpItems.forEach((it) => { const A = it.area; A.pts.forEach((p) => { const P = A.at(p[0], p[1], 0); if (on(P)) pts.push(this.to2(pl, P)); }); });
     // Start, Ziel als Punkte
     ["start", "finish", "test"].forEach((k) => { const m = this.world.map[k]; if (m) { const P = new THREE.Vector3(m.p[0], m.p[1], m.p[2]); if (on(P)) pts.push(this.to2(pl, P)); } });
     pl.snapPts = pts; pl.snapSegs = segs;
@@ -370,7 +397,7 @@ export class Editor {
     return bs || q;
   }
   shapePts(s, c, shift) {
-    const sh = this.shape, a0 = s[0], b0 = s[1]; let a1 = c[0], b1 = c[1];
+    const sh = this.draw && this.draw.cp ? "rect" : this.shape, a0 = s[0], b0 = s[1]; let a1 = c[0], b1 = c[1];
     if (sh === "rect" || sh === "tri") {
       if (shift && sh === "rect") { const m = Math.max(Math.abs(a1 - a0), Math.abs(b1 - b0)); a1 = a0 + Math.sign(a1 - a0 || 1) * m; b1 = b0 + Math.sign(b1 - b0 || 1) * m; }
       if (sh === "rect") return [[a0, b0], [a1, b0], [a1, b1], [a0, b1]];
@@ -389,13 +416,19 @@ export class Editor {
     D.pts = this.shapePts(D.s, D.c, e.shiftKey);
     this.drawPreview(D.pl, D.pts, 0);
     // Maße
-    const s = D.s, c = D.c, sh = this.shape;
+    const s = D.s, c = D.c, sh = D.cp ? "rect" : this.shape;
     const txt = sh === "rect" || sh === "tri" ? fmtM(Math.abs(c[0] - s[0])) + " × " + fmtM(Math.abs(c[1] - s[1])) + " m" : "r " + fmtM(Math.hypot(c[0] - s[0], c[1] - s[1])) + " m";
     this.label(e, txt + (this.snapHit ? "  ◆" : ""));
   }
   endDraw(e) {
     const D = this.draw; if (!D || !D.pts) { this.cancel(); return; }
     if (area(D.pts) < 0.0025) { this.cancel(); return; }
+    if (D.cp) {
+      // Checkpoint: flach, kein Hochziehen
+      if (area(D.pts) < 0.25) { this.cancel(); return; }
+      const d = { o: D.pl.o.toArray(), n: D.pl.n.toArray(), u: D.pl.u.toArray(), pts: D.pts.map((p) => p.slice()) };
+      this.cancel(); this.commit(() => this.world.addCp(d)); this.save(); return;
+    }
     // Ziehen beginnt: Achse durch die Mitte der Form, entlang der Normale
     let cx = 0, cy = 0; D.pts.forEach((p) => { cx += p[0]; cy += p[1]; }); cx /= D.pts.length; cy /= D.pts.length;
     D.phase = "pull"; D.anchor = this.from2(D.pl, cx, cy); D.h = 0.02; this.numBuf = "";

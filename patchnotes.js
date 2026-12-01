@@ -3,6 +3,19 @@
    Die Versionsnummer auf den Kacheln kommt aus dem obersten Eintrag. */
 window.PATCHNOTES = {
   polyrunner: [
+    { v: "0.27.5", t: "2026-12-01T10:35:00+01:00",
+      de: ["Map-Editor: neues Werkzeug Checkpoint (Taste K). Ziehen markiert ein flaches Viereck auf dem Boden oder auf einer ebenen Fläche (Q/E drehen, Shift = Quadrat, rastet an Kanten ein wie beim Bauen). Die Checkpoints sind nummeriert; Maus über einen Checkpoint und , oder . schiebt ihn in der Reihenfolge nach vorn oder hinten. Löschen mit dem Löschen-Werkzeug.",
+           "Im Testlauf zählt ein Checkpoint, sobald man darüber steht (bis 4 m über der Fläche). Der nächste leuchtet gelb, erreichte werden blass, oben erscheint „Checkpoint 2/5“ mit der Zwischenzeit. Wer einen Checkpoint überspringt, bekommt die davor mit angerechnet.",
+           "R setzt dich an den zuletzt erreichten Checkpoint zurück (Blick zum nächsten Ziel, die Uhr läuft weiter), Shift+R startet ganz neu. Auch nach einem Beinbruch und im Pausenmenü gibt es „Ab Checkpoint“.",
+           "Das Ziel zählt erst, wenn alle Checkpoints erreicht sind (beim Lauf ab Start; ab Test-Start nicht).",
+           "Missionsmarker: Schalter je Map in der Checkpoint-Leiste. Ist er an, zeigt im Testlauf eine Raute mit Entfernung zum nächsten Checkpoint bzw. zum Ziel; liegt es außerhalb des Bildes, sitzt ein Pfeil am Bildrand. Für das Tutorial gedacht, normale Level lassen ihn aus.",
+           "Start und Ziel bleiben wie bisher je einmal pro Map. Ältere Maps laden unverändert (ohne Checkpoints, Marker aus)."],
+      en: ["Map editor: new Checkpoint tool (key K). Dragging marks a flat rectangle on the ground or on a level surface (Q/E rotate, Shift = square, snaps to edges like building). Checkpoints are numbered; mouse over one and press , or . to move it earlier or later in the order. Delete with the erase tool.",
+           "In the test run a checkpoint counts as soon as you stand above it (up to 4 m above the area). The next one glows yellow, reached ones fade, and “Checkpoint 2/5” with the split time appears at the top. Skipping a checkpoint counts the ones before it too.",
+           "R puts you back at the last checkpoint reached (facing the next target, the clock keeps running), Shift+R starts over. “From checkpoint” is also offered after broken legs and in the pause menu.",
+           "The finish only counts once all checkpoints are reached (when running from the start; not from the test start).",
+           "Mission marker: per-map switch in the checkpoint bar. When on, the test run shows a diamond with the distance to the next checkpoint or the finish; when it's off screen, an arrow sits at the screen edge. Meant for the tutorial, normal levels leave it off.",
+           "Start and finish stay as before, one each per map. Older maps load unchanged (no checkpoints, marker off)."] },
     { v: "0.27.1", t: "2026-12-01T10:20:00+01:00",
       de: ["Neuer Standard-Charakter: Haut, Augen, Brauen, Haare und die Badehose (inklusive Malerei) stammen jetzt aus deinem Export vom 01.12. Wer einen neuen Look anlegt oder „Zurücksetzen“ drückt, startet damit.",
            "Die Badehose als Grundform ist das neue Netz (rev 7621) samt Farbe, Stoffwerten und Malerei. Ältere Kopien der Grundform werden beim Laden darauf umgestellt.",
