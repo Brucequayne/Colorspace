@@ -16,7 +16,7 @@ import { World } from "pru/world.js";
 import { charCSS } from "pru/chared.js";
 
 addTexts({
-  aTitle: L2("Animationen", "Animations"), aHint: L2("Linke Maus: drehen · Rad: zoomen · Leertaste: Pause · bei Pause Gelenkpunkte ziehen (Umschalt = um die Längsachse drehen) · Esc: zurück", "Left mouse: orbit · wheel: zoom · Space: pause · when paused drag joint points (Shift = twist) · Esc: back"),
+  aTitle: L2("Animationen", "Animations"), aHint: L2("Linke Maus: drehen · Rad: zoomen · Leertaste: Pause · ← → ein Bild zurück/vor · bei Pause Gelenkpunkte ziehen (Umschalt = um die Längsachse drehen) · Esc: zurück", "Left mouse: orbit · wheel: zoom · Space: pause · ← → one frame back/forward · when paused drag joint points (Shift = twist) · Esc: back"),
   aJoint: L2("Gelenke direkt: Pause, dann einen Gelenkpunkt an der Figur ziehen. Es entsteht automatisch ein Keyframe an dieser Stelle. Umschalt + ziehen dreht das Körperteil um sich selbst.", "Joints directly: pause, then drag a joint point on the figure. A keyframe is created automatically at that spot. Shift + drag twists the body part."),
   aNotActive: L2("Die Animation läuft an dieser Stelle nicht – erst in der Zeitleiste dorthin springen.", "The animation isn't running here – jump there in the timeline first."),
   aBack: L2("Zurück", "Back"), aExport: L2("Exportieren", "Export"), aImport: L2("Importieren …", "Import …"), aBad: L2("Das sind keine PolyRunner-Animationen.", "These are not PolyRunner animations."),
@@ -37,7 +37,8 @@ addTexts({
   ap_shoulder: L2("Schultern", "Shoulders"), ap_uarm: L2("Oberarme", "Upper arms"), ap_larm: L2("Unterarme", "Forearms"), ap_hand: L2("Hände", "Hands"),
   ap_uleg: L2("Oberschenkel", "Thighs"), ap_lleg: L2("Unterschenkel", "Shins"), ap_foot: L2("Füße", "Feet"),
   aTl: L2("Zeitleiste", "Timeline"), aTrack: L2("Spur", "Track"), aBody: L2("Ganzer Körper", "Whole body"), aKeySet: L2("Keyframe setzen (K)", "Set keyframe (K)"), aKeyDel: L2("Löschen (Entf)", "Delete (Del)"),
-  aKeyPrev: L2("◀ Keyframe", "◀ Keyframe"), aKeyNext: L2("Keyframe ▶", "Keyframe ▶"), aStep: L2("Bild ▶ (→)", "Frame ▶ (→)"), aKeyNone: L2("Kein Keyframe gewählt: an eine Stelle springen (in die Zeitleiste klicken) und „Keyframe setzen“, oder einen Keyframe (Raute) anklicken. Rauten lassen sich ziehen.", "No keyframe selected: jump to a spot (click the timeline) and “Set keyframe”, or click a keyframe (diamond). Diamonds can be dragged."),
+  aKeyPrev: L2("◀ Keyframe", "◀ Keyframe"), aKeyNext: L2("Keyframe ▶", "Keyframe ▶"), aStep: L2("Bild ▶", "Frame ▶"), aStepB: L2("◀ Bild", "◀ Frame"), aKeyNone: L2("Läuft gerade: Pause drücken (Leertaste) oder in die Zeitleiste klicken. Bei Pause ändern Regler und Gelenkpunkte immer den Keyframe genau an der Stelle des Abspielkopfs (gibt es dort keinen, entsteht er). Rauten lassen sich ziehen.", "Playing: press pause (Space) or click the timeline. While paused, sliders and joint points always change the keyframe exactly at the playhead (if there is none, one is created). Diamonds can be dragged."),
+  aKeyHere: L2("Noch kein Keyframe bei {p} % – ein Regler legt ihn hier an", "No keyframe at {p} % yet – a slider creates it here"),
   aKeyAt: L2("Keyframe bei {p} %", "Keyframe at {p} %"), aInactive: L2("nicht aktiv", "not active"), aTrackClear: L2("Alle Keyframes dieser Spur löschen", "Delete all keyframes on this track"),
   aGait: L2("Gangzyklus: ohne eigene rechte Spur läuft rechts dasselbe einen halben Schritt später, gespiegelt.", "Gait cycle: without its own right track, the right side does the same half a step later, mirrored."),
   aSideOwn: L2("Rechts eigene Spur", "Own track for the right"), aSideL: L2("Links", "Left"), aSideR: L2("Rechts", "Right"), aSideMir: L2("Rechts = Spiegelbild von links", "Right = mirror of left"),
@@ -164,11 +165,18 @@ export class AnimEd {
   }
   curT() { return this.runner.kt && this.runner.kt[this.sel] != null ? this.runner.kt[this.sel] : 0; }
   saveKeys() { clearTimeout(this.sk); this.sk = setTimeout(() => store.set(KEYS.akeys, cloneKeys(AKEYS)), 200); }
+  // Keyframe genau an der Stelle des Abspielkopfs (seit v0.26.1): angesprungene Raute zählt, sonst ±0,4 %; create = sonst neu anlegen (Werte = was dort gerade läuft)
+  keyHere(create) {
+    const t = this.curT(), tr = Math.round(t * 1000) / 1000; let L = this.track(false);
+    if (this.pinK && L && L.indexOf(this.pinK) >= 0 && Math.abs(this.pinT - t) < 1e-6) return this.pinK;
+    let K = L ? L.find((q) => Math.abs(q[0] - tr) < 0.004) : null;
+    if (K || !create) return K || null;
+    L = this.track(true); const v = evalTrack(L, tr, !!KEY_TIME[this.sel], this.nVals());
+    K = [tr].concat(v.map((x) => Math.round(x * 10) / 10)); L.push(K); L.sort((a, b) => a[0] - b[0]);
+    this.pinK = K; this.pinT = t; return K;
+  }
   setKey() {
-    const L = this.track(true), t = Math.round(this.curT() * 1000) / 1000, n = this.nVals();
-    let K = L.find((q) => Math.abs(q[0] - t) < 0.004);
-    if (!K) { const v = evalTrack(L, t, !!KEY_TIME[this.sel], n); K = [t].concat(v.map((x) => Math.round(x * 10) / 10)); L.push(K); L.sort((a, b) => a[0] - b[0]); }
-    this.kSel = K; this.saveKeys(); this.render(); this.preview();
+    this.kSel = this.keyHere(true); this.saveKeys(); this.render(); this.preview();
   }
   delKey() {
     const L = this.track(false); if (!L || !this.kSel) return; const i = L.indexOf(this.kSel); if (i >= 0) L.splice(i, 1);
@@ -178,7 +186,7 @@ export class AnimEd {
     const L = this.track(false); if (!L || !L.length) return; const t = this.curT(), cyc = !!KEY_TIME[this.sel];
     let K = dir > 0 ? L.find((q) => q[0] > t + 0.002) : L.slice().reverse().find((q) => q[0] < t - 0.002);
     if (!K && cyc) K = dir > 0 ? L[0] : L[L.length - 1];
-    if (!K) return; this.kSel = K; this.seek(K[0]);
+    if (!K) return; this.kSel = K; this.seek(K[0], K);
   }
   // rechte Seite eigene Spur an/aus: an = Kopie dessen, was rechts gerade läuft (Spiegelbild von links, im Gangzyklus einen halben Zyklus versetzt),
   // dadurch ändert sich beim Einschalten nichts am Bild; aus = rechte Spur löschen
@@ -212,10 +220,11 @@ export class AnimEd {
     const krng = (i, lab, min, max, val, unit) => "<h4>" + lab + ' <em data-kout="' + i + '">' + fmt(val) + unit + '</em></h4><input type="range" data-kv="' + i + '" min="' + min + '" max="' + max + '" step="0.5" value="' + val + '">';
     const pair = this.isPair(), gait = this.isGait(), own = pair && this.hasR();
     if (this.kSel && (this.track(false) || []).indexOf(this.kSel) < 0) this.kSel = null;
+    if (this.paused && !this.seeking) this.kSel = this.keyHere(false);   // bei Pause gilt immer der Keyframe an der Stelle des Abspielkopfs
     const hasTrack = (p) => !!KA && (p === "body" ? !!KA.body : !!(KA.parts[p] || KA.parts[p + "R"]));
     let h = "<h4 class=\"pru-atit\">" + esc(t("an_" + this.sel)) + ' <small>' + (KEY_TIME[this.sel] ? t("aCyc") : t("aOnce")) + "</small></h4>" +
       "<h4>" + t("aTl") + ' <em id="pru-tlt"></em></h4><div class="pru-tl" id="pru-tl">' + this.tlHTML() + "</div>" +
-      '<div class="pru-tlb"><button data-a="kprev">' + t("aKeyPrev") + '</button><button data-a="step">' + t("aStep") + '</button><button data-a="knext">' + t("aKeyNext") + "</button></div>" +
+      '<div class="pru-tlb"><button data-a="kprev">' + t("aKeyPrev") + '</button><button data-a="stepb">' + t("aStepB") + '</button><button data-a="step">' + t("aStep") + '</button><button data-a="knext">' + t("aKeyNext") + "</button></div>" +
       '<div class="pru-tlb"><button class="pru-pri" data-a="kset">' + t("aKeySet") + '</button><button data-a="kdel"' + (this.kSel ? "" : " disabled") + ">" + t("aKeyDel") + "</button></div>" +
       "<h4>" + t("aTrack") + '</h4><div class="pru-opts pru-aparts"><button data-ap="body" aria-pressed="' + (this.part === "body") + '">' + t("aBody") + (hasTrack("body") ? " ◆" : "") + "</button>" +
       POSE_PARTS.map(([p]) => '<button data-ap="' + p + '" aria-pressed="' + (p === this.part) + '">' + esc(t("ap_" + p)) + (hasTrack(p) ? " ◆" : "") + "</button>").join("") + "</div>";
@@ -225,6 +234,11 @@ export class AnimEd {
     if (this.kSel) {
       const K = this.kSel; h += '<h4 class="pru-kat">' + t("aKeyAt").replace("{p}", fmt(K[0] * 100)) + "</h4>";
       h += this.part === "body" ? krng(1, t("aLean"), -45, 45, K[1], "°") + krng(2, t("aHip"), -30, 20, K[2], " cm") : krng(1, t("aX"), -120, 120, K[1], "°") + krng(2, t("aY"), -120, 120, K[2], "°") + krng(3, t("aZ"), -120, 120, K[3], "°");
+    } else if (this.paused) {
+      // noch kein Keyframe hier: Regler zeigen, was gerade läuft; die erste Änderung legt den Keyframe an
+      const tt = this.curT(), v = evalTrack(this.track(false) || [], tt, !!KEY_TIME[this.sel], this.nVals()).map((x) => Math.round(x * 10) / 10);
+      h += '<h4 class="pru-kat">' + t("aKeyHere").replace("{p}", fmt(tt * 100)) + "</h4>";
+      h += this.part === "body" ? krng(1, t("aLean"), -45, 45, v[0], "°") + krng(2, t("aHip"), -30, 20, v[1], " cm") : krng(1, t("aX"), -120, 120, v[0], "°") + krng(2, t("aY"), -120, 120, v[1], "°") + krng(3, t("aZ"), -120, 120, v[2], "°");
     } else h += "<p>" + t("aKeyNone") + "</p>";
     if (this.track(false)) h += '<div class="pru-col"><button data-a="kclear">' + t("aTrackClear") + "</button></div>";
     h += '<p class="pru-ajh">' + t("aJoint") + "</p>";
@@ -270,6 +284,7 @@ export class AnimEd {
       else if (d.a === "kprev") this.jumpKey(-1);
       else if (d.a === "knext") this.jumpKey(1);
       else if (d.a === "step") this.frameStep();
+      else if (d.a === "stepb") this.frameBack();
       else if (d.a === "kclear") { const A = AKEYS[this.sel], n = this.trackName(); if (A) { if (n === "body") delete A.body; else delete A.parts[n]; } this.kSel = null; this.cleanKeys(); this.saveKeys(); this.render(); this.preview(); }
       else if (d.a === "resetone") { const def = clonePose(POSE_DEF)[this.sel]; if (def) POSE[this.sel] = def; else delete POSE[this.sel]; const kd = cloneKeys(KEYS_DEF)[this.sel]; if (kd) AKEYS[this.sel] = kd; else delete AKEYS[this.sel]; this.kSel = null; this.save(); this.saveKeys(); this.render(); this.preview(); }
       else if (d.a === "resetall") { if (confirm(t("aResetQ"))) { setPose(POSE_DEF); setKeys(KEYS_DEF); Object.assign(ANIM, ANIM_DEF); saveTune(); this.kSel = null; this.save(); this.saveKeys(); this.render(); this.preview(); } }
@@ -280,7 +295,10 @@ export class AnimEd {
     this.root.addEventListener("input", (e) => {
       const i = e.target;
       if (i.dataset.av) { const v = +i.value; this.setVal(i.dataset.av, v); const o = this.root.querySelector('[data-aout="' + i.dataset.av + '"]'); if (o) o.textContent = fmt(v) + (i.dataset.av === "hip" ? " cm" : "°"); this.preview(); }
-      else if (i.dataset.kv && this.kSel) { const n = +i.dataset.kv, v = +i.value; this.kSel[n] = v; const o = this.root.querySelector('[data-kout="' + n + '"]'); if (o) o.textContent = fmt(v) + (this.part === "body" && n === 2 ? " cm" : "°"); this.saveKeys(); this.preview(); }
+      else if (i.dataset.kv && (this.kSel || this.paused)) {
+        const n = +i.dataset.kv, v = +i.value;
+        if (this.paused) { const K = this.keyHere(true); if (K !== this.kSel) { this.kSel = K; this.tlUpdate(true); const hk = this.$(".pru-kat"); if (hk) hk.textContent = t("aKeyAt").replace("{p}", fmt(K[0] * 100)); } }
+        this.kSel[n] = v; const o = this.root.querySelector('[data-kout="' + n + '"]'); if (o) o.textContent = fmt(v) + (this.part === "body" && n === 2 ? " cm" : "°"); this.saveKeys(); this.preview(); }
       else if (i.dataset.af) { const k = i.dataset.af; ANIM[k] = +i.value; saveTune(); const o = this.root.querySelector('[data-aout="f_' + k + '"]'); if (o) o.textContent = "×" + fmt(ANIM[k], 2); }
       else if (i.dataset.a2 === "ownr") this.setOwnR(i.checked);
     });
@@ -297,7 +315,7 @@ export class AnimEd {
       if (e.target.dataset && e.target.dataset.ki != null && L) {
         const K = L[+e.target.dataset.ki]; this.kSel = K; this.render(); let moved = false;
         const mv = (ev) => { moved = true; K[0] = Math.round(tAt(ev.clientX) * 1000) / 1000; L.sort((a, b) => a[0] - b[0]); this.tlUpdate(true); this.preview(); };
-        const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); this.saveKeys(); this.render(); if (!moved) this.seek(K[0]); };
+        const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); this.saveKeys(); this.kSel = K; this.seek(K[0], K); };
         window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
       } else this.seek(tAt(e.clientX));
     });
@@ -319,6 +337,7 @@ export class AnimEd {
     if (e.code === "KeyK") { this.setKey(); return true; }
     if (e.key === "Delete" || e.key === "Backspace") { this.delKey(); return true; }
     if (e.key === "ArrowRight") { this.frameStep(); return true; }
+    if (e.key === "ArrowLeft") { this.frameBack(); return true; }
     return false;
   }
   // ---------- Vorführung ----------
@@ -370,18 +389,35 @@ export class AnimEd {
     if (!fast && this.fig && this.figMode === "char") { this.fig.follow(this.runner, K); this.fig.simulate(step, this.wind); }
   }
   // An eine Stelle der Zeitleiste springen: Vorführung bis dorthin durchrechnen (Schleifen ab jetzt weiter, sonst von vorn), dann Pause
-  seek(tt) {
-    const k = this.sel, cyc = !!KEY_TIME[k], R = this.runner, h = 1 / 120;
+  seek(tt, K, tol) {
+    const k = this.sel, cyc = !!KEY_TIME[k], R = this.runner, h = tol ? 1 / 480 : 1 / 120, tl = tol || 0.01;   // ein Bild zurück: feiner rechnen
     const on = () => R.pw && (R.pw[k] || 0) > 0.05;
-    const near = (a) => { let d = tt - a; if (cyc) d = (((d % 1) + 1.5) % 1) - 0.5; return cyc ? Math.abs(d) < 0.01 : a >= tt - 0.002; };
+    let pd = null;   // mit tol (ein Bild zurück): Treffer erst beim Überschreiten der Zielstelle, nicht schon am Fensterrand
+    const near = (a) => { let d = tt - a; if (cyc) d = (((d % 1) + 1.5) % 1) - 0.5; if (!cyc) return a >= tt - 0.002; if (!tol) return Math.abs(d) < tl; const c = pd != null && pd > 0 && d <= 0 && d > -0.1; pd = d; return c; };
     if (!(cyc && on())) this.restart();
     let n = 0, hit = false;
-    while (n++ < 14 * 120) { this.simStep(h, true); if (on() && near(R.kt[k])) { hit = true; break; } }
+    while (n++ < 14 / h) { this.simStep(h, true); if (on() && near(R.kt[k])) { hit = true; break; } }
     if (this.fig && this.figMode === "char") { this.fig.follow(R, this.k); for (let i = 0; i < 20; i++) this.fig.simulate(1 / 120, this.wind); }
+    // angesprungene Raute gilt als „Keyframe an dieser Stelle“, auch wenn der Abspielkopf ein paar Zehntel daneben landet
+    if (K) { this.pinK = K; this.pinT = this.curT(); this.kSel = K; }
     this.paused = true; this.render();
     return hit;
   }
-  frameStep() { this.paused = true; this.simStep(1 / 60); this.render(); }
+  frameStep() {
+    const t0 = this.curT(), on0 = this.runner.pw && (this.runner.pw[this.sel] || 0) > 0.05;
+    this.paused = true; this.simStep(1 / 60);
+    let d = this.curT() - t0; if (KEY_TIME[this.sel]) d = ((d % 1) + 1) % 1;
+    if (on0 && d > 0.0005 && d < 0.2) this.fd = d;   // Weg je Bild merken (für ein Bild zurück)
+    this.render();
+  }
+  // ein Bild zurück (seit v0.26.1): Die Vorführung lässt sich nicht rückwärts rechnen, deshalb wird bis kurz vor die jetzige Stelle neu gerechnet
+  frameBack() {
+    const cyc = !!KEY_TIME[this.sel], t0 = this.curT();
+    if (!(this.fd > 0)) { this.frameStep(); if (!(this.fd > 0)) this.fd = 0.01; }
+    const d = this.fd; let tt = t0 - d;
+    if (cyc) tt = ((tt % 1) + 1) % 1; else if (tt <= 0) tt = 0;
+    this.seek(tt, null, d * 0.2);
+  }
   update(dt) {
     const step = this.paused ? 0 : dt * this.slow, D = DEMO[this.sel], K = this.k;
     if (step > 0) this.simStep(step);

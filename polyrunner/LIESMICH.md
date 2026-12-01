@@ -298,3 +298,8 @@ automatisch hochziehen, niedrige Hindernisse bis 1,25 m im Lauf überklettern.
 - Flug-Slide: Q/E bis `airSlideWin` nach dem Absprung, Tempo × (1 + `airSlide` · Anteil), `this.airSlide`; Landung: kein Abrollen (`impact` mit `noRoll`), schnell genug → Boden-Slide. Pose: runner.js Slide-Zweig mit `s.airSlide`.
 - Alt-Kamera (`play.js`): `freeCam` hält Lauf-/Blickrichtung (`by`), beim Loslassen `camBack` → Kamera dämpft zurück.
 - Gemessen (Bot): Noahs Stufen-Map (Stufen 0,32/0,65 m, Mauer 2,32 m) mit rechter Maus über die Mauer, ohne davor gestoppt; Flug-Slide flach +28,7 % (Sprint), +21 % nach 0,1 s.
+
+## Animations-Editor: Bild zurück, Keyframe am Abspielkopf (seit v0.26.1)
+- `frameBack()` (← / Knopf „◀ Bild“): die Vorführung lässt sich nicht rückwärts rechnen, deshalb `seek(t − fd, null, tol)` mit feinen Schritten (1/480 s), Treffer beim Überschreiten der Zielstelle. `fd` = Weg je Bild, gemessen in `frameStep()`.
+- `keyHere(create)`: Keyframe der gewählten Spur am Abspielkopf (angesprungene Raute `pinK`/`pinT` zählt, sonst ±0,4 %), mit `create` neu angelegt (Werte aus `evalTrack`). `setKey`, Gelenkpunkte und Keyframe-Regler gehen bei Pause immer darüber; `render()` setzt `kSel` bei Pause auf `keyHere(false)`. Ohne Keyframe zeigen die Regler den laufenden Wert.
+- `seek(tt, K, tol)`: K = Raute, die danach als Keyframe an dieser Stelle gilt. Gezogene Raute → Abspielkopf springt mit.
