@@ -244,6 +244,14 @@ Böden: `boden-asphalt`, `boden-bodenplatte` (Fugen), `boden-parkplatz` (Linie a
 Häuser drehen: `H.e.a` in Grad mit 0,1° Genauigkeit (`hdreh` in editor.js).
 E-Autos: `CAR_DEF.elektro`, `akku` (kWh), `etaE`, `reku`, `ladeKW`; `capOf(d)` liefert Akku bzw. Tank. Bei Elektro sind `car.fuel`/`used` in kWh; Verbrauch = Antriebsleistung / etaE + Standby − Rekuperation (Schub und Bremse).
 
+## Update v0.28
+Editor: Häuser-Höhe fein über `hhoch(d)`, Werte direkt über `hset(k, wert)` (Zahlenfelder `data-n="hrot"`/`"hy"`, Enter übernimmt, Escape verwirft).
+Möbelhaus: `buildHouse` setzt `b.schau`, sobald ein Bauteil mit `tresen: true` im Haus ist, und lässt dann nur Tür- und Laden-Aktionen übrig.
+Finanzen: `zahlen(art, betrag, name)` in save.js zieht Geld ab und bucht in `save.fin` ([{ t, k, e, n }], höchstens 2000 Einträge); `buchen()` für Einnahmen (Hausverkauf). Arten: miete, haus, verkauf, essen, kleidung, moebel, sonst. Neue Ausgaben bitte immer über `zahlen()` laufen lassen. Anzeige: `Stats.finanzen()` in stats.js.
+Mathe: `winkel.js` ist jetzt „Winkel messen“ (ID unverändert `winkel-einstellen`). Figuren mit ganzzahligen Kantenrichtungen, Geodreieck als SVG-Gruppe (Null im Ursprung, Drehung `gd.a`). `rechner.js` ist der Taschenrechner, eingeschaltet über `aufgabenSpiel(kopf, klasse, { rechner: true })`. `formeln.js`: Formeln mit Klassenstufe, Stufe = Klassenbereich (5–7, 7–8, 9–10). Kleines 1×1 hat eigene `lohn`-Stufen.
+Fehler-Detektiv: Fehler `{falsch|richtig|Art}` (Art Z/G/R/F/T), Stufen-Kennung im Text 1/2/3 sowie M und S (Deutsch). Bei M/S hängen Satzzeichen am Wort; Satzzeichen zählen nur, wenn sie selbst der Fehler sind (`stimmt()`). Mehrere Fehler je Text möglich.
+Länder raten: Lupe in learn.js (`kLupeSetup`, `kLupe`), Kopie der Karte in `.le-klsvg`, wird je Runde neu übernommen.
+
 ## Speicher im Browser
 
 `leaarn-scene-v1` (Map), `leaarn-save-v1` (Geld, Lernstatistik), `leaarn-houses-v1` (Häuser aus dem Haus-Editor),

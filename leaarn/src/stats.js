@@ -9,8 +9,12 @@ addTexts({
   sTitle: L2("Statistiken", "Statistics"), sWeek: L2("Woche", "Week"), sMonth: L2("Monat", "Month"), sTime: L2("Zeit gelernt", "Time learned"), sMoney: L2("Geld verdient", "Money earned"),
   sRounds: L2("Runden je Fach", "Rounds per subject"), sTop: L2("Am meisten gelernt", "Learned most"), sNone: L2("Noch keine Lernzeit – spiel eine Runde, dann erscheint hier deine Statistik.", "No learning time yet – play a round and your statistics appear here."),
   sNoRounds: L2("Noch keine Runden gespielt.", "No rounds played yet."), sTotalT: L2("Lernzeit gesamt", "Total learning time"), sTotalE: L2("Verdient gesamt", "Total earned"), sTotalR: L2("Runden gesamt", "Total rounds"),
+  sFin: L2("Finanzen", "Finances"), sIn: L2("Eingenommen", "Income"), sOut: L2("Ausgegeben", "Spent"), sBal: L2("Bilanz", "Balance"), sSpend: L2("Ausgaben nach Art", "Spending by type"),
+  sLast: L2("Letzte Buchungen", "Recent transactions"), sNoFin: L2("In diesem Zeitraum gab es keine Einnahmen oder Ausgaben.", "No income or spending in this period."), sLernL: L2("Lernen", "Learning"),
+  fk_miete: L2("Miete", "Rent"), fk_haus: L2("Hauskauf", "House purchase"), fk_verkauf: L2("Hausverkauf", "House sale"), fk_essen: L2("Lebensmittel", "Food"), fk_kleidung: L2("Kleidung", "Clothing"), fk_moebel: L2("Möbel", "Furniture"), fk_sonst: L2("Sonstiges", "Other"),
   sKW: L2("KW", "Week"), sMin: L2("Min.", "min"), sStd: L2("Std.", "h"), sPrev: L2("früher", "earlier"), sNext: L2("später", "later")
 });
+const FK = { miete: "#ED6A5E", haus: "#4A6D7C", moebel: "#62929E", essen: "#E3C567", kleidung: "#C6C5B9", verkauf: "#7FA36B", sonst: "#475657" };
 const WD = { de: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"], en: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] };
 const MO = { de: ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"], en: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"] };
 const day0 = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -54,8 +58,23 @@ export class Stats {
     const rc = {}; Object.keys(S.lern || {}).forEach((k) => { const f = k.split("/")[0]; rc[f] = (rc[f] || 0) + (S.lern[k].n || 0); });
     const rows = FAECHER.filter((f) => rc[f.id]).sort((a, b) => rc[b.id] - rc[a.id]), mx = Math.max(1, ...rows.map((f) => rc[f.id]));
     h += '<div class="le-chart"><h4>' + t("sRounds") + "</h4>" + (rows.length ? '<div class="le-hbars">' + rows.map((f) => '<div class="le-hb" data-tip="' + esc(tl(f.name)) + ": " + rc[f.id] + '"><span><i style="background:' + f.farbe + '"></i>' + esc(tl(f.name)) + '</span><div><em style="width:' + (rc[f.id] / mx * 100) + '%"></em></div><b>' + rc[f.id] + "</b></div>").join("") + "</div>" : '<p class="le-dim">' + t("sNoRounds") + "</p>") + "</div>";
+    h += this.finanzen(S, log, idx, ds, L);
     if (!log.length) h += '<p class="le-dim">' + t("sNone") + "</p>";
     return h + '<div class="le-tip" id="le-tip"></div></div>';
+  }
+  // Finanzübersicht (seit v0.28): Einnahmen (Lernlohn, Hausverkauf) und Ausgaben je Art im gewählten Zeitraum, dazu die letzten Buchungen
+  finanzen(S, log, idx, ds, L) {
+    const fin = (S.fin || []).filter((x) => idx[dkey(new Date(x.t))] != null), lern = log.filter((x) => idx[dkey(new Date(x.t))] != null).reduce((a, x) => a + (x.e || 0), 0);
+    const ein = lern + fin.filter((x) => x.e > 0).reduce((a, x) => a + x.e, 0), per = {}; fin.forEach((x) => { if (x.e < 0) per[x.k] = (per[x.k] || 0) - x.e; });
+    const aus = Object.keys(per).reduce((a, k) => a + per[k], 0), bil = ein - aus;
+    let h = '<div class="le-chart le-fin"><h4>' + t("sFin") + "</h4>";
+    h += '<div class="le-kpis le-kpis3"><div class="le-kpi"><small>' + t("sIn") + '</small><b class="le-pos">' + euro(ein) + "</b><span>" + t("sLernL") + " " + euro(lern) + '</span></div><div class="le-kpi"><small>' + t("sOut") + '</small><b class="le-neg">' + euro(aus) + '</b><span>&nbsp;</span></div><div class="le-kpi"><small>' + t("sBal") + '</small><b class="' + (bil < 0 ? "le-neg" : "le-pos") + '">' + (bil < 0 ? "−" : "+") + euro(Math.abs(bil)) + "</b><span>&nbsp;</span></div></div>";
+    const ks = Object.keys(per).sort((a, b) => per[b] - per[a]), mx = Math.max(1, ...ks.map((k) => per[k]));
+    if (ks.length) h += "<h5>" + t("sSpend") + '</h5><div class="le-hbars">' + ks.map((k) => '<div class="le-hb" data-tip="' + esc(t("fk_" + k)) + ": " + euro(per[k]) + " (" + Math.round(per[k] / aus * 100) + ' %)"><span><i style="background:' + (FK[k] || FK.sonst) + '"></i>' + esc(t("fk_" + k)) + '</span><div><em style="width:' + (per[k] / mx * 100) + "%;background:" + (FK[k] || FK.sonst) + '"></em></div><b>' + euro(per[k]) + "</b></div>").join("") + "</div>";
+    const last = fin.slice(-8).reverse();
+    if (last.length) h += "<h5>" + t("sLast") + '</h5><div class="le-buch">' + last.map((x) => { const d = new Date(x.t); return "<div><small>" + WD[L][(d.getDay() + 6) % 7] + " " + d.getDate() + "." + (d.getMonth() + 1) + ". " + ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2) + '</small><i style="background:' + (FK[x.k] || FK.sonst) + '"></i><span>' + esc(t("fk_" + x.k)) + (x.n ? ' <em>' + esc(x.n) + "</em>" : "") + '</span><b class="' + (x.e < 0 ? "le-neg" : "le-pos") + '">' + (x.e < 0 ? "−" : "+") + euro(Math.abs(x.e)) + "</b></div>"; }).join("") + "</div>";
+    if (!ein && !aus) h += '<p class="le-dim">' + t("sNoFin") + "</p>";
+    return h + "</div>";
   }
   // Knöpfe (Woche/Monat, vor/zurück) und Hover-Tooltip; gibt true zurück, wenn neu gezeichnet werden soll
   click(b) {

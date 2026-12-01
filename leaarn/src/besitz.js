@@ -5,7 +5,7 @@
 // solange das Geld reicht (auch für Tage, an denen man nicht gespielt hat). Reicht es nicht, endet der Mietvertrag.
 import { t, addTexts, L2, tl, el, esc } from "le/core.js";
 import { HOUSES } from "le/haeuser.js";
-import { save, persist, geld, addGeld, euro } from "le/save.js";
+import { save, persist, geld, addGeld, euro, zahlen, buchen } from "le/save.js";
 import { tick, kasse } from "le/sound.js";
 import { PR } from "le/core.js";
 
@@ -34,20 +34,20 @@ export function besitz(k) { const b = save().besitz; return (b && b[k]) || null;
 // darf man hinein? (nicht kaufbare Häuser immer)
 export const frei = (k) => !kaufbar(k) || !!besitz(k);
 function setB(k, v) { const s = save(); s.besitz = s.besitz || {}; if (v) s.besitz[k] = v; else delete s.besitz[k]; persist(); }
-export function kaufen(k) { const p = HOUSES[k].preis; if (geld() < p) return false; addGeld(-p); setB(k, { art: "kauf", seit: Date.now() }); return true; }
-export function mieten(k) { const m = HOUSES[k].miete; if (geld() < m) return false; addGeld(-m); setB(k, { art: "miete", bis: Date.now() + TAG }); return true; }
+export function kaufen(k) { const p = HOUSES[k].preis; if (geld() < p) return false; zahlen("haus", p, hausName(k)); setB(k, { art: "kauf", seit: Date.now() }); return true; }
+export function mieten(k) { const m = HOUSES[k].miete; if (geld() < m) return false; zahlen("miete", m, hausName(k)); setB(k, { art: "miete", bis: Date.now() + TAG }); return true; }
 export function kuendigen(k) { setB(k, null); }
 // zweites Haus (seit v0.24.1): neben dem Starterhaus höchstens ein gekauftes/gemietetes Haus
 export const anderes = (k) => Object.keys(save().besitz || {}).find((x) => x !== k && HOUSES[x]) || null;
 export const erstattung = (k) => { const b = besitz(k); return b && b.art === "kauf" ? HOUSES[k].preis : 0; };
-export function verkaufen(k) { const e = erstattung(k); if (e) addGeld(e); setB(k, null); return e; }
+export function verkaufen(k) { const e = erstattung(k); if (e) { addGeld(e); buchen("verkauf", e, hausName(k)); } setB(k, null); return e; }
 export const gemietet = () => Object.keys(save().besitz || {}).filter((k) => save().besitz[k].art === "miete" && HOUSES[k]);
 // Miete abrechnen: gibt Meldungen zurück, ended = Häuser, deren Vertrag geendet hat
 export function abrechnen() {
   const out = { msg: [], ended: [] }, now = Date.now();
   gemietet().forEach((k) => {
     const b = besitz(k), m = HOUSES[k].miete; let paid = 0;
-    while (now >= b.bis) { if (geld() < m) { setB(k, null); out.ended.push(k); out.msg.push(fm(t("bEnded"), { n: hausName(k) })); return; } addGeld(-m); b.bis += TAG; paid++; }
+    while (now >= b.bis) { if (geld() < m) { setB(k, null); out.ended.push(k); out.msg.push(fm(t("bEnded"), { n: hausName(k) })); return; } zahlen("miete", m, hausName(k)); b.bis += TAG; paid++; }
     if (paid) { persist(); out.msg.push(fm(t("bPaid"), { n: hausName(k), e: euro(paid * m) })); }
   });
   return out;

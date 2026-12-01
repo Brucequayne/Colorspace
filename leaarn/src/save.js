@@ -9,6 +9,10 @@ export function save() { if (!S) S = Object.assign({}, DEF, store.get(KEYS.save,
 export function persist() { store.set(KEYS.save, save()); }
 export function geld() { return save().geld; }
 export function addGeld(n) { const s = save(); s.geld = Math.max(0, Math.round(s.geld + n)); persist(); return s.geld; }
+// Finanzbuch (seit v0.28): save.fin = [{ t: Zeitpunkt, k: Kategorie, e: Euro (minus = Ausgabe), n: Name }]
+// Kategorien: miete, haus (Kauf), verkauf (Erstattung), essen, kleidung, moebel, sonst. Lernlohn steht weiter in save.log.
+export function buchen(k, e, n) { if (!e) return; const s = save(); s.fin = s.fin || []; s.fin.push({ t: Date.now(), k: k, e: Math.round(e), n: n || "" }); if (s.fin.length > 2000) s.fin.splice(0, s.fin.length - 2000); persist(); }
+export function zahlen(k, betrag, n) { addGeld(-betrag); buchen(k, -betrag, n); }
 export function offen() { return save().offen || 0; }
 export function addOffen(n) { const s = save(); s.offen = Math.max(0, Math.round((s.offen || 0) + n)); persist(); return s.offen; }
 // Zwischenkonto aufs Spielerkonto, gibt den Betrag zurück

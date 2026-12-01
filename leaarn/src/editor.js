@@ -65,8 +65,8 @@ addTexts({
   oHelp: L2("Klick ins Freie setzt das gewählte Asset (auf Straße und Gehweg in deren Höhe). Klick auf ein Objekt wählt es, Ziehen verschiebt es. R dreht um 15° (Umschalt: 90°), Entf löscht, Esc hebt die Auswahl auf. Laternen drehen ihren Ausleger automatisch zur nächsten Straße.", "Click on free ground places the selected asset (on roads and sidewalks at their height). Click an object to select it, drag to move it. R rotates by 15° (Shift: 90°), Del deletes, Esc deselects. Lamps turn their arm towards the nearest road automatically."),
   hsList: L2("Platzierte Häuser", "Placed houses"), hsMove: L2("Verschieben (M)", "Move (M)"), hsMoving: L2("Haus hängt an der Maus: Klick setzt es ab, Esc bricht ab.", "House follows the mouse: click to drop it, Esc cancels."),
   hsGo: L2("Kamera hin", "Go to"), hsHomeTag: L2("Zuhause", "Home"),
-  hsSel: L2("Gewähltes Haus", "Selected house"), hsRot: L2("Drehung", "Rotation"), hsY: L2("Höhe", "Height"), hsHome: L2("Zuhause (Spielstart)", "Home (game start)"), hsDel: L2("Haus löschen", "Delete house"), hsNone: L2("Kein Haus gewählt", "No house selected"),
-  hsHelp: L2("Klick ins Freie setzt das gewählte Haus (Gelände wird darunter geebnet, Pflanzen verschwinden). Klick auf ein Haus (oder in der Liste) wählt es, Ziehen oder M verschiebt es. R dreht um 15° (Umschalt: 90°), , und . um 1° (Umschalt: 0,1°), Entf löscht. Esc hebt die Auswahl auf.", "Click on free ground places the selected house (terrain is levelled, plants are removed). Click a house (or pick it in the list) to select it, drag or press M to move it. R rotates by 15° (Shift: 90°), , and . by 1° (Shift: 0.1°), Del deletes. Esc deselects."),
+  hsSel: L2("Gewähltes Haus", "Selected house"), hsRot: L2("Drehung", "Rotation"), hsY: L2("Höhe", "Height"), hsNum: L2("Genau (Enter)", "Exact (Enter)"), hsHome: L2("Zuhause (Spielstart)", "Home (game start)"), hsDel: L2("Haus löschen", "Delete house"), hsNone: L2("Kein Haus gewählt", "No house selected"),
+  hsHelp: L2("Klick ins Freie setzt das gewählte Haus (Gelände wird darunter geebnet, Pflanzen verschwinden). Klick auf ein Haus (oder in der Liste) wählt es, Ziehen oder M verschiebt es. R dreht um 15° (Umschalt: 90°), , und . um 1° (Umschalt: 0,1°), Bild ↑/↓ hebt/senkt um 0,1 m (Umschalt: 0,01 m). Drehung und Höhe lassen sich auch als Zahl eintippen (Enter übernimmt). Entf löscht. Esc hebt die Auswahl auf.", "Click on free ground places the selected house (terrain is levelled, plants are removed). Click a house (or pick it in the list) to select it, drag or press M to move it. R rotates by 15° (Shift: 90°), , and . by 1° (Shift: 0.1°), Page Up/Down raises/lowers by 0.1 m (Shift: 0.01 m). Rotation and height can also be typed as numbers (Enter applies). Del deletes. Esc deselects."),
   hsCount: L2("{n} Häuser in der Map", "{n} houses in the map"),
   fSure: L2("Aktuelle Szene verwerfen? (Rückgängig geht)", "Discard the current scene? (Undo works)"), fDone: L2("Exportiert: {f}", "Exported: {f}"), fBad: L2("Datei konnte nicht gelesen werden.", "The file could not be read."), fLoaded: L2("Geladen: {n}", "Loaded: {n}")
 });
@@ -126,7 +126,7 @@ export class Editor {
       '<div class="le-panel" id="le-panel"></div><div class="le-status"><span id="le-st"></span><span>' + t("hCam") + "</span></div>" +
       '<input type="file" id="le-file" accept=".txt,.json,text/plain" hidden>';
     this.app.ui.appendChild(r);
-    r.addEventListener("click", (e) => this.click(e)); r.addEventListener("input", (e) => this.input(e)); r.addEventListener("change", (e) => this.change(e));
+    r.addEventListener("click", (e) => this.click(e)); r.addEventListener("input", (e) => this.input(e)); r.addEventListener("change", (e) => this.change(e)); r.addEventListener("keydown", (e) => { const k = e.target.getAttribute && e.target.getAttribute("data-n"); if (!k) return; e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); if (!this.hset(k, e.target.value)) e.target.classList.add("le-bad"); } else if (e.key === "Escape") { e.target.blur(); this.panel(); } else e.target.classList.remove("le-bad"); });
     this.panel();
   }
   panel() { if (this.selM) this.selShow();
@@ -186,7 +186,8 @@ export class Editor {
       // Liste der platzierten Häuser (seit v0.18): Klick wählt das Haus und fährt die Kamera hin
       h += "<h4>" + t("hsList") + " (" + w.houses.length + ')</h4><div class="le-groups">' + w.houses.map((x, i) => '<button data-hs="' + i + '" aria-pressed="' + (x === H) + '">' + esc(x.def.name || x.e.k) + (x.e.home ? " · " + t("hsHomeTag") : "") + "</button>").join("") + "</div>";
       if (H) h += '<div class="le-box"><b>' + t("hsSel") + '</b> <span class="le-dim">' + esc(H.def.name || H.e.k) + "</span>" + sl("hrot", t("hsRot"), 0, 359.9, 0.1, +(H.e.a || 0).toFixed(1), "°") +
-        '<div class="le-btns le-hrfine">' + [-1, -0.1, 0.1, 1].map((v) => '<button data-hr="' + v + '">' + (v > 0 ? "+" : "−") + String(Math.abs(v)).replace(".", ",") + "°</button>").join("") + "</div>" + sl("hy", t("hsY"), -50, 150, 0.05, H.e.y, " m") +
+        '<div class="le-btns le-hrfine le-hr4">' + [-1, -0.1, 0.1, 1].map((v) => '<button data-hr="' + v + '">' + (v > 0 ? "+" : "−") + String(Math.abs(v)).replace(".", ",") + "°</button>").join("") + "</div>" + numf("hrot", (+(H.e.a || 0)).toFixed(1), "°") + sl("hy", t("hsY"), -50, 150, 0.01, +(+H.e.y).toFixed(2), " m") +
+        '<div class="le-btns le-hrfine">' + [-1, -0.1, -0.01, 0.01, 0.1, 1].map((v) => '<button data-hh="' + v + '">' + (v > 0 ? "+" : "−") + String(Math.abs(v)).replace(".", ",") + "</button>").join("") + "</div>" + numf("hy", (+H.e.y).toFixed(2), " m") +
         chk("hhome", t("hsHome"), !!H.e.home) + (this.hmove ? '<p class="le-good">' + t("hsMoving") + "</p>" : "") + '<div class="le-btns"><button data-e="hmove"' + (this.hmove ? ' aria-pressed="true"' : "") + ">" + t("hsMove") + '</button><button data-e="hgo">' + t("hsGo") + '</button><button data-e="hdel">' + t("hsDel") + "</button></div></div>";
       else h += '<p class="le-dim">' + t("hsNone") + "</p>";
       h += "<p>" + t("hsHelp") + "</p>";
@@ -202,15 +203,25 @@ export class Editor {
     this.ring.visible = s.tool === "terrain" || s.tool === "paint" || s.tool === "veg";
     this.handles.visible = s.tool === "road";
     if (s.tool !== "house") this.setGhost(null);
+    /* Zahlenfeld (seit v0.28): Wert tippen, Enter übernimmt */
+    function numf(k, v, unit) { return '<label class="le-numf"><span>' + t("hsNum") + '</span><input type="text" inputmode="decimal" data-n="' + k + '" value="' + String(v).replace(".", ",") + '"><i>' + unit.trim() + "</i></label>"; }
     function fmtv(v, st) { return st < 1 ? (+v).toFixed(st < 0.1 ? 2 : 1) : v; }
   }
   status(msg) { const e = this.root.querySelector("#le-st"); if (e) e.textContent = msg || ""; }
   // Haus fein drehen (seit v0.27): Schritte bis 0,1°
+  /* Haus-Höhe fein (seit v0.28) und Werte direkt setzen */
+  hhoch(d) { const H = this.hsel; if (!H) return; this.push(); H.e.y = +((+H.e.y || 0) + d).toFixed(2); H.place(); this.world.housesChanged(); autosave(this.world); this.panel(); }
+  hset(k, raw) {
+    const H = this.hsel; if (!H) return false; const v = parseFloat(String(raw).replace(",", ".").replace(/[^0-9.+-]/g, "")); if (!isFinite(v)) return false;
+    this.push(); if (k === "hrot") H.e.a = +(((v % 360) + 360) % 360).toFixed(1); else H.e.y = +Math.max(-500, Math.min(500, v)).toFixed(2);
+    H.place(); this.world.housesChanged(); autosave(this.world); this.panel(); return true;
+  }
   hdreh(d) { const H = this.hsel; if (!H) return; this.push(); H.e.a = +((((H.e.a || 0) + d) % 360 + 360) % 360).toFixed(1); H.place(); this.world.housesChanged(); autosave(this.world); this.panel(); }
   click(e) {
     const tb = e.target.closest("[data-tool]"); if (tb) { this.setTool(tb.getAttribute("data-tool")); return; }
     const hs = e.target.closest("[data-hs]"); if (hs) { const H = this.world.houses[+hs.getAttribute("data-hs")]; if (H) { if (this.hmove) this.moveCancel(); this.hsel = H; this.cam.x = H.e.x; this.cam.z = H.e.z; this.cam.dist = Math.min(this.cam.dist, 60); this.panel(); this.saveUI(); } return; }
-    const hr = e.target.closest("[data-hr]"); if (hr && this.hsel) { this.hdreh(+hr.getAttribute("data-hr")); return; }   // Feindrehung (seit v0.27)
+    const hr = e.target.closest("[data-hr]"); if (hr && this.hsel) { this.hdreh(+hr.getAttribute("data-hr")); return; }
+    const hh = e.target.closest("[data-hh]"); if (hh && this.hsel) { this.hhoch(+hh.getAttribute("data-hh")); return; }   // Feindrehung (seit v0.27)
     const hk = e.target.closest("[data-hk]"); if (hk) { this.s.hk = hk.getAttribute("data-hk"); this.hgk = ""; this.panel(); this.saveUI(); return; }
     const sg = e.target.closest("[data-seg]");
     if (sg) { const k = sg.getAttribute("data-seg"), v = sg.getAttribute("data-v"); this.s[k] = /^(layer|vg|rterr)$/.test(k) ? +v : v;
@@ -255,7 +266,7 @@ export class Editor {
     const w = this.world, R = this.rd(), p = this.pt(), v = e.target.type === "checkbox" ? e.target.checked : e.target.type === "range" ? +e.target.value : e.target.value, g = w.veg.groups[this.s.vg];
     const lab = this.root.querySelector("#pv-" + k); if (lab && e.target.type === "range") lab.textContent = (e.target.step < 1 ? (+v).toFixed(e.target.step < 0.1 ? 2 : 1) : v) + (e.target.getAttribute("data-u") || "");
     if (k in this.s) { this.s[k] = v; if (k === "rh") this.preview(); if (k === "ha") this.hgk = ""; return; }
-    if ((k === "hrot" || k === "hy") && this.hsel) { if (!this.sliding) { this.push(); this.sliding = true; } if (k === "hrot") this.hsel.e.a = v; else this.hsel.e.y = v; this.hsel.place(); return; }
+    if ((k === "hrot" || k === "hy") && this.hsel) { if (!this.sliding) { this.push(); this.sliding = true; } if (k === "hrot") this.hsel.e.a = v; else this.hsel.e.y = v; this.hsel.place(); const nf = this.root.querySelector('[data-n="' + k + '"]'); if (nf) nf.value = (+v).toFixed(k === "hy" ? 2 : 1).replace(".", ","); return; }
     if (k === "py" || k === "pw" || k === "pb") {
       if (!p) return; if (!this.sliding) { this.push(); this.sliding = true; }
       if (k === "pw") p.w = v; else { const key = k === "py" ? "y" : "bank"; this.soft(key, v - p[key]); }   // Höhe und Neigung mit Härte
@@ -620,6 +631,7 @@ export class Editor {
     }
     if (this.s.tool === "house") {
       if ((e.code === "Delete" || e.code === "Backspace") && this.hsel) { this.hmove = null; this.push(); this.world.removeHouse(this.hsel); this.hsel = null; this.world.housesChanged(); this.panel(); autosave(this.world); return true; }
+      if ((e.code === "PageUp" || e.code === "PageDown") && this.hsel) { this.hhoch((e.code === "PageUp" ? 1 : -1) * (e.shiftKey ? 0.01 : 0.1)); return true; }   /* Bild ↑/↓ = 0,1 m (Umschalt 0,01 m), seit v0.28 */
       if ((e.code === "Comma" || e.code === "Period") && this.hsel) { this.hdreh((e.code === "Period" ? 1 : -1) * (e.shiftKey ? 0.1 : 1)); return true; }   // , / . = 1° (Umschalt 0,1°)
       if (e.code === "KeyR") {
         const st = e.shiftKey ? 90 : 15;

@@ -6,6 +6,7 @@ import { WERTETABELLE, RABATT, FLAECHE, GLUECKSRAD } from "le/faecher/mathe7.js"
 import { TERMWAAGE } from "le/faecher/termwaage.js";
 import { WINKEL } from "le/faecher/winkel.js";
 import { SYMMETRIE } from "le/faecher/symmetrie.js";
+import { FORMELN } from "le/faecher/formeln.js";   // seit v0.28
 import { shuffle } from "le/faecher/werkzeug.js";
 
 export default {
@@ -13,10 +14,11 @@ export default {
   // Spielarten, die für dieses Fach geplant sind (neben Multiple Choice und Eingabe)
   spiele: [{ id: "zahlenstrahl", name: L2("Zahlenstrahl", "Number line") }],
   themen: [
-    KOPFRECHNEN, WINKEL, SYMMETRIE, FLAECHE, WERTETABELLE, RABATT, TERMWAAGE, GLUECKSRAD,
+    KOPFRECHNEN, WINKEL, SYMMETRIE, FLAECHE, WERTETABELLE, RABATT, TERMWAAGE, GLUECKSRAD, FORMELN,
     // Test für v0.1: kleines Einmaleins, 10 Aufgaben, Ergebnis eintippen. Keine Aufgabe doppelt, ×1 nur selten.
     {
       id: "einmaleins", name: L2("Kleines 1×1", "Times tables"), klasse: 5, art: "eingabe", anzahl: 10,
+      lohn: [{ ab: 10, euro: 75 }, { ab: 5, euro: 38 }, { ab: 1, euro: 13 }, { ab: 0, euro: 3 }],   /* halbe Belohnung (seit v0.28) */
       info: L2("Zehn Malaufgaben bis 10 · 10. Ergebnis eintippen, Enter.", "Ten multiplications up to 10 · 10. Type the result, press Enter."),
       erzeugen(R) {
         const all = [];

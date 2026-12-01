@@ -18,6 +18,7 @@ addTexts({
   kNoLvlDe: L2("Keine Stufen: 10 der {n} Bundesländer kommen dran.", "No levels: 10 of the {n} states come up."),
   kLoad: L2("Karte wird geladen …", "Loading map …"), kErr: L2("Die Karte konnte nicht geladen werden.", "The map could not be loaded."),
   kRound: L2("Land {i} von {n}", "Country {i} of {n}"), kClick: L2("Klick auf das leuchtende Land (Enter öffnet das Fenster auch)", "Click the glowing country (Enter opens the window too)"),
+  kLupe: L2("Strg halten: Lupe für kleine Länder · Strg + Mausrad: stärker/schwächer", "Hold Ctrl: magnifier for small countries · Ctrl + mouse wheel: zoom in/out"),
   kClickDe: L2("Klick auf das leuchtende Bundesland (Enter öffnet das Fenster auch)", "Click the glowing state (Enter opens the window too)"),
   kAsk: L2("Welches Land ist das?", "Which country is this?"), kAskDe: L2("Welches Bundesland ist das?", "Which state is this?"),
   kRight: L2("Richtig: {n}", "Correct: {n}"), kTypo: L2("Fast – richtig geschrieben: {n} (½ Punkt)", "Almost – correct spelling: {n} (½ point)"), kWrong: L2("Leider falsch – das ist {n}", "Wrong – this is {n}"),
@@ -593,7 +594,32 @@ export class Learn {
       const up = () => { h.removeEventListener("pointermove", mv); h.removeEventListener("pointerup", up); };
       h.addEventListener("pointermove", mv); h.addEventListener("pointerup", up);
     });
+    this.kLupeSetup(wrap);
     this.kMark();
+  }
+  // ---------- Lupe (seit v0.28): Strg gedrückt halten über der Karte, Strg + Mausrad ändert die Vergrößerung ----------
+  kLupeSetup(wrap) {
+    const L0 = this.kl || {}; this.kl = { Z: L0.Z || 4, x: null, y: null, in: false };
+    wrap.insertAdjacentHTML("beforeend", '<div class="le-klupe" id="le-klupe" hidden><svg class="le-klsvg" viewBox="0 0 10 10"></svg><i></i><b id="le-klz"></b></div>' +
+      '<div class="le-klegend"><svg viewBox="0 0 16 16" width="15" height="15"><circle cx="6.5" cy="6.5" r="4.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 10l4.5 4.5" stroke="currentColor" stroke-width="2.2"/></svg><span>' + t("kLupe") + "</span></div>");
+    wrap.addEventListener("pointermove", (e) => { this.kl.x = e.clientX; this.kl.y = e.clientY; this.kl.in = true; this.kLupe(e.ctrlKey); });
+    wrap.addEventListener("pointerleave", () => { this.kl.in = false; this.kLupe(false); });
+    wrap.addEventListener("wheel", (e) => { if (!e.ctrlKey) return; e.preventDefault(); this.kl.Z = Math.max(2, Math.min(10, this.kl.Z * (e.deltaY < 0 ? 1.25 : 0.8))); this.kLupe(true); }, { passive: false });
+    if (!this.klKeys) {   // einmal pro Laptop: Strg drücken/loslassen auch ohne Mausbewegung
+      this.klKeys = true;
+      const k = (on) => (e) => { if (e.key === "Control" && this.kl && this.root.querySelector("#le-klupe")) this.kLupe(on && this.kl.in); };
+      window.addEventListener("keydown", k(true)); window.addEventListener("keyup", k(false)); window.addEventListener("blur", () => { if (this.kl && this.root.querySelector("#le-klupe")) this.kLupe(false); });
+    }
+  }
+  kLupe(on) {
+    const lu = this.root.querySelector("#le-klupe"), sv = this.root.querySelector(".le-ksvg"), wrap = this.root.querySelector("#le-kwrap"); if (!lu || !sv || !wrap) return;
+    if (!on || this.kl.x == null) { if (!lu.hidden) { lu.hidden = true; wrap.classList.remove("le-klon"); } return; }
+    const ls = lu.querySelector("svg"); if (!ls.firstChild || this.kl.sync !== this.q.i + ":" + this.q.ph) { ls.innerHTML = sv.innerHTML; this.kl.sync = this.q.i + ":" + this.q.ph; }   // Karte mit aktuellen Farben übernehmen
+    const M = sv.getScreenCTM(); if (!M) return; const pt = sv.createSVGPoint(); pt.x = this.kl.x; pt.y = this.kl.y; const p = pt.matrixTransform(M.inverse());
+    const D = 230, vw = D / (Math.abs(M.a) * this.kl.Z), r = wrap.getBoundingClientRect();
+    ls.setAttribute("viewBox", (p.x - vw / 2) + " " + (p.y - vw / 2) + " " + vw + " " + vw);
+    lu.style.left = (this.kl.x - r.left - D / 2) + "px"; lu.style.top = (this.kl.y - r.top - D / 2) + "px"; lu.hidden = false; wrap.classList.add("le-klon");
+    const z = lu.querySelector("#le-klz"); if (z) z.textContent = (Math.round(this.kl.Z * 10) / 10).toString().replace(".", PR.lang === "en" ? "." : ",") + "×";
   }
   // Ziel pulsieren lassen, beantwortete Länder einfärben, Punkte/Fortschritt oben
   kMark() {

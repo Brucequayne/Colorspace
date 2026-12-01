@@ -58,7 +58,7 @@ function tabelle(R, lvl) {
 }
 
 export const WERTETABELLE = minispiel({
-  id: "wertetabelle", name: L2("Wertetabelle füllen", "Fill the table"), klasse: 7, stufe: null, spiel: aufgabenSpiel(L2("Zuordnungen", "Relations"), "le-afwt"),
+  id: "wertetabelle", name: L2("Wertetabelle füllen", "Fill the table"), klasse: 7, stufe: null, spiel: aufgabenSpiel(L2("Zuordnungen", "Relations"), "le-afwt", { rechner: true }),
   info: L2("Proportional oder antiproportional? Art erkennen und Lücken in der Tabelle füllen.", "Proportional or inversely proportional? Spot the type and fill the gaps."),
   regeln: L2("Du bekommst 4 Wertetabellen. Entscheide zuerst, ob die Zuordnung proportional oder antiproportional ist, dann trag die fehlenden Werte A, B (und C) ein. Jedes richtige Feld zählt. Kommazahlen mit Komma oder Punkt.",
     "You get 4 tables. First decide whether the relation is proportional or inversely proportional, then enter the missing values A, B (and C). Every correct field counts. Decimals with comma or point."),
@@ -116,7 +116,7 @@ function rabatt(R, lvl) {
   return rabatt(R, 0);
 }
 export const RABATT = minispiel({
-  id: "rabatt-shop", name: L2("Rabatt-Shop", "Discount shop"), klasse: 7, stufe: null, spiel: aufgabenSpiel(L2("Prozentrechnung", "Percentages"), "le-afshop"),
+  id: "rabatt-shop", name: L2("Rabatt-Shop", "Discount shop"), klasse: 7, stufe: null, spiel: aufgabenSpiel(L2("Prozentrechnung", "Percentages"), "le-afshop", { rechner: true }),
   info: L2("Preisschilder mit Rabatt und Aufschlag: neuer Preis, alter Preis oder Prozentsatz.", "Price tags with discounts and mark-ups: new price, old price or percentage."),
   regeln: L2("5 Preisschilder. Mal ist der neue Preis gesucht, mal der alte Preis (Grundwert), mal der Prozentsatz. Ergebnis eintippen, Cent mit Komma (z. B. 12,50).",
     "5 price tags. Sometimes you need the new price, sometimes the old price (base value), sometimes the percentage. Type the result, cents after a comma or point (e.g. 12.50)."),

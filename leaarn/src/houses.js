@@ -655,6 +655,8 @@ export function buildHouse(def, opts) {
   });
   if (out.min[0] > out.max[0]) { out.min = [0, 0]; out.max = [1, 1]; }
   if (out.min2[0] > out.max2[0]) { out.min2 = out.min.slice(); out.max2 = out.max.slice(); }
+  /* Ausstellung (seit v0.28): Häuser mit Möbel-Theke sind Möbelhäuser, dort kann man Möbel nur kaufen (keine Sitz-, Lager-, Laptop- oder Musik-Aktion) */
+  if (parts.some((p) => PARTS[p[0]] && PARTS[p[0]].tresen)) { out.schau = true; out.acts = out.acts.filter((a) => a.type === "tuer" || a.type === "laden"); }
   return out;
 }
 // Grundstück als Rechteck [x0, z0, x1, z1] (lokal): alle Grundstücks-Zellen + das Haus; ohne Grundstück: Haus + 2 m

@@ -3,6 +3,7 @@
 // Feldarten: "zahl" (Komma oder Punkt, Toleranz tol), "bruch" (3/8, 0,375 oder 37,5 % – alles gleichwertig), "wahl" (Knöpfe).
 // Nach „Prüfen“ kommen die Lösungen, eine Erklärung und optional ein Bild „nachher“ (ersetzt dann das Bild, z. B. Animation). Punkte = Anteil richtiger Felder · 10.
 import { t, tl, esc, addTexts, PR } from "le/core.js";
+import { rechnerKnopf, rechnerMount, rechnerClick } from "le/faecher/rechner.js";
 
 addTexts({
   afOfN: { de: "Aufgabe {i} von {n}", en: "Task {i} of {n}" }, afFill: { de: "Erst alle Felder ausfüllen.", en: "Fill in all fields first." },
@@ -38,8 +39,9 @@ function richtig(f, v) {
 }
 function zeige(f) { return f.zeige != null ? f.zeige : f.art === "wahl" ? tl(f.optionen[f.antwort]) : zf(f.antwort) + (f.einheit ? " " + f.einheit : ""); }
 
-// kopf: kleiner Text über jeder Aufgabe (L2), klasse: CSS-Klasse für Feinheiten
-export function aufgabenSpiel(kopf, klasse) {
+// kopf: kleiner Text über jeder Aufgabe (L2), klasse: CSS-Klasse für Feinheiten, opt.rechner: Taschenrechner zum Aufklappen (seit v0.28)
+export function aufgabenSpiel(kopf, klasse, opt) {
+  const rc = !!(opt && opt.rechner), host = (L) => L.root.querySelector(".le-af");
   return {
     render(L, a) {
       const s = a.s || (a.s = { i: 0, ein: a.aufgaben.map((x) => x.felder.map((f) => (f.art === "wahl" ? -1 : ""))), ok: [], ph: "ask" });
@@ -53,10 +55,11 @@ export function aufgabenSpiel(kopf, klasse) {
         return '<div class="le-aff' + cls + (f.art === "wahl" ? " le-affw" : "") + '"><label>' + esc(tl(f.lab || "")) + "</label>" + inner + (shown && !ok[j] ? "<em>" + esc(t("afSol").replace("{s}", zeige(f))) + "</em>" : "") + "</div>";
       };
       L.body(L.gHead(t("afOfN").replace("{i}", s.i + 1).replace("{n}", n)) + '<div class="le-dots">' + dots + "</div>" +
-        '<div class="le-af ' + (klasse || "") + '">' + (kopf ? '<small class="le-afk">' + esc(tl(kopf)) + "</small>" : "") + '<p class="le-afq">' + esc(tl(A.text)) + "</p>" +
+        '<div class="le-af ' + (klasse || "") + (rc ? " le-afrc" : "") + '">' + (rc ? rechnerKnopf() : "") + (kopf ? '<small class="le-afk">' + esc(tl(kopf)) + "</small>" : "") + '<p class="le-afq">' + esc(tl(A.text)) + "</p>" +
         '<div class="le-afbody">' + (A.bild ? '<div class="le-afbild">' + (shown && A.nachher ? A.nachher : A.bild) + "</div>" : "") + '<div class="le-affs">' + A.felder.map(feld).join("") + (s.warn && !shown ? '<p class="le-bad">' + t("afFill") + "</p>" : "") + "</div></div>" +
         (shown ? '<div class="le-mcxe ' + (ok.every(Boolean) ? "le-vg" : "le-vb") + '"><b>' + t(ok.every(Boolean) ? "msRight" : "msWrong") + "</b> " + esc(tl(A.erkl)) + "</div>" : "") +
         '<div class="le-btns">' + (shown ? '<button class="le-pri le-vgo" data-afn="1">' + t("msNext") + " ↵</button>" : '<button class="le-pri le-vgo" data-afc="1">' + t("msCheck") + " ↵</button>") + "</div></div>");
+      if (rc) rechnerMount(host(L));
       if (!shown) { const leer = A.felder.findIndex((f, j) => f.art !== "wahl" && !String(s.ein[s.i][j]).trim()); const ip = L.root.querySelector('[data-af="' + (leer < 0 ? A.felder.findIndex((f) => f.art !== "wahl") : leer) + '"]'); if (ip && !s.keepFocus) setTimeout(() => ip.focus(), 0); }
     },
     check(L, a) {
@@ -70,6 +73,7 @@ export function aufgabenSpiel(kopf, klasse) {
     },
     click(L, e) {
       const a = L.q.list[0], s = a.s; if (!s) return false;
+      if (rc && rechnerClick(L, e, host(L))) return true;
       if (e.target.closest("[data-afc]")) { this.check(L, a); return true; }
       if (e.target.closest("[data-afn]")) { this.next(L, a); return true; }
       const w = e.target.closest("[data-aw]");

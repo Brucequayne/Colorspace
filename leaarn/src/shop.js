@@ -4,7 +4,7 @@
 import { t, addTexts, L2, tl, el, esc, PR } from "le/core.js";
 import { ITEMS, give } from "le/items.js";
 import "le/kleidung.js";   // legt die Kleidungsartikel an (seit v0.21)
-import { geld, addGeld, euro } from "le/save.js";
+import { geld, addGeld, euro, zahlen } from "le/save.js";
 import { tick } from "le/sound.js";
 import { W, moebelIco, moebelName } from "le/wohnung.js";
 import { persist } from "le/save.js";
@@ -70,7 +70,7 @@ export class Shop {
     const m = MOEBEL[this.tag].find((x) => x[0] === id); if (!m) return;
     const k = Math.min(n, Math.floor(geld() / m[1])); if (k < 1) { this.app.toast(t("sPoor")); return; }
     const w = W(); for (let i = 0; i < k; i++) w.lager.push({ id: id, uid: w.next++ });
-    addGeld(-k * m[1]); persist(); tick(2); this.app.toast(t("sStored").replace("{n}", (k > 1 ? k + " × " : "") + moebelName(id)));
+    zahlen("moebel", k * m[1], (k > 1 ? k + " × " : "") + moebelName(id)); persist(); tick(2); this.app.toast(t("sStored").replace("{n}", (k > 1 ? k + " × " : "") + moebelName(id)));
     this.draw(); if (this.onBuy) this.onBuy(k * m[1]);
   }
   buy(id, n) {
@@ -78,7 +78,7 @@ export class Shop {
     const it = ITEMS[id]; if (!it) return;
     const k = Math.min(n, Math.floor(geld() / it.preis)); if (k < 1) { this.app.toast(t("sPoor")); return; }
     const got = give(id, k); if (!got) { this.app.toast(t("sFull")); return; }
-    addGeld(-got * it.preis); tick(2); this.app.toast(t("sBought").replace("{n}", (got > 1 ? got + " × " : "") + tl(it.n)));
+    zahlen(it.kind === "kleidung" ? "kleidung" : it.kind === "essen" ? "essen" : "sonst", got * it.preis, (got > 1 ? got + " × " : "") + tl(it.n)); tick(2); this.app.toast(t("sBought").replace("{n}", (got > 1 ? got + " × " : "") + tl(it.n)));
     this.draw(); if (this.onBuy) this.onBuy(got * it.preis);
   }
   hide() { if (this.panel) { this.panel.remove(); this.panel = null; } }
