@@ -21,9 +21,9 @@ Kein Build-Schritt nötig: jede Datei hier ist direkt die Datei, die im Browser 
 | `world.js` | Spielwelt: zeichnet alles in der richtigen Reihenfolge, Wachstum |
 | `player.js` | Samurai: Bewegung, Dash, Angriffe, Konter, Blocks, Bogen, Wurfwaffen, Wasser beschwören, Leben, Energie |
 | `perks.js` | Perks (Tugenden): Liste, Stapelwerte, Wirkung auf Schaden/Tempo/Kosten (`SZ.perk`), Auswahl nach jeder 3. Welle |
-| `element-air.js` | Luft-Element: Windhieb, Windrose, Luftkugel, Sturmklinge (X), luftiger Dash; Werte in `SZ.AIR_ART` |
+| `element-air.js` | Luft-Element: Windhieb, Windrose, Sturm, Sturmklinge (X), luftiger Dash; Werte in `SZ.AIR_ART`. Winde (zwischen den Wellen mit Q kaufen, Wind für die nächste Welle): `SZ.gale`, Werte in `SZ.GALE` |
 | `element-water.js` | Wasser-Element: Fluten (3 Varianten), Absorbieren (heilt, Kachel wird Sand), Wasserfessel (X), Wasser-Kampfkünste für den 3. Slot (Fäuste, Geschosse, Strahl; Werte in `SZ.WATER_ART`). Kosten in `SZ.ELEMENT_COST`, Werte in `SZ.WATER` |
-| `enemies.js` | Gegner und KI (Ronin, Heavy Ronin, Yumi-heishi = Bogenschütze mit eigener KI: zweite Reihe, Flucht als Letzter) |
+| `enemies.js` | Gegner und KI (Ronin, Heavy Ronin, Yumi-heishi = Bogenschütze mit eigener KI: zweite Reihe, Flucht als Letzter; Monkey Lord, Block-Chance `BOSS_BLOCK`) |
 | `hud.js` | Lebens- und Energiebalken, Waffensymbol |
 | `scene-menu.js` | Menü (雫, Gliederpuppe, versteckter Dev-Zugang) |
 | `scene-intro.js` | Übergang: Tropfen fällt, Arena wächst |

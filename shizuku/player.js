@@ -59,7 +59,7 @@
     else this.combo = 0;
     var arc = (A.arcDeg || w.arc * (A.arcMul || 1) * (kind === "kesa" && this.combo === 3 ? 1.25 : 1)) * Math.PI / 180;
     this.act = { type: "atk", kind: kind, A: A, t: 0, ang: this.face, arc: arc, side: kind === "kaeshi" ? 1 : this.comboSide, hits: [],
-      wind: A.wind / sp, swing: A.swing / sp, rec: A.rec / sp, dmg: w.dmg * A.dmgMul * (1 + charge * (A.chargeDmg || 0)), countered: false,
+      wind: A.wind / sp, swing: A.swing / sp, rec: A.rec / sp, dmg: w.dmg * A.dmgMul * ((w.kindMul && w.kindMul[kind]) || 1) * (1 + charge * (A.chargeDmg || 0)), countered: false,
       charge: charge, lunge: A.lunge + charge * (A.chargeLunge || 0), reachBonus: (A.reachBonus || 0) + charge * (A.chargeReach || 0) };
     this.trail = [];
     this.spend();
@@ -221,7 +221,9 @@
     // Erschöpft: Energie ganz leer → 25 % langsamer, bis sie wieder lädt
     this.exhausted = this.en < 1 && this.enT < C.regenDelay;
     var tileSpd = (this.element === "water" && a.tilePx(this.x, this.y) === "w") ? 1 : a.speedAt(this.x, this.y);   // Wasser-Element: kein Tempoverlust im Wasser
-    var spd = C.walk * (this.exhausted ? C.exhaustMul : 1) * tileSpd * SZ.perk.move(this), tx = ix * spd, ty = iy * spd;
+    var spd = C.walk * (this.exhausted ? C.exhaustMul : 1) * tileSpd * SZ.perk.move(this);
+    if (w.gale) spd *= SZ.gale.factor(w, ix, iy, "player");   // Winde: Rückenwind bis +20 %, Gegenwind bremst nicht
+    var tx = ix * spd, ty = iy * spd;
     if (this.guard) { tx *= SZ.BLOCKS.kamae.moveMul; ty *= SZ.BLOCKS.kamae.moveMul; }
     ac = this.act;
     var snap = 14;

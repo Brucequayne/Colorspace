@@ -7,6 +7,7 @@
    weight   Gewicht: bremst das Laufen beim Angreifen
    blade    Klingenlänge beim Zeichnen
    style    Zeichenstil des Griffs und der Klinge
+   kindMul  optional: Schaden je Angriffsart nur für diese Waffe (z. B. { tsuki: 1.1 })
    attacks  Angriffsarten (Hieb = Linksklick tippen, Stich = Linksklick halten, Drehhieb = Shift + Linksklick)
    blocks   Zuordnung der drei Blockarten (Rechtsklick, Q + Rechtsklick, E + Rechtsklick)  */
 (function () {
@@ -15,6 +16,7 @@
     katana: {
       name: function () { return L2("Katana", "Katana"); },
       dmg: 10, reach: 21, arc: 130, speed: 1, weight: 1, blade: 14, knock: 1, sheath: true,
+      kindMul: { tsuki: 1.1, kaiten: 0.9 },   // v0.29: Stich +10 %, Drehhieb −10 % (nur Katana)
       style: { blade: "#DCE3E8", edge: "#8E99A3", shine: "#FFFFFF", guard: "#C9A445", grip: "#1E1A1C", wrap: "#5B4A3A" },
       attacks: ["kesa", "tsuki", "kaiten"],
       blocks: ["kamae", "ukenagashi", "ashisabaki"]
@@ -33,7 +35,8 @@
     yumi: {
       name: function () { return L2("Yumi (Bogen)", "Yumi (bow)"); },
       type: "bow", full: 1.15, minDraw: 0.12,
-      speed: [221, 832], dmg: [5, 34], drawMove: 0.45, weight: 1,
+      speed: [221, 832], dmg: [5, 37.4],   // v0.29: voll gespannt +10 % (34 → 37,4)
+      drawMove: 0.45, weight: 1,
       style: { blade: "#DCE3E8", edge: "#8E99A3", shine: "#FFFFFF", guard: "#C9A445", grip: "#1E1A1C", wrap: "#5B4A3A" }, blade: 14,
       attacks: ["shot", "shot", "shot"],
       blocks: ["kamae", "ukenagashi", "ashisabaki"]

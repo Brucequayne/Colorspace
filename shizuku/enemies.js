@@ -35,7 +35,7 @@
     },
     // Monkey Lord (Boss, Welle 10): 40 % größer, kämpft mit einem Stab, doppelt so viel Leben wie ein Heavy Ronin.
     // Drei Angriffsmuster: Schlagkombo (3–4 Hiebe), Sprung mit Stab-Einschlag (Druckwelle), Wirbel (Stab kreist um ihn).
-    // Kann dashen (Lücke schließen, ausweichen). Blockt jeden Angriff, der genauso ist wie der vorige.
+    // Kann dashen (Lücke schließen, ausweichen). Blockt ab und zu (30 % je Angriff, nie zweimal hintereinander, effektiv etwa jeder vierte).
     // Wie der Heavy kein Rückstoß und nicht zu betäuben, nur eine Parade bringt ihn ins Taumeln.
     monkey: {
       name: function () { return L2("Monkey Lord", "Monkey Lord"); },
@@ -180,6 +180,10 @@
       if (ed < minD && ed > 0.01) { tx += ex / ed * 40; ty += ey / ed * 40; }
     });
     if (!pl.dead && !pl.sphere && dist < 7 + D.radius && dist > 0.01) { tx -= dx / dist * 70; ty -= dy / dist * 70; }   // Luftkugel: der Samurai läuft durch
+    // Winde: gegen den Wind laufen bremst bis zu 20 %, mit dem Wind normales Tempo
+    if (w.gale && (this.state === "approach" || this.state === "strafe" || this.state === "hold" || this.state === "position" || this.state === "flee")) {
+      var gf = SZ.gale.factor(w, tx, ty, "enemy"); tx *= gf; ty *= gf;
+    }
     var snap = this.state === "stagger" ? 5 : (this.state === "swing" || this.state === "dash") ? 40 : this.state === "spin" ? 20 : 12;
     var spd = a.speedAt(this.x, this.y), tileC = a.tilePx(this.x, this.y);
     if (D.slowOn && D.slowOn[tileC]) spd = D.slowOn[tileC];
@@ -322,11 +326,13 @@
     }
     return best;
   };
-  // Pfeil abschießen, mit leichtem Vorhalt
+  // Pfeil abschießen, mit leichtem Vorhalt. Dasht der Samurai gerade (oder weicht aus), ahnt der Schütze
+  // die Richtung schlechter: weniger Vorhalt und mehr Streuung (v0.29)
   E.shoot = function (pl) {
     var D = this.D, w = this.world, sp = D.arrowSpeed * (this.quickShot ? 0.85 : 1);
-    var tt = m.dist(this.x, this.y, pl.x, pl.y) / sp, lx = pl.x + (pl.vx || 0) * tt * 0.4, ly = pl.y + (pl.vy || 0) * tt * 0.4;
-    var a = Math.atan2(ly - this.y, lx - this.x) + (Math.random() - 0.5) * (this.quickShot ? 0.16 : 0.06);
+    var dashing = !!(pl.act && (pl.act.type === "dash" || pl.act.type === "dodge")), lead = dashing ? 0.18 : 0.4;
+    var tt = m.dist(this.x, this.y, pl.x, pl.y) / sp, lx = pl.x + (pl.vx || 0) * tt * lead, ly = pl.y + (pl.vy || 0) * tt * lead;
+    var a = Math.atan2(ly - this.y, lx - this.x) + (Math.random() - 0.5) * ((this.quickShot ? 0.16 : 0.06) + (dashing ? 0.14 : 0));
     this.face = a;
     w.addArrow({ hostile: true, from: this, x: this.x + Math.cos(a) * 6, y: this.y + Math.sin(a) * 4, z: 15, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, ang: a,
                  dmg: D.dmg * (this.quickShot ? 0.75 : 1), power: 0.3, drop: 0, dist: 0, lastFx: 0, hit: [], trail: [] });
@@ -516,15 +522,16 @@
     }
     this.recT = S.rec; this.go("recover");
   };
-  // Wiederholte Angriffe blocken: gleicher Angriff wie der vorige (neue Ausführung) → geblockt.
-  // key = Art des Angriffs, inst = die einzelne Ausführung (mehrere Treffer einer Ausführung zählen als einer)
+  // Blocken (seit v0.29): ab und zu, egal welcher Angriff. Jede neue Ausführung wird mit BOSS_BLOCK geblockt,
+  // nie zweimal hintereinander. inst = die einzelne Ausführung (mehrere Treffer einer Ausführung zählen als einer)
+  var BOSS_BLOCK = 0.3;
   E.guard = function (src, opt, ang) {
-    var key = (opt && opt.k) || src, inst = (opt && opt.i) || null;
+    var inst = (opt && opt.i) || null;
     if (inst && inst === this.gInst) { if (this.gBlocked) this.blockFx(ang, src); return this.gBlocked; }
-    var rep = key === this.gKey;
-    this.gInst = inst; this.gKey = key; this.gBlocked = rep;
-    if (rep) this.blockFx(ang, src);
-    return rep;
+    var blk = !this.gBlocked && Math.random() < BOSS_BLOCK;
+    this.gInst = inst; this.gBlocked = blk;
+    if (blk) this.blockFx(ang, src);
+    return blk;
   };
   E.blockFx = function (ang, src) {
     var w = this.world, from = ang + Math.PI;
@@ -545,7 +552,7 @@
     if (this.dead || this.state === "spawn") return;
     var w = this.world, crit = false, boss = this.D.boss;
     if (boss && (this.z > 6 || this.state === "leap")) return;                                       // in der Luft nicht zu treffen
-    if (boss && src !== "ally" && src !== "thorns" && this.guard(src, opt, ang)) return;            // gleicher Angriff wie eben: geblockt
+    if (boss && src !== "ally" && src !== "thorns" && this.guard(src, opt, ang)) return;            // ab und zu geblockt
     // Perks des Samurai (nicht bei Teamschaden durch Bogenschützen oder Rückschaden)
     if (src !== "ally" && src !== "thorns" && w.player) { var o = SZ.perk.outgoing(w.player, dmg, src); dmg = o.dmg; crit = o.crit; }
     this.hp -= dmg; this.flash = 1; this.hpT = 3;

@@ -86,6 +86,8 @@
         // nur Zeit
       } else if (p.type === "wind") {
         p.x += p.vx * dt; p.y += p.vy * dt;
+      } else if (p.type === "gale") {   // Winde: Windstreifen, leicht wellig
+        p.ph += dt * 5; p.x += p.vx * dt - Math.sin(p.ang) * Math.sin(p.ph) * 6 * dt; p.y += p.vy * dt + Math.cos(p.ang) * Math.sin(p.ph) * 6 * dt;
       } else if (p.type === "wake") {
         p.x += p.vx * dt; p.y += p.vy * dt; var dk = Math.pow(0.02, dt); p.vx *= dk; p.vy *= dk;
       } else if (p.type === "blood") {
@@ -166,6 +168,22 @@
       else if (p.type === "ghost") {
         ctx.globalAlpha = k * 0.45; ctx.drawImage(p.spr.cv, Math.round(p.x - (p.spr.ax || SZ.samurai.AX)), Math.round(p.y - (p.spr.ay || SZ.samurai.AY)));
         ctx.globalAlpha = 1;
+      }
+    });
+  };
+  // Winde: Windstreifen, nach dem Licht gezeichnet (sonst gehen sie auf dunklem Boden unter).
+  // Hell an der Spitze, nach hinten ausblassend, mit Lücken, daneben eine kürzere zweite Linie wie bei einer Böe
+  P.drawGale = function (ctx) {
+    this.list.forEach(function (p) {
+      if (p.type !== "gale") return;
+      var ga = p.a * Math.min(1, p.age / 0.15) * Math.min(1, (p.life - p.age) / 0.3), gx = Math.cos(p.ang), gy = Math.sin(p.ang), nx = -gy, ny = gx;
+      for (var gi = 0; gi < p.len; gi++) {
+        if (gi % 7 === 6) continue;
+        var gk = ga * (1 - 0.75 * gi / p.len), px0 = Math.round(p.x - gx * gi), py0 = Math.round(p.y - p.z - gy * gi);
+        ctx.fillStyle = "rgba(246,244,236," + gk.toFixed(3) + ")";
+        ctx.fillRect(px0, py0, 1, 1);
+        if (gi < p.len * 0.7) ctx.fillRect(Math.round(px0 + nx), Math.round(py0 + ny), 1, 1);   // vorne doppelt so dick
+        if (gi > 3 && gi < p.len * 0.6) { ctx.fillStyle = "rgba(246,244,236," + (gk * 0.5).toFixed(3) + ")"; ctx.fillRect(Math.round(px0 + nx * 3), Math.round(py0 + ny * 3), 1, 1); }
       }
     });
   };

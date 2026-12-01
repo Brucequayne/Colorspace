@@ -601,7 +601,7 @@
   var ART = SZ.WATER_ART = {
     punch: { dmg: 6, reach: 42, arc: 0.5, dur: 0.24, hitFrom: 0.06, hitTo: 0.13, mana: 4, knock: 0.5 },
     bolt: { dmg: 5, speed: 250, range: 175, cd: 0.2, mana: 6, turn: 6.5, knock: 0.3 },
-    beam: { dmg: 2.5, tick: 1 / 8, mana: 33, min: 12, len: 210, turn: 4.2, charge: 0.55, slow: 0.35, push: 0.8 }
+    beam: { dmg: 2.75, tick: 1 / 8, mana: 33, min: 12, len: 210, turn: 4.2, charge: 0.55, slow: 0.35, push: 0.8 }
   };
   function hand(p, side, fwd, z) {
     var f = p.face;

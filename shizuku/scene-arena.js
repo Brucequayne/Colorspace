@@ -3,7 +3,8 @@
    Wellen: Zusammensetzung aus waveSpec(), die nächste Welle startet erst mit Taste E (Ruhe dazwischen,
    später: Arena mit Elementen umgestalten). Manche Wellen bekommen Verstärkung.
    Gleichgewicht: jeder besiegte Gegner gibt so viel Gleichgewicht wie sein maximales Leben (Konto pro Lauf).
-   Es wird für Element-Fähigkeiten ausgegeben (Wasser: Q zwischen den Wellen, 300 je Kachel).
+   Es wird für Element-Fähigkeiten ausgegeben (Wasser: Q zwischen den Wellen, Fluten/Absorbieren je Kachel;
+   Luft: Q zwischen den Wellen kauft „Winde“ für die nächste Welle, siehe SZ.gale in element-air.js).
    Esc führt zurück. Tod → zurück ins Menü. */
 (function () {
   var SZ = window.SZ, L2 = SZ.L2;
@@ -150,6 +151,12 @@
     var sub2 = spec.sub ? spec.sub() : all.heavy && all.yumi ? L2("Heavy Ronin und Bogenschützen", "Heavy ronin and archers") : all.yumi ? L2("Bogenschützen dabei", "Archers among them") : all.heavy ? L2("Heavy Ronin dabei", "Heavy Ronin among them") : "";
     banner(n, sub2);
     spawnGroup(w, p, spec.a, hpMul, spec.form);
+    if (S.galeBought) {   // Winde (Luft): gekauft für diese Welle
+      S.galeBought = false;
+      var g = SZ.gale.start(w);
+      toast(L2("Winde: starker Wind nach ", "Winds: strong wind blowing ") + SZ.gale.dirName(g.ang) + L2(" – Rückenwind nutzen!", " – use the tailwind!"));
+      SZ.audio.play("dash", { x: p.x, rate: 0.55, vol: 0.6 });
+    }
   }
   // ---------- Elemente ----------
   // Wasser zwischen den Wellen (Q): Kachel anklicken = fluten (100, beliebig viele), Wasser anklicken = absorbieren (200, heilt 7 %).
@@ -223,7 +230,21 @@
           else if (A.why === "full") toast(L2("Leben ist schon voll.", "Health is already full."));
         }
       }
-    } else { S.waterMode = false; p.inputLock = false; }
+    } else {
+      S.waterMode = false; p.inputLock = false;
+      // Luft: Q zwischen den Wellen kauft „Winde“ für die nächste Welle
+      if (p.element === "air" && S.between && !p.dead && !S.offer && I.hit("q")) {
+        var GC = SZ.GALE.cost;
+        if (S.galeBought) { SZ.audio.play("block", { vol: 0.2, rate: 1.8 }); toast(L2("Winde sind für die nächste Welle schon gekauft.", "Winds are already bought for the next wave.")); }
+        else if (S.points < GC) { SZ.audio.play("block", { vol: 0.25, rate: 1.6 }); toast(L2("Nicht genug Gleichgewicht.", "Not enough balance.")); }
+        else {
+          S.points -= GC; S.galeBought = true; pop("−" + GC);
+          w.parts.swirl(p.x, p.y, 12, 1, 0.7); w.parts.swirl(p.x, p.y, 8, -1, 0.6); w.push(p.x, p.y, 40, 4, 0.8, { spin: 1 });
+          SZ.audio.play("dash", { x: p.x, rate: 0.7 }); SZ.audio.play("parry_hit", { x: p.x, rate: 0.9, vol: 0.5 });
+          toast(L2("Winde gekauft: in der nächsten Welle weht ein starker Wind.", "Winds bought: a strong wind will blow next wave."));
+        }
+      }
+    }
     // X: Spezialangriff, einmal pro Welle
     if (I.hit("x") && !p.dead && p.element !== "none") {
       if (!S.specialReady) { SZ.audio.play("block", { vol: 0.2, rate: 1.8 }); toast(L2("Erst in der nächsten Welle wieder bereit.", "Ready again next wave.")); }
@@ -260,9 +281,15 @@
     if (nx.hidden === show) nx.hidden = !show;
     var el = S.player.element, water = el === "water", C = SZ.ELEMENT_COST, free = S.points - reserved();
     // Element-Hinweis zwischen den Wellen: Q (nur Wasser)
-    var eq = ui.querySelector(".sz-elq"), es = water && S.between && !S.player.dead && !S.out;
+    var air = el === "air", eq = ui.querySelector(".sz-elq"), es = (water || air) && S.between && !S.player.dead && !S.out;
     if (eq.hidden === es) eq.hidden = !es;
-    if (es) {
+    if (es && eq.dataset.el !== el) { eq.querySelector(".sz-wv").innerHTML = air ? SZ.WIND_SVG : SZ.WAVE_SVG; eq.dataset.el = el; }
+    if (es && air) {
+      var GC = SZ.GALE.cost, at = S.galeBought ? L2("Winde gekauft · nächste Welle weht starker Wind", "Winds bought · strong wind next wave")
+        : L2("Luft · Winde kaufen " + GC + " (nächste Welle: Rückenwind +20 %, Gegner gegen den Wind −20 %)", "Air · buy winds " + GC + " (next wave: tailwind +20 %, enemies against the wind −20 %)");
+      if (eq.dataset.t !== at) { eq.querySelector("b").textContent = at; eq.dataset.t = at; }
+      eq.classList.toggle("on", !!S.galeBought); eq.classList.toggle("poor", !S.galeBought && S.points < GC);
+    } else if (es) {
       var txt = S.waterMode
         ? L2("Kachel: Fluten " + C.flood + " · Wasser: Absorbieren " + C.drain + " (+7 % Leben) · mehrere gleichzeitig möglich · Q beenden",
              "Tile: flood " + C.flood + " · Water: absorb " + C.drain + " (+7 % health) · several at once · Q ends")
@@ -330,11 +357,11 @@
         '<div class="sz-etoast" hidden></div>' +
         '<div class="sz-boss" hidden><b></b><div><i></i></div></div>' +
         '<div class="sz-hint">' +
-        L2("WASD laufen · Maus zielen · Leertaste Dash · Linksklick Katana ziehen, dann Hieb · Linksklick halten: Stich · Shift + Linksklick: Drehhieb · Rechtsklick Block · Block halten + Linksklick: Konter · Q / E + Rechtsklick: Parade / Ausweichen · Wurfwaffen: Linksklick halten · 1 / 2 / 3: Waffe wechseln (3 = Element) · X Spezialangriff (einmal pro Welle) · Wasser zwischen den Wellen: Q · E nächste Welle · M Ton · Esc Menü",
-           "WASD move · mouse aim · space dash · left click draw katana, then slash · hold left click: thrust · shift + left click: spin · right click block · hold block + left click: counter · Q / E + right click: parry / dodge · throwing weapons: hold left click · 1 / 2 / 3: switch weapon (3 = element) · X special (once per wave) · water between waves: Q · E next wave · M sound · Esc menu") + '</div>';
+        L2("WASD laufen · Maus zielen · Leertaste Dash · Linksklick Katana ziehen, dann Hieb · Linksklick halten: Stich · Shift + Linksklick: Drehhieb · Rechtsklick Block · Block halten + Linksklick: Konter · Q / E + Rechtsklick: Parade / Ausweichen · Wurfwaffen: Linksklick halten · 1 / 2 / 3: Waffe wechseln (3 = Element) · X Spezialangriff (einmal pro Welle) · Wasser / Luft zwischen den Wellen: Q · E nächste Welle · M Ton · Esc Menü",
+           "WASD move · mouse aim · space dash · left click draw katana, then slash · hold left click: thrust · shift + left click: spin · right click block · hold block + left click: counter · Q / E + right click: parry / dodge · throwing weapons: hold left click · 1 / 2 / 3: switch weapon (3 = element) · X special (once per wave) · water / air between waves: Q · E next wave · M sound · Esc menu") + '</div>';
       SZ.main.ui.querySelector(".sz-perk").addEventListener("click", function (e) { var b = e.target.closest("[data-perk]"); if (b) takeOffer(b.dataset.perk); });
     },
-    exit: function () { SZ.main.root.classList.remove("sz-play"); },
+    exit: function () { SZ.main.root.classList.remove("sz-play"); if (S && S.world) SZ.gale.stop(S.world); },
     state: function () { return S; },   // für Tests
     update: function (dt) {
       var I = SZ.input, w = S.world, p = S.player;
@@ -351,7 +378,7 @@
       w.tickObjects(dt);
       dropsUpdate(dt, w, p);
       // Monkey Lord blockt: die ersten Male erklären, warum
-      if (w.bossBlock) { S.blockTips = (S.blockTips || 0) + 1; if (S.blockTips <= 3) toast(L2("Geblockt! Er wehrt jede Wiederholung ab – wechsle die Attacke.", "Blocked! He stops any repeated attack – switch it up.")); w.bossBlock = 0; }
+      if (w.bossBlock) { S.blockTips = (S.blockTips || 0) + 1; if (S.blockTips <= 3) toast(L2("Geblockt! Der Monkey Lord wehrt ab und zu ab – bleib dran.", "Blocked! The Monkey Lord parries now and then – keep at it.")); w.bossBlock = 0; }
       // Gleichgewicht für besiegte Gegner
       w.enemies.forEach(function (e) {
         if (e.dead && !e.counted) {
@@ -365,7 +392,7 @@
       S.waveClock += dt;
       if (S.reinf && (alive <= 1 || S.waveClock > 8)) { var R = S.reinf; S.reinf = null; spawnGroup(w, p, R.g, R.hpMul, "ring"); alive = 1; }
       if (!S.between && alive === 0 && !S.reinf) {
-        S.between = true; SZ.perk.onWaveEnd(p);
+        S.between = true; SZ.perk.onWaveEnd(p); SZ.gale.stop(w);
         if (S.wave % 3 === 0 && !p.dead) showOffer(SZ.perk.offer(p));   // nach jeder 3. Welle: Perk wählen
       }
       if (S.offer) S.offerLock = 0.25; else if (S.offerLock > 0) S.offerLock -= dt;

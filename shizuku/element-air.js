@@ -10,12 +10,12 @@
            Pfeile 40 % schneller (siehe player.js)
    X (einmal pro Welle): Sturmklinge – 5 s lang schickt jeder Nahkampfangriff einen Windstoß hinterher */
 (function () {
-  var SZ = window.SZ, m = SZ.m, TAU = Math.PI * 2;
+  var SZ = window.SZ, L2 = SZ.L2, m = SZ.m, TAU = Math.PI * 2;
   var AIR = SZ.AIR_ART = {
     slash: { dmg: 6, reach: 44, arc: 0.95, dur: 0.22, hitFrom: 0.05, hitTo: 0.12, mana: 4, knock: 0.8 },
     whirl: { dmg: 8, r: 46, dur: 0.8, hitAt: 0.16, mana: 18, knock: 1.7 },
     // Sturm (halten): wilder Tornado am Fadenkreuz, folgt dem Fadenkreuz, solange gehalten wird
-    storm: { charge: 0.5, mana: 22, min: 12, r: 20, tick: 0.2, dmg: 4, speed: 105, fling: 1.9 },
+    storm: { charge: 0.5, mana: 22, min: 12, r: 20, tick: 0.2, dmg: 3.6, speed: 105, fling: 1.9 },
     gust: { dur: 5, dmg: 4, knock: 1.5, reach: 56, arc: 1.1 },
     passive: { rate: 1.3, draw: 1.3, arrow: 1.4, dash: 0.75 }
   };
@@ -427,5 +427,49 @@
     if (!world.airArts) world.airArts = new Arts(world);
     if (world.fx.indexOf(world.airArts) < 0) world.fx.push(world.airArts);
     return world.airArts;
+  };
+
+  // ---------- Winde (Luft-Fähigkeit zwischen den Wellen, seit v0.29) ----------
+  // Zwischen den Wellen mit Q kaufen. In der nächsten Welle weht ein starker Wind aus zufälliger Richtung:
+  // Gegner, die gegen den Wind laufen, werden bis zu 20 % langsamer (mit dem Wind normales Tempo);
+  // der Samurai wird nie gebremst, mit Rückenwind bis zu 20 % schneller. Wirkung wächst mit dem Winkel
+  // (genau mit/gegen den Wind = voll, quer = nichts). Sichtbar durch Windstreifen und mitgerissenes Laub.
+  var GALE = SZ.GALE = { cost: 250, pct: 0.2, rate: 50, leaves: 8, speed: 170 };
+  SZ.gale = {
+    // Tempo-Faktor für eine Bewegung in Richtung (mx, my); who = "player" oder "enemy"
+    factor: function (w, mx, my, who) {
+      var g = w && w.gale; if (!g || (!mx && !my)) return 1;
+      var l = Math.hypot(mx, my), k = (mx * Math.cos(g.ang) + my * Math.sin(g.ang)) / l;   // +1 = mit dem Wind, −1 = dagegen
+      if (who === "player") return k > 0 ? 1 + GALE.pct * k : 1;
+      return k < 0 ? 1 + GALE.pct * k : 1;
+    },
+    start: function (w) {
+      w.gale = { ang: Math.random() * TAU, t: 0 }; w.windBase = w.wind; w.wind = Math.max(w.wind, 1) * 1.8;
+      // Gleich zu Beginn den ganzen Bildschirm mit Wind füllen, damit die Richtung sofort klar ist
+      for (var i = 0; i < 45; i++) this.streak(w, Math.random() * 0.8);
+      return w.gale;
+    },
+    stop: function (w) { if (!w.gale) return; w.gale = null; if (w.windBase != null) w.wind = w.windBase; },
+    // Name der Richtung (wohin der Wind weht); y wächst nach unten = Süden
+    dirName: function (ang) {
+      var i = ((Math.round(ang / (Math.PI / 4)) % 8) + 8) % 8;
+      return [L2("Osten", "east"), L2("Südosten", "south-east"), L2("Süden", "south"), L2("Südwesten", "south-west"),
+              L2("Westen", "west"), L2("Nordwesten", "north-west"), L2("Norden", "north"), L2("Nordosten", "north-east")][i];
+    },
+    streak: function (w, age) {
+      var g = w.gale, c = Math.cos(g.ang), s = Math.sin(g.ang), v = GALE.speed * rnd(0.8, 1.3), life = rnd(0.7, 1.2);
+      w.parts.add({ type: "gale", x: rnd(-30, SZ.W + 30), y: rnd(-10, SZ.H + 10), z: rnd(2, 26), ang: g.ang, len: rnd(22, 46) | 0,
+                    vx: c * v, vy: s * v, life: life, a: rnd(0.5, 0.8), ph: Math.random() * TAU }).age = (age || 0) * life;
+    },
+    update: function (w, dt) {
+      var g = w.gale; if (!g) return;
+      g.t += dt;
+      var n = GALE.rate * dt; while (n > 0) { if (Math.random() < n) this.streak(w); n -= 1; }
+      if (Math.random() < GALE.leaves * dt) {   // mitgerissenes Laub
+        var c = Math.cos(g.ang), s = Math.sin(g.ang), v = rnd(55, 90);
+        w.parts.add({ type: "leaf", x: rnd(0, SZ.W), y: rnd(0, SZ.H), z: rnd(8, 22), vx: c * v, vy: s * v, vz: -rnd(2, 5), life: rnd(2.5, 4),
+                      col: LEAF[(Math.random() * LEAF.length) | 0], ph: Math.random() * TAU, ground: 0 });
+      }
+    }
   };
 })();

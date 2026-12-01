@@ -109,6 +109,7 @@
     // Gischt an Wasserfällen
     var falls = this.ground.falls;
     for (var f = 0; f < falls.length; f++) if (!falls[f].back && Math.random() < dt * 2.2) this.parts.mist(falls[f].x0 + Math.random() * (falls[f].x1 - falls[f].x0), falls[f].y0 + 2 + Math.random() * 10);
+    if (this.gale && SZ.gale) SZ.gale.update(this, dt);   // Winde (Luft)
     this.updateArrows(dt);
     for (var fi = this.fx.length - 1; fi >= 0; fi--) if (this.fx[fi].update(dt) === false) this.fx.splice(fi, 1);
     this.parts.update(dt, this);
@@ -562,6 +563,7 @@
     this.parts.drawHigh(ctx);
     if (opts.beforeLight) opts.beforeLight(ctx);
     SZ.light.apply(ctx, S, this.lights(S), t);
+    if (this.gale) this.parts.drawGale(ctx);   // Winde (Luft): Windstreifen über allem, nicht vom Licht abgedunkelt
     ctx.restore();
     return S;
   };
