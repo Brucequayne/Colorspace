@@ -8,7 +8,7 @@ import { hsb, rgbHex, de2000, rating } from "le/faecher/farben.js";
 import { KAT, WORTARTEN, ART_KURZ, STUFEN, VOK_LOHN, VOK_EN, stufenPool } from "le/faecher/vokabeln.js";
 import { ELEMENTE, KATEG, ZUSTAND, STUFEN_PSE, PSE_LOHN, psePool, pseBewerte, valenz, STUFEN_SCHALE, SCHALE_MAX, neutronen, schalePool, schaleBewerte, STUFEN_STECK, ROEM, STECK_FELDER, steckSoll, steckBewerte } from "le/faecher/elemente.js";
 import { fachBonus, restzeit } from "le/faecher/boni.js";
-import { KARTEN, STUFEN_KARTE, karte, ladeKarte, landName, anzahl, landBewerte } from "le/faecher/laenderraten.js";
+import { KARTEN, STUFEN_KARTE, karte, ladeKarte, landName, anzahl, landBewerte, LAENDER_LOHN } from "le/faecher/laenderraten.js";
 
 addTexts({
   // Länder raten (Erdkunde, v0.19.5)
@@ -570,7 +570,7 @@ export class Learn {
     box.innerHTML = k.stufen
       ? "<b>" + t("vLevel") + '</b><input type="range" data-kl min="0" max="2" step="1" value="' + o.lvl + '"><div class="le-vlab">' + STUFEN_KARTE.map((x) => '<span class="' + (x.id === o.lvl ? "le-vsel" : "") + '">' + esc(tl(x.name)) + "</span>").join("") + "</div><p><b>" + esc(tl(st.info)) + "</b> · " + (st.faktor > 1 ? '<em class="le-good">' + fmt(t("vBonusPct"), { p: Math.round((st.faktor - 1) * 100) }) + "</em>" : t("vBase")) + "</p>"
       : '<p class="le-dim">' + fmt(t(k.id === "deutschland" ? "kNoLvlDe" : "kNoLvl"), { n: anzahl(k.id) }) + "</p>";
-    const ti = this.root.querySelector("#le-ktiers"); if (ti) ti.innerHTML = "<b>" + t("vRewards") + ":</b> " + pseTiers(st.faktor);
+    const ti = this.root.querySelector("#le-ktiers"); if (ti) ti.innerHTML = "<b>" + t("vRewards") + ":</b> " + pseTiers(st.faktor, null, LAENDER_LOHN);
   }
   kName(id) { return landName(id, PR.lang); }
   renderKarteQ() {
@@ -667,7 +667,7 @@ export class Learn {
     const sum = num(w.summe, w.summe % 1 ? 1 : 0);
     this.body('<div class="le-done"><h2>' + t("lDone") + '</h2><div class="le-big">' + sum + "<small>/10</small></div>" +
       "<p>" + esc(tl(k.name)) + " · " + fmt(t("vPts"), { p: sum }) + (st.faktor > 1 ? ' · <span class="le-dim">' + fmt(t("vMult"), { s: tl(st.name), b: euro(w.basis), f: String(st.faktor).replace(".", PR.lang === "en" ? "." : ","), e: euro(w.euro) }) + "</span>" : "") + "</p>" +
-      '<div class="le-earn">' + t("lEarn") + " <b>+" + euro(q.lohn) + "</b> <small>" + t("pToPend") + "</small></div>" + this.boostHtml() + '<p class="le-dim">' + pseTiers(st.faktor, w.summe) + "</p>" +
+      '<div class="le-earn">' + t("lEarn") + " <b>+" + euro(q.lohn) + "</b> <small>" + t("pToPend") + "</small></div>" + this.boostHtml() + '<p class="le-dim">' + pseTiers(st.faktor, w.summe, LAENDER_LOHN) + "</p>" +
       '<div class="le-sfl le-tdone le-kdone">' + rows + "</div>" + this.doneBtns() + "</div>");
   }
   // ---------- Element-Steckbrief (Chemie, seit v0.19.4) ----------
@@ -1011,8 +1011,8 @@ function vSol(a, b) {
   return all + typo;
 }
 // Periodensystem: Belohnungsstufen als Text (mit Faktor), erreichte Stufe fett
-function pseTiers(faktor, punkte) {
-  const L = PSE_LOHN, hit = punkte == null ? -1 : L.findIndex((x) => punkte >= x.ab);
+function pseTiers(faktor, punkte, tab) {
+  const L = tab || PSE_LOHN, hit = punkte == null ? -1 : L.findIndex((x) => punkte >= x.ab);
   return L.map((x, i) => { const lab = x.ab === 10 ? "10" : x.ab === 0 ? "0" : x.ab + "–" + (L[i - 1].ab - 1), s = lab + " → " + euro(Math.ceil(x.euro * faktor - 1e-9)); return i === hit ? "<b>" + s + "</b>" : s; }).join(" · ");
 }
 // Schalenmodell als kleine Grafik: Kern mit Ordnungszahl, Elektronen als Punkte auf den Schalen

@@ -1,6 +1,6 @@
 // ===== faecher/laenderraten.js · Erdkunde-Spiel „Länder raten“ (seit v0.19.5) =====
 // Karte wählen (Deutschland, ein Kontinent oder die Welt), 10 Runden: ein Land pulsiert, anklicken, Namen ins Fenster schreiben.
-// Richtig = 1 Punkt, kleiner Tippfehler = ½ Punkt. Belohnung wie die anderen 10-Punkte-Spiele (0 = 5 €, 1–5 = 25 €, 6–9 = 75 €, 10 = 150 €).
+// Richtig = 1 Punkt, kleiner Tippfehler = ½ Punkt. Belohnung seit v0.29 um 50 % höher als bei den anderen 10-Punkte-Spiele (0 = 8 €, 1–5 = 38 €, 6–9 = 113 €, 10 = 225 €), dazu der Stufen-Faktor.
 // Kartendaten: faecher/karte_*.js (aus Natural Earth erzeugt, werden erst beim Spielen geladen), Namen und Schwierigkeits-Gruppen: faecher/laender.js
 import { L2 } from "le/core.js";
 import { shuffle } from "le/faecher/werkzeug.js";
@@ -18,6 +18,7 @@ export const KARTEN = [
   { id: "ozeanien", name: L2("Ozeanien", "Oceania"), was: L2("Länder", "countries"), stufen: false },
   { id: "welt", name: L2("Weltkarte", "World map"), was: L2("Länder", "countries"), stufen: true }
 ];
+export const LAENDER_LOHN = PSE_LOHN.map((l) => ({ ab: l.ab, euro: Math.ceil(l.euro * 1.5) }));   /* +50 % (seit v0.29) */
 export const STUFEN_KARTE = [
   { id: 0, name: L2("Leicht", "Easy"), faktor: 1, info: L2("bekannte, große Länder", "well-known, large countries") },
   { id: 1, name: L2("Mittel", "Medium"), faktor: 1.3, info: L2("vor allem mittlere Länder, dazu ein paar bekannte", "mostly medium countries plus a few well-known ones") },
@@ -68,6 +69,6 @@ export function landBewerte(id, eingabe) {
 }
 export function laenderWertung(scores, opt) {
   const summe = scores.reduce((s, x) => s + (x || 0), 0), k = karte(opt && opt.karte), st = k.stufen ? STUFEN_KARTE[(opt && opt.lvl) | 0] || STUFEN_KARTE[0] : STUFEN_KARTE[0];
-  let basis = 5; for (const l of PSE_LOHN) if (summe >= l.ab) { basis = l.euro; break; }
+  let basis = 8; for (const l of LAENDER_LOHN) if (summe >= l.ab) { basis = l.euro; break; }
   return { summe: summe, basis: basis, faktor: st.faktor, euro: Math.ceil(basis * st.faktor - 1e-9) };
 }

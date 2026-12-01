@@ -252,6 +252,11 @@ Mathe: `winkel.js` ist jetzt „Winkel messen“ (ID unverändert `winkel-einste
 Fehler-Detektiv: Fehler `{falsch|richtig|Art}` (Art Z/G/R/F/T), Stufen-Kennung im Text 1/2/3 sowie M und S (Deutsch). Bei M/S hängen Satzzeichen am Wort; Satzzeichen zählen nur, wenn sie selbst der Fehler sind (`stimmt()`). Mehrere Fehler je Text möglich.
 Länder raten: Lupe in learn.js (`kLupeSetup`, `kLupe`), Kopie der Karte in `.le-klsvg`, wird je Runde neu übernommen.
 
+## Update v0.29
+Karte: neue `leaarn/maps/hub.txt`, Kennung `STD_MAP = "hub-2"` (sceneio.js). Gespeicherte Szenen mit `hub-1` werden einmal ersetzt. Für die nächste Karte die Kennung wieder hochzählen.
+Zeiten-Tabelle: `faecher/zeiten.js`. Verbliste `VERBEN` (Infinitiv|Präsens 6 Personen|Präteritum 6 Personen|Partizip II|h/s|r/u), weitere richtige Formen mit "/". Die Zeiten werden aus Präsens, Präteritum, Partizip und Hilfsverb gebildet (`ZEITEN`), die Stufen stehen in `STUFE` (Zeiten, Zeilenzahl, Vorgabe gemischt oder alles Präsens, Verb-Auswahl, Merkhilfen).
+Länder raten: eigene Lohn-Tabelle `LAENDER_LOHN` (PSE_LOHN × 1,5, aufgerundet) in laenderraten.js; `pseTiers(faktor, punkte, tabelle)` zeigt sie an.
+
 ## Speicher im Browser
 
 `leaarn-scene-v1` (Map), `leaarn-save-v1` (Geld, Lernstatistik), `leaarn-houses-v1` (Häuser aus dem Haus-Editor),

@@ -414,6 +414,10 @@ const CSS = `
 .le-root .le-fein{font:700 18px var(--f-body,system-ui,sans-serif)!important;padding:1px 6px!important;background:#1B1C1F;border:2px solid #ED6A5E;color:#fff;outline:0;width:auto!important}
 .le-feon{display:inline-flex;align-items:center;gap:2px}.le-root .le-fexx{padding:0 6px!important;font-size:14px!important;line-height:1.6;background:#ED6A5E!important;color:#fff!important;border:0!important}
 .le-femulti p{font-size:18px;line-height:2}.le-feart{text-decoration:none;font-size:11px;font-weight:800;color:#1B1C1F;background:#C6C5B9;padding:0 4px;margin-left:2px;vertical-align:2px}
+.le-ztwrap{overflow-x:auto}.le-zt{width:100%;border-collapse:collapse;font-size:14px}.le-zt th,.le-zt td{border:1px solid #3E4B4C;padding:6px 7px;text-align:left;vertical-align:middle}
+.le-zt thead th{background:#4A6D7C;color:#fff;font-size:13px;font-weight:800}.le-zt thead th small{display:block;font-size:10.5px;font-weight:600;color:#D6E4E8;margin-top:2px}.le-zt tbody th{white-space:nowrap;font-weight:600;color:#C6C5B9;background:#2A3133}.le-zt tbody th b{color:#fff}
+.le-zt input{width:100%;min-width:110px;padding:5px 6px;background:#1F2125;border:1px solid #44474D;color:#fff;font:inherit}.le-zt input:focus{border-color:#62929E;outline:none}
+.le-ztgiv{background:#3C4A3F;color:#E3EED8;font-weight:800}.le-ztok{background:rgba(127,163,107,.22);color:#CFE6C2}.le-ztno{background:rgba(237,106,94,.16)}.le-ztno s{color:#D99089}.le-ztno b{color:#fff}.le-ztres{margin:8px 0 0}
 .le-fe~.le-btns,.le-mf~.le-btns,.le-zs~.le-btns{justify-content:center}
 .le-mf{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:start}
 .le-mftree{position:relative;height:340px;background:#2E3A39;border:1px solid #4A5A5B}

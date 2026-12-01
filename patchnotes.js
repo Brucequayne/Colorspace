@@ -399,6 +399,13 @@ window.PATCHNOTES = {
       en: ["WeFX is here: a new video tool for creative effects, built like Frame Painter (large preview, player with I/O range, fullscreen, foldable bar)", "Effect chain: effects work one after another from top to bottom, each gets the result of the one before. Change the order by drag and drop on the handle or with the arrow keys", "Every effect has its own sliders, a mix slider for its strength, and can be switched off, duplicated and reset", "First three effects: wave, RGB split and pixel (blocks or dot grid)", "Export as Full HD MP4 at 24, 25, 30 or 60 frames per second, with sound and only inside the I/O range, plus single frame as PNG", "Each effect lives in its own file, so effects can grow as deep as needed later without making the tool shaky"] }
   ],
   leaarn: [
+    { v: "0.29", t: "2026-12-02T00:39:00+01:00",
+      de: ["Neue Karte: Der Hub ist überarbeitet, Klamottenladen und Möbelhaus stehen jetzt in der Welt. Eine gespeicherte alte Karte wird beim nächsten Start einmal durch die neue ersetzt.",
+        "Neues Deutsch-Spiel „Zeiten-Tabelle“: Verben mit Person in einer Tabelle, die Spalten sind die Zeiten. Leicht: 4 Zeiten, jede Zeile ist in einer anderen Zeit vorgegeben, mit Merkhilfen. Mittel: 5 Zeiten mit Plusquamperfekt. Schwer: 6 Zeiten mit Futur II, nur unregelmäßige Verben, alles im Präsens vorgegeben.",
+        "Erdkunde „Länder raten“: 50 % mehr Belohnung auf allen Stufen (10 Punkte = 225 €, 6–9 = 113 €, 1–5 = 38 €, 0 = 8 €, dazu wie bisher der Stufen-Bonus)."],
+      en: ["New map: the hub has been reworked, and the clothing store and furniture store now stand in the world. An old saved map is replaced by the new one once at the next start.",
+        "New German game “Tense table”: verbs with a person in a table, the columns are the tenses. Easy: 4 tenses, each row is given in a different tense, with hints. Medium: 5 tenses with past perfect. Hard: 6 tenses with future II, only irregular verbs, everything given in the present.",
+        "Geography “Guess the country”: 50 % more reward on all levels (10 points = 225 €, 6–9 = 113 €, 1–5 = 38 €, 0 = 8 €, plus the level bonus as before)."] },
     { v: "0.28", t: "2026-12-01T06:54:00+01:00",
       de: ["Map-Editor: Häuser lassen sich jetzt in 0,01-m-Schritten heben und senken (Knöpfe ±1 / ±0,1 / ±0,01 m, Bild ↑/↓, mit Shift fein). Drehung und Höhe kann man zusätzlich als Zahl eintippen und mit Enter übernehmen.",
         "Möbelhaus: Die Ausstellungsmöbel sind nur noch zum Anschauen. Sitzen, Lager, Laptop und Musik gibt es dort nicht mehr, gekauft wird an den Theken.",
