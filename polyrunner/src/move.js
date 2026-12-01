@@ -225,7 +225,7 @@ export class Mover {
       const I = this.impact; I.t += dt; vh.multiplyScalar(Math.exp(-6 * dt)); this.vel.x = vh.x; this.vel.z = vh.z;
       this.pos.addScaledVector(this.vel, dt); this.resolve(); this.ground(true, false);
       if (I.roll && !I.noRoll) { this.startRoll(I.fall, I.speed); this.events.push("lateroll"); }
-      else if (I.t >= T.lateRoll) { if (I.fall > T.stumble) this.breakLegs(I.vel); else { this.mode = "stun"; this.stunT = 0.5 + (I.fall - T.safe) * 0.12; this.land = 1; this.events.push("hard"); } }
+      else if (I.t >= T.lateRoll) { if (I.fall > T.stumble) this.breakLegs(I.vel); else { this.mode = "stun"; this.stunT = this.stunDur = 0.5 + (I.fall - T.safe) * 0.12; this.land = 1; this.events.push("hard"); } }
       return;
     }
     if (m === "stun") {
@@ -486,7 +486,7 @@ export class Mover {
       const vy = Math.sqrt(2 * T.gravity * (L.up + 0.12)), tAir = vy / T.gravity * 1.6;
       const need = (dist + 0.3) / tAir, s = clamp(Math.max(sp * 0.92, need), 1.8, Math.max(sp, 3));
       this.vel.set(dir.x * s, vy, dir.z * s); this.yaw = Math.atan2(dir.x, dir.z);
-      this.grounded = false; this.coyote = 0; this.hopCd = 0.35; this.hopId++; this.hop = { h: L.up, t: 0 };
+      this.grounded = false; this.coyote = 0; this.hopCd = 0.35; this.hopId++; this.hop = { h: L.up, t: 0, dur: (vy + Math.sqrt(2 * T.gravity * 0.12)) / T.gravity };   // dur = Flugzeit bis zur Landung oben
       this.jumpId++; this.jumpBoth = false; this.events.push("hop");
       this.pos.addScaledVector(this.vel, STEP); this.resolve();
       return true;
@@ -882,9 +882,12 @@ export class Mover {
       hang: md === "hang" ? { edge: H.edge, n: H.n, top: H.top, move: H.move, phase: H.phase, grab: clamp(H.t / 0.16, 0, 1), swing: H.swing, t: H.t, v0: H.v0, feetFree: H.feetFree, id: H.id,
         free: !!H.free, bar: !!H.bar, grip: H.grip || null, D: H.D || 0, th: H.th || 0, om: H.om || 0, turn: H.turn || 0 } : null,
       impactK: md === "impact" ? 1 : 0, breakVel: this.breakVel,
+      // Stolpern 0 → 1 über Aufprall + Stolpern (seit v0.26.2, Zeitleiste im Animations-Editor)
+      stunK: md === "impact" && this.impact ? clamp(this.impact.t / (TUNE.lateRoll + 0.5 + Math.max(0, this.impact.fall - TUNE.safe) * 0.12), 0, 1)
+        : md === "stun" && this.stunDur ? clamp((TUNE.lateRoll + this.stunDur - Math.max(0, this.stunT)) / (TUNE.lateRoll + this.stunDur), 0, 1) : null,
       jumpId: this.jumpId, jumpBoth: this.jumpBoth, brush: this.brush, grounded: this.grounded,
       // Gelände für die Beine: Treppe hoch/runter, unruhiger Boden, Mini-Hüpfer, letzte Stufe
-      up: Math.max(0, this.upT) / 0.75, down: Math.max(0, this.downT) / 0.75, rough: Math.max(0, this.roughT) / 0.9, hop: this.hop ? { h: this.hop.h, t: this.hop.t } : null,
+      up: Math.max(0, this.upT) / 0.75, down: Math.max(0, this.downT) / 0.75, rough: Math.max(0, this.roughT) / 0.9, hop: this.hop ? { h: this.hop.h, t: this.hop.t, dur: this.hop.dur } : null,
       stepH: this.stepH, stepId: this.stepId, lmb: !!(inp && inp.lmb), lag: -this.smooth.y,
       climbUp: md === "climb" ? { t: this.climbT, step: Math.max(0, this.climbStep), steps: this.climbSteps, dur: this.climbSteps * TUNE.wallStepT, n: this.wallN } : null };
   }

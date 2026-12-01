@@ -3,6 +3,21 @@
    Die Versionsnummer auf den Kacheln kommt aus dem obersten Eintrag. */
 window.PATCHNOTES = {
   polyrunner: [
+    { v: "0.26.2", t: "2026-12-01T05:15:00+01:00",
+      de: ["Animations-Editor: Die Gelenkpunkte sitzen jetzt genau auf den Drehpunkten aus dem Rig (Charakter-Editor → Rig), dazu Linien für die Körperteile wie dort. Vorher lagen die Punkte am Ende des jeweiligen Körperteils, deshalb saß z. B. der Bauch-Punkt auf Brusthöhe. Die Animationen selbst drehten schon immer um die richtigen Punkte aus dem Rig.",
+           "Beim Überfahren steht am Mauszeiger, welcher Drehpunkt das ist und welches Körperteil sich beim Ziehen dreht (z. B. „Knie → Unterschenkel“). Man greift am Drehpunkt, das Körperteil folgt der Mausbewegung.",
+           "Unter jeder Animation steht jetzt, was 0 % und 100 % auf der Zeitleiste bedeuten (bei Treppe runter z. B. ein Doppelschritt in Schleife, nicht die ganze Treppe).",
+           "Neue Zeile unter der Zeitleiste: Stärke (wie stark die Animation gerade wirkt) und was gleichzeitig läuft. Zeit und Stärke sind jetzt sauber getrennt: Vorher konnte oben 11 % stehen und der Editor trotzdem „läuft hier nicht“ melden, weil zwei verschiedene Werte geprüft wurden.",
+           "Läuft die Animation an der Stelle nicht, erklärt das Feld das und bietet „Zur Animation springen“ an. Keyframes lassen sich dort nicht mehr versehentlich setzen.",
+           "Zeitleisten repariert: Mini-Hüpfer und Stolpern laufen jetzt bis 100 % (vorher endeten sie bei 75 % bzw. 79 %). Slide, Hängen und Landen werden in der Vorführung ganz gezeigt, Landen mit voller Stärke (höherer Block).",
+           "Stehen, Gehen, Laufen, Sprinten und Ducken starten nach dem Wechsel sofort im richtigen Tempo, vorher lief erst noch die vorige Animation aus."],
+      en: ["Animation editor: the joint points now sit exactly on the pivots from the rig (character editor → Rig), plus lines for the body parts like there. Before, the points sat at the end of each body part, which is why e.g. the belly point was at chest height. The animations themselves always turned around the correct rig pivots.",
+           "On hover the cursor shows which pivot it is and which body part turns when you drag (e.g. “Knee → Shins”). You grab at the pivot and the body part follows the mouse movement.",
+           "Each animation now says what 0 % and 100 % on the timeline mean (for stairs down e.g. one double step in a loop, not the whole staircase).",
+           "New line under the timeline: strength (how strongly the animation acts right now) and what runs at the same time. Time and strength are now cleanly separated: before, the top could say 11 % while the editor reported “not running here”, because two different values were checked.",
+           "If the animation isn't running at that spot, the panel explains it and offers “Jump to the animation”. Keyframes can no longer be set there by accident.",
+           "Timelines fixed: mini hop and stumble now run up to 100 % (before they ended at 75 % and 79 %). Slide, hang and landing are shown completely in the demo, landing at full strength (higher block).",
+           "Stand, walk, run, sprint and crouch start at the right speed right after switching; before, the previous animation ran out first."] },
     { v: "0.26.1", t: "2026-12-01T05:00:00+01:00",
       de: ["Animations-Editor: Pfeiltaste links geht jetzt ein Bild zurück (rechts weiter ein Bild vor), dazu gibt es den Knopf „◀ Bild“.",
            "Bei Pause wirkt jede Änderung genau an der Stelle des Abspielkopfs: Gelenkpunkt ziehen oder Keyframe-Regler bewegen überschreibt den Keyframe dort, und gibt es dort noch keinen, entsteht er sofort. Vorher änderten die Regler den zuletzt angeklickten Keyframe, auch wenn der Abspielkopf schon woanders stand.",

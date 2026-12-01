@@ -303,3 +303,10 @@ automatisch hochziehen, niedrige Hindernisse bis 1,25 m im Lauf überklettern.
 - `frameBack()` (← / Knopf „◀ Bild“): die Vorführung lässt sich nicht rückwärts rechnen, deshalb `seek(t − fd, null, tol)` mit feinen Schritten (1/480 s), Treffer beim Überschreiten der Zielstelle. `fd` = Weg je Bild, gemessen in `frameStep()`.
 - `keyHere(create)`: Keyframe der gewählten Spur am Abspielkopf (angesprungene Raute `pinK`/`pinT` zählt, sonst ±0,4 %), mit `create` neu angelegt (Werte aus `evalTrack`). `setKey`, Gelenkpunkte und Keyframe-Regler gehen bei Pause immer darüber; `render()` setzt `kSel` bei Pause auf `keyHere(false)`. Ohne Keyframe zeigen die Regler den laufenden Wert.
 - `seek(tt, K, tol)`: K = Raute, die danach als Keyframe an dieser Stelle gilt. Gezogene Raute → Abspielkopf springt mit.
+
+## Animations-Editor überarbeitet (seit v0.26.2)
+- Gelenkpunkte = Drehpunkte (Weltposition des Knochens, bei Figur „Charakter“ identisch mit dem Rig, geprüft), Linien Drehpunkt → `tipPos` (LineSegments `hl`), Name am Mauszeiger (`jointName` aus `RIG_JOINTS` + Körperteil). Ziehen: Versatz `J.o` (gegriffen am Drehpunkt, das Ende folgt der Mausbewegung). Der Dummy hat eigene Maße (`BONES` in runner.js).
+- Aktiv/Stärke überall = `runner.kw[sel]` (`strength()`/`active()`, > 0,05) – dieselbe Stärke, mit der die Keyframes wirken. Zeile `#pru-ast`: Stärke-Balken + „gleichzeitig“ (andere kw > 0,1). Nicht aktiv bei Pause → Hinweis + Knopf „Zur Animation springen“ (`seek(curT)`), Keyframe setzen gesperrt.
+- `td_<anim>`: Bedeutung von 0–100 % je Animation (unter dem Titel).
+- Zeitbasis: Mini-Hüpfer `hop.dur` (Flugzeit, move.js), Stolpern `stunK` (Aufprall + Stolpern, move.js `stunDur`). Vorführung: Landeblock 2,4 m, Slide gehalten (`hold`), Hängen 3,3 s, Laufband startet mit Zieltempo.
+- Prüfwerkzeug (flüchtig): /tmp/lt26/audit.js misst je Animation Anteil aktiv, max. Stärke, erreichte Zeit 0–100 %.

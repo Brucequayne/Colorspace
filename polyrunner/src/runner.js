@@ -587,11 +587,11 @@ export class Runner {
       case "slide": return [cl((s.slideT || c) / 0.45), (s.slideSide || 1) < 0];
       case "getup": return [s.getup ? cl(s.getup.k) : 0, s.getup ? s.getup.side < 0 : false];
       case "roll": return [cl(s.rollK || 0), false];
-      case "hop": return [s.hop ? cl(s.hop.t / 0.42) : cl(c / 0.42), false];
+      case "hop": return [s.hop ? cl(s.hop.t / (s.hop.dur || 0.42)) : cl(c / 0.42), false];   // Absprung 0 → Landung oben 1
       case "jump": return [st.vy > 0.5 ? cl(1 - (s.vy || 0) / st.vy) : cl(c / 0.4), false];   // Absprung 0 → höchster Punkt 1
       case "fall": return [cl(c / 1.0), false];
       case "land": return [st.land > 0.01 ? cl(1 - (s.land || 0) / st.land) : cl(c / 0.3), false];   // Aufprall 0 → wieder aufgerichtet 1
-      case "stun": return [cl(c / 1.0), false];
+      case "stun": return [s.stunK != null ? cl(s.stunK) : cl(c / 1.0), false];   // Aufprall 0 → wieder bereit 1
     }
     return [cl(c), false];
   }

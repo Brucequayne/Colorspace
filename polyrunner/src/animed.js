@@ -12,15 +12,21 @@ import { Runner, ANIM, ANIM_DEF, POSE, POSE_DEF, POSE_PARTS, setPose, clonePose,
 import { Mover, ScaledWorld, TUNE } from "pru/move.js";
 import { loadTune, saveTune, kOf, TW } from "pru/tweak.js";
 import { Figur, loadFigur, cloneLook } from "pru/figur.js";
+import { RIG_JOINTS } from "pru/rig.js";
 import { World } from "pru/world.js";
 import { charCSS } from "pru/chared.js";
 
 addTexts({
   aTitle: L2("Animationen", "Animations"), aHint: L2("Linke Maus: drehen · Rad: zoomen · Leertaste: Pause · ← → ein Bild zurück/vor · bei Pause Gelenkpunkte ziehen (Umschalt = um die Längsachse drehen) · Esc: zurück", "Left mouse: orbit · wheel: zoom · Space: pause · ← → one frame back/forward · when paused drag joint points (Shift = twist) · Esc: back"),
-  aJoint: L2("Gelenke direkt: Pause, dann einen Gelenkpunkt an der Figur ziehen. Es entsteht automatisch ein Keyframe an dieser Stelle. Umschalt + ziehen dreht das Körperteil um sich selbst.", "Joints directly: pause, then drag a joint point on the figure. A keyframe is created automatically at that spot. Shift + drag twists the body part."),
-  aNotActive: L2("Die Animation läuft an dieser Stelle nicht – erst in der Zeitleiste dorthin springen.", "The animation isn't running here – jump there in the timeline first."),
+  aJoint: L2("Gelenke direkt: Pause, dann einen Gelenkpunkt an der Figur ziehen. Die Punkte sind die Drehpunkte aus dem Rig (Charakter-Editor → Rig), die Linien die Körperteile. Ziehen dreht das Körperteil, das am Punkt beginnt (am Knie also den Unterschenkel), und setzt den Keyframe an der Stelle des Abspielkopfs. Umschalt + ziehen dreht es um sich selbst.", "Joints directly: pause, then drag a joint point on the figure. The points are the pivots from the rig (character editor → Rig), the lines are the body parts. Dragging turns the body part that starts at the point (at the knee: the shin) and sets the keyframe at the playhead. Shift + drag twists it."),
+  aNotActive: L2("„{n}“ läuft an dieser Stelle nicht (Stärke 0 %) – erst „Zur Animation springen“.", "“{n}” isn't running here (strength 0 %) – use “Jump to the animation” first."),
+  aOff: L2("„{n}“ läuft an dieser Stelle nicht (Stärke 0 %). Keyframes wirken nur dort, wo die Animation läuft.", "“{n}” isn't running at this spot (strength 0 %). Keyframes only work where the animation runs."),
+  aDummyRig: L2("Der Dummy hat eigene, vereinfachte Maße. Die Gelenkpunkte genau wie im Rig gibt es mit Figur „Charakter“ (unten links).", "The dummy has its own simplified proportions. Joint points exactly as in the rig: figure “Character” (bottom left)."),
+  aGoAnim: L2("Zur Animation springen", "Jump to the animation"), aGoFail: L2("In der Vorführung nicht gefunden – „Neu starten“ und abspielen.", "Not found in the demo – “Restart” and play."),
+  aStr: L2("Stärke {p} %", "Strength {p} %"), aWith: L2("gleichzeitig: ", "at the same time: "),
+  aTlHelp: L2("Zeit (oben rechts) = wo die Animation gerade steht. Stärke = wie stark sie gerade wirkt: Keyframes wirken nur mit dieser Stärke, bei 0 % gar nicht. Andere Animationen, die gleichzeitig laufen, mischen sich dazu.", "Time (top right) = where the animation is right now. Strength = how strongly it acts right now: keyframes only act with this strength, at 0 % not at all. Other animations running at the same time are mixed in."),
   aBack: L2("Zurück", "Back"), aExport: L2("Exportieren", "Export"), aImport: L2("Importieren …", "Import …"), aBad: L2("Das sind keine PolyRunner-Animationen.", "These are not PolyRunner animations."),
-  aLoaded: L2("Animationen geladen", "Animations loaded"), aActive: L2("läuft gerade zu {p} %", "currently at {p} %"),
+  aLoaded: L2("Animationen geladen", "Animations loaded"), aActive: L2("Stärke von „{n}“: {p} %", "Strength of “{n}”: {p} %"),
   aPose: L2("Haltung", "Posture"), aLean: L2("Vorneigung ganzer Körper", "Forward lean, whole body"), aHip: L2("Hüfthöhe", "Hip height"), aPart: L2("Körperteil", "Body part"),
   aX: L2("vor / zurück", "forward / back"), aY: L2("drehen", "twist"), aZ: L2("seitlich", "sideways"), aPair: L2("Paare: links eingestellt, rechts gespiegelt", "Pairs: set on the left, mirrored on the right"),
   aResetOne: L2("Diese Animation zurücksetzen", "Reset this animation"), aResetAll: L2("Alles auf Standard", "Everything to default"), aResetQ: L2("Alle Haltungen und Faktoren auf Standard zurücksetzen?", "Reset all postures and factors to default?"),
@@ -44,6 +50,34 @@ addTexts({
   aSideOwn: L2("Rechts eigene Spur", "Own track for the right"), aSideL: L2("Links", "Left"), aSideR: L2("Rechts", "Right"), aSideMir: L2("Rechts = Spiegelbild von links", "Right = mirror of left"),
   aCyc: L2("Schleife", "Loop"), aOnce: L2("einmal", "once"), aBase: L2("Grundhaltung (ganze Animation, ohne Zeit)", "Base posture (whole animation, no timing)"),
   aSeeking: L2("springe …", "seeking …"),
+  // was 0 … 100 % auf der Zeitleiste bedeuten (seit v0.26.2)
+  td_idle: L2("Schleife über 4 s Stehen.", "Loop over 4 s of standing."),
+  td_walk: L2("Ein Doppelschritt (beide Füße), dann wieder von vorn.", "One double step (both feet), then from the start again."),
+  td_run: L2("Ein Doppelschritt (beide Füße), dann wieder von vorn.", "One double step (both feet), then from the start again."),
+  td_sprint: L2("Ein Doppelschritt (beide Füße), dann wieder von vorn.", "One double step (both feet), then from the start again."),
+  td_crouch: L2("Ein Doppelschritt geduckt, dann wieder von vorn.", "One crouched double step, then from the start again."),
+  td_rough: L2("Ein Doppelschritt in Schleife, solange er über Hindernisse am Boden läuft. Läuft gemischt mit Gehen/Laufen.", "One double step in a loop while running over obstacles on the ground. Mixed with walk/run."),
+  td_stairsUp: L2("Ein Doppelschritt in Schleife, solange er Treppe hoch geht – nicht die ganze Treppe. Läuft gemischt mit Gehen/Laufen.", "One double step in a loop while going up stairs – not the whole staircase. Mixed with walk/run."),
+  td_stairsDown: L2("Ein Doppelschritt in Schleife, solange er Treppe runter geht – nicht die ganze Treppe. Läuft gemischt mit Gehen/Laufen.", "One double step in a loop while going down stairs – not the whole staircase. Mixed with walk/run."),
+  td_hop: L2("0 % = Absprung, 100 % = Landung oben.", "0 % = take-off, 100 % = landing on top."),
+  td_swing: L2("0 % = Beginn, 100 % = Ende der Bewegung.", "0 % = start, 100 % = end of the movement."),
+  td_flank: L2("0 % = Beginn, 100 % = Ende der Bewegung.", "0 % = start, 100 % = end of the movement."),
+  td_jump: L2("0 % = Absprung, 100 % = höchster Punkt. Danach übernimmt „Fallen“.", "0 % = take-off, 100 % = highest point. Then “Fall” takes over."),
+  td_fall: L2("0 % = Beginn des Fallens, 100 % = nach 1 s Fall. Kurze Stürze erreichen 100 % nie.", "0 % = start of the fall, 100 % = after 1 s of falling. Short falls never reach 100 %."),
+  td_land: L2("0 % = Aufsetzen, 100 % = wieder aufgerichtet. Die Stärke hängt von der Fallhöhe ab (höchstens 85 %).", "0 % = touch-down, 100 % = upright again. The strength depends on the fall height (at most 85 %)."),
+  td_roll: L2("0 % = Beginn, 100 % = Ende der Rolle.", "0 % = start, 100 % = end of the roll."),
+  td_stun: L2("0 % = Aufprall, 100 % = wieder bereit.", "0 % = impact, 100 % = ready again."),
+  td_slide: L2("0 % = Beginn, 100 % = nach 0,45 s. Danach bleibt die Haltung von 100 %, bis er aufsteht.", "0 % = start, 100 % = after 0.45 s. After that the posture of 100 % stays until he gets up."),
+  td_getup: L2("0 % = Beginn, 100 % = steht wieder.", "0 % = start, 100 % = standing again."),
+  td_wallrun: L2("Ein Doppelschritt an der Wand, dann wieder von vorn.", "One double step on the wall, then from the start again."),
+  td_climb: L2("0 % = erster Schritt an der Wand, 100 % = letzter Schritt.", "0 % = first step on the wall, 100 % = last step."),
+  td_hang: L2("Schleife über 3 s Hängen. Hangeln schiebt die Zeit weiter.", "Loop over 3 s of hanging. Shimmying moves the time on."),
+  td_hangTurn: L2("0 % = schaut zur Wand, 100 % = ganz umgedreht.", "0 % = facing the wall, 100 % = fully turned round."),
+  td_hangSwing: L2("Ein Pendelschwung in Schleife, 0 % = vorderster Punkt.", "One swing in a loop, 0 % = front-most point."),
+  td_pullup: L2("0 % = Beginn, 100 % = Ende der Bewegung.", "0 % = start, 100 % = end of the movement."),
+  td_pullover: L2("0 % = Beginn, 100 % = Ende der Bewegung.", "0 % = start, 100 % = end of the movement."),
+  td_vaultHands: L2("0 % = Beginn, 100 % = Ende der Bewegung.", "0 % = start, 100 % = end of the movement."),
+  td_vaultStep: L2("0 % = Beginn, 100 % = Ende der Bewegung.", "0 % = start, 100 % = end of the movement."),
   af_stride: L2("Schrittlänge", "Stride length"), af_lift: L2("Fuß anheben", "Foot lift"), af_bob: L2("Auf und Ab", "Bounce"), af_lean: L2("Vorneigung (Laufen)", "Lean (running)"), af_roll: L2("Kurvenlage", "Banking"),
   af_arms: L2("Armschwung", "Arm swing"), af_elbow: L2("Ellbogen beugen", "Elbow bend"), af_sway: L2("Hüftschwung", "Hip sway"), af_twist: L2("Oberkörper zum Blick", "Torso to view"), af_spring: L2("Gelenk-Tempo", "Joint speed"), af_damp: L2("Gelenk-Dämpfung", "Joint damping")
 });
@@ -63,8 +97,8 @@ function course() {
   A(box(14.5, 15.7, -1.4, 1.4, 0, 0.38), "#B0A59A"); A(box(19, 20.6, -1.4, 1.4, 0, 0.74), "#B0A59A");
   for (let i = 0; i < 6; i++) A(box(23 + i * 0.3, 27.2, -1.4, 1.4, 0, 0.17 * (i + 1)), "#A8ACB0");
   for (let i = 0; i < 6; i++) A(box(27.2, 29.2 + (5 - i) * 0.3, -1.4, 1.4, 0, 0.17 * (i + 1)), "#A8ACB0");
-  // Bahn B (z 7): Sprung auf der Fläche, hoher Block zum Runterfallen (3,6 m), niedriger Block zum Landen (1,6 m)
-  A(box(12, 16, 5.6, 8.4, 0, 3.6), "#9AA0A6"); A(box(22, 25, 5.6, 8.4, 0, 1.6), "#9AA0A6");
+  // Bahn B (z 7): Sprung auf der Fläche, hoher Block zum Runterfallen (3,6 m), niedriger Block zum Landen (2,4 m)
+  A(box(12, 16, 5.6, 8.4, 0, 3.6), "#9AA0A6"); A(box(22, 25, 5.6, 8.4, 0, 2.4), "#9AA0A6");   // seit v0.26.2 2,4 m: Landen läuft mit voller Stärke
   // Bahn C (z 14): Wand für den Wallrun (links), Wand frontal zum Hochlaufen
   A(box(4, 22, 15.2, 15.6, 0, 3.2), "#A3A7AB"); A(box(30, 31, 12.4, 15.6, 0, 5.2), "#A3A7AB");   // seit v0.25 höher: Wand-hoch läuft ganz durch (Keyframes)
   // Bahn D (z 21): Kante zum Greifen (2 m), Kasten 1 m (Hände)
@@ -84,17 +118,20 @@ const JTIP = {}; Object.keys(BONE_PART).forEach((bn) => {
   const C = { Hips: "Spine", Spine: "Chest", Chest: "Neck", Neck: "Head", Shoulder: "UpperArm", UpperArm: "LowerArm", LowerArm: "Hand", UpperLeg: "LowerLeg", LowerLeg: "Foot", Foot: "Toes" }[b];
   JTIP[bn] = C ? [(C === "Spine" || C === "Chest" || C === "Neck" || C === "Head" ? "" : s) + C] : [null, b === "Head" ? [0, 0.17, 0.02] : [0, -0.09, 0]];
 });
+// Name des Drehpunkts wie im Rig-Reiter (Charakter-Editor) – seit v0.26.2 liegen die Punkte genau dort
+const RIGNAME = {}; RIG_JOINTS.forEach(([k, de, en]) => { RIGNAME[k.replace(/^Left/, "")] = [de, en]; });
+const jointName = (bn) => { const en = PRU.lang === "en", n = RIGNAME[bn.replace(/^(Left|Right)/, "")]; const side = bn.startsWith("Left") ? (en ? " left" : " links") : bn.startsWith("Right") ? (en ? " right" : " rechts") : ""; return (n ? (en ? n[1] : n[0]) : bn) + side; };
 const wrapA = (a) => ((a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
 // Vorführung je Animation: Laufband (tm = Tempo in 1,8-m-Einheiten) oder Bahn (z), Start (x, y), Ende x, Tasten
 const DEMO = {
   idle: { tm: 0 }, walk: { tm: 1.6 }, run: { tm: "run" }, sprint: { tm: "sprint" }, crouch: { tm: 1.6, crouch: true },
   rough: { z: 0, x: 3, end: 10.2 }, stairsUp: { z: 0, x: 21, end: 25.8 }, stairsDown: { z: 0, x: 25.6, y: 1.03, end: 32.5 },
   hop: { z: 0, x: 12.6, end: 17, lmb: true }, swing: { z: 0, x: 16, end: 21.8, lmb: true },
-  jump: { z: 7, x: 0, end: 9, jumpX: 3.2 }, land: { z: 7, x: 22.5, y: 1.6, end: 30 }, fall: { z: 7, x: 12.5, y: 3.6, end: 21 },
+  jump: { z: 7, x: 0, end: 9, jumpX: 3.2 }, land: { z: 7, x: 22.5, y: 2.4, end: 30 }, fall: { z: 7, x: 12.5, y: 3.6, end: 21 },
   roll: { z: 7, x: 12.5, y: 3.6, end: 22, roll: 0.42 }, stun: { z: 7, x: 12.5, y: 3.6, end: 21 },
-  slide: { z: 7, x: -8, end: 6, sprint: true, slideX: -1 }, getup: { z: 7, x: -8, end: 6, sprint: true, slideX: -1 },
+  slide: { z: 7, x: -8, end: 9, sprint: true, slideX: -1, hold: 5 }, getup: { z: 7, x: -8, end: 9, sprint: true, slideX: -1, hold: 5 },
   wallrun: { far: 1, z: 14.85, x: 0, end: 23, sprint: true, jumpX: 3.6 }, climb: { far: 1, z: 14, x: 22.5, end: 31, sprint: true, jumpX: 28.6 },
-  hang: { far: 1, z: 21, x: 3, end: 12, sprint: false, jumpX: 7.9, pullT: 2.2 }, pullup: { far: 1, z: 21, x: 3, end: 12, jumpX: 7.9, pullT: 0.9 },
+  hang: { far: 1, z: 21, x: 3, end: 12, sprint: false, jumpX: 7.9, pullT: 3.3 }, pullup: { far: 1, z: 21, x: 3, end: 12, jumpX: 7.9, pullT: 0.9 },
   vaultHands: { far: 1, z: 21, x: 13.5, end: 22, jumpX: 18.1 },
   flank: { z: 28.2, x: 6, end: 16.5, lmb: true },
   hangTurn: { cy: -2.2, z: 21, x: 3, end: 16, jumpX: 7.9, turn: 1 }, hangSwing: { z: 35, x: 5, end: 22, jumpX: 10.35, pump: 1 }, pullover: { far: 1, z: 28, x: 18, end: 28, jumpX: 22.9, pullT: 0.9 }
@@ -163,6 +200,9 @@ export class AnimEd {
     for (const p in A.parts) if (!A.parts[p].length) delete A.parts[p];
     if (!A.body && !Object.keys(A.parts).length) delete AKEYS[this.sel];
   }
+  // wirkt die gewählte Animation gerade? (dieselbe Stärke, mit der die Keyframes angewendet werden)
+  strength() { return this.runner.kw ? this.runner.kw[this.sel] || 0 : 0; }
+  active() { return this.strength() > 0.05; }
   curT() { return this.runner.kt && this.runner.kt[this.sel] != null ? this.runner.kt[this.sel] : 0; }
   saveKeys() { clearTimeout(this.sk); this.sk = setTimeout(() => store.set(KEYS.akeys, cloneKeys(AKEYS)), 200); }
   // Keyframe genau an der Stelle des Abspielkopfs (seit v0.26.1): angesprungene Raute zählt, sonst ±0,4 %; create = sonst neu anlegen (Werte = was dort gerade läuft)
@@ -176,6 +216,7 @@ export class AnimEd {
     this.pinK = K; this.pinT = t; return K;
   }
   setKey() {
+    if (this.paused && !this.active()) { this.app.toast(t("aNotActive").replace("{n}", t("an_" + this.sel))); return; }
     this.kSel = this.keyHere(true); this.saveKeys(); this.render(); this.preview();
   }
   delKey() {
@@ -222,8 +263,11 @@ export class AnimEd {
     if (this.kSel && (this.track(false) || []).indexOf(this.kSel) < 0) this.kSel = null;
     if (this.paused && !this.seeking) this.kSel = this.keyHere(false);   // bei Pause gilt immer der Keyframe an der Stelle des Abspielkopfs
     const hasTrack = (p) => !!KA && (p === "body" ? !!KA.body : !!(KA.parts[p] || KA.parts[p + "R"]));
+    const on = this.active();
     let h = "<h4 class=\"pru-atit\">" + esc(t("an_" + this.sel)) + ' <small>' + (KEY_TIME[this.sel] ? t("aCyc") : t("aOnce")) + "</small></h4>" +
+      '<p class="pru-atd">' + esc(t("td_" + this.sel)) + "</p>" +
       "<h4>" + t("aTl") + ' <em id="pru-tlt"></em></h4><div class="pru-tl" id="pru-tl">' + this.tlHTML() + "</div>" +
+      '<div class="pru-ast" id="pru-ast" title="' + esc(t("aTlHelp")) + '"><span class="pru-astb"><i></i></span><b></b><small></small></div>' +
       '<div class="pru-tlb"><button data-a="kprev">' + t("aKeyPrev") + '</button><button data-a="stepb">' + t("aStepB") + '</button><button data-a="step">' + t("aStep") + '</button><button data-a="knext">' + t("aKeyNext") + "</button></div>" +
       '<div class="pru-tlb"><button class="pru-pri" data-a="kset">' + t("aKeySet") + '</button><button data-a="kdel"' + (this.kSel ? "" : " disabled") + ">" + t("aKeyDel") + "</button></div>" +
       "<h4>" + t("aTrack") + '</h4><div class="pru-opts pru-aparts"><button data-ap="body" aria-pressed="' + (this.part === "body") + '">' + t("aBody") + (hasTrack("body") ? " ◆" : "") + "</button>" +
@@ -231,7 +275,10 @@ export class AnimEd {
     if (pair && gait && !own) h += "<p>" + t("aGait") + "</p>";
     if (pair) h += '<label class="pru-chk"><input type="checkbox" data-a2="ownr"' + (own ? " checked" : "") + "> " + t("aSideOwn") + "</label>" +
       (own ? '<div class="pru-seg"><button data-side="L" aria-pressed="' + (this.side !== "R") + '">' + t("aSideL") + '</button><button data-side="R" aria-pressed="' + (this.side === "R") + '">' + t("aSideR") + "</button></div>" : gait ? "" : "<p>" + t("aSideMir") + "</p>");
-    if (this.kSel) {
+    if (this.paused && !this.seeking && !on) {
+      // an dieser Stelle läuft die Animation nicht: nichts zum Einstellen, aber ein Weg dorthin
+      h += '<p class="pru-aoff">' + esc(t("aOff").replace("{n}", t("an_" + this.sel))) + '</p><div class="pru-col"><button class="pru-pri" data-a="goanim">' + t("aGoAnim") + "</button></div>";
+    } else if (this.kSel) {
       const K = this.kSel; h += '<h4 class="pru-kat">' + t("aKeyAt").replace("{p}", fmt(K[0] * 100)) + "</h4>";
       h += this.part === "body" ? krng(1, t("aLean"), -45, 45, K[1], "°") + krng(2, t("aHip"), -30, 20, K[2], " cm") : krng(1, t("aX"), -120, 120, K[1], "°") + krng(2, t("aY"), -120, 120, K[2], "°") + krng(3, t("aZ"), -120, 120, K[3], "°");
     } else if (this.paused) {
@@ -240,8 +287,9 @@ export class AnimEd {
       h += '<h4 class="pru-kat">' + t("aKeyHere").replace("{p}", fmt(tt * 100)) + "</h4>";
       h += this.part === "body" ? krng(1, t("aLean"), -45, 45, v[0], "°") + krng(2, t("aHip"), -30, 20, v[1], " cm") : krng(1, t("aX"), -120, 120, v[0], "°") + krng(2, t("aY"), -120, 120, v[1], "°") + krng(3, t("aZ"), -120, 120, v[2], "°");
     } else h += "<p>" + t("aKeyNone") + "</p>";
+    h += '<p class="pru-ajh">' + t("aTlHelp") + "</p>";
     if (this.track(false)) h += '<div class="pru-col"><button data-a="kclear">' + t("aTrackClear") + "</button></div>";
-    h += '<p class="pru-ajh">' + t("aJoint") + "</p>";
+    h += '<p class="pru-ajh">' + t("aJoint") + "</p>" + (this.figMode !== "char" ? '<p class="pru-ajh">' + t("aDummyRig") + "</p>" : "");
     h += '<details class="pru-agen pru-abase"' + (this.baseOpen ? " open" : "") + "><summary>" + t("aBase") + "</summary>" +
       rng("lean", t("aLean"), -40, 40, 0.5, A.lean, "°") + rng("hip", t("aHip"), -25, 15, 0.5, A.hip, " cm") +
       (this.part !== "body" ? "<h4>" + esc(t("ap_" + this.part)) + "</h4>" + rng("x", t("aX"), -90, 90, 0.5, pv[0], "°") + rng("y", t("aY"), -90, 90, 0.5, pv[1], "°") + rng("z", t("aZ"), -90, 90, 0.5, pv[2], "°") + (pair ? "<p>" + t("aPair") + "</p>" : "") : "") + "</details>" +
@@ -257,9 +305,16 @@ export class AnimEd {
   tlUpdate(full) {
     const tl = this.$("#pru-tl"); if (!tl) return;
     if (full) tl.innerHTML = this.tlHTML();
-    const act = this.runner.pw && (this.runner.pw[this.sel] || 0) > 0.05, tt = this.curT(), hd = this.$("#pru-tlh"), o = this.$("#pru-tlt");
+    const act = this.active(), tt = this.curT(), hd = this.$("#pru-tlh"), o = this.$("#pru-tlt");
     if (hd) { hd.style.left = (tt * 100).toFixed(2) + "%"; hd.style.opacity = act ? 1 : 0.35; }
     const txt = this.seeking ? t("aSeeking") : act ? fmt(tt * 100) + " %" : t("aInactive"); if (o && o.textContent !== txt) o.textContent = txt;
+    // Stärke + was gleichzeitig läuft
+    const st = this.$("#pru-ast"); if (!st) return;
+    const w = this.strength(), kw = this.runner.kw || {};
+    st.querySelector("i").style.width = Math.round(w * 100) + "%"; st.classList.toggle("off", !act);
+    const sb = t("aStr").replace("{p}", Math.round(w * 100)); if (st.querySelector("b").textContent !== sb) st.querySelector("b").textContent = sb;
+    const oth = Object.keys(kw).filter((k) => k !== this.sel && kw[k] > 0.1).sort((a, b) => kw[b] - kw[a]).slice(0, 3).map((k) => t("an_" + k) + " " + Math.round(kw[k] * 100) + " %");
+    const so = oth.length ? t("aWith") + oth.join(", ") : ""; if (st.querySelector("small").textContent !== so) st.querySelector("small").textContent = so;
   }
   save() { clearTimeout(this.st); this.st = setTimeout(() => store.set(KEYS.pose, clonePose(POSE)), 200); }
   setVal(key, v) {
@@ -285,6 +340,7 @@ export class AnimEd {
       else if (d.a === "knext") this.jumpKey(1);
       else if (d.a === "step") this.frameStep();
       else if (d.a === "stepb") this.frameBack();
+      else if (d.a === "goanim") { if (!this.seek(this.curT())) this.app.toast(t("aGoFail")); }
       else if (d.a === "kclear") { const A = AKEYS[this.sel], n = this.trackName(); if (A) { if (n === "body") delete A.body; else delete A.parts[n]; } this.kSel = null; this.cleanKeys(); this.saveKeys(); this.render(); this.preview(); }
       else if (d.a === "resetone") { const def = clonePose(POSE_DEF)[this.sel]; if (def) POSE[this.sel] = def; else delete POSE[this.sel]; const kd = cloneKeys(KEYS_DEF)[this.sel]; if (kd) AKEYS[this.sel] = kd; else delete AKEYS[this.sel]; this.kSel = null; this.save(); this.saveKeys(); this.render(); this.preview(); }
       else if (d.a === "resetall") { if (confirm(t("aResetQ"))) { setPose(POSE_DEF); setKeys(KEYS_DEF); Object.assign(ANIM, ANIM_DEF); saveTune(); this.kSel = null; this.save(); this.saveKeys(); this.render(); this.preview(); } }
@@ -317,7 +373,7 @@ export class AnimEd {
         const mv = (ev) => { moved = true; K[0] = Math.round(tAt(ev.clientX) * 1000) / 1000; L.sort((a, b) => a[0] - b[0]); this.tlUpdate(true); this.preview(); };
         const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); this.saveKeys(); this.kSel = K; this.seek(K[0], K); };
         window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
-      } else this.seek(tAt(e.clientX));
+      } else if (!this.seek(tAt(e.clientX))) this.app.toast(t("aGoFail"));
     });
     this.h = {
       down: (e) => { e.preventDefault(); if (e.button === 0 && this.jointDown(e)) return; this.drag = { x: e.clientX, y: e.clientY }; },
@@ -343,7 +399,11 @@ export class AnimEd {
   // ---------- Vorführung ----------
   restart() {
     const D = DEMO[this.sel]; this.dt0 = 0; this.camP = null; this.wait = 0; this.didJump = false; this.didRoll = false; this.didSlide = false; this.pullAt = null;
-    if (D.tm != null) { this.mover.spawn([-30 / this.k, 0, -6 / this.k], Math.PI / 2); this.tread = true; return; }
+    if (D.tm != null) {
+      // Laufband: gleich mit dem richtigen Tempo los (sonst läuft nach dem Wechsel erst noch die vorige Animation aus)
+      this.mover.spawn([-30 / this.k, 0, -6 / this.k], Math.PI / 2); this.tread = true;
+      this.tm.speed = D.tm === "run" ? TUNE.run : D.tm === "sprint" ? TUNE.sprint : D.tm; return;
+    }
     this.tread = false;
     this.mover.spawn([D.x / this.k, (D.y || 0) / this.k, D.z / this.k], Math.PI / 2);
     this.runner.rag = null;
@@ -376,7 +436,7 @@ export class AnimEd {
       if (this.sel === "hang" || this.sel === "pullup" || this.sel === "pullover") { if (mv.mode === "hang") { inp.wish.set(0, 0, 0); this.pullAt = this.pullAt == null ? 0 : this.pullAt + step; if (this.pullAt > D.pullT) { inp.jump = true; this.pullAt = -9; } } }
       if (D.jumpX != null && !this.didJump && x > D.jumpX) { inp.jump = true; this.didJump = true; }
       if (D.slideX != null && !this.didSlide && x > D.slideX) { inp.slide = "L"; this.didSlide = true; }
-      inp.slideHeld = this.didSlide && x < D.slideX + 2.2;
+      inp.slideHeld = this.didSlide && x < D.slideX + (D.hold || 2.2);
       if (D.roll && !this.didRoll && !mv.grounded && mv.airT > D.roll) { inp.jump = true; this.didRoll = true; }
       const s = mv.update(step, inp); inp.jump = false; inp.slide = null;
       mv.events.length = 0;
@@ -424,9 +484,9 @@ export class AnimEd {
     if (this.tread) this.camFollow(new THREE.Vector3(-30, 0, -6), dt);
     else { const mv = this.mover, fh = mv.mode === "hang" && mv.hang && mv.hang.free ? mv.hang : null; this.camFollow((fh ? fh.grip.clone().setY(fh.grip.y - 1.6) : mv.view.clone()).multiplyScalar(K), dt); }
     // wie stark läuft die gewählte Animation gerade?
-    const w = this.runner.pw ? this.runner.pw[this.sel] || 0 : 0;
-    this.actW = damp(this.actW || 0, w, 6, dt);
-    const act = this.$("#pru-aact"); const txt = t("aActive").replace("{p}", Math.round(this.actW * 100)); if (act.textContent !== txt) act.textContent = txt;
+    const w = this.strength();
+    this.actW = this.paused ? w : damp(this.actW || 0, w, 6, dt);
+    const act = this.$("#pru-aact"); const txt = t("aActive").replace("{n}", t("an_" + this.sel)).replace("{p}", Math.round(this.actW * 100)); if (act.textContent !== txt) act.textContent = txt;
     act.style.setProperty("--w", Math.round(this.actW * 100) + "%");
     this.tlUpdate(false);
     this.jointHandles();
@@ -442,38 +502,54 @@ export class AnimEd {
     return S[bn].localToWorld(new THREE.Vector3(T[1][0], T[1][1], T[1][2]));
   }
   jointHandles() {
-    const show = this.paused && !this.seeking;
+    const show = this.paused && !this.seeking && (this.actW || 0) > 0.05;
     if (!this.hg) {
       this.hg = new THREE.Group(); this.hgeo = new THREE.SphereGeometry(1, 12, 8); this.engine.scene.add(this.hg);
       Object.keys(BONE_PART).forEach((bn) => { const m = new THREE.Mesh(this.hgeo, new THREE.MeshBasicMaterial({ color: 0xC6C5B9, depthTest: false, transparent: true, opacity: 0.9 })); m.renderOrder = 40; m.name = bn; this.hg.add(m); });
+      // Linien vom Drehpunkt zum Ende jedes Körperteils (wie das Skelett im Rig-Reiter)
+      const n = Object.keys(BONE_PART).length, lg = new THREE.BufferGeometry(); lg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 6), 3));
+      this.hl = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0xC6C5B9, depthTest: false, transparent: true, opacity: 0.55 })); this.hl.renderOrder = 39; this.hl.frustumCulled = false; this.hg.add(this.hl);
     }
-    this.hg.visible = show; if (!show) return;
+    this.hg.visible = show; if (!show) { if (this.jlab) this.jlab.hidden = true; return; }
     const S = this.skel(); if (this.fig && this.figMode === "char") this.fig.root.updateMatrixWorld(true); else this.runner.root.updateMatrixWorld(true);
-    const cam = this.engine.camera;
+    const cam = this.engine.camera, lp = this.hl.geometry.attributes.position; let li = 0;
     this.hg.children.forEach((m) => {
-      const p = this.tipPos(m.name, S); if (!p) { m.visible = false; return; } m.visible = true; m.position.copy(p);
+      if (m === this.hl) return;
+      const p = S[m.name] ? S[m.name].getWorldPosition(new THREE.Vector3()) : null, q = this.tipPos(m.name, S);
+      if (!p) { m.visible = false; return; } m.visible = true; m.position.copy(p);
+      if (q) { lp.setXYZ(li++, p.x, p.y, p.z); lp.setXYZ(li++, q.x, q.y, q.z); }
       const [pt, sd] = BONE_PART[m.name], sel = pt === this.part && (!sd || (this.jSide || "L") === sd);
       m.scale.setScalar(cam.position.distanceTo(p) * (sel || m.name === this.jHover ? 0.011 : 0.0075));
       m.material.color.set(sel ? 0xE2621B : m.name === this.jHover ? 0xECEAE4 : 0xC6C5B9);
     });
+    for (let i = li; i < lp.count; i++) lp.setXYZ(i, 0, 0, 0);
+    lp.needsUpdate = true; this.hl.geometry.setDrawRange(0, li);
   }
   // nächster Gelenkpunkt unter der Maus (Bildpunkte), höchstens 14 px entfernt
   jointAt(e) {
     if (!this.paused || !this.hg || !this.hg.visible) return null;
     const r = this.cv.getBoundingClientRect(), cam = this.engine.camera; let best = null, bd = 14 * 14;
-    this.hg.children.forEach((m) => { if (!m.visible) return; const v = m.position.clone().project(cam); if (v.z > 1) return; const x = (v.x + 1) / 2 * r.width + r.left, y = (1 - v.y) / 2 * r.height + r.top, d = (x - e.clientX) ** 2 + (y - e.clientY) ** 2; if (d < bd) { bd = d; best = m.name; } });
+    this.hg.children.forEach((m) => { if (!m.visible || m === this.hl) return; const v = m.position.clone().project(cam); if (v.z > 1) return; const x = (v.x + 1) / 2 * r.width + r.left, y = (1 - v.y) / 2 * r.height + r.top, d = (x - e.clientX) ** 2 + (y - e.clientY) ** 2; if (d < bd) { bd = d; best = m.name; } });
     return best;
   }
-  jointHover(e) { const h = this.jointAt(e); if (h !== this.jHover) { this.jHover = h; this.cv.style.cursor = h ? "grab" : ""; } }
+  jointHover(e) {
+    const h = this.jointAt(e); if (h !== this.jHover) { this.jHover = h; this.cv.style.cursor = h ? "grab" : ""; }
+    // Name am Mauszeiger: Drehpunkt (wie im Rig) und welches Körperteil sich dreht
+    if (!this.jlab) { this.jlab = el("div", "pru-jlab", ""); this.root.appendChild(this.jlab); }
+    this.jlab.hidden = !h; if (!h) return;
+    const jn = jointName(h), pn = t("ap_" + BONE_PART[h][0]), txt = jn.split(" ")[0] === pn ? jn : jn + " → " + pn; if (this.jlab.textContent !== txt) this.jlab.textContent = txt;
+    this.jlab.style.left = (e.clientX + 14) + "px"; this.jlab.style.top = (e.clientY + 12) + "px";
+  }
   jointDown(e) {
     const bn = this.jointAt(e); if (!bn) return false;
-    const w = this.runner.kw ? this.runner.kw[this.sel] || 0 : 0; if (w < 0.05) { this.app.toast(t("aNotActive")); return true; }
+    const w = this.runner.kw ? this.runner.kw[this.sel] || 0 : 0; if (w < 0.05) { this.app.toast(t("aNotActive").replace("{n}", t("an_" + this.sel))); return true; }
     const [part, side] = BONE_PART[bn], mir = !!(this.runner.km && this.runner.km[this.sel]);
     this.part = part; this.jSide = side;
     // Paare: jede Seite bekommt ihre eigene Spur (sonst würde die andere Seite mitwandern); gespiegelte Ausführung: Seiten getauscht
     if (side) { if (!this.hasR()) this.setOwnR(true, true); this.side = mir ? (side === "L" ? "R" : "L") : side; } else this.side = "L";
     this.saveUI(); this.setKey();
-    this.jdrag = { bn: bn, sgn: mir ? -1 : 1, x: e.clientX, y: e.clientY, w: w };
+    this.jdrag = { bn: bn, sgn: mir ? -1 : 1, x: e.clientX, y: e.clientY, w: w, o: null };   // o = Abstand Maus → Ende des Körperteils (man greift am Drehpunkt)
+    if (this.jlab) this.jlab.hidden = true;
     this.cv.style.cursor = "grabbing";
     return true;
   }
@@ -487,6 +563,9 @@ export class AnimEd {
       const A = bone.getWorldPosition(new THREE.Vector3()), B = this.tipPos(J.bn, S), cam = this.engine.camera, r = this.cv.getBoundingClientRect();
       const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), cam);
       const n = cam.getWorldDirection(new THREE.Vector3()), pl = new THREE.Plane().setFromNormalAndCoplanarPoint(n, B), P = ray.ray.intersectPlane(pl, new THREE.Vector3()); if (!P) return;
+      // gegriffen wird am Drehpunkt: das Ende des Körperteils folgt der Mausbewegung (nicht der Maus selbst)
+      if (!J.o) { const r0 = new THREE.Raycaster(); r0.setFromCamera(new THREE.Vector2((J.x - r.left) / r.width * 2 - 1, -(J.y - r.top) / r.height * 2 + 1), cam); const P0 = r0.ray.intersectPlane(pl, new THREE.Vector3()); if (!P0) return; J.o = B.clone().sub(P0); }
+      P.add(J.o);
       const d0 = B.clone().sub(A), d1 = P.clone().sub(A); if (d0.lengthSq() < 1e-8 || d1.lengthSq() < 1e-8) return;
       const qw = new THREE.Quaternion().setFromUnitVectors(d0.normalize(), d1.normalize()), pq = bone.parent.getWorldQuaternion(new THREE.Quaternion());
       const ql = pq.clone().invert().multiply(qw).multiply(pq), qn = ql.multiply(rb.quaternion.clone()), en = new THREE.Euler().setFromQuaternion(qn, "XYZ");
@@ -514,7 +593,7 @@ export class AnimEd {
     this.engine.focus(this.camP);
   }
   dispose() {
-    this.dead = true; clearTimeout(this.st); clearTimeout(this.sk); if (this.hg) { this.engine.scene.remove(this.hg); this.hgeo.dispose(); this.hg.children.forEach((m) => m.material.dispose()); } store.set(KEYS.pose, clonePose(POSE)); store.set(KEYS.akeys, cloneKeys(AKEYS));
+    this.dead = true; clearTimeout(this.st); clearTimeout(this.sk); if (this.hg) { this.engine.scene.remove(this.hg); this.hgeo.dispose(); this.hl.geometry.dispose(); this.hg.children.forEach((m) => m.material.dispose()); } store.set(KEYS.pose, clonePose(POSE)); store.set(KEYS.akeys, cloneKeys(AKEYS));
     this.cv.removeEventListener("mousedown", this.h.down); window.removeEventListener("mousemove", this.h.move); window.removeEventListener("mouseup", this.h.up);
     this.cv.removeEventListener("wheel", this.h.wheel); this.cv.removeEventListener("contextmenu", this.h.ctx);
     if (this.fig) this.fig.dispose(); this.runner.dispose(); this.engine.scene.remove(this.rg); this.mw.dispose(); this.root.remove();
@@ -539,6 +618,11 @@ const CSS = `
 .pru-tl i.on{background:#E2621B;outline:2px solid #ECEAE4}
 .pru-tl u{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:#E2621B;pointer-events:none;text-decoration:none}
 .pru-tlb{display:flex;gap:4px;margin-bottom:4px}.pru-tlb button{flex:1;font-size:11px!important;padding:6px 4px!important}
+.pru-atd{color:#C6C5B9!important;font-size:12px!important;margin:2px 0 8px!important}
+.pru-ast{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:6px 0 2px;font-size:12px;color:#ECEAE4}.pru-ast b{font-variant-numeric:tabular-nums}.pru-ast small{flex-basis:100%;color:#8E9298;font-size:11px}
+.pru-astb{width:70px;height:6px;background:#3A3D42;display:inline-block}.pru-astb i{display:block;height:100%;width:0;background:#E2621B}.pru-ast.off b{color:#8E9298}
+.pru-aoff{color:#ED6A5E!important}
+.pru-jlab{position:fixed;z-index:60;pointer-events:none;background:rgba(20,21,24,.92);border:1px solid #3A3D42;color:#ECEAE4;font-size:12px;padding:3px 7px;white-space:nowrap}
 .pru-kat{color:#E2621B!important}.pru-ajh{color:#8E9298!important;font-size:11px!important}
 .pru-chk{display:flex;align-items:center;gap:6px;font-size:12px;color:#C6C5B9;margin:6px 0}
 .pru-agen{margin-top:12px;border-top:1px solid #3A3D42;padding-top:6px}.pru-agen summary{cursor:pointer;font-weight:700;color:#C6C5B9}
