@@ -399,6 +399,11 @@ window.PATCHNOTES = {
       en: ["WeFX is here: a new video tool for creative effects, built like Frame Painter (large preview, player with I/O range, fullscreen, foldable bar)", "Effect chain: effects work one after another from top to bottom, each gets the result of the one before. Change the order by drag and drop on the handle or with the arrow keys", "Every effect has its own sliders, a mix slider for its strength, and can be switched off, duplicated and reset", "First three effects: wave, RGB split and pixel (blocks or dot grid)", "Export as Full HD MP4 at 24, 25, 30 or 60 frames per second, with sound and only inside the I/O range, plus single frame as PNG", "Each effect lives in its own file, so effects can grow as deep as needed later without making the tool shaky"] }
   ],
   leaarn: [
+    { v: "0.30.3", t: "2026-12-02T02:50:00+01:00",
+      de: ["Auto-Ersteller, Reiter „Specs“: neue Gruppe „Fahrwerk“. „Fahrwerkshöhe“ legt die Karosserie tiefer oder höher (0 = genau wie modelliert, bis ±25 cm).",
+        "„Höhe unabhängig von Gewicht und Federhärte“ (Standard an): Die Federn sind so vorgespannt, dass das Auto im Stand genau auf der eingestellten Höhe steht. Vorher stand das Auto mit harten Federn bis zu 18 cm zu hoch. Schwerer machen ist zum Tieferlegen nicht mehr nötig."],
+      en: ["Car creator, “Specs” tab: new group “Ride height”. “Ride height” lowers or raises the body (0 = exactly as modelled, up to ±25 cm).",
+        "“Height independent of weight and spring rate” (on by default): springs are preloaded so the car sits at exactly the set height when standing. Before, cars with stiff springs sat up to 18 cm too high. No need to add weight to lower a car any more."] },
     { v: "0.30.2", t: "2026-12-02T02:16:00+01:00",
       de: ["Fahren: Mit gehaltener Alt-Taste schaust du dich um. Die Maus schwenkt die Kamera um das Auto (in der Motorhaubenansicht dreht sich der Blick). Beim Loslassen schwenkt die Kamera weich in die normale Position zurück.",
         "Die Verfolgerkamera sitzt etwas höher und weiter hinten.",

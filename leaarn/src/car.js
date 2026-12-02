@@ -14,6 +14,7 @@ export const CAR_DEF = {
   mass: 1180, size: [1.8, 1.2, 4.2],                       // Breite, Höhe, Länge (für Trägheit und Karosserie-Kontakt)
   cgY: -0.12,                                              // Schwerpunkt unter Karosserie-Mitte
   wheels: [[0.8, 1.32], [-0.8, 1.32], [0.82, -1.3], [-0.82, -1.3]],   // [x, z] (vorne links/rechts, hinten links/rechts)
+  ride: 0, niveau: true,                                   // Fahrwerk (seit v0.30.3): ride = Höhe gegenüber dem Modell (m), niveau = Federn so vorgespannt, dass das Auto unabhängig von Gewicht/Federhärte auf Modellhöhe steht
   mountY: -0.05, R: 0.33, rest: 0.32, k: 48000, c: 4200, Iw: 1.4, arb: [20000, 12000], rollC: 0.72,   // arb: Stabilisatoren vorne/hinten (N/m), rollC: Reifenkräfte greifen um diesen Anteil höher an (Rollzentrum)
   drive: "rwd", awdFront: 0.4,
   // v0.11: Drehmoment +35 % (Leistung +35 %), Bremse +40 %, Asphalt-Haftung +35 % (world.js), straffere Reifen und Stabilisatoren
@@ -45,6 +46,14 @@ export function peakNm(d) { return Math.max(...d.engine.torque.filter((x) => x[0
 export function geoOf(d) { const w = d.wheels, zf = (w[0][1] + w[1][1]) / 2, zr = (w[2][1] + w[3][1]) / 2, wb = zf - zr; return { wb: wb, wf: -zr / wb, track: (Math.abs(w[0][0]) + Math.abs(w[1][0]) + Math.abs(w[2][0]) + Math.abs(w[3][0])) / 2 }; }
 export function wheelsOf(g) { const zf = g.wb * (1 - g.wf), zr = -g.wb * g.wf, x = g.track / 2; return [[x, zf], [-x, zf], [x, zr], [-x, zr]]; }
 // vollständige Fahrzeugdaten (fehlende Werte aus CAR_DEF), tief kopiert
+/* Fahrwerk (seit v0.30.3): höheres Fahrwerk = Aufhängung sitzt tiefer unter der Karosserie, die Karosserie steht also höher über den Rädern */
+export function mountOf(d) { return d.mountY - clamp(d.ride || 0, -0.3, 0.3); }
+/* Vorspannung je Rad [vorne, hinten] in N: im Stand ist die Feder dann genau zu 75 % eingefedert, wie es das Modell annimmt */
+export function vorspannung(d) {
+  if (d.niveau === false || !d.wheels || d.wheels.length < 4) return [0, 0];
+  const zf = d.wheels[0][1], zr = d.wheels[2][1], wf = zf - zr > 0.1 ? clamp(-zr / (zf - zr), 0.2, 0.8) : 0.5, G = d.mass * 9.81;
+  return [G * wf / 2 - d.k * d.rest * 0.75, G * (1 - wf) / 2 - d.k * d.rest * 0.75];
+}
 export function normCar(d0) {
   const d = JSON.parse(JSON.stringify(Object.assign({}, CAR_DEF, d0 || {})));
   d.engine = Object.assign({}, JSON.parse(JSON.stringify(CAR_DEF.engine)), d0 && d0.engine); d.tire = Object.assign({}, CAR_DEF.tire, d0 && d0.tire); d.cam = Object.assign({}, CAR_DEF.cam, d0 && d0.cam);
@@ -81,7 +90,7 @@ export class Car {
   dispose() { this.world.engine.scene.remove(this.group); this.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
   place(p, dir) {
     const g = this.world.ground(p.x, p.z, {});
-    this.p.set(p.x, g.h + this.def.R + this.def.rest * 0.75 - this.def.mountY + 0.1, p.z);
+    this.p.set(p.x, g.h + this.def.R + this.def.rest * 0.75 - mountOf(this.def) + 0.1, p.z);
     this.q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(dir.x, dir.z));
     this.v.set(0, 0, 0); this.w.set(0, 0, 0); this.wh.forEach((w) => { w.om = 0; w.comp = 0; w.prevComp = 0; });
     this.gear = 1; this.rpm = this.def.engine.idle; this.sync();
@@ -144,8 +153,9 @@ export class Car {
     const wheelTq = te * ratio * d.eff;
     // Radkräfte
     const contact = this._v[2], vc = this._v[3], wf = this._v[4], lat = this._v[5], rel = this._v[6], tmp = this._v[7], g = this.gr;
+    const my = mountOf(d), pre = vorspannung(d);
     this.wh.forEach((w, i) => {
-      const mount = rel.set(w.x, d.mountY, w.z).applyQuaternion(q).add(p);
+      const mount = rel.set(w.x, my, w.z).applyQuaternion(q).add(p);
       wld.ground(mount.x, mount.z, g, mount.y);
       const n = g.n, nu = Math.max(0.25, n.dot(up)), s = n.y * (mount.y - g.h) / nu;
       // s = Abstand Aufhängung → Boden entlang der Federachse
@@ -162,7 +172,7 @@ export class Car {
       w.contact = true;
       if (comp > d.rest) comp = d.rest + (comp - d.rest) * 0.3;
       const cv = (comp - w.prevComp) / dt; w.prevComp = comp; w.comp = comp;
-      let fs = d.k * comp + d.c * cv; if (comp >= d.rest) fs += (comp - d.rest) * d.k * 6;
+      let fs = d.k * comp + (w.front ? pre[0] : pre[1]) + d.c * cv; if (comp >= d.rest) fs += (comp - d.rest) * d.k * 6;
       const pair = this.wh[i ^ 1]; fs += d.arb[w.front ? 0 : 1] * (comp - (pair.contact ? pair.comp : 0));   // Stabilisator gegen Wanken
       fs = Math.max(0, fs); w.load = fs;
       contact.copy(mount).addScaledVector(up, -s);
@@ -289,7 +299,7 @@ export class Car {
     this.group.position.copy(this.p); this.group.quaternion.copy(this.q);
     this.wheelMeshes.forEach((m, i) => {
       const w = this.wh[i], dist = d.rest - clamp(w.comp, 0, d.rest);
-      m.pivot.position.set(w.x, d.mountY - dist, w.z); m.pivot.rotation.set(0, w.steer, 0);
+      m.pivot.position.set(w.x, mountOf(d) - dist, w.z); m.pivot.rotation.set(0, w.steer, 0);
       w.spin = (w.spin + w.om * dt) % (Math.PI * 2); m.mesh.rotation.set(w.spin, 0, 0);
     });
   }

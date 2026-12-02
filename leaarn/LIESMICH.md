@@ -272,6 +272,10 @@ In `carbau.js`: Während G/S/E speichert `down()` die gedrückte mittlere Taste 
 
 `drive.js`: Verfolgerkamera mit träger Blickrichtung (`camDir`, Rate 2,2/s; Position 3,4/s, Blick 5/s). Alt gehalten: `ly`/`lp` (Gier/Nick) folgen der Mausposition relativ zum Druckzeitpunkt, beim Loslassen weich zurück auf 0; sie schwenken die Kamera um das Auto (Verfolger) bzw. drehen den Blick (Motorhaube, `hq` folgt dem Auto leicht verzögert). Motorhaubenkamera: `def.cam = {x,y,z,pitch,fov}` relativ zur Fahrzeugmitte (Standard in `CAR_DEF`, in `normCar` ergänzt), im Auto-Ersteller unter Specs; `Bau.camMark()` zeigt die Position im Modell.
 
+## Hotfix v0.30.3: Fahrwerkshöhe
+
+`car.js`: `def.ride` (m) verschiebt über `mountOf(d)` den Aufhängungspunkt nach unten, die Karosserie steht damit höher (negativ = tiefer). `def.niveau` (Standard true): `vorspannung(d)` gibt je Achse eine Federvorspannung, sodass die Feder im Stand zu 75 % eingefedert ist – genau die Annahme, mit der `carAusModell` die Karosserie platziert. Ohne Niveau federt das Auto wie früher frei nach Gewicht/Federhärte.
+
 ## Speicher im Browser
 
 `leaarn-scene-v1` (Map), `leaarn-save-v1` (Geld, Lernstatistik), `leaarn-houses-v1` (Häuser aus dem Haus-Editor),
