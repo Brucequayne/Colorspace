@@ -282,6 +282,10 @@ In `carbau.js`: Während G/S/E speichert `down()` die gedrückte mittlere Taste 
 
 `carsound.js`: Reiter Sound im Auto-Ersteller (Presets, Regler, Oszillatoren, Kurvengrafik, Vorhören). `drive.js` spielt den Sound live, M = stumm.
 
+## Hotfix v0.31.1: Motorsound realistischer
+
+`motorsound.js`: Typ `zuend` ist ein AudioWorklet (Quelltext als Blob im Modul, keine Extra-Datei) und erzeugt pro Zündung einen abklingenden Stoß mit zufälliger Stärke und zufälligem Zeitpunkt. Je Oszillator gibt es einen eigenen Biquad-Filter (Grenze = `fOrd` × Tonhöhe) und einen LFO (Oszillator oder Zufallspuffer) auf Lautstärke, `detune` der Quelle oder `detune` des Filters. Global gibt es den Auspuff-Kammfilter (Delay mit Rückkopplung, Länge → Verzögerung 2·L/343 s) und Schubknallen (gefiltertes Rauschen, in `set()` zufällig aufgerissen). `normSnd` ergänzt alte Sounds an Ort und Stelle. Das Format steht im Dateikopf.
+
 ## Speicher im Browser
 
 `leaarn-scene-v1` (Map), `leaarn-save-v1` (Geld, Lernstatistik), `leaarn-houses-v1` (Häuser aus dem Haus-Editor),

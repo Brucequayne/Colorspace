@@ -399,6 +399,17 @@ window.PATCHNOTES = {
       en: ["WeFX is here: a new video tool for creative effects, built like Frame Painter (large preview, player with I/O range, fullscreen, foldable bar)", "Effect chain: effects work one after another from top to bottom, each gets the result of the one before. Change the order by drag and drop on the handle or with the arrow keys", "Every effect has its own sliders, a mix slider for its strength, and can be switched off, duplicated and reset", "First three effects: wave, RGB split and pixel (blocks or dot grid)", "Export as Full HD MP4 at 24, 25, 30 or 60 frames per second, with sound and only inside the I/O range, plus single frame as PNG", "Each effect lives in its own file, so effects can grow as deep as needed later without making the tool shaky"] }
   ],
   leaarn: [
+    { v: "0.31.1", t: "2026-12-02T03:25:00+01:00",
+      de: ["Motorsound: neuer Oszillator-Typ „Verbrennung“. Jede Zündung ist ein kurzer, abklingender Stoß aus Ton und Rauschen, mit leicht zufälliger Stärke und Zeit. Das klingt deutlich mechanischer als eine glatte Welle. Regler: Härte und Unregelmäßigkeit.",
+        "Jeder Oszillator hat jetzt einen LFO: Form (Sinus, Dreieck, Rechteck, Zufall, Zufall weich), Ziel (Lautstärke, Tonhöhe oder Filter), Geschwindigkeit, „Geschwindigkeit folgt Drehzahl“, Stärke sowie Stärke durch Gas und durch Drehzahl (jeweils mehr oder weniger). Damit gehen Stottern, Blubbern und unruhiger Leerlauf.",
+        "Jeder Oszillator hat jetzt einen eigenen Filter (Tiefpass, Hochpass, Bandpass), der mit der Tonhöhe mitwandert, dazu Resonanz.",
+        "Neue Gruppe „Auspuff und Schub“: Auspuff-Länge, Auspuff-Resonanz und Auspuff-Anteil (ein Rohr-Klang über dem ganzen Motor) sowie Schubknallen beim Gaswegnehmen bei hoher Drehzahl.",
+        "Alle Presets nutzen die neuen Möglichkeiten. Eigene Sounds aus v0.31 bleiben erhalten, die neuen Regler starten dort ausgeschaltet."],
+      en: ["Engine sound: new oscillator type “Combustion”. Each firing is a short decaying burst of tone and noise with slightly random strength and timing, which sounds much more mechanical than a smooth wave. Controls: hardness and irregularity.",
+        "Every oscillator now has an LFO: shape (sine, triangle, square, random, smooth random), target (volume, pitch or filter), speed, “speed follows RPM”, depth, and depth by throttle and by RPM (more or less). Good for stutter, burble and a lumpy idle.",
+        "Every oscillator now has its own filter (low-pass, high-pass, band-pass) that tracks its pitch, plus resonance.",
+        "New group “Exhaust and overrun”: exhaust length, exhaust resonance and exhaust amount (a pipe colour over the whole engine) plus overrun pops when lifting off at high RPM.",
+        "All presets use the new features. Your own sounds from v0.31 are kept, the new controls start switched off there."] },
     { v: "0.31", t: "2026-12-02T03:04:00+01:00",
       de: ["Auto-Ersteller: neuer Reiter „Sound“ mit einem Motorsound-Synthesizer. Der Grundton ist die Zündfrequenz (Drehzahl × Zylinder), Drehzahl und Gas steuern Tonhöhe, Lautstärke und Filter.",
         "Presets: Reihen-4, V6, V8 Muscle, Boxer-4, Renn-V10, Diesel und Elektro. Ohne eigene Einstellung wählt das Spiel automatisch ein passendes Preset zum Motor.",
