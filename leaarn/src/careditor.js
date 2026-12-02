@@ -9,8 +9,10 @@ import { CAR_DEF, normCar, genTorque, peakPS, peakNm, geoOf, wheelsOf } from "le
 import { Bau } from "le/carbau.js";
 import { startModell, normModell, specAusModell } from "le/carmesh.js";
 import { loadCars, saveCars, kennwerte } from "le/autos.js";
+import { SoundTab } from "le/carsound.js";
 
 addTexts({
+  ceTabSn: L2("Sound", "Sound"),
   ceTitle: L2("Auto-Ersteller", "Car creator"), ceTest: L2("▶ Probefahrt", "▶ Test drive"), ceMap: L2("Map-Editor", "Map editor"), ceMenu: L2("Hauptmenü", "Main menu"),
   ceCars: L2("Autos", "Cars"), ceNew: L2("+ Neues Auto", "+ New car"), ceDup: L2("Duplizieren", "Duplicate"), ceDel: L2("Löschen", "Delete"), ceExp: L2("Exportieren", "Export"), ceCopy: L2("Kopieren", "Copy"), ceImp: L2("Importieren", "Import"),
   ceReset: L2("Auf Testwagen zurücksetzen", "Reset to test car"), ceCopied: L2("Auto-Daten in die Zwischenablage kopiert.", "Car data copied to the clipboard."), ceImpOk: L2("{n} importiert.", "{n} imported."), ceImpBad: L2("Die Datei ist kein Auto aus dem Auto-Ersteller.", "That file isn't a car from the car creator."),
@@ -52,7 +54,7 @@ export class CarEditor {
     this.stage = new THREE.Group(); this.eng.scene.add(this.stage);
     const gp = new THREE.Mesh(new THREE.CircleGeometry(14, 48), new THREE.MeshLambertMaterial({ color: 0x4A5254 })); gp.rotation.x = -Math.PI / 2; gp.receiveShadow = true; this.stage.add(gp);
     const ring = this.ring = new THREE.Mesh(new THREE.RingGeometry(3.4, 3.55, 64), new THREE.MeshBasicMaterial({ color: 0xED6A5E })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01; ring.visible = false; this.stage.add(ring);
-    this.bau = new Bau(this); this.buildUI(); this.kennwerte();
+    this.bau = new Bau(this); this.snd = new SoundTab(this); this.buildUI(); this.kennwerte();
     const c = this.eng.renderer.domElement; this.drag = null;
     this.onDown = (e) => { if (this.tab === "modell") { if (e.button === 1) e.preventDefault(); this.bau.down(e); return; } this.drag = { x: e.clientX, y: e.clientY }; }; this.onUp = (e) => { if (this.tab === "modell") { this.bau.up(e); return; } this.drag = null; };
     this.onCtx = (e) => e.preventDefault();
@@ -69,12 +71,14 @@ export class CarEditor {
   key(e) {
     if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && e.target.type !== "range" && e.target.type !== "checkbox") return false;
     if (this.tab === "modell") return this.bau.key(e);
+    if (this.tab === "sound") return this.snd.key(e);
     return false;
   }
   get d() { return this.C.list[this.C.cur]; }
+  speichern() { clearTimeout(this.saveT); this.saveT = setTimeout(() => saveCars(this.C), 300); }
   dispose() {
     const c = this.eng.renderer.domElement; c.removeEventListener("pointerdown", this.onDown); window.removeEventListener("pointermove", this.onMove); window.removeEventListener("pointerup", this.onUp); c.removeEventListener("wheel", this.onWheel); c.removeEventListener("contextmenu", this.onCtx);
-    clearTimeout(this.saveT); this.bau.dispose();
+    clearTimeout(this.saveT); saveCars(this.C); this.snd.dispose(); this.bau.dispose();
     this.stage.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); this.eng.scene.remove(this.stage); this.hid.forEach((h) => { h[0].visible = h[1]; });
     this.root.remove(); saveCars(this.C);
   }
@@ -108,7 +112,7 @@ export class CarEditor {
   // ---------- Oberfläche ----------
   buildUI() {
     const r = this.root = el("div", "le-ed le-ce");
-    r.innerHTML = '<div class="le-top"><b>' + t("ceTitle") + '</b><span class="le-name" id="le-cename"></span><div class="le-seg le-cetabs"><button data-tab="modell">' + t("ceTabM") + '</button><button data-tab="specs">' + t("ceTabS") + '</button></div><span class="le-sp"></span>' +
+    r.innerHTML = '<div class="le-top"><b>' + t("ceTitle") + '</b><span class="le-name" id="le-cename"></span><div class="le-seg le-cetabs"><button data-tab="modell">' + t("ceTabM") + '</button><button data-tab="specs">' + t("ceTabS") + '</button><button data-tab="sound">' + t("ceTabSn") + '</button></div><span class="le-sp"></span>' +
       '<button data-c="test" class="le-pri">' + t("ceTest") + '</button><button data-c="map">' + t("ceMap") + '</button><button data-c="menu">' + t("ceMenu") + "</button></div>" +
       '<div class="le-hparts le-celist" id="le-celist"></div><div class="le-panel le-cepanel" id="le-cepanel"></div>' +
       '<div class="le-status"><span id="le-cestat">' + t("ceStatus") + '</span></div><input type="file" id="le-cefile" accept=".json,.txt,application/json" hidden>';
@@ -131,6 +135,7 @@ export class CarEditor {
     this.root.querySelectorAll("[data-tab]").forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute("data-tab") === this.tab)));
     P.classList.toggle("le-cbpanel", this.tab === "modell");
     if (this.tab === "modell") { P.innerHTML = this.bau.panelHtml((v, st) => this.fmt(v, st)); P.scrollTop = sc; return; }
+    if (this.tab === "sound") { P.innerHTML = this.snd.html(); P.scrollTop = sc; this.snd.nachPanel(); return; }
     const row = (q) => {
       const k = q[0], lab = esc(tl(q[1])), v = this.get(k);
       if (this.d.mdl && (k === "wb" || k === "track" || k === "R" || k === "area")) return '<div class="le-row le-ceauto"><span>' + lab + " <em>" + this.fmt(v, q[4], q[6]) + q[5] + " · " + t("ceAuto") + "</em></span></div>";
@@ -154,12 +159,13 @@ export class CarEditor {
   }
   kennwerte() { this.calcT = 0.45; this.statsHtml(); }   // nach kurzer Pause neu rechnen (beim Ziehen am Regler nicht dauernd)
   click(e) {
-    const tb = e.target.closest("[data-tab]"); if (tb) { this.bau.cancel(); this.tab = tb.getAttribute("data-tab"); this.panel(); this.status(); return; }
+    const tb = e.target.closest("[data-tab]"); if (tb) { this.bau.cancel(); this.snd.stop(); this.tab = tb.getAttribute("data-tab"); this.panel(); this.status(); return; }
     if (this.tab === "modell" && e.target.closest("#le-cepanel") && this.bau.click(e)) return;
+    if (this.tab === "sound" && e.target.closest("#le-cepanel") && this.snd.click(e)) return;
     const g = e.target.closest("summary"); if (g) { const dd = g.parentNode, i = +dd.getAttribute("data-gr"); setTimeout(() => { this.open[i] = dd.open; }, 0); return; }
     const sb = e.target.closest("[data-sel]"); if (sb) { this.set(sb.getAttribute("data-sel"), sb.getAttribute("data-v")); this.panel(); this.kennwerte(); return; }
-    const cb = e.target.closest("[data-car]"); if (cb) { this.C.cur = +cb.getAttribute("data-car"); saveCars(this.C); this.bau.reset(); this.liste(); this.panel(); this.stats = null; this.kennwerte(); return; }
-    const b = e.target.closest("[data-c]"); if (!b) return; const a = b.getAttribute("data-c"), C = this.C;
+    const cb = e.target.closest("[data-car]"); if (cb) { this.snd.stop(); this.C.cur = +cb.getAttribute("data-car"); saveCars(this.C); this.bau.reset(); this.liste(); this.panel(); this.stats = null; this.kennwerte(); return; }
+    const b = e.target.closest("[data-c]"); if (!b) return; const a = b.getAttribute("data-c"), C = this.C; this.snd.stop();
     if (a === "test") { saveCars(C); this.app.go("drive", { carDef: JSON.parse(JSON.stringify(this.d)), fromCars: true }); return; }
     if (a === "map") { this.app.go("editor"); return; } if (a === "menu") { this.app.go("menu"); return; }
     if (a === "new") { const d = this.sicher(normCar(CAR_DEF)); d.name = (this.app.lang === "en" ? "New car " : "Neues Auto ") + (C.list.length + 1); C.list.push(d); C.cur = C.list.length - 1; }
@@ -183,6 +189,7 @@ export class CarEditor {
   }
   input(e) {
     if (this.tab === "modell" && this.bau.input(e, (v, st) => this.fmt(v, st))) return;
+    if (this.tab === "sound" && this.snd.input(e)) return;
     const k = e.target.getAttribute("data-k"); if (!k) return;
     let v = e.target.type === "checkbox" ? e.target.checked : e.target.type === "range" ? +e.target.value : e.target.value;
     this.set(k, v);
@@ -195,6 +202,7 @@ export class CarEditor {
   // Farbe aus den Specs: alle Lack-Flächen der Karosserie bekommen sie
   faerben(c) { const m = this.d.mdl; if (!m) return; m.body.f.forEach((f) => { if (!f.t) f.c = c; }); saveCars(this.C); this.bau.rebuild(); }
   update(dt) {
+    this.snd.update(dt);
     if (this.calcT > 0 && (this.calcT -= dt) <= 0) { this.stats = kennwerte(this.d); this.statsHtml(); }
     if (this.tab === "modell") { this.bau.kamera(); this.eng.focus(new THREE.Vector3(0, 0, 0)); return; }
     if (this.auto > 0) this.auto -= dt; else if (!this.drag) this.yaw += dt * 0.25;

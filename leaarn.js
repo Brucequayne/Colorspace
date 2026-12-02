@@ -28,6 +28,8 @@
     "autos.js",       // Autos aus dem Auto-Ersteller, Kennwerte per Simulation (seit v0.26)
     "carmesh.js",     // Auto-Baukasten: Mesh, Loop Cut, Extrude, Radhaus-Boolean (seit v0.30)
     "carbau.js",      // Auto-Baukasten: Modellier-Oberfläche (seit v0.30)
+    "motorsound.js",  // Motorsound-Synthesizer, läuft beim Fahren live (seit v0.31)
+    "carsound.js",    // Auto-Ersteller: Reiter Sound (seit v0.31)
     "careditor.js",   // Auto-Ersteller (seit v0.26)
     "save.js",        // Spielstand: Geld, Zwischenkonto, Lernstatistik
     "items.js",       // Gegenstände, Inventar-Daten

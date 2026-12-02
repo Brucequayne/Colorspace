@@ -1,4 +1,5 @@
 // ===== drive.js · Testfahrt: Auto auf der Strecke, Verfolgerkamera (3rd Person), Anzeige =====
+import { MotorSound, audioCtx, sndOf } from "le/motorsound.js";
 import * as THREE from "three";
 import { t, addTexts, L2, clamp, el } from "le/core.js";
 import { Car } from "le/car.js";
@@ -7,7 +8,7 @@ import { aktuellesAuto } from "le/autos.js";
 import { capOf } from "le/car.js";
 
 addTexts({
-  dHelp: L2("W/↑ Gas · S/↓ Bremse, im Stand rückwärts · A/D lenken · Leertaste Handbremse · T Tempomat (Q/E −/+ 5 km/h) · F tanken · C Kamera · Alt halten: umschauen · R zurück zum Start · Esc Pause", "W/↑ throttle · S/↓ brake, reverse when stopped · A/D steer · Space handbrake · T cruise control (Q/E −/+ 5 km/h) · F refuel · C camera · hold Alt: look around · R back to start · Esc pause"),
+  dHelp: L2("W/↑ Gas · S/↓ Bremse, im Stand rückwärts · A/D lenken · Leertaste Handbremse · T Tempomat (Q/E −/+ 5 km/h) · F tanken · C Kamera · M Motorsound · Alt halten: umschauen · R zurück zum Start · Esc Pause", "W/↑ throttle · S/↓ brake, reverse when stopped · A/D steer · Space handbrake · T cruise control (Q/E −/+ 5 km/h) · F refuel · C camera · M engine sound · hold Alt: look around · R back to start · Esc pause"),
   dTank: L2("Tank", "Fuel"), dAkku: L2("Akku", "Battery"), dEvF: L2("E-Auto: auf einer Ladeplatte anhalten, dann lädt der Akku.", "Electric car: stop on a charging pad to charge the battery."),
   dLaedt: L2("⚡ Lädt · {p} %", "⚡ Charging · {p} %"), dEmptyE: L2("Akku leer! Zu einer Ladeplatte schieben lassen (R = zurück zum Start).", "Battery empty! R = back to start."), dConsE: L2("{n} kWh/100 km · Ø {a} · Reichweite {r} km", "{n} kWh/100 km · avg {a} · range {r} km"), dCruise: L2("Tempomat {v} km/h", "Cruise {v} km/h"), dCruiseOff: L2("Tempomat aus", "Cruise off"), dCruiseMin: L2("Tempomat ab 20 km/h", "Cruise control from 20 km/h"),
   dEmpty: L2("Tank leer! F zum Tanken.", "Out of fuel! F to refuel."), dFuel: L2("Getankt: +{l} l · Tank {p} %", "Refuelled: +{l} l · fuel {p} %"), dFull: L2("Der Tank ist voll.", "The tank is full."),
@@ -17,6 +18,8 @@ addTexts({
   dLap: L2("Runde", "Lap"), dBest: L2("Beste", "Best"), dLast: L2("Letzte", "Last"), dGoLine: L2("Über die Startlinie fahren, dann läuft die Zeit", "Cross the start line to start the timer"),
   dNewBest: L2("Neue Bestzeit", "New best lap"), dRaceNo: L2("Für ein Test-Rennen braucht die Hauptstrecke einen Rundkurs – jetzt Testfahrt.", "A test race needs the main road to be a circuit – starting a test drive."), dDrive: L2("Antrieb", "Drive"), dSurf: { de: "Untergrund", en: "Surface" }
 });
+let STUMM = false;
+addTexts({ dSndOff: L2("Motorsound aus", "Engine sound off"), dSndOn: L2("Motorsound an", "Engine sound on") });
 const DRIVES = { rwd: L2("Heck", "RWD"), fwd: L2("Front", "FWD"), awd: L2("Allrad", "AWD") };
 
 export class Drive {
@@ -25,6 +28,7 @@ export class Drive {
     // seit v0.26: Auto aus dem Auto-Ersteller (gewähltes Auto, oder das übergebene bei der Probefahrt)
     const ak = aktuellesAuto(), def = this.opts.carDef || ak.def;
     this.car = new Car(this.world, def); this.car.fuelX = ak.fuelX; this.consS = 0;
+    { const ac = audioCtx(); this.msnd = ac ? new MotorSound(sndOf(this.car.def), ac) : null; }   /* Motorsound live (seit v0.31), M = stumm */
     this.camMode = 0; this.camPos = new THREE.Vector3(); this.camLook = new THREE.Vector3(); this.paused = false;
     this.camDir = new THREE.Vector3(0, 0, 1); this.hq = new THREE.Quaternion(); this.hqInit = false;   /* seit v0.30.2: träge Kamera */
     this.alt = false; this.altRef = { x: 0, y: 0 }; this.mp = { x: innerWidth / 2, y: innerHeight / 2 }; this.ly = 0; this.lp = 0;   /* Alt gehalten = Umschauen */
@@ -56,6 +60,7 @@ export class Drive {
     if (e.code === "AltLeft" || e.code === "AltRight") return true;
     if (e.code === "KeyC") { this.camMode = (this.camMode + 1) % 3; return true; }
     if (e.code === "KeyR") { this.reset(); return true; }
+    if (e.code === "KeyM" && !e.repeat) { STUMM = !STUMM; this.app.toast(t(STUMM ? "dSndOff" : "dSndOn")); return true; }
     if (e.code === "KeyT" && !e.repeat) {   // Tempomat an/aus (seit v0.26)
       const c = this.car; if (c.cruise) { c.setCruise(null); this.app.toast(t("dCruiseOff")); }
       else { const v = c.fwdSpeed() * 3.6; if (v < 20) this.app.toast(t("dCruiseMin")); else c.setCruise(Math.round(v / 5) * 5 / 3.6); }
@@ -116,6 +121,7 @@ export class Drive {
     }
     cam.fov = (hood ? hc.fov : 55) + clamp(sp * 0.35, 0, 14); cam.updateProjectionMatrix();
     this.app.engine.focus(c.p);
+    if (this.msnd) this.msnd.set(c.rpm, c.load || 0, !this.paused && !STUMM && c.fuel > 0);
     this.raceHud(dt); this.fuelHud(dt);
     // Anzeige
     const kmh = Math.round(Math.abs(c.fwdSpeed()) * 3.6);
@@ -172,5 +178,5 @@ export class Drive {
     return false;
   }
   set(id, v) { const e = document.getElementById(id); if (e && e.textContent !== String(v)) e.textContent = v; }
-  dispose() { window.removeEventListener("pointermove", this.onMP); window.removeEventListener("keyup", this.onKU); window.removeEventListener("blur", this.onBl); this.cpm.dispose(); this.car.dispose(); this.hud.remove(); if (this.pm) this.pm.remove(); }
+  dispose() { if (this.msnd) this.msnd.stop(); window.removeEventListener("pointermove", this.onMP); window.removeEventListener("keyup", this.onKU); window.removeEventListener("blur", this.onBl); this.cpm.dispose(); this.car.dispose(); this.hud.remove(); if (this.pm) this.pm.remove(); }
 }

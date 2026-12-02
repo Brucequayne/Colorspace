@@ -276,6 +276,12 @@ In `carbau.js`: Während G/S/E speichert `down()` die gedrückte mittlere Taste 
 
 `car.js`: `def.ride` (m) verschiebt über `mountOf(d)` den Aufhängungspunkt nach unten, die Karosserie steht damit höher (negativ = tiefer). `def.niveau` (Standard true): `vorspannung(d)` gibt je Achse eine Federvorspannung, sodass die Feder im Stand zu 75 % eingefedert ist – genau die Annahme, mit der `carAusModell` die Karosserie platziert. Ohne Niveau federt das Auto wie früher frei nach Gewicht/Federhärte.
 
+## Update v0.31: Motorsound
+
+`motorsound.js`: `MotorSound(snd, ctx)` baut einen Web-Audio-Graphen (Oszillatoren bzw. Rauschen durch Bandpass → Mix → Verzerrung → Tiefpass → Zündpuls-Modulation → Kompressor). `set(rpm, load, an)` wird jeden Frame aufgerufen. Grundton = rpm/60 × Zylinder/2, jeder Oszillator spielt `ord` × Grundton mit Lautstärke `vol × exp(−((rpm−peak)/breite)²)`, abhängig vom Gas über `gas`. Format `def.snd` steht im Dateikopf; ohne `def.snd` liefert `sndOf(d)` ein Preset passend zum Motor. `renderWav()` rendert ein Hochdrehen über einen OfflineAudioContext. `car.js` setzt dafür `car.load` (wirksames Gas).
+
+`carsound.js`: Reiter Sound im Auto-Ersteller (Presets, Regler, Oszillatoren, Kurvengrafik, Vorhören). `drive.js` spielt den Sound live, M = stumm.
+
 ## Speicher im Browser
 
 `leaarn-scene-v1` (Map), `leaarn-save-v1` (Geld, Lernstatistik), `leaarn-houses-v1` (Häuser aus dem Haus-Editor),

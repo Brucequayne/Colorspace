@@ -141,6 +141,7 @@ export class Car {
     if (this.rpm > d.engine.red) te = 0;                                  // Begrenzer
     if (thr < 0.05 && ratio) te = -d.engine.brakeTq * clamp(this.rpm / d.engine.red, 0, 1);   // Motorbremse
     if (this.shiftT > 0) { this.shiftT -= dt; te = 0; }
+    this.load = this.shiftT > 0 ? 0 : thr;   /* für den Motorsound (seit v0.31) */
     // Verbrauch (seit v0.26): Motorleistung / (Wirkungsgrad · Heizwert) + Leerlauf; im Schub ohne Gas abgeschaltet (Schubabschaltung)
     if (d.elektro) {   // Elektro (seit v0.27): kWh. Antrieb / Wirkungsgrad, Motorbremse und ein Teil der Bremse laden den Akku (Rekuperation)
       const om = this.rpm * Math.PI / 30, Pe = te > 0 ? te * om : 0, wv = Math.abs(vf);
