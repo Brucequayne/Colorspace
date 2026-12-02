@@ -399,6 +399,17 @@ window.PATCHNOTES = {
       en: ["WeFX is here: a new video tool for creative effects, built like Frame Painter (large preview, player with I/O range, fullscreen, foldable bar)", "Effect chain: effects work one after another from top to bottom, each gets the result of the one before. Change the order by drag and drop on the handle or with the arrow keys", "Every effect has its own sliders, a mix slider for its strength, and can be switched off, duplicated and reset", "First three effects: wave, RGB split and pixel (blocks or dot grid)", "Export as Full HD MP4 at 24, 25, 30 or 60 frames per second, with sound and only inside the I/O range, plus single frame as PNG", "Each effect lives in its own file, so effects can grow as deep as needed later without making the tool shaky"] }
   ],
   leaarn: [
+    { v: "0.31.3", t: "2026-12-02T04:08:00+01:00",
+      de: ["Neues Gebäude: Autohaus. Eine Halle mit doppelter Raumhöhe und Glasfront über beide Etagen, innen zwei Rampen im Schaufenster und zwei Stellplätze, davor ein Vorplatz mit drei Stellplätzen und ein Abholplatz direkt an der Straße.",
+        "Map-Editor: Autos rasten im Autohaus automatisch auf Rampen und Stellplätzen ein (näher als 3 m), auf der Rampe mit angehobener Front. So lässt sich jedes Modell gezielt im Laden platzieren.",
+        "Im Spiel zeigt der Hinweis am Auto Name, Preis, Leistung, Gewicht und Antrieb. E öffnet den Kauf mit Lackwahl. Das gekaufte Auto steht danach auf dem Abholplatz vor dem Autohaus.",
+        "Eigene Autos: E am Auto = einsteigen und losfahren. E im Stand (oder Pause → Aussteigen) = aussteigen. Das Auto bleibt dort stehen, der Tankstand wird gespeichert.",
+        "Fahren: nur noch eine Außenansicht, das Mausrad stellt den Abstand ein. C wechselt zwischen Außen- und Motorhaubenkamera."],
+      en: ["New building: car dealership. A double-height hall with a glass front over both floors, two ramps in the shop window and two display spots inside, plus a forecourt with three display spots and a pick-up spot right by the road.",
+        "Map editor: cars snap onto the dealership's ramps and display spots automatically (closer than 3 m), nose raised on the ramp. That way every model can be placed exactly in the shop.",
+        "In game the hint at a car shows name, price, power, weight and drive. E opens the purchase with paint choice. The bought car then waits on the pick-up spot in front of the dealership.",
+        "Own cars: E at the car = get in and drive. E when stopped (or pause → get out) = get out. The car stays there, the fuel level is saved.",
+        "Driving: only one outside view now, the mouse wheel sets the distance. C switches between outside and bonnet camera."] },
     { v: "0.31.2", t: "2026-12-02T03:45:00+01:00",
       de: ["Erstes Spiel-Auto: Azucco Sprotto (120 PS, Heckantrieb, mit eigenem Modell und Motorsound), Kaufpreis 10.000 €.",
         "Map-Editor, Objekte: neue Gruppe „Autos“. Jedes Spiel-Auto lässt sich dort platzieren, z. B. später im Autohaus. Für jedes platzierte Auto ist die Lackfarbe wählbar.",

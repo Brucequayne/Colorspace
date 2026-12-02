@@ -3,25 +3,27 @@
 // Fahren mit dem eigenen Auto im Spiel kommt später.
 import { t, L2, addTexts, el, esc, tl } from "le/core.js";
 import { save, persist, geld, euro, zahlen } from "le/save.js";
-import { spielAuto, farbName } from "le/spielautos.js";
+import { spielAuto, farbName, lackiert } from "le/spielautos.js";
 import { peakPS } from "le/car.js";
 import { tick } from "le/sound.js";
 
 addTexts({
-  ahTitle: L2("Autohaus", "Car dealer"), ahPrompt: L2("{n} ansehen · {p}", "View {n} · {p}"), ahLack: L2("Lackfarbe", "Paint"),
+  ahTitle: L2("Autohaus", "Car dealer"), ahPrompt: L2("{n} kaufen · {p} · {s}", "Buy {n} · {p} · {s}"), ahDrive: L2("In {n} einsteigen", "Get into {n}"),
+  ahPick: L2("Dein Auto steht auf dem Abholplatz vor dem Autohaus.", "Your car is waiting on the pick-up spot in front of the dealership."), ahPickNo: L2("Dein Auto steht neben dir.", "Your car is parked next to you."), ahLack: L2("Lackfarbe", "Paint"),
   ahBuy: L2("Kaufen für {p}", "Buy for {p}"), ahPoor: L2("Dafür reicht dein Geld nicht.", "You don't have enough money."), ahBought: L2("Gekauft: {n} in {f}", "Bought: {n} in {f}"),
-  ahHave: L2("Du besitzt: {l}", "You own: {l}"), ahLater: L2("Fahren mit deinem eigenen Auto kommt in einem späteren Update.", "Driving your own car comes in a later update."),
+  ahHave: L2("Du besitzt: {l}", "You own: {l}"), ahLater: L2("Gekaufte Autos stehen auf dem Abholplatz. E am Auto = einsteigen.", "Bought cars wait on the pick-up spot. E at the car = get in."),
   ahClose: L2("Schließen", "Close"), ahMoney: L2("Dein Geld: {e}", "Your money: {e}"),
   ahPS: L2("Leistung", "Power"), ahKg: L2("Gewicht", "Weight"), ahDrv: L2("Antrieb", "Drive"), ahTank: L2("Tank", "Fuel tank"), ahAkku: L2("Akku", "Battery"),
 });
 const DRV = { rwd: L2("Heck", "RWD"), fwd: L2("Front", "FWD"), awd: L2("Allrad", "AWD") };
 export const meineAutos = () => save().autos || [];
+export function autoDef(c) { const A = spielAuto(c.id); return A ? lackiert(A, c.l) : null; }
 
 export class Autohaus {
-  constructor(app, onBuy) { this.app = app; this.onBuy = onBuy; this.panel = null; }
+  constructor(app, onBuy, world, wo) { this.app = app; this.onBuy = onBuy; this.world = world; this.wo = wo; this.panel = null; }
   get open() { return !!this.panel; }
-  show(id, lack) {
-    this.hide(); this.A = spielAuto(id); if (!this.A) return; this.l = lack || 0;
+  show(id, lack, pos) {
+    this.hide(); this.A = spielAuto(id); if (!this.A) return; this.l = lack || 0; this.pos = pos || null;
     this.panel = el("div", "le-music le-ah", ""); this.app.ui.appendChild(this.panel); this.draw();
     this.panel.addEventListener("click", (e) => {
       const f = e.target.closest("[data-ahl]"); if (f) { this.l = +f.getAttribute("data-ahl"); this.draw(); return; }
@@ -40,9 +42,17 @@ export class Autohaus {
   }
   buy() {
     const A = this.A; if (geld() < A.preis) { this.app.toast(t("ahPoor")); return; }
-    const s = save(); s.autos = s.autos || []; s.autos.push({ id: A.id, l: this.l, t: Date.now() });
+    const s = save(); s.autos = s.autos || []; const pos = this.abholen(); s.autos.push({ id: A.id, l: this.l, t: Date.now(), pos: pos });
     zahlen("auto", A.preis, A.def.name + " (" + farbName(A, this.l) + ")"); persist(); tick(3);
-    this.app.toast(t("ahBought").replace("{n}", A.def.name).replace("{f}", farbName(A, this.l))); this.draw(); if (this.onBuy) this.onBuy(A.preis);
+    this.app.toast(t("ahBought").replace("{n}", A.def.name).replace("{f}", farbName(A, this.l))); this.app.toast(t(pos.abhol ? "ahPick" : "ahPickNo")); this.hide(); if (this.onBuy) this.onBuy(A.preis);
+  }
+  /* Abholplatz des Autohauses, in dem das Auto steht (nächster Abholplatz bis 80 m); ein dort geparktes eigenes Auto rückt 3,2 m zur Seite */
+  abholen() {
+    const W = this.world, P = this.pos || (this.wo ? this.wo() : { x: 0, z: 0 }); let best = null, bd = 80;
+    if (W) W.houses.forEach((h) => { if (h.anker) h.anker(true).forEach((q) => { const d = Math.hypot(q.x - P.x, q.z - P.z); if (d < bd) { bd = d; best = q; } }); });
+    if (!best) { const p = this.wo ? this.wo() : P; return { x: p.x + 2.5, z: p.z, y: p.y || 0, a: 0, abhol: false }; }
+    meineAutos().forEach((c) => { if (c.pos && Math.hypot(c.pos.x - best.x, c.pos.z - best.z) < 2.5) { const a = best.a * Math.PI / 180; c.pos.x += Math.cos(a) * 3.2; c.pos.z -= Math.sin(a) * 3.2; } });
+    return { x: Math.round(best.x * 100) / 100, z: Math.round(best.z * 100) / 100, y: Math.round(best.y * 100) / 100, a: Math.round(best.a * 10) / 10, abhol: true };
   }
   hide() { if (this.panel) { this.panel.remove(); this.panel = null; } }
   dispose() { this.hide(); }

@@ -8,9 +8,10 @@ import { Musik } from "le/musik.js";
 import { geld, euro, offen, einsammeln, charakter, setCharakter, fokus, setFokus, FOKUS, hunger, setHunger, HUNGER } from "le/save.js";
 import { Makler, kaufbar, frei, hausName, abrechnen, gemietet } from "le/besitz.js";
 import { Shop, LADEN } from "le/shop.js";
-import { Autohaus } from "le/autohaus.js";   // Auto kaufen (seit v0.31.2)
+import { Autohaus, meineAutos, autoDef } from "le/autohaus.js";   // Auto kaufen (seit v0.31.2), eigene Autos parken und fahren (seit v0.31.3)
 import { OBJEKTE } from "le/objekte.js";
 import { spielAuto } from "le/spielautos.js";
+import { peakPS } from "le/car.js";
 import { kasse, tick } from "le/sound.js";
 import { laden, schritt, untergrund } from "le/schritt.js";
 import { Outfit } from "le/outfit.js";
@@ -41,7 +42,7 @@ export class Play {
     this.hud = el("div", "le-hud", '<div class="le-money"><span>' + esc(ch && ch.name ? ch.name : "") + '</span><b id="le-money"></b></div><div class="le-gain" id="le-gain"></div><div class="le-prompt" id="le-prompt"></div><div class="le-focus" id="le-focus"><span>' + t("pFocus") + '</span><i><b id="le-fbar"></b></i><em id="le-fpct"></em></div><div class="le-hunger" id="le-hunger"><span>' + t("pHunger") + '</span><i><b id="le-hbar"></b></i><em id="le-hpct"></em></div><div class="le-where" id="le-where"></div><div class="le-help">' + t("pHelp") + "</div>");
     app.ui.appendChild(this.hud); this.shown = geld(); this.money();
     this.inv = new Inventory(app); this.musik = new Musik(app);
-    this.ah = new Autohaus(app, () => { this.shown = geld(); this.money(); });
+    this.ah = new Autohaus(app, () => { this.shown = geld(); this.money(); this.parken(); }, this.world, () => this.pl.p);
     this.shop = new Shop(app, () => { this.inv.draw(); this.shown = geld(); this.money(); const box = this.hud.querySelector(".le-money"); box.classList.remove("le-bump"); void box.offsetWidth; box.classList.add("le-bump"); });
     this.fk = fokus(); this.fkSave = 0; this.focusUi(true);
     // Hunger und Häuser (seit v0.20)
@@ -56,7 +57,7 @@ export class Play {
     this.rent();
     { const m = pruefen(this.world); if (m) this.app.toast(m); }   /* gemietetes/gekauftes Haus ist das Zuhause (seit v0.24.1) */
     applyAll(this.world);   // gespeicherte Möbel-Aufstellung in die Häuser (seit v0.24)
-    this.spawn();
+    this.spawn(); this.parken();
     const c = app.engine.renderer.domElement;
     this.onDown = (e) => { if (this.learn || this.paused || this.einr) return; this.btn = e.button; this.last = [e.clientX, e.clientY]; const ae = document.activeElement; if (ae && ae.blur && ae !== document.body) ae.blur(); };
     this.onMove = (e) => { if (document.pointerLockElement === c) { this.cam.yaw -= e.movementX * 0.0028; this.cam.pitch = clamp(this.cam.pitch + e.movementY * 0.0022, -0.15, 1.35); return; }   // Maus gefangen: Kamera wie im Shooter (seit v0.20.2)
@@ -72,7 +73,7 @@ export class Play {
     c.addEventListener("wheel", this.onWheel, { passive: false }); c.addEventListener("contextmenu", this.onCtx);
   }
   dispose() {
-    this.inv.dispose(); this.musik.dispose(); this.shop.dispose(); this.ah.dispose(); this.mk.dispose(); this.outfit.dispose(); setFokus(this.fk); setHunger(this.hu); if (this.fadeEl) this.fadeEl.remove();
+    this.inv.dispose(); this.musik.dispose(); this.shop.dispose(); this.ah.dispose(); this.parkWeg(); this.mk.dispose(); this.outfit.dispose(); setFokus(this.fk); setHunger(this.hu); if (this.fadeEl) this.fadeEl.remove();
     const c = this.app.engine.renderer.domElement;
     window.removeEventListener("pointerdown", this.onGest, true); window.removeEventListener("keydown", this.onGest, true); document.removeEventListener("pointerlockchange", this.onLock); if (document.pointerLockElement) document.exitPointerLock();
     c.removeEventListener("pointerdown", this.onDown); window.removeEventListener("pointermove", this.onMove); window.removeEventListener("pointerup", this.onUp);
@@ -107,7 +108,14 @@ export class Play {
     }
   }
   // Start vor der Tür des Zuhauses, Blick zum Haus
+  /* eigene Autos (seit v0.31.3) als vorübergehende Objekte auf ihren Parkplätzen (nicht in der Map gespeichert, mit Kollision) */
+  parken() {
+    this.parkWeg(); this.parked = [];
+    meineAutos().forEach((c, i) => { if (!c.pos || !spielAuto(c.id)) return; const o = this.world.objs.add({ k: "auto-" + c.id, x: c.pos.x, z: c.pos.z, y: c.pos.y, a: c.pos.a, l: c.l, temp: true, mein: i }); if (o) this.parked.push(o); });
+  }
+  parkWeg() { (this.parked || []).forEach((o) => this.world.objs.remove(o)); this.parked = []; }
   spawn() {
+    if (this.opts.spawn) { const s = this.opts.spawn; this.pl.place(s.x, s.z, s.h || 0); this.cam.yaw = (s.h || 0) + Math.PI; this.cam.snap = true; return; }   /* nach dem Aussteigen neben dem Auto */
     const h = wohnHaus(this.world);
     if (!h) { this.app.toast(t("pNoHome")); this.pl.place(0, 0, 0); this.cam.yaw = Math.PI; this.cam.snap = true; return; }
     const d = h.b.doors[0];
@@ -129,12 +137,12 @@ export class Play {
       }
     }
     // abgeschlossenes Haus (seit v0.20): von außen öffnet die Tür den Makler-Dialog (von innen geht sie immer auf)
-    if (!best && !this.pl.house) {   /* platziertes Auto (seit v0.31.2): nah an der Karosserie = Kaufen-Dialog */
+    if (!best) {   /* platziertes Auto (seit v0.31.2, auch im Autohaus seit v0.31.3): nah an der Karosserie = Kaufen-Dialog; eigenes Auto = Einsteigen */
       for (const o of this.world.objs.list) {
         const D = OBJEKTE[o.e.k]; if (!D || !D.auto || Math.abs(p.y - o.e.y) > 2.5) continue; const A = spielAuto(D.auto), sz = A.def.size || [1.8, 1.2, 4];
         const a = (o.e.a || 0) * Math.PI / 180, dx = p.x - o.e.x, dz = p.z - o.e.z, lx = dx * Math.cos(a) - dz * Math.sin(a), lz = dx * Math.sin(a) + dz * Math.cos(a);
         const d = Math.hypot(Math.max(0, Math.abs(lx) - sz[0] / 2), Math.max(0, Math.abs(lz) - sz[2] / 2));
-        if (d < 1.1 && d < bd) { bd = d; best = { a: { type: "auto", id: D.auto, l: o.e.l || 0 }, h: null }; }
+        if (d < 1.1 && d < bd) { bd = d; best = { a: o.e.temp ? { type: "fahren", id: D.auto, i: o.e.mein } : { type: "auto", id: D.auto, l: o.e.l || 0, x: o.e.x, z: o.e.z }, h: null }; }
       }
     }
     if (best && best.a.type === "tuer" && !frei(best.h.e.k) && !this.inSide(best.h, best.a.door) && best.a.door.want < 0.5) best = { a: { type: "kauf", k: best.h.e.k }, h: best.h };
@@ -159,7 +167,8 @@ export class Play {
     else if (A.a.type === "sitzen") this.sit(A.h, A.a, "rest");
     else if (A.a.type === "lager") this.inv.openStore(this.storeKey(A.h, A.a), A.a.lager);
     else if (A.a.type === "laden") this.shop.show(A.a.laden);
-    else if (A.a.type === "auto") this.ah.show(A.a.id, A.a.l);
+    else if (A.a.type === "auto") this.ah.show(A.a.id, A.a.l, { x: A.a.x, z: A.a.z });
+    else if (A.a.type === "fahren") { const c = meineAutos()[A.a.i]; if (c) this.app.go("drive", { carDef: autoDef(c), besitz: A.a.i }); }
   }
   // Speicherplatz eines Möbel-Lagers: Zuhause (bleibt erhalten, wenn das Haus verschoben wird) oder Haus nach Art und Lage + Bauteil-Nummer
   storeKey(h, a) { const p = h.def && h.def.parts[a.pi]; if (p && p[8]) return "m:" + p[8];   // Möbel mit fester Nummer (seit v0.24): Inhalt bleibt beim Umstellen erhalten
@@ -273,7 +282,7 @@ export class Play {
       this.act = this.findAct();
       const pr = document.getElementById("le-prompt");
       const A = this.act ? this.act.a : null;
-      const it = this.food(), txt = this.seat ? "E  " + t("pStand") : A ? "E  " + (A.type === "kauf" ? t("bPrompt").replace("{n}", hausName(A.k)) : A.type === "tuer" ? t(A.door.want > 0.5 ? "pShut" : "pOpen") : A.type === "musik" ? t("pMusic") : A.type === "sitzen" ? t("pSit") : A.type === "lager" ? fmtN(t("pStore"), tl(LAGER[A.lager].n)) + (A.lager === "kleidung" ? "   F  " + t("pOutfit") : "") : A.type === "laden" ? fmtN(t("pShop"), tl((LADEN[A.laden] || LADEN.allg).n)) : A.type === "auto" ? t("ahPrompt").replace("{n}", spielAuto(A.id).def.name).replace("{p}", euro(spielAuto(A.id).preis)) : t("pLearn")) : it ? "F  " + t(it.trink ? "pDrink" : "pEat").replace("{n}", tl(it.n)).replace("{p}", Math.round(it.satt * 100)) : "";
+      const it = this.food(), txt = this.seat ? "E  " + t("pStand") : A ? "E  " + (A.type === "kauf" ? t("bPrompt").replace("{n}", hausName(A.k)) : A.type === "tuer" ? t(A.door.want > 0.5 ? "pShut" : "pOpen") : A.type === "musik" ? t("pMusic") : A.type === "sitzen" ? t("pSit") : A.type === "lager" ? fmtN(t("pStore"), tl(LAGER[A.lager].n)) + (A.lager === "kleidung" ? "   F  " + t("pOutfit") : "") : A.type === "laden" ? fmtN(t("pShop"), tl((LADEN[A.laden] || LADEN.allg).n)) : A.type === "auto" ? (() => { const S = spielAuto(A.id), d = S.def; return t("ahPrompt").replace("{n}", d.name).replace("{p}", euro(S.preis)).replace("{s}", Math.round(peakPS(d)) + " PS · " + d.mass + " kg · " + tl({ rwd: L2("Heck", "RWD"), fwd: L2("Front", "FWD"), awd: L2("Allrad", "AWD") }[d.drive] || L2("Heck", "RWD"))); })() : A.type === "fahren" ? t("ahDrive").replace("{n}", spielAuto(A.id).def.name) : t("pLearn")) : it ? "F  " + t(it.trink ? "pDrink" : "pEat").replace("{n}", tl(it.n)).replace("{p}", Math.round(it.satt * 100)) : "";
       if (pr && pr.textContent !== txt) { pr.textContent = txt; pr.style.display = txt ? "" : "none"; }
       const wh = document.getElementById("le-where"), home = wohnHaus(this.world), wt = p.house && p.house === home ? t("pHome") : "";
       if (wh && wh.textContent !== wt) wh.textContent = wt;

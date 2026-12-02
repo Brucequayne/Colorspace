@@ -113,6 +113,11 @@ export const PARTS = {
   "markise-blau": { kind: "deco", cat: "objekte", n: L2("Markise Stahlblau mit Seitenteilen", "Awning steel blue with side panels"), c: "#4A6D7C", awn: 2 },
   "markise-kassette": { kind: "deco", cat: "objekte", n: L2("Kassettenmarkise (Stein/Schiefer)", "Cassette awning (stone/slate)"), c: COL.fliese, awn: 3 },
   "einkaufswagen": { kind: "obj", cat: "objekte", n: L2("Einkaufswagen (gestapelt)", "Shopping carts (nested)"), c: COL.stahl, box: [0.5, 1.15] },
+  // Autohaus (seit v0.31.3): slot = Ankerpunkt für Autos aus dem Map-Editor (Mitte der Zelle, Blickrichtung wie die Vorderseite r),
+  // Rampe hebt die Fahrzeugfront an (Höhe h in der Mitte, Neigung p in Grad). Abholplatz: hier steht ein gekauftes Auto.
+  "auto-rampe": { kind: "obj", cat: "objekte", n: L2("Auto-Rampe (Ausstellung, Anker für ein Auto)", "Car ramp (display, anchor for a car)"), c: "#2B2E30", box: [2.5, 4.9], slot: { h: 0.42, p: 6 } },
+  "autoplatz": { kind: "obj", cat: "objekte", n: L2("Auto-Stellplatz (Ausstellung, Anker für ein Auto)", "Car display spot (anchor for a car)"), c: "#C6C5B9", box: null, slot: { h: 0.06, p: 0 } },
+  "abholplatz": { kind: "obj", cat: "objekte", n: L2("Abholplatz (hier steht das gekaufte Auto)", "Pick-up spot (bought car appears here)"), c: "#ED6A5E", box: null, abhol: true },
   "kasse": { kind: "obj", cat: "objekte", n: L2("Kasse mit Laufband", "Checkout with conveyor belt"), c: "#4A6D7C", box: [1.8, 0.9] },
   // Supermarkt (seit v0.17): Regale, an denen man später Waren kauft (E); seit v0.19.7 in der Kategorie Objekte
   "kuehltruhe": { kind: "obj", cat: "objekte", n: L2("Gefriertruhe (Einkaufen, E)", "Chest freezer (shop, E)"), c: COL.eis, box: [1.8, 0.85], act: "laden", laden: "tiefkuehl" },
@@ -348,6 +353,24 @@ function awningParts(def, E, y0, f, seed, out) {
 function objParts(id, seed) {
   if (PARTS[id] && PARTS[id].fbx) { const g = fbxGeo(PARTS[id].fbx); return g ? [g] : []; }   // Blender-Modell (seit v0.25)
   const P = [], B = (w, h, d, x, y, z, c, ry) => P.push(part(new THREE.BoxGeometry(w, h, d), c, M(x, y, z, 1, 1, 1, ry || 0), 0, seed + P.length));
+  if (id === "auto-rampe") {   /* geneigte Plattform 2,5 × 4,9 m, vorne (+z) hoch, Kanten in Koralle, Auffahrt hinten */
+    const L = 4.9, Wd = 2.5, h = PARTS[id].slot.h, a = PARTS[id].slot.p * Math.PI / 180, top = new THREE.Matrix4().makeTranslation(0, h - 0.06, 0).multiply(new THREE.Matrix4().makeRotationX(-a));
+    P.push(part(new THREE.BoxGeometry(Wd, 0.12, L), "#3A3F44", top, 0, seed));
+    P.push(part(new THREE.BoxGeometry(Wd + 0.04, 0.03, 0.06), "#ED6A5E", new THREE.Matrix4().makeTranslation(0, h + 0.01, 0).multiply(new THREE.Matrix4().makeRotationX(-a)).multiply(new THREE.Matrix4().makeTranslation(0, 0, L / 2 - 0.03)), 0, seed + 1));
+    [-1, 1].forEach((sx, k) => P.push(part(new THREE.BoxGeometry(0.06, 0.03, L), "#ED6A5E", new THREE.Matrix4().makeTranslation(0, h + 0.01, 0).multiply(new THREE.Matrix4().makeRotationX(-a)).multiply(new THREE.Matrix4().makeTranslation(sx * (Wd / 2 - 0.03), 0, 0)), 0, seed + 2 + k)));
+    const hf = h + Math.tan(a) * L / 2;   /* Sockel unter der hohen Vorderkante */
+    B(Wd - 0.1, hf - 0.06, 0.2, 0, (hf - 0.06) / 2, L / 2 - 0.2, "#2B2E30"); B(Wd - 0.1, Math.max(0.05, h - 0.06), 0.2, 0, Math.max(0.05, h - 0.06) / 2, 0, "#2B2E30");
+    return P;
+  }
+  if (id === "autoplatz") {   /* flaches Podest 2,6 × 5 m mit hellem Rand */
+    B(2.6, 0.05, 5.0, 0, 0.025, 0, "#8E918F"); B(2.6, 0.012, 0.08, 0, 0.056, 2.46, "#F2F0EA"); B(2.6, 0.012, 0.08, 0, 0.056, -2.46, "#F2F0EA"); B(0.08, 0.012, 5.0, 1.26, 0.056, 0, "#F2F0EA"); B(0.08, 0.012, 5.0, -1.26, 0.056, 0, "#F2F0EA");
+    return P;
+  }
+  if (id === "abholplatz") {   /* Parkfeld 2,8 × 5,4 m: Rahmen und Schraffur vorne in Koralle */
+    const c = "#ED6A5E", y = 0.006; B(2.8, 0.008, 0.1, 0, y, -2.65, c); B(0.1, 0.008, 5.4, 1.35, y, 0, c); B(0.1, 0.008, 5.4, -1.35, y, 0, c);
+    for (let k = 0; k < 5; k++) B(0.08, 0.008, 0.9, -1.0 + k * 0.5, y, -2.0, c, 0.6);
+    return P;
+  }
   if (PARTS[id] && PARTS[id].tresen) {   // Möbel-Theke (seit v0.27): heller Tresen mit Farbstreifen der Abteilung, Bildschirm, Schild an einer Stange
     const c = PARTS[id].c;
     B(1.0, 0.9, 0.46, 0, 0.45, -0.04, "#F2F0EA"); B(1.04, 0.05, 0.52, 0, 0.925, -0.04, shade(c, 0.85)); B(1.0, 0.16, 0.02, 0, 0.66, 0.2, c);
@@ -570,7 +593,7 @@ function poolParts(pools, L) {
 export const MAT = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 export function buildHouse(def, opts) {
   const o = opts || {}, parts = (def && def.parts) || [];
-  const per = {}, posts = {}, rposts = {}, pools = [], out = { group: new THREE.Group(), levels: {}, doors: [], segs: [], boxes: [], acts: [], cells: new Set(), cover: new Set(), min: [1e9, 1e9], max: [-1e9, -1e9], top: 0 };
+  const per = {}, posts = {}, rposts = {}, pools = [], out = { group: new THREE.Group(), levels: {}, doors: [], segs: [], boxes: [], acts: [], slots: [], abhol: [], cells: new Set(), cover: new Set(), min: [1e9, 1e9], max: [-1e9, -1e9], top: 0 };
   const L = (l) => per[l] || (per[l] = []);
   const ext = (x, z) => { out.min[0] = Math.min(out.min[0], x); out.min[1] = Math.min(out.min[1], z); out.max[0] = Math.max(out.max[0], x); out.max[1] = Math.max(out.max[1], z); ext2(x, z); };
   out.min2 = [1e9, 1e9]; out.max2 = [-1e9, -1e9];   // alles inkl. Zaun/Hecke (Kollision)
@@ -623,6 +646,7 @@ export function buildHouse(def, opts) {
       const ps = objParts(id, seed), g = merge(ps), m = new THREE.Matrix4().makeTranslation(x + 0.5, y0 + FLOOR, z + 0.5).multiply(new THREE.Matrix4().makeRotationY(-r * Math.PI / 2));
       g.applyMatrix4(m); g.deleteAttribute("normal"); list.push(g);
       if (def2.box) { const w = r & 1 ? def2.box[1] : def2.box[0], d = r & 1 ? def2.box[0] : def2.box[1]; out.boxes.push({ cx: x + 0.5, cz: z + 0.5, hw: w / 2, hd: d / 2, l: l, y1: y0 + 1 }); }
+      if (def2.slot || def2.abhol) { const fx = [0, -1, 0, 1][r], fz = [1, 0, -1, 0][r], q = { x: x + 0.5, z: z + 0.5, y: y0 + FLOOR + (def2.slot ? def2.slot.h : 0), fx: fx, fz: fz, p: def2.slot ? def2.slot.p : 0, pi: i }; (def2.slot ? out.slots : out.abhol).push(q); }
       if (def2.act) { const fx = [0, -1, 0, 1][r], fz = [1, 0, -1, 0][r]; out.acts.push({ type: def2.act, x: x + 0.5 + fx * 0.75, z: z + 0.5 + fz * 0.75, l: l, cx: x + 0.5, cz: z + 0.5, fx: fx, fz: fz, y: y0 + FLOOR, pi: i, lager: def2.lager || null, laden: def2.laden || null, id: id }); }   // Stelle vor dem Möbel (vorne = Seite des Nutzers)
       // Sitzplätze (seit v0.16): Platz (sx, sz), Blickrichtung (fx, fz), Sitzhöhe h (im Haus). Ansprechen etwas vor dem Platz
       if (def2.sit) def2.sit.forEach((q) => {
@@ -735,6 +759,8 @@ export class HouseInst {
   // Haus inkl. Zaun und Hecke (+ Rand) enthält Punkt? (Kollision, Kamera)
   reach(x, z, m) { const p = this.toLocal(x, z), r = m || 0, b = this.b; return p.x > b.min2[0] - r && p.x < b.max2[0] + r && p.z > b.min2[1] - r && p.z < b.max2[1] + r; }
   // Grundfläche (+ Rand) enthält Punkt?
+  /* Anker und Abholplätze in Weltkoordinaten (Autohaus, seit v0.31.3): { x, z, y, a (Grad, Blickrichtung des Autos), p (Neigung) } */
+  anker(abhol) { return (abhol ? this.b.abhol : this.b.slots).map((q) => { const w = this.toWorld(q.x, q.z), d = this.dirToWorld(q.fx, q.fz); return { x: w.x, z: w.z, y: this.e.y + q.y, a: Math.atan2(d.x, d.z) * 180 / Math.PI, p: q.p, h: this }; }); }
   contains(x, z, m) { const p = this.toLocal(x, z), r = m || 0; return p.x > this.b.min[0] - r && p.x < this.b.max[0] + r && p.z > this.b.min[1] - r && p.z < this.b.max[1] + r; }
   // Gelände-Einbettung: in der Grundfläche + 1,5 m flach auf Haushöhe, danach 7 m weicher Übergang
   // seit v0.14: das ganze Grundstück (Rechteck um alle Grundstücks-Zellen und das Haus) + 0,5 m ist flach
@@ -746,6 +772,7 @@ export class HouseInst {
   // Ausgeblendete Etagen bleiben als „Schattenwerfer“ da (unsichtbares Material, wirft aber Schatten):
   // so liegt das Zimmer im Schatten des Dachs und nur durch die Fenster fällt Sonnenlicht (seit v0.13)
   cutAbove(l) {
+    if (this.def && this.def.halle) l = null;   /* hohe Halle (seit v0.31.3, Autohaus): obere Wände und Dach bleiben sichtbar */
     if (this.cutL === l) return; this.cutL = l;
     const set = (o, cut) => o.traverse((m) => { if (!m.isMesh) return; if (!m.userData.mat0) m.userData.mat0 = m.material; m.material = cut ? (m.userData.mat0 === GLASS ? INVIS_GLASS : INVIS) : m.userData.mat0; });
     Object.keys(this.b.levels).forEach((k) => { const cut = l != null && +k > l; this.b.levels[k].userData.cut = cut; set(this.b.levels[k], cut); });

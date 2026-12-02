@@ -292,6 +292,14 @@ In `carbau.js`: Während G/S/E speichert `down()` die gedrückte mittlere Taste 
 
 Neues Auto einbauen: Export-JSON als weiteren Eintrag in `SPIELAUTOS` einfügen.
 
+## Update v0.31.3: Autohaus, eigene Autos fahren
+
+`haeuser.js` → `autohaus()` (Def-Flag `halle: true`: `cutAbove` blendet drinnen nichts aus). Neue Teile in `houses.js`: `auto-rampe` und `autoplatz` mit `slot: {h, p}` sowie `abholplatz` (`abhol`). `buildHouse` sammelt sie in `b.slots`/`b.abhol`, `HouseInst.anker(abhol)` liefert Weltkoordinaten {x, z, y, a, p}. `objekte.einrasten(world, e)` setzt Autos im Map-Editor auf den nächsten Anker (bis 3 m), mit Neigung `e.p` (Rotation in YXZ-Reihenfolge).
+
+Kauf (`autohaus.js`): Das Auto bekommt `pos` = nächster Abholplatz (bis 80 m). Ein dort geparktes eigenes Auto rückt 3,2 m zur Seite. `play.parken()` setzt eigene Autos als `temp`-Objekte (werden nicht in die Map gespeichert). E am eigenen Auto öffnet `drive` mit `{ carDef, besitz: i }`. Dort setzt `reset()` das Auto an `pos`, `aussteigen()` speichert `pos`/`fuel` und wechselt zurück nach `play` mit `{ spawn }`. Es gibt keine Kollision Auto ↔ Haus.
+
+Kamera beim Fahren: `zoom` (Mausrad, 3,2–26 m), C wechselt zwischen außen und Motorhaube.
+
 ## Speicher im Browser
 
 `leaarn-scene-v1` (Map), `leaarn-save-v1` (Geld, Lernstatistik), `leaarn-houses-v1` (Häuser aus dem Haus-Editor),

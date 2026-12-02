@@ -62,6 +62,13 @@ export function autoModell(a, lack, world) {
   c.group.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
   g.add(c.group); return g;
 }
+/* Auto auf den nächsten Anker eines Autohauses (Rampe/Stellplatz) einrasten, wenn näher als 3 m. Gibt true zurück, wenn eingerastet. */
+export function einrasten(world, e) {
+  if (!istAuto(e.k)) return false; let best = null, bd = 3;
+  world.houses.forEach((h) => { if (!h.anker) return; h.anker(false).forEach((q) => { const d = Math.hypot(q.x - e.x, q.z - e.z); if (d < bd) { bd = d; best = q; } }); });
+  if (!best) { e.p = 0; return false; }
+  e.x = best.x; e.z = best.z; e.y = best.y; e.a = Math.round(best.a * 10) / 10; e.p = best.p || 0; return true;
+}
 export const istAuto = (k) => !!(OBJEKTE[k] && OBJEKTE[k].auto);
 export const objName = (k) => (OBJEKTE[k] ? tl(OBJEKTE[k].n) : k);
 
@@ -72,7 +79,7 @@ export class Objekte {
     const A = OBJEKTE[e.k]; if (!A) return null;
     const o = { e: e, root: A.build(e, this.world) }; this.place(o); this.group.add(o.root); this.list.push(o); return o;
   }
-  place(o) { const e = o.e; o.root.position.set(e.x, e.y, e.z); o.root.rotation.y = (e.a || 0) * Math.PI / 180; o.root.updateMatrixWorld(true); }
+  place(o) { const e = o.e; o.root.position.set(e.x, e.y, e.z); o.root.rotation.order = "YXZ"; o.root.rotation.set(-(e.p || 0) * Math.PI / 180, (e.a || 0) * Math.PI / 180, 0); o.root.updateMatrixWorld(true); }   /* p = Neigung nach vorne oben (Rampe im Autohaus) */
   neu(o) { const i = this.list.indexOf(o); if (i < 0) return; this.group.remove(o.root); o.root = OBJEKTE[o.e.k].build(o.e, this.world); this.place(o); this.group.add(o.root); }   /* nach Änderung (z. B. Lackfarbe) neu bauen */
   remove(o) { const i = this.list.indexOf(o); if (i < 0) return; this.list.splice(i, 1); this.group.remove(o.root); if (!istAuto(o.e.k)) o.root.traverse((m) => { if (m.geometry) m.geometry.dispose(); }); }   /* Auto-Geometrien liegen im Zwischenspeicher von carmesh.js */
   clear() { this.list.slice().forEach((o) => this.remove(o)); }
@@ -98,6 +105,6 @@ export class Objekte {
     for (const r of this.world.roads) { if (r.S.length < 2) continue; const q = r.nearest(x, z); if (!q) continue; const d = Math.abs(q.d); if (d < bd) { bd = d; best = q; } }
     return best ? Math.atan2(best.cx - x, best.cz - z) * 180 / Math.PI : null;
   }
-  toJSON() { return this.list.map((o) => ({ k: o.e.k, x: Math.round(o.e.x * 100) / 100, z: Math.round(o.e.z * 100) / 100, y: Math.round(o.e.y * 100) / 100, a: Math.round((o.e.a || 0) * 10) / 10, l: o.e.l || undefined })); }
+  toJSON() { return this.list.filter((o) => !o.e.temp).map((o) => ({ k: o.e.k, x: Math.round(o.e.x * 100) / 100, z: Math.round(o.e.z * 100) / 100, y: Math.round(o.e.y * 100) / 100, a: Math.round((o.e.a || 0) * 10) / 10, l: o.e.l || undefined, p: o.e.p || undefined }));   /* temp = geparktes eigenes Auto im Spiel, nicht in der Map */ }
   fromJSON(a) { this.clear(); (Array.isArray(a) ? a : []).forEach((e) => { if (OBJEKTE[e.k]) this.add(Object.assign({}, e)); }); }
 }

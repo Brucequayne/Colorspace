@@ -5,7 +5,7 @@ import { t, addTexts, L2, tl, clamp, lerp, el, esc, fmt, store, KEYS, PR } from 
 import { LAYERS } from "le/terrain.js";
 import { TYPES } from "le/vegetation.js";
 import { Road, TYPEN } from "le/road.js";
-import { OBJEKTE, objName, istAuto } from "le/objekte.js";
+import { OBJEKTE, objName, istAuto, einrasten } from "le/objekte.js";
 import { spielAuto, farbName } from "le/spielautos.js";
 import { CheckpointMarkers } from "le/race.js";
 import { download, loadText, autosave, loadStandard } from "le/sceneio.js";
@@ -14,7 +14,7 @@ import { HouseInst, MAT } from "le/houses.js";
 
 const euro0 = (n) => n.toLocaleString("de-DE") + " €";
 addTexts({
-  oAutos: L2("Autos (zum Platzieren, z. B. im Autohaus – im Spiel kaufbar)", "Cars (to place, e.g. at a dealership – buyable in game)"), oLack: L2("Lackfarbe dieses Autos", "Paint of this car"),
+  oAutos: L2("Autos (zum Platzieren, z. B. im Autohaus – im Spiel kaufbar)", "Cars (to place, e.g. at a dealership – buyable in game)"), oLack: L2("Lackfarbe dieses Autos", "Paint of this car"), oAnker: L2("Autos rasten im Autohaus auf Rampen und Stellplätzen ein (näher als 3 m).", "Cars snap onto ramps and display spots in the dealership (closer than 3 m)."),
   eTitle: L2("Map-Editor", "Map editor"), eDrive: L2("Auto-Test", "Car test"), eCars: L2("Auto-Ersteller", "Car creator"), ePlay: L2("Spielen", "Play"), eHouseEd: L2("Haus-Editor", "House editor"), eMenu: L2("Hauptmenü", "Main menu"),
   tTerrain: L2("Gelände", "Terrain"), tPaint: L2("Boden malen", "Paint ground"), tRoad: L2("Straße", "Road"), tVeg: L2("Vegetation", "Vegetation"), tHouse: L2("Häuser", "Houses"), tEnv: L2("Umgebung", "Environment"), tFile: L2("Datei", "File"),
   mRaise: L2("Anheben", "Raise"), mLower: L2("Absenken", "Lower"), mSmooth: L2("Glätten", "Smooth"), mFlatten: L2("Ebnen", "Flatten"), mNoise: L2("Aufrauen", "Roughen"), mErode: L2("Erosion", "Erosion"),
@@ -164,7 +164,7 @@ export class Editor {
       const O = this.osel;
       h = "<h3>" + t("tObj") + '</h3><p class="le-dim">' + fmt(t("oCount"), { n: w.objs.list.length }) + "</p><h4>" + t("oAssets") + '</h4><div class="le-groups">' +
         Object.keys(OBJEKTE).filter((k) => !istAuto(k)).map((k) => '<button data-seg="ok" data-v="' + k + '" aria-pressed="' + (s.ok === k) + '">' + esc(objName(k)) + "</button>").join("") + "</div>" +
-        "<h4>" + t("oAutos") + '</h4><div class="le-groups">' + Object.keys(OBJEKTE).filter(istAuto).map((k) => { const A = spielAuto(OBJEKTE[k].auto); return '<button data-seg="ok" data-v="' + k + '" aria-pressed="' + (s.ok === k) + '">' + esc(objName(k)) + ' <small class="le-dim">' + euro0(A.preis) + "</small></button>"; }).join("") + "</div>" +
+        "<h4>" + t("oAutos") + '</h4><div class="le-groups">' + Object.keys(OBJEKTE).filter(istAuto).map((k) => { const A = spielAuto(OBJEKTE[k].auto); return '<button data-seg="ok" data-v="' + k + '" aria-pressed="' + (s.ok === k) + '">' + esc(objName(k)) + ' <small class="le-dim">' + euro0(A.preis) + "</small></button>"; }).join("") + '</div><p class="le-dim">' + t("oAnker") + "</p>" +
         chk("oauto", t("oAuto"), s.oauto) + sl("oa", t("oRot"), 0, 345, 15, s.oa, "°");
       if (O) h += '<div class="le-box"><b>' + t("oSel") + '</b> <span class="le-dim">' + esc(objName(O.e.k)) + '</span>' + (istAuto(O.e.k) ? (() => { const A = spielAuto(OBJEKTE[O.e.k].auto); return '<p class="le-dim">' + t("oLack") + '</p><div class="le-lack">' + A.farben.map((f, i) => '<button data-olack="' + i + '" title="' + esc(farbName(A, i)) + '" aria-pressed="' + ((O.e.l || 0) === i) + '" style="background:' + f[1] + '"></button>').join("") + "</div>"; })() : "") + '<div class="le-btns"><button data-e="odel">' + t("oDel") + "</button></div></div>";
       h += "<p>" + t("oHelp") + "</p>";
@@ -561,7 +561,7 @@ export class Editor {
       if (hit) { this.osel = hit; this.push(); this.odrag = { o: hit, moved: false }; this.panel(); return; }
       const A = OBJEKTE[s.ok]; if (!A) return; this.push();
       const fa = s.oauto ? w.objs.faceRoad(g.x, g.z) : null, en = { k: s.ok, x: g.x, z: g.z, y: w.objs.groundY(g.x, g.z), a: fa != null ? fa : s.oa };
-      this.osel = w.objs.add(en); this.panel(); autosave(w); return;
+      einrasten(w, en); this.osel = w.objs.add(en); this.panel(); autosave(w); return;
     }
     if (s.tool === "house") {
       if (this.hmove) { this.moveDrop(); return; }
@@ -595,7 +595,7 @@ export class Editor {
       this.roadEdit(false); this.panelPoint(); return;
     }
     if (this.odrag && this.btn === 0) {
-      const g = this.groundHit(e.clientX, e.clientY); if (g) { const o = this.odrag.o, W = this.world; o.e.x = g.x; o.e.z = g.z; o.e.y = W.objs.groundY(g.x, g.z); if (this.s.oauto) { const fa = W.objs.faceRoad(g.x, g.z); if (fa != null) o.e.a = fa; } W.objs.place(o); this.odrag.moved = true; }
+      const g = this.groundHit(e.clientX, e.clientY); if (g) { const o = this.odrag.o, W = this.world; o.e.x = g.x; o.e.z = g.z; o.e.y = W.objs.groundY(g.x, g.z); if (this.s.oauto) { const fa = W.objs.faceRoad(g.x, g.z); if (fa != null) o.e.a = fa; } einrasten(W, o.e); W.objs.place(o); this.odrag.moved = true; }
       return;
     }
     if (this.hmove && this.btn < 0) {   // Verschieben (seit v0.18): Haus folgt der Maus

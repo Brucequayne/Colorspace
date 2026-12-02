@@ -6,9 +6,10 @@ import { Car } from "le/car.js";
 import { Race, CheckpointMarkers, fmtTime, fmtDelta } from "le/race.js";
 import { aktuellesAuto } from "le/autos.js";
 import { capOf } from "le/car.js";
+import { save, persist } from "le/save.js";
 
 addTexts({
-  dHelp: L2("W/↑ Gas · S/↓ Bremse, im Stand rückwärts · A/D lenken · Leertaste Handbremse · T Tempomat (Q/E −/+ 5 km/h) · F tanken · C Kamera · M Motorsound · Alt halten: umschauen · R zurück zum Start · Esc Pause", "W/↑ throttle · S/↓ brake, reverse when stopped · A/D steer · Space handbrake · T cruise control (Q/E −/+ 5 km/h) · F refuel · C camera · M engine sound · hold Alt: look around · R back to start · Esc pause"),
+  dHelp: L2("W/↑ Gas · S/↓ Bremse, im Stand rückwärts · A/D lenken · Leertaste Handbremse · T Tempomat (Q/E −/+ 5 km/h) · F tanken · C Kamera (Mausrad: Abstand) · M Motorsound · Alt halten: umschauen · R zurück zum Start · Esc Pause", "W/↑ throttle · S/↓ brake, reverse when stopped · A/D steer · Space handbrake · T cruise control (Q/E −/+ 5 km/h) · F refuel · C camera (wheel: distance) · M engine sound · hold Alt: look around · R back to start · Esc pause"),
   dTank: L2("Tank", "Fuel"), dAkku: L2("Akku", "Battery"), dEvF: L2("E-Auto: auf einer Ladeplatte anhalten, dann lädt der Akku.", "Electric car: stop on a charging pad to charge the battery."),
   dLaedt: L2("⚡ Lädt · {p} %", "⚡ Charging · {p} %"), dEmptyE: L2("Akku leer! Zu einer Ladeplatte schieben lassen (R = zurück zum Start).", "Battery empty! R = back to start."), dConsE: L2("{n} kWh/100 km · Ø {a} · Reichweite {r} km", "{n} kWh/100 km · avg {a} · range {r} km"), dCruise: L2("Tempomat {v} km/h", "Cruise {v} km/h"), dCruiseOff: L2("Tempomat aus", "Cruise off"), dCruiseMin: L2("Tempomat ab 20 km/h", "Cruise control from 20 km/h"),
   dEmpty: L2("Tank leer! F zum Tanken.", "Out of fuel! F to refuel."), dFuel: L2("Getankt: +{l} l · Tank {p} %", "Refuelled: +{l} l · fuel {p} %"), dFull: L2("Der Tank ist voll.", "The tank is full."),
@@ -19,7 +20,7 @@ addTexts({
   dNewBest: L2("Neue Bestzeit", "New best lap"), dRaceNo: L2("Für ein Test-Rennen braucht die Hauptstrecke einen Rundkurs – jetzt Testfahrt.", "A test race needs the main road to be a circuit – starting a test drive."), dDrive: L2("Antrieb", "Drive"), dSurf: { de: "Untergrund", en: "Surface" }
 });
 let STUMM = false;
-addTexts({ dSndOff: L2("Motorsound aus", "Engine sound off"), dSndOn: L2("Motorsound an", "Engine sound on") });
+addTexts({ dOut: L2("Aussteigen", "Get out"), dOutSlow: L2("Erst anhalten, dann aussteigen.", "Stop first, then get out."), dOutHelp: L2(" · E aussteigen (im Stand)", " · E get out (when stopped)"), dSndOff: L2("Motorsound aus", "Engine sound off"), dSndOn: L2("Motorsound an", "Engine sound on") });
 const DRIVES = { rwd: L2("Heck", "RWD"), fwd: L2("Front", "FWD"), awd: L2("Allrad", "AWD") };
 
 export class Drive {
@@ -29,6 +30,8 @@ export class Drive {
     const ak = aktuellesAuto(), def = this.opts.carDef || ak.def;
     this.car = new Car(this.world, def); this.car.fuelX = ak.fuelX; this.consS = 0;
     { const ac = audioCtx(); this.msnd = ac ? new MotorSound(sndOf(this.car.def), ac) : null; if (this.msnd) this.msnd.red = this.car.def.engine.red; }   /* Motorsound live (seit v0.31), M = stumm */
+    this.zoom = 7.4; this.onWh = (e) => { if (this.paused) return; e.preventDefault(); this.zoom = clamp(this.zoom * Math.exp(e.deltaY * 0.0012), 3.2, 26); };   /* seit v0.31.3: eine Außenansicht, Mausrad = Abstand */
+    this.app.engine.renderer.domElement.addEventListener("wheel", this.onWh, { passive: false });
     this.camMode = 0; this.camPos = new THREE.Vector3(); this.camLook = new THREE.Vector3(); this.paused = false;
     this.camDir = new THREE.Vector3(0, 0, 1); this.hq = new THREE.Quaternion(); this.hqInit = false;   /* seit v0.30.2: träge Kamera */
     this.alt = false; this.altRef = { x: 0, y: 0 }; this.mp = { x: innerWidth / 2, y: innerHeight / 2 }; this.ly = 0; this.lp = 0;   /* Alt gehalten = Umschauen */
@@ -40,11 +43,16 @@ export class Drive {
     if (race && !(this.world.road && this.world.road.closed && this.world.road.S.length > 1)) { this.app.toast(t("dRaceNo")); this.opts.race = false; }
     this.race = new Race(this.world, this.opts.race); this.cpm = new CheckpointMarkers(this.world, this.opts.race); this.cpm.build();
     this.hud = el("div", "le-hud", '<div class="le-cpd" id="le-cpd"></div><div class="le-delta" id="le-delta"></div>' + (this.opts.race ? '<div class="le-timer" id="le-timer"></div>' : "") + '<div class="le-spd"><b id="le-kmh">0</b><span>km/h</span></div><div class="le-gear" id="le-gear">1</div>' +
-      '<div class="le-rpm"><i id="le-rpmb"></i></div><div class="le-info" id="le-info"></div><div class="le-hunger le-tank" id="le-tank"><span>' + t(this.car.def.elektro ? "dAkku" : "dTank") + '</span><i><b id="le-tbar"></b></i><em id="le-tpct"></em></div><div class="le-cruise" id="le-cruise"></div><div class="le-cons" id="le-cons"></div><div class="le-help">' + t("dHelp") + "</div>");
+      '<div class="le-rpm"><i id="le-rpmb"></i></div><div class="le-info" id="le-info"></div><div class="le-hunger le-tank" id="le-tank"><span>' + t(this.car.def.elektro ? "dAkku" : "dTank") + '</span><i><b id="le-tbar"></b></i><em id="le-tpct"></em></div><div class="le-cruise" id="le-cruise"></div><div class="le-cons" id="le-cons"></div><div class="le-help">' + t("dHelp") + (this.opts.besitz != null ? t("dOutHelp") : "") + "</div>");
     app.ui.appendChild(this.hud);
     this.reset();
   }
   reset() {
+    const B = this.besitz();
+    if (B) {   /* eigenes Auto im Spiel (seit v0.31.3): Start am Parkplatz, Tank wie beim Aussteigen */
+      const a = (B.pos.a || 0) * Math.PI / 180; this.car.fuel = B.fuel != null ? Math.min(B.fuel, capOf(this.car.def)) : capOf(this.car.def); this.car.setCruise(null);
+      this.car.place(new THREE.Vector3(B.pos.x, 0, B.pos.z), new THREE.Vector3(Math.sin(a), 0, Math.cos(a))); this.snapCam(); return;
+    }
     this.car.fuel = capOf(this.car.def); this.car.setCruise(null);   // zurück zum Start = voll getankt (seit v0.26)
     const s = this.world.road.start(8);
     if (!s) { this.app.toast(t("dNoRoad")); this.car.place(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, 1)); }
@@ -52,13 +60,23 @@ export class Drive {
     if (this.race) this.race.reset();
     this.snapCam();
   }
+  besitz() { const i = this.opts.besitz; if (i == null) return null; const c = (save().autos || [])[i]; return c && c.pos ? c : null; }
+  aussteigen() {
+    const B = this.besitz(), c = this.car; if (!B) return;
+    if (c.v.length() > 1.5) { this.app.toast(t("dOutSlow")); return; }
+    const f = new THREE.Vector3(0, 0, 1).applyQuaternion(c.q), a = Math.atan2(f.x, f.z), g = this.world.ground(c.p.x, c.p.z, {});
+    B.pos = { x: Math.round(c.p.x * 100) / 100, z: Math.round(c.p.z * 100) / 100, y: Math.round(g.h * 100) / 100, a: Math.round(a * 1800 / Math.PI) / 10 }; B.fuel = Math.round(c.fuel * 100) / 100; persist();
+    const s = (c.def.size ? c.def.size[0] : 1.8) / 2 + 0.8;
+    this.app.go("play", { spawn: { x: c.p.x + Math.cos(a) * s, z: c.p.z - Math.sin(a) * s, h: a } });
+  }
   snapCam() { const c = this.car; this.camPos.copy(c.p).add(new THREE.Vector3(0, 3, -8).applyQuaternion(c.q)); this.camLook.copy(c.p); this.camDir.set(0, 0, 1).applyQuaternion(c.q).setY(0).normalize(); this.hq.copy(c.q); this.ly = this.lp = 0; }
   key(e) {
     if (e.code === "Escape") { this.pause(!this.paused); return true; }
     if (this.paused) return false;
     if ((e.code === "AltLeft" || e.code === "AltRight") && !e.repeat) { this.alt = true; this.altRef = { x: this.mp.x, y: this.mp.y }; return true; }
     if (e.code === "AltLeft" || e.code === "AltRight") return true;
-    if (e.code === "KeyC") { this.camMode = (this.camMode + 1) % 3; return true; }
+    if (e.code === "KeyC") { this.camMode = this.camMode === 2 ? 0 : 2; return true; }
+    if (e.code === "KeyE" && !e.repeat && this.besitz() && !this.car.cruise) { this.aussteigen(); return true; }
     if (e.code === "KeyR") { this.reset(); return true; }
     if (e.code === "KeyM" && !e.repeat) { STUMM = !STUMM; this.app.toast(t(STUMM ? "dSndOff" : "dSndOn")); return true; }
     if (e.code === "KeyT" && !e.repeat) {   // Tempomat an/aus (seit v0.26)
@@ -75,9 +93,10 @@ export class Drive {
     if (this.pm) { this.pm.remove(); this.pm = null; }
     if (!on) return;
     this.pm = el("div", "le-pause", "<h2>" + t("dPause") + '</h2><button data-d="go">' + t("dGo") + '</button><button data-d="restart">' + t("dRestart") + "</button>" +
-      (this.opts.fromEditor ? '<button data-d="editor">' + t("dEditor") + "</button>" : "") + (this.opts.fromCars ? '<button data-d="cars">' + t("dCarEd") + "</button>" : "") + '<button data-d="menu">' + t("dMenu") + "</button>");
+      (this.opts.fromEditor ? '<button data-d="editor">' + t("dEditor") + "</button>" : "") + (this.opts.fromCars ? '<button data-d="cars">' + t("dCarEd") + "</button>" : "") + (this.besitz() ? '<button data-d="out">' + t("dOut") + "</button>" : "") + '<button data-d="menu">' + t("dMenu") + "</button>");
     this.pm.addEventListener("click", (e) => {
       const b = e.target.closest("[data-d]"); if (!b) return; const a = b.getAttribute("data-d");
+      if (a === "out") { this.pause(false); this.aussteigen(); return; }
       if (a === "go") this.pause(false); else if (a === "restart") { this.reset(); this.pause(false); } else if (a === "editor") this.app.go("editor"); else if (a === "cars") this.app.go("cars"); else this.app.go("menu");
     });
     this.app.ui.appendChild(this.pm);
@@ -104,7 +123,7 @@ export class Drive {
     } else {
       this.hqInit = false;
       this.camDir.lerp(fwd, 1 - Math.exp(-dt * 2.2)); if (this.camDir.lengthSq() < 1e-6) this.camDir.copy(fwd); this.camDir.normalize();   /* Blickrichtung hängt träge hinter der Fahrtrichtung */
-      const dist = (this.camMode === 1 ? 13 : 7.4) + clamp(sp * 0.02, 0, 2), ht = this.camMode === 1 ? 5.8 : 3.4;
+      const dist = this.zoom + clamp(sp * 0.02, 0, 2), ht = 0.6 + this.zoom * 0.38;
       const want = c.p.clone().addScaledVector(this.camDir, -dist).add(new THREE.Vector3(0, ht, 0));
       this.camPos.lerp(want, 1 - Math.exp(-dt * 3.4));
       const g0 = this.world.ground(this.camPos.x, this.camPos.z, {}); if (this.camPos.y < g0.h + 1) this.camPos.y = g0.h + 1;
@@ -178,5 +197,5 @@ export class Drive {
     return false;
   }
   set(id, v) { const e = document.getElementById(id); if (e && e.textContent !== String(v)) e.textContent = v; }
-  dispose() { if (this.msnd) this.msnd.stop(); window.removeEventListener("pointermove", this.onMP); window.removeEventListener("keyup", this.onKU); window.removeEventListener("blur", this.onBl); this.cpm.dispose(); this.car.dispose(); this.hud.remove(); if (this.pm) this.pm.remove(); }
+  dispose() { this.app.engine.renderer.domElement.removeEventListener("wheel", this.onWh); if (this.msnd) this.msnd.stop(); window.removeEventListener("pointermove", this.onMP); window.removeEventListener("keyup", this.onKU); window.removeEventListener("blur", this.onBl); this.cpm.dispose(); this.car.dispose(); this.hud.remove(); if (this.pm) this.pm.remove(); }
 }
