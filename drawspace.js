@@ -5,7 +5,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "0.31", T = 500, NT = 200, WORLD = T * NT, ZMIN = 0.01, ZMAX = 16;
+  var VERSION = "0.32", T = 500, NT = 200, WORLD = T * NT, ZMIN = 0.01, ZMAX = 16;
   var lang = "de";
   function L2(de, en) { return { de: de, en: en }; }
   var TX = {
@@ -52,12 +52,14 @@
     bold: L2("Fett", "Bold"), fs: L2("Schriftgröße", "Font size"), osize: L2("Größe", "Size"), orot: L2("Drehung", "Rotation"), oop: L2("Deckkraft", "Opacity"),
     lw: L2("Linienstärke", "Line width"), fillOn: L2("Gefüllt", "Filled"), fillOff: L2("Umriss", "Outline"),
     sh_excl: L2("Ausrufezeichen", "Exclamation mark"), sh_tri: L2("Dreieck", "Triangle"), sh_rect: L2("Viereck", "Rectangle"), sh_arrow: L2("Pfeil", "Arrow"),
-    odel: L2("Löschen (Entf)", "Delete (Del)"), selOne: L2("Ausgewählt – Änderungen gelten für dieses Objekt.", "Selected – changes apply to this object."),
+    odel: L2("Löschen (Entf)", "Delete (Del)"), burn: L2("Einbrennen (E)", "Burn in (E)"), burnAll: L2("Alle einbrennen (Umschalt+E)", "Burn in all (Shift+E)"),
+    burned: L2("Eingebrannt – jetzt normale Farbe. Strg+Z macht es wieder beweglich.", "Burned in – now normal paint. Ctrl+Z makes it movable again."), burnedN: L2("{n} Objekte eingebrannt. Strg+Z macht sie wieder beweglich.", "{n} objects burned in. Ctrl+Z makes them movable again."),
+    burnNone: L2("Nichts zum Einbrennen da.", "Nothing to burn in."), burnNoSel: L2("Erst ein Objekt auswählen (oder „Alle einbrennen“).", "Select an object first (or “Burn in all”)."), selOne: L2("Ausgewählt – Änderungen gelten für dieses Objekt.", "Selected – changes apply to this object."),
     textNote: L2("Klick auf eine freie Stelle: neuer Text, einfach lostippen. Esc oder Klick daneben beendet. Text anklicken und ziehen: verschieben. Griffe: oben drehen (Umschalt rastet in 15°-Schritten), Ecke größer/kleiner. Ausgewählten Text noch einmal anklicken oder doppelklicken: weiterschreiben. Entf löscht.", "Click a free spot: new text, just start typing. Esc or a click elsewhere finishes. Click and drag a text: move it. Handles: top rotates (Shift snaps to 15°), corner resizes. Click a selected text again or double-click: keep writing. Del deletes."),
     symNote: L2("Form wählen, dann Klick auf eine freie Stelle: Das Symbol wird gesetzt und ist ausgewählt. Anklicken und ziehen: verschieben. Griffe: oben drehen (Umschalt rastet in 15°-Schritten), Ecke größer/kleiner, rechte und untere Kante strecken. Entf löscht.", "Pick a shape, then click a free spot: the symbol is placed and selected. Click and drag: move it. Handles: top rotates (Shift snaps to 15°), corner resizes, right and bottom edge stretch. Del deletes."),
-    objTop: L2("Text und Symbole liegen über dem Gemalten und lassen sich jederzeit wieder verschieben. Beim Export und im Stempel sind sie dabei.", "Text and symbols sit above the painting and can be moved again at any time. They are included in the export and in stamps."),
-    helpTxt: L2("Mausrad zoomt, Leertaste halten oder mittlere bzw. rechte Maustaste zum Verschieben. Tasten: B Pinsel · 1–5 Pinselart (5 Textmarker) · L Lineal · K Kurve · S Stempel · T Text · Y Symbole · Entf löscht Text/Symbol · H Verschieben · [ ] Dicke · Strg+Z / Strg+Y · 0 zur Mitte · + / − Zoom · Esc bricht ab. Die Fläche ist 100.000 × 100.000 Pixel groß, die kleine Karte unten links zeigt, wo du bist. Deine Zeichnung bleibt erhalten, solange die Seite offen ist. Fotos (JPEG, PNG) einfach auf die Fläche ziehen oder mit Strg+V einfügen: 1 Bildpixel = 1 Pixel der Fläche.",
-                 "The mouse wheel zooms, hold Space or use the middle or right mouse button to pan. Keys: B brush · 1–5 brush type (5 highlighter) · L ruler · K curve · S stamp · T text · Y symbols · Del deletes text/symbol · H pan · [ ] size · Ctrl+Z / Ctrl+Y · 0 centre · + / − zoom · Esc cancels. The area is 100,000 × 100,000 pixels, the small map at the bottom left shows where you are. Your drawing is kept as long as the page is open. Drag photos (JPEG, PNG) onto the area or paste them with Ctrl+V: 1 image pixel = 1 pixel of the area.")
+    objTop: L2("Text und Symbole liegen über dem Gemalten und bleiben beweglich, bis du sie einbrennst (E). Danach sind sie normale Farbe. Beim Export und im Stempel sind sie dabei.", "Text and symbols sit above the painting and stay movable until you burn them in (E). After that they are normal paint. They are included in the export and in stamps."),
+    helpTxt: L2("Mausrad zoomt, Leertaste halten oder mittlere bzw. rechte Maustaste zum Verschieben. Tasten: B Pinsel · 1–5 Pinselart (5 Textmarker) · L Lineal · K Kurve · S Stempel · T Text · Y Symbole · Entf löscht Text/Symbol · E brennt ein (Umschalt+E alle) · H Verschieben · [ ] Dicke · Strg+Z / Strg+Y · 0 zur Mitte · + / − Zoom · Esc bricht ab. Die Fläche ist 100.000 × 100.000 Pixel groß, die kleine Karte unten links zeigt, wo du bist. Deine Zeichnung bleibt erhalten, solange die Seite offen ist. Fotos (JPEG, PNG) einfach auf die Fläche ziehen oder mit Strg+V einfügen: 1 Bildpixel = 1 Pixel der Fläche.",
+                 "The mouse wheel zooms, hold Space or use the middle or right mouse button to pan. Keys: B brush · 1–5 brush type (5 highlighter) · L ruler · K curve · S stamp · T text · Y symbols · Del deletes text/symbol · E burns in (Shift+E all) · H pan · [ ] size · Ctrl+Z / Ctrl+Y · 0 centre · + / − zoom · Esc cancels. The area is 100,000 × 100,000 pixels, the small map at the bottom left shows where you are. Your drawing is kept as long as the page is open. Drag photos (JPEG, PNG) onto the area or paste them with Ctrl+V: 1 image pixel = 1 pixel of the area.")
   };
   function t(k) { return TX[k][lang]; }
   function fmt(s, o) { return s.replace(/\{(\w+)\}/g, function (_, k) { return o[k]; }); }
@@ -608,6 +610,25 @@
   });
   function takeColor(o) { if (o && o.col && o.col !== hexCol()) setHex(o.col); }
   function deleteSel() { var o = selObj(); if (!o) return; endEdit(); if (!objById(o.id)) return; pushUndo([{ objs: snapObjs() }]); OBJ = OBJ.filter(function (q) { return q.id !== o.id; }); SEL = null; V.miniDirty = true; updatePanel(); need(); }
+  // Einbrennen: Objekte werden in die Malebene gezeichnet und sind danach normale Farbe (übermalbar, radierbar). Ein Rückgängig-Schritt macht sie wieder beweglich.
+  function burn(all) {
+    endEdit();
+    var list = all ? OBJ.slice() : (selObj() ? [selObj()] : []);
+    if (!list.length) { note(t(all ? "burnNone" : "burnNoSel")); return; }
+    var keys = {}, order = [];
+    list.forEach(function (o) {
+      var b = objBox(o), tx0 = Math.max(0, Math.floor(b.x0 / T)), tx1 = Math.min(NT - 1, Math.floor(b.x1 / T)), ty0 = Math.max(0, Math.floor(b.y0 / T)), ty1 = Math.min(NT - 1, Math.floor(b.y1 / T));
+      for (var ty = ty0; ty <= ty1; ty++) for (var tx = tx0; tx <= tx1; tx++) { var k = ty * NT + tx; if (!keys[k]) { keys[k] = 1; order.push(k); } }
+    });
+    var entries = [{ objs: snapObjs() }];
+    order.forEach(function (k) { entries.push({ k: k, before: copyTile(DOC.get(k)) }); });
+    list.forEach(function (o) { var b = objBox(o); paintRect(DOC, b.x0, b.y0, b.x1, b.y1, function (x) { drawObj(x, o); }); });
+    order.forEach(updateMip);
+    var ids = {}; list.forEach(function (o) { ids[o.id] = 1; });
+    OBJ = OBJ.filter(function (q) { return !ids[q.id]; }); if (SEL != null && ids[SEL]) SEL = null;
+    V.objG = null; pushUndo(entries); V.miniDirty = true; updatePanel(); need();
+    note(t(all && list.length > 1 ? "burnedN" : "burned").replace("{n}", list.length));
+  }
   // Text bearbeiten: Textfeld direkt über dem Text (gedreht, im Zoom), linke obere Ecke bleibt beim Tippen stehen
   function startEdit(o, before, isNew) {
     endEdit();
@@ -834,6 +855,7 @@
     }
     var k = e.key.toLowerCase();
     if ((k === "delete" || k === "backspace") && (S.tool === "text" || S.tool === "symbol") && selObj()) { e.preventDefault(); deleteSel(); return; }
+    if (k === "e" && (S.tool === "text" || S.tool === "symbol")) { e.preventDefault(); burn(e.shiftKey); return; }
     if (k === "escape" && SEL != null && (S.tool === "text" || S.tool === "symbol")) { SEL = null; updatePanel(); need(); return; }
     if (k === "enter" && S.tool === "text" && selObj() && selObj().k === "text") { e.preventDefault(); startEdit(selObj(), snapObjs(), false); return; }
     if (k === "escape") { if (V.curve) curveCancel(); else if (closeFly()) {} else if (V.crop) endCrop(); else if (!V.root.querySelector("#ds-help").hidden) V.root.querySelector("#ds-help").hidden = true; return; }
@@ -920,6 +942,7 @@
     else if (a === "img") V.root.querySelector("#ds-file").click();
     else if (a === "cropNo") endCrop();
     else if (a === "odel") deleteSel();
+    else if (a === "burn") burn(false); else if (a === "burnAll") burn(true);
     else if (a === "cropFit") {
       var bx = contentBox(); if (!bx) { note(t("cropEmpty")); return; }
       var m = 20; V.crop = { x0: Math.max(0, bx.x0 - m), y0: Math.max(0, bx.y0 - m), x1: Math.min(WORLD, bx.x1 + m), y1: Math.min(WORLD, bx.y1 + m) };
@@ -984,7 +1007,8 @@
         sl("osize", t("osize"), v, "oset") + (v.fill ? "" : sl("lw", t("lw"), v, "oset"));
     }
     h += sl("orot", t("orot"), v, "oset") + sl("oop", t("oop"), v, "oset");
-    if (o) h += '<p class="ds-desc ds-sel">' + t("selOne") + '</p><button type="button" class="ds-btn" data-ds="odel">' + t("odel") + "</button>";
+    if (o) h += '<p class="ds-desc ds-sel">' + t("selOne") + '</p><button type="button" class="ds-btn ds-pri" data-ds="burn">' + t("burn") + '</button> <button type="button" class="ds-btn" data-ds="odel">' + t("odel") + "</button>";
+    if (OBJ.length) h += '<button type="button" class="ds-btn" data-ds="burnAll">' + t("burnAll") + "</button>";
     return h + '<p class="ds-desc">' + t(tx ? "textNote" : "symNote") + '</p><p class="ds-desc">' + t("objTop") + "</p>";
   }
   function updatePanel(recentOnly, fromHex) {

@@ -1294,6 +1294,13 @@ window.PATCHNOTES = {
   ],
 
   drawspace: [
+    { v: "0.32", t: "2026-12-02T09:15:00+01:00",
+      de: ["Neu: Einbrennen. Text und Symbole bleiben beweglich, bis du sie einbrennst: Objekt auswählen und auf „Einbrennen“ klicken (oder Taste E). Danach sind sie normale Farbe in der Malebene, lassen sich übermalen, wegradieren und mit dem Textmarker überstreichen.",
+           "„Alle einbrennen“ (Umschalt+E) brennt alle Texte und Symbole auf einmal ein, in ihrer bisherigen Reihenfolge.",
+           "Strg+Z macht das Einbrennen in einem Schritt rückgängig, das Objekt ist dann wieder beweglich und bearbeitbar."],
+      en: ["New: burn in. Text and symbols stay movable until you burn them in: select an object and click “Burn in” (or press E). After that they are normal paint in the painting layer and can be painted over, erased and highlighted.",
+           "“Burn in all” (Shift+E) burns every text and symbol in at once, keeping their stacking order.",
+           "Ctrl+Z undoes burning in a single step; the object is movable and editable again."] },
     { v: "0.31", t: "2026-12-02T08:55:00+01:00",
       de: ["Neuer Pinsel Textmarker (Taste 5): flache, durchscheinende Spitze wie ein echter Marker, mit acht Neonfarben zum Anklicken. Dicke und Deckkraft sind einstellbar. Überlagerungen werden dunkler, Schrift und Linien darunter bleiben sichtbar. Der Textmarker merkt sich seine eigene Farbe, die anderen Pinsel behalten ihre.",
            "Neues Werkzeug Text (Taste T): auf eine freie Stelle klicken und lostippen, Enter macht eine neue Zeile, Esc oder ein Klick daneben beendet. Schrift (Klar, Serif, Mono, Hand), Fett, Größe, Drehung, Deckkraft und Farbe sind einstellbar.",
