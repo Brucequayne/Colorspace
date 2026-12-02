@@ -30,6 +30,8 @@
     "carbau.js",      // Auto-Baukasten: Modellier-Oberfläche (seit v0.30)
     "motorsound.js",  // Motorsound-Synthesizer, läuft beim Fahren live (seit v0.31)
     "carsound.js",    // Auto-Ersteller: Reiter Sound (seit v0.31)
+    "spielautos.js",  // Autos im Spiel: Preis, Lackfarben, Fahrwerte + Modell + Sound (seit v0.31.2)
+    "autohaus.js",    // Auto kaufen im Spiel (seit v0.31.2)
     "careditor.js",   // Auto-Ersteller (seit v0.26)
     "save.js",        // Spielstand: Geld, Zwischenkonto, Lernstatistik
     "items.js",       // Gegenstände, Inventar-Daten

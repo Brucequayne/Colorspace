@@ -4,14 +4,16 @@
 // Die Kennwerte kommen aus einer kurzen Simulation mit derselben Physik wie beim Fahren (autos.js), nicht aus Schätzformeln.
 // Das gewählte Auto fährt bei „Probefahrt“ und im „Auto-Test“ des Map-Editors. Export/Import als JSON-Datei zum Weitergeben.
 import * as THREE from "three";
-import { t, addTexts, L2, tl, el, esc, clamp } from "le/core.js";
+import { t, addTexts, L2, tl, el, esc, clamp, store } from "le/core.js";
 import { CAR_DEF, normCar, genTorque, peakPS, peakNm, geoOf, wheelsOf } from "le/car.js";
 import { Bau } from "le/carbau.js";
 import { startModell, normModell, specAusModell } from "le/carmesh.js";
 import { loadCars, saveCars, kennwerte } from "le/autos.js";
 import { SoundTab } from "le/carsound.js";
+import { SPIELAUTOS, lackiert } from "le/spielautos.js";
 
 addTexts({
+  ceSpiel: L2("Spiel-Autos", "Game cars"), ceSpielHint: L2("Fügt eine Kopie des Spiel-Autos zu deiner Liste hinzu. Änderungen gelten nur für deine Kopie.", "Adds a copy of the game car to your list. Changes only affect your copy."),
   ceTabSn: L2("Sound", "Sound"),
   ceTitle: L2("Auto-Ersteller", "Car creator"), ceTest: L2("▶ Probefahrt", "▶ Test drive"), ceMap: L2("Map-Editor", "Map editor"), ceMenu: L2("Hauptmenü", "Main menu"),
   ceCars: L2("Autos", "Cars"), ceNew: L2("+ Neues Auto", "+ New car"), ceDup: L2("Duplizieren", "Duplicate"), ceDel: L2("Löschen", "Delete"), ceExp: L2("Exportieren", "Export"), ceCopy: L2("Kopieren", "Copy"), ceImp: L2("Importieren", "Import"),
@@ -49,7 +51,7 @@ function setPfad(d, k, v) { const ps = k.split("."), last = ps.pop(), o = ps.red
 export class CarEditor {
   constructor(app) {
     this.app = app; this.eng = app.engine; this.world = app.world;
-    this.C = loadCars(); this.C.list.forEach((d) => this.sicher(d)); this.tab = "modell"; this.open = { 0: true, 2: true }; this.stats = null; this.calcT = 0; this.yaw = 0.7; this.dist = 7.5; this.pitch = 0.32;
+    this.C = loadCars(); this.C.list.forEach((d) => this.sicher(d)); this.spielAutosEinmal(); this.tab = "modell"; this.open = { 0: true, 2: true }; this.stats = null; this.calcT = 0; this.yaw = 0.7; this.dist = 7.5; this.pitch = 0.32;
     this.hid = [this.world.terrain.group, this.world.roadGroup, this.world.veg.group, this.world.houseGroup, this.world.objs && this.world.objs.group].filter(Boolean).map((g) => [g, g.visible]); this.hid.forEach((h) => { h[0].visible = false; });
     this.stage = new THREE.Group(); this.eng.scene.add(this.stage);
     const gp = new THREE.Mesh(new THREE.CircleGeometry(14, 48), new THREE.MeshLambertMaterial({ color: 0x4A5254 })); gp.rotation.x = -Math.PI / 2; gp.receiveShadow = true; this.stage.add(gp);
@@ -62,6 +64,8 @@ export class CarEditor {
     this.onWheel = (e) => { e.preventDefault(); if (this.tab === "modell") { this.bau.wheel(e); return; } this.dist = clamp(this.dist * Math.exp(e.deltaY * 0.0012), 4, 20); };
     c.addEventListener("pointerdown", this.onDown); window.addEventListener("pointermove", this.onMove); window.addEventListener("pointerup", this.onUp); c.addEventListener("wheel", this.onWheel, { passive: false }); c.addEventListener("contextmenu", this.onCtx);
   }
+  /* Spiel-Autos (seit v0.31.2) kommen einmalig in die eigene Liste; später über „Spiel-Autos“ jederzeit erneut */
+  spielAutosEinmal() { const k = "leaarn-spielautos-v1", da = store.get(k, []); let neu = false; SPIELAUTOS.forEach((a) => { if (da.indexOf(a.id) >= 0) return; da.push(a.id); this.C.list.push(this.sicher(normCar(lackiert(a, 0)))); neu = true; }); if (neu) { store.set(k, da); saveCars(this.C); } }
   // Auto ohne Modell bekommt eins aus seinen bisherigen Maßen (Quader-Karosserie, Zylinder-Reifen)
   sicher(d) { d.mdl = normModell(d.mdl) || startModell(d); specAusModell(d); return d; }
   // nach jeder Änderung am Modell: speichern (kurz gesammelt) und Kennwerte neu rechnen
@@ -126,7 +130,8 @@ export class CarEditor {
       '<p class="le-dim">' + esc(this.d.name) + " " + t("ceActive") + "</p>" +
       '<div class="le-btns le-col"><button data-c="new">' + t("ceNew") + '</button><button data-c="dup">' + t("ceDup") + '</button><button data-c="del"' + (this.C.list.length < 2 ? " disabled" : "") + ">" + t("ceDel") + "</button>" +
       '<button data-c="exp">' + t("ceExp") + '</button><button data-c="copy">' + t("ceCopy") + '</button><button data-c="imp">' + t("ceImp") + '</button><button data-c="reset">' + t("ceReset") + "</button></div>" +
-      '<p class="le-dim">' + t("ceModelHint") + "</p>";
+      '<p class="le-dim">' + t("ceModelHint") + "</p>" +
+      "<h4>" + t("ceSpiel") + '</h4><div class="le-btns le-col">' + SPIELAUTOS.map((a) => '<button data-c="spiel" data-id="' + a.id + '">+ ' + esc(a.def.name) + "</button>").join("") + '</div><p class="le-dim">' + t("ceSpielHint") + "</p>";
     const n = this.root.querySelector("#le-cename"); if (n) n.textContent = this.d.name || "";
   }
   fmt(v, st, f) { const x = v * (f || 1), dec = st * (f || 1) >= 1 ? 0 : st * (f || 1) >= 0.1 ? 1 : 2; return (+x).toFixed(dec).replace(".", this.app.lang === "en" ? "." : ","); }
@@ -174,6 +179,7 @@ export class CarEditor {
     else if (a === "reset") { const n = this.d.name; C.list[C.cur] = this.sicher(normCar(CAR_DEF)); C.list[C.cur].name = n; }
     else if (a === "exp") { const blob = new Blob([JSON.stringify(this.d, null, 1)], { type: "application/json" }), u = URL.createObjectURL(blob), ln = document.createElement("a"); ln.href = u; ln.download = "auto-" + (this.d.name || "auto").replace(/[^\wäöüÄÖÜß-]+/g, "_") + ".json"; ln.click(); setTimeout(() => URL.revokeObjectURL(u), 1000); return; }
     else if (a === "copy") { const txt = JSON.stringify(this.d); (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => this.app.toast(t("ceCopied")), () => window.prompt("JSON", txt)); return; }
+    else if (a === "spiel") { const A = SPIELAUTOS.find((x) => x.id === b.getAttribute("data-id")); if (!A) return; C.list.push(this.sicher(normCar(lackiert(A, 0)))); C.cur = C.list.length - 1; }
     else if (a === "imp") { this.root.querySelector("#le-cefile").click(); return; }
     saveCars(C); this.bau.reset(); this.liste(); this.panel(); this.stats = null; this.kennwerte();
   }

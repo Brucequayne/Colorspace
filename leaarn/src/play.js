@@ -8,6 +8,9 @@ import { Musik } from "le/musik.js";
 import { geld, euro, offen, einsammeln, charakter, setCharakter, fokus, setFokus, FOKUS, hunger, setHunger, HUNGER } from "le/save.js";
 import { Makler, kaufbar, frei, hausName, abrechnen, gemietet } from "le/besitz.js";
 import { Shop, LADEN } from "le/shop.js";
+import { Autohaus } from "le/autohaus.js";   // Auto kaufen (seit v0.31.2)
+import { OBJEKTE } from "le/objekte.js";
+import { spielAuto } from "le/spielautos.js";
 import { kasse, tick } from "le/sound.js";
 import { laden, schritt, untergrund } from "le/schritt.js";
 import { Outfit } from "le/outfit.js";
@@ -38,6 +41,7 @@ export class Play {
     this.hud = el("div", "le-hud", '<div class="le-money"><span>' + esc(ch && ch.name ? ch.name : "") + '</span><b id="le-money"></b></div><div class="le-gain" id="le-gain"></div><div class="le-prompt" id="le-prompt"></div><div class="le-focus" id="le-focus"><span>' + t("pFocus") + '</span><i><b id="le-fbar"></b></i><em id="le-fpct"></em></div><div class="le-hunger" id="le-hunger"><span>' + t("pHunger") + '</span><i><b id="le-hbar"></b></i><em id="le-hpct"></em></div><div class="le-where" id="le-where"></div><div class="le-help">' + t("pHelp") + "</div>");
     app.ui.appendChild(this.hud); this.shown = geld(); this.money();
     this.inv = new Inventory(app); this.musik = new Musik(app);
+    this.ah = new Autohaus(app, () => { this.shown = geld(); this.money(); });
     this.shop = new Shop(app, () => { this.inv.draw(); this.shown = geld(); this.money(); const box = this.hud.querySelector(".le-money"); box.classList.remove("le-bump"); void box.offsetWidth; box.classList.add("le-bump"); });
     this.fk = fokus(); this.fkSave = 0; this.focusUi(true);
     // Hunger und Häuser (seit v0.20)
@@ -68,7 +72,7 @@ export class Play {
     c.addEventListener("wheel", this.onWheel, { passive: false }); c.addEventListener("contextmenu", this.onCtx);
   }
   dispose() {
-    this.inv.dispose(); this.musik.dispose(); this.shop.dispose(); this.mk.dispose(); this.outfit.dispose(); setFokus(this.fk); setHunger(this.hu); if (this.fadeEl) this.fadeEl.remove();
+    this.inv.dispose(); this.musik.dispose(); this.shop.dispose(); this.ah.dispose(); this.mk.dispose(); this.outfit.dispose(); setFokus(this.fk); setHunger(this.hu); if (this.fadeEl) this.fadeEl.remove();
     const c = this.app.engine.renderer.domElement;
     window.removeEventListener("pointerdown", this.onGest, true); window.removeEventListener("keydown", this.onGest, true); document.removeEventListener("pointerlockchange", this.onLock); if (document.pointerLockElement) document.exitPointerLock();
     c.removeEventListener("pointerdown", this.onDown); window.removeEventListener("pointermove", this.onMove); window.removeEventListener("pointerup", this.onUp);
@@ -125,6 +129,14 @@ export class Play {
       }
     }
     // abgeschlossenes Haus (seit v0.20): von außen öffnet die Tür den Makler-Dialog (von innen geht sie immer auf)
+    if (!best && !this.pl.house) {   /* platziertes Auto (seit v0.31.2): nah an der Karosserie = Kaufen-Dialog */
+      for (const o of this.world.objs.list) {
+        const D = OBJEKTE[o.e.k]; if (!D || !D.auto || Math.abs(p.y - o.e.y) > 2.5) continue; const A = spielAuto(D.auto), sz = A.def.size || [1.8, 1.2, 4];
+        const a = (o.e.a || 0) * Math.PI / 180, dx = p.x - o.e.x, dz = p.z - o.e.z, lx = dx * Math.cos(a) - dz * Math.sin(a), lz = dx * Math.sin(a) + dz * Math.cos(a);
+        const d = Math.hypot(Math.max(0, Math.abs(lx) - sz[0] / 2), Math.max(0, Math.abs(lz) - sz[2] / 2));
+        if (d < 1.1 && d < bd) { bd = d; best = { a: { type: "auto", id: D.auto, l: o.e.l || 0 }, h: null }; }
+      }
+    }
     if (best && best.a.type === "tuer" && !frei(best.h.e.k) && !this.inSide(best.h, best.a.door) && best.a.door.want < 0.5) best = { a: { type: "kauf", k: best.h.e.k }, h: best.h };
     return best;
   }
@@ -147,6 +159,7 @@ export class Play {
     else if (A.a.type === "sitzen") this.sit(A.h, A.a, "rest");
     else if (A.a.type === "lager") this.inv.openStore(this.storeKey(A.h, A.a), A.a.lager);
     else if (A.a.type === "laden") this.shop.show(A.a.laden);
+    else if (A.a.type === "auto") this.ah.show(A.a.id, A.a.l);
   }
   // Speicherplatz eines Möbel-Lagers: Zuhause (bleibt erhalten, wenn das Haus verschoben wird) oder Haus nach Art und Lage + Bauteil-Nummer
   storeKey(h, a) { const p = h.def && h.def.parts[a.pi]; if (p && p[8]) return "m:" + p[8];   // Möbel mit fester Nummer (seit v0.24): Inhalt bleibt beim Umstellen erhalten
@@ -203,6 +216,7 @@ export class Play {
   key(e) {
     if (this.inv.open) { if (e.code === "KeyI" || e.code === "Escape" || (e.code === "KeyE" && this.inv.store && !e.repeat)) { this.inv.toggle(false); return true; } return false; }
     if (this.outfit.open) { if ((e.code === "KeyF" && !e.repeat) || (e.code === "KeyE" && !e.repeat) || e.code === "Escape") { this.outfit.hide(); return true; } return false; }
+    if (this.ah.open) { if ((e.code === "KeyE" && !e.repeat) || e.code === "Escape") { this.ah.hide(); return true; } return false; }
     if (this.shop.open) { if ((e.code === "KeyE" && !e.repeat) || e.code === "Escape") { this.shop.hide(); return true; } return false; }
     if (this.mk.open) { if ((e.code === "KeyE" && !e.repeat) || e.code === "Escape") { this.mk.hide(); return true; } return false; }
     if (this.faint) return true;
@@ -233,7 +247,7 @@ export class Play {
     const inp = this.app.input, c = this.cam, p = this.pl, pad = inp.poll();
     // Steuerung relativ zur Kamera
     let f = 0, s = 0, run = inp.k("ShiftLeft", "ShiftRight"), jump = false;
-    const busy = this.inv.open || this.musik.open || this.shop.open || this.mk.open || this.outfit.open || this.faint;
+    const busy = this.inv.open || this.musik.open || this.shop.open || this.ah.open || this.mk.open || this.outfit.open || this.faint;
     { const cv = this.app.engine.renderer.domElement, want = !this.paused && !this.learn && !busy, on = document.pointerLockElement === cv, now = performance.now();
       if (!want && on) { this.selfUnlock = true; document.exitPointerLock(); }
       else if (want && !on && now - this.gest < 4000 && now - this.lockAt > 600 && document.hasFocus()) { this.lockAt = now; try { const r = cv.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) { } } }   // Maus fangen, solange man herumläuft
@@ -259,7 +273,7 @@ export class Play {
       this.act = this.findAct();
       const pr = document.getElementById("le-prompt");
       const A = this.act ? this.act.a : null;
-      const it = this.food(), txt = this.seat ? "E  " + t("pStand") : A ? "E  " + (A.type === "kauf" ? t("bPrompt").replace("{n}", hausName(A.k)) : A.type === "tuer" ? t(A.door.want > 0.5 ? "pShut" : "pOpen") : A.type === "musik" ? t("pMusic") : A.type === "sitzen" ? t("pSit") : A.type === "lager" ? fmtN(t("pStore"), tl(LAGER[A.lager].n)) + (A.lager === "kleidung" ? "   F  " + t("pOutfit") : "") : A.type === "laden" ? fmtN(t("pShop"), tl((LADEN[A.laden] || LADEN.allg).n)) : t("pLearn")) : it ? "F  " + t(it.trink ? "pDrink" : "pEat").replace("{n}", tl(it.n)).replace("{p}", Math.round(it.satt * 100)) : "";
+      const it = this.food(), txt = this.seat ? "E  " + t("pStand") : A ? "E  " + (A.type === "kauf" ? t("bPrompt").replace("{n}", hausName(A.k)) : A.type === "tuer" ? t(A.door.want > 0.5 ? "pShut" : "pOpen") : A.type === "musik" ? t("pMusic") : A.type === "sitzen" ? t("pSit") : A.type === "lager" ? fmtN(t("pStore"), tl(LAGER[A.lager].n)) + (A.lager === "kleidung" ? "   F  " + t("pOutfit") : "") : A.type === "laden" ? fmtN(t("pShop"), tl((LADEN[A.laden] || LADEN.allg).n)) : A.type === "auto" ? t("ahPrompt").replace("{n}", spielAuto(A.id).def.name).replace("{p}", euro(spielAuto(A.id).preis)) : t("pLearn")) : it ? "F  " + t(it.trink ? "pDrink" : "pEat").replace("{n}", tl(it.n)).replace("{p}", Math.round(it.satt * 100)) : "";
       if (pr && pr.textContent !== txt) { pr.textContent = txt; pr.style.display = txt ? "" : "none"; }
       const wh = document.getElementById("le-where"), home = wohnHaus(this.world), wt = p.house && p.house === home ? t("pHome") : "";
       if (wh && wh.textContent !== wt) wh.textContent = wt;

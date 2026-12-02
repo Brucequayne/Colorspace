@@ -11,10 +11,10 @@ addTexts({
   sNoRounds: L2("Noch keine Runden gespielt.", "No rounds played yet."), sTotalT: L2("Lernzeit gesamt", "Total learning time"), sTotalE: L2("Verdient gesamt", "Total earned"), sTotalR: L2("Runden gesamt", "Total rounds"),
   sFin: L2("Finanzen", "Finances"), sIn: L2("Eingenommen", "Income"), sOut: L2("Ausgegeben", "Spent"), sBal: L2("Bilanz", "Balance"), sSpend: L2("Ausgaben nach Art", "Spending by type"),
   sLast: L2("Letzte Buchungen", "Recent transactions"), sNoFin: L2("In diesem Zeitraum gab es keine Einnahmen oder Ausgaben.", "No income or spending in this period."), sLernL: L2("Lernen", "Learning"),
-  fk_miete: L2("Miete", "Rent"), fk_haus: L2("Hauskauf", "House purchase"), fk_verkauf: L2("Hausverkauf", "House sale"), fk_essen: L2("Lebensmittel", "Food"), fk_kleidung: L2("Kleidung", "Clothing"), fk_moebel: L2("Möbel", "Furniture"), fk_sonst: L2("Sonstiges", "Other"),
+  fk_miete: L2("Miete", "Rent"), fk_haus: L2("Hauskauf", "House purchase"), fk_verkauf: L2("Hausverkauf", "House sale"), fk_essen: L2("Lebensmittel", "Food"), fk_kleidung: L2("Kleidung", "Clothing"), fk_moebel: L2("Möbel", "Furniture"), fk_sonst: L2("Sonstiges", "Other"), fk_auto: L2("Autos", "Cars"),
   sKW: L2("KW", "Week"), sMin: L2("Min.", "min"), sStd: L2("Std.", "h"), sPrev: L2("früher", "earlier"), sNext: L2("später", "later")
 });
-const FK = { miete: "#ED6A5E", haus: "#4A6D7C", moebel: "#62929E", essen: "#E3C567", kleidung: "#C6C5B9", verkauf: "#7FA36B", sonst: "#475657" };
+const FK = { miete: "#ED6A5E", haus: "#4A6D7C", moebel: "#62929E", essen: "#E3C567", kleidung: "#C6C5B9", verkauf: "#7FA36B", sonst: "#475657", auto: "#B58BD6" };
 const WD = { de: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"], en: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] };
 const MO = { de: ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"], en: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"] };
 const day0 = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());

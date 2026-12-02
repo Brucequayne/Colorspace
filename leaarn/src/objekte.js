@@ -7,6 +7,9 @@ import * as THREE from "three";
 import { L2, tl } from "le/core.js";
 import { part, merge, M } from "le/models.js";
 import { fbxGeo } from "le/fbxdaten.js";
+import { SPIELAUTOS, lackiert } from "le/spielautos.js";
+import { carAusModell } from "le/carmesh.js";
+import { normCar, mountOf } from "le/car.js";
 
 const MAT = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 const LIGHT = new THREE.MeshBasicMaterial({ color: 0xFFE6A8 });   // Leuchtfläche (unbeleuchtet hell)
@@ -45,6 +48,21 @@ Object.assign(OBJEKTE, {
   container: { n: L2("Müllcontainer", "Dumpster"), cols: reihe(2.0, 0, 0.52), build: fbxObj("container") },
   betonsperre: { n: L2("Betonsperre", "Concrete barrier"), cols: reihe(2.0, 0, 0.4), build: fbxObj("betonsperre") }
 });
+/* Autos aus spielautos.js (seit v0.31.2): Schlüssel "auto-<id>", Map-Eintrag e.l = Lackfarbe (Index). Stehen still, wie im Stand eingefedert. */
+SPIELAUTOS.forEach((a) => {
+  const d0 = a.def, L = (d0.size && d0.size[2]) || 4, B = (d0.size && d0.size[0]) || 1.8, r = B / 2 * 0.95, n = Math.max(2, Math.ceil(L / r / 1.3)), cols = [];
+  for (let i = 0; i < n; i++) cols.push([0, -L / 2 + r + (L - 2 * r) * i / (n - 1), r]);
+  OBJEKTE["auto-" + a.id] = { n: L2(d0.name, d0.name), auto: a.id, cols: cols, build(e, world) { return autoModell(a, e ? e.l : 0, world); } };
+});
+export function autoModell(a, lack, world) {
+  const g = new THREE.Group(), d = normCar(lackiert(a, lack || 0)), rn = world && world.engine && world.engine.renderer;
+  if (!d.mdl || !rn) { const m = new THREE.Mesh(new THREE.BoxGeometry(d.size[0], d.size[1], d.size[2]), new THREE.MeshLambertMaterial({ color: d.color })); m.position.y = d.size[1] / 2 + 0.3; g.add(m); return g; }
+  const c = carAusModell(d, rn), h = d.R + d.rest * 0.25 - mountOf(d);   /* Fahrzeugmitte über dem Boden im Stand (Feder zu 75 % eingefedert) */
+  c.group.position.y = h; c.wheels.forEach((w, i) => { const q = d.wheels[i]; w.pivot.position.set(q[0], mountOf(d) - d.rest * 0.25, q[1]); });
+  c.group.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+  g.add(c.group); return g;
+}
+export const istAuto = (k) => !!(OBJEKTE[k] && OBJEKTE[k].auto);
 export const objName = (k) => (OBJEKTE[k] ? tl(OBJEKTE[k].n) : k);
 
 export class Objekte {
@@ -52,10 +70,11 @@ export class Objekte {
   // Objekt in die Welt setzen (e = Map-Eintrag), gibt { e, root } zurück
   add(e) {
     const A = OBJEKTE[e.k]; if (!A) return null;
-    const o = { e: e, root: A.build() }; this.place(o); this.group.add(o.root); this.list.push(o); return o;
+    const o = { e: e, root: A.build(e, this.world) }; this.place(o); this.group.add(o.root); this.list.push(o); return o;
   }
   place(o) { const e = o.e; o.root.position.set(e.x, e.y, e.z); o.root.rotation.y = (e.a || 0) * Math.PI / 180; o.root.updateMatrixWorld(true); }
-  remove(o) { const i = this.list.indexOf(o); if (i < 0) return; this.list.splice(i, 1); this.group.remove(o.root); o.root.traverse((m) => { if (m.geometry) m.geometry.dispose(); }); }
+  neu(o) { const i = this.list.indexOf(o); if (i < 0) return; this.group.remove(o.root); o.root = OBJEKTE[o.e.k].build(o.e, this.world); this.place(o); this.group.add(o.root); }   /* nach Änderung (z. B. Lackfarbe) neu bauen */
+  remove(o) { const i = this.list.indexOf(o); if (i < 0) return; this.list.splice(i, 1); this.group.remove(o.root); if (!istAuto(o.e.k)) o.root.traverse((m) => { if (m.geometry) m.geometry.dispose(); }); }   /* Auto-Geometrien liegen im Zwischenspeicher von carmesh.js */
   clear() { this.list.slice().forEach((o) => this.remove(o)); }
   at(x, z, r) { let best = null, bd = r || 1; for (const o of this.list) { const d = Math.hypot(o.e.x - x, o.e.z - z); if (d < bd) { bd = d; best = o; } } return best; }
   // Kollision: Kreise (x, z, Radius) in der Nähe
@@ -79,6 +98,6 @@ export class Objekte {
     for (const r of this.world.roads) { if (r.S.length < 2) continue; const q = r.nearest(x, z); if (!q) continue; const d = Math.abs(q.d); if (d < bd) { bd = d; best = q; } }
     return best ? Math.atan2(best.cx - x, best.cz - z) * 180 / Math.PI : null;
   }
-  toJSON() { return this.list.map((o) => ({ k: o.e.k, x: Math.round(o.e.x * 100) / 100, z: Math.round(o.e.z * 100) / 100, y: Math.round(o.e.y * 100) / 100, a: Math.round((o.e.a || 0) * 10) / 10 })); }
+  toJSON() { return this.list.map((o) => ({ k: o.e.k, x: Math.round(o.e.x * 100) / 100, z: Math.round(o.e.z * 100) / 100, y: Math.round(o.e.y * 100) / 100, a: Math.round((o.e.a || 0) * 10) / 10, l: o.e.l || undefined })); }
   fromJSON(a) { this.clear(); (Array.isArray(a) ? a : []).forEach((e) => { if (OBJEKTE[e.k]) this.add(Object.assign({}, e)); }); }
 }

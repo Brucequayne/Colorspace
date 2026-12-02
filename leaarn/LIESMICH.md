@@ -286,6 +286,12 @@ In `carbau.js`: Während G/S/E speichert `down()` die gedrückte mittlere Taste 
 
 `motorsound.js`: Typ `zuend` ist ein AudioWorklet (Quelltext als Blob im Modul, keine Extra-Datei) und erzeugt pro Zündung einen abklingenden Stoß mit zufälliger Stärke und zufälligem Zeitpunkt. Je Oszillator gibt es einen eigenen Biquad-Filter (Grenze = `fOrd` × Tonhöhe) und einen LFO (Oszillator oder Zufallspuffer) auf Lautstärke, `detune` der Quelle oder `detune` des Filters. Global gibt es den Auspuff-Kammfilter (Delay mit Rückkopplung, Länge → Verzögerung 2·L/343 s) und Schubknallen (gefiltertes Rauschen, in `set()` zufällig aufgerissen). `normSnd` ergänzt alte Sounds an Ort und Stelle. Das Format steht im Dateikopf.
 
+## Update v0.31.2: Spiel-Autos und Autokauf
+
+`spielautos.js`: Liste `SPIELAUTOS` mit `{ id, preis, farben: [[Name, Farbe]], def }`, wobei `def` der Export aus dem Auto-Ersteller ist. `lackiert(a, i)` färbt alle Lack-Flächen in der Originalfarbe um. Jedes Auto dort wird in `objekte.js` automatisch zum Objekt `auto-<id>` (Map-Eintrag `l` = Lackfarbe, Modell über `carAusModell`, im Stand eingefedert, Kollision als Kreisreihe). Der Map-Editor zeigt es unter „Autos“ mit Farbwahl. Im Spiel öffnet `play.findAct` an einem platzierten Auto den Dialog `autohaus.js`; gekaufte Autos liegen in `save.autos = [{id, l, t}]`, die Buchung läuft unter der Kategorie `auto`. `careditor.js` legt jedes Spiel-Auto einmalig in die eigene Liste (Merker `leaarn-spielautos-v1`).
+
+Neues Auto einbauen: Export-JSON als weiteren Eintrag in `SPIELAUTOS` einfügen.
+
 ## Speicher im Browser
 
 `leaarn-scene-v1` (Map), `leaarn-save-v1` (Geld, Lernstatistik), `leaarn-houses-v1` (Häuser aus dem Haus-Editor),

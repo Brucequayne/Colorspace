@@ -5,13 +5,16 @@ import { t, addTexts, L2, tl, clamp, lerp, el, esc, fmt, store, KEYS, PR } from 
 import { LAYERS } from "le/terrain.js";
 import { TYPES } from "le/vegetation.js";
 import { Road, TYPEN } from "le/road.js";
-import { OBJEKTE, objName } from "le/objekte.js";
+import { OBJEKTE, objName, istAuto } from "le/objekte.js";
+import { spielAuto, farbName } from "le/spielautos.js";
 import { CheckpointMarkers } from "le/race.js";
 import { download, loadText, autosave, loadStandard } from "le/sceneio.js";
 import { HOUSES } from "le/haeuser.js";
 import { HouseInst, MAT } from "le/houses.js";
 
+const euro0 = (n) => n.toLocaleString("de-DE") + " €";
 addTexts({
+  oAutos: L2("Autos (zum Platzieren, z. B. im Autohaus – im Spiel kaufbar)", "Cars (to place, e.g. at a dealership – buyable in game)"), oLack: L2("Lackfarbe dieses Autos", "Paint of this car"),
   eTitle: L2("Map-Editor", "Map editor"), eDrive: L2("Auto-Test", "Car test"), eCars: L2("Auto-Ersteller", "Car creator"), ePlay: L2("Spielen", "Play"), eHouseEd: L2("Haus-Editor", "House editor"), eMenu: L2("Hauptmenü", "Main menu"),
   tTerrain: L2("Gelände", "Terrain"), tPaint: L2("Boden malen", "Paint ground"), tRoad: L2("Straße", "Road"), tVeg: L2("Vegetation", "Vegetation"), tHouse: L2("Häuser", "Houses"), tEnv: L2("Umgebung", "Environment"), tFile: L2("Datei", "File"),
   mRaise: L2("Anheben", "Raise"), mLower: L2("Absenken", "Lower"), mSmooth: L2("Glätten", "Smooth"), mFlatten: L2("Ebnen", "Flatten"), mNoise: L2("Aufrauen", "Roughen"), mErode: L2("Erosion", "Erosion"),
@@ -160,9 +163,10 @@ export class Editor {
     } else if (s.tool === "obj") {
       const O = this.osel;
       h = "<h3>" + t("tObj") + '</h3><p class="le-dim">' + fmt(t("oCount"), { n: w.objs.list.length }) + "</p><h4>" + t("oAssets") + '</h4><div class="le-groups">' +
-        Object.keys(OBJEKTE).map((k) => '<button data-seg="ok" data-v="' + k + '" aria-pressed="' + (s.ok === k) + '">' + esc(objName(k)) + "</button>").join("") + "</div>" +
+        Object.keys(OBJEKTE).filter((k) => !istAuto(k)).map((k) => '<button data-seg="ok" data-v="' + k + '" aria-pressed="' + (s.ok === k) + '">' + esc(objName(k)) + "</button>").join("") + "</div>" +
+        "<h4>" + t("oAutos") + '</h4><div class="le-groups">' + Object.keys(OBJEKTE).filter(istAuto).map((k) => { const A = spielAuto(OBJEKTE[k].auto); return '<button data-seg="ok" data-v="' + k + '" aria-pressed="' + (s.ok === k) + '">' + esc(objName(k)) + ' <small class="le-dim">' + euro0(A.preis) + "</small></button>"; }).join("") + "</div>" +
         chk("oauto", t("oAuto"), s.oauto) + sl("oa", t("oRot"), 0, 345, 15, s.oa, "°");
-      if (O) h += '<div class="le-box"><b>' + t("oSel") + '</b> <span class="le-dim">' + esc(objName(O.e.k)) + '</span><div class="le-btns"><button data-e="odel">' + t("oDel") + "</button></div></div>";
+      if (O) h += '<div class="le-box"><b>' + t("oSel") + '</b> <span class="le-dim">' + esc(objName(O.e.k)) + '</span>' + (istAuto(O.e.k) ? (() => { const A = spielAuto(OBJEKTE[O.e.k].auto); return '<p class="le-dim">' + t("oLack") + '</p><div class="le-lack">' + A.farben.map((f, i) => '<button data-olack="' + i + '" title="' + esc(farbName(A, i)) + '" aria-pressed="' + ((O.e.l || 0) === i) + '" style="background:' + f[1] + '"></button>').join("") + "</div>"; })() : "") + '<div class="le-btns"><button data-e="odel">' + t("oDel") + "</button></div></div>";
       h += "<p>" + t("oHelp") + "</p>";
     } else if (s.tool === "veg") {
       const V = w.veg, G = V.groups, g = G[clamp(s.vg, 0, G.length - 1)];
@@ -218,6 +222,7 @@ export class Editor {
   }
   hdreh(d) { const H = this.hsel; if (!H) return; this.push(); H.e.a = +((((H.e.a || 0) + d) % 360 + 360) % 360).toFixed(1); H.place(); this.world.housesChanged(); autosave(this.world); this.panel(); }
   click(e) {
+    const lk = e.target.closest("[data-olack]"); if (lk && this.osel) { this.push(); this.osel.e.l = +lk.getAttribute("data-olack") || undefined; this.world.objs.neu(this.osel); this.panel(); autosave(this.world); return; }
     const tb = e.target.closest("[data-tool]"); if (tb) { this.setTool(tb.getAttribute("data-tool")); return; }
     const hs = e.target.closest("[data-hs]"); if (hs) { const H = this.world.houses[+hs.getAttribute("data-hs")]; if (H) { if (this.hmove) this.moveCancel(); this.hsel = H; this.cam.x = H.e.x; this.cam.z = H.e.z; this.cam.dist = Math.min(this.cam.dist, 60); this.panel(); this.saveUI(); } return; }
     const hr = e.target.closest("[data-hr]"); if (hr && this.hsel) { this.hdreh(+hr.getAttribute("data-hr")); return; }

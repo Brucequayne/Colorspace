@@ -399,6 +399,15 @@ window.PATCHNOTES = {
       en: ["WeFX is here: a new video tool for creative effects, built like Frame Painter (large preview, player with I/O range, fullscreen, foldable bar)", "Effect chain: effects work one after another from top to bottom, each gets the result of the one before. Change the order by drag and drop on the handle or with the arrow keys", "Every effect has its own sliders, a mix slider for its strength, and can be switched off, duplicated and reset", "First three effects: wave, RGB split and pixel (blocks or dot grid)", "Export as Full HD MP4 at 24, 25, 30 or 60 frames per second, with sound and only inside the I/O range, plus single frame as PNG", "Each effect lives in its own file, so effects can grow as deep as needed later without making the tool shaky"] }
   ],
   leaarn: [
+    { v: "0.31.2", t: "2026-12-02T03:45:00+01:00",
+      de: ["Erstes Spiel-Auto: Azucco Sprotto (120 PS, Heckantrieb, mit eigenem Modell und Motorsound), Kaufpreis 10.000 €.",
+        "Map-Editor, Objekte: neue Gruppe „Autos“. Jedes Spiel-Auto lässt sich dort platzieren, z. B. später im Autohaus. Für jedes platzierte Auto ist die Lackfarbe wählbar.",
+        "Im Spiel: Am platzierten Auto öffnet E den Kaufen-Dialog mit Eckdaten und sieben Lackfarben (Rot, Schwarz, Weiß, Silber, Blau, Grün, Gelb). Der Kauf erscheint in der Finanzübersicht unter „Autos“.",
+        "Auto-Ersteller: Das Spiel-Auto steht einmalig in deiner Auto-Liste. Unter „Spiel-Autos“ kannst du jederzeit eine neue Kopie hinzufügen."],
+      en: ["First game car: Azucco Sprotto (120 hp, rear-wheel drive, with its own model and engine sound), price 10,000 €.",
+        "Map editor, objects: new group “Cars”. Every game car can be placed there, e.g. later at a dealership. The paint can be chosen for each placed car.",
+        "In game: at a placed car, E opens the buy dialog with key data and seven paints (red, black, white, silver, blue, green, yellow). The purchase appears in the finance overview under “Cars”.",
+        "Car creator: the game car is added to your car list once. Under “Game cars” you can add a fresh copy at any time."] },
     { v: "0.31.1", t: "2026-12-02T03:25:00+01:00",
       de: ["Motorsound: neuer Oszillator-Typ „Verbrennung“. Jede Zündung ist ein kurzer, abklingender Stoß aus Ton und Rauschen, mit leicht zufälliger Stärke und Zeit. Das klingt deutlich mechanischer als eine glatte Welle. Regler: Härte und Unregelmäßigkeit.",
         "Jeder Oszillator hat jetzt einen LFO: Form (Sinus, Dreieck, Rechteck, Zufall, Zufall weich), Ziel (Lautstärke, Tonhöhe oder Filter), Geschwindigkeit, „Geschwindigkeit folgt Drehzahl“, Stärke sowie Stärke durch Gas und durch Drehzahl (jeweils mehr oder weniger). Damit gehen Stottern, Blubbern und unruhiger Leerlauf.",
