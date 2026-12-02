@@ -257,6 +257,13 @@ Karte: neue `leaarn/maps/hub.txt`, Kennung `STD_MAP = "hub-2"` (sceneio.js). Ges
 Zeiten-Tabelle: `faecher/zeiten.js`. Verbliste `VERBEN` (Infinitiv|Präsens 6 Personen|Präteritum 6 Personen|Partizip II|h/s|r/u), weitere richtige Formen mit "/". Die Zeiten werden aus Präsens, Präteritum, Partizip und Hilfsverb gebildet (`ZEITEN`), die Stufen stehen in `STUFE` (Zeiten, Zeilenzahl, Vorgabe gemischt oder alles Präsens, Verb-Auswahl, Merkhilfen).
 Länder raten: eigene Lohn-Tabelle `LAENDER_LOHN` (PSE_LOHN × 1,5, aufgerundet) in laenderraten.js; `pseTiers(faktor, punkte, tabelle)` zeigt sie an.
 
+## Update v0.30: Dev-kit und Auto-Baukasten
+Dev-kit: menu.js, Knopf unter „Spielstand zurücksetzen“. Masterpasswort `DEV_CODE` in core.js (282828), wird nach richtiger Eingabe unter `KEYS.dev` gemerkt. Das ist nur ein Sichtschutz, kein echter Schutz (der Code steht im Quelltext).
+Modell: `def.mdl` im Auto (carmesh.js, Kopf der Datei beschreibt das Format). Karosserie = linke Hälfte (x ≥ 0), wird gespiegelt; Reifen = ganze Meshes mit Achse x. `specAusModell(def)` setzt wheels, R, size, area aus dem Modell (Gewicht vorne über `mdl.wfv`, Versatz `dz`).
+Operationen in carmesh.js: `kantenRing` + `loopCut`, `extrude`, `loescheFlaechen`, `dreiecke` (Ear Clipping). Radhaus: `bodyTris` schneidet mit eigener BSP-CSG Zylinder um alle 4 Räder aus.
+Oberfläche: carbau.js (`Bau`), eingebunden im Reiter „Modell“ von careditor.js. Im Spiel baut `carAusModell(def, renderer)` das Auto (car.js), mit Zwischenspeicher je Modell.
+Für mich zum Einbauen: Auto im Auto-Ersteller „Exportieren“ (JSON mit Fahrwerten und Modell).
+
 ## Speicher im Browser
 
 `leaarn-scene-v1` (Map), `leaarn-save-v1` (Geld, Lernstatistik), `leaarn-houses-v1` (Häuser aus dem Haus-Editor),

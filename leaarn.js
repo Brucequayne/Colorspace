@@ -26,6 +26,8 @@
     "car.js",         // Fahrzeug (aus Poly Racer, später: Auto kaufen)
     "drive.js",       // Auto-Test im Map-Editor
     "autos.js",       // Autos aus dem Auto-Ersteller, Kennwerte per Simulation (seit v0.26)
+    "carmesh.js",     // Auto-Baukasten: Mesh, Loop Cut, Extrude, Radhaus-Boolean (seit v0.30)
+    "carbau.js",      // Auto-Baukasten: Modellier-Oberfläche (seit v0.30)
     "careditor.js",   // Auto-Ersteller (seit v0.26)
     "save.js",        // Spielstand: Geld, Zwischenkonto, Lernstatistik
     "items.js",       // Gegenstände, Inventar-Daten

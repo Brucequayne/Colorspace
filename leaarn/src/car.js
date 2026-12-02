@@ -6,6 +6,7 @@
 import * as THREE from "three";
 import { clamp, lerp, DEG } from "le/core.js";
 import { carModel } from "le/models.js";
+import { carAusModell } from "le/carmesh.js";
 
 export const CAR_DEF = {
   name: "Testwagen", color: "#D8452A",
@@ -71,7 +72,7 @@ export class Car {
     this.ctl = { throttle: 0, brake: 0, steer: 0, hand: false };
     // Tank und Verbrauch (seit v0.26): fuel in Litern, fuelX = Spiel-Faktor (wie schnell der Tank im Spiel leer wird), used/dist für l/100 km
     this.fuel = capOf(d); this.fuelX = 1; this.flow = 0; this.used = 0; this.dist = 0; this.thrS = 0; this.cruise = null;
-    const mdl = carModel(d.color); this.group = mdl.group; this.wheelMeshes = mdl.wheels; world.engine.scene.add(this.group);
+    const mdl = d.mdl && world.engine.renderer ? carAusModell(d, world.engine.renderer) : carModel(d.color);   /* gebautes Modell aus dem Auto-Baukasten (seit v0.30) */ this.group = mdl.group; this.wheelMeshes = mdl.wheels; world.engine.scene.add(this.group);
     this.wheelMeshes.forEach((m) => m.mesh.scale.setScalar(d.R / 0.33));   // Reifenradius aus den Fahrzeugdaten
     this.gr = {}; this._v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
     this.F = new THREE.Vector3(); this.T = new THREE.Vector3();

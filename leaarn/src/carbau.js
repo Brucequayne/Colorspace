@@ -1,0 +1,412 @@
+// ===== carbau.js · Auto-Baukasten im Auto-Ersteller: Karosserie und Reifen modellieren wie in Blender (seit v0.30) =====
+// Tasten: 1 Punkte, 2 Kanten, 3 Flächen · Klick wählt (Umschalt: dazu), Ziehen im Leeren: Rahmen, Alt+Klick: Kantenschleife
+// G verschieben, S skalieren, E extrudieren, Strg+R Loop Cut (Mausrad: Anzahl, danach schieben), X/Entf Flächen löschen, A alles
+// Während G/S/E: X, Y, Z sperrt die Achse (nochmal = frei), Strg rastet ein, Klick/Enter bestätigt, Rechtsklick/Esc bricht ab
+// Kamera: rechte oder mittlere Maustaste ziehen = drehen, mit Umschalt = verschieben, Alt + linke Maus = drehen, Mausrad = Zoom
+// Ziffernblock 1/3/7: Ansicht vorne/Seite/oben. Strg+Z rückgängig, Strg+Umschalt+Z / Strg+Y wiederholen.
+// Die Karosserie ist gespiegelt (nur die linke Hälfte x ≥ 0 wird bearbeitet, Punkte auf der Mitte bleiben auf der Mitte).
+import * as THREE from "three";
+import { t, L2, addTexts, esc, clamp } from "le/core.js";
+import { ekey, EPS_X, kantenMap, kantenRing, loopCut, extrude, loescheFlaechen, dreiecke, flNormal, reifenMass, bodyBox, bodyGeo, tireGeo, boxHalf, cloneMesh, specAusModell, rundeModell } from "le/carmesh.js";
+
+addTexts({
+  cbEdit: L2("Bearbeiten", "Edit"), cbBody: L2("Karosserie", "Body"), cbTF: L2("Reifen vorne", "Front tyre"), cbTR: L2("Reifen hinten", "Rear tyre"),
+  cbSel: L2("Auswahl", "Selection"), cbV: L2("1 Punkte", "1 Vertices"), cbE: L2("2 Kanten", "2 Edges"), cbF: L2("3 Flächen", "3 Faces"), cbN: L2("{n} ausgewählt", "{n} selected"),
+  cbTools: L2("Werkzeuge", "Tools"), cbLoop: L2("Loop Cut", "Loop cut"), cbExt: L2("Extrudieren", "Extrude"), cbMove: L2("Verschieben", "Move"), cbScale: L2("Skalieren", "Scale"), cbDel: L2("Löschen", "Delete"),
+  cbAll: L2("Alles", "All"), cbFlip: L2("Normalen umdrehen", "Flip normals"), cbUndo: L2("↶ Rückgängig", "↶ Undo"), cbRedo: L2("↷ Wiederholen", "↷ Redo"),
+  cbAxis: L2("Während Verschieben/Skalieren: X, Y oder Z sperrt die Achse, nochmal drücken = frei. Strg rastet ein.", "While moving/scaling: X, Y or Z locks the axis, press again = free. Ctrl snaps."),
+  cbFace: L2("Fläche", "Face"), cbFaceHint: L2("Im Flächen-Modus (3) Flächen wählen, dann färben oder als Fenster/Licht verwenden.", "In face mode (3) select faces, then colour them or use them as window/light."),
+  cbCol: L2("Farbe", "Colour"), cbRough: L2("Rauheit", "Roughness"), cbMetal: L2("Metallic", "Metallic"), cbLack: L2("Normal (Lack)", "Normal (paint)"), cbWin: L2("Als Fenster verwenden", "Use as window"),
+  cbFL: L2("Als Scheinwerfer verwenden", "Use as headlight"), cbRL: L2("Als Rücklicht verwenden", "Use as tail light"), cbAllCol: L2("Farbe auf alle Lack-Flächen", "Colour all paint faces"),
+  cbWheels: L2("Reifen", "Tyres"), cbXF: L2("Spur vorne (halb)", "Front track (half)"), cbZF: L2("Achse vorne", "Front axle"), cbXR: L2("Spur hinten (halb)", "Rear track (half)"), cbZR: L2("Achse hinten", "Rear axle"),
+  cbPlace: L2("Reifen setzen (Klick auf den Boden)", "Place tyre (click the ground)"), cbF2R: L2("Vorne → hinten übernehmen", "Copy front → rear"), cbR2F: L2("Hinten → vorne übernehmen", "Copy rear → front"),
+  cbArch: L2("Radhaus ausschneiden", "Cut wheel arches"), cbArchL: L2("Luft im Radhaus", "Wheel arch clearance"),
+  cbView: L2("Ansicht", "View"), cbFront: L2("Vorne", "Front"), cbSide: L2("Seite", "Side"), cbTop: L2("Oben", "Top"), cbXray: L2("Röntgen", "X-ray"), cbRoad: L2("Straßenlinien", "Road lines"),
+  cbReset: L2("Karosserie neu (Quader)", "New body (box)"), cbResetQ: L2("Karosserie wirklich durch einen Quader ersetzen?", "Really replace the body with a box?"),
+  cbInfo: L2("Länge {l} · Breite {b} · Höhe {h} · Radstand {w} · Reifen Ø {r}", "Length {l} · width {b} · height {h} · wheelbase {w} · tyre Ø {r}"),
+  cbRoadHint: L2("Weiße Linien: zweispurige Straße wie im Spiel (Fahrstreifen 2,9 m). Rotes Kreuz = Fahrzeugmitte.", "White lines: two-lane road as in the game (lane 2.9 m). Red cross = car centre."),
+  cbStat: L2("1/2/3 Auswahlmodus · G verschieben · S skalieren · E extrudieren · Strg+R Loop Cut · X löschen · Rechte Maus: drehen · Umschalt+rechte Maus: verschieben · Rad: Zoom", "1/2/3 select mode · G move · S scale · E extrude · Ctrl+R loop cut · X delete · Right mouse: orbit · Shift+right mouse: pan · Wheel: zoom"),
+  cbOpG: L2("Verschieben", "Move"), cbOpS: L2("Skalieren", "Scale"), cbOpE: L2("Extrudieren", "Extrude"), cbFree: L2("frei", "free"), cbNorm: L2("Normale", "normal"),
+  cbOpHint: L2("Klick/Enter: fertig · Rechtsklick/Esc: abbrechen · X/Y/Z: Achse", "Click/Enter: done · Right-click/Esc: cancel · X/Y/Z: axis"),
+  cbLoopHint: L2("Loop Cut: auf eine Kante zeigen · Mausrad: Anzahl {n} · Klick: schneiden · Esc: abbrechen", "Loop cut: point at an edge · Wheel: count {n} · Click: cut · Esc: cancel"),
+  cbSlide: L2("Schnitt verschieben · Klick: fertig · Esc: Mitte", "Slide the cut · Click: done · Esc: centre"),
+  cbPlaceHint: L2("Klick auf den Boden setzt {a}. Esc: abbrechen", "Click the ground to place {a}. Esc: cancel"),
+  cbNeedF: L2("Erst im Flächen-Modus (3) Flächen auswählen.", "Select faces in face mode (3) first."), cbNeedSel: L2("Erst etwas auswählen.", "Select something first.")
+});
+
+const AX = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)], AXC = [0xE8503A, 0x7FB04A, 0x4A86D8], AXN = ["X", "Y", "Z"];
+const ROAD = { lane: 2.9, cx: 1.45 };   // Fahrstreifen wie im Spiel (road.js „zwei“: 5,8 m), Auto mittig im rechten Streifen
+
+export class Bau {
+  constructor(ed) {
+    this.ed = ed; this.eng = ed.eng; this.g = new THREE.Group(); ed.stage.add(this.g);
+    this.ziel = "body"; this.modus = 3; this.sel = new Set(); this.op = null; this.undoS = []; this.redoS = []; this.xray = false; this.road = true;
+    this.cam = { yaw: 0.85, pitch: 0.38, dist: 8.5, t: new THREE.Vector3(0, 0.6, 0) };
+    this.ray = new THREE.Raycaster(); this.mouse = { x: 0, y: 0 }; this.csgMs = 0;
+    this.solid = new THREE.Group(); this.cage = new THREE.Group(); this.helpG = new THREE.Group(); this.g.add(this.solid, this.cage, this.helpG);
+    this.strasse(); this.rebuild();
+  }
+  get d() { return this.ed.d; }
+  reset() { this.cancel(); this.sel = new Set(); this.undoS = []; this.redoS = []; this.ziel = "body"; this.rebuild(); }
+  get m() { return this.d.mdl; }
+  get mesh() { return this.ziel === "body" ? this.m.body : this.ziel === "tf" ? this.m.tf : this.m.tr; }
+  get mirror() { return this.ziel === "body"; }
+  off() { if (this.ziel === "body") return [0, 0, 0]; const w = this.ziel === "tf" ? this.m.wf : this.m.wr, R = reifenMass(this.mesh).R; return [w[0], R, w[1]]; }
+  W(i, o) { const p = this.mesh.p[i]; o = o || this.off(); return new THREE.Vector3(p[0] + o[0], p[1] + o[1], p[2] + o[2]); }
+  dispose() { this.clear(this.solid); this.clear(this.cage); this.clear(this.helpG); this.g.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); this.ed.stage.remove(this.g); }
+  clear(gr) { while (gr.children.length) { const o = gr.children.pop(); o.traverse((x) => { if (x.geometry) x.geometry.dispose(); const ms = Array.isArray(x.material) ? x.material : x.material ? [x.material] : []; ms.forEach((mm) => mm.dispose()); }); } }
+  // ---------- Hilfslinien: Straße, Mitte, Raster ----------
+  strasse() {
+    const g = this.roadG = new THREE.Group(), lm = new THREE.LineBasicMaterial({ color: 0xF2F0EA, transparent: true, opacity: 0.85 }), pts = [];
+    const L = 12, xr = ROAD.cx - ROAD.lane, xm = ROAD.cx, xl = ROAD.cx + ROAD.lane;
+    [xr, xl].forEach((x) => pts.push(x, 0.005, -L, x, 0.005, L));
+    for (let z = -L; z < L; z += 3) pts.push(xm, 0.005, z, xm, 0.005, z + 1.5);
+    const gl = new THREE.BufferGeometry(); gl.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3)); g.add(new THREE.LineSegments(gl, lm));
+    const grid = new THREE.GridHelper(12, 24, 0x6A7275, 0x535B5E); grid.position.y = 0.002; grid.material.transparent = true; grid.material.opacity = 0.35; g.add(grid);
+    const cx = []; cx.push(-0.25, 0.006, 0, 0.25, 0.006, 0, 0, 0.006, -0.25, 0, 0.006, 0.25); const gc = new THREE.BufferGeometry(); gc.setAttribute("position", new THREE.Float32BufferAttribute(cx, 3));
+    this.cross = new THREE.LineSegments(gc, new THREE.LineBasicMaterial({ color: 0xED6A5E })); g.add(this.cross);
+    this.g.add(g);
+  }
+  // ---------- Neu aufbauen: Modell (mit Radhaus-Schnitt), Käfig, Auswahl ----------
+  rebuild(schnell) {
+    this.clear(this.solid); const m = this.m, rn = this.eng.renderer;
+    const t0 = performance.now(), noArch = schnell && this.csgMs > 30;
+    const bg = noArch ? bodyGeo(Object.assign({}, m, { archOn: false }), rn) : bodyGeo(m, rn); if (!noArch) this.csgMs = performance.now() - t0;
+    const add = (G, x, y, z) => { G.mats.forEach((mm) => { mm.side = THREE.DoubleSide; mm.polygonOffset = true; mm.polygonOffsetFactor = 1; mm.polygonOffsetUnits = 1; if (this.xray) { mm.transparent = true; mm.opacity = 0.35; mm.depthWrite = false; } }); const o = new THREE.Mesh(G.geo, G.mats); o.position.set(x, y, z); o.castShadow = !this.xray; o.receiveShadow = true; this.solid.add(o); };
+    add(bg, 0, 0, 0);
+    [["tf", m.wf], ["tr", m.wr]].forEach(([k, w]) => { const R = reifenMass(m[k]).R; add(tireGeo(m[k], rn, false), w[0], R, w[1]); add(tireGeo(m[k], rn, true), -w[0], R, w[1]); });
+    const sp = specAusModell(Object.assign({}, this.d, { wheels: this.d.wheels.map((x) => x.slice()) })); this.cross.position.z = sp ? sp.dz : 0;
+    this.kaefig();
+  }
+  kaefig() {
+    this.clear(this.cage); const M = this.mesh, o = this.off(), E = kantenMap(M), sel = this.selVerts(), selE = this.modus === 2 ? this.sel : null;
+    const pos = [], col = [], c0 = new THREE.Color(0x111214), c1 = new THREE.Color(0xFFA03A), cm = new THREE.Color(0x6E7478);
+    E.forEach((e, k) => {
+      const on = selE ? selE.has(k) : this.modus === 1 ? sel.has(e.a) && sel.has(e.b) : false, c = on ? c1 : c0, a = this.W(e.a, o), b = this.W(e.b, o);
+      pos.push(a.x, a.y, a.z, b.x, b.y, b.z); col.push(c.r, c.g, c.b, c.r, c.g, c.b);
+      if (this.mirror && !(Math.abs(M.p[e.a][0]) < EPS_X && Math.abs(M.p[e.b][0]) < EPS_X)) { pos.push(-a.x, a.y, a.z, -b.x, b.y, b.z); col.push(cm.r, cm.g, cm.b, cm.r, cm.g, cm.b); }
+    });
+    const lg = new THREE.BufferGeometry(); lg.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); lg.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    this.cage.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ vertexColors: true, depthTest: !this.xray, transparent: true, opacity: 0.9 })));
+    if (this.modus === 1) {
+      const pp = [], pc = []; M.p.forEach((p, i) => { const c = sel.has(i) ? c1 : c0; pp.push(p[0] + o[0], p[1] + o[1], p[2] + o[2]); pc.push(c.r, c.g, c.b); });
+      const pg = new THREE.BufferGeometry(); pg.setAttribute("position", new THREE.Float32BufferAttribute(pp, 3)); pg.setAttribute("color", new THREE.Float32BufferAttribute(pc, 3));
+      this.cage.add(new THREE.Points(pg, new THREE.PointsMaterial({ size: 7, sizeAttenuation: false, vertexColors: true, depthTest: !this.xray })));
+    }
+    if (this.modus === 3 && this.sel.size) {   // gewählte Flächen orange überlagert
+      const tp = []; this.sel.forEach((fi) => { const f = M.f[fi]; if (!f) return; dreiecke(M, f).forEach((tr) => tr.forEach((i) => { const w = this.W(i, o); tp.push(w.x, w.y, w.z); })); });
+      const fg = new THREE.BufferGeometry(); fg.setAttribute("position", new THREE.Float32BufferAttribute(tp, 3));
+      this.cage.add(new THREE.Mesh(fg, new THREE.MeshBasicMaterial({ color: 0xFFA03A, transparent: true, opacity: 0.38, side: THREE.DoubleSide, depthTest: !this.xray, depthWrite: false })));
+    }
+    // unsichtbares Mesh zum Anklicken (Dreieck → Fläche)
+    const pp = [], map = []; M.f.forEach((f, fi) => dreiecke(M, f).forEach((tr) => { tr.forEach((i) => { const w = this.W(i, o); pp.push(w.x, w.y, w.z); }); map.push(fi); }));
+    const pg = new THREE.BufferGeometry(); pg.setAttribute("position", new THREE.Float32BufferAttribute(pp, 3));
+    this.pick = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide })); this.pick.userData.map = map; this.cage.add(this.pick);
+    this.ed.bauInfo && this.ed.bauInfo();
+  }
+  // ---------- Auswahl ----------
+  selVerts() {
+    const M = this.mesh, s = new Set();
+    if (this.modus === 1) this.sel.forEach((i) => s.add(i));
+    else if (this.modus === 2) this.sel.forEach((k) => k.split("_").forEach((x) => s.add(+x)));
+    else this.sel.forEach((fi) => M.f[fi] && M.f[fi].v.forEach((i) => s.add(i)));
+    return s;
+  }
+  setModus(n) {
+    if (n === this.modus) return; const vs = this.selVerts(), M = this.mesh, ns = new Set();
+    if (n === 1) vs.forEach((i) => ns.add(i));
+    else if (n === 2) kantenMap(M).forEach((e, k) => { if (vs.has(e.a) && vs.has(e.b)) ns.add(k); });
+    else M.f.forEach((f, fi) => { if (f.v.every((i) => vs.has(i))) ns.add(fi); });
+    this.modus = n; this.sel = ns; this.kaefig(); this.ed.panel();
+  }
+  setZiel(z) { if (z === this.ziel) return; this.cancel(); this.ziel = z; this.sel = new Set(); this.rebuild(); this.ed.panel(); }
+  rect() { return this.eng.renderer.domElement.getBoundingClientRect(); }
+  scr(v) { const r = this.rect(), p = v.clone().project(this.eng.camera); return { x: (p.x + 1) / 2 * r.width + r.left, y: (1 - p.y) / 2 * r.height + r.top, z: p.z }; }
+  rayAt(x, y) { const r = this.rect(); this.ray.setFromCamera(new THREE.Vector2((x - r.left) / r.width * 2 - 1, -(y - r.top) / r.height * 2 + 1), this.eng.camera); return this.ray; }
+  hitFace(x, y) { const h = this.rayAt(x, y).intersectObject(this.pick, false)[0]; return h ? { fi: this.pick.userData.map[h.faceIndex], d: h.distance, p: h.point } : null; }
+  sichtbar(v) {   // Punkt nicht von der eigenen Oberfläche verdeckt (im Röntgen-Modus immer sichtbar)
+    if (this.xray) return true; const cp = this.eng.camera.position, dir = v.clone().sub(cp), L = dir.length(); this.ray.set(cp, dir.normalize());
+    const h = this.ray.intersectObject(this.pick, false)[0]; return !h || h.distance >= L - 0.01 * Math.max(1, L / 5);
+  }
+  nearVert(x, y, rad) { const o = this.off(); let best = null, bd = rad || 14; this.mesh.p.forEach((_, i) => { const w = this.W(i, o), s = this.scr(w), dd = Math.hypot(s.x - x, s.y - y); if (s.z < 1 && dd < bd && this.sichtbar(w)) { bd = dd; best = i; } }); return best; }
+  nearEdge(x, y, rad, anyVis) {
+    const o = this.off(); let best = null, bd = rad || 12;
+    kantenMap(this.mesh).forEach((e, k) => {
+      const a = this.W(e.a, o), b = this.W(e.b, o), sa = this.scr(a), sb = this.scr(b); if (sa.z > 1 || sb.z > 1) return;
+      const vx = sb.x - sa.x, vy = sb.y - sa.y, l2 = vx * vx + vy * vy || 1, tt = clamp(((x - sa.x) * vx + (y - sa.y) * vy) / l2, 0, 1), dd = Math.hypot(sa.x + vx * tt - x, sa.y + vy * tt - y);
+      if (dd < bd && (anyVis || this.sichtbar(a.clone().lerp(b, tt)))) { bd = dd; best = { k: k, a: e.a, b: e.b, t: tt }; }
+    });
+    return best;
+  }
+  klick(x, y, add, loop) {
+    let hit = null;
+    if (this.modus === 1) hit = this.nearVert(x, y);
+    else if (this.modus === 2) { const e = this.nearEdge(x, y); hit = e ? e.k : null; }
+    else { const f = this.hitFace(x, y); hit = f ? f.fi : null; }
+    if (loop && this.modus !== 3) { const e = this.nearEdge(x, y); if (e) { const L = this.kantenSchleife(e.a, e.b); if (!add) this.sel = new Set(); L.forEach((k) => { if (this.modus === 2) this.sel.add(k); else k.split("_").forEach((v) => this.sel.add(+v)); }); this.kaefig(); this.ed.panel(); return; } }
+    if (!add) this.sel = new Set();
+    if (hit != null) { if (add && this.sel.has(hit)) this.sel.delete(hit); else this.sel.add(hit); }
+    this.kaefig(); this.ed.panel();
+  }
+  rahmen(x0, y0, x1, y1, add) {
+    const l = Math.min(x0, x1), r = Math.max(x0, x1), tp = Math.min(y0, y1), bt = Math.max(y0, y1), inR = (s) => s.z < 1 && s.x >= l && s.x <= r && s.y >= tp && s.y <= bt, o = this.off(), M = this.mesh;
+    if (!add) this.sel = new Set();
+    const vin = M.p.map((_, i) => { const w = this.W(i, o); return inR(this.scr(w)) && this.sichtbar(w); });
+    if (this.modus === 1) vin.forEach((b, i) => { if (b) this.sel.add(i); });
+    else if (this.modus === 2) kantenMap(M).forEach((e, k) => { if (vin[e.a] && vin[e.b]) this.sel.add(k); });
+    else M.f.forEach((f, fi) => { if (f.v.every((i) => vin[i])) this.sel.add(fi); });
+    this.kaefig(); this.ed.panel();
+  }
+  // Kantenschleife (Alt+Klick): über Punkte mit genau 4 Kanten geradeaus weiter
+  kantenSchleife(a, b) {
+    const M = this.mesh, E = kantenMap(M), nb = new Map(); E.forEach((e) => { [e.a, e.b].forEach((x) => { if (!nb.has(x)) nb.set(x, []); }); nb.get(e.a).push(e.b); nb.get(e.b).push(e.a); });
+    const out = new Set([ekey(a, b)]);
+    const geh = (p, q) => {
+      for (let n = 0; n < 500; n++) {
+        const ns = nb.get(q); if (!ns || ns.length !== 4) return;
+        const fe = new Set(E.get(ekey(p, q)).f), nx = ns.find((r) => r !== p && !E.get(ekey(q, r)).f.some((f) => fe.has(f))); if (nx == null) return;
+        const k = ekey(q, nx); if (out.has(k)) return; out.add(k); p = q; q = nx;
+      }
+    };
+    geh(a, b); geh(b, a); return out;
+  }
+  alles() { const M = this.mesh, n = this.modus === 1 ? M.p.length : this.modus === 2 ? kantenMap(M).size : M.f.length; if (this.sel.size >= n) this.sel = new Set(); else { this.sel = new Set(); if (this.modus === 1) M.p.forEach((_, i) => this.sel.add(i)); else if (this.modus === 2) kantenMap(M).forEach((e, k) => this.sel.add(k)); else M.f.forEach((_, i) => this.sel.add(i)); } this.kaefig(); this.ed.panel(); }
+  // ---------- Rückgängig ----------
+  snap() { this.undoS.push(JSON.stringify(this.m)); if (this.undoS.length > 80) this.undoS.shift(); this.redoS = []; }
+  undo() { if (!this.undoS.length || this.op) return; this.redoS.push(JSON.stringify(this.m)); this.d.mdl = JSON.parse(this.undoS.pop()); this.sel = new Set(); this.fertig(); }
+  redo() { if (!this.redoS.length || this.op) return; this.undoS.push(JSON.stringify(this.m)); this.d.mdl = JSON.parse(this.redoS.pop()); this.sel = new Set(); this.fertig(); }
+  fertig() { rundeModell(this.m); specAusModell(this.d); this.rebuild(); this.ed.modellGeaendert(); }
+  // ---------- Verschieben / Skalieren / Extrudieren ----------
+  start(type, axis) {
+    const vs = this.selVerts(); if (!vs.size) { this.ed.app.toast(t("cbNeedSel")); return false; }
+    const o = this.off(), piv = new THREE.Vector3(); vs.forEach((i) => piv.add(this.W(i, o))); piv.multiplyScalar(1 / vs.size);
+    this.op = { type: type, axis: axis == null ? null : axis, vs: Array.from(vs), orig: Array.from(vs).map((i) => this.mesh.p[i].slice()), piv: piv, m0: { x: this.mouse.x, y: this.mouse.y }, ps: this.scr(piv), undo: JSON.stringify(this.m), val: 0 };
+    this.zeigeAchse(); this.ed.status(); return true;
+  }
+  zeigeAchse() {
+    this.clear(this.helpG); const op = this.op; if (!op || op.axis == null) return;
+    const a = op.axis instanceof THREE.Vector3 ? op.axis : AX[op.axis], c = op.axis instanceof THREE.Vector3 ? 0xFFA03A : AXC[op.axis];
+    const g = new THREE.BufferGeometry().setFromPoints([op.piv.clone().addScaledVector(a, -30), op.piv.clone().addScaledVector(a, 30)]);
+    this.helpG.add(new THREE.Line(g, new THREE.LineBasicMaterial({ color: c, depthTest: false })));
+  }
+  bewegen(x, y, ctrl) {
+    const op = this.op, M = this.mesh, mir = this.mirror, cam = this.eng.camera;
+    if (op.type === "G" || op.type === "E") {
+      let dlt = new THREE.Vector3();
+      if (op.axis == null) {   // frei in der Bildebene auf Höhe des Mittelpunkts
+        const r = this.rect(), ndc = (px, py) => new THREE.Vector3((px - r.left) / r.width * 2 - 1, -(py - r.top) / r.height * 2 + 1, op.ps.z).unproject(cam);
+        dlt = ndc(x, y).sub(ndc(op.m0.x, op.m0.y)); if (ctrl) dlt.set(Math.round(dlt.x * 20) / 20, Math.round(dlt.y * 20) / 20, Math.round(dlt.z * 20) / 20);
+      } else {
+        const a = op.axis instanceof THREE.Vector3 ? op.axis : AX[op.axis], s0 = op.ps, s1 = this.scr(op.piv.clone().add(a)), vx = s1.x - s0.x, vy = s1.y - s0.y, l2 = vx * vx + vy * vy || 1;
+        let k = ((x - op.m0.x) * vx + (y - op.m0.y) * vy) / l2; if (ctrl) k = Math.round(k * 20) / 20; op.val = k; dlt = a.clone().multiplyScalar(k);
+      }
+      op.dlt = dlt;
+      op.vs.forEach((i, j) => { const q = op.orig[j], p = [q[0] + dlt.x, q[1] + dlt.y, q[2] + dlt.z]; if (mir) p[0] = Math.abs(q[0]) < EPS_X ? 0 : Math.max(0, p[0]); M.p[i] = p; });
+    } else {
+      const d0 = Math.hypot(op.m0.x - op.ps.x, op.m0.y - op.ps.y) || 1; let f = Math.hypot(x - op.ps.x, y - op.ps.y) / d0; if (ctrl) f = Math.round(f * 10) / 10; op.val = f;
+      const o = this.off(), c = [op.piv.x - o[0], op.piv.y - o[1], op.piv.z - o[2]];
+      op.vs.forEach((i, j) => { const q = op.orig[j], p = q.slice(); for (let k = 0; k < 3; k++) if (op.axis == null || op.axis === k) p[k] = c[k] + (q[k] - c[k]) * f; if (mir) p[0] = Math.abs(q[0]) < EPS_X ? 0 : Math.max(0, p[0]); M.p[i] = p; });
+    }
+    this.rebuild(true); this.ed.status();
+  }
+  bestaetigen() {
+    const op = this.op; if (!op) return; this.op = null; this.clear(this.helpG);
+    if (op.type === "slide" || op.type === "loopdone") { this.fertig(); this.ed.status(); return; }
+    this.undoS.push(op.undo); if (this.undoS.length > 80) this.undoS.shift(); this.redoS = []; this.fertig(); this.ed.status(); this.ed.panel();
+  }
+  cancel() {
+    const op = this.op; if (!op) return; this.op = null; this.clear(this.helpG);
+    if (op.type === "loop" || op.type === "place") { this.ed.status(); this.rebuild(); return; }
+    if (op.type === "slide") { op.cuts.forEach((c) => this.setSlide(c, 0.5)); this.fertig(); this.ed.status(); return; }
+    this.d.mdl = JSON.parse(op.undo); if (op.type === "E") this.sel = new Set(op.sel0);
+    this.rebuild(); this.ed.status(); this.ed.panel();
+  }
+  achse(k) { const op = this.op; if (!op || op.type === "slide") return; op.axis = op.axis === k ? null : k; this.zeigeAchse(); this.bewegen(this.mouse.x, this.mouse.y, false); }
+  extrudieren() {
+    if (this.modus !== 3 || !this.sel.size) { this.ed.app.toast(t("cbNeedF")); return; }
+    const undo = JSON.stringify(this.m), faces = Array.from(this.sel), M = this.mesh;
+    const n = new THREE.Vector3(); faces.forEach((fi) => { const v = flNormal(M, M.f[fi]); n.x += v[0]; n.y += v[1]; n.z += v[2]; });
+    if (n.lengthSq() < 1e-9) n.set(0, 1, 0); n.normalize();
+    extrude(M, faces, this.mirror);
+    if (this.start("E", n)) { this.op.undo = undo; this.op.sel0 = faces; }
+  }
+  loeschen() {
+    if (this.modus !== 3 || !this.sel.size) { this.ed.app.toast(t("cbNeedF")); return; }
+    this.snap(); loescheFlaechen(this.mesh, Array.from(this.sel)); this.sel = new Set(); this.fertig(); this.ed.panel();
+  }
+  umdrehen() { if (this.modus !== 3 || !this.sel.size) { this.ed.app.toast(t("cbNeedF")); return; } this.snap(); this.sel.forEach((fi) => this.mesh.f[fi].v.reverse()); this.fertig(); }
+  // ---------- Loop Cut ----------
+  loopStart() { this.cancel(); this.op = { type: "loop", n: 1, ring: null }; this.ed.status(); }
+  loopVorschau(x, y) {
+    const op = this.op, e = this.nearEdge(x, y, 40, this.xray); this.clear(this.helpG); op.ring = null; if (!e) return;
+    const ring = kantenRing(this.mesh, e.a, e.b); if (!ring || !ring.e.length) return; op.ring = ring; op.edge = e;
+    const o = this.off(), pts = [];
+    for (let k = 1; k <= op.n; k++) {
+      const tt = k / (op.n + 1), P = ring.e.map(([u, v]) => this.W(u, o).lerp(this.W(v, o), tt));
+      for (let i = 0; i < P.length - 1; i++) pts.push(P[i], P[i + 1]); if (ring.closed && P.length > 2) pts.push(P[P.length - 1], P[0]);
+      if (P.length === 1) { const w = this.W(ring.e[0][1], o).sub(this.W(ring.e[0][0], o)).multiplyScalar(0.02); pts.push(P[0].clone().sub(w), P[0].clone().add(w)); }
+    }
+    const g = new THREE.BufferGeometry().setFromPoints(pts); this.helpG.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xF2D23C, depthTest: false })));
+    if (this.mirror) { const g2 = new THREE.BufferGeometry().setFromPoints(pts.map((p) => new THREE.Vector3(-p.x, p.y, p.z))); this.helpG.add(new THREE.LineSegments(g2, new THREE.LineBasicMaterial({ color: 0xB89A2A, depthTest: false }))); }
+  }
+  loopSchneiden() {
+    const op = this.op; if (!op.ring) return; const n = op.n, ring = op.ring, e = op.edge;
+    const undo = JSON.stringify(this.m), ts = Array.from({ length: n }, (_, k) => (k + 1) / (n + 1)), cuts = loopCut(this.mesh, ring, ts);
+    this.undoS.push(undo); if (this.undoS.length > 80) this.undoS.shift(); this.redoS = [];
+    // neue Kanten auswählen (Kanten-Modus)
+    this.modus = 2; this.sel = new Set(); const E = kantenMap(this.mesh);
+    for (let k = 0; k < n; k++) { for (let i = 0; i < cuts.length; i++) { const j = (i + 1) % cuts.length; if (j === 0 && !ring.closed) break; const kk = ekey(cuts[i].ids[k], cuts[j].ids[k]); if (E.has(kk)) this.sel.add(kk); } }
+    this.clear(this.helpG);
+    if (n === 1) { const st = cuts.find((c) => (c.u === e.a && c.v === e.b) || (c.u === e.b && c.v === e.a)) || cuts[0]; this.op = { type: "slide", cuts: cuts, ref: st, undo: undo }; this.rebuild(true); }
+    else { this.op = null; this.fertig(); }
+    this.ed.status(); this.ed.panel();
+  }
+  setSlide(c, tt) { const a = this.mesh.p[c.u], b = this.mesh.p[c.v]; this.mesh.p[c.ids[0]] = [a[0] + (b[0] - a[0]) * tt, a[1] + (b[1] - a[1]) * tt, a[2] + (b[2] - a[2]) * tt]; }
+  slide(x, y) {
+    const op = this.op, o = this.off(), sa = this.scr(this.W(op.ref.u, o)), sb = this.scr(this.W(op.ref.v, o)), vx = sb.x - sa.x, vy = sb.y - sa.y, l2 = vx * vx + vy * vy || 1;
+    const tt = clamp(((x - sa.x) * vx + (y - sa.y) * vy) / l2, 0.03, 0.97); op.cuts.forEach((c) => this.setSlide(c, tt)); this.rebuild(true);
+  }
+  // ---------- Reifen ----------
+  setzeStart() { this.cancel(); this.op = { type: "place" }; this.ed.status(); }
+  setze(x, y) {
+    const r = this.rayAt(x, y), p = new THREE.Vector3(); if (!r.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), p)) return;
+    const front = this.ziel === "tf" ? true : this.ziel === "tr" ? false : p.z >= (this.m.wf[1] + this.m.wr[1]) / 2;
+    this.snap(); const w = front ? this.m.wf : this.m.wr; w[0] = Math.round(clamp(Math.abs(p.x), 0.3, 1.4) * 100) / 100; w[1] = Math.round(clamp(p.z, -3.5, 3.5) * 100) / 100;
+    this.op = null; this.fertig(); this.ed.status(); this.ed.panel();
+  }
+  uebernehmen(von, nach) { this.snap(); this.m[nach] = cloneMesh(this.m[von]); if (this.ziel === nach) this.sel = new Set(); this.fertig(); }
+  neuKarosserie() { const bb = bodyBox(this.m.body); this.snap(); const col = (this.m.body.f.find((f) => !f.t) || {}).c || this.d.color; this.m.body = boxHalf(Math.max(1, bb.W), 0.85, Math.max(2, bb.L), 0.28, col); this.sel = new Set(); this.fertig(); }
+  // Flächen färben / Fenster / Lichter
+  flaechen(fn) { if (this.modus !== 3 || !this.sel.size) { this.ed.app.toast(t("cbNeedF")); return; } this.snap(); this.sel.forEach((fi) => { const f = this.mesh.f[fi]; if (f) fn(f); }); this.fertig(); }
+  // ---------- Ansicht ----------
+  ansicht(v) { const c = this.cam; if (v === "front") { c.yaw = 0; c.pitch = 0.02; } else if (v === "side") { c.yaw = Math.PI / 2; c.pitch = 0.02; } else if (v === "top") { c.yaw = 0; c.pitch = 1.55; } c.t.set(0, 0.6, 0); }
+  kamera() {
+    const c = this.cam, cam = this.eng.camera, cp = Math.cos(c.pitch);
+    cam.position.set(c.t.x + Math.sin(c.yaw) * cp * c.dist, c.t.y + Math.sin(c.pitch) * c.dist, c.t.z + Math.cos(c.yaw) * cp * c.dist); cam.lookAt(c.t);
+    if (cam.fov !== 40) { cam.fov = 40; cam.updateProjectionMatrix(); }
+  }
+  // ---------- Maus und Tasten (vom Auto-Ersteller weitergereicht) ----------
+  down(e) {
+    this.mouse = { x: e.clientX, y: e.clientY }; const op = this.op;
+    if (op) {
+      if (e.button === 2) { this.cancel(); return; }
+      if (e.button !== 0) { this.orbit = { x: e.clientX, y: e.clientY, pan: e.shiftKey }; return; }
+      if (op.type === "loop") { this.loopSchneiden(); return; }
+      if (op.type === "place") { this.setze(e.clientX, e.clientY); return; }
+      this.bestaetigen(); return;
+    }
+    if (e.button === 1 || e.button === 2) { this.orbit = { x: e.clientX, y: e.clientY, pan: e.shiftKey }; return; }
+    if (e.button === 0) this.lmb = { x: e.clientX, y: e.clientY, add: e.shiftKey, alt: e.altKey, moved: false };
+  }
+  move(e) {
+    this.mouse = { x: e.clientX, y: e.clientY };
+    if (this.orbit) {
+      const dx = e.clientX - this.orbit.x, dy = e.clientY - this.orbit.y; this.orbit.x = e.clientX; this.orbit.y = e.clientY;
+      if (this.orbit.pan) { const cam = this.eng.camera, k = this.cam.dist * 0.0016, rgt = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1); this.cam.t.addScaledVector(rgt, -dx * k).addScaledVector(up, dy * k); }
+      else { this.cam.yaw -= dx * 0.008; this.cam.pitch = clamp(this.cam.pitch + dy * 0.006, -0.2, 1.56); }
+      return;
+    }
+    const op = this.op;
+    if (op) { if (op.type === "loop") this.loopVorschau(e.clientX, e.clientY); else if (op.type === "slide") this.slide(e.clientX, e.clientY); else if (op.type === "G" || op.type === "S" || op.type === "E") this.bewegen(e.clientX, e.clientY, e.ctrlKey); return; }
+    if (this.lmb) {
+      const L = this.lmb; if (Math.hypot(e.clientX - L.x, e.clientY - L.y) > 5) L.moved = true;
+      if (L.moved && L.alt) { const dx = e.clientX - L.x, dy = e.clientY - L.y; L.x = e.clientX; L.y = e.clientY; this.cam.yaw -= dx * 0.008; this.cam.pitch = clamp(this.cam.pitch + dy * 0.006, -0.2, 1.56); return; }
+      if (L.moved) this.box(L.x, L.y, e.clientX, e.clientY);
+    }
+  }
+  up(e) {
+    if (this.orbit) { this.orbit = null; return; }
+    const L = this.lmb; this.lmb = null; if (!L) return; this.box(null);
+    if (L.moved && L.alt) return;
+    if (L.moved) this.rahmen(L.x, L.y, e.clientX, e.clientY, L.add); else this.klick(e.clientX, e.clientY, L.add, L.alt);
+  }
+  box(x0, y0, x1, y1) {
+    let b = this.ed.root.querySelector(".le-cbbox"); if (x0 == null) { if (b) b.remove(); return; }
+    if (!b) { b = document.createElement("div"); b.className = "le-cbbox"; this.ed.root.appendChild(b); }
+    b.style.left = Math.min(x0, x1) + "px"; b.style.top = Math.min(y0, y1) + "px"; b.style.width = Math.abs(x1 - x0) + "px"; b.style.height = Math.abs(y1 - y0) + "px";
+  }
+  wheel(e) {
+    if (this.op && this.op.type === "loop") { this.op.n = clamp(this.op.n + (e.deltaY < 0 ? 1 : -1), 1, 12); this.loopVorschau(this.mouse.x, this.mouse.y); this.ed.status(); return; }
+    this.cam.dist = clamp(this.cam.dist * Math.exp(e.deltaY * 0.0012), 1.2, 30);
+  }
+  key(e) {
+    const c = e.code, ctrl = e.ctrlKey || e.metaKey;
+    if (ctrl && c === "KeyZ") { e.shiftKey ? this.redo() : this.undo(); return true; }
+    if (ctrl && c === "KeyY") { this.redo(); return true; }
+    if (ctrl && c === "KeyR") { this.loopStart(); return true; }
+    if (c === "Escape") { if (this.op) this.cancel(); else { this.sel = new Set(); this.kaefig(); this.ed.panel(); } return true; }
+    if (c === "Enter" || c === "NumpadEnter") { if (this.op && this.op.type !== "loop" && this.op.type !== "place") this.bestaetigen(); return true; }
+    if (c === "Numpad1") { this.ansicht("front"); return true; } if (c === "Numpad3") { this.ansicht("side"); return true; } if (c === "Numpad7") { this.ansicht("top"); return true; }
+    if (this.op && (this.op.type === "G" || this.op.type === "S" || this.op.type === "E")) { const k = { KeyX: 0, KeyY: 1, KeyZ: 2 }[c]; if (k != null) { this.achse(k); return true; } if (c === "KeyG" || c === "KeyS") return true; }
+    if (this.op) return c === "Space";
+    if (ctrl) return false;
+    if (c === "Digit1" || c === "Digit2" || c === "Digit3") { this.setModus(+c.slice(5)); return true; }
+    if (c === "KeyG") { this.start("G"); return true; } if (c === "KeyS") { this.start("S"); return true; } if (c === "KeyE") { this.extrudieren(); return true; }
+    if (c === "KeyX" || c === "Delete") { this.loeschen(); return true; } if (c === "KeyA") { if (e.altKey) { this.sel = new Set(); this.kaefig(); this.ed.panel(); } else this.alles(); return true; }
+    return false;
+  }
+  statusText() {
+    const op = this.op; if (!op) return t("cbStat");
+    if (op.type === "loop") return t("cbLoopHint").replace("{n}", op.n); if (op.type === "slide") return t("cbSlide");
+    if (op.type === "place") return t("cbPlaceHint").replace("{a}", t(this.ziel === "tr" ? "cbTR" : this.ziel === "tf" ? "cbTF" : "cbWheels"));
+    const ax = op.axis == null ? t("cbFree") : op.axis instanceof THREE.Vector3 ? t("cbNorm") : AXN[op.axis];
+    const v = op.type === "S" ? "×" + (op.val || 1).toFixed(2) : op.dlt ? "Δ " + (op.axis == null ? op.dlt.length() : op.val).toFixed(2) + " m" : "";
+    return t(op.type === "G" ? "cbOpG" : op.type === "S" ? "cbOpS" : "cbOpE") + " · " + ax + " · " + v + " · " + t("cbOpHint");
+  }
+  // ---------- Seitenleiste ----------
+  panelHtml(fmt) {
+    const m = this.m, M = this.mesh, seg = (attr, opts, cur) => '<div class="le-seg">' + opts.map((o) => '<button data-' + attr + '="' + o[0] + '" aria-pressed="' + (o[0] === cur) + '">' + t(o[1]) + "</button>").join("") + "</div>";
+    const sl = (k, lab, mn, mx, st, v, u) => '<label class="le-row"><span>' + t(lab) + ' <em id="cbv-' + k + '">' + fmt(v, st) + u + '</em></span><input type="range" data-cb="' + k + '" min="' + mn + '" max="' + mx + '" step="' + st + '" value="' + v + '"></label>';
+    const btn = (a, lab, key) => '<button data-cba="' + a + '">' + t(lab) + (key ? " <kbd>" + key + "</kbd>" : "") + "</button>";
+    let h = "<h4>" + t("cbEdit") + "</h4>" + seg("cbz", [["body", "cbBody"], ["tf", "cbTF"], ["tr", "cbTR"]], this.ziel);
+    h += "<h4>" + t("cbSel") + ' <small class="le-dim">' + t("cbN").replace("{n}", this.sel.size) + "</small></h4>" + seg("cbm", [[1, "cbV"], [2, "cbE"], [3, "cbF"]], this.modus);
+    h += "<h4>" + t("cbTools") + '</h4><div class="le-cbtools">' + btn("loop", "cbLoop", "Strg+R") + btn("ext", "cbExt", "E") + btn("move", "cbMove", "G") + btn("scale", "cbScale", "S") + btn("del", "cbDel", "X") + btn("all", "cbAll", "A") + btn("flip", "cbFlip") + btn("undo", "cbUndo") + btn("redo", "cbRedo") + "</div>" +
+      '<p class="le-dim le-cbp">' + t("cbAxis") + "</p>";
+    const fs = this.modus === 3 ? Array.from(this.sel).map((i) => M.f[i]).filter(Boolean) : [], f0 = fs[0];
+    h += "<h4>" + t("cbFace") + "</h4>";
+    if (f0) {
+      h += '<label class="le-row le-cecol"><span>' + t("cbCol") + '</span><input type="color" data-cb="col" value="' + esc(f0.c || "#888888") + '"></label>' +
+        sl("rough", "cbRough", 0, 1, 0.01, f0.r == null ? 0.5 : f0.r, "") + sl("metal", "cbMetal", 0, 1, 0.01, f0.m == null ? 0 : f0.m, "") +
+        '<div class="le-cbtools le-cbmat">' + ["", "win", "fl", "rl"].map((k, i) => '<button data-cbt="' + k + '" aria-pressed="' + (fs.every((f) => (f.t || "") === k)) + '">' + t(["cbLack", "cbWin", "cbFL", "cbRL"][i]) + "</button>").join("") + "</div>" +
+        (this.ziel === "body" ? '<button class="le-cbwide" data-cba="allcol">' + t("cbAllCol") + "</button>" : "");
+    } else h += '<p class="le-dim le-cbp">' + t("cbFaceHint") + "</p>";
+    h += "<h4>" + t("cbWheels") + "</h4>" + sl("xf", "cbXF", 0.3, 1.4, 0.01, m.wf[0], " m") + sl("zf", "cbZF", -3.5, 3.5, 0.01, m.wf[1], " m") + sl("xr", "cbXR", 0.3, 1.4, 0.01, m.wr[0], " m") + sl("zr", "cbZR", -3.5, 3.5, 0.01, m.wr[1], " m") +
+      '<div class="le-cbtools">' + btn("place", "cbPlace") + btn("f2r", "cbF2R") + btn("r2f", "cbR2F") + "</div>" +
+      '<label class="le-row le-cechk"><input type="checkbox" data-cb="archOn"' + (m.archOn ? " checked" : "") + "> <span>" + t("cbArch") + "</span></label>" + sl("arch", "cbArchL", 0, 0.2, 0.005, m.arch, " m");
+    h += "<h4>" + t("cbView") + '</h4><div class="le-cbtools">' + btn("vfront", "cbFront", "Num1") + btn("vside", "cbSide", "Num3") + btn("vtop", "cbTop", "Num7") +
+      '<button data-cba="xray" aria-pressed="' + this.xray + '">' + t("cbXray") + '</button><button data-cba="road" aria-pressed="' + this.road + '">' + t("cbRoad") + "</button></div>" +
+      '<p class="le-dim le-cbp">' + t("cbRoadHint") + "</p>";
+    const bb = bodyBox(m.body), rr = (reifenMass(m.tf).R + reifenMass(m.tr).R);
+    h += '<p class="le-cbinfo">' + t("cbInfo").replace("{l}", fmt(bb.L, 0.01) + " m").replace("{b}", fmt(bb.W, 0.01) + " m").replace("{h}", fmt(bb.y1, 0.01) + " m").replace("{w}", fmt(m.wf[1] - m.wr[1], 0.01) + " m").replace("{r}", fmt(rr, 0.01) + " m") + "</p>";
+    h += '<button class="le-cbwide le-dangerl" data-cba="newbody">' + t("cbReset") + "</button>";
+    return h;
+  }
+  click(e) {
+    const z = e.target.closest("[data-cbz]"); if (z) { this.setZiel(z.getAttribute("data-cbz")); return true; }
+    const mo = e.target.closest("[data-cbm]"); if (mo) { this.setModus(+mo.getAttribute("data-cbm")); return true; }
+    const ty = e.target.closest("[data-cbt]"); if (ty) { const k = ty.getAttribute("data-cbt"); this.flaechen((f) => { f.t = k; }); this.ed.panel(); return true; }
+    const b = e.target.closest("[data-cba]"); if (!b) return false; const a = b.getAttribute("data-cba");
+    if (a === "loop") this.loopStart(); else if (a === "ext") this.extrudieren(); else if (a === "move") { this.mouse = { x: this.rect().left + this.rect().width / 2, y: this.rect().top + this.rect().height / 2 }; this.start("G"); }
+    else if (a === "scale") { this.mouse = { x: this.rect().left + this.rect().width * 0.65, y: this.rect().top + this.rect().height / 2 }; this.start("S"); }
+    else if (a === "del") this.loeschen(); else if (a === "all") this.alles(); else if (a === "flip") this.umdrehen(); else if (a === "undo") this.undo(); else if (a === "redo") this.redo();
+    else if (a === "allcol") { const c = (this.mesh.f[Array.from(this.sel)[0]] || {}).c; if (c) { this.snap(); this.m.body.f.forEach((f) => { if (!f.t) f.c = c; }); this.d.color = c; this.fertig(); this.ed.liste(); } }
+    else if (a === "place") this.setzeStart(); else if (a === "f2r") this.uebernehmen("tf", "tr"); else if (a === "r2f") this.uebernehmen("tr", "tf");
+    else if (a === "vfront") this.ansicht("front"); else if (a === "vside") this.ansicht("side"); else if (a === "vtop") this.ansicht("top");
+    else if (a === "xray") { this.xray = !this.xray; this.rebuild(); this.ed.panel(); }
+    else if (a === "road") { this.road = !this.road; this.roadG.visible = this.road; this.ed.panel(); }
+    else if (a === "newbody") { if (window.confirm(t("cbResetQ"))) this.neuKarosserie(); }
+    return true;
+  }
+  input(e, fmt) {
+    const k = e.target.getAttribute("data-cb"); if (!k) return false; const v = e.target.type === "checkbox" ? e.target.checked : e.target.type === "range" ? +e.target.value : e.target.value, m = this.m;
+    if (!this.inputUndo) { this.snap(); this.inputUndo = true; clearTimeout(this.inT); }
+    clearTimeout(this.inT); this.inT = setTimeout(() => { this.inputUndo = false; }, 600);
+    if (k === "col" || k === "rough" || k === "metal") { this.sel.forEach((fi) => { const f = this.mesh.f[fi]; if (!f) return; if (k === "col") { f.c = v; if (f.t) f.t = ""; } else if (k === "rough") f.r = v; else f.m = v; }); }
+    else if (k === "xf") m.wf[0] = v; else if (k === "zf") m.wf[1] = v; else if (k === "xr") m.wr[0] = v; else if (k === "zr") m.wr[1] = v;
+    else if (k === "archOn") m.archOn = v; else if (k === "arch") m.arch = v;
+    const em = this.ed.root.querySelector("#cbv-" + k); if (em) em.textContent = fmt(v, +e.target.step || 0.01) + (/^[xz][fr]$|^arch$/.test(k) ? " m" : "");
+    specAusModell(this.d); this.rebuild(e.type === "input" && e.target.type === "range"); this.ed.modellGeaendert(true);
+    if (k === "col" && this.ziel === "body") { this.d.color = v; this.ed.liste(); }
+    return true;
+  }
+}

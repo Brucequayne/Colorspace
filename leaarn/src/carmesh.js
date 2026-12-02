@@ -1,0 +1,291 @@
+// ===== carmesh.js · Auto-Baukasten: Mesh-Daten, Modellier-Operationen, Radhaus-Boolean, Aufbau für three.js (seit v0.30) =====
+// Ein Auto-Modell steckt in def.mdl (wird mit dem Auto gespeichert und exportiert):
+//   { v: 1, body: Mesh, tf: Mesh, tr: Mesh, wf: [x, z], wr: [x, z], arch: Luft im Radhaus (m), archOn: true, wfv: Gewicht vorne (0–1) }
+//   Mesh = { p: [[x, y, z], …], f: [{ v: [Eckpunkt-Indizes gegen den Uhrzeigersinn von außen], c: "#rrggbb", r: Rauheit, m: Metall, t: "" | "win" | "fl" | "rl" }] }
+// Koordinaten im Modell: Boden y = 0, vorne +z, links +x (wie die Physik). Die Karosserie speichert nur die linke Hälfte (x ≥ 0),
+// gespiegelt wird beim Zeichnen (wie ein Mirror-Modifier mit Clipping in Blender). Reifen sind ganze Meshes mit der Achse auf x,
+// Mitte im Ursprung; rechts werden sie gespiegelt. wf/wr = Radmitte links (x = halbe Spur, z), die Höhe ergibt sich aus dem Reifenradius.
+// Radhaus: live (wie ein Boolean-Modifier) werden Zylinder um jedes Rad aus der gespiegelten Karosserie geschnitten (BSP-CSG unten).
+import * as THREE from "three";
+
+export const EPS_X = 1e-4;
+const r3 = (v) => Math.round(v * 1000) / 1000;
+export const cloneMesh = (m) => ({ p: m.p.map((q) => q.slice()), f: m.f.map((f) => Object.assign({}, f, { v: f.v.slice() })) });
+export const ekey = (a, b) => (a < b ? a + "_" + b : b + "_" + a);
+
+// ---------- Grundformen ----------
+export function boxHalf(W, H, L, y0, col) {
+  const x1 = W / 2, z0 = -L / 2, z1 = L / 2, y1 = y0 + H;
+  const p = [[0, y0, z0], [x1, y0, z0], [x1, y1, z0], [0, y1, z0], [0, y0, z1], [x1, y0, z1], [x1, y1, z1], [0, y1, z1]];
+  const F = (v) => ({ v: v, c: col, r: 0.4, m: 0.35, t: "" });
+  return { p: p, f: [F([1, 2, 6, 5]), F([3, 7, 6, 2]), F([0, 1, 5, 4]), F([4, 5, 6, 7]), F([0, 3, 2, 1])] };
+}
+export function cylTire(R, W, N) {
+  N = N || 12; const p = [], f = [];
+  for (let i = 0; i < N; i++) { const a = i / N * Math.PI * 2; p.push([W / 2, R * Math.cos(a), R * Math.sin(a)]); }
+  for (let i = 0; i < N; i++) { const a = i / N * Math.PI * 2; p.push([-W / 2, R * Math.cos(a), R * Math.sin(a)]); }
+  for (let i = 0; i < N; i++) { const j = (i + 1) % N; f.push({ v: [i, N + i, N + j, j], c: "#1C1C1C", r: 0.9, m: 0, t: "" }); }
+  f.push({ v: Array.from({ length: N }, (_, i) => i), c: "#BDBDB6", r: 0.35, m: 0.8, t: "" });
+  f.push({ v: Array.from({ length: N }, (_, i) => 2 * N - 1 - i), c: "#BDBDB6", r: 0.35, m: 0.8, t: "" });
+  return { p: p, f: f };
+}
+// Startmodell aus den bisherigen Werten des Autos (Maße, Räder, Farbe)
+export function startModell(d) {
+  const W = (d.size && d.size[0]) || 1.8, L = (d.size && d.size[2]) || 4.2, R = d.R || 0.33, w = d.wheels;
+  const zf = (w[0][1] + w[1][1]) / 2, zr = (w[2][1] + w[3][1]) / 2, xf = Math.abs(w[0][0]), xr = Math.abs(w[2][0]);
+  return { v: 1, body: boxHalf(W, 0.85, L, 0.28, d.color || "#D8452A"), tf: cylTire(R, 0.24), tr: cylTire(R, 0.24), wf: [r3(xf), r3(zf)], wr: [r3(xr), r3(zr)], arch: 0.05, archOn: true, wfv: r3(-zr / (zf - zr)) };
+}
+export function normModell(m) {
+  if (!m || !m.body || !m.tf || !m.tr) return null;
+  const o = JSON.parse(JSON.stringify(m)); o.v = 1; if (!o.wf) o.wf = [0.8, 1.3]; if (!o.wr) o.wr = [0.8, -1.3]; if (o.arch == null) o.arch = 0.05; if (o.archOn == null) o.archOn = true; if (o.wfv == null) o.wfv = 0.5;
+  return o;
+}
+export function rundeModell(m) { [m.body, m.tf, m.tr].forEach((x) => { x.p = x.p.map((q) => q.map(r3)); x.f.forEach((f) => { f.r = r3(f.r); f.m = r3(f.m); }); }); return m; }
+
+// ---------- Kenngrößen ----------
+export function reifenMass(t) { let R = 0, W = 0; t.p.forEach((q) => { R = Math.max(R, Math.hypot(q[1], q[2])); W = Math.max(W, Math.abs(q[0])); }); return { R: R || 0.3, hw: W || 0.1 }; }
+export function bodyBox(b) {
+  const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
+  b.p.forEach((q) => { for (let i = 0; i < 3; i++) { mn[i] = Math.min(mn[i], q[i]); mx[i] = Math.max(mx[i], q[i]); } });
+  return { W: mx[0] * 2, H: mx[1] - mn[1], L: mx[2] - mn[2], y0: mn[1], y1: mx[1], z0: mn[2], z1: mx[2] };
+}
+// Physik-Werte aus dem Modell: Räder, Radius, Maße, Stirnfläche, Versatz Modell → Fahrzeugmitte
+export function specAusModell(d) {
+  const m = d.mdl; if (!m) return;
+  const tf = reifenMass(m.tf), tr = reifenMass(m.tr), wb = Math.max(0.5, m.wf[1] - m.wr[1]), wfv = Math.min(0.8, Math.max(0.2, m.wfv));
+  const dz = m.wr[1] + wfv * wb;   // Fahrzeugmitte (Schwerpunkt längs) liegt so, dass vorne der Anteil wfv lastet
+  d.wheels = [[r3(m.wf[0]), r3(m.wf[1] - dz)], [r3(-m.wf[0]), r3(m.wf[1] - dz)], [r3(m.wr[0]), r3(m.wr[1] - dz)], [r3(-m.wr[0]), r3(m.wr[1] - dz)]];
+  d.R = r3((tf.R + tr.R) / 2);
+  const bb = bodyBox(m.body); d.size = [r3(Math.max(1, bb.W)), r3(Math.min(1.6, Math.max(0.6, bb.H))), r3(Math.max(2, bb.L))];
+  d.area = r3(Math.min(3.2, Math.max(1.2, bb.W * (bb.y1 - Math.max(0.1, bb.y0)) * 0.85)));
+  return { dz: dz, tf: tf, tr: tr };
+}
+
+// ---------- Topologie ----------
+export function kantenMap(m) {   // Kante → Flächen
+  const E = new Map();
+  m.f.forEach((f, fi) => f.v.forEach((a, i) => { const b = f.v[(i + 1) % f.v.length], k = ekey(a, b); if (!E.has(k)) E.set(k, { a: Math.min(a, b), b: Math.max(a, b), f: [] }); E.get(k).f.push(fi); }));
+  return E;
+}
+export function flNormal(m, f) {   // Newell
+  let x = 0, y = 0, z = 0; const v = f.v;
+  for (let i = 0; i < v.length; i++) { const a = m.p[v[i]], b = m.p[v[(i + 1) % v.length]]; x += (a[1] - b[1]) * (a[2] + b[2]); y += (a[2] - b[2]) * (a[0] + b[0]); z += (a[0] - b[0]) * (a[1] + b[1]); }
+  const l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l];
+}
+export function flMitte(m, f) { const c = [0, 0, 0]; f.v.forEach((i) => { c[0] += m.p[i][0]; c[1] += m.p[i][1]; c[2] += m.p[i][2]; }); return c.map((x) => x / f.v.length); }
+
+// Kantenring für Loop Cut (wie Blender): von der Kante a–b über gegenüberliegende Kanten der Vierecke weiter, bis zu einem Rand,
+// einem Nicht-Viereck oder zurück zum Anfang. Ergebnis: gerichtete Kanten [u, v] (u liegen alle auf derselben Seite)
+export function kantenRing(m, a, b) {
+  const E = kantenMap(m), e0 = E.get(ekey(a, b)); if (!e0) return null;
+  const k0 = ekey(a, b);
+  const walk = (u, v, F0) => {
+    const out = []; let F = F0; const seen = new Set();
+    for (let n = 0; n < 2000; n++) {
+      if (F == null || seen.has(F)) break; const q = m.f[F].v; if (q.length !== 4) break; seen.add(F);
+      const iu = q.indexOf(u), iv = q.indexOf(v); let nu, nv;
+      if (iv === (iu + 1) % 4) { nu = q[(iu + 3) % 4]; nv = q[(iu + 2) % 4]; } else { nu = q[(iu + 1) % 4]; nv = q[(iu + 2) % 4]; }
+      const k = ekey(nu, nv); if (k === k0) return { e: out, closed: true };
+      out.push([nu, nv]); const ee = E.get(k); F = ee.f.find((x) => x !== F && !seen.has(x)); u = nu; v = nv;
+      if (F == null) break;
+    }
+    return { e: out, closed: false };
+  };
+  const w1 = walk(a, b, e0.f[0]); if (w1.closed) return { e: [[a, b]].concat(w1.e), closed: true };
+  const w2 = e0.f.length > 1 ? walk(a, b, e0.f[1]) : { e: [] };
+  return { e: w2.e.reverse().concat([[a, b]], w1.e), closed: false };
+}
+// Loop Cut ausführen: n Schnitte (Anteile ts), gibt die neuen Eckpunkte je Ringkante zurück (für das Verschieben danach)
+export function loopCut(m, ring, ts) {
+  const ins = new Map(), cuts = [];
+  ring.e.forEach(([u, v]) => {
+    const ids = ts.map((t) => { const a = m.p[u], b = m.p[v]; m.p.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]); return m.p.length - 1; });
+    ins.set(ekey(u, v), { u: u, ids: ids }); cuts.push({ u: u, v: v, ids: ids });
+  });
+  const along = (a, b) => { const x = ins.get(ekey(a, b)); if (!x) return null; return x.u === a ? x.ids.slice() : x.ids.slice().reverse(); };
+  const nf = [];
+  m.f.forEach((f) => {
+    const q = f.v;
+    if (q.length === 4) {
+      for (let r = 0; r < 2; r++) {
+        const s0 = along(q[r], q[r + 1]), s1 = along(q[(r + 3) % 4], q[(r + 2) % 4]);
+        if (s0 && s1 && !along(q[r + 1], q[(r + 2) % 4])) {
+          const A = [q[r]].concat(s0, [q[r + 1]]), B = [q[(r + 3) % 4]].concat(s1, [q[(r + 2) % 4]]);
+          for (let j = 0; j < A.length - 1; j++) nf.push(Object.assign({}, f, { v: [A[j], A[j + 1], B[j + 1], B[j]] }));
+          return;
+        }
+      }
+    }
+    const v2 = []; q.forEach((a, i) => { const b = q[(i + 1) % q.length]; v2.push(a); const s = along(a, b); if (s) v2.push(...s); });
+    nf.push(Object.assign({}, f, { v: v2 }));
+  });
+  m.f = nf; return cuts;
+}
+// Flächen extrudieren (zusammenhängend wie in Blender): neue Eckpunkte für die Auswahl, Seitenwände an den Rändern.
+// Seitenwände genau auf der Spiegelebene x = 0 entfallen (die Spiegelung schließt dort). Gibt die neuen Eckpunkte zurück.
+export function extrude(m, faces, mirror) {
+  const S = new Set(faces), cnt = new Map(), map = new Map();
+  faces.forEach((fi) => { const v = m.f[fi].v; v.forEach((a, i) => { const b = v[(i + 1) % v.length], k = ekey(a, b); cnt.set(k, (cnt.get(k) || 0) + 1); }); });
+  faces.forEach((fi) => m.f[fi].v.forEach((a) => { if (!map.has(a)) { m.p.push(m.p[a].slice()); map.set(a, m.p.length - 1); } }));
+  const side = [];
+  faces.forEach((fi) => { const f = m.f[fi], v = f.v; v.forEach((a, i) => {
+    const b = v[(i + 1) % v.length]; if (cnt.get(ekey(a, b)) !== 1) return;
+    if (mirror && Math.abs(m.p[a][0]) < EPS_X && Math.abs(m.p[b][0]) < EPS_X) return;
+    side.push(Object.assign({}, f, { v: [a, b, map.get(b), map.get(a)] }));
+  }); });
+  faces.forEach((fi) => { m.f[fi].v = m.f[fi].v.map((a) => map.get(a)); });
+  m.f.push(...side); void S;
+  return Array.from(map.values());
+}
+// Flächen löschen und nicht mehr benutzte Punkte entfernen
+export function loescheFlaechen(m, faces) { const S = new Set(faces); m.f = m.f.filter((f, i) => !S.has(i)); aufraeumen(m); }
+export function aufraeumen(m) {
+  const used = new Set(); m.f.forEach((f) => f.v.forEach((a) => used.add(a)));
+  const map = new Map(), p = []; m.p.forEach((q, i) => { if (used.has(i)) { map.set(i, p.length); p.push(q); } });
+  m.p = p; m.f.forEach((f) => { f.v = f.v.map((a) => map.get(a)); });
+  m.f = m.f.filter((f) => new Set(f.v).size >= 3);
+}
+
+// ---------- Dreiecke (Ear Clipping in der Flächenebene) ----------
+export function dreiecke(m, f) {
+  const v = f.v; if (v.length === 3) return [[v[0], v[1], v[2]]]; if (v.length === 4) { const a = m.p[v[0]], c = m.p[v[2]], b = m.p[v[1]], d = m.p[v[3]]; return dist2(a, c) <= dist2(b, d) ? [[v[0], v[1], v[2]], [v[0], v[2], v[3]]] : [[v[0], v[1], v[3]], [v[1], v[2], v[3]]]; }
+  const n = flNormal(m, f), ax = Math.abs(n[0]) > Math.abs(n[1]) ? (Math.abs(n[0]) > Math.abs(n[2]) ? 0 : 2) : (Math.abs(n[1]) > Math.abs(n[2]) ? 1 : 2);
+  const i0 = (ax + 1) % 3, i1 = (ax + 2) % 3, sg = n[ax] >= 0 ? 1 : -1, P = v.map((i) => [m.p[i][i0], m.p[i][i1]]);
+  const idx = v.map((_, i) => i), out = [], cr = (a, b, c) => ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) * sg;
+  let guard = 0;
+  while (idx.length > 3 && guard++ < 500) {
+    let cut = false;
+    for (let k = 0; k < idx.length; k++) {
+      const ia = idx[(k + idx.length - 1) % idx.length], ib = idx[k], ic = idx[(k + 1) % idx.length], A = P[ia], B = P[ib], C = P[ic];
+      if (cr(A, B, C) <= 1e-12) continue;
+      let inside = false; for (const j of idx) { if (j === ia || j === ib || j === ic) continue; const Q = P[j]; if (cr(A, B, Q) >= 0 && cr(B, C, Q) >= 0 && cr(C, A, Q) >= 0) { inside = true; break; } }
+      if (inside) continue;
+      out.push([v[ia], v[ib], v[ic]]); idx.splice(k, 1); cut = true; break;
+    }
+    if (!cut) break;
+  }
+  if (idx.length > 3) for (let k = 1; k < idx.length - 1; k++) out.push([v[idx[0]], v[idx[k]], v[idx[k + 1]]]);   // Notfall: Fächer
+  else out.push([v[idx[0]], v[idx[1]], v[idx[2]]]);
+  return out;
+}
+const dist2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
+
+// ---------- BSP-CSG (nach dem bekannten csg.js-Verfahren, eigene schlanke Fassung) ----------
+const CE = 1e-5;
+class Pl { constructor(n, w) { this.n = n; this.w = w; } clone() { return new Pl(this.n.slice(), this.w); } flip() { this.n = this.n.map((x) => -x); this.w = -this.w; }
+  static of(a, b, c) { const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(n[0], n[1], n[2]); if (l < 1e-12) return null; n[0] /= l; n[1] /= l; n[2] /= l; return new Pl(n, n[0] * a[0] + n[1] * a[1] + n[2] * a[2]); }
+  split(p, cf, cb, fr, bk) {
+    let pt = 0; const ty = p.v.map((q) => { const t = this.n[0] * q[0] + this.n[1] * q[1] + this.n[2] * q[2] - this.w, k = t < -CE ? 2 : t > CE ? 1 : 0; pt |= k; return k; });
+    if (pt === 0) ((this.n[0] * p.pl.n[0] + this.n[1] * p.pl.n[1] + this.n[2] * p.pl.n[2]) > 0 ? cf : cb).push(p);
+    else if (pt === 1) fr.push(p); else if (pt === 2) bk.push(p);
+    else {
+      const f = [], b = [];
+      for (let i = 0; i < p.v.length; i++) {
+        const j = (i + 1) % p.v.length, ti = ty[i], tj = ty[j], vi = p.v[i], vj = p.v[j];
+        if (ti !== 2) f.push(vi); if (ti !== 1) b.push(vi);
+        if ((ti | tj) === 3) { const d = [vj[0] - vi[0], vj[1] - vi[1], vj[2] - vi[2]], t = (this.w - (this.n[0] * vi[0] + this.n[1] * vi[1] + this.n[2] * vi[2])) / (this.n[0] * d[0] + this.n[1] * d[1] + this.n[2] * d[2]), q = [vi[0] + d[0] * t, vi[1] + d[1] * t, vi[2] + d[2] * t]; f.push(q); b.push(q.slice()); }
+      }
+      if (f.length >= 3) { const x = Po.of(f, p.s); if (x) fr.push(x); } if (b.length >= 3) { const x = Po.of(b, p.s); if (x) bk.push(x); }
+    }
+  }
+}
+class Po { constructor(v, s, pl) { this.v = v; this.s = s; this.pl = pl; } static of(v, s) { const pl = Pl.of(v[0], v[1], v[2]); return pl ? new Po(v, s, pl) : null; } flip() { this.v.reverse(); this.pl.flip(); } }
+class Nd {
+  constructor(ps) { this.pl = null; this.f = null; this.b = null; this.ps = []; if (ps) this.build(ps); }
+  invert() { this.ps.forEach((p) => p.flip()); if (this.pl) this.pl.flip(); if (this.f) this.f.invert(); if (this.b) this.b.invert(); const t = this.f; this.f = this.b; this.b = t; }
+  clip(ps) { if (!this.pl) return ps.slice(); let f = [], b = []; ps.forEach((p) => this.pl.split(p, f, b, f, b)); if (this.f) f = this.f.clip(f); b = this.b ? this.b.clip(b) : []; return f.concat(b); }
+  clipTo(n) { this.ps = n.clip(this.ps); if (this.f) this.f.clipTo(n); if (this.b) this.b.clipTo(n); }
+  all() { let a = this.ps.slice(); if (this.f) a = a.concat(this.f.all()); if (this.b) a = a.concat(this.b.all()); return a; }
+  build(ps) {
+    if (!ps.length) return; if (!this.pl) this.pl = ps[0].pl.clone(); const f = [], b = [];
+    ps.forEach((p) => this.pl.split(p, this.ps, this.ps, f, b));
+    if (f.length) { if (!this.f) this.f = new Nd(); this.f.build(f); } if (b.length) { if (!this.b) this.b = new Nd(); this.b.build(b); }
+  }
+}
+function csgMinus(A, B) {
+  const a = new Nd(A), b = new Nd(B);
+  a.invert(); a.clipTo(b); b.clipTo(a); b.invert(); b.clipTo(a); b.invert(); a.build(b.all()); a.invert(); return a.all();
+}
+// Zylinder (Achse x) als Polygone: von x0 bis x1, Mitte (y, z), Radius r
+function zylinder(x0, x1, y, z, r, N, s) {
+  const out = [], P = (x, i) => { const a = i / N * Math.PI * 2; return [x, y + r * Math.cos(a), z + r * Math.sin(a)]; };
+  for (let i = 0; i < N; i++) { const j = (i + 1) % N; const q = Po.of([P(x1, i), P(x0, i), P(x0, j), P(x1, j)], s); if (q) out.push(q); }
+  const c1 = [], c0 = []; for (let i = 0; i < N; i++) { c1.push(P(x1, i)); c0.push(P(x0, N - 1 - i)); }
+  const a = Po.of(c1, s), b = Po.of(c0, s); if (a) out.push(a); if (b) out.push(b);
+  return out;
+}
+
+// ---------- Materialien ----------
+let ENV = null;
+function envMap(renderer) {
+  if (ENV || !renderer) return ENV;
+  const sc = new THREE.Scene(), g = new THREE.SphereGeometry(10, 24, 12), col = [], pos = g.attributes.position;
+  for (let i = 0; i < pos.count; i++) { const y = pos.getY(i) / 10, c = new THREE.Color(y > 0 ? "#BFD6EA" : "#3A3A36").lerp(new THREE.Color(y > 0 ? "#FFFFFF" : "#6E6A60"), y > 0 ? Math.pow(1 - y, 3) : Math.pow(1 + y, 4)); col.push(c.r, c.g, c.b); }
+  g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  sc.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+  const pm = new THREE.PMREMGenerator(renderer); ENV = pm.fromScene(sc, 0.02).texture; pm.dispose(); g.dispose();
+  return ENV;
+}
+export const ARCH = { c: "#151515", r: 0.95, m: 0, t: "arch" };
+const matKey = (f) => (f.t === "win" || f.t === "fl" || f.t === "rl" || f.t === "arch" ? f.t : f.c + "|" + r3(f.r) + "|" + r3(f.m));
+function material(f, renderer) {
+  const env = envMap(renderer), base = { flatShading: true, envMap: env, envMapIntensity: 1 };
+  if (f.t === "win") return new THREE.MeshStandardMaterial(Object.assign(base, { color: 0x1A242C, roughness: 0.06, metalness: 0.55 }));
+  if (f.t === "fl") return new THREE.MeshStandardMaterial(Object.assign(base, { color: 0xFFF6DE, emissive: 0xFFF1C8, emissiveIntensity: 1.6, roughness: 0.2, metalness: 0 }));
+  if (f.t === "rl") return new THREE.MeshStandardMaterial(Object.assign(base, { color: 0xC81810, emissive: 0xE21A12, emissiveIntensity: 1.4, roughness: 0.3, metalness: 0 }));
+  return new THREE.MeshStandardMaterial(Object.assign(base, { color: new THREE.Color(f.c || "#888888"), roughness: f.r == null ? 0.5 : f.r, metalness: f.m == null ? 0 : f.m }));
+}
+// Dreiecke [Punkte, Flächen-Eigenschaften] → BufferGeometry mit Gruppen und Materialliste
+function geoAus(tris, renderer) {
+  const keys = new Map(), mats = [], buckets = [];
+  tris.forEach((t) => { const k = matKey(t.f); if (!keys.has(k)) { keys.set(k, mats.length); mats.push(material(t.f, renderer)); buckets.push([]); } buckets[keys.get(k)].push(t.q); });
+  const pos = [], g = new THREE.BufferGeometry(); let off = 0;
+  buckets.forEach((b, mi) => { b.forEach((q) => q.forEach((v) => pos.push(v[0], v[1], v[2]))); g.addGroup(off, b.length * 3, mi); off += b.length * 3; });
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+  return { geo: g, mats: mats };
+}
+// Dreiecke eines Meshes (optional gespiegelt) als Liste { q: [a, b, c], f }
+export function meshTris(m, mirror, sx) {
+  const out = [];
+  m.f.forEach((f) => dreiecke(m, f).forEach((t) => {
+    const q = t.map((i) => m.p[i].slice()); if (sx) q.forEach((v) => { v[0] *= -1; });
+    out.push({ q: sx ? [q[0], q[2], q[1]] : q, f: f });
+    if (mirror) { const r = q.map((v) => [-v[0], v[1], v[2]]); out.push({ q: [r[0], r[2], r[1]], f: f }); }
+  }));
+  return out;
+}
+// Karosserie mit Radhäusern: gespiegelte Hälfte minus 4 Zylinder. Schneller Weg ohne Schnitt, wenn archOn aus ist.
+export function bodyTris(m) {
+  const tris = meshTris(m.body, true);
+  if (!m.archOn) return tris;
+  const polys = []; tris.forEach((t) => { const p = Po.of(t.q, t.f); if (p) polys.push(p); });
+  let cyl = [];
+  [["f", m.wf, m.tf], ["r", m.wr, m.tr]].forEach(([, w, tm]) => {
+    const rm = reifenMass(tm), r = rm.R + m.arch, hw = rm.hw + m.arch * 0.6;
+    cyl = cyl.concat(zylinder(w[0] - hw, w[0] + 4, rm.R, w[1], r, 20, ARCH), zylinder(-w[0] - 4, -w[0] + hw, rm.R, w[1], r, 20, ARCH));
+  });
+  let res; try { res = csgMinus(polys, cyl); } catch (e) { return tris; }
+  // Sicherheitsnetz: bei verdrehter (sich selbst schneidender) Karosserie keine Zylinderreste außerhalb der Karosserie zeigen
+  const bb = bodyBox(m.body), xm = bb.W / 2 + 0.01, ym = bb.y1 + 0.01, zl = bb.z0 - 0.01, zh = bb.z1 + 0.01, raus = (p) => p.s === ARCH && p.v.some((v) => Math.abs(v[0]) > xm || v[1] > ym || v[2] < zl || v[2] > zh);
+  const out = []; res.forEach((p) => { if (raus(p)) return; for (let k = 1; k < p.v.length - 1; k++) out.push({ q: [p.v[0], p.v[k], p.v[k + 1]], f: p.s }); });
+  return out;
+}
+export function bodyGeo(m, renderer) { return geoAus(bodyTris(m), renderer); }
+export function tireGeo(t, renderer, sx) { return geoAus(meshTris(t, false, sx), renderer); }
+
+// ---------- Fertiges Auto fürs Spiel (gleiche Schnittstelle wie carModel: group + wheels[{ pivot, mesh }]) ----------
+const CACHE = new Map();
+export function carAusModell(d, renderer) {
+  const m = d.mdl, sp = specAusModell(Object.assign({}, d, { wheels: d.wheels.map((w) => w.slice()) })), key = JSON.stringify(m);
+  let c = CACHE.get(key);
+  if (!c) { c = { body: bodyGeo(m, renderer), tf: [tireGeo(m.tf, renderer, false), tireGeo(m.tf, renderer, true)], tr: [tireGeo(m.tr, renderer, false), tireGeo(m.tr, renderer, true)] }; CACHE.set(key, c); if (CACHE.size > 6) CACHE.delete(CACHE.keys().next().value); }
+  const H0 = d.R + d.rest * 0.25 - d.mountY, g = new THREE.Group(), b = new THREE.Mesh(c.body.geo, c.body.mats);
+  b.position.set(0, -H0, -sp.dz); b.castShadow = true; b.receiveShadow = true; g.add(b);
+  const wheels = [];
+  for (let i = 0; i < 4; i++) {
+    const front = i < 2, left = i % 2 === 0, G = (front ? c.tf : c.tr)[left ? 0 : 1], R = (front ? sp.tf : sp.tr).R;
+    const w = new THREE.Mesh(G.geo, G.mats); w.castShadow = true; w.position.y = R - d.R;
+    const pivot = new THREE.Group(); pivot.add(w); g.add(pivot); wheels.push({ pivot: pivot, mesh: w });
+  }
+  return { group: g, wheels: wheels };
+}
