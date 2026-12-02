@@ -399,6 +399,11 @@ window.PATCHNOTES = {
       en: ["WeFX is here: a new video tool for creative effects, built like Frame Painter (large preview, player with I/O range, fullscreen, foldable bar)", "Effect chain: effects work one after another from top to bottom, each gets the result of the one before. Change the order by drag and drop on the handle or with the arrow keys", "Every effect has its own sliders, a mix slider for its strength, and can be switched off, duplicated and reset", "First three effects: wave, RGB split and pixel (blocks or dot grid)", "Export as Full HD MP4 at 24, 25, 30 or 60 frames per second, with sound and only inside the I/O range, plus single frame as PNG", "Each effect lives in its own file, so effects can grow as deep as needed later without making the tool shaky"] }
   ],
   leaarn: [
+    { v: "0.32", t: "2026-12-02T04:30:00+01:00",
+      de: ["Neue Standardkarte: Noahs aktualisierte Hub-Karte (mehr Straßen und Objekte). Wer noch die alte Standardkarte gespeichert hat, bekommt beim nächsten Start einmal die neue; eigene Karten aus dem Editor bleiben unberührt.",
+        "Mathe-Aktion: +50 % Belohnung auf alle Mathe-Aufgaben, mit Banner und Countdown auf der Fach-Kachel und in der Themenliste, bis 03.12.2026 um 00:00 Uhr."],
+      en: ["New standard map: Noah's updated hub map (more roads and objects). Anyone who still has the old standard map saved gets the new one once on the next start; your own maps from the editor stay untouched.",
+        "Maths promotion: +50 % reward on every maths task, with a banner and countdown on the subject tile and in the topic list, until 3 Dec 2026, 00:00."] },
     { v: "0.31.3", t: "2026-12-02T04:08:00+01:00",
       de: ["Neues Gebäude: Autohaus. Eine Halle mit doppelter Raumhöhe und Glasfront über beide Etagen, innen zwei Rampen im Schaufenster und zwei Stellplätze, davor ein Vorplatz mit drei Stellplätzen und ein Abholplatz direkt an der Straße.",
         "Map-Editor: Autos rasten im Autohaus automatisch auf Rampen und Stellplätzen ein (näher als 3 m), auf der Rampe mit angehobener Front. So lässt sich jedes Modell gezielt im Laden platzieren.",

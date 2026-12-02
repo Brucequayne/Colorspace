@@ -300,6 +300,11 @@ Kauf (`autohaus.js`): Das Auto bekommt `pos` = nächster Abholplatz (bis 80 m). 
 
 Kamera beim Fahren: `zoom` (Mausrad, 3,2–26 m), C wechselt zwischen außen und Motorhaube.
 
+## Update v0.32: neue Standardkarte, Mathe-Aktion
+
+- **Standardkarte:** `leaarn/maps/hub.txt` ist Noahs aktualisierte Hub-Karte, Kennung `hub-3` (`STD_MAP` in `sceneio.js`). Eine gespeicherte Szene mit älterer Kennung wird beim nächsten Start einmal ersetzt. Für die nächste Karte: Datei austauschen und die Kennung in beiden Stellen hochzählen.
+- **Fach-Aktionen:** in `faecher/boni.js` steht je Eintrag `{ fach, pct, bis }`. Aktuell Mathe +50 % bis 03.12.2026 00:00 (deutsche Zeit). Banner und Countdown erscheinen automatisch, danach wirkt der Eintrag nicht mehr.
+
 ## Speicher im Browser
 
 `leaarn-scene-v1` (Map), `leaarn-save-v1` (Geld, Lernstatistik), `leaarn-houses-v1` (Häuser aus dem Haus-Editor),
