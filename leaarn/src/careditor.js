@@ -52,7 +52,7 @@ export class CarEditor {
     const ring = this.ring = new THREE.Mesh(new THREE.RingGeometry(3.4, 3.55, 64), new THREE.MeshBasicMaterial({ color: 0xED6A5E })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01; ring.visible = false; this.stage.add(ring);
     this.bau = new Bau(this); this.buildUI(); this.kennwerte();
     const c = this.eng.renderer.domElement; this.drag = null;
-    this.onDown = (e) => { if (this.tab === "modell") { this.bau.down(e); return; } this.drag = { x: e.clientX, y: e.clientY }; }; this.onUp = (e) => { if (this.tab === "modell") { this.bau.up(e); return; } this.drag = null; };
+    this.onDown = (e) => { if (this.tab === "modell") { if (e.button === 1) e.preventDefault(); this.bau.down(e); return; } this.drag = { x: e.clientX, y: e.clientY }; }; this.onUp = (e) => { if (this.tab === "modell") { this.bau.up(e); return; } this.drag = null; };
     this.onCtx = (e) => e.preventDefault();
     this.onMove = (e) => { if (this.tab === "modell") { this.bau.move(e); return; } if (!this.drag) return; this.yaw -= (e.clientX - this.drag.x) * 0.008; this.pitch = clamp(this.pitch + (e.clientY - this.drag.y) * 0.005, 0.05, 1.3); this.drag = { x: e.clientX, y: e.clientY }; this.auto = 4; };
     this.onWheel = (e) => { e.preventDefault(); if (this.tab === "modell") { this.bau.wheel(e); return; } this.dist = clamp(this.dist * Math.exp(e.deltaY * 0.0012), 4, 20); };

@@ -264,6 +264,10 @@ Operationen in carmesh.js: `kantenRing` + `loopCut`, `extrude`, `loescheFlaechen
 Oberfläche: carbau.js (`Bau`), eingebunden im Reiter „Modell“ von careditor.js. Im Spiel baut `carAusModell(def, renderer)` das Auto (car.js), mit Zwischenspeicher je Modell.
 Für mich zum Einbauen: Auto im Auto-Ersteller „Exportieren“ (JSON mit Fahrwerten und Modell).
 
+## Hotfix v0.30.1: Achse per Mausrad
+
+In `carbau.js`: Während G/S/E speichert `down()` die gedrückte mittlere Taste in `op.mmb`; `move()` ruft dann `achseAusRichtung()` auf. Diese vergleicht die Zugrichtung der Maus mit den auf den Bildschirm projizierten Weltachsen (Winkel, gewichtet mit der Bildschirmlänge, damit eine auf die Kamera zeigende Achse nicht gewinnt) und setzt `op.axis`. X/Y/Z-Tasten bleiben.
+
 ## Speicher im Browser
 
 `leaarn-scene-v1` (Map), `leaarn-save-v1` (Geld, Lernstatistik), `leaarn-houses-v1` (Häuser aus dem Haus-Editor),

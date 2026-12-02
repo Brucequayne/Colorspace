@@ -14,7 +14,7 @@ addTexts({
   cbSel: L2("Auswahl", "Selection"), cbV: L2("1 Punkte", "1 Vertices"), cbE: L2("2 Kanten", "2 Edges"), cbF: L2("3 Flächen", "3 Faces"), cbN: L2("{n} ausgewählt", "{n} selected"),
   cbTools: L2("Werkzeuge", "Tools"), cbLoop: L2("Loop Cut", "Loop cut"), cbExt: L2("Extrudieren", "Extrude"), cbMove: L2("Verschieben", "Move"), cbScale: L2("Skalieren", "Scale"), cbDel: L2("Löschen", "Delete"),
   cbAll: L2("Alles", "All"), cbFlip: L2("Normalen umdrehen", "Flip normals"), cbUndo: L2("↶ Rückgängig", "↶ Undo"), cbRedo: L2("↷ Wiederholen", "↷ Redo"),
-  cbAxis: L2("Während Verschieben/Skalieren: X, Y oder Z sperrt die Achse, nochmal drücken = frei. Strg rastet ein.", "While moving/scaling: X, Y or Z locks the axis, press again = free. Ctrl snaps."),
+  cbAxis: L2("Während Verschieben/Skalieren: X, Y oder Z sperrt die Achse, nochmal drücken = frei. Oder Mausrad gedrückt halten und in Achsrichtung ziehen. Strg rastet ein.", "While moving/scaling: X, Y or Z locks the axis, press again = free. Or hold the middle mouse button and drag in the axis direction. Ctrl snaps."),
   cbFace: L2("Fläche", "Face"), cbFaceHint: L2("Im Flächen-Modus (3) Flächen wählen, dann färben oder als Fenster/Licht verwenden.", "In face mode (3) select faces, then colour them or use them as window/light."),
   cbCol: L2("Farbe", "Colour"), cbRough: L2("Rauheit", "Roughness"), cbMetal: L2("Metallic", "Metallic"), cbLack: L2("Normal (Lack)", "Normal (paint)"), cbWin: L2("Als Fenster verwenden", "Use as window"),
   cbFL: L2("Als Scheinwerfer verwenden", "Use as headlight"), cbRL: L2("Als Rücklicht verwenden", "Use as tail light"), cbAllCol: L2("Farbe auf alle Lack-Flächen", "Colour all paint faces"),
@@ -27,7 +27,7 @@ addTexts({
   cbRoadHint: L2("Weiße Linien: zweispurige Straße wie im Spiel (Fahrstreifen 2,9 m). Rotes Kreuz = Fahrzeugmitte.", "White lines: two-lane road as in the game (lane 2.9 m). Red cross = car centre."),
   cbStat: L2("1/2/3 Auswahlmodus · G verschieben · S skalieren · E extrudieren · Strg+R Loop Cut · X löschen · Rechte Maus: drehen · Umschalt+rechte Maus: verschieben · Rad: Zoom", "1/2/3 select mode · G move · S scale · E extrude · Ctrl+R loop cut · X delete · Right mouse: orbit · Shift+right mouse: pan · Wheel: zoom"),
   cbOpG: L2("Verschieben", "Move"), cbOpS: L2("Skalieren", "Scale"), cbOpE: L2("Extrudieren", "Extrude"), cbFree: L2("frei", "free"), cbNorm: L2("Normale", "normal"),
-  cbOpHint: L2("Klick/Enter: fertig · Rechtsklick/Esc: abbrechen · X/Y/Z: Achse", "Click/Enter: done · Right-click/Esc: cancel · X/Y/Z: axis"),
+  cbOpHint: L2("Klick/Enter: fertig · Rechtsklick/Esc: abbrechen · X/Y/Z oder Mausrad ziehen: Achse", "Click/Enter: done · Right-click/Esc: cancel · X/Y/Z or MMB drag: axis"),
   cbLoopHint: L2("Loop Cut: auf eine Kante zeigen · Mausrad: Anzahl {n} · Klick: schneiden · Esc: abbrechen", "Loop cut: point at an edge · Wheel: count {n} · Click: cut · Esc: cancel"),
   cbSlide: L2("Schnitt verschieben · Klick: fertig · Esc: Mitte", "Slide the cut · Click: done · Esc: centre"),
   cbPlaceHint: L2("Klick auf den Boden setzt {a}. Esc: abbrechen", "Click the ground to place {a}. Esc: cancel"),
@@ -221,6 +221,16 @@ export class Bau {
     this.d.mdl = JSON.parse(op.undo); if (op.type === "E") this.sel = new Set(op.sel0);
     this.rebuild(); this.ed.status(); this.ed.panel();
   }
+  /* Achse aus der Mausrichtung: die Weltachse, die auf dem Bildschirm am besten zur Zugrichtung passt */
+  achseAusRichtung(x, y, ctrl) {
+    const op = this.op, m = op.mmb, dx = x - m.x, dy = y - m.y, l = Math.hypot(dx, dy);
+    if (l < 14) { if (op.axis != null && !(op.axis instanceof THREE.Vector3)) this.bewegen(x, y, ctrl); return; }
+    const sc = [0, 1, 2].map((k) => { const s1 = this.scr(op.piv.clone().add(AX[k])), vx = s1.x - op.ps.x, vy = s1.y - op.ps.y; return { k: k, vx: vx, vy: vy, len: Math.hypot(vx, vy) }; });
+    const mx = Math.max.apply(null, sc.map((q) => q.len)) || 1; let best = null, bv = -1;
+    sc.forEach((q) => { const v = q.len > 0 ? Math.abs((q.vx * dx + q.vy * dy) / (q.len * l)) * (0.35 + 0.65 * q.len / mx) : 0; if (v > bv) { bv = v; best = q.k; } });
+    if (op.axis !== best) { op.axis = best; this.zeigeAchse(); }
+    this.bewegen(x, y, ctrl);
+  }
   achse(k) { const op = this.op; if (!op || op.type === "slide") return; op.axis = op.axis === k ? null : k; this.zeigeAchse(); this.bewegen(this.mouse.x, this.mouse.y, false); }
   extrudieren() {
     if (this.modus !== 3 || !this.sel.size) { this.ed.app.toast(t("cbNeedF")); return; }
@@ -290,6 +300,7 @@ export class Bau {
     this.mouse = { x: e.clientX, y: e.clientY }; const op = this.op;
     if (op) {
       if (e.button === 2) { this.cancel(); return; }
+      if (e.button === 1 && (op.type === "G" || op.type === "S" || op.type === "E")) { op.mmb = { x: e.clientX, y: e.clientY }; return; }   /* Mittlere Maustaste gedrückt halten + ziehen = Achse wählen (wie Blender) */
       if (e.button !== 0) { this.orbit = { x: e.clientX, y: e.clientY, pan: e.shiftKey }; return; }
       if (op.type === "loop") { this.loopSchneiden(); return; }
       if (op.type === "place") { this.setze(e.clientX, e.clientY); return; }
@@ -307,6 +318,7 @@ export class Bau {
       return;
     }
     const op = this.op;
+    if (op && op.mmb && (op.type === "G" || op.type === "S" || op.type === "E")) { this.achseAusRichtung(e.clientX, e.clientY, e.ctrlKey); return; }
     if (op) { if (op.type === "loop") this.loopVorschau(e.clientX, e.clientY); else if (op.type === "slide") this.slide(e.clientX, e.clientY); else if (op.type === "G" || op.type === "S" || op.type === "E") this.bewegen(e.clientX, e.clientY, e.ctrlKey); return; }
     if (this.lmb) {
       const L = this.lmb; if (Math.hypot(e.clientX - L.x, e.clientY - L.y) > 5) L.moved = true;
@@ -315,6 +327,7 @@ export class Bau {
     }
   }
   up(e) {
+    if (this.op && this.op.mmb) { this.op.mmb = null; return; }
     if (this.orbit) { this.orbit = null; return; }
     const L = this.lmb; this.lmb = null; if (!L) return; this.box(null);
     if (L.moved && L.alt) return;
