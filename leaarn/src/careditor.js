@@ -33,6 +33,7 @@ const GR = [
   [L2("Antrieb", "Drive"), [["drive", L2("Antrieb", "Drive"), "sel", [["rwd", L2("Heck", "RWD")], ["fwd", L2("Front", "FWD")], ["awd", L2("Allrad", "AWD")]]], ["awdFront", L2("Allrad: Kraft vorne", "AWD: torque to front"), 0.1, 0.9, 0.05, " %", 100]]],
   [L2("Bremsen und Assistenten", "Brakes and assists"), [["brake", L2("Bremskraft", "Brake force"), 1000, 8000, 50, ""], ["bias", L2("Bremsbalance vorne", "Brake bias front"), 0.4, 0.8, 0.01, " %", 100], ["hand", L2("Handbremse", "Handbrake"), 500, 6000, 100, ""], ["abs", L2("ABS", "ABS"), "chk"], ["tcs", L2("Traktionskontrolle", "Traction control"), "chk"]]],
   [L2("Reifen und Grip", "Tyres and grip"), [["tire.mu", L2("Grip", "Grip"), 0.6, 1.8, 0.01, ""], ["tire.B", L2("Seitenführung (Steifigkeit quer)", "Cornering stiffness"), 5, 20, 0.1, ""], ["tire.C", L2("Grip-Abriss (höher = abrupter)", "Grip breakaway (higher = sharper)"), 1.1, 2.2, 0.05, ""], ["tire.Bx", L2("Traktion (Steifigkeit längs)", "Traction stiffness"), 5, 20, 0.1, ""]]],
+  [L2("Motorhaubenkamera (Taste C im Fahren)", "Bonnet camera (key C while driving)"), [["cam.y", L2("Höhe über Fahrzeugmitte", "Height above car centre"), 0.2, 1.8, 0.01, " m"], ["cam.z", L2("Vor/zurück", "Forward / back"), -2, 2.5, 0.01, " m"], ["cam.x", L2("Seitlich", "Sideways"), -0.8, 0.8, 0.01, " m"], ["cam.pitch", L2("Neigung (− = nach unten)", "Tilt (− = down)"), -20, 20, 0.5, "°"], ["cam.fov", L2("Sichtfeld", "Field of view"), 40, 95, 1, "°"]]],
   [L2("Lenkung", "Steering"), [["steer", L2("Lenkeinschlag", "Steering lock"), 15, 50, 1, "°"], ["steerRate", L2("Lenkgeschwindigkeit", "Steering speed"), 1, 8, 0.1, ""], ["steerSens", L2("Weniger Einschlag bei Tempo", "Less lock at speed"), 0, 2, 0.05, ""]]],
   [L2("Federung", "Suspension"), [["k", L2("Federhärte", "Spring rate"), 15000, 150000, 1000, " N/m"], ["c", L2("Dämpfung", "Damping"), 1000, 12000, 100, ""], ["rest", L2("Federweg", "Suspension travel"), 0.1, 0.5, 0.01, " m"], ["arb.0", L2("Stabilisator vorne", "Anti-roll bar front"), 0, 60000, 1000, ""], ["arb.1", L2("Stabilisator hinten", "Anti-roll bar rear"), 0, 60000, 1000, ""], ["rollC", L2("Rollzentrum (gegen Kippen)", "Roll centre (anti-tip)"), 0, 1, 0.02, ""]]],
   [L2("Aerodynamik und Spoiler", "Aero and spoilers"), [["cd", L2("Luftwiderstand (cw)", "Drag coefficient"), 0.18, 0.6, 0.01, ""], ["area", L2("Stirnfläche", "Frontal area"), 1.4, 3.2, 0.05, " m²"], ["down", L2("Abtrieb Unterboden", "Underbody downforce"), 0, 1, 0.01, ""], ["downF", L2("Frontspoiler", "Front spoiler"), 0, 1.5, 0.01, ""], ["downR", L2("Heckspoiler", "Rear spoiler"), 0, 1.5, 0.01, ""]]],
@@ -84,6 +85,7 @@ export class CarEditor {
     if (k === "ps") return d.engine.ps || Math.round(peakPS(d)); if (k === "red") return d.engine.red; if (k === "char") return d.engine.char == null ? 0.5 : d.engine.char;
     if (k === "nG") return d.gears.length; if (k === "g1") return d.gears[0]; if (k === "gN") return d.gears[d.gears.length - 1];
     if (k === "fuelX") return this.C.fuelX;
+    if (k.indexOf("cam.") === 0) { const v = d.cam && d.cam[k.slice(4)]; return v == null ? CAR_DEF.cam[k.slice(4)] : v; }
     return PFAD(d, k);
   }
   set(k, v) {
@@ -99,7 +101,7 @@ export class CarEditor {
     }
     else if (k === "nG" || k === "g1" || k === "gN") { const n = k === "nG" ? v : d.gears.length, a = k === "g1" ? v : d.gears[0], b = k === "gN" ? v : d.gears[d.gears.length - 1]; d.gears = Array.from({ length: n }, (_, i) => +(a * Math.pow(b / a, n > 1 ? i / (n - 1) : 0)).toFixed(3)); }
     else if (k === "fuelX") this.C.fuelX = v;
-    else setPfad(d, k, v);
+    else { if (k.indexOf("cam.") === 0) { d.cam = Object.assign({}, CAR_DEF.cam, d.cam); if (this.bau.camMark) this.bau.camMark(); } setPfad(d, k, v); if (k.indexOf("cam.") === 0 && this.bau.camMark) this.bau.camMark(); }
     saveCars(this.C);
   }
   // ---------- Oberfläche ----------

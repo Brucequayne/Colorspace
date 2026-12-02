@@ -76,7 +76,13 @@ export class Bau {
     add(bg, 0, 0, 0);
     [["tf", m.wf], ["tr", m.wr]].forEach(([k, w]) => { const R = reifenMass(m[k]).R; add(tireGeo(m[k], rn, false), w[0], R, w[1]); add(tireGeo(m[k], rn, true), -w[0], R, w[1]); });
     const sp = specAusModell(Object.assign({}, this.d, { wheels: this.d.wheels.map((x) => x.slice()) })); this.cross.position.z = sp ? sp.dz : 0;
-    this.kaefig();
+    this.camMark(); this.kaefig();
+  }
+  /* Motorhaubenkamera als kleine Markierung (Modellkoordinaten: y + H0, z + dz) */
+  camMark() {
+    const d = this.d; if (!d.mdl) return; const c = Object.assign({ x: 0, y: 0.75, z: 0.6 }, d.cam || {}), sp = specAusModell(Object.assign({}, d, { wheels: d.wheels.map((x) => x.slice()) })), H0 = d.R + d.rest * 0.25 - d.mountY;
+    if (!this.camM) { this.camM = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), new THREE.MeshBasicMaterial({ color: 0xFFA03A, depthTest: false })); this.camM.renderOrder = 9; this.g.add(this.camM); }
+    this.camM.position.set(c.x, c.y + H0, c.z + (sp ? sp.dz : 0));
   }
   kaefig() {
     this.clear(this.cage); const M = this.mesh, o = this.off(), E = kantenMap(M), sel = this.selVerts(), selE = this.modus === 2 ? this.sel : null;

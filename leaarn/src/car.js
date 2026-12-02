@@ -10,6 +10,7 @@ import { carAusModell } from "le/carmesh.js";
 
 export const CAR_DEF = {
   name: "Testwagen", color: "#D8452A",
+  cam: { x: 0, y: 0.75, z: 0.6, pitch: 0, fov: 55 },       // Motorhaubenkamera (C-Taste, 3. Ansicht), relativ zur Fahrzeugmitte; seit v0.30.2 im Auto-Ersteller einstellbar
   mass: 1180, size: [1.8, 1.2, 4.2],                       // Breite, Höhe, Länge (für Trägheit und Karosserie-Kontakt)
   cgY: -0.12,                                              // Schwerpunkt unter Karosserie-Mitte
   wheels: [[0.8, 1.32], [-0.8, 1.32], [0.82, -1.3], [-0.82, -1.3]],   // [x, z] (vorne links/rechts, hinten links/rechts)
@@ -46,7 +47,7 @@ export function wheelsOf(g) { const zf = g.wb * (1 - g.wf), zr = -g.wb * g.wf, x
 // vollständige Fahrzeugdaten (fehlende Werte aus CAR_DEF), tief kopiert
 export function normCar(d0) {
   const d = JSON.parse(JSON.stringify(Object.assign({}, CAR_DEF, d0 || {})));
-  d.engine = Object.assign({}, JSON.parse(JSON.stringify(CAR_DEF.engine)), d0 && d0.engine); d.tire = Object.assign({}, CAR_DEF.tire, d0 && d0.tire);
+  d.engine = Object.assign({}, JSON.parse(JSON.stringify(CAR_DEF.engine)), d0 && d0.engine); d.tire = Object.assign({}, CAR_DEF.tire, d0 && d0.tire); d.cam = Object.assign({}, CAR_DEF.cam, d0 && d0.cam);
   return d;
 }
 // Wirkungsgrad des Motors: am besten bei mittlerer Drehzahl und viel Last, schlechter bei hoher Drehzahl (sportlich) und wenig Last

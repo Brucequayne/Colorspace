@@ -7,7 +7,7 @@ import { aktuellesAuto } from "le/autos.js";
 import { capOf } from "le/car.js";
 
 addTexts({
-  dHelp: L2("W/↑ Gas · S/↓ Bremse, im Stand rückwärts · A/D lenken · Leertaste Handbremse · T Tempomat (Q/E −/+ 5 km/h) · F tanken · C Kamera · R zurück zum Start · Esc Pause", "W/↑ throttle · S/↓ brake, reverse when stopped · A/D steer · Space handbrake · T cruise control (Q/E −/+ 5 km/h) · F refuel · C camera · R back to start · Esc pause"),
+  dHelp: L2("W/↑ Gas · S/↓ Bremse, im Stand rückwärts · A/D lenken · Leertaste Handbremse · T Tempomat (Q/E −/+ 5 km/h) · F tanken · C Kamera · Alt halten: umschauen · R zurück zum Start · Esc Pause", "W/↑ throttle · S/↓ brake, reverse when stopped · A/D steer · Space handbrake · T cruise control (Q/E −/+ 5 km/h) · F refuel · C camera · hold Alt: look around · R back to start · Esc pause"),
   dTank: L2("Tank", "Fuel"), dAkku: L2("Akku", "Battery"), dEvF: L2("E-Auto: auf einer Ladeplatte anhalten, dann lädt der Akku.", "Electric car: stop on a charging pad to charge the battery."),
   dLaedt: L2("⚡ Lädt · {p} %", "⚡ Charging · {p} %"), dEmptyE: L2("Akku leer! Zu einer Ladeplatte schieben lassen (R = zurück zum Start).", "Battery empty! R = back to start."), dConsE: L2("{n} kWh/100 km · Ø {a} · Reichweite {r} km", "{n} kWh/100 km · avg {a} · range {r} km"), dCruise: L2("Tempomat {v} km/h", "Cruise {v} km/h"), dCruiseOff: L2("Tempomat aus", "Cruise off"), dCruiseMin: L2("Tempomat ab 20 km/h", "Cruise control from 20 km/h"),
   dEmpty: L2("Tank leer! F zum Tanken.", "Out of fuel! F to refuel."), dFuel: L2("Getankt: +{l} l · Tank {p} %", "Refuelled: +{l} l · fuel {p} %"), dFull: L2("Der Tank ist voll.", "The tank is full."),
@@ -26,6 +26,12 @@ export class Drive {
     const ak = aktuellesAuto(), def = this.opts.carDef || ak.def;
     this.car = new Car(this.world, def); this.car.fuelX = ak.fuelX; this.consS = 0;
     this.camMode = 0; this.camPos = new THREE.Vector3(); this.camLook = new THREE.Vector3(); this.paused = false;
+    this.camDir = new THREE.Vector3(0, 0, 1); this.hq = new THREE.Quaternion(); this.hqInit = false;   /* seit v0.30.2: träge Kamera */
+    this.alt = false; this.altRef = { x: 0, y: 0 }; this.mp = { x: innerWidth / 2, y: innerHeight / 2 }; this.ly = 0; this.lp = 0;   /* Alt gehalten = Umschauen */
+    this.onMP = (e) => { this.mp.x = e.clientX; this.mp.y = e.clientY; };
+    this.onKU = (e) => { if (e.code === "AltLeft" || e.code === "AltRight") this.alt = false; };
+    this.onBl = () => { this.alt = false; };
+    window.addEventListener("pointermove", this.onMP); window.addEventListener("keyup", this.onKU); window.addEventListener("blur", this.onBl);
     const race = !!this.opts.race;
     if (race && !(this.world.road && this.world.road.closed && this.world.road.S.length > 1)) { this.app.toast(t("dRaceNo")); this.opts.race = false; }
     this.race = new Race(this.world, this.opts.race); this.cpm = new CheckpointMarkers(this.world, this.opts.race); this.cpm.build();
@@ -42,10 +48,12 @@ export class Drive {
     if (this.race) this.race.reset();
     this.snapCam();
   }
-  snapCam() { const c = this.car; this.camPos.copy(c.p).add(new THREE.Vector3(0, 3, -8).applyQuaternion(c.q)); this.camLook.copy(c.p); }
+  snapCam() { const c = this.car; this.camPos.copy(c.p).add(new THREE.Vector3(0, 3, -8).applyQuaternion(c.q)); this.camLook.copy(c.p); this.camDir.set(0, 0, 1).applyQuaternion(c.q).setY(0).normalize(); this.hq.copy(c.q); this.ly = this.lp = 0; }
   key(e) {
     if (e.code === "Escape") { this.pause(!this.paused); return true; }
     if (this.paused) return false;
+    if ((e.code === "AltLeft" || e.code === "AltRight") && !e.repeat) { this.alt = true; this.altRef = { x: this.mp.x, y: this.mp.y }; return true; }
+    if (e.code === "AltLeft" || e.code === "AltRight") return true;
     if (e.code === "KeyC") { this.camMode = (this.camMode + 1) % 3; return true; }
     if (e.code === "KeyR") { this.reset(); return true; }
     if (e.code === "KeyT" && !e.repeat) {   // Tempomat an/aus (seit v0.26)
@@ -76,18 +84,37 @@ export class Drive {
     // Kamera: 0 = Verfolger, 1 = weit, 2 = Motorhaube
     const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(c.q); fwd.y = 0; fwd.normalize();
     const vdir = c.v.clone().setY(0); const sp = vdir.length(); if (sp > 3) fwd.lerp(vdir.normalize(), 0.35).normalize();
-    const cam = this.app.engine.camera, dist = this.camMode === 1 ? 13 : 7.2, ht = this.camMode === 1 ? 4.6 : 2.5;
-    if (this.camMode === 2) {
-      cam.position.copy(c.p).add(new THREE.Vector3(0, 0.75, 0.6).applyQuaternion(c.q)); cam.quaternion.copy(c.q).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI));
+    const cam = this.app.engine.camera, hc = Object.assign({ x: 0, y: 0.75, z: 0.6, pitch: 0, fov: 55 }, c.def.cam || {}), UP = new THREE.Vector3(0, 1, 0);
+    // Umschauen mit gehaltener Alt-Taste (Maus relativ zur Position beim Drücken); beim Loslassen weich zurück
+    const W = Math.max(400, innerWidth), H = Math.max(300, innerHeight), hood = this.camMode === 2;
+    const ty = this.alt && !this.paused ? clamp(-(this.mp.x - this.altRef.x) / W * 3.4, hood ? -2.6 : -3.1, hood ? 2.6 : 3.1) : 0;
+    const tp = this.alt && !this.paused ? clamp((this.mp.y - this.altRef.y) / H * 1.6, hood ? -0.9 : -0.5, hood ? 0.9 : 1.2) : 0;
+    const kl = 1 - Math.exp(-dt * (this.alt ? 14 : 4.5)); this.ly += (ty - this.ly) * kl; this.lp += (tp - this.lp) * kl;
+    if (hood) {
+      if (!this.hqInit) { this.hq.copy(c.q); this.hqInit = true; }
+      this.hq.slerp(c.q, 1 - Math.exp(-dt * 11));   /* Blick folgt dem Auto minimal verzögert */
+      cam.position.copy(c.p).add(new THREE.Vector3(hc.x, hc.y, hc.z).applyQuaternion(c.q));
+      cam.quaternion.copy(this.hq).multiply(new THREE.Quaternion().setFromAxisAngle(UP, Math.PI)).multiply(new THREE.Quaternion().setFromAxisAngle(UP, this.ly)).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -this.lp + (hc.pitch || 0) * Math.PI / 180));
       this.camPos.copy(cam.position); this.camLook.copy(c.p);
     } else {
-      const want = c.p.clone().addScaledVector(fwd, -dist).add(new THREE.Vector3(0, ht, 0)), k = 1 - Math.exp(-dt * 6);
-      this.camPos.lerp(want, k);
-      const g = this.world.ground(this.camPos.x, this.camPos.z, {}); if (this.camPos.y < g.h + 1) this.camPos.y = g.h + 1;
-      this.camLook.lerp(c.p.clone().addScaledVector(fwd, 4).add(new THREE.Vector3(0, 1, 0)), 1 - Math.exp(-dt * 10));
-      cam.position.copy(this.camPos); cam.lookAt(this.camLook);
+      this.hqInit = false;
+      this.camDir.lerp(fwd, 1 - Math.exp(-dt * 2.2)); if (this.camDir.lengthSq() < 1e-6) this.camDir.copy(fwd); this.camDir.normalize();   /* Blickrichtung hängt träge hinter der Fahrtrichtung */
+      const dist = (this.camMode === 1 ? 13 : 7.4) + clamp(sp * 0.02, 0, 2), ht = this.camMode === 1 ? 5.8 : 3.4;
+      const want = c.p.clone().addScaledVector(this.camDir, -dist).add(new THREE.Vector3(0, ht, 0));
+      this.camPos.lerp(want, 1 - Math.exp(-dt * 3.4));
+      const g0 = this.world.ground(this.camPos.x, this.camPos.z, {}); if (this.camPos.y < g0.h + 1) this.camPos.y = g0.h + 1;
+      this.camLook.lerp(c.p.clone().addScaledVector(this.camDir, 4).add(new THREE.Vector3(0, 1.3, 0)), 1 - Math.exp(-dt * 5));
+      let cp = this.camPos.clone(), lk = this.camLook.clone();
+      if (Math.abs(this.ly) + Math.abs(this.lp) > 0.002) {   /* Kamera um das Auto herumschwenken */
+        const P = c.p.clone().add(new THREE.Vector3(0, 1.2, 0)), rel = cp.clone().sub(P), len = rel.length(), hr = Math.hypot(rel.x, rel.z) || 1e-3;
+        const el = clamp(Math.atan2(rel.y, hr) + this.lp, -0.15, 1.45), hd = new THREE.Vector3(rel.x, 0, rel.z).normalize().applyAxisAngle(UP, this.ly);
+        cp = P.clone().addScaledVector(hd, Math.cos(el) * len).add(new THREE.Vector3(0, Math.sin(el) * len, 0));
+        const g1 = this.world.ground(cp.x, cp.z, {}); if (cp.y < g1.h + 0.8) cp.y = g1.h + 0.8;
+        lk.lerp(P, clamp((Math.abs(this.ly) + Math.abs(this.lp)) * 4, 0, 1));
+      }
+      cam.position.copy(cp); cam.lookAt(lk);
     }
-    cam.fov = 55 + clamp(sp * 0.35, 0, 14); cam.updateProjectionMatrix();
+    cam.fov = (hood ? hc.fov : 55) + clamp(sp * 0.35, 0, 14); cam.updateProjectionMatrix();
     this.app.engine.focus(c.p);
     this.raceHud(dt); this.fuelHud(dt);
     // Anzeige
@@ -145,5 +172,5 @@ export class Drive {
     return false;
   }
   set(id, v) { const e = document.getElementById(id); if (e && e.textContent !== String(v)) e.textContent = v; }
-  dispose() { this.cpm.dispose(); this.car.dispose(); this.hud.remove(); if (this.pm) this.pm.remove(); }
+  dispose() { window.removeEventListener("pointermove", this.onMP); window.removeEventListener("keyup", this.onKU); window.removeEventListener("blur", this.onBl); this.cpm.dispose(); this.car.dispose(); this.hud.remove(); if (this.pm) this.pm.remove(); }
 }

@@ -399,6 +399,15 @@ window.PATCHNOTES = {
       en: ["WeFX is here: a new video tool for creative effects, built like Frame Painter (large preview, player with I/O range, fullscreen, foldable bar)", "Effect chain: effects work one after another from top to bottom, each gets the result of the one before. Change the order by drag and drop on the handle or with the arrow keys", "Every effect has its own sliders, a mix slider for its strength, and can be switched off, duplicated and reset", "First three effects: wave, RGB split and pixel (blocks or dot grid)", "Export as Full HD MP4 at 24, 25, 30 or 60 frames per second, with sound and only inside the I/O range, plus single frame as PNG", "Each effect lives in its own file, so effects can grow as deep as needed later without making the tool shaky"] }
   ],
   leaarn: [
+    { v: "0.30.2", t: "2026-12-02T02:16:00+01:00",
+      de: ["Fahren: Mit gehaltener Alt-Taste schaust du dich um. Die Maus schwenkt die Kamera um das Auto (in der Motorhaubenansicht dreht sich der Blick). Beim Loslassen schwenkt die Kamera weich in die normale Position zurück.",
+        "Die Verfolgerkamera sitzt etwas höher und weiter hinten.",
+        "Die Kamera ist träger: Sie folgt Richtungswechseln des Autos verzögert und sitzt dadurch nicht mehr starr an der Lenkbewegung. Die Motorhaubenkamera folgt dem Auto minimal verzögert.",
+        "Auto-Ersteller, Reiter „Specs“: neue Gruppe „Motorhaubenkamera“ mit Höhe, Vor/zurück, Seitlich, Neigung und Sichtfeld. Im Modell zeigt ein orangefarbener Punkt, wo die Kamera sitzt. Die Werte werden mit dem Auto gespeichert und exportiert."],
+      en: ["Driving: hold Alt to look around. The mouse swings the camera around the car (in bonnet view the view turns). On release the camera glides smoothly back to its normal position.",
+        "The chase camera sits a bit higher and further back.",
+        "The camera is more sluggish: it follows the car's direction changes with a delay, so it is no longer rigidly tied to your steering. The bonnet camera follows the car with a tiny delay.",
+        "Car creator, “Specs” tab: new group “Bonnet camera” with height, forward/back, sideways, tilt and field of view. An orange dot in the model shows where the camera sits. Values are saved and exported with the car."] },
     { v: "0.30.1", t: "2026-12-02T02:06:00+01:00",
       de: ["Auto-Ersteller: Beim Verschieben (G), Skalieren (S) und Extrudieren (E) wählst du die Achse jetzt wie in Blender mit der Maus: Mausrad gedrückt halten und in Richtung der gewünschten Achse ziehen, dann rastet die passende Achse ein (Hilfslinie in Achsfarbe). Die Tasten X/Y/Z funktionieren weiterhin, Strg rastet in Schritten ein."],
       en: ["Car creator: while moving (G), scaling (S) and extruding (E) you can now pick the axis with the mouse like in Blender: hold the middle mouse button and drag in the direction of the axis you want, and the matching axis locks in (guide line in the axis colour). X/Y/Z keys still work, Ctrl snaps in steps."] },

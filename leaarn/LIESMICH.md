@@ -268,6 +268,10 @@ Für mich zum Einbauen: Auto im Auto-Ersteller „Exportieren“ (JSON mit Fahrw
 
 In `carbau.js`: Während G/S/E speichert `down()` die gedrückte mittlere Taste in `op.mmb`; `move()` ruft dann `achseAusRichtung()` auf. Diese vergleicht die Zugrichtung der Maus mit den auf den Bildschirm projizierten Weltachsen (Winkel, gewichtet mit der Bildschirmlänge, damit eine auf die Kamera zeigende Achse nicht gewinnt) und setzt `op.axis`. X/Y/Z-Tasten bleiben.
 
+## Hotfix v0.30.2: Kamera beim Fahren
+
+`drive.js`: Verfolgerkamera mit träger Blickrichtung (`camDir`, Rate 2,2/s; Position 3,4/s, Blick 5/s). Alt gehalten: `ly`/`lp` (Gier/Nick) folgen der Mausposition relativ zum Druckzeitpunkt, beim Loslassen weich zurück auf 0; sie schwenken die Kamera um das Auto (Verfolger) bzw. drehen den Blick (Motorhaube, `hq` folgt dem Auto leicht verzögert). Motorhaubenkamera: `def.cam = {x,y,z,pitch,fov}` relativ zur Fahrzeugmitte (Standard in `CAR_DEF`, in `normCar` ergänzt), im Auto-Ersteller unter Specs; `Bau.camMark()` zeigt die Position im Modell.
+
 ## Speicher im Browser
 
 `leaarn-scene-v1` (Map), `leaarn-save-v1` (Geld, Lernstatistik), `leaarn-houses-v1` (Häuser aus dem Haus-Editor),
