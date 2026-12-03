@@ -926,6 +926,11 @@ window.PATCHNOTES = {
         "House editor (separate from the map editor) with floors, walls in plaster, brick and wood with windows and doors, a roof with slopes and gables, and furniture. Houses are exported as .txt."] }
   ],
   monstersarc: [
+    { v: "0.29.3", t: "2026-12-04T00:20:00+01:00",
+      de: ["Dein Arbeitsstand vom 4.12. ist jetzt fest im Spiel: 8 Monster (neu dazu: Flossy und Flosser) und 3 Attacken (neu dazu: Hieb).",
+           "Dadurch sehen alle Spieler diese Monster und Attacken, auch ohne eigenen Browser-Stand. Dein eigener Stand im Browser hat im Dev-Kit weiter Vorrang."],
+      en: ["Your work state from 4 Dec is now built into the game: 8 monsters (new: Flossy and Flosser) and 3 attacks (new: Hieb).",
+           "So every player sees these monsters and attacks, even without their own browser state. Your own state in the browser still takes priority in the dev kit."] },
     { v: "0.29.2", t: "2026-12-03T23:50:00+01:00",
       de: ["Stempel haben jetzt eine dritte Rotationsachse: Neben Drehung (um die Oberflächen-Normale) und Neigung gibt es den Regler „Kippen (3. Achse)“, der den Stempel um seine eigene Hochachse dreht (−180° bis 180°). Auf der Tastatur: F und G kippen in 8,6°-Schritten, neben Q/E (drehen) und R/T (neigen).",
            "Neuer Regler „Einsinken“ für jeden Stempel (0–150 %): Der Stempel wird entlang der Oberflächen-Normale in den Körper hineingeschoben und vom Körper verdeckt. So stehen Augen nicht mehr heraus, sondern sitzen halb im Kopf. Faustwert für normale Augen: 30–50 % = halb versenkt, ab etwa 70 % verschwindet das Auge ganz. Der Wert skaliert mit der Stempelgröße.",
