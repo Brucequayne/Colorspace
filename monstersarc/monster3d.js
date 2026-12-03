@@ -17,7 +17,7 @@
      spine: [{ p:[x,y,z], r, w }],   // Wirbel, Index 0 = vorne (Hals), w = Breite (x-Streckung)
      head:  [{ p, r, w }],           // Schädelknoten, Index 0 sitzt am Hals
      limbs: [{ pre, sym, slot, anc, j:[{ p, r }] }],   // Gelenke; Dicke eines Gelenks gilt bis zum nächsten Gelenk
-     stamps:[{ a, p, n, rot, tilt, s, sym, anc }],     // a = Asset-ID, anc = Anker (s/h/l/e)
+     stamps:[{ a, p, n, rot, tilt, roll, dep, s, sym, anc }],     // a = Asset-ID, anc = Anker (s/h/l/e)
      paint: [{ p, r, k, v, sym, anc }] }                // k 0 = Oberfläche (v = mat), 1 = Farbe (v = slot)
    Anker: { k:"s", i } Wirbel, { k:"h", i } Schädel, { k:"l", i, j } Gelenk, { k:"e", i } Gliedende (Füße/Hände). */
 (function () {
@@ -223,7 +223,7 @@
     });
     (Array.isArray(M.stamps) ? M.stamps : []).slice(0, 60).forEach(function (s) {
       if (!s || !asset(s.a)) return;
-      o.stamps.push({ a: s.a, p: v3(s.p, [0, 0, 0]), n: norm(v3(s.n, [0, 0, 1])), rot: clamp(s.rot, -7, 7, 0), tilt: clamp(s.tilt, -1.6, 1.6, 0), s: clamp(s.s, 0.2, 5, 1), sym: !!s.sym, mir: !!s.mir, anc: anc(s.anc) });
+      o.stamps.push({ a: s.a, p: v3(s.p, [0, 0, 0]), n: norm(v3(s.n, [0, 0, 1])), rot: clamp(s.rot, -7, 7, 0), tilt: clamp(s.tilt, -1.6, 1.6, 0), roll: clamp(s.roll, -3.15, 3.15, 0), dep: clamp(s.dep, 0, 1.5, 0), s: clamp(s.s, 0.2, 5, 1), sym: !!s.sym, mir: !!s.mir, anc: anc(s.anc) });
     });
     (Array.isArray(M.paint) ? M.paint : []).slice(0, 600).forEach(function (d) {
       if (!d) return; o.paint.push({ p: v3(d.p, [0, 0, 0]), r: clamp(d.r, 0.01, 1, 0.08), k: d.k ? 1 : 0, v: Math.round(clamp(d.v, 0, 4, 0)), sym: !!d.sym, anc: anc(d.anc) });
@@ -245,7 +245,9 @@
       o = s.p; Z = norm(s.n); Y = sub([0, 1, 0], mul(Z, Z[1])); if (len(Y) < 0.25) Y = sub([0, 0, 1], mul(Z, Z[2])); Y = norm(Y); X = cross(Y, Z);
       var c1 = Math.cos(s.rot), s1 = Math.sin(s.rot), X3 = add(mul(X, c1), mul(Y, s1)); Y = add(mul(X, -s1), mul(Y, c1)); X = X3;
     }
+    if (s.dep) o = sub(o, mul(Z, s.dep * 0.08 * s.s));   // Einsinken (seit v0.29.2): entlang der Oberflächen-Normale ins Modell hinein, Teile im Körper werden vom Körper verdeckt
     if (s.tilt) { var ct = Math.cos(s.tilt), st = Math.sin(s.tilt), Y2 = add(mul(Y, ct), mul(Z, st)); Z = add(mul(Y, -st), mul(Z, ct)); Y = Y2; }
+    if (s.roll) { var cr = Math.cos(s.roll), sr = Math.sin(s.roll), X4 = add(mul(X, cr), mul(Z, -sr)); Z = add(mul(X, sr), mul(Z, cr)); X = X4; }   // dritte Achse (seit v0.29.2): Drehung um die Hochachse des Stempels
     return { o: o, X: X, Y: Y, Z: Z };
   }
   function mirrorPrim(P) {
@@ -563,7 +565,7 @@
 
   // ---------- Grundkörper ----------
   function N(p, r, w) { return { p: p, r: r, w: w || 1 }; }
-  function st(a, p, n, o) { o = o || {}; return { a: a, p: p, n: norm(n), rot: o.rot || 0, tilt: o.tilt || 0, s: o.s || 1, sym: !!o.sym, anc: o.anc || null }; }
+  function st(a, p, n, o) { o = o || {}; return { a: a, p: p, n: norm(n), rot: o.rot || 0, tilt: o.tilt || 0, roll: o.roll || 0, dep: o.dep || 0, s: o.s || 1, sym: !!o.sym, anc: o.anc || null }; }
   function snapStamps(M) {   // Stempel genau auf die Oberfläche setzen (Grundkörper werden grob beschrieben)
     var B = build(M, { noStamps: 1 });
     M.stamps.forEach(function (s) {

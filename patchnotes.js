@@ -926,6 +926,13 @@ window.PATCHNOTES = {
         "House editor (separate from the map editor) with floors, walls in plaster, brick and wood with windows and doors, a roof with slopes and gables, and furniture. Houses are exported as .txt."] }
   ],
   monstersarc: [
+    { v: "0.29.2", t: "2026-12-03T23:50:00+01:00",
+      de: ["Stempel haben jetzt eine dritte Rotationsachse: Neben Drehung (um die Oberflächen-Normale) und Neigung gibt es den Regler „Kippen (3. Achse)“, der den Stempel um seine eigene Hochachse dreht (−180° bis 180°). Auf der Tastatur: F und G kippen in 8,6°-Schritten, neben Q/E (drehen) und R/T (neigen).",
+           "Neuer Regler „Einsinken“ für jeden Stempel (0–150 %): Der Stempel wird entlang der Oberflächen-Normale in den Körper hineingeschoben und vom Körper verdeckt. So stehen Augen nicht mehr heraus, sondern sitzen halb im Kopf. Faustwert für normale Augen: 30–50 % = halb versenkt, ab etwa 70 % verschwindet das Auge ganz. Der Wert skaliert mit der Stempelgröße.",
+           "Bestehende Monster bleiben unverändert (Kippen 0°, Einsinken 0 %). Beide Werte werden mit dem Monster gespeichert und exportiert; alte Dateien lassen sich weiter laden."],
+      en: ["Stamps now have a third rotation axis: besides rotation (around the surface normal) and tilt there is a \u201cRoll (3rd axis)\u201d slider that turns the stamp around its own up axis (\u2212180\u00b0 to 180\u00b0). On the keyboard: F and G roll in 8.6\u00b0 steps, next to Q/E (rotate) and R/T (tilt).",
+           "New \u201cSink in\u201d slider for every stamp (0\u2013150 %): the stamp is pushed into the body along the surface normal and covered by the body. Eyes no longer stick out but sit half inside the head. Rule of thumb for normal eyes: 30\u201350 % = half sunk, from about 70 % the eye disappears completely. The value scales with the stamp size.",
+           "Existing monsters stay unchanged (roll 0\u00b0, sink 0 %). Both values are saved and exported with the monster; old files still load."] },
     { v: "0.29.1", t: "2026-11-29T09:45:00+01:00",
       de: ["Vegetation wird jetzt gebacken: Niedrige Pflanzen werden je 128-px-Kachel zusammen in ein Bild gezeichnet, statt jede einzeln in jedem Bild. Hohe Pflanzen (hohes Gras, Korn, Schilf, Wildblumen) werden in Streifen gebacken und an der richtigen Tiefe einsortiert. Wo die Figur steht, bleiben sie einzeln, damit sie sich beim Durchlaufen weiter biegen.",
            "Der Look bleibt gleich: In der Spielansicht ist jedes Bild pixelgenau wie vorher. Das Wiegen im Wind wird je Kachel alle 4 Bilder neu gebacken, also 15-mal pro Sekunde, und versetzt, damit nie alle Kacheln im selben Bild dran sind.",

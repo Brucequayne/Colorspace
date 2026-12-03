@@ -124,3 +124,7 @@ Wiesen sind das rund 8000 pro Bild. Jetzt in `world.js`:
 und gibt danach den fertigen Chunk zurück, sonst `null`. `buildChunk` = `startChunk(...).step(null)` (alles auf einmal).
 `world.buildChunks` baut Chunks außerhalb des Bildes so über mehrere Bilder (offene Aufträge in `world.jobs`,
 Budget Standard 5 ms). Sichtbare Chunks werden wie bisher sofort fertig gebaut. Das Ergebnis ist Pixel für Pixel gleich.
+
+## Stempel: dritte Achse und Einsinken (seit v0.29.2)
+Stempel (`stamps` im Modell, `monster3d.js`) haben zusätzlich `roll` (Drehung um die Stempel-Hochachse, −π…π) und `dep` (Einsinken 0…1,5). `stampFrame` rechnet in der Reihenfolge Drehung (`rot`, um die Normale) → Neigung (`tilt`) → Kippen (`roll`); Einsinken verschiebt den Ursprung vor der Neigung um `dep · 0,08 · Größe` entlang der Oberflächen-Normale ins Modell. Fehlende Felder in alten Daten gelten als 0. Editor: Regler `st_roll`/`st_dep`, Tasten F/G (kippen).
+

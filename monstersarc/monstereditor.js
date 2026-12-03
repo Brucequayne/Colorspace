@@ -158,8 +158,10 @@
           slider("st_s", L2("Größe", "Size"), 0.2, 5, 0.05, s.s, function (v) { return Math.round(v * 100) + "%"; }) +
           slider("st_rot", L2("Drehung", "Rotation"), -3.14, 3.14, 0.02, s.rot, function (v) { return Math.round(v * 57.3) + "°"; }) +
           slider("st_tilt", L2("Neigung", "Tilt"), -1.5, 1.5, 0.02, s.tilt, function (v) { return Math.round(v * 57.3) + "°"; }) +
+          slider("st_roll", L2("Kippen (3. Achse)", "Roll (3rd axis)"), -3.14, 3.14, 0.02, s.roll || 0, function (v) { return Math.round(v * 57.3) + "°"; }) +
+          slider("st_dep", L2("Einsinken", "Sink in"), 0, 1.5, 0.02, s.dep || 0, function (v) { return Math.round(v * 100) + "%"; }) +
           '<div class="row2"><button type="button" data-a="stok" class="">' + L2("Bestätigen", "Confirm") + ' <kbd>Enter</kbd></button><button type="button" data-a="stdel">' + L2("Entfernen", "Remove") + ' <kbd>Entf</kbd></button></div>' +
-          '<div class="hint">' + L2("Ziehen = auf der Oberfläche verschieben, Mausrad = Größe, <kbd>Q</kbd>/<kbd>E</kbd> drehen, <kbd>R</kbd>/<kbd>T</kbd> neigen.", "Drag = move on the surface, wheel = size, <kbd>Q</kbd>/<kbd>E</kbd> rotate, <kbd>R</kbd>/<kbd>T</kbd> tilt.") + '</div></div>';
+          '<div class="hint">' + L2("Ziehen = auf der Oberfläche verschieben, Mausrad = Größe, <kbd>Q</kbd>/<kbd>E</kbd> drehen, <kbd>R</kbd>/<kbd>T</kbd> neigen, <kbd>F</kbd>/<kbd>G</kbd> kippen. Einsinken = Stempel ragt weniger aus dem Körper (z. B. Augen).", "Drag = move on the surface, wheel = size, <kbd>Q</kbd>/<kbd>E</kbd> rotate, <kbd>R</kbd>/<kbd>T</kbd> tilt, <kbd>F</kbd>/<kbd>G</kbd> roll. Sink in = the stamp sticks out less (e.g. eyes).") + '</div></div>';
       } else h += '<div class="hint">' + L2("Stempel wählen und auf das Monster klicken. Füße und Hände rasten an den Enden der Glieder ein. Rauten anklicken = gesetzten Stempel wieder bearbeiten, Rechtsklick = entfernen.", "Pick a stamp and click on the monster. Feet and hands snap to the ends of limbs. Click a diamond = edit a placed stamp again, right click = remove.") + '</div>';
     } else {
       var b = S.brush;
@@ -503,6 +505,7 @@
       var sp2 = Mo.stamps[S.pend], kc = false;
       if (I.hit("q")) { sp2.rot -= 0.15; kc = true; } if (I.hit("e")) { sp2.rot += 0.15; kc = true; }
       if (I.hit("r")) { sp2.tilt = Math.max(-1.5, sp2.tilt - 0.1); kc = true; } if (I.hit("t")) { sp2.tilt = Math.min(1.5, sp2.tilt + 0.1); kc = true; }
+      if (I.hit("f")) { sp2.roll = (sp2.roll || 0) - 0.15; kc = true; } if (I.hit("g")) { sp2.roll = (sp2.roll || 0) + 0.15; kc = true; }
       if (kc) { changed(false); syncStampSliders(); }
       if (I.hit("Enter")) { S.pend = -1; renderPanel(); }
       if (I.hit("Delete") || I.hit("Backspace")) removeNode({ k: "st", i: S.pend });
@@ -533,7 +536,7 @@
   function addStamp(hit, mx, my) {
     var Mo = M(); if (Mo.stamps.length >= 60) { say(L2("Höchstens 60 Stempel.", "At most 60 stamps."), true); return; }
     pushUndo();
-    var s = { a: D.A[S.cat][S.aIdx].id, p: hit.p, n: hit.n, rot: 0, tilt: 0, s: 1, sym: false, anc: null };
+    var s = { a: D.A[S.cat][S.aIdx].id, p: hit.p, n: hit.n, rot: 0, tilt: 0, roll: 0, dep: 0, s: 1, sym: false, anc: null };
     placeStampAt(s, hit, mx, my); Mo.stamps.push(s); S.pend = Mo.stamps.length - 1;
     S.drag = { k: "stmove", P: D.build(Mo, { exclude: S.pend }).P, moved: 1 };
     changed(true);
@@ -552,7 +555,7 @@
   }
   function syncStampSliders() {
     var s = S.pend >= 0 ? M().stamps[S.pend] : null; if (!s || !S.host) return;
-    [["st_s", s.s, function (v) { return Math.round(v * 100) + "%"; }], ["st_rot", s.rot, function (v) { return Math.round(v * 57.3) + "°"; }], ["st_tilt", s.tilt, function (v) { return Math.round(v * 57.3) + "°"; }]].forEach(function (q) {
+    [["st_s", s.s, function (v) { return Math.round(v * 100) + "%"; }], ["st_rot", s.rot, function (v) { return Math.round(v * 57.3) + "°"; }], ["st_tilt", s.tilt, function (v) { return Math.round(v * 57.3) + "°"; }], ["st_roll", s.roll || 0, function (v) { return Math.round(v * 57.3) + "°"; }], ["st_dep", s.dep || 0, function (v) { return Math.round(v * 100) + "%"; }]].forEach(function (q) {
       var i = S.host.querySelector('[data-k="' + q[0] + '"]'), o = S.host.querySelector('[data-o="' + q[0] + '"]'); if (i) i.value = q[1]; if (o) o.textContent = q[2](q[1]);
     });
   }
@@ -733,7 +736,7 @@
     if (k === "scl") { m.scale = Math.round(Math.pow(2, +v) * 1000) / 1000; measured(); if (o) o.textContent = sclFmt(v); keep(); return; }
     if (k === "res") { setRes(v); if (o) o.textContent = S.res + " px"; keep(); return; }
     if (k === "br_r") { S.brush.r = +v; if (o) o.textContent = Math.round(v * 100); return; }
-    if (k === "st_s" || k === "st_rot" || k === "st_tilt") {
+    if (k === "st_s" || k === "st_rot" || k === "st_tilt" || k === "st_roll" || k === "st_dep") {
       var s = S.pend >= 0 ? M().stamps[S.pend] : null; if (!s) return;
       if (performance.now() - S.uT > 700) pushUndo(); S.uT = performance.now();
       s[k.slice(3)] = +v; syncStampSliders(); changed(false); return;
@@ -839,7 +842,7 @@
     }
     var tn = { shape: L2("Formen", "Shape"), limb: L2("Glieder", "Limbs"), stamp: L2("Stempel", "Stamps"), paint: L2("Pinsel", "Brush"), move: L2("Bewegen", "Move") }[S.tool];
     txt(ctx, tn + (M().sym ? L2(" · Symmetrie an", " · symmetry on") : L2(" · Symmetrie aus", " · symmetry off")), 8, 8);
-    if (S.tool === "stamp" && S.pend >= 0) txt(ctx, L2("Stempel: ziehen · Mausrad Größe · Q/E drehen · R/T neigen · Enter bestätigen", "Stamp: drag · wheel size · Q/E rotate · R/T tilt · Enter confirm"), 8, MA.H - 18, "#F4D6CE");
+    if (S.tool === "stamp" && S.pend >= 0) txt(ctx, L2("Stempel: ziehen · Mausrad Größe · Q/E drehen · R/T neigen · F/G kippen · Enter bestätigen", "Stamp: drag · wheel size · Q/E rotate · R/T tilt · F/G roll · Enter confirm"), 8, MA.H - 18, "#F4D6CE");
   }
   function renderFlow(ctx) {
     ctx.drawImage(background(), 0, 0);
