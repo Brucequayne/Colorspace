@@ -108,8 +108,9 @@ export class Drive {
       this.stM += (cmd - this.stM) * (1 - Math.exp(-dt * 7)); inp.steer = this.stM; this.stS = inp.steer;
     } else {
       if (this.mouseSteer) this.aimYaw = null;
-      const f = clamp((kmh - 60) / 100, 0, 1);   // ab 60 km/h glätten, bei 160 km/h voll
-      if (f > 0 && !this.app.input.pad) { const tau = 0.04 + 0.32 * f, target = inp.steer * (1 - 0.3 * f); this.stS += (target - this.stS) * (1 - Math.exp(-dt / tau)); inp.steer = this.stS; }
+      const sm = clamp((this.app.settings.steerSmooth == null ? 100 : this.app.settings.steerSmooth) / 100, 0, 2);   // Stärke aus den Einstellungen (seit v0.13), 0 = aus
+      const f = clamp((kmh - 60) / 100, 0, 1) * sm;   // ab 60 km/h glätten, bei 160 km/h voll
+      if (f > 0 && !this.app.input.pad) { const tau = 0.04 + 0.32 * f, target = inp.steer * (1 - Math.min(0.6, 0.3 * f)); this.stS += (target - this.stS) * (1 - Math.exp(-dt / tau)); inp.steer = this.stS; }
       else this.stS = inp.steer;
       this.stM = inp.steer;
     }

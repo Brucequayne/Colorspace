@@ -18,6 +18,7 @@ import { autoRace } from "rc/strecken.js";
 const CSS = `
 /* Raycrr v0.12: Rennstrecken, Rennanzeige, Maussteuerung */
 .rc-mbox[hidden]{display:none!important}
+.rc-srange{width:100%;accent-color:#ED6A5E;margin:2px 0 0}
 .rc-trwrap{position:absolute;left:7vw;top:50%;transform:translateY(-50%);width:min(560px,86vw);max-height:86vh;overflow-y:auto;background:rgba(22,23,26,.92);border-left:4px solid #ED6A5E;padding:18px 20px}
 .rc-trhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.rc-trhead h2{margin:0;font-size:28px}
 .rc-trcar{display:flex;align-items:center;gap:10px;margin:0 0 12px;color:#C6C5B9;font-weight:700}.rc-trcar select{flex:1;padding:6px 8px;background:#26292E;color:#fff;border:1px solid #44474D;font:inherit}
@@ -549,7 +550,7 @@ export function mount(host, lang, stamp) {
   host.innerHTML = "";
   const root = el("div", "rc-root"); host.appendChild(root);
   const engine = new Engine(root), ui = el("div", "rc-ui"); root.appendChild(ui);
-  const settings = Object.assign({ shadows: true, scale: 1, drive: "rwd", grass: 200 }, store.get(KEYS.settings, {}));
+  const settings = Object.assign({ shadows: true, scale: 1, drive: "rwd", grass: 200, steerSmooth: 100 }, store.get(KEYS.settings, {}));   // steerSmooth: Lenkglättung in % (seit Raycrr v0.13)
   engine.quality({ shadows: settings.shadows, scale: settings.scale });
   const world = new World(engine);
   // gespeicherte Szene, wenn sie zur aktuellen Standardkarte gehört; sonst Standardkarte laden (seit v0.20 aus raycrr/maps/hub.txt)

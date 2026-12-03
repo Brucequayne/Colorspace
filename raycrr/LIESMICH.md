@@ -37,6 +37,14 @@ ein Gewicht nach Abstand zum nächsten gewählten Punkt (`propFall`: voll bis H�
 - `drive.js`: `steering()` – Tastatur-Glättung ab 60 km/h (τ bis 0,36 s, Ausschlag bis −30 %), Maussteuerung J (`aimYaw`, Pointer Lock, Wunsch-Drehrate aus dem Richtungsfehler → Lenkwinkel wie beim Einspurmodell + Korrektur über die echte Drehrate). Ergebnis-Bild `zeigeErgebnis()`.
 - `carmesh.js`: `TIRE_N = 64`, `feinReifen()` verfeinert Drehkörper-Reifen (Profile über die Topologie, jedes alte Segment in K = round(64/M) Teile), angewendet in `normModell` und `carAusModell`.
 
+## Strecke, Box, Lenkglättung (seit v0.13)
+
+- `road.js`: Typ `strecke` (`TYPEN.strecke.track`), je Straße `tw` (Breite), `kmode` (`KMODES`: aus/innen/kurven/immer), `kw` (Curb-Breite, je Querschnitt `s.kw` statt fester `CW`).
+  `kerbs()` setzt `cl`/`cr` aus der Krümmung (enger als `KR` = 160 m). Jede Straße hat jetzt `uid`; `pit` = Parkbuchten `{ n, a, b, side, depth }` (Linien in `buildMesh`), `boxKey` = Lage der zugehörigen Box.
+- `objekte.js`: Objekt `box` (`BX`: 24 Garagen à 4,6 m, Tiefe 14 m), `sync()` legt die Boxengasse als Straße an bzw. führt sie nach (`e.rid` = `road.uid`), `unsync()` beim Löschen,
+  `carve()` ebnet das Gelände (eingebunden in `world.carve`), `hit()` zum Anklicken, Kollision `BOXCOLS`. Editor: `boxCheck()` rechnet nach Setzen/Ziehen/Drehen/Löschen Straßen + Gelände neu.
+- Einstellung `steerSmooth` (0–200 %, `app.settings`, Menü → Einstellungen), wirkt in `drive.js` `steering()`.
+
 ---
 
 *Ab hier die übernommene Beschreibung aus Leaarn (Pfade gelten mit `raycrr/` statt `leaarn/`).*

@@ -19,6 +19,7 @@ addTexts({
   mYes: L2("Ja, zurücksetzen", "Yes, reset"), mNo: L2("Abbrechen", "Cancel"), mHi: L2("Hallo {n}!", "Hi {n}!"),
   mPend: L2("warten im Laptop aufs Einsammeln", "waiting in the laptop to be collected"), mSet: L2("Einstellungen", "Settings"), mBack: L2("Zurück zu Color Space", "Back to Color Space"), mAcc: L2("Kontostand", "Balance"),
   mCode: L2("Masterpasswort", "Master password"), mDev: L2("Dev-kit", "Dev kit"), mWrong: L2("Falscher Code", "Wrong code"), mOk: L2("Öffnen", "Open"),
+  sSteer: L2("Lenkglättung", "Steering smoothing"), sSteerH: L2("Glättet die Tastatur-Lenkung ab 60 km/h, je schneller desto stärker. 0 % = aus, 100 % = Standard, 200 % = sehr weich.", "Smooths keyboard steering from 60 km/h, stronger the faster you go. 0 % = off, 100 % = default, 200 % = very soft."),
   sShadow: L2("Schatten", "Shadows"), sScale: L2("Auflösung", "Resolution"), sOn: L2("An", "On"), sOff: L2("Aus", "Off"),
   mSub: L2("Straßen bauen. Autos fahren. Rennen.", "Build roads. Drive cars. Race."),
   mFoot: L2("Version {v} · Grundlage aus Leaarn: Hub, Map-Editor mit neigbaren Straßen, Autos", "Version {v} · foundation from Leaarn: hub, map editor with banked roads, cars")
@@ -39,6 +40,7 @@ export class Menu {
       '<label>' + t("sShadow") + "</label>" + seg("shadows", [[true, "sOn"], [false, "sOff"]]) +
       '<label>' + t("sScale") + "</label>" + seg("scale", [[0.6, "60 %"], [0.8, "80 %"], [1, "100 %"]]) +
       '<label>' + t("sGrass") + "</label>" + seg("grass", [[50, "50 m"], [100, "100 m"], [200, "200 m"], [0, "sFar"]]) + '<p class="rc-dim rc-shint2">' + t("sGrassH") + "</p>" +
+      '<label>' + t("sSteer") + ' <b id="rc-ssv">' + s.steerSmooth + ' %</b></label><input type="range" class="rc-srange" data-sset="steerSmooth" min="0" max="200" step="10" value="' + s.steerSmooth + '"><p class="rc-dim rc-shint2">' + t("sSteerH") + "</p>" +
       "</details>" +
       '<a class="rc-mlink" href="#">← ' + t("mBack") + "</a></div>" +
       '<button class="rc-reset" data-m="reset">' + t("mReset") + "</button>" +
@@ -47,6 +49,7 @@ export class Menu {
       '<div class="rc-mfoot"><span>' + t("mFoot").replace("{v}", PR.VERSION) + "</span></div>");
     app.ui.appendChild(this.root);
     this.root.addEventListener("click", (e) => this.click(e));
+    this.root.addEventListener("input", (e) => { const k = e.target.getAttribute && e.target.getAttribute("data-sset"); if (!k) return; const S = this.app.settings; S[k] = +e.target.value; store.set(KEYS.settings, S); const em = this.root.querySelector("#rc-ssv"); if (em) em.textContent = S[k] + " %"; });
     this.root.addEventListener("change", (e) => { if (e.target.id === "rc-trcar") { const C = loadCars(); C.cur = +e.target.value; saveCars(C); } });
     if (opts && opts.tracks) this.tracks();
   }

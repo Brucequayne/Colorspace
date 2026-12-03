@@ -92,7 +92,7 @@ function buildOne(node, G) {
   // Seiten eines Arms aus einem Querschnitt: ccw-Seite (links vom Arm gesehen von der Mitte) = Straßenseite sg
   const sides = (A, s) => {
     const rc = A.sg > 0, kc = rc ? s.cr : s.cl, kw = rc ? s.cl : s.cr;
-    A.eC = s.w / 2 + (kc ? CW : 0); A.eW = s.w / 2 + (kw ? CW : 0); A.swC = !!(rc ? s.sr : s.sl); A.swW = !!(rc ? s.sl : s.sr);
+    A.eC = s.w / 2 + (kc ? (s.kw || CW) : 0); A.eW = s.w / 2 + (kw ? (s.kw || CW) : 0); A.swC = !!(rc ? s.sr : s.sl); A.swW = !!(rc ? s.sl : s.sr);
   };
   arms.forEach((A) => { A.sec = A.r.secAt(A.pos); sides(A, A.sec); });   // erst mit dem Querschnitt an der Kreuzung rechnen (echte Lage, auch wenn die Straße nicht durch die Mitte läuft)
   // Ecke zwischen Arm k und dem nächsten Arm (gegen den Uhrzeiger)

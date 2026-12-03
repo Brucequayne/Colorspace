@@ -25,8 +25,12 @@ export const GW = 2.2, KH = 0.15, KB = 0.18;   // Gehweg: Breite (mit Bordstein)
 export const TYPEN = {
   zwei: { w: 5.8, lanes: 2, gw: false }, "zwei-gw": { w: 5.8, lanes: 2, gw: true },
   ein: { w: 3.4, lanes: 1, one: true, gw: false }, "ein-gw": { w: 3.4, lanes: 1, one: true, gw: true },
-  rad: { w: 1.8, bike: true, gw: false }
+  rad: { w: 1.8, bike: true, gw: false },
+  // Rennstrecke (seit Raycrr v0.13): saubere Fahrbahn ohne Mittellinie, Breite (tw) und Curbs (kmode, kw) je Straße einstellbar
+  strecke: { w: 12, lanes: 0, track: true, gw: false }
 };
+export const KMODES = ["aus", "innen", "kurven", "immer"];   // Curbs: keine · Kurven-Innenseite · Kurven beidseitig · überall
+const KR = 160;   // Curbs in Kurven: ab diesem Radius (m) enger
 const BIKE = new THREE.Color("#8E4C44");
 const CURB = new THREE.Color("#9C9A93"), CURB2 = new THREE.Color("#B4B2AB");
 // Farben für die Kreuzungen (junction.js, seit v0.19.8)
@@ -62,7 +66,7 @@ function cr(p0, p1, p2, p3, t) { const t2 = t * t, t3 = t2 * t; return 0.5 * (2 
 
 export class Road {
   constructor() {
-    this.pts = []; this.closed = true; this.fall = 10;
+    this.pts = []; this.closed = true; this.fall = 10; this.uid = Math.random().toString(36).slice(2, 9); this.pit = null; this.tw = 12; this.kmode = "innen"; this.kw = CW;   // tw/kmode/kw nur für Typ „strecke“
     this.S = []; this.grid = new Map(); this.len = 0;
     this.mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.mat); this.mesh.receiveShadow = true; this.mesh.userData.road = true;
@@ -115,17 +119,17 @@ export class Road {
   sample() {
     const S = this.S = [], n = this.pts.length; this.len = 0;
     if (n < 2) return;
-    const segs = this.closed ? n : n - 1, up = new THREE.Vector3(0, 1, 0), TY = this.typ ? TYPEN[this.typ] : null;
+    const segs = this.closed ? n : n - 1, up = new THREE.Vector3(0, 1, 0), TY = this.typ ? TYPEN[this.typ] : null, TW = this.tyW(), KWs = TY && TY.track ? this.kw : CW;
     for (let i = 0; i < segs; i++) {
       const a = this.P(i - 1), b = this.P(i), c = this.P(i + 1), d = this.P(i + 2);
       const L = Math.hypot(c.x - b.x, c.z - b.z, c.y - b.y), steps = Math.max(2, Math.ceil(L / STEP));
       for (let s = 0; s < steps; s++) {
         const k = s / steps;
         S.push({ p: new THREE.Vector3(cr(a.x, b.x, c.x, d.x, k), cr(a.y, b.y, c.y, d.y, k), cr(a.z, b.z, c.z, d.z, k)),
-          w: TY ? TY.w : Math.max(3, cr(a.w, b.w, c.w, d.w, k)), bank: cr(a.bank, b.bank, c.bank, d.bank, k), cl: TY ? false : !!b.cl, cr: TY ? false : !!b.cr, sl: TY ? TY.gw : !!b.sl, sr: TY ? TY.gw : !!b.sr, gs: 1, seg: i, terr: b.t !== 0 && !b.b, forced: !!b.b });
+          w: TY ? TW : Math.max(3, cr(a.w, b.w, c.w, d.w, k)), bank: cr(a.bank, b.bank, c.bank, d.bank, k), cl: TY ? false : !!b.cl, cr: TY ? false : !!b.cr, sl: TY ? TY.gw : !!b.sl, sr: TY ? TY.gw : !!b.sr, gs: 1, kw: KWs, seg: i, terr: b.t !== 0 && !b.b, forced: !!b.b });
       }
     }
-    if (!this.closed) { const e = this.pts[n - 1]; S.push({ p: new THREE.Vector3(e.x, e.y, e.z), w: TY ? TY.w : e.w, bank: e.bank, cl: false, cr: false, sl: TY ? TY.gw : false, sr: TY ? TY.gw : false, gs: 1, seg: n - 2, terr: this.pts[n - 2].t !== 0 && !this.pts[n - 2].b, forced: !!this.pts[n - 2].b }); }
+    if (!this.closed) { const e = this.pts[n - 1]; S.push({ p: new THREE.Vector3(e.x, e.y, e.z), w: TY ? TW : e.w, bank: e.bank, cl: false, cr: false, sl: TY ? TY.gw : false, sr: TY ? TY.gw : false, gs: 1, kw: KWs, seg: n - 2, terr: this.pts[n - 2].t !== 0 && !this.pts[n - 2].b, forced: !!this.pts[n - 2].b }); }
     const m = S.length;
     for (let i = 0; i < m; i++) {
       const pa = S[this.closed ? (i - 1 + m) % m : Math.max(0, i - 1)].p, pb = S[this.closed ? (i + 1) % m : Math.min(m - 1, i + 1)].p;
@@ -137,6 +141,7 @@ export class Road {
       S[i].d = this.len; if (i > 0) this.len += S[i].p.distanceTo(S[i - 1].p), S[i].d = this.len;
     }
     if (this.closed && m > 1) this.len += S[m - 1].p.distanceTo(S[0].p);
+    if (TY && TY.track) this.kerbs();
     this.buildGrid();
   }
   // Höchste Stelle dieser Straße unter (x, z), die mindestens 3 m tiefer als y liegt (für Überführungen).
@@ -176,21 +181,36 @@ export class Road {
   }
   roadBelow(x, z, top) { if (!this.world) return false; for (const o of this.world.roads) if (o.S.length > 1 && o.lowerAt(x, z, top + 3, CW + 2, o === this ? -1e9 : null) > -Infinity) return true; return false; }
   // Innenseite der Brüstung (Abstand von der Mittellinie). Mit Gehweg rückt die Brüstung an dessen Außenkante (seit v0.16)
-  face(q, sd) { const w = sd < 0 ? q.sl : sd > 0 ? q.sr : false; return w ? q.w / 2 + ((sd < 0 ? q.cl : q.cr) ? CW : 0) + GW : q.w / 2 + CW + PW; }
+  face(q, sd) { const w = sd < 0 ? q.sl : sd > 0 ? q.sr : false, kw = q.kw || CW; return w ? q.w / 2 + ((sd < 0 ? q.cl : q.cr) ? kw : 0) + GW : q.w / 2 + kw + PW; }
   // Breite neben der Fahrbahn auf einer Seite (sd -1 links, +1 rechts): Kerb und Gehweg
-  side(q, sd) { return ((sd < 0 ? q.cl : q.cr) ? CW : 0) + ((sd < 0 ? q.sl : q.sr) ? GW : 0); }
+  side(q, sd) { return ((sd < 0 ? q.cl : q.cr) ? (q.kw || CW) : 0) + ((sd < 0 ? q.sl : q.sr) ? GW : 0); }
   segCount() { return this.closed ? this.S.length : this.S.length - 1; }
   buildGrid() {
-    const g = this.grid = new Map(), S = this.S, m = S.length, ext = this.maxHalf() + CW + 2.5 + Math.max(this.fall, 7) + 2;
+    const g = this.grid = new Map(), S = this.S, m = S.length, ext = this.maxHalf() + Math.max(CW, this.kw) + 2.5 + Math.max(this.fall, 7) + 2;
     for (let i = 0; i < this.segCount(); i++) {
       const a = S[i].p, b = S[(i + 1) % m].p;
       const x0 = Math.floor((Math.min(a.x, b.x) - ext) / GRID), x1 = Math.floor((Math.max(a.x, b.x) + ext) / GRID), z0 = Math.floor((Math.min(a.z, b.z) - ext) / GRID), z1 = Math.floor((Math.max(a.z, b.z) + ext) / GRID);
       for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { const k = x + "," + z; let l = g.get(k); if (!l) g.set(k, (l = [])); l.push(i); }
     }
   }
-  maxHalf() { const TY = this.typ && TYPEN[this.typ]; if (TY) return Math.max(3, TY.w / 2 + (TY.gw ? GW : 0)); let w = 3; this.pts.forEach((p) => { w = Math.max(w, p.w / 2 + (p.sl || p.sr ? GW : 0)); }); return w; }
+  // Breite eines Straßentyps (Strecke: einstellbar)
+  tyW() { const TY = this.typ && TYPEN[this.typ]; return TY ? (TY.track ? this.tw : TY.w) : 12; }
+  // Curbs der Rennstrecke (seit Raycrr v0.13): aus der Krümmung (Richtungsänderung je Meter) – Innenseite = Seite, zu der die Kurve dreht
+  kerbs() {
+    const S = this.S, m = S.length, md = this.kmode; if (m < 3) return;
+    if (md === "aus" || md === "immer") { S.forEach((s) => { s.cl = s.cr = md === "immer"; }); return; }
+    const hd = S.map((s) => Math.atan2(s.t.x, s.t.z)), kap = S.map((s, i) => {
+      const a = this.closed ? (i - 2 + m) % m : Math.max(0, i - 2), b = this.closed ? (i + 2) % m : Math.min(m - 1, i + 2); if (a === b) return 0;
+      let dh = hd[b] - hd[a]; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); const ds = S[a].p.distanceTo(S[i].p) + S[i].p.distanceTo(S[b].p); return ds > 0.01 ? dh / ds : 0;
+    });
+    const L = S.map((s, i) => kap[i] > 1 / KR), R = S.map((s, i) => kap[i] < -1 / KR);   // Richtung wächst = Kurve nach links
+    const grow = (A) => A.map((v, i) => { for (let k = -3; k <= 3; k++) { const j = this.closed ? (i + k + m) % m : i + k; if (j >= 0 && j < m && A[j]) return true; } return false; });
+    const GL = grow(L), GR = grow(R);
+    S.forEach((s, i) => { if (md === "kurven") s.cl = s.cr = GL[i] || GR[i]; else { s.cl = GL[i]; s.cr = GR[i]; } });
+  }
+  maxHalf() { const TY = this.typ && TYPEN[this.typ]; if (TY) return Math.max(3, this.tyW() / 2 + (TY.gw ? GW : 0) + (TY.track && this.kmode !== "aus" ? this.kw : 0)); let w = 3; this.pts.forEach((p) => { w = Math.max(w, p.w / 2 + (p.sl || p.sr ? GW : 0)); }); return w; }
   // Vorrang an Kreuzungen: breitere Straße (mit Gehweg) gewinnt, bei Gleichstand die ältere. Die andere lässt dort ihren Belag weg (kein Flackern)
-  prio() { const TY = this.typ && TYPEN[this.typ], w = TY ? TY.w + (TY.gw ? 1 : 0) : this.maxHalf() * 2; return w * 1000 - (this.world ? this.world.roads.indexOf(this) : 0); }
+  prio() { const TY = this.typ && TYPEN[this.typ], w = TY ? this.tyW() + (TY.gw ? 1 : 0) : this.maxHalf() * 2; return w * 1000 - (this.world ? this.world.roads.indexOf(this) : 0); }
   // Nächster Straßenabschnitt zu (x, z): Lage entlang (i, u), seitlicher Abstand d (+ = rechts), Höhe der Mittellinie usw.
   nearest(x, z) {
     const l = this.grid.get(Math.floor(x / GRID) + "," + Math.floor(z / GRID)); if (!l) return null;
@@ -204,7 +224,7 @@ export class Road {
     const a = best.a, b = best.b, u = best.u, r = new THREE.Vector3().lerpVectors(a.r, b.r, u).normalize();
     best.d = (x - best.cx) * r.x + (z - best.cz) * r.z; best.y = lerp(a.p.y, b.p.y, u); best.w = lerp(a.w, b.w, u); best.tan = lerp(a.tan, b.tan, u); best.r = r;
     best.t = new THREE.Vector3().lerpVectors(a.t, b.t, u).normalize(); best.curb = best.d < 0 ? a.cl : a.cr; best.dist = a.d + u * a.p.distanceTo(b.p);
-    best.cl = a.cl; best.cr = a.cr; best.sl = a.sl; best.sr = a.sr; best.sw = best.d < 0 ? a.sl : a.sr; best.walk = best.sw ? GW + (best.curb ? CW : 0) : 0;
+    best.cl = a.cl; best.cr = a.cr; best.sl = a.sl; best.sr = a.sr; best.sw = best.d < 0 ? a.sl : a.sr; best.kw = a.kw || CW; best.walk = best.sw ? GW + (best.curb ? best.kw : 0) : 0;
     best.br = u < 0.5 ? a.br : b.br; best.terr = a.terr && !best.br;
     // über das Ende einer offenen Straße hinaus (seit v0.19.8): over = Abstand hinter dem Ende, end = 0 Anfang / 1 Ende
     best.over = 0; best.end = -1;
@@ -219,10 +239,10 @@ export class Road {
   query(x, z) {
     const q = this.nearest(x, z); if (!q) return null;
     if (q.over > 0.02 || (this.jz.length && this.inZone(q.dist))) return null;   // hinter dem Ende keine Straße; in Kreuzungen antwortet die Kreuzung (seit v0.19.8)
-    const hw = q.w / 2, ad = Math.abs(q.d), sd = q.d < 0 ? -1 : 1, kw = q.curb ? CW : 0;
+    const hw = q.w / 2, ad = Math.abs(q.d), sd = q.d < 0 ? -1 : 1, kw = q.curb ? q.kw : 0;
     if (ad > (q.br ? this.face(q, sd) + 0.05 : hw + kw + (q.sw ? GW : q.curb ? 0 : 0.15))) return null;
-    let h = q.y - q.d * q.tan; const kind = q.sw && ad > hw + kw ? "walk" : ad > hw && q.curb && ad <= hw + CW ? "curb" : "road";
-    if (kind === "curb") h += 0.05 * (ad - hw) / CW;
+    let h = q.y - q.d * q.tan; const kind = q.sw && ad > hw + kw ? "walk" : ad > hw && q.curb && ad <= hw + q.kw ? "curb" : "road";
+    if (kind === "curb") h += 0.05 * (ad - hw) / q.kw;
     if (kind === "walk") h += KH;   // Gehweg: 15 cm über der Fahrbahn
     const lat = new THREE.Vector3(q.r.x, -q.tan, q.r.z).normalize(), n = new THREE.Vector3().crossVectors(lat, q.t).normalize();
     if (n.y < 0) n.negate();
@@ -233,7 +253,7 @@ export class Road {
   carve(x, z) {
     if (!this.S.length) return null;
     const q = this.nearest(x, z); if (!q) return null;
-    const hw = q.w / 2, edge = hw + (q.curb ? CW : 0) + (q.sw ? GW : 0), shoulder = edge + 2.5, ad = Math.abs(q.d), up = q.sw ? KH : 0;
+    const hw = q.w / 2, edge = hw + (q.curb ? q.kw : 0) + (q.sw ? GW : 0), shoulder = edge + 2.5, ad = Math.abs(q.d), up = q.sw ? KH : 0;
     // hinter dem Ende (seit v0.19.8): in einer Kreuzung nichts (die Kreuzung formt das Gelände), sonst runder Abschluss wie an den Seiten
     if (q.over > 0) {
       if (q.endJ) return null;
@@ -268,7 +288,7 @@ export class Road {
     const at = (s, off, y) => new THREE.Vector3(s.p.x + s.r.x * off, s.p.y - off * s.tan + (y || 0), s.p.z + s.r.z * off);   // Punkt quer zur Fahrbahn
     const col = new THREE.Color(), TY = this.typ ? TYPEN[this.typ] : null;
     // Gehweg je Abschnitt und Seite: weglassen, wo er auf der Fahrbahn einer anderen Straße läge (Kreuzung, Einmündung)
-    const wcut = S.map((a, i) => { const b = S[(i + 1) % m]; return [-1, 1].map((sd) => { if (!(sd < 0 ? a.sl : a.sr) || !this.cov) return false; const e = a.w / 2 + ((sd < 0 ? a.cl : a.cr) ? CW : 0); return [e + 0.3, e + GW * 0.5, e + GW - 0.2].some((o) => { const pa = at(a, sd * o, KH), pb = at(b, sd * o, KH), p2 = pa.lerp(pb, 0.5); return this.onRoad(p2.x, p2.z, p2.y - KH); }); }); });
+    const wcut = S.map((a, i) => { const b = S[(i + 1) % m]; return [-1, 1].map((sd) => { if (!(sd < 0 ? a.sl : a.sr) || !this.cov) return false; const e = a.w / 2 + ((sd < 0 ? a.cl : a.cr) ? a.kw : 0); return [e + 0.3, e + GW * 0.5, e + GW - 0.2].some((o) => { const pa = at(a, sd * o, KH), pb = at(b, sd * o, KH), p2 = pa.lerp(pb, 0.5); return this.onRoad(p2.x, p2.z, p2.y - KH); }); }); });
     for (let i = 0; i < this.segCount(); i++) {
       // Kreuzungs-Bereiche (seit v0.19.8) aussparen: Teilstücke mit exakten Querschnitten an den Rändern
       const A0 = S[i], B0 = S[(i + 1) % m], L0 = A0.p.distanceTo(B0.p) || 1e-6, da0 = A0.d;
@@ -299,13 +319,14 @@ export class Road {
       // Kerbs: abwechselnd rot/weiß je Querschnitt (2 m)
       const kc = (Math.floor(a.d / 2.2) & 1) ? COL.white : COL.red;
       let lo = a.L, lob = b.L, ro = a.R, rob = b.R;
-      if (a.cl && !cvL) { lo = at(a, -ha - CW, 0.06); lob = at(b, -hb - CW, 0.06); quad(lo, at(a, -ha, 0.01), at(b, -hb, 0.01), lob, kc); }
-      if (a.cr && !cvR) { ro = at(a, ha + CW, 0.06); rob = at(b, hb + CW, 0.06); quad(at(a, ha, 0.01), ro, rob, at(b, hb, 0.01), kc); }
+      const CWa = a.kw || CW;
+      if (a.cl && !cvL) { lo = at(a, -ha - CWa, 0.06); lob = at(b, -hb - CWa, 0.06); quad(lo, at(a, -ha, 0.01), at(b, -hb, 0.01), lob, kc); }
+      if (a.cr && !cvR) { ro = at(a, ha + CWa, 0.06); rob = at(b, hb + CWa, 0.06); quad(at(a, ha, 0.01), ro, rob, at(b, hb, 0.01), kc); }
       // Gehweg (seit v0.16): Bordstein (Kante + Oberseite), Pflaster bis zur Außenkante, Abschluss an Anfang und Ende
       const db = db0, pv = this.closed ? S[(i - 1 + m) % m] : S[i - 1], nx = S[(i + 1) % m];
       for (const sd of [-1, 1]) {
         const on = (sd < 0 ? a.sl && !cvL : a.sr && !cvR) && !wcut[i][sd < 0 ? 0 : 1]; if (!on) continue;
-        const kerb = (sd < 0 ? a.cl && !cvL : a.cr && !cvR), y0 = kerb ? 0.06 : 0.01, ea = ha + (kerb ? CW : 0), eb = hb + (kerb ? CW : 0);
+        const kerb = (sd < 0 ? a.cl && !cvL : a.cr && !cvR), y0 = kerb ? 0.06 : 0.01, ea = ha + (kerb ? CWa : 0), eb = hb + (kerb ? CWa : 0);
         const A = (o, y) => at(a, sd * o, y), B2 = (o, y) => at(b, sd * o, y);
         quad(A(ea, y0), A(ea, KH), B2(eb, KH), B2(eb, y0), CURB);                       // Bordstein-Kante
         quad(A(ea, KH), A(ea + KB, KH), B2(eb + KB, KH), B2(eb, KH), CURB2);            // Bordstein oben
@@ -327,8 +348,21 @@ export class Road {
       }
       }
     }
+    // Boxengasse (seit Raycrr v0.13): Parkbuchten auf einer Seite – Trennlinien quer, Längslinie zur Fahrspur
+    if (this.pit) {
+      const pt = this.pit, sd = pt.side < 0 ? -1 : 1, n = pt.n, dep = pt.depth || 6, Wl = 0.14;
+      for (let k = 0; k <= n; k++) {
+        const d = pt.a + (pt.b - pt.a) * k / n, sc = this.secAt(d); if (!sc) continue; const hw = sc.w / 2;
+        const A = at(sc, sd * (hw - 0.3), 0.018), B = at(sc, sd * (hw - dep), 0.018), tx = sc.t.x * Wl / 2, tz = sc.t.z * Wl / 2;
+        quad(new THREE.Vector3(A.x - tx, A.y, A.z - tz), new THREE.Vector3(B.x - tx, B.y, B.z - tz), new THREE.Vector3(B.x + tx, B.y, B.z + tz), new THREE.Vector3(A.x + tx, A.y, A.z + tz), COL.line);
+      }
+      for (let d = pt.a; d < pt.b - 0.01; d += 2) {
+        const a = this.secAt(d), b = this.secAt(Math.min(pt.b, d + 2)); if (!a || !b) continue; const o = (s2) => sd * (s2.w / 2 - dep);
+        quad(at(a, o(a) - 0.07, 0.018), at(a, o(a) + 0.07, 0.018), at(b, o(b) + 0.07, 0.018), at(b, o(b) - 0.07, 0.018), COL.line);
+      }
+    }
     // Sackgasse (seit v0.19.8): offenes Ende, das nicht in einer Kreuzung liegt, bekommt eine Stirnwand nach unten
-    if (!this.closed) [0, 1].forEach((k) => { if (this.jEnd[k]) return; const s = k ? S[m - 1] : S[0]; if (s.br) return; const l = s.cl ? at(s, -s.w / 2 - CW, 0.06) : s.L, r = s.cr ? at(s, s.w / 2 + CW, 0.06) : s.R; quad(l, r, lift(r, -1.2), lift(l, -1.2), COL.skirt); });
+    if (!this.closed) [0, 1].forEach((k) => { if (this.jEnd[k]) return; const s = k ? S[m - 1] : S[0]; if (s.br) return; const l = s.cl ? at(s, -s.w / 2 - (s.kw || CW), 0.06) : s.L, r = s.cr ? at(s, s.w / 2 + (s.kw || CW), 0.06) : s.R; quad(l, r, lift(r, -1.2), lift(l, -1.2), COL.skirt); });
     // Start/Ziel: Schachbrett am ersten Querschnitt (nur Hauptstrecke)
     const s0 = S[0], s1 = S[1], cols = 10, rows = this.main ? 2 : 0;
     for (let rr = 0; rr < rows; rr++) for (let c = 0; c < cols; c++) {
@@ -364,7 +398,7 @@ export class Road {
       for (let i = 0; i < this.segCount(); i++) {
         const a = S[i], b = S[(i + 1) % m]; if (!a.br || !b.br) continue;
         for (const sd of [-1, 1]) {
-          const wk = sd < 0 ? a.sl : a.sr, ea = a.w / 2 + ((sd < 0 ? a.cl : a.cr) ? CW : 0), eb = b.w / 2 + ((sd < 0 ? a.cl : a.cr) ? CW : 0);
+          const wk = sd < 0 ? a.sl : a.sr, ea = a.w / 2 + ((sd < 0 ? a.cl : a.cr) ? (a.kw || CW) : 0), eb = b.w / 2 + ((sd < 0 ? a.cl : a.cr) ? (a.kw || CW) : 0);
           const fa = this.face(a, sd), fb = this.face(Object.assign({}, b, { cl: a.cl, cr: a.cr, sl: a.sl, sr: a.sr }), sd), oa = fa + PT, ob = fb + PT, y0 = wk ? KH : 0.02;
           const A = (o, y) => at(a, sd * o, y), B2 = (o, y) => at(b, sd * o, y);
           if (!wk) quad(A(ea, 0.02), A(fa, 0.02), B2(fb, 0.02), B2(eb, 0.02), CON.c);   // Randstreifen (mit Gehweg liegt dort das Pflaster)
@@ -405,6 +439,6 @@ export class Road {
   }
   // Steuerpunkt-Abschnitt, der (x, z) am nächsten liegt (zum Einfügen)
   segAt(x, z) { const q = this.nearest(x, z); return q ? { seg: q.a.seg, d: Math.abs(q.d) } : null; }
-  toJSON() { return { pts: this.pts.map((p) => ({ x: +p.x.toFixed(2), z: +p.z.toFixed(2), y: +p.y.toFixed(2), w: +p.w.toFixed(2), bank: +p.bank.toFixed(1), cl: p.cl ? 1 : 0, cr: p.cr ? 1 : 0, sl: p.sl ? 1 : 0, sr: p.sr ? 1 : 0, gs: p.gs ? 1 : 0, t: p.t === 0 ? 0 : 1, a: p.a ? 1 : 0, j: p.j ? 1 : 0, b: p.b ? 1 : 0, cp: p.cp ? 1 : 0 })), closed: this.closed, fall: this.fall, typ: this.typ || undefined }; }
-  fromJSON(o) { this.pts = (o && o.pts || []).map((p) => ({ x: p.x, z: p.z, y: p.y, w: p.w || 12, bank: p.bank || 0, cl: !!p.cl, cr: !!p.cr, sl: !!p.sl, sr: !!p.sr, gs: p.gs ? 1 : 0, t: p.t === 0 ? 0 : 1, a: p.a ? 1 : 0, j: p.j ? 1 : 0, b: p.b ? 1 : 0, cp: p.cp ? 1 : 0 })); this.closed = o ? o.closed !== false : true; this.fall = o && o.fall != null ? o.fall : 10; this.typ = o && TYPEN[o.typ] ? o.typ : null; }
+  toJSON() { return { pts: this.pts.map((p) => ({ x: +p.x.toFixed(2), z: +p.z.toFixed(2), y: +p.y.toFixed(2), w: +p.w.toFixed(2), bank: +p.bank.toFixed(1), cl: p.cl ? 1 : 0, cr: p.cr ? 1 : 0, sl: p.sl ? 1 : 0, sr: p.sr ? 1 : 0, gs: p.gs ? 1 : 0, t: p.t === 0 ? 0 : 1, a: p.a ? 1 : 0, j: p.j ? 1 : 0, b: p.b ? 1 : 0, cp: p.cp ? 1 : 0 })), closed: this.closed, fall: this.fall, uid: this.uid, pit: this.pit || undefined, box: this.boxKey || undefined, tw: this.typ === "strecke" ? this.tw : undefined, kmode: this.typ === "strecke" ? this.kmode : undefined, kw: this.typ === "strecke" ? this.kw : undefined, typ: this.typ || undefined }; }
+  fromJSON(o) { this.pts = (o && o.pts || []).map((p) => ({ x: p.x, z: p.z, y: p.y, w: p.w || 12, bank: p.bank || 0, cl: !!p.cl, cr: !!p.cr, sl: !!p.sl, sr: !!p.sr, gs: p.gs ? 1 : 0, t: p.t === 0 ? 0 : 1, a: p.a ? 1 : 0, j: p.j ? 1 : 0, b: p.b ? 1 : 0, cp: p.cp ? 1 : 0 })); this.closed = o ? o.closed !== false : true; this.fall = o && o.fall != null ? o.fall : 10; if (o && o.uid) this.uid = String(o.uid); this.pit = o && o.pit ? o.pit : null; this.boxKey = o && o.box ? o.box : undefined; this.tw = clamp(+(o && o.tw) || 12, 4, 40); this.kmode = o && KMODES.includes(o.kmode) ? o.kmode : "innen"; this.kw = clamp(+(o && o.kw) || CW, 0.4, 3); this.typ = o && TYPEN[o.typ] ? o.typ : null; }
 }

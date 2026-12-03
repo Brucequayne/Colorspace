@@ -19,7 +19,77 @@ const LIGHT = new THREE.MeshBasicMaterial({ color: 0xFFE6A8 });   // Leuchtfläc
 function fbxObj(k) { return () => { const g = new THREE.Group(), m = new THREE.Mesh(fbxGeo(k), MAT); m.geometry.computeVertexNormals(); m.castShadow = true; m.receiveShadow = true; g.add(m); return g; }; }
 const reihe = (w, z, r) => { const n = Math.max(2, Math.ceil(w / (r * 1.6))), out = []; for (let i = 0; i < n; i++) out.push([-w / 2 + r + (w - 2 * r) * i / (n - 1), z, r]); return out; };
 
+// ---------- Box (seit Raycrr v0.13): Boxengebäude mit 24 Garagen + Boxengasse als Straße ----------
+// Lokal: Gebäude hinter z = 0 (Tiefe BX.D), vorne (+z) die Boxengasse: Straße Typ „strecke“, 14 m breit, Mitte bei z = 7, läuft in +x.
+// Auf der Gebäudeseite liegen 24 Parkbuchten (6 m tief), davor die Fahrspur. Die Straße beginnt und endet je BX.ein m vor/hinter dem Gebäude
+// und kann mit dem Straßen-Werkzeug an die Strecke angeschlossen werden. Verknüpfung über road.uid = e.rid.
+export const BX = { n: 24, gw: 4.6, D: 14, H: 5.4, lane: 14, depth: 6, ein: 36 };
+BX.L = BX.n * BX.gw;
+let BOXTEX = null;
+function boxNummern() {   // Garagennummern 1–24 als Band über den Toren
+  if (BOXTEX) return BOXTEX;
+  const c = document.createElement("canvas"); c.width = 2048; c.height = 64; const x = c.getContext("2d");
+  x.fillStyle = "#ED6A5E"; x.fillRect(0, 0, 2048, 64); x.fillStyle = "#F2F0EA"; x.font = "700 40px system-ui, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle";
+  for (let i = 0; i < BX.n; i++) { x.fillText(String(i + 1), (i + 0.5) * 2048 / BX.n, 34); x.fillRect(Math.round((i + 1) * 2048 / BX.n) - 1, 8, 2, 48); }
+  BOXTEX = new THREE.CanvasTexture(c); BOXTEX.colorSpace = THREE.SRGBColorSpace; BOXTEX.anisotropy = 8; return BOXTEX;
+}
+function boxBuild() {
+  const g = new THREE.Group(), L = BX.L, D = BX.D, H = BX.H, P = [];
+  const W = "#D9D6CE", G = "#8E8F8C", Dk = "#2E3134", Fl = "#5D5F62", Rf = "#44484C";
+  P.push(part(new THREE.BoxGeometry(L + 1.2, 3.2, D + 1.2), "#7E7C76", M(0, -1.6 + 0.01, -D / 2, 1)));          // Sockel (verdeckt Hang)
+  P.push(part(new THREE.BoxGeometry(L + 0.6, 0.06, D), Fl, M(0, -0.02, -D / 2, 1)));                             // Hallenboden
+  P.push(part(new THREE.BoxGeometry(L + 0.6, H, 0.4), W, M(0, H / 2, -D, 1)));                                   // Rückwand
+  P.push(part(new THREE.BoxGeometry(L, H - 1.4, 0.05), Dk, M(0, (H - 1.4) / 2, -D + 0.24, 1)));                  // Rückwand innen dunkel
+  for (const sx of [-1, 1]) P.push(part(new THREE.BoxGeometry(0.4, H, D), W, M(sx * (L / 2 + 0.1), H / 2, -D / 2, 1)));   // Stirnwände
+  for (let i = 1; i < BX.n; i++) P.push(part(new THREE.BoxGeometry(0.22, H - 1.3, D - 0.6), G, M(-L / 2 + i * BX.gw, (H - 1.3) / 2, -D / 2 - 0.2, 1)));   // Trennwände
+  for (let i = 0; i <= BX.n; i++) P.push(part(new THREE.BoxGeometry(0.34, H, 0.34), W, M(-L / 2 + i * BX.gw, H / 2, -0.1, 1)));   // Pfeiler vorne
+  P.push(part(new THREE.BoxGeometry(L + 0.6, 1.3, 0.5), W, M(0, H - 0.65, -0.05, 1)));                           // Sturz über den Toren
+  P.push(part(new THREE.BoxGeometry(L + 1.4, 0.35, D + 3.2), Rf, M(0, H + 0.17, -D / 2 + 1.4, 1)));              // Dach mit Vordach (2,8 m über der Buchtreihe)
+  P.push(part(new THREE.BoxGeometry(L + 1.4, 0.5, 0.25), W, M(0, H + 0.1, 3, 1)));                               // Dachkante vorne
+  for (let i = 0; i < BX.n; i++) P.push(part(new THREE.BoxGeometry(2.6, 0.08, 1.2), "#FFF6DA", M(-L / 2 + (i + 0.5) * BX.gw, H - 1.4, -D / 2, 1)));   // Lampen innen
+  const m = new THREE.Mesh(merge(P), MAT); m.castShadow = true; m.receiveShadow = true; g.add(m);
+  const nb = new THREE.Mesh(new THREE.PlaneGeometry(L, 0.9), new THREE.MeshLambertMaterial({ map: boxNummern() })); nb.position.set(0, H - 0.65, 0.21); g.add(nb);
+  return g;
+}
+// Kollision: Rückwand, Stirnwände, Trennwände und Pfeiler als Kreise (lokal)
+const BOXCOLS = (() => {
+  const c = [], L = BX.L, D = BX.D;
+  for (let x = -L / 2; x <= L / 2 + 0.01; x += 0.9) c.push([x, -D + 0.1, 0.45]);
+  for (const sx of [-1, 1]) for (let z = -D; z <= -0.3; z += 0.9) c.push([sx * (L / 2 + 0.1), z, 0.45]);
+  for (let i = 1; i < BX.n; i++) for (let z = -D + 0.8; z <= -1.2; z += 1.0) c.push([-L / 2 + i * BX.gw, z, 0.3]);
+  for (let i = 0; i <= BX.n; i++) c.push([-L / 2 + i * BX.gw, -0.1, 0.3]);
+  return c;
+})();
+// Punkte der Boxengasse in Weltkoordinaten
+function boxRoadPts(e) {
+  const a = (e.a || 0) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a), x0 = -BX.L / 2 - BX.ein, x1 = BX.L / 2 + BX.ein, n = Math.ceil((x1 - x0) / 11), out = [];
+  for (let i = 0; i <= n; i++) { const lx = x0 + (x1 - x0) * i / n, lz = BX.lane / 2; out.push({ x: e.x + lx * ca + lz * sa, z: e.z - lx * sa + lz * ca, y: e.y, w: BX.lane, bank: 0, cl: false, cr: false, sl: false, sr: false, t: 1, a: 0 }); }
+  return out;
+}
+
 export const OBJEKTE = {
+  box: {
+    n: L2("Box (24 Garagen + Boxengasse)", "Pit box (24 garages + pit lane)"), col: 0, rad: BX.L / 2 + 8, cols: BOXCOLS, noAuto: true,
+    build: boxBuild,
+    // Boxengasse als Straße anlegen/nachführen (gibt true zurück, wenn sich etwas geändert hat)
+    sync(o, world) {
+      const e = o.e; let R = world.roads.find((r) => r.uid === e.rid);
+      const key = [e.x, e.z, e.y, e.a || 0].map((v) => Math.round(v * 100)).join(",");
+      if (R && R.boxKey === key) return false;
+      if (!R) { R = world.addRoad(); e.rid = R.uid; }
+      R.typ = "strecke"; R.tw = BX.lane; R.kmode = "aus"; R.closed = false; R.pts = boxRoadPts(e); R.boxKey = key;
+      R.pit = { n: BX.n, a: BX.ein, b: BX.ein + BX.L, side: -1, depth: BX.depth };
+      R.sample(); R.markBridges(); R.buildMesh(); return true;
+    },
+    unsync(o, world) { const R = world.roads.find((r) => r.uid === o.e.rid); if (R) world.removeRoad(R); return !!R; },
+    hit(e, x, z) { const a = (e.a || 0) * Math.PI / 180, dx = x - e.x, dz = z - e.z, lx = dx * Math.cos(a) - dz * Math.sin(a), lz = dx * Math.sin(a) + dz * Math.cos(a); return Math.abs(lx) < BX.L / 2 && lz > -BX.D && lz < 0; },
+    // Gelände unter dem Gebäude eben auf Gebäudehöhe, 8 m weicher Rand
+    carve(e, x, z) {
+      const a = (e.a || 0) * Math.PI / 180, dx = x - e.x, dz = z - e.z, lx = dx * Math.cos(a) - dz * Math.sin(a), lz = dx * Math.sin(a) + dz * Math.cos(a);
+      const ox = Math.max(0, Math.abs(lx) - BX.L / 2 - 1), oz = Math.max(0, -BX.D - 1 - lz, lz - 1), d = Math.hypot(ox, oz);
+      if (d >= 8) return null; return { h: e.y, w: d <= 0 ? 1 : 1 - d / 8 };
+    }
+  },
   laterne: {
     n: L2("Straßenlaterne", "Street lamp"), col: 0.16,
     // Mast 5,6 m mit Ausleger nach vorne (+z, zur Straße), Leuchte mit heller Unterseite
@@ -79,17 +149,20 @@ export class Objekte {
     const A = OBJEKTE[e.k]; if (!A) return null;
     const o = { e: e, root: A.build(e, this.world) }; this.place(o); this.group.add(o.root); this.list.push(o); return o;
   }
-  place(o) { const e = o.e; o.root.position.set(e.x, e.y, e.z); o.root.rotation.order = "YXZ"; o.root.rotation.set(-(e.p || 0) * Math.PI / 180, (e.a || 0) * Math.PI / 180, 0); o.root.updateMatrixWorld(true); }   /* p = Neigung nach vorne oben (Rampe im Autohaus) */
+  // Box (v0.13): verknüpfte Boxengasse nachführen; dirty → die Welt muss Straßen und Gelände neu rechnen
+  sync(o) { const A = OBJEKTE[o.e.k]; if (A && A.sync && A.sync(o, this.world)) this.world.boxDirty = true; }
+  carve(x, z) { let best = null; for (const o of this.list) { const A = OBJEKTE[o.e.k]; if (!A || !A.carve) continue; const c = A.carve(o.e, x, z); if (c && (!best || c.w > best.w)) best = c; } return best; }
+  place(o) { this.sync(o); const e = o.e; o.root.position.set(e.x, e.y, e.z); o.root.rotation.order = "YXZ"; o.root.rotation.set(-(e.p || 0) * Math.PI / 180, (e.a || 0) * Math.PI / 180, 0); o.root.updateMatrixWorld(true); }   /* p = Neigung nach vorne oben (Rampe im Autohaus) */
   neu(o) { const i = this.list.indexOf(o); if (i < 0) return; this.group.remove(o.root); o.root = OBJEKTE[o.e.k].build(o.e, this.world); this.place(o); this.group.add(o.root); }   /* nach Änderung (z. B. Lackfarbe) neu bauen */
-  remove(o) { const i = this.list.indexOf(o); if (i < 0) return; this.list.splice(i, 1); this.group.remove(o.root); if (!istAuto(o.e.k)) o.root.traverse((m) => { if (m.geometry) m.geometry.dispose(); }); }   /* Auto-Geometrien liegen im Zwischenspeicher von carmesh.js */
-  clear() { this.list.slice().forEach((o) => this.remove(o)); }
-  at(x, z, r) { let best = null, bd = r || 1; for (const o of this.list) { const d = Math.hypot(o.e.x - x, o.e.z - z); if (d < bd) { bd = d; best = o; } } return best; }
+  remove(o) { const i = this.list.indexOf(o); if (i < 0) return; const A0 = OBJEKTE[o.e.k]; if (A0 && A0.unsync && this.world && !this.clearing && A0.unsync(o, this.world)) this.world.boxDirty = true; this.list.splice(i, 1); this.group.remove(o.root); if (!istAuto(o.e.k)) o.root.traverse((m) => { if (m.geometry) m.geometry.dispose(); }); }   /* Auto-Geometrien liegen im Zwischenspeicher von carmesh.js */
+  clear() { this.clearing = true; this.list.slice().forEach((o) => this.remove(o)); this.clearing = false; }
+  at(x, z, r) { let best = null, bd = r || 1; for (const o of this.list) { const A = OBJEKTE[o.e.k]; if (A && A.hit && A.hit(o.e, x, z) && bd > 0.5) { bd = 0.5; best = o; continue; } const d = Math.hypot(o.e.x - x, o.e.z - z); if (d < bd) { bd = d; best = o; } } return best; }
   // Kollision: Kreise (x, z, Radius) in der Nähe
   near(x, z, R, cb) {
     for (const o of this.list) {
       const A = OBJEKTE[o.e.k] || {};
       if (A.cols) {   // mehrere Kreise (seit v0.25), mit dem Objekt gedreht (rotation.y = a)
-        if (Math.abs(o.e.x - x) > R + 3 || Math.abs(o.e.z - z) > R + 3) continue;
+        const rr = (A.rad || 0) + R + 3; if (Math.abs(o.e.x - x) > rr || Math.abs(o.e.z - z) > rr) continue;
         const a = (o.e.a || 0) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
         A.cols.forEach((q) => cb(o.e.x + q[0] * ca + q[1] * sa, o.e.z - q[0] * sa + q[1] * ca, q[2]));
         continue;
@@ -105,6 +178,6 @@ export class Objekte {
     for (const r of this.world.roads) { if (r.S.length < 2) continue; const q = r.nearest(x, z); if (!q) continue; const d = Math.abs(q.d); if (d < bd) { bd = d; best = q; } }
     return best ? Math.atan2(best.cx - x, best.cz - z) * 180 / Math.PI : null;
   }
-  toJSON() { return this.list.filter((o) => !o.e.temp).map((o) => ({ k: o.e.k, x: Math.round(o.e.x * 100) / 100, z: Math.round(o.e.z * 100) / 100, y: Math.round(o.e.y * 100) / 100, a: Math.round((o.e.a || 0) * 10) / 10, l: o.e.l || undefined, p: o.e.p || undefined }));   /* temp = geparktes eigenes Auto im Spiel, nicht in der Map */ }
+  toJSON() { return this.list.filter((o) => !o.e.temp).map((o) => ({ k: o.e.k, x: Math.round(o.e.x * 100) / 100, z: Math.round(o.e.z * 100) / 100, y: Math.round(o.e.y * 100) / 100, a: Math.round((o.e.a || 0) * 10) / 10, l: o.e.l || undefined, p: o.e.p || undefined, rid: o.e.rid || undefined }));   /* temp = geparktes eigenes Auto im Spiel, nicht in der Map */ }
   fromJSON(a) { this.clear(); (Array.isArray(a) ? a : []).forEach((e) => { if (OBJEKTE[e.k]) this.add(Object.assign({}, e)); }); }
 }

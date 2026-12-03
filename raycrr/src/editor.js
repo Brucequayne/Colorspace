@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { t, addTexts, L2, tl, clamp, lerp, el, esc, fmt, store, KEYS, PR } from "rc/core.js";
 import { LAYERS } from "rc/terrain.js";
 import { TYPES } from "rc/vegetation.js";
-import { Road, TYPEN } from "rc/road.js";
+import { Road, TYPEN, KMODES } from "rc/road.js";
 import { OBJEKTE, objName, istAuto, einrasten } from "rc/objekte.js";
 import { spielAuto, farbName } from "rc/spielautos.js";
 import { GateMarkers, gateAt, normRace, raceOk } from "rc/race.js";   // Rennstrecke (seit Raycrr v0.12)
@@ -35,7 +35,11 @@ addTexts({
   rbTitle: L2("Straße neigen", "Bank road"), rbNone: L2("Klick auf eine Straße: Der nächste Punkt (alle ca. 11 m) wird gewählt.", "Click a road: the nearest point (about every 11 m) is picked."),
   rbHelp: L2("Der Pfeil zeigt die Richtung der Straße. + = linke Seite höher, − = rechte Seite höher. Härte 100 % neigt nur diesen Punkt, weniger nimmt die Nachbarpunkte weich mit (bis ca. 120 m) – so entsteht eine gleichmäßige Steilkurve. Pfeiltasten ← → neigen um 1°, mit Umschalt um 5°. Komma/Punkt wählt den vorigen/nächsten Punkt.", "The arrow shows the road direction. + = left side higher, − = right side higher. Hardness 100 % banks only this point, less takes the neighbours along softly (up to about 120 m) – for an even banked curve. Arrow keys ← → bank by 1°, with Shift by 5°. comma/period picks the previous/next point."),
   rbFlat: L2("Ganze Straße gerade (0°)", "Whole road flat (0°)"), rStraight: L2("Gerade", "Straight"), rCurve: L2("Kurve", "Curve"),
-  rTyp: L2("Straßentyp", "Road type"), ty_zwei: L2("2-spurig", "Two-lane"), "ty_zwei-gw": L2("2-spurig + Gehweg", "Two-lane + sidewalk"), ty_ein: L2("Einbahnstraße", "One-way"), "ty_ein-gw": L2("Einbahnstraße + Gehweg", "One-way + sidewalk"), ty_rad: L2("Radweg", "Bike path"), ty_alt: L2("Alte Straße (frei eingestellt)", "Old road (custom)"),
+  rTyp: L2("Straßentyp", "Road type"), ty_zwei: L2("2-spurig", "Two-lane"), "ty_zwei-gw": L2("2-spurig + Gehweg", "Two-lane + sidewalk"), ty_ein: L2("Einbahnstraße", "One-way"), "ty_ein-gw": L2("Einbahnstraße + Gehweg", "One-way + sidewalk"), ty_rad: L2("Radweg", "Bike path"), ty_strecke: L2("Strecke", "Race track"),
+  stTitle: L2("Strecke", "Race track"), stSel: L2("gilt für die gewählte Strecke", "applies to the selected track"), stNew: L2("gilt für neue Strecken", "applies to new tracks"),
+  stW: L2("Streckenbreite", "Track width"), stK: L2("Curbs", "Kerbs"), stKw: L2("Curb-Breite", "Kerb width"),
+  km_aus: L2("Aus", "Off"), km_innen: L2("Kurven innen", "Inside of curves"), km_kurven: L2("Kurven beidseitig", "Curves, both sides"), km_immer: L2("Überall", "Everywhere"),
+  stHint: L2("Curbs in Kurven kommen automatisch, wo die Kurve enger als ca. 160 m Radius ist.", "Kerbs in curves appear automatically where the curve is tighter than about 160 m radius."), ty_alt: L2("Alte Straße (frei eingestellt)", "Old road (custom)"),
   rSelRoad: L2("Gewählte Straße", "Selected road"), rSetTyp: L2("Gewählten Typ übernehmen", "Apply selected type"), rFlip: L2("Fahrtrichtung umdrehen", "Reverse direction"),
   rsCont: L2("Klick: diese Straße weiterbauen", "Click: continue this road"), rsMerge: L2("verbindet die beiden Straßen", "connects both roads"), rsEndAt: L2("endet am Straßenende", "ends at the road end"),
   rsSel: L2("Klick auf eine Straße wählt sie aus · Entf löscht sie", "Click a road to select it · Del deletes it"), rsX: L2("Kreuzung – die Höhe wird angeglichen", "Crossing – height will be matched"),
@@ -93,7 +97,7 @@ export class Editor {
   constructor(app) {
     this.app = app; this.world = app.world; this.eng = app.engine;
     const u = store.get(KEYS.ui, {});
-    this.s = Object.assign({ tool: "terrain", tmode: "raise", tr: 22, ts: 0.5, layer: 0, pr: 12, psmin: 0, psmax: 90, vg: 0, vmode: "paint", vr: 18, vonly: false, rmode: "straight", rtyp: "zwei-gw", ok: "laterne", oa: 0, oauto: true, rterr: 1, rh: 0, rhard: 60, hk: "starter", ha: 0, gk: "start" }, u.ed || {});
+    this.s = Object.assign({ tool: "terrain", tmode: "raise", tr: 22, ts: 0.5, layer: 0, pr: 12, psmin: 0, psmax: 90, vg: 0, vmode: "paint", vr: 18, vonly: false, rmode: "straight", rtyp: "zwei-gw", ok: "laterne", oa: 0, oauto: true, rterr: 1, rh: 0, rhard: 60, stw: 12, skm: "innen", skw: 1.3, hk: "starter", ha: 0, gk: "start" }, u.ed || {});
     this.gsel = null; this.gdrag = null;   // Rennen: gewähltes Tor ("start" | "finish" | Index)
     this.hsel = null; this.hghost = null; this.hgk = "";
     this.cam = Object.assign({ x: 0, y: 0, z: 0, dist: 420, yaw: 0.6, pitch: 0.85 }, u.cam || {});
@@ -166,6 +170,12 @@ export class Editor {
         sl("rh", t("rH"), -30, 80, 0.5, s.rh, " m") +
         '<div class="rc-row"><span>' + t("rTerr") + "</span></div>" + seg("rterr", [[1, t("rOn")], [0, t("rOff")]], s.rterr) +
         '<div class="rc-legend">' + lg(GC.on, "lgOn") + lg(GC.up, "lgUp") + lg(GC.down, "lgDown") + lg(GC.br, "lgBr") + lg(GC.x, "lgX") + "</div>";
+      if (s.rtyp === "strecke" || (R && R.typ === "strecke")) {   // Rennstrecke (seit Raycrr v0.13): Breite und Curbs
+        const T = R && R.typ === "strecke" ? R : null, tw = T ? T.tw : s.stw, km = T ? T.kmode : s.skm, kw = T ? T.kw : s.skw;
+        h += '<div class="rc-box"><b>' + t("stTitle") + '</b> <span class="rc-dim">' + t(T ? "stSel" : "stNew") + "</span>" + sl("stw", t("stW"), 4, 40, 0.5, tw, " m") +
+          '<div class="rc-row"><span>' + t("stK") + '</span></div><div class="rc-groups">' + KMODES.map((k) => '<button data-seg="skm" data-v="' + k + '" aria-pressed="' + (km === k) + '">' + t("km_" + k) + "</button>").join("") + "</div>" +
+          (km !== "aus" ? sl("skw", t("stKw"), 0.4, 3, 0.1, kw, " m") : "") + '<p class="rc-dim">' + t("stHint") + "</p></div>";
+      }
       if (s.rmode === "bank") {   // Straßen neigen (Raycrr v0.1)
         const P = this.pt();
         h += '<div class="rc-box"><b>' + t("rbTitle") + "</b>" + (R && P ? ' <span class="rc-dim">' + fmt(t("pPoint"), { i: this.sel + 1, n: R.pts.length }) + "</span>" +
@@ -260,6 +270,7 @@ export class Editor {
     const hk = e.target.closest("[data-hk]"); if (hk) { this.s.hk = hk.getAttribute("data-hk"); this.hgk = ""; this.panel(); this.saveUI(); return; }
     const gb = e.target.closest("[data-gsel]"); if (gb) { const v = gb.getAttribute("data-gsel"), id = /^\d+$/.test(v) ? +v : v, G = this.gateGet(id); this.gsel = id; if (G) { this.cam.x = G.x; this.cam.z = G.z; this.cam.dist = Math.min(this.cam.dist, 120); } this.gateChanged(false); this.panel(); return; }
     const sg0 = e.target.closest('[data-seg="gmode"]'); if (sg0) { this.push(); const R = this.raceObj(); R.mode = sg0.getAttribute("data-v"); if (R.mode === "lap" && this.gsel === "finish") this.gsel = null; this.gateChanged(); return; }
+    const skm = e.target.closest('[data-seg="skm"]'); if (skm) { const v = skm.getAttribute("data-v"), R0 = this.rd(); this.s.skm = v; if (R0 && R0.typ === "strecke") { this.push(); R0.kmode = v; this.roadEdit(true); } else this.panel(); this.saveUI(); return; }
     const sg = e.target.closest("[data-seg]");
     if (sg) { const k = sg.getAttribute("data-seg"), v = sg.getAttribute("data-v"); this.s[k] = /^(layer|vg|rterr)$/.test(k) ? +v : v;
       if (k === "rmode") { this.place = null; this.sel = -1; this.rebuildHandles(); }
@@ -275,7 +286,7 @@ export class Editor {
     else if (a === "cars") { autosave(w, true); this.app.go("cars"); }   // Auto-Ersteller (seit v0.26)
     else if (a === "play") { autosave(w, true); this.app.go("play", { fromEditor: true }); }
     else if (a === "house") { autosave(w, true); this.app.go("house"); }
-    else if (a === "odel" && this.osel) { this.push(); w.objs.remove(this.osel); this.osel = null; this.panel(); autosave(w); }
+    else if (a === "odel" && this.osel) { this.push(); w.objs.remove(this.osel); this.osel = null; this.boxCheck(); this.panel(); autosave(w); }
     else if (a === "hmove" && this.hsel) { if (this.hmove) this.moveCancel(); else this.moveStart(); }
     else if (a === "hgo" && this.hsel) { this.cam.x = this.hsel.e.x; this.cam.z = this.hsel.e.z; this.cam.dist = Math.min(this.cam.dist, 60); this.saveUI(); }
     else if (a === "hdel" && this.hsel) { this.hmove = null; this.push(); w.removeHouse(this.hsel); this.hsel = null; w.housesChanged(); this.panel(); autosave(w); }
@@ -287,7 +298,7 @@ export class Editor {
     else if (a === "walkall" && R && p) { this.push(); R.pts.forEach((q) => { q.sl = !!p.sl; q.sr = !!p.sr; q.gs = p.gs ? 1 : 0; }); this.roadEdit(true); this.panel(); }
     else if (a === "snapall" && R) { this.push(); R.pts.forEach((q) => { q.y = w.terrain.heightAt(q.x, q.z, true) + 0.15; }); this.roadEdit(true); }
     else if (a === "smoothh" && R) { this.push(); const n = R.pts.length, y = R.pts.map((q) => q.y); R.pts.forEach((q, i) => { const pa = R.closed ? y[(i - 1 + n) % n] : y[Math.max(0, i - 1)], pb = R.closed ? y[(i + 1) % n] : y[Math.min(n - 1, i + 1)]; q.y = (y[i] * 2 + pa + pb) / 4; }); this.roadEdit(true); }
-    else if (a === "rtypset" && R) { this.push(); R.typ = this.s.rtyp; R.pts.forEach((q) => { q.w = TYPEN[R.typ].w; q.cl = q.cr = false; q.a = 0; }); this.roadEdit(true); this.selShow(); }
+    else if (a === "rtypset" && R) { this.push(); R.typ = this.s.rtyp; if (R.typ === "strecke") { R.tw = this.s.stw; R.kmode = this.s.skm; R.kw = this.s.skw; } R.pts.forEach((q) => { q.w = TYPEN[R.typ].w; q.cl = q.cr = false; q.a = 0; }); this.roadEdit(true); this.selShow(); }
     else if (a === "bflat" && R) { this.push(); R.pts.forEach((q) => { q.bank = 0; }); this.roadEdit(true); }
     else if (a === "rflip" && R) { this.push(); R.pts.reverse(); this.roadEdit(true); this.selShow(); }
     else if (a === "rdel" && R) { this.push(); w.removeRoad(R); if (!w.roads.length) w.addRoad(); this.selNone(); this.roadEdit(true); }
@@ -306,6 +317,10 @@ export class Editor {
     const k = e.target.getAttribute("data-k"); if (!k) return;
     const w = this.world, R = this.rd(), p = this.pt(), v = e.target.type === "checkbox" ? e.target.checked : e.target.type === "range" ? +e.target.value : e.target.value, g = w.veg.groups[this.s.vg];
     const lab = this.root.querySelector("#pv-" + k); if (lab && e.target.type === "range") lab.textContent = (e.target.step < 1 ? (+v).toFixed(e.target.step < 0.1 ? 2 : 1) : v) + (e.target.getAttribute("data-u") || "");
+    if (k === "stw" || k === "skw") {   // Strecke: Breite / Curb-Breite
+      this.s[k] = v; const R0 = this.rd(); if (R0 && R0.typ === "strecke") { if (!this.sliding) { this.push(); this.sliding = true; } if (k === "stw") R0.tw = v; else R0.kw = v; this.roadEdit(false); }
+      return;
+    }
     if (k in this.s) { this.s[k] = v; if (k === "rh") this.preview(); if (k === "ha") this.hgk = ""; return; }
     if ((k === "hrot" || k === "hy") && this.hsel) { if (!this.sliding) { this.push(); this.sliding = true; } if (k === "hrot") this.hsel.e.a = v; else this.hsel.e.y = v; this.hsel.place(); const nf = this.root.querySelector('[data-n="' + k + '"]'); if (nf) nf.value = (+v).toFixed(k === "hy" ? 2 : 1).replace(".", ","); return; }
     if (k === "py" || k === "pw" || k === "pb") {
@@ -337,11 +352,13 @@ export class Editor {
     }
     if (k === "gadd" && e.target.value) { const g = w.veg.groups[this.s.vg]; g.items.push({ t: e.target.value, p: 50 }); this.panel(); autosave(w); return; }
     if (k === "hhome" && this.hsel) { this.push(); w.houses.forEach((h) => { delete h.e.home; }); if (e.target.checked) this.hsel.e.home = true; autosave(w); return; }
-    if (this.sliding) { this.sliding = false; if (k === "glaps" || k === "gw") autosave(w); if (k === "py" || k === "pw" || k === "pb" || k === "fall") this.roadEdit(true); if (k === "hrot" || k === "hy") { w.housesChanged(); autosave(w); } }
+    if (this.sliding) { this.sliding = false; if (k === "stw" || k === "skw") this.roadEdit(true); if (k === "glaps" || k === "gw") autosave(w); if (k === "py" || k === "pw" || k === "pb" || k === "fall") this.roadEdit(true); if (k === "hrot" || k === "hy") { w.housesChanged(); autosave(w); } }
     if (k === "fname" || /^g/.test(k || "") || /^e/.test(k || "")) autosave(w);
     this.saveUI();
   }
   setTool(tool) { this.s.tool = tool; this.panel(); this.saveUI(); }
+  // Box (v0.13): hat sich die verknüpfte Boxengasse geändert → Straßen, Kreuzungen und Gelände neu
+  boxCheck() { const w = this.world; if (!w.boxDirty) return; w.boxDirty = false; w.roadChanged(); this.rebuildHandles(); }
   // ---------- Rennstrecke (seit Raycrr v0.12) ----------
   raceObj() { const w = this.world; if (!w.race) w.race = normRace({ mode: "lap", laps: 3 }); return w.race; }
   gateGet(id) { const R = this.world.race; if (!R || id == null) return null; return id === "start" ? R.start : id === "finish" ? R.finish : R.cps[id] || null; }
@@ -544,7 +561,7 @@ export class Editor {
   isEnd(R, i) { return !R.closed && (i === 0 || i === R.pts.length - 1); }
   closing(h) { const R = this.rd(), n = R ? R.pts.length : 0; return !!R && h.r === this.sr && h.i === 0 && !R.closed && n >= 3 && this.sel === n - 1; }
   curTyp() { const R = this.rd(); return R && this.pt() ? R.typ || null : this.s.rtyp; }
-  newRoad(p0) { const w = this.world, nr = w.addRoad(); nr.typ = this.s.rtyp; nr.closed = false; nr.pts.push(Object.assign({ w: TYPEN[nr.typ].w, bank: 0, cl: false, cr: false, t: this.s.rterr, a: 0 }, p0)); return nr; }
+  newRoad(p0) { const w = this.world, nr = w.addRoad(); nr.typ = this.s.rtyp; nr.closed = false; nr.tw = this.s.stw; nr.kmode = this.s.skm; nr.kw = this.s.skw; nr.pts.push(Object.assign({ w: TYPEN[nr.typ].w, bank: 0, cl: false, cr: false, t: this.s.rterr, a: 0 }, p0)); return nr; }
   // Platzieren (seit v0.19): Start (frei, am Straßenende = weiterbauen, auf einer Straße = Abzweigung), Stück anhängen, Ende einrasten,
   // gleicher Typ am fremden Ende = beide Straßen werden eine. Kreuzungen auf gleicher Höhe werden in der Höhe angeglichen.
   commitPlace(E, close) {
@@ -603,7 +620,7 @@ export class Editor {
     const hgt = (v) => (v > 0 ? "+" : "") + v.toFixed(1);
     if (!A) { this.status(t("ty_" + s.rtyp) + " · " + (E.end ? (E.end.r.typ === s.rtyp ? t("rsCont") : t("rsBranch")) : E.j ? t("rsBranch") : t("rsStart"))); return; }
     const pp = this.placePlan(A, E, C), P = [Object.assign({}, A, { y: pp.ay })].concat(pp.pts), G = this.ghost;
-    G.pts = P.map((q) => Object.assign({}, q)); G.closed = false; G.typ = this.curTyp(); G.sample(); G.markBridges();
+    G.pts = P.map((q) => Object.assign({}, q)); G.closed = false; G.typ = this.curTyp(); { const R0 = this.rd(), T = R0 && this.pt() && R0.typ === "strecke" ? R0 : null; G.tw = T ? T.tw : this.s.stw; G.kmode = T ? T.kmode : this.s.skm; G.kw = T ? T.kw : this.s.skw; } G.sample(); G.markBridges();
     const S = G.S, T = w.terrain, pos = [], col = [], lp = [], lc = []; let cross = false, mBr = 0, mDown = 0;
     const cst = S.map((q, i) => {
       const gy = T.heightAt(q.p.x, q.p.z), dy = q.p.y - gy;
@@ -670,8 +687,8 @@ export class Editor {
       const hit = w.objs.at(g.x, g.z, Math.max(1, this.cam.dist * 0.012));
       if (hit) { this.osel = hit; this.push(); this.odrag = { o: hit, moved: false }; this.panel(); return; }
       const A = OBJEKTE[s.ok]; if (!A) return; this.push();
-      const fa = s.oauto ? w.objs.faceRoad(g.x, g.z) : null, en = { k: s.ok, x: g.x, z: g.z, y: w.objs.groundY(g.x, g.z), a: fa != null ? fa : s.oa };
-      einrasten(w, en); this.osel = w.objs.add(en); this.panel(); autosave(w); return;
+      const fa = s.oauto && !A.noAuto ? w.objs.faceRoad(g.x, g.z) : null, en = { k: s.ok, x: g.x, z: g.z, y: A.noAuto ? w.terrain.heightAt(g.x, g.z, true) : w.objs.groundY(g.x, g.z), a: fa != null ? fa : s.oa };
+      if (!A.noAuto) einrasten(w, en); this.osel = w.objs.add(en); this.boxCheck(); this.panel(); autosave(w); return;
     }
     if (s.tool === "house") {
       if (this.hmove) { this.moveDrop(); return; }
@@ -706,7 +723,7 @@ export class Editor {
     }
     if (this.gdrag && this.btn === 0) { this.raceMove(e); return; }
     if (this.odrag && this.btn === 0) {
-      const g = this.groundHit(e.clientX, e.clientY); if (g) { const o = this.odrag.o, W = this.world; o.e.x = g.x; o.e.z = g.z; o.e.y = W.objs.groundY(g.x, g.z); if (this.s.oauto) { const fa = W.objs.faceRoad(g.x, g.z); if (fa != null) o.e.a = fa; } einrasten(W, o.e); W.objs.place(o); this.odrag.moved = true; }
+      const g = this.groundHit(e.clientX, e.clientY); if (g) { const o = this.odrag.o, W = this.world, nA = (OBJEKTE[o.e.k] || {}).noAuto; o.e.x = g.x; o.e.z = g.z; o.e.y = nA ? W.terrain.heightAt(g.x, g.z, true) : W.objs.groundY(g.x, g.z); if (nA) { W.objs.place(o); this.odrag.moved = true; return; } if (this.s.oauto) { const fa = W.objs.faceRoad(g.x, g.z); if (fa != null) o.e.a = fa; } einrasten(W, o.e); W.objs.place(o); this.odrag.moved = true; }
       return;
     }
     if (this.hmove && this.btn < 0) {   // Verschieben (seit v0.18): Haus folgt der Maus
@@ -723,7 +740,7 @@ export class Editor {
   panelPoint() { const p = this.pt(), i = this.root.querySelector('[data-k="py"]'), v = this.root.querySelector("#pv-py"); if (p && i) { i.value = p.y; v.textContent = p.y.toFixed(1) + " m"; } }
   up(e) {
     if (this.gdrag) { if (this.gdrag.moved) this.gateChanged(); else this.undo.pop(); this.gdrag = null; }
-    if (this.odrag) { if (this.odrag.moved) autosave(this.world); else this.undo.pop(); this.odrag = null; }
+    if (this.odrag) { if (this.odrag.moved) { this.boxCheck(); autosave(this.world); } else this.undo.pop(); this.odrag = null; }
     if (this.hdrag) { if (this.hdrag.moved) { this.world.housesChanged(); autosave(this.world); } else this.undo.pop(); this.hdrag = null; this.panel(); }
     if (this.drag) { if (this.drag.moved) this.roadEdit(true); else this.undo.pop(); this.drag = null; this.place = null; }
     // Rechtsklick ohne Ziehen beendet die Straße (wie Esc)
@@ -744,8 +761,8 @@ export class Editor {
     if ((e.code === "KeyQ" || e.code === "KeyE") && !e.ctrlKey && !e.metaKey) return true;   // Kamera drehen (gehalten, siehe update)
     if ((e.code === "Delete" || e.code === "Backspace") && this.s.tool === "road") { const R = this.rd(); if (R && !this.pt()) { this.push(); this.world.removeRoad(R); if (!this.world.roads.length) this.world.addRoad(); this.selNone(); this.roadEdit(true); } return true; }
     if (this.s.tool === "obj") {
-      if ((e.code === "Delete" || e.code === "Backspace") && this.osel) { this.push(); this.world.objs.remove(this.osel); this.osel = null; this.panel(); autosave(this.world); return true; }
-      if (e.code === "KeyR") { const st = e.shiftKey ? 90 : 15; if (this.osel) { this.push(); this.osel.e.a = ((this.osel.e.a || 0) + st) % 360; this.world.objs.place(this.osel); autosave(this.world); } else { this.s.oa = (this.s.oa + st) % 360; } this.panel(); this.saveUI(); return true; }
+      if ((e.code === "Delete" || e.code === "Backspace") && this.osel) { this.push(); this.world.objs.remove(this.osel); this.osel = null; this.boxCheck(); this.panel(); autosave(this.world); return true; }
+      if (e.code === "KeyR") { const st = e.shiftKey ? 90 : 15; if (this.osel) { this.push(); this.osel.e.a = ((this.osel.e.a || 0) + st) % 360; this.world.objs.place(this.osel); this.boxCheck(); autosave(this.world); } else { this.s.oa = (this.s.oa + st) % 360; } this.panel(); this.saveUI(); return true; }
       if (e.code === "Escape" && this.osel) { this.osel = null; this.panel(); return true; }
     }
     if (this.s.tool === "house") {

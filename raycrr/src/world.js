@@ -104,6 +104,7 @@ export class World {
     // Häuser: Grundfläche eben auf Haushöhe, weicher Übergang (stärkster Einfluss gewinnt)
     let hb = null; for (const hs of this.houses) { const c = hs.carve(x, z); if (c && (!hb || c.w > hb.w)) hb = c; }
     if (hb) h = lerp(h, hb.h, hb.w);
+    const ob = this.objs ? this.objs.carve(x, z) : null; if (ob) h = lerp(h, ob.h, ob.w);   // Box-Gebäude (seit Raycrr v0.13)
     return h;
   }
   // Abstand zur nächsten Fahrbahnkante (negativ = auf der Fahrbahn), Infinity wenn keine Straße in der Nähe
