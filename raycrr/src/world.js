@@ -8,6 +8,7 @@ import { Vegetation, TYPES } from "rc/vegetation.js";
 import { HouseInst } from "rc/houses.js";
 import { houseDef } from "rc/haeuser.js";
 import { Objekte } from "rc/objekte.js";
+import { normRace, raceOut } from "rc/race.js";   // Rennstrecke (seit Raycrr v0.12)
 import { buildJunctions, junctionMeshes, jQuery, jCarve, jDist } from "rc/junction.js";
 
 // Haftung (mu) und Rollwiderstand je Untergrund. Reihenfolge wie LAYERS in terrain.js
@@ -137,23 +138,24 @@ export class World {
   rebuildAll() { this.buildRoads(); this.terrain.recalc(); this.terrain.rebuild(); this.veg.rebuildGrid(); this.veg.refresh(true); this.setEnv(); }
   update(dt) { this.veg.update(dt, this.env.wind / 100, this.env.windDir); this.veg.cull(this.engine.camera.position); this.houses.forEach((h) => h.update(dt, this.sensor)); }
   // road = Hauptstrecke (für ältere Versionen), roads = alle Straßen
-  toJSON() { const rs = this.roads.filter((r) => r.pts.length > 1); return { v: 1, std: this.std || undefined, name: this.name, env: this.env, terrain: this.terrain.toJSON(), road: this.road.toJSON(), roads: rs.map((r) => r.toJSON()), veg: this.veg.toJSON(), objs: this.objs.toJSON(), houses: this.houses.map((h) => houseOut(h.e)) }; }
+  toJSON() { const rs = this.roads.filter((r) => r.pts.length > 1); return { v: 1, std: this.std || undefined, name: this.name, env: this.env, terrain: this.terrain.toJSON(), road: this.road.toJSON(), roads: rs.map((r) => r.toJSON()), veg: this.veg.toJSON(), objs: this.objs.toJSON(), houses: this.houses.map((h) => houseOut(h.e)), race: raceOut(this.race) }; }
   fromJSON(o) {
     if (!o || !o.terrain) return false;
     if (!this.terrain.fromJSON(o.terrain)) return false;
     this.name = o.name || "Map"; this.std = o.std || null; Object.assign(this.env, o.env || {});   // std (seit v0.20): Kennung der Standardkarte
     this.setHouses(o.houses || []);
     this.setRoads(o.roads && o.roads.length ? o.roads : [o.road || { pts: [] }]);
+    this.race = normRace(o.race);
     this.veg.fromJSON(o.veg); this.objs.fromJSON(o.objs); this.rebuildAll(); return true;
   }
   // Leere Fläche
   blank() {
-    this.terrain.h.fill(0); this.terrain.paint.fill(0); this.setRoads([]); this.setHouses([]); this.objs.clear(); this.veg.fromJSON({}); this.name = "Neue Map"; this.rebuildAll();
+    this.terrain.h.fill(0); this.terrain.paint.fill(0); this.setRoads([]); this.setHouses([]); this.objs.clear(); this.veg.fromJSON({}); this.name = "Neue Map"; this.race = null; this.rebuildAll();
   }
   // Standard-Hub (Leaarn): sanfte Hügel, Rundstraße, Zuhause (Starterhaus) mit Zufahrt auf einer kleinen Ebene, Wald und Wiese
   standard() {
     const T = this.terrain, n = T.n, R = rng(4242), HX = 0, HZ = 92;
-    this.objs.clear();
+    this.objs.clear(); this.race = null;
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const x = T.org + i * T.cell, z = T.org + j * T.cell, d = Math.hypot(x, z) / (T.size / 2);
       let h = (fbm(x / 260, z / 260, 11, 4) - 0.5) * 30 + (fbm(x / 70, z / 70, 21, 3) - 0.5) * 4 + Math.max(0, d - 0.8) * 220;

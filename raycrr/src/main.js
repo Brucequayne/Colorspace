@@ -12,9 +12,21 @@ import { HouseEditor } from "rc/houseeditor.js";
 import { CharEditor } from "rc/charedit.js";
 import { charakter } from "rc/save.js";
 import { WindIcon } from "rc/wind.js";
-import { autosave, savedIsCurrent, loadStandard } from "rc/sceneio.js";
+import { autosave, savedIsCurrent, loadStandard, loadSaved, loadText, fetchTrack } from "rc/sceneio.js";
+import { autoRace } from "rc/strecken.js";
 
 const CSS = `
+/* Raycrr v0.12: Rennstrecken, Rennanzeige, Maussteuerung */
+.rc-mbox[hidden]{display:none!important}
+.rc-trwrap{position:absolute;left:7vw;top:50%;transform:translateY(-50%);width:min(560px,86vw);max-height:86vh;overflow-y:auto;background:rgba(22,23,26,.92);border-left:4px solid #ED6A5E;padding:18px 20px}
+.rc-trhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.rc-trhead h2{margin:0;font-size:28px}
+.rc-trcar{display:flex;align-items:center;gap:10px;margin:0 0 12px;color:#C6C5B9;font-weight:700}.rc-trcar select{flex:1;padding:6px 8px;background:#26292E;color:#fff;border:1px solid #44474D;font:inherit}
+.rc-trk{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid #34383C}.rc-trk>div{flex:1;display:flex;flex-direction:column;gap:3px}.rc-trk b{font-size:17px;color:#fff}.rc-trk small{color:#A9ACB2}
+.rc-trk span{color:#C6C5B9;font-weight:700;font-size:13px;font-variant-numeric:tabular-nums}.rc-trk span i{font-style:normal;color:#ED6A5E;margin-right:10px}.rc-trk button{min-width:96px}
+.rc-rtimer{top:64px!important}.rc-rtimer small{color:#A9ACB2;font-weight:600}
+.rc-result p{margin:2px 0;color:#C6C5B9;font-weight:700;font-variant-numeric:tabular-nums}.rc-resbig{font-size:22px}.rc-resbig b{color:#fff;font-size:30px}.rc-resgood{color:#7FC8D4!important}.rc-resbad{color:#ED6A5E}
+.rc-reslaps{display:flex;flex-wrap:wrap;gap:6px 14px;justify-content:center;max-width:520px;margin:6px 0;color:#C6C5B9;font-weight:700;font-variant-numeric:tabular-nums}
+.rc-aim{position:absolute;left:50%;top:46%;width:18px;height:18px;margin:-9px 0 0 -9px;border:2px solid rgba(242,240,234,.75);pointer-events:none}.rc-aim.rc-aimtxt{width:auto;height:auto;margin:0;transform:translateX(-50%);border:0;background:rgba(22,23,26,.7);color:#fff;font-weight:700;padding:6px 12px;white-space:nowrap}
 /* Raycrr v0.11: Rückgängig-Pfeile im Auto-Ersteller */
 .rc-ceundo{display:inline-flex;gap:4px;margin-right:6px}.rc-ceundo[hidden]{display:none}.rc-ceundo button{min-width:38px;font-size:20px!important;line-height:1;padding:4px 10px!important}.rc-ceundo button:disabled{opacity:.35;cursor:default}
 .rc-root{position:fixed;inset:0;z-index:30;background:#111214;color:#ECEAE4;font:500 14px var(--f-body,system-ui,sans-serif);overflow:hidden;user-select:none}
@@ -546,8 +558,27 @@ export function mount(host, lang, stamp) {
   world.veg.setDist(settings.grass);   // Gras-Sichtweite (seit v0.19)
   app.go = (name, opts) => {
     if (app.mode) app.mode.dispose();
+    // Rennstrecke geladen (seit Raycrr v0.12): wer die Fahrt verlässt, bekommt wieder die eigene Map (Hub/Editor)
+    if (app.trackOn && !(name === "drive" && opts && opts.track)) { app.trackOn = null; if (!loadSaved(world)) world.standard(); }
     app.modeName = name; ui.setAttribute("data-mode", name);
-    app.mode = name === "editor" ? new Editor(app) : name === "drive" ? new Drive(app, opts) : name === "play" ? new Play(app, opts) : name === "house" ? new HouseEditor(app) : name === "char" ? new CharEditor(app, opts) : name === "cars" ? new CarEditor(app) : new Menu(app);
+    app.mode = name === "editor" ? new Editor(app) : name === "drive" ? new Drive(app, opts) : name === "play" ? new Play(app, opts) : name === "house" ? new HouseEditor(app) : name === "char" ? new CharEditor(app, opts) : name === "cars" ? new CarEditor(app) : new Menu(app, opts);
+  };
+  // Rennstrecke laden und losfahren (Eintrag aus STRECKEN oder { id: "editor" } = eigene Map)
+  app.raceTrack = (tr) => {
+    if (tr.id === "editor") { app.go("drive", { race: true, track: tr, fromTracks: true }); return Promise.resolve(true); }
+    if (app.mode) { app.mode.dispose(); app.mode = null; }
+    const wait = el("div", "rc-loadmap", "<b>" + (PR.lang === "en" ? "Loading track…" : "Strecke wird geladen …") + "</b>"); ui.appendChild(wait);
+    return new Promise((res) => setTimeout(res, 30)).then(() => {
+      if (tr.gen === "standard") { world.standard(); return true; }
+      if (tr.map) return fetchTrack(world, tr.map, stamp);
+      return fetch("raycrr/strecken/" + tr.file + (stamp ? "?v=" + stamp : "")).then((r) => { if (!r.ok) throw new Error(r.status); return r.text(); }).then((x) => loadText(world, x));
+    }).catch(() => false).then((ok) => {
+      wait.remove(); if (A !== app) return false;
+      if (ok && tr.auto) world.race = autoRace(world, tr.auto);
+      app.trackOn = tr;
+      if (!ok) { app.toast(PR.lang === "en" ? "Could not load the track." : "Strecke konnte nicht geladen werden."); app.go("menu", { tracks: true }); return false; }
+      app.go("drive", { race: true, track: tr, fromTracks: true }); return true;
+    });
   };
   app.toast = (msg) => { const tEl = el("div", "rc-toast", ""); tEl.textContent = msg; ui.appendChild(tEl); setTimeout(() => tEl.remove(), 2600); };
   app.onKey = (e) => { if (app.mode && app.mode.key && app.mode.key(e)) e.preventDefault(); else if (app.modeName === "drive" && /^(Space|ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/.test(e.code)) e.preventDefault(); };

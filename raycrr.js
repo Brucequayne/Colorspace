@@ -13,7 +13,8 @@
     "models.js",      // Low-Poly-Modelle: Bäume, Steine, Gras, Auto (aus Poly Racer)
     "vegetation.js",  // Vegetation (aus Poly Racer, wächst nicht in Häusern)
     "wind.js",        // Wind-Symbol (aus Poly Racer)
-    "race.js",        // Checkpoints (aus Poly Racer, für spätere Fahr-Aufgaben)
+    "race.js",        // Rennstrecken: Tore, Runden/One-Way, Bestzeiten, Ghost (seit Raycrr v0.12)
+    "strecken.js",    // Liste der Rennstrecken im Hauptmenü (seit Raycrr v0.12)
     "fbxdaten.js",    // Noahs Blender-Modelle als fertige Netze (seit v0.25)
     "objekte.js",     // Objekte auf der Map: Straßenlaterne … (seit v0.19)
     "houses.js",      // Haus-Bauteile, Hausbau, Kollision, Türen, Interaktionen

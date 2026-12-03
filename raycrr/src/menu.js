@@ -1,10 +1,17 @@
 // ===== menu.js · Hauptmenü: Spielen, Charakter, Einstellungen; Editoren nur über das unauffällige Dev-kit oben rechts (seit v0.30) =====
 import * as THREE from "three";
-import { t, addTexts, L2, el, esc, store, KEYS, DEV_CODE, PR } from "rc/core.js";
+import { t, addTexts, L2, tl, el, esc, store, KEYS, DEV_CODE, PR } from "rc/core.js";
 import { geld, euro, offen, charakter, reset } from "rc/save.js";
+import { STRECKEN } from "rc/strecken.js";
+import { BEST_KEY, raceOk, fmtTime } from "rc/race.js";
+import { loadCars, saveCars } from "rc/autos.js";
 
 addTexts({
   sGrass: L2("Gras-Sichtweite", "Grass view distance"), sFar: L2("Unbegrenzt", "Unlimited"), sGrassH: L2("Weniger Gras = schneller auf langsamen Rechnern", "Less grass = faster on slow computers"),
+  mTracks: L2("Rennstrecken", "Race tracks"), trTitle: L2("Rennstrecken", "Race tracks"), trBack: L2("← Zurück", "← Back"), trGo: L2("Fahren", "Race"),
+  trLap: L2("{n} Runden", "{n} laps"), trLap1: L2("1 Runde", "1 lap"), trOne: L2("One-Way", "One-way"), trBestLap: L2("Beste Runde {t}", "Best lap {t}"), trBestRun: L2("Bestzeit {t}", "Best time {t}"), trNone: L2("noch keine Zeit", "no time yet"),
+  trEditor: L2("Deine Editor-Map", "Your editor map"), trEdInfo: L2("{n} · Tore aus dem Map-Editor (Werkzeug Rennen)", "{n} · gates from the map editor (race tool)"), trCar: L2("Auto", "Car"),
+  trHint: L2("Bestzeiten und Ghost gelten je Strecke. Ändern sich die Tore einer Strecke, beginnen die Bestzeiten neu.", "Best times and ghost are per track. If a track's gates change, best times start over."),
   mPlay: L2("Spielen", "Play"), mMap: L2("Map-Editor", "Map editor"), mHouse: L2("Haus-Editor", "House editor"), mCars: L2("Auto-Ersteller", "Car creator"),
   mChar: L2("Charakter", "Character"), mReset: L2("Spielstand zurücksetzen", "Reset progress"),
   mSure: L2("Bist du dir sicher? Dein gesamter Spielfortschritt geht verloren.", "Are you sure? All your progress will be lost."),
@@ -18,7 +25,7 @@ addTexts({
 });
 
 export class Menu {
-  constructor(app) {
+  constructor(app, opts) {
     this.app = app; this.a = 0;
     const s = app.settings;
     const seg = (k, opts) => '<div class="rc-seg">' + opts.map((o) => '<button data-set="' + k + '" data-v="' + o[0] + '" aria-pressed="' + (String(s[k]) === String(o[0])) + '">' + t(o[1]) + "</button>").join("") + "</div>";
@@ -26,6 +33,7 @@ export class Menu {
       '<div class="rc-mbox"><h1>RAY<span>CRR</span></h1><p class="rc-msub">' + t("mSub") + '</p>' +
       '<div class="rc-macc"><span>' + t("mAcc") + "</span><b>" + euro(geld()) + "</b></div>" +
       '<button class="rc-mb rc-pri" data-m="play">' + t("mPlay") + (charakter() ? " <small>" + esc(t("mHi").replace("{n}", charakter().name)) + "</small>" : "") + "</button>" +
+      '<button class="rc-mb" data-m="tracks">' + t("mTracks") + "</button>" +
       '<button class="rc-mb" data-m="char">' + t("mChar") + "</button>" +
       '<details class="rc-set"><summary>' + t("mSet") + "</summary>" +
       '<label>' + t("sShadow") + "</label>" + seg("shadows", [[true, "sOn"], [false, "sOff"]]) +
@@ -39,8 +47,27 @@ export class Menu {
       '<div class="rc-mfoot"><span>' + t("mFoot").replace("{v}", PR.VERSION) + "</span></div>");
     app.ui.appendChild(this.root);
     this.root.addEventListener("click", (e) => this.click(e));
+    this.root.addEventListener("change", (e) => { if (e.target.id === "rc-trcar") { const C = loadCars(); C.cur = +e.target.value; saveCars(C); } });
+    if (opts && opts.tracks) this.tracks();
+  }
+  // Rennstrecken (seit Raycrr v0.12): eingebaute Strecken + eigene Editor-Map, Bestzeit je Strecke, Auto-Wahl
+  tracks() {
+    const all = store.get(BEST_KEY, {}), best = (pre) => { let lap = null, run = null; Object.keys(all).forEach((k) => { if (k.indexOf(pre + "|") !== 0) return; const e = all[k]; if (e.lap && (lap == null || e.lap.t < lap)) lap = e.lap.t; if (e.run && (run == null || e.run.t < run)) run = e.run.t; }); return { lap: lap, run: run }; };
+    const row = (id, name, info, mode, laps, pre) => {
+      const b = best(pre), bt = mode === "one" ? (b.run != null ? t("trBestRun").replace("{t}", fmtTime(b.run)) : t("trNone")) : (b.lap != null ? t("trBestLap").replace("{t}", fmtTime(b.lap)) : t("trNone"));
+      const m = mode === "one" ? t("trOne") : laps === 1 ? t("trLap1") : t("trLap").replace("{n}", laps);
+      return '<div class="rc-trk"><div><b>' + esc(name) + '</b><small>' + esc(info) + '</small><span><i>' + m + "</i>" + bt + '</span></div><button class="rc-pri" data-tr="' + esc(id) + '">' + t("trGo") + "</button></div>";
+    };
+    let h = '<div class="rc-trbox"><div class="rc-trhead"><h2>' + t("trTitle") + '</h2><button data-m="trback">' + t("trBack") + "</button></div>";
+    const C = loadCars(); h += '<label class="rc-trcar"><span>' + t("trCar") + '</span><select id="rc-trcar">' + C.list.map((d, i) => '<option value="' + i + '"' + (i === C.cur ? " selected" : "") + ">" + esc(d.name || "?") + "</option>").join("") + "</select></label>";
+    h += STRECKEN.map((s) => row(s.id, tl(s.name), tl(s.info), s.auto ? s.auto.mode : "lap", s.auto ? s.auto.laps || 1 : 3, "b:" + s.id)).join("");
+    const R = this.app.world.race; if (raceOk(R)) h += row("editor", t("trEditor"), t("trEdInfo").replace("{n}", this.app.world.name || "Map"), R.mode, R.laps, "e:" + (this.app.world.name || "map"));
+    h += '<p class="rc-dim">' + t("trHint") + "</p></div>";
+    let box = this.root.querySelector(".rc-trwrap"); if (!box) { box = el("div", "rc-trwrap", ""); this.root.appendChild(box); }
+    box.innerHTML = h; this.root.querySelector(".rc-mbox").hidden = true;
   }
   click(e) {
+    const tr = e.target.closest("[data-tr]"); if (tr) { const id = tr.getAttribute("data-tr"), S = id === "editor" ? { id: "editor" } : STRECKEN.find((x) => x.id === id); if (S) this.app.raceTrack(S); return; }
     const b = e.target.closest("[data-m],[data-set]"); if (!b) return;
     const s = this.app.settings;
     if (b.hasAttribute("data-set")) {
@@ -51,6 +78,8 @@ export class Menu {
     const m = b.getAttribute("data-m");
     if (m === "play") this.app.go(charakter() ? "play" : "char", { first: true });
     else if (m === "char") this.app.go("char");
+    else if (m === "tracks") this.tracks();
+    else if (m === "trback") { const w = this.root.querySelector(".rc-trwrap"); if (w) w.remove(); this.root.querySelector(".rc-mbox").hidden = false; }
     else if (m === "reset") this.askReset();
     else if (m === "resetyes") { reset(); this.app.go("char", { first: true }); }
     else if (m === "resetno") { const d = this.root.querySelector(".rc-dlg"); if (d) d.remove(); }

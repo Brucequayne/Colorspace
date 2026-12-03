@@ -20,8 +20,9 @@ export function boxHalf(W, H, L, y0, col) {
   const F = (v) => ({ v: v, c: col, r: 0.4, m: 0.35, t: "" });
   return { p: p, f: [F([1, 2, 6, 5]), F([3, 7, 6, 2]), F([0, 1, 5, 4]), F([4, 5, 6, 7]), F([0, 3, 2, 1])] };
 }
+export const TIRE_N = 64;   // Reifen-Auflösung (seit Raycrr v0.12, vorher 12)
 export function cylTire(R, W, N) {
-  N = N || 12; const p = [], f = [];
+  N = N || TIRE_N; const p = [], f = [];
   for (let i = 0; i < N; i++) { const a = i / N * Math.PI * 2; p.push([W / 2, R * Math.cos(a), R * Math.sin(a)]); }
   for (let i = 0; i < N; i++) { const a = i / N * Math.PI * 2; p.push([-W / 2, R * Math.cos(a), R * Math.sin(a)]); }
   for (let i = 0; i < N; i++) { const j = (i + 1) % N; f.push({ v: [i, N + i, N + j, j], c: "#1C1C1C", r: 0.9, m: 0, t: "" }); }
@@ -37,8 +38,55 @@ export function startModell(d) {
 }
 export function normModell(m) {
   if (!m || !m.body || !m.tf || !m.tr) return null;
-  const o = JSON.parse(JSON.stringify(m)); o.v = 1; if (!o.wf) o.wf = [0.8, 1.3]; if (!o.wr) o.wr = [0.8, -1.3]; if (o.arch == null) o.arch = 0.05; if (o.archOn == null) o.archOn = true; if (o.wfv == null) o.wfv = 0.5;
+  const o = JSON.parse(JSON.stringify(m)); o.v = 1; o.tf = feinReifen(o.tf); o.tr = feinReifen(o.tr); if (!o.wf) o.wf = [0.8, 1.3]; if (!o.wr) o.wr = [0.8, -1.3]; if (o.arch == null) o.arch = 0.05; if (o.archOn == null) o.archOn = true; if (o.wfv == null) o.wfv = 0.5;
   return o;
+}
+// Reifen feiner machen (seit Raycrr v0.12): Ein Reifen ist ein Drehkörper um die x-Achse – jedes Profil (x, Radius) kommt in N gleichen
+// Winkelschritten vor. Daraus wird derselbe Reifen mit TIRE_N Schritten neu gebaut (Farben/Material je Fläche bleiben). Passt das Netz
+// nicht in dieses Muster (frei modelliert), bleibt es unverändert.
+export function feinReifen(t, N) {
+  N = N || TIRE_N; if (!t || !t.p || !t.f) return t;
+  const P = t.p, TAU = Math.PI * 2, tolP = 0.006;   // Toleranzen: Noahs Reifen sind gerundet und leicht verschoben
+  const info = P.map((q) => { const r = Math.hypot(q[1], q[2]); return { x: q[0], r: r, a: r < 1e-4 ? null : ((Math.atan2(q[2], q[1]) % TAU) + TAU) % TAU }; });
+  const angs = []; info.forEach((o) => { if (o.a == null) return; const c = angs.find((g) => Math.min(Math.abs(g.a - o.a), TAU - Math.abs(g.a - o.a)) < 0.02); if (c) c.n++; else angs.push({ a: o.a, n: 1 }); });
+  const M = angs.length; if (M < 3 || M >= N) return t;
+  const st = TAU / M, a0 = angs.reduce((m, g) => (g.a < m ? g.a : m), 9);
+  // Winkelschritt je Punkt, Achspunkte (r = 0)
+  const axis = [], vp = P.map(() => null);
+  for (let i = 0; i < P.length; i++) {
+    const o = info[i];
+    if (o.a == null) { let k = axis.findIndex((x) => Math.abs(x - o.x) < tolP); if (k < 0) { axis.push(o.x); k = axis.length - 1; } vp[i] = { ax: k }; continue; }
+    const fa = (o.a - a0) / st, ai0 = Math.round(fa); if (Math.abs(fa - ai0) > 0.25) return t;
+    vp[i] = { ai: ((ai0 % M) + M) % M };
+  }
+  // Profile über die Topologie: Kanten zwischen zwei Winkelschritten verbinden Punkte desselben Profils (Union-Find)
+  const par = P.map((_, i) => i), fd = (i) => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
+  t.f.forEach((f) => f.v.forEach((u, k) => { const v = f.v[(k + 1) % f.v.length], A = vp[u], B = vp[v]; if (A.ai == null || B.ai == null || A.ai === B.ai) return; const d = (B.ai - A.ai + M) % M; if (d === 1 || d === M - 1) par[fd(u)] = fd(v); }));
+  const prof = [], gi = new Map();
+  vp.forEach((v, i) => { if (v.ai == null) return; const r = fd(i); if (!gi.has(r)) { gi.set(r, prof.length); prof.push({ sx: 0, sr: 0, n: 0 }); } const k = gi.get(r), q = prof[k]; q.sx += info[i].x; q.sr += info[i].r; q.n++; v.pi = k; });
+  prof.forEach((q) => { q[0] = q.sx / q.n; q[1] = q.sr / q.n; });
+  const seen = new Set(); for (const v of vp) if (v.pi != null) { const key = v.pi + "_" + v.ai; if (seen.has(key)) return t; seen.add(key); }
+  if (seen.size !== prof.length * M) return t;
+  // Jeder alte Winkelschritt wird in K feine Schritte geteilt (K·M ≈ TIRE_N), so bleiben Muster wie Speichen in ihrer Breite erhalten
+  const K = Math.max(1, Math.round(N / M)), NN = K * M; if (NN <= M) return t;
+  const caps = [], bands = [];
+  for (const f of t.f) {
+    const V = f.v.map((i) => vp[i]); const ais = [...new Set(V.filter((v) => v.pi != null).map((v) => v.ai))];
+    if (V.every((v) => v.pi != null && v.pi === V[0].pi) && ais.length === M && V.length === M) {   // Deckel
+      const dir = ((V[1].ai - V[0].ai + M) % M) === 1 ? 1 : -1; caps.push({ pi: V[0].pi, dir: dir, f: f }); continue;
+    }
+    let base = -1; for (const a of ais) if (ais.every((b) => b === a || b === (a + 1) % M)) { base = a; break; }
+    if (base < 0 || ais.length > 2) return t;
+    bands.push({ base: base, rel: V.map((v) => v.pi != null ? { pi: v.pi, d: (v.ai - base + M) % M } : { ax: v.ax }), f: f });
+  }
+  // neues Netz
+  const np = [], idx = {}, at = (pi, s) => idx[pi + "_" + ((s % NN) + NN) % NN];
+  prof.forEach((q, pi) => { for (let s = 0; s < NN; s++) { const a = a0 + s * TAU / NN; idx[pi + "_" + s] = np.length; np.push([q[0], q[1] * Math.cos(a), q[1] * Math.sin(a)]); } });
+  const axi = axis.map((x) => { np.push([x, 0, 0]); return np.length - 1; });
+  const nf = [], cp = (f, v) => Object.assign({}, f, { v: v });
+  bands.forEach((B) => { for (let j = 0; j < K; j++) { const s = B.base * K + j; nf.push(cp(B.f, B.rel.map((r) => r.ax != null ? axi[r.ax] : at(r.pi, s + r.d)))); } });
+  caps.forEach((c) => nf.push(cp(c.f, Array.from({ length: NN }, (_, k) => at(c.pi, c.dir > 0 ? k : -k)))));
+  return { p: np.map((q) => q.map((x) => Math.round(x * 1000) / 1000)), f: nf };
 }
 export function rundeModell(m) { [m.body, m.tf, m.tr].forEach((x) => { x.p = x.p.map((q) => q.map(r3)); x.f.forEach((f) => { f.r = r3(f.r); f.m = r3(f.m); }); }); return m; }
 
@@ -278,7 +326,7 @@ const CACHE = new Map();
 export function carAusModell(d, renderer) {
   const m = d.mdl, sp = specAusModell(Object.assign({}, d, { wheels: d.wheels.map((w) => w.slice()) })), key = JSON.stringify(m);
   let c = CACHE.get(key);
-  if (!c) { c = { body: bodyGeo(m, renderer), tf: [tireGeo(m.tf, renderer, false), tireGeo(m.tf, renderer, true)], tr: [tireGeo(m.tr, renderer, false), tireGeo(m.tr, renderer, true)] }; CACHE.set(key, c); if (CACHE.size > 6) CACHE.delete(CACHE.keys().next().value); }
+  if (!c) { const tf = feinReifen(m.tf), tr = feinReifen(m.tr); c = { body: bodyGeo(m, renderer), tf: [tireGeo(tf, renderer, false), tireGeo(tf, renderer, true)], tr: [tireGeo(tr, renderer, false), tireGeo(tr, renderer, true)] }; CACHE.set(key, c); if (CACHE.size > 6) CACHE.delete(CACHE.keys().next().value); }
   const H0 = d.R + d.rest * 0.25 - d.mountY, g = new THREE.Group(), b = new THREE.Mesh(c.body.geo, c.body.mats);
   b.position.set(0, -H0, -sp.dz); b.castShadow = true; b.receiveShadow = true; g.add(b);
   const wheels = [];

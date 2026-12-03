@@ -25,6 +25,18 @@ ein Gewicht nach Abstand zum nächsten gewählten Punkt (`propFall`: voll bis H�
 (zur Kamera gedreht, in `kamera()` → `propKreis()`), betroffene Punkte orange im Käfig. Rückgängig/Wiederholen: Pfeile `#rc-ceundo` in der Kopfzeile von careditor.js
 (nur im Modell-Reiter, gesperrt bei leerem Stapel).
 
+## Rennstrecken, Ghost, Lenkung, Reifen (seit v0.12)
+
+- `race.js` (neu geschrieben): `world.race = { mode: "lap"|"one", laps, start, finish, cps }`, Tor = `{ x, z, y, a, w }` (a = Fahrtrichtung, vorwärts = (sin a, cos a)).
+  Gespeichert in der Map (`world.toJSON().race`). `gateAt` rastet auf die nächste Straße ein, `crosses` prüft das Durchfahren in Fahrtrichtung.
+  `GateMarkers` (Pfosten, Banner mit Schrift, Linie, im Editor Richtungspfeil), `RaceRun` (Ablauf, Zwischenzeiten, Bestzeiten), `Ghost` (Abspielen).
+  Bestzeiten in `raycrr-best-v2` je `raceKey` (Herkunft `b:<id>` bzw. `e:<Mapname>` + Form der Tore): `lap`/`run` mit Zwischenzeiten und Ghost-Spur (alle 50 ms, ganzzahlig), `race[Runden]` = Gesamtzeit.
+- `strecken.js`: Liste `STRECKEN` fürs Hauptmenü. **Neue Strecke von Noah:** Map-Export nach `raycrr/strecken/` legen, Eintrag `{ id, name, info, file }` ergänzen. Platzhalter: Testring (`gen: "standard"`), Hub-Sprint (`map: "hub.txt"`, Tore per `auto` aus Straße 4).
+- `main.js`: `app.raceTrack(eintrag)` lädt die Strecke in die Welt (`app.trackOn`) und startet `drive` mit `{ race, track, fromTracks }`. Jeder Wechsel weg von der Fahrt lädt die eigene Map wieder (`loadSaved`).
+- `menu.js`: Reiter Rennstrecken (`tracks()`), Auto-Wahl, beste Zeiten. `editor.js`: Werkzeug `race` (Taste 8; Datei ist jetzt 9), `raceDown/raceMove/raceKey`, Test-Rennen.
+- `drive.js`: `steering()` – Tastatur-Glättung ab 60 km/h (τ bis 0,36 s, Ausschlag bis −30 %), Maussteuerung J (`aimYaw`, Pointer Lock, Wunsch-Drehrate aus dem Richtungsfehler → Lenkwinkel wie beim Einspurmodell + Korrektur über die echte Drehrate). Ergebnis-Bild `zeigeErgebnis()`.
+- `carmesh.js`: `TIRE_N = 64`, `feinReifen()` verfeinert Drehkörper-Reifen (Profile über die Topologie, jedes alte Segment in K = round(64/M) Teile), angewendet in `normModell` und `carAusModell`.
+
 ---
 
 *Ab hier die übernommene Beschreibung aus Leaarn (Pfade gelten mit `raycrr/` statt `leaarn/`).*

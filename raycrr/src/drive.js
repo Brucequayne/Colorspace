@@ -1,15 +1,15 @@
 // ===== drive.js · Testfahrt: Auto auf der Strecke, Verfolgerkamera (3rd Person), Anzeige =====
 import { MotorSound, audioCtx, sndOf } from "rc/motorsound.js";
 import * as THREE from "three";
-import { t, addTexts, L2, clamp, el } from "rc/core.js";
+import { t, addTexts, L2, clamp, el, store, KEYS } from "rc/core.js";
 import { Car } from "rc/car.js";
-import { Race, CheckpointMarkers, fmtTime, fmtDelta } from "rc/race.js";
+import { RaceRun, GateMarkers, Ghost, raceOk, raceKey, fmtTime, fmtDelta } from "rc/race.js";   // Rennstrecken (seit Raycrr v0.12)
 import { aktuellesAuto } from "rc/autos.js";
 import { capOf } from "rc/car.js";
 import { save, persist } from "rc/save.js";
 
 addTexts({
-  dHelp: L2("W/↑ Gas · S/↓ Bremse, im Stand rückwärts · A/D lenken · Leertaste Handbremse · T Tempomat (Q/E −/+ 5 km/h) · F tanken · C Kamera (Mausrad: Abstand) · M Motorsound · Alt halten: umschauen · R zurück zum Start · Esc Pause", "W/↑ throttle · S/↓ brake, reverse when stopped · A/D steer · Space handbrake · T cruise control (Q/E −/+ 5 km/h) · F refuel · C camera (wheel: distance) · M engine sound · hold Alt: look around · R back to start · Esc pause"),
+  dHelp: L2("W/↑ Gas · S/↓ Bremse, im Stand rückwärts · A/D lenken · J Maussteuerung · Leertaste Handbremse · T Tempomat (Q/E −/+ 5 km/h) · F tanken · C Kamera (Mausrad: Abstand) · M Motorsound · Alt halten: umschauen · R zurück zum Start · Esc Pause", "W/↑ throttle · S/↓ brake, reverse when stopped · A/D steer · J mouse steering · Space handbrake · T cruise control (Q/E −/+ 5 km/h) · F refuel · C camera (wheel: distance) · M engine sound · hold Alt: look around · R back to start · Esc pause"),
   dTank: L2("Tank", "Fuel"), dAkku: L2("Akku", "Battery"), dEvF: L2("E-Auto: auf einer Ladeplatte anhalten, dann lädt der Akku.", "Electric car: stop on a charging pad to charge the battery."),
   dLaedt: L2("⚡ Lädt · {p} %", "⚡ Charging · {p} %"), dEmptyE: L2("Akku leer! Zu einer Ladeplatte schieben lassen (R = zurück zum Start).", "Battery empty! R = back to start."), dConsE: L2("{n} kWh/100 km · Ø {a} · Reichweite {r} km", "{n} kWh/100 km · avg {a} · range {r} km"), dCruise: L2("Tempomat {v} km/h", "Cruise {v} km/h"), dCruiseOff: L2("Tempomat aus", "Cruise off"), dCruiseMin: L2("Tempomat ab 20 km/h", "Cruise control from 20 km/h"),
   dEmpty: L2("Tank leer! F zum Tanken.", "Out of fuel! F to refuel."), dFuel: L2("Getankt: +{l} l · Tank {p} %", "Refuelled: +{l} l · fuel {p} %"), dFull: L2("Der Tank ist voll.", "The tank is full."),
@@ -17,7 +17,13 @@ addTexts({
   dPause: L2("Pause", "Paused"), dGo: L2("Weiterfahren", "Continue"), dRestart: L2("Zum Start", "Back to start"), dEditor: L2("Zum Map-Editor", "To map editor"), dMenu: L2("Hauptmenü", "Main menu"),
   dNoRoad: L2("Keine Straße in der Szene – im Developer Tool erst eine Strecke bauen.", "No road in the scene – build a track in the developer tool first."),
   dLap: L2("Runde", "Lap"), dBest: L2("Beste", "Best"), dLast: L2("Letzte", "Last"), dGoLine: L2("Über die Startlinie fahren, dann läuft die Zeit", "Cross the start line to start the timer"),
-  dNewBest: L2("Neue Bestzeit", "New best lap"), dRaceNo: L2("Für ein Test-Rennen braucht die Hauptstrecke einen Rundkurs – jetzt Testfahrt.", "A test race needs the main road to be a circuit – starting a test drive."), dDrive: L2("Antrieb", "Drive"), dSurf: { de: "Untergrund", en: "Surface" }
+  dNewBest: L2("Neue Bestzeit", "New best time"), dRaceNo: L2("Diese Map hat noch keine fertige Rennstrecke (Start, im One-Way-Modus auch Ziel) – jetzt Testfahrt.", "This map has no complete race track yet (start, in one-way mode also finish) – starting a test drive."),
+  dLapN: L2("Runde {n}/{m}", "Lap {n}/{m}"), dTotal: L2("Gesamt", "Total"), dBestLap: L2("Beste Runde", "Best lap"), dTime: L2("Zeit", "Time"), dBestRun: L2("Bestzeit", "Best time"),
+  dNextStart: L2("Start", "Start"), dNextCp: L2("CP {n}/{m}", "CP {n}/{m}"), dNextFin: L2("Ziel", "Finish"), dNextSF: L2("Start/Ziel", "Start/finish"),
+  dLapMsg: L2("Runde {n}", "Lap {n}"), dDone: L2("Ziel!", "Finish!"), dResT: L2("Gesamtzeit", "Total time"), dResBest: L2("Neuer Rekord!", "New record!"), dResOld: L2("Bisheriger Rekord", "Previous record"),
+  dAgain: L2("Nochmal fahren", "Race again"), dTracks: L2("Rennstrecken", "Race tracks"), dRestartR: L2("Rennen neu starten", "Restart race"), dGhost: L2("Ghost: deine Bestzeit", "Ghost: your best time"),
+  dMouseOn: L2("Maussteuerung an (J): Das Auto lenkt dorthin, wohin die Maus schaut. A/D lenken weiter direkt.", "Mouse steering on (J): the car steers to where the mouse looks. A/D still steer directly."), dMouseOff: L2("Maussteuerung aus (J)", "Mouse steering off (J)"),
+  dMouseLock: L2("Klick ins Bild, um die Maus zu fangen", "Click into the view to capture the mouse"), dDrive: L2("Antrieb", "Drive"), dSurf: { de: "Untergrund", en: "Surface" }
 });
 let STUMM = false;
 addTexts({ dOut: L2("Aussteigen", "Get out"), dOutSlow: L2("Erst anhalten, dann aussteigen.", "Stop first, then get out."), dOutHelp: L2(" · E aussteigen (im Stand)", " · E get out (when stopped)"), dSndOff: L2("Motorsound aus", "Engine sound off"), dSndOn: L2("Motorsound an", "Engine sound on") });
@@ -39,15 +45,35 @@ export class Drive {
     this.onKU = (e) => { if (e.code === "AltLeft" || e.code === "AltRight") this.alt = false; };
     this.onBl = () => { this.alt = false; };
     window.addEventListener("pointermove", this.onMP); window.addEventListener("keyup", this.onKU); window.addEventListener("blur", this.onBl);
-    const race = !!this.opts.race;
-    if (race && !(this.world.road && this.world.road.closed && this.world.road.S.length > 1)) { this.app.toast(t("dRaceNo")); this.opts.race = false; }
-    this.race = new Race(this.world, this.opts.race); this.cpm = new CheckpointMarkers(this.world, this.opts.race); this.cpm.build();
-    this.hud = el("div", "rc-hud", '<div class="rc-cpd" id="rc-cpd"></div><div class="rc-delta" id="rc-delta"></div>' + (this.opts.race ? '<div class="rc-timer" id="rc-timer"></div>' : "") + '<div class="rc-spd"><b id="rc-kmh">0</b><span>km/h</span></div><div class="rc-gear" id="rc-gear">1</div>' +
+    // Rennen (seit Raycrr v0.12): Tore aus world.race, Zeiten gegen die Bestzeit, Ghost der Bestzeit
+    const RC = this.world.race; this.raceOn = !!(this.opts.race && raceOk(RC));
+    if (this.opts.race && !this.raceOn) this.app.toast(t("dRaceNo"));
+    this.gates = new GateMarkers(this.world);
+    if (this.raceOn) {
+      const pre = this.opts.track && this.opts.track.id !== "editor" ? "b:" + this.opts.track.id : "e:" + (this.world.name || "map");
+      this.run = new RaceRun(RC, raceKey(RC, pre), this.car.def.name); this.ghost = new Ghost(this.world, this.car.def);
+    }
+    this.prevP = new THREE.Vector3(); this.stS = 0; this.stM = 0;
+    // Maussteuerung (seit v0.12, Taste J): Zielrichtung aimYaw folgt der Maus, das Auto lenkt, bis es in diese Richtung zeigt
+    this.mouseSteer = !!(store.get(KEYS.ui, {}).mouseSteer); this.aimYaw = null; this.lockLost = 0;
+    this.cv = this.app.engine.renderer.domElement;
+    this.onMM = (e) => { if (!this.mouseSteer || this.paused || document.pointerLockElement !== this.cv || this.aimYaw == null) return; this.aimYaw -= e.movementX * 0.0024; };
+    this.onPL = () => { if (document.pointerLockElement !== this.cv && this.mouseSteer && !this.paused && !this.done) { this.lockLost = performance.now(); this.pause(true); } };
+    this.onCvDown = () => { if (this.mouseSteer && !this.paused && document.pointerLockElement !== this.cv) this.lock(); };
+    window.addEventListener("mousemove", this.onMM); document.addEventListener("pointerlockchange", this.onPL); this.cv.addEventListener("pointerdown", this.onCvDown);
+    this.hud = el("div", "rc-hud", '<div class="rc-cpd" id="rc-cpd"></div><div class="rc-delta" id="rc-delta"></div>' + (this.raceOn ? '<div class="rc-timer rc-rtimer" id="rc-timer"></div>' : "") + '<div class="rc-aim" id="rc-aim"></div>' + '<div class="rc-spd"><b id="rc-kmh">0</b><span>km/h</span></div><div class="rc-gear" id="rc-gear">1</div>' +
       '<div class="rc-rpm"><i id="rc-rpmb"></i></div><div class="rc-info" id="rc-info"></div><div class="rc-hunger rc-tank" id="rc-tank"><span>' + t(this.car.def.elektro ? "dAkku" : "dTank") + '</span><i><b id="rc-tbar"></b></i><em id="rc-tpct"></em></div><div class="rc-cruise" id="rc-cruise"></div><div class="rc-cons" id="rc-cons"></div><div class="rc-help">' + t("dHelp") + (this.opts.besitz != null ? t("dOutHelp") : "") + "</div>");
     app.ui.appendChild(this.hud);
     this.reset();
   }
   reset() {
+    if (this.raceOn) {   // Rennen: 9 m vor dem Start-Tor, in Fahrtrichtung
+      const G = this.world.race.start, fx = Math.sin(G.a), fz = Math.cos(G.a);
+      this.car.fuel = capOf(this.car.def); this.car.setCruise(null);
+      this.car.place(new THREE.Vector3(G.x - fx * 9, 0, G.z - fz * 9), new THREE.Vector3(fx, 0, fz));
+      this.run.reset(); this.done = false; if (this.res) { this.res.remove(); this.res = null; }
+      this.loadGhost(); this.prevP.copy(this.car.p); this.aimYaw = null; this.snapCam(); return;
+    }
     const B = this.besitz();
     if (B) {   /* eigenes Auto im Spiel (seit v0.31.3): Start am Parkplatz, Tank wie beim Aussteigen */
       const a = (B.pos.a || 0) * Math.PI / 180; this.car.fuel = B.fuel != null ? Math.min(B.fuel, capOf(this.car.def)) : capOf(this.car.def); this.car.setCruise(null);
@@ -57,8 +83,37 @@ export class Drive {
     const s = this.world.road.start(8);
     if (!s) { this.app.toast(t("dNoRoad")); this.car.place(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, 1)); }
     else this.car.place(s.p, s.t);
-    if (this.race) this.race.reset();
-    this.snapCam();
+    this.aimYaw = null; this.snapCam();
+  }
+  loadGhost() { if (!this.ghost) return; const b = this.run.ref(); this.ghost.setTrack(b && b.g); }
+  lock() { try { const r = this.cv.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) {} }
+  heading() { const f = new THREE.Vector3(0, 0, 1).applyQuaternion(this.car.q); return Math.atan2(f.x, f.z); }
+  setMouse(on) {
+    this.mouseSteer = on; const u = store.get(KEYS.ui, {}); u.mouseSteer = on; store.set(KEYS.ui, u);
+    this.aimYaw = null; this.app.toast(t(on ? "dMouseOn" : "dMouseOff"));
+    if (on) this.lock(); else if (document.pointerLockElement === this.cv) document.exitPointerLock();
+  }
+  // Lenkung (seit v0.12): Tastatur ab 60 km/h geglättet, Maussteuerung richtet das Auto auf die Mausrichtung aus
+  steering(dt, inp) {
+    const c = this.car, kmh = Math.abs(c.fwdSpeed()) * 3.6, keys = this.app.input.k("KeyA", "KeyD", "ArrowLeft", "ArrowRight");
+    if (this.mouseSteer && !keys && c.fwdSpeed() > -1) {
+      const hd = this.heading(); if (this.aimYaw == null) this.aimYaw = hd;
+      let e = this.aimYaw - hd; e = Math.atan2(Math.sin(e), Math.cos(e));
+      if (Math.abs(e) > 1.5) { this.aimYaw = hd + Math.sign(e) * 1.5; e = Math.sign(e) * 1.5; }   // höchstens ~85° vor das Auto zielen
+      const yr = this.prevHd == null ? 0 : Math.atan2(Math.sin(hd - this.prevHd), Math.cos(hd - this.prevHd)) / Math.max(dt, 1e-3);
+      // Wunsch-Drehrate aus dem Richtungsfehler (begrenzt auf ~1,1 g Querbeschleunigung), daraus der Lenkwinkel wie beim Einspurmodell + Korrektur
+      const d = c.def, v = Math.max(Math.abs(c.fwdSpeed()), 4), wb = Math.abs(d.wheels[0][1] - d.wheels[2][1]) || 2.6, maxA = d.steer * Math.PI / 180 / (1 + Math.max(0, v - 8) / 22 * (d.steerSens || 1));
+      const rmax = 11 / v, rdes = clamp(e * 2.4, -rmax, rmax);
+      const cmd = clamp(-rdes * wb / (v * maxA) + (yr - rdes) * 0.35, -1, 1);
+      this.stM += (cmd - this.stM) * (1 - Math.exp(-dt * 7)); inp.steer = this.stM; this.stS = inp.steer;
+    } else {
+      if (this.mouseSteer) this.aimYaw = null;
+      const f = clamp((kmh - 60) / 100, 0, 1);   // ab 60 km/h glätten, bei 160 km/h voll
+      if (f > 0 && !this.app.input.pad) { const tau = 0.04 + 0.32 * f, target = inp.steer * (1 - 0.3 * f); this.stS += (target - this.stS) * (1 - Math.exp(-dt / tau)); inp.steer = this.stS; }
+      else this.stS = inp.steer;
+      this.stM = inp.steer;
+    }
+    this.prevHd = this.heading();
   }
   besitz() { const i = this.opts.besitz; if (i == null) return null; const c = (save().autos || [])[i]; return c && c.pos ? c : null; }
   aussteigen() {
@@ -71,8 +126,10 @@ export class Drive {
   }
   snapCam() { const c = this.car; this.camPos.copy(c.p).add(new THREE.Vector3(0, 3, -8).applyQuaternion(c.q)); this.camLook.copy(c.p); this.camDir.set(0, 0, 1).applyQuaternion(c.q).setY(0).normalize(); this.hq.copy(c.q); this.ly = this.lp = 0; }
   key(e) {
-    if (e.code === "Escape") { this.pause(!this.paused); return true; }
-    if (this.paused) return false;
+    if (e.code === "Escape") { if (performance.now() - this.lockLost < 400) return true; if (this.done) return true; this.pause(!this.paused); return true; }
+    if (this.paused || this.done) return false;
+    if (e.code === "KeyJ" && !e.repeat) { this.setMouse(!this.mouseSteer); return true; }
+    if ((e.code === "AltLeft" || e.code === "AltRight") && this.mouseSteer) return true;
     if ((e.code === "AltLeft" || e.code === "AltRight") && !e.repeat) { this.alt = true; this.altRef = { x: this.mp.x, y: this.mp.y }; return true; }
     if (e.code === "AltLeft" || e.code === "AltRight") return true;
     if (e.code === "KeyC") { this.camMode = this.camMode === 2 ? 0 : 2; return true; }
@@ -91,23 +148,26 @@ export class Drive {
   pause(on) {
     this.paused = on;
     if (this.pm) { this.pm.remove(); this.pm = null; }
-    if (!on) return;
-    this.pm = el("div", "rc-pause", "<h2>" + t("dPause") + '</h2><button data-d="go">' + t("dGo") + '</button><button data-d="restart">' + t("dRestart") + "</button>" +
+    if (!on) { if (this.mouseSteer) this.lock(); return; }
+    if (document.pointerLockElement === this.cv) document.exitPointerLock();
+    this.pm = el("div", "rc-pause", "<h2>" + t("dPause") + '</h2><button data-d="go">' + t("dGo") + '</button><button data-d="restart">' + t(this.raceOn ? "dRestartR" : "dRestart") + "</button>" + (this.opts.fromTracks ? '<button data-d="tracks">' + t("dTracks") + "</button>" : "") +
       (this.opts.fromEditor ? '<button data-d="editor">' + t("dEditor") + "</button>" : "") + (this.opts.fromCars ? '<button data-d="cars">' + t("dCarEd") + "</button>" : "") + (this.besitz() ? '<button data-d="out">' + t("dOut") + "</button>" : "") + '<button data-d="menu">' + t("dMenu") + "</button>");
     this.pm.addEventListener("click", (e) => {
       const b = e.target.closest("[data-d]"); if (!b) return; const a = b.getAttribute("data-d");
       if (a === "out") { this.pause(false); this.aussteigen(); return; }
-      if (a === "go") this.pause(false); else if (a === "restart") { this.reset(); this.pause(false); } else if (a === "editor") this.app.go("editor"); else if (a === "cars") this.app.go("cars"); else this.app.go("menu");
+      if (a === "go") this.pause(false); else if (a === "restart") { this.reset(); this.pause(false); } else if (a === "tracks") this.app.go("menu", { tracks: true }); else if (a === "editor") this.app.go("editor"); else if (a === "cars") this.app.go("cars"); else this.app.go("menu");
     });
     this.app.ui.appendChild(this.pm);
   }
   update(dt) {
     const c = this.car, inp = this.app.input.drive(dt);
     if (inp.pause) this.pause(!this.paused);
-    if (!this.paused) c.update(dt, inp);
+    if (this.done) { inp.throttle = 0; inp.brake = 1; inp.steer = 0; }
+    if (!this.paused) { this.steering(dt, inp); c.update(dt, inp); }
     // Kamera: 0 = Verfolger, 1 = weit, 2 = Motorhaube
     const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(c.q); fwd.y = 0; fwd.normalize();
     const vdir = c.v.clone().setY(0); const sp = vdir.length(); if (sp > 3) fwd.lerp(vdir.normalize(), 0.35).normalize();
+    if (this.mouseSteer && this.aimYaw != null && !this.paused) fwd.set(Math.sin(this.aimYaw), 0, Math.cos(this.aimYaw));   // Maussteuerung: Kamera schaut in Zielrichtung
     const cam = this.app.engine.camera, hc = Object.assign({ x: 0, y: 0.75, z: 0.6, pitch: 0, fov: 55 }, c.def.cam || {}), UP = new THREE.Vector3(0, 1, 0);
     // Umschauen mit gehaltener Alt-Taste (Maus relativ zur Position beim Drücken); beim Loslassen weich zurück
     const W = Math.max(400, innerWidth), H = Math.max(300, innerHeight), hood = this.camMode === 2;
@@ -122,7 +182,7 @@ export class Drive {
       this.camPos.copy(cam.position); this.camLook.copy(c.p);
     } else {
       this.hqInit = false;
-      this.camDir.lerp(fwd, 1 - Math.exp(-dt * 2.2)); if (this.camDir.lengthSq() < 1e-6) this.camDir.copy(fwd); this.camDir.normalize();   /* Blickrichtung hängt träge hinter der Fahrtrichtung */
+      this.camDir.lerp(fwd, 1 - Math.exp(-dt * (this.mouseSteer && this.aimYaw != null ? 9 : 2.2))); if (this.camDir.lengthSq() < 1e-6) this.camDir.copy(fwd); this.camDir.normalize();   /* Blickrichtung hängt träge hinter der Fahrtrichtung */
       const dist = this.zoom + clamp(sp * 0.02, 0, 2), ht = 0.6 + this.zoom * 0.38;
       const want = c.p.clone().addScaledVector(this.camDir, -dist).add(new THREE.Vector3(0, ht, 0));
       this.camPos.lerp(want, 1 - Math.exp(-dt * 3.4));
@@ -150,20 +210,44 @@ export class Drive {
     this.set("rc-info", t("dDrive") + ": " + DRIVES[c.def.drive][this.app.lang] + " · " + Math.round(c.rpm) + " U/min · " + wk);
   }
   raceHud(dt) {
-    const r = this.race; if (!this.paused) r.update(dt, this.car.p);
-    const tg = r.target(); this.set("rc-cpd", tg ? Math.max(0, Math.round(tg.m)) + " m" : "");
-    if (tg) { if (this.hl !== tg.d) { this.hl = tg.d; this.cpm.highlight(tg.d); } }
+    const aim = document.getElementById("rc-aim"); if (aim) { const on = this.mouseSteer && !this.paused && !this.done; aim.style.display = on ? "" : "none"; aim.textContent = on && document.pointerLockElement !== this.cv ? t("dMouseLock") : ""; aim.classList.toggle("rc-aimtxt", on && document.pointerLockElement !== this.cv); }
+    if (!this.raceOn) { this.set("rc-cpd", ""); return; }
+    const r = this.run, c = this.car;
+    if (!this.paused) { r.update(dt, this.prevP, c.p, { p: c.group.position, q: c.group.quaternion }); this.prevP.copy(c.p); }
+    if (r.ghostNew) { r.ghostNew = false; if (r.lapMode && r.state === "run") this.loadGhost(); }
+    this.ghost.update(this.paused ? this.ghostT : (this.ghostT = r.ghostTime()));
+    const nid = r.nextId(); this.gates.build(this.world.race, { next: nid, done: r.state === "run" ? r.next : 0, dim: true });
+    const G = r.nextGate(), n = r.r.cps.length;
+    this.set("rc-cpd", G ? (nid === "start" ? (r.state === "ready" ? t("dNextStart") : t("dNextSF")) : nid === "finish" ? t("dNextFin") : t("dNextCp").replace("{n}", nid + 1).replace("{m}", n)) + " · " + Math.round(Math.hypot(G.x - c.p.x, G.z - c.p.z)) + " m" : "");
     const de = document.getElementById("rc-delta"), m = r.msg;
     if (de) {
       let txt = "", cls = "";
-      if (m) { txt = m.lap ? (m.best && m.delta != null ? t("dNewBest") + " " : "") + fmtTime(m.t) + (m.delta != null ? "  " + fmtDelta(m.delta) : "") : fmtTime(m.t) + (m.delta != null ? "  " + fmtDelta(m.delta) : ""); cls = m.delta == null ? "" : m.delta < 0 ? "rc-good" : "rc-bad"; }
+      if (m) { txt = (m.lap ? (m.best && m.delta != null ? t("dNewBest") + "  " : m.n ? t("dLapMsg").replace("{n}", m.n) + "  " : "") : "") + fmtTime(m.t) + (m.delta != null ? "  " + fmtDelta(m.delta) : ""); cls = m.delta == null ? "" : m.delta < 0 ? "rc-good" : "rc-bad"; }
       if (de.textContent !== txt) de.textContent = txt; de.className = "rc-delta " + cls; de.style.opacity = m ? String(Math.min(1, (3 - m.age) * 2)) : "0";
     }
-    if (this.opts.race) {
-      const lines = r.running ? [t("dLap") + " " + r.lap + "  " + fmtTime(r.t)] : [t("dGoLine")];
-      lines.push(t("dBest") + " " + fmtTime(r.best && r.best.t)); if (r.last != null) lines.push(t("dLast") + " " + fmtTime(r.last));
-      const tx = document.getElementById("rc-timer"), h = lines.join("<br>"); if (tx && tx.innerHTML !== h) tx.innerHTML = h;
+    const B = r.best, L = [];
+    if (r.lapMode) {
+      L.push(r.state === "run" ? "<b>" + t("dLapN").replace("{n}", r.lap).replace("{m}", r.r.laps) + "  " + fmtTime(r.lapT) + "</b>" : r.state === "ready" ? t("dGoLine") : "");
+      if (r.state !== "ready") L.push(t("dTotal") + " " + fmtTime(r.t)); L.push(t("dBestLap") + " " + fmtTime(B.lap && B.lap.t));
+    } else {
+      L.push(r.state === "run" ? "<b>" + t("dTime") + "  " + fmtTime(r.t) + "</b>" : r.state === "ready" ? t("dGoLine") : ""); L.push(t("dBestRun") + " " + fmtTime(B.run && B.run.t));
     }
+    if (this.ghost.g) L.push('<small>' + t("dGhost") + "</small>");
+    const tx = document.getElementById("rc-timer"), h = L.filter(Boolean).join("<br>"); if (tx && tx.innerHTML !== h) tx.innerHTML = h;
+    if (r.state === "done" && !this.done) this.zeigeErgebnis();
+  }
+  // Ergebnis nach dem Ziel (seit v0.12)
+  zeigeErgebnis() {
+    this.done = true; const r = this.run, R = r.result, lap = r.lapMode;
+    if (document.pointerLockElement === this.cv) document.exitPointerLock();
+    let h = "<h2>" + t("dDone") + "</h2><p class='rc-resbig'>" + t("dResT") + " <b>" + fmtTime(R.total) + "</b></p>";
+    if (R.better && R.old != null) h += "<p class='rc-resgood'>" + t("dResBest") + "  " + fmtDelta(R.total - R.old) + "</p>"; else if (R.better) h += "<p class='rc-resgood'>" + t("dResBest") + "</p>";
+    else h += "<p>" + t("dResOld") + " " + fmtTime(R.old) + "  <span class='rc-resbad'>" + fmtDelta(R.total - R.old) + "</span></p>";
+    if (lap) h += "<div class='rc-reslaps'>" + R.laps.map((x, i) => "<span" + (x === R.bestLap ? " class='rc-resgood'" : "") + ">" + t("dLapMsg").replace("{n}", i + 1) + " " + fmtTime(x) + "</span>").join("") + "</div><p>" + t("dBestLap") + " " + fmtTime(r.best.lap && r.best.lap.t) + "</p>";
+    h += '<button data-d="again" class="rc-pri">' + t("dAgain") + "</button>" + (this.opts.fromTracks ? '<button data-d="tracks">' + t("dTracks") + "</button>" : "") + (this.opts.fromEditor ? '<button data-d="editor">' + t("dEditor") + "</button>" : "") + '<button data-d="menu">' + t("dMenu") + "</button>";
+    this.res = el("div", "rc-pause rc-result", h);
+    this.res.addEventListener("click", (e) => { const b = e.target.closest("[data-d]"); if (!b) return; const a = b.getAttribute("data-d"); if (a === "again") { this.reset(); if (this.mouseSteer) this.lock(); } else if (a === "tracks") this.app.go("menu", { tracks: true }); else if (a === "editor") this.app.go("editor"); else this.app.go("menu"); });
+    this.app.ui.appendChild(this.res);
   }
   // Tanken wie Essen (seit v0.26): ein Kanister = 10 Liter. In der Testfahrt unbegrenzt, im Spiel später an der Tankstelle bzw. mit Kanister aus dem Inventar.
   tanken() {
@@ -197,5 +281,5 @@ export class Drive {
     return false;
   }
   set(id, v) { const e = document.getElementById(id); if (e && e.textContent !== String(v)) e.textContent = v; }
-  dispose() { this.app.engine.renderer.domElement.removeEventListener("wheel", this.onWh); if (this.msnd) this.msnd.stop(); window.removeEventListener("pointermove", this.onMP); window.removeEventListener("keyup", this.onKU); window.removeEventListener("blur", this.onBl); this.cpm.dispose(); this.car.dispose(); this.hud.remove(); if (this.pm) this.pm.remove(); }
+  dispose() { this.app.engine.renderer.domElement.removeEventListener("wheel", this.onWh); if (this.msnd) this.msnd.stop(); window.removeEventListener("pointermove", this.onMP); window.removeEventListener("keyup", this.onKU); window.removeEventListener("blur", this.onBl); this.gates.dispose(); if (this.ghost) this.ghost.dispose(); if (this.res) this.res.remove(); window.removeEventListener("mousemove", this.onMM); document.removeEventListener("pointerlockchange", this.onPL); this.cv.removeEventListener("pointerdown", this.onCvDown); if (document.pointerLockElement === this.cv) document.exitPointerLock(); this.car.dispose(); this.hud.remove(); if (this.pm) this.pm.remove(); }
 }
