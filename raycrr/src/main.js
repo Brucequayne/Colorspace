@@ -15,6 +15,8 @@ import { WindIcon } from "rc/wind.js";
 import { autosave, savedIsCurrent, loadStandard } from "rc/sceneio.js";
 
 const CSS = `
+/* Raycrr v0.11: Rückgängig-Pfeile im Auto-Ersteller */
+.rc-ceundo{display:inline-flex;gap:4px;margin-right:6px}.rc-ceundo[hidden]{display:none}.rc-ceundo button{min-width:38px;font-size:20px!important;line-height:1;padding:4px 10px!important}.rc-ceundo button:disabled{opacity:.35;cursor:default}
 .rc-root{position:fixed;inset:0;z-index:30;background:#111214;color:#ECEAE4;font:500 14px var(--f-body,system-ui,sans-serif);overflow:hidden;user-select:none}
 .rc-root *{box-sizing:border-box;border-radius:0!important;font-style:normal}
 .rc-cv{position:absolute;inset:0;width:100%;height:100%;display:block;outline:0}

@@ -13,6 +13,7 @@ import { SoundTab } from "rc/carsound.js";
 import { SPIELAUTOS, lackiert } from "rc/spielautos.js";
 
 addTexts({
+  ceUndo: L2("Rückgängig (Strg+Z)", "Undo (Ctrl+Z)"), ceRedo: L2("Wiederholen (Strg+Y)", "Redo (Ctrl+Y)"),
   ceSpiel: L2("Spiel-Autos", "Game cars"), ceSpielHint: L2("Fügt eine Kopie des Spiel-Autos zu deiner Liste hinzu. Änderungen gelten nur für deine Kopie.", "Adds a copy of the game car to your list. Changes only affect your copy."),
   ceTabSn: L2("Sound", "Sound"),
   ceTitle: L2("Auto-Ersteller", "Car creator"), ceTest: L2("▶ Probefahrt", "▶ Test drive"), ceMap: L2("Map-Editor", "Map editor"), ceMenu: L2("Hauptmenü", "Main menu"),
@@ -117,6 +118,7 @@ export class CarEditor {
   buildUI() {
     const r = this.root = el("div", "rc-ed rc-ce");
     r.innerHTML = '<div class="rc-top"><b>' + t("ceTitle") + '</b><span class="rc-name" id="rc-cename"></span><div class="rc-seg rc-cetabs"><button data-tab="modell">' + t("ceTabM") + '</button><button data-tab="specs">' + t("ceTabS") + '</button><button data-tab="sound">' + t("ceTabSn") + '</button></div><span class="rc-sp"></span>' +
+      '<span class="rc-ceundo" id="rc-ceundo"><button data-c="undo" id="rc-ceun" title="' + t("ceUndo") + '" aria-label="' + t("ceUndo") + '">↶</button><button data-c="redo" id="rc-cere" title="' + t("ceRedo") + '" aria-label="' + t("ceRedo") + '">↷</button></span>' +
       '<button data-c="test" class="rc-pri">' + t("ceTest") + '</button><button data-c="map">' + t("ceMap") + '</button><button data-c="menu">' + t("ceMenu") + "</button></div>" +
       '<div class="rc-hparts rc-celist" id="rc-celist"></div><div class="rc-panel rc-cepanel" id="rc-cepanel"></div>' +
       '<div class="rc-status"><span id="rc-cestat">' + t("ceStatus") + '</span></div><input type="file" id="rc-cefile" accept=".json,.txt,application/json" hidden>';
@@ -172,6 +174,7 @@ export class CarEditor {
     const cb = e.target.closest("[data-car]"); if (cb) { this.snd.stop(); this.C.cur = +cb.getAttribute("data-car"); saveCars(this.C); this.bau.reset(); this.liste(); this.panel(); this.stats = null; this.kennwerte(); return; }
     const b = e.target.closest("[data-c]"); if (!b) return; const a = b.getAttribute("data-c"), C = this.C; this.snd.stop();
     if (a === "test") { saveCars(C); this.app.go("drive", { carDef: JSON.parse(JSON.stringify(this.d)), fromCars: true }); return; }
+    if (a === "undo") { if (this.tab === "modell") this.bau.undo(); return; } if (a === "redo") { if (this.tab === "modell") this.bau.redo(); return; }   // Pfeile oben rechts (v0.11)
     if (a === "map") { this.app.go("editor"); return; } if (a === "menu") { this.app.go("menu"); return; }
     if (a === "new") { const d = this.sicher(normCar(CAR_DEF)); d.name = (this.app.lang === "en" ? "New car " : "Neues Auto ") + (C.list.length + 1); C.list.push(d); C.cur = C.list.length - 1; }
     else if (a === "dup") { const d = JSON.parse(JSON.stringify(this.d)); d.name = (d.name || "Auto") + " 2"; C.list.splice(C.cur + 1, 0, d); C.cur++; }
@@ -210,6 +213,7 @@ export class CarEditor {
   update(dt) {
     this.snd.update(dt);
     if (this.calcT > 0 && (this.calcT -= dt) <= 0) { this.stats = kennwerte(this.d); this.statsHtml(); }
+    { const u = this.root.querySelector("#rc-ceundo"), on = this.tab === "modell"; if (u) { u.hidden = !on; if (on) { const a = this.root.querySelector("#rc-ceun"), b = this.root.querySelector("#rc-cere"), ua = !this.bau.undoS.length || !!this.bau.op, rb = !this.bau.redoS.length || !!this.bau.op; if (a.disabled !== ua) a.disabled = ua; if (b.disabled !== rb) b.disabled = rb; } } }   // Rückgängig-Pfeile
     if (this.tab === "modell") { this.bau.kamera(); this.eng.focus(new THREE.Vector3(0, 0, 0)); return; }
     if (this.auto > 0) this.auto -= dt; else if (!this.drag) this.yaw += dt * 0.25;
     const cam = this.eng.camera, cp = Math.cos(this.pitch), y = 0.7;

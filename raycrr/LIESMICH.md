@@ -17,6 +17,14 @@ Editor (`editor.js`): Straßen-Werkzeug, Modus `bank` („Neigen“). Klick auf 
 der Straße und einen Richtungspfeil, Regler `pb` + Härte `rhard` (über `soft("bank", Δ)`), Tasten ← → (±1°, Umschalt ±5°), Komma/Punkt = voriger/nächster Punkt (`bankKey`),
 Knopf „Ganze Straße gerade“ (`bflat`).
 
+## Auto-Ersteller: Proportional Editing (seit v0.11)
+
+`carbau.js`: `prop` (an/aus, Taste O), `propR` (Radius m), `propH` (Härte 0…1), gemerkt in `raycrr-ui-v1` → `prop`. `propWeights(vs)` gibt nicht gewählten Punkten
+ein Gewicht nach Abstand zum nächsten gewählten Punkt (`propFall`: voll bis Härte · 0,95 · R, dann smoothstep bis 0 am Rand). `start()` legt `op.pv` an (nur G/S),
+`bewegen()` verschiebt/skaliert diese Punkte mit Gewicht, Mausrad/Bild ↑↓ während G/S ändert den Radius (`propNeu` rechnet vom Ausgangsnetz neu). Kreis `propRing`
+(zur Kamera gedreht, in `kamera()` → `propKreis()`), betroffene Punkte orange im Käfig. Rückgängig/Wiederholen: Pfeile `#rc-ceundo` in der Kopfzeile von careditor.js
+(nur im Modell-Reiter, gesperrt bei leerem Stapel).
+
 ---
 
 *Ab hier die übernommene Beschreibung aus Leaarn (Pfade gelten mit `raycrr/` statt `leaarn/`).*

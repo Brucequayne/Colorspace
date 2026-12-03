@@ -399,6 +399,15 @@ window.PATCHNOTES = {
       en: ["WeFX is here: a new video tool for creative effects, built like Frame Painter (large preview, player with I/O range, fullscreen, foldable bar)", "Effect chain: effects work one after another from top to bottom, each gets the result of the one before. Change the order by drag and drop on the handle or with the arrow keys", "Every effect has its own sliders, a mix slider for its strength, and can be switched off, duplicated and reset", "First three effects: wave, RGB split and pixel (blocks or dot grid)", "Export as Full HD MP4 at 24, 25, 30 or 60 frames per second, with sound and only inside the I/O range, plus single frame as PNG", "Each effect lives in its own file, so effects can grow as deep as needed later without making the tool shaky"] }
   ],
   raycrr: [
+    { v: "0.11", t: "2026-12-03T14:50:00+01:00",
+      de: ["Auto-Ersteller: Proportional Editing wie in Blender. Im Modell-Reiter gibt es den Schalter „Proportional“ An/Aus (Taste O). Wenn er an ist, nehmen Verschieben (G) und Skalieren (S) auch die Punkte im Einflussbereich mit, zum Rand hin immer schwächer. So lassen sich viele Punkte auf einmal mit unterschiedlicher Stärke bewegen.",
+           "Ein weißer Kreis zeigt den Einflussbereich um die Auswahl. Im Punkte-Modus leuchten die betroffenen Punkte orange, je heller, desto stärker werden sie mitgenommen.",
+           "Einstellbar sind die Größe des Einflussbereichs (0,05 bis 4 m, während G/S auch mit dem Mausrad oder Bild ↑/↓) und die Härte des Abfalls (0 % = weich über den ganzen Kreis, 100 % = fast alles im Kreis voll). Die Einstellungen werden gemerkt.",
+           "Rückgängig und Wiederholen sind jetzt Pfeile oben rechts in der Leiste (↶ ↷), nicht mehr in der Werkzeugliste. Strg+Z und Strg+Y funktionieren weiter."],
+      en: ["Car creator: proportional editing like in Blender. The model tab has a “Proportional” on/off switch (key O). When it is on, moving (G) and scaling (S) also take the points within the influence radius along, weaker towards the edge. That way many points can be moved at once with different strength.",
+           "A white circle shows the influence radius around the selection. In vertex mode the affected points glow orange, the brighter the stronger they follow.",
+           "You can set the radius (0.05 to 4 m, during G/S also with the mouse wheel or Page Up/Down) and the falloff hardness (0 % = soft across the whole circle, 100 % = almost everything inside at full strength). The settings are remembered.",
+           "Undo and redo are now arrows at the top right of the bar (↶ ↷) instead of buttons in the tool list. Ctrl+Z and Ctrl+Y still work."] },
     { v: "0.1", t: "2026-12-03T14:30:00+01:00",
       de: ["Neues Spiel Raycrr (vorerst nur im internen Bereich): ein Rennspiel, das auf dem aktuellen Stand von Leaarn (v0.32) aufbaut. Leaarn selbst bleibt unverändert, Raycrr hat eigene Dateien und einen eigenen Spielstand.",
            "Übernommen: Hub mit Figur, Häuser, Läden, Autohaus, Map-Editor, Haus-Editor, Auto-Ersteller mit Motorsound, Fahren mit Kamera und Tank bzw. Akku.",
