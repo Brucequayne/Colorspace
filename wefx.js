@@ -28,7 +28,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "0.13", RATES = [24, 25, 30, 60], PQ = [854, 1280, 1920];
+  var VERSION = "0.13.1", RATES = [24, 25, 30, 60], PQ = [854, 1280, 1920];
   // Je Effekt eine Datei: fx-<id>.js im Hauptverzeichnis. Neue Effekte hier eintragen.
   var FX_FILES = ["colorblur", "datamosh", "wave", "rgbsplit", "pixelate"];
   var STAMP = (function () { var s = document.currentScript && document.currentScript.src, m = s && /[?&]v=([^&]+)/.exec(s); return m ? m[1] : VERSION; })();
@@ -116,15 +116,18 @@
     REG[def.id] = def; delete LOADING[def.id];
     if (V) updateSide();
   }
-  function loadEffects() {
-    FX_FILES.forEach(function (id) {
+  function loadEffects() { FX_FILES.forEach(loadOne); }
+  function loadOne(id) {
+    {
       if (REG[id] || LOADING[id]) return;
       LOADING[id] = true; delete FAILED[id];
       var s = document.createElement("script"); s.src = "fx-" + id + ".js?v=" + STAMP; s.async = true;
       s.onerror = function () { delete LOADING[id]; FAILED[id] = true; if (V) updateSide(); };
       document.head.appendChild(s);
-    });
+    }
   }
+  // Für andere Apps (seit WeFX v0.13.1, z. B. SkapeForm): angemeldeten Effekt holen; lädt seine Datei beim ersten Aufruf nach (bis dahin null)
+  function effect(id) { if (REG[id]) return REG[id]; if (FX_FILES.indexOf(id) >= 0 && !FAILED[id]) loadOne(id); return null; }
   function defaults(def) { var p = {}; def.params.forEach(function (q) { p[q.k] = Array.isArray(q.def) ? q.def.slice() : q.def; }); return p; }
 
   // Marker (Parametertyp "marks"): Index des Markers am aktuellen Frame oder -1
@@ -1076,5 +1079,5 @@
     V = null;
   }
 
-  window.WeFX = { register: register, util: util, mount: mount, unmount: unmount, _debug: function () { return { F: F, V: V, S: S, REG: REG }; } };
+  window.WeFX = { register: register, util: util, effect: effect, mount: mount, unmount: unmount, _debug: function () { return { F: F, V: V, S: S, REG: REG }; } };
 })();
