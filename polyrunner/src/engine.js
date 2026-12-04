@@ -75,6 +75,7 @@ export class Engine {
     this.ground = new THREE.Mesh(g, concrete("#D6D1C6", { grain: 0.8, ao: 0 }));
     this.ground.receiveShadow = true; this.ground.name = "ground"; this.scene.add(this.ground);
     this.focusAt = new THREE.Vector3();
+    this.ticks = [];   // seit v0.28: weitere Aufgaben je Bild (Vegetation: Wind, Sichtweite)
     this.sunDir = new THREE.Vector3(0, 1, 0);
     this.setEnv({});
     this.resize();
@@ -107,6 +108,18 @@ export class Engine {
   }
   // Tageszyklus weiterlaufen lassen (24 min pro Tag bei speed 1)
   tick(dt) { if (this.env.cycle) this.setEnv({ time: (this.env.time + dt * this.env.speed / 60) % 24 }); }
+  // Bodenplatte mit quadratischem Loch für das Gelände (seit v0.28; sz = 0: wieder volle Platte, die mit der Kamera wandert)
+  groundHole(sz) {
+    if ((this.ground.userData.hole || 0) === sz) return;
+    let g;
+    if (sz > 0) {
+      const S = 3000, h = sz / 2, sh = new THREE.Shape([new THREE.Vector2(-S, -S), new THREE.Vector2(S, -S), new THREE.Vector2(S, S), new THREE.Vector2(-S, S)]);
+      sh.holes.push(new THREE.Path([new THREE.Vector2(-h, -h), new THREE.Vector2(-h, h), new THREE.Vector2(h, h), new THREE.Vector2(h, -h)]));
+      g = new THREE.ShapeGeometry(sh); g.rotateX(-Math.PI / 2);
+    } else { g = new THREE.PlaneGeometry(6000, 6000); g.rotateX(-Math.PI / 2); }
+    this.ground.geometry.dispose(); this.ground.geometry = g; this.ground.userData.hole = sz; this.ground.userData.fixed = sz > 0;
+    if (sz > 0) this.ground.position.set(0, 0, 0);
+  }
   // Schatten folgen dem Blickpunkt
   focus(v) {
     this.focusAt.copy(v);
@@ -126,7 +139,9 @@ export class Engine {
   }
   render() {
     const c = this.camera; this.sky.position.copy(c.position); this.sky.scale.setScalar(c.far * 0.5);
-    this.ground.position.set(Math.round(c.position.x / 100) * 100, 0, Math.round(c.position.z / 100) * 100);
+    const now = performance.now(), dt = Math.min(0.1, (now - (this._lt || now)) / 1000); this._lt = now;
+    for (let i = 0; i < this.ticks.length; i++) this.ticks[i](dt);
+    if (!this.ground.userData.fixed) this.ground.position.set(Math.round(c.position.x / 100) * 100, 0, Math.round(c.position.z / 100) * 100);
     this.renderer.render(this.scene, c);
   }
   dispose() {

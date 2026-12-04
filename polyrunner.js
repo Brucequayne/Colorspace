@@ -6,6 +6,9 @@
   var MODULES = [
     "core.js",    // Namensraum, Texte (L2), Speicher, Mathe
     "engine.js",  // Renderer, Himmel mit Sonne und Tageszyklus, Licht, Schatten, Boden, Beton-Material
+    "textures.js", // gemalte Oberflächen Gras/Erde/Sand (seit v0.28)
+    "terrain.js", // Gelände: feines Höhenraster, Formen, Boden-Texturen (seit v0.28)
+    "vegetation.js", // Gras-Pinsel aus Leaarn (seit v0.28)
     "world.js",   // Map-Daten, Strukturen (Prismen), Kollision, Start/Ziel/Test-Start
     "runner.js",  // Test-Runner: Skelett (Rig) + Low-Poly-Strichmännchen, Animation
     "move.js",    // Bewegung und Parkour

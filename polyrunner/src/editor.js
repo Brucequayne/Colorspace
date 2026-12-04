@@ -1,9 +1,12 @@
-// ===== editor.js · Map-Editor: Bauwerkzeug (Formen markieren und herausziehen), Start/Ziel/Test-Start, Checkpoints (seit v0.27.5), Farbe, Löschen, Himmel, Datei =====
+// ===== editor.js · Map-Editor: Bauwerkzeug (Formen markieren und herausziehen), Start/Ziel/Test-Start, Checkpoints (seit v0.27.5), Farbe, Löschen, Himmel, Datei,
+//       Pinsel für Gelände, Texturen und Vegetation (seit v0.28) =====
 import * as THREE from "three";
 import { t, addTexts, L2, el, esc, store, KEYS, PRU, clamp, r3, uid, download, DEG } from "pru/core.js";
 import { concrete } from "pru/engine.js";
 import { Prism, ccw, area, DEFAULT_COLOR, MAP_FORMAT, MARK } from "pru/world.js";
 import { TESTMAPS } from "pru/testmaps.js";
+import { TYPES as VTYPES } from "pru/vegetation.js";
+import { LAYERS as TLAYERS } from "pru/textures.js";
 
 addTexts({
   tBuild: L2("Bauen", "Build"), tStart: L2("Start", "Start"), tFinish: L2("Ziel", "Finish"), tTest: L2("Test-Start", "Test start"), tCp: L2("Checkpoint", "Checkpoint"), tPaint: L2("Farbe", "Paint"), tErase: L2("Löschen", "Erase"),
@@ -25,6 +28,19 @@ addTexts({
   eCpN: L2("{n} Checkpoints", "{n} checkpoints"), eMission: L2("Missionsmarker", "Mission marker"),
   eMissionT: L2("Zeigt im Testlauf einen Marker zum nächsten Checkpoint bzw. zum Ziel (fürs Tutorial; normale Level brauchen ihn nicht).", "Shows a marker to the next checkpoint or the finish in the test run (for the tutorial; normal levels don't need it)."),
   eCpOrder: L2("Checkpoint {a} → {b}", "Checkpoint {a} → {b}"),
+  tTerrain: L2("Gelände", "Terrain"), tTex: L2("Textur", "Texture"), tVeg: L2("Vegetation", "Vegetation"),
+  bRaise: L2("Anheben", "Raise"), bLower: L2("Absenken", "Lower"), bSmooth: L2("Glätten", "Smooth"), bFlatten: L2("Ebnen", "Flatten"), bNoise: L2("Rauschen", "Noise"), bErode: L2("Erosion", "Erosion"),
+  bRadius: L2("Radius", "Radius"), bStrength: L2("Stärke", "Strength"), bHard: L2("Härte der Kante", "Edge hardness"), bSlMin: L2("Hang ab", "Slope from"), bSlMax: L2("Hang bis", "Slope up to"),
+  lGrass: L2("Gras", "Grass"), lDirt: L2("Erde", "Dirt"), lSand: L2("Sand", "Sand"), lClear: L2("Wegmalen", "Remove"),
+  bTgt: L2("Malen auf", "Paint on"), bTgtAll: L2("Alles", "Everything"), bTgtGround: L2("Nur Boden", "Ground only"), bTgtStruct: L2("Nur Formen", "Shapes only"),
+  vPaint: L2("Pflanzen", "Plant"), vErase: L2("Entfernen", "Remove"), vOnly: L2("Nur Pflanzen dieser Gruppe entfernen", "Only remove this group's plants"),
+  vGroups: L2("Pinsel-Gruppen", "Brush groups"), vNew: L2("Neue Gruppe", "New group"), vName: L2("Name", "Name"), vAdd: L2("+ Pflanze hinzufügen …", "+ Add plant …"),
+  vDens: L2("Dichte (je 100 m²)", "Density (per 100 m²)"), vSp: L2("Abstand", "Spacing"), vSmin: L2("Größe min", "Size min"), vSmax: L2("Größe max", "Size max"),
+  vSlopeMin: L2("Hang ab", "Slope from"), vSlope: L2("Hang bis", "Slope up to"), vDelG: L2("Gruppe löschen", "Delete group"), vCount: L2("{n} Pflanzen", "{n} plants"),
+  hTer: L2("Linke Maus halten: formen · Shift: umgekehrt (anheben ↔ absenken) · [ ] Radius · Ebnen nimmt die Höhe beim Ansetzen", "Hold left mouse: sculpt · Shift: invert (raise ↔ lower) · [ ] radius · Flatten uses the height where you start"),
+  hTex: L2("Linke Maus halten: malen, auf Boden und Formen (Wände, Dächer) · Shift: wegmalen · [ ] Radius", "Hold left mouse: paint, on ground and shapes (walls, roofs) · Shift: remove · [ ] radius"),
+  hVeg: L2("Linke Maus halten: pflanzen (Boden und Dächer) · Shift: entfernen · [ ] Radius", "Hold left mouse: plant (ground and roofs) · Shift: remove · [ ] radius"),
+  hErode: L2("Regen-Erosion: wirkt nur an Hängen ab etwa 18°, gräbt Rinnen und lagert unten ab.", "Rain erosion: only works on slopes from about 18°, carves gullies and deposits material below."),
   hCam: L2("Rechte Maus: drehen · Mitte / Shift+Rechts: schieben · Rad: zoomen · WASD: fahren", "Right mouse: orbit · middle / Shift+right: pan · wheel: zoom · WASD: move")
 });
 
@@ -35,6 +51,8 @@ const ICO = {
   test: '<circle cx="10" cy="8" r="4.2"/><path d="M10 12.2V18M7 18h6"/>',
   paint: '<path d="M10 2.8c3.2 4.2 5 6.8 5 9.3a5 5 0 0 1-10 0c0-2.5 1.8-5.1 5-9.3z"/>',
   erase: '<path d="M5 5l10 10M15 5 5 15"/>',
+  terrain: '<path d="M2 16.5 7.5 8l3 4 2.5-3.5 5 8z"/>', tex: '<path d="M12.5 3.5l4 4-6.5 6.5-4-4z"/><path d="M6 10.5c-2.5.5-3 2.5-3 6 3.5 0 5.5-.5 6-3"/>',
+  veg: '<path d="M10 17V7M10 11c-1-3-3.5-4.5-6-4.5 0 3 2.5 5 6 5M10 9c1-3 3.5-4.5 6-4.5 0 3-2.5 5-6 5M5 17h10"/>',
   cp: '<path d="M3 6.5 10 3l7 3.5-7 3.5z"/><path d="M3 11 10 14.5 17 11"/><path d="M10 10v8"/>',
   rect: '<rect x="3.5" y="5" width="13" height="10"/>', tri: '<path d="M10 3.5 17 16H3z"/>', circle: '<circle cx="10" cy="10" r="6.6"/>', hex: '<path d="M6.3 3.8h7.4L17.4 10l-3.7 6.2H6.3L2.6 10z"/>',
   sky: '<circle cx="10" cy="10" r="3.6"/><path d="M10 2v2.2M10 15.8V18M2 10h2.2M15.8 10H18M4.3 4.3l1.6 1.6M14.1 14.1l1.6 1.6M4.3 15.7l1.6-1.6M14.1 5.9l1.6-1.6"/>',
@@ -44,12 +62,16 @@ const ICO = {
 const svg = (k) => '<svg viewBox="0 0 20 20" aria-hidden="true">' + ICO[k] + "</svg>";
 export const PALETTE = ["#9EA1A5", "#C9C7C1", "#E9E5DC", "#6E7176", "#3A3C40", "#E2621B", "#E8C547", "#B5835A", "#C97B84", "#8E6C8A", "#3F7CAC", "#5FC2CF", "#7A9E7E", "#2F5D50"];
 const ACC = 0xE2621B;
+// Pinsel-Werkzeuge (seit v0.28): r = Schlüssel des Radius in den Einstellungen
+const BRUSH = { terrain: { r: "tr" }, tex: { r: "pr" }, veg: { r: "vr" } };
 
 export class Editor {
   constructor(app) {
     this.app = app; this.world = app.world; this.engine = app.engine; this.cv = app.engine.renderer.domElement;
     const ui = store.get(KEYS.ui, {});
     this.tool = ui.tool || "build"; this.shape = ui.shape || "rect"; this.color = ui.color || PALETTE[5]; this.rot = ui.rot || 0;
+    // Pinsel-Einstellungen (seit v0.28), Werte wie in Leaarn, Radien auf PolyRunner-Maßstab
+    this.bs = Object.assign({ tmode: "raise", tr: 6, ts: 0.5, layer: 0, pr: 2.5, ps: 0.6, ph: 0.35, psmin: 0, psmax: 90, ptgt: "all", vg: 0, vmode: "paint", vr: 3, vonly: false }, ui.bs || {});
     this.cam = app.editorCam || { tx: 0, ty: 2, tz: 0, yaw: 0.38, pitch: 0.42, dist: 32 };
     this.undo = []; this.redo = []; this.keys = {}; this.draw = null; this.drag = null; this.numBuf = "";
     this.world.setShowTest(true);
@@ -61,6 +83,7 @@ export class Editor {
     this.cursor.renderOrder = 20; this.helpers.add(this.cursor);
     this.hoverLines = new THREE.LineSegments(new THREE.BufferGeometry(), this.lineAcc); this.hoverLines.renderOrder = 19; this.helpers.add(this.hoverLines);
     this.buildUI();
+    this.world.veg.setLimit(false);   // im Editor alle Pflanzen zeigen
     this.bind();
     this.world.onChange = () => { this.dirty = true; this.refreshInfo(); };
     this.setTool(this.tool);
@@ -74,7 +97,7 @@ export class Editor {
     const env = this.engine.env;
     this.root = el("div", "pru-ed",
       '<div class="pru-brand">POLY<b>RUNNER</b><span id="pru-mname"></span></div>' +
-      '<div class="pru-tools">' + tool("build", "B") + tool("start") + tool("finish") + tool("test") + tool("cp", "K") + tool("paint", "F") + tool("erase", "X") +
+      '<div class="pru-tools">' + tool("build", "B") + tool("start") + tool("finish") + tool("test") + tool("cp", "K") + tool("paint", "F") + tool("erase", "X") + '<i class="pru-sep"></i>' + tool("terrain", "T") + tool("tex", "G") + tool("veg", "V") +
         '<i class="pru-sep"></i><button class="pru-ib" data-a="undo" title="' + T("eUndo") + ' (Strg+Z)">' + svg("undo") + '</button><button class="pru-ib" data-a="redo" title="' + T("eRedo") + ' (Strg+Y)">' + svg("redo") + "</button></div>" +
       '<div class="pru-right">' +
         '<button class="pru-ib" data-pop="sky" title="' + T("eSky") + '">' + svg("sky") + "</button>" +
@@ -96,6 +119,7 @@ export class Editor {
         '<label class="pru-chk pru-ctxchk" title="' + esc(T("eMissionT")) + '"><input type="checkbox" id="pru-mission"> ' + T("eMission") + "</label></div>" +
       '<div class="pru-ctx" id="pru-ctx-paint">' + PALETTE.map((c) => '<button class="pru-sw" data-col="' + c + '" style="background:' + c + '"></button>').join("") +
         '<label class="pru-sw pru-cust" title="' + T("eCustom") + '"><input type="color" id="pru-cust"></label></div>' +
+      '<div class="pru-brush" id="pru-brush" hidden></div>' +
       '<div class="pru-hint" id="pru-hint"></div><div class="pru-dim" id="pru-dim" hidden></div>');
     this.app.ui.appendChild(this.root);
     const $ = (s) => this.root.querySelector(s);
@@ -107,13 +131,17 @@ export class Editor {
     $("#pru-file").addEventListener("change", (e) => this.importFile(e.target.files && e.target.files[0]));
     $("#pru-mission").addEventListener("change", (e) => { this.commit(() => { this.world.map.mission = e.target.checked; }); this.save(); e.target.blur(); });
     $("#pru-cust").addEventListener("input", (e) => { this.color = e.target.value; this.refreshPalette(); this.saveUI(); });
+    $("#pru-brush").addEventListener("input", (e) => this.brushInput(e));
+    $("#pru-brush").addEventListener("change", (e) => this.brushInput(e, true));
     this.markSpeed();
   }
   saveSky() { const e = this.engine.env; this.world.map.sky = { time: r3(e.time), cycle: e.cycle, speed: e.speed }; this.dirty = true; }
   markSpeed() { this.root.querySelectorAll("[data-sp]").forEach((b) => b.setAttribute("aria-pressed", String(+b.getAttribute("data-sp") === this.engine.env.speed))); }
-  saveUI() { store.set(KEYS.ui, { tool: this.tool, shape: this.shape, color: this.color, rot: this.rot }); }
+  saveUI() { store.set(KEYS.ui, { tool: this.tool, shape: this.shape, color: this.color, rot: this.rot, bs: this.bs }); }
   click(e) {
     const b = e.target.closest("button,[data-col]"); if (!b) return;
+    if (b.hasAttribute("data-bseg")) { const k = b.getAttribute("data-bseg"), v = b.getAttribute("data-v"); this.bs[k] = /^-?[0-9.]+$/.test(v) ? +v : v; this.saveUI(); this.renderBrush(); return; }
+    if (b.hasAttribute("data-be")) { this.brushAction(b.getAttribute("data-be")); return; }
     if (b.hasAttribute("data-tool")) return this.setTool(b.getAttribute("data-tool"));
     if (b.hasAttribute("data-shape")) { this.shape = b.getAttribute("data-shape"); this.setTool("build"); return; }
     if (b.hasAttribute("data-col")) { this.color = b.getAttribute("data-col"); this.refreshPalette(); this.saveUI(); return; }
@@ -136,8 +164,9 @@ export class Editor {
     this.root.querySelectorAll("[data-tool]").forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute("data-tool") === k)));
     this.root.querySelectorAll("[data-shape]").forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute("data-shape") === this.shape)));
     this.$("#pru-ctx-build").hidden = k !== "build"; this.$("#pru-ctx-paint").hidden = k !== "paint"; this.$("#pru-ctx-cp").hidden = k !== "cp";
+    this.$("#pru-brush").hidden = !BRUSH[k]; if (BRUSH[k]) this.renderBrush(); if (this.ring) this.ring.visible = false;
     this.refreshPalette(); this.refreshRot(); this.saveUI();
-    const h = { build: "hBuild", start: "hMark", test: "hMark", finish: "hFinish", cp: "hCp", paint: "hPaint", erase: "hErase" }[k];
+    const h = { build: "hBuild", start: "hMark", test: "hMark", finish: "hFinish", cp: "hCp", paint: "hPaint", erase: "hErase", terrain: "hTer", tex: "hTex", veg: "hVeg" }[k];
     this.$("#pru-hint").innerHTML = "<b>" + esc(t(h)) + "</b><span>" + esc(t("hCam")) + "</span>";
   }
   refreshPalette() { this.root.querySelectorAll("[data-col]").forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute("data-col") === this.color))); const c = this.$("#pru-cust"); if (c && PALETTE.indexOf(this.color) < 0) c.value = this.color; c.parentNode.style.background = PALETTE.indexOf(this.color) < 0 ? this.color : ""; c.parentNode.setAttribute("aria-pressed", String(PALETTE.indexOf(this.color) < 0)); }
@@ -158,11 +187,13 @@ export class Editor {
   // ---------- Verlauf ----------
   commit(fn) {
     const before = this.world.snapshot(); fn();
-    this.undo.push(before); if (this.undo.length > 120) this.undo.shift(); this.redo = []; this.dirty = true;
+    this.undo.push(before); this.trimUndo(); this.redo = []; this.dirty = true;
   }
   doUndo() { if (!this.undo.length) return; this.cancel(); this.redo.push(this.world.snapshot()); this.world.restore(this.undo.pop()); this.world.setShowTest(true); this.dirty = true; this.refreshInfo(); }
   doRedo() { if (!this.redo.length) return; this.cancel(); this.undo.push(this.world.snapshot()); this.world.restore(this.redo.pop()); this.world.setShowTest(true); this.dirty = true; this.refreshInfo(); }
   save() { store.set(KEYS.map, this.world.toJSON()); this.dirty = false; }
+  // Mit Gelände sind die Schritte größer: weniger davon aufheben (Speicher)
+  trimUndo() { const max = this.world.terrain.active ? 40 : 120; while (this.undo.length > max) this.undo.shift(); }
 
   // ---------- Datei ----------
   exportMap() {
@@ -206,13 +237,13 @@ export class Editor {
   // Treffer: Struktur-Fläche oder Boden
   pick(e, withMarkers) {
     const rc = this.rc || (this.rc = new THREE.Raycaster()); rc.setFromCamera(this.ndc(e), this.engine.camera); rc.far = 3000;
-    const objs = this.world.meshes().concat([this.engine.ground]);
+    const objs = this.world.meshes().concat(this.world.terrain.active ? this.world.terrain.group.children : [], [this.engine.ground]);
     if (withMarkers) { Object.values(this.world.markers).forEach((m) => { if (m.visible) objs.push(m); }); this.world.cpItems.forEach((it) => objs.push(it.fill)); }
     const hits = rc.intersectObjects(objs, true); if (!hits.length) return null;
     const h = hits[0];
     if (h.object.userData.marker) return { marker: h.object.userData.marker, point: h.point };
     if (h.object.userData.cp) return { cp: h.object.userData.cp, point: h.point };
-    if (h.object === this.engine.ground) return { ground: true, point: h.point, n: new THREE.Vector3(0, 1, 0) };
+    if (h.object === this.engine.ground || h.object.userData.terrain) return { ground: true, point: h.point, n: new THREE.Vector3(0, 1, 0) };
     const it = this.world.itemOf(h.object); if (!it) return null;
     const fi = h.object.geometry.userData.faceOf[h.faceIndex];
     return { item: it, fi: fi, point: h.point, n: it.prism.face(fi).n };
@@ -242,6 +273,10 @@ export class Editor {
       return true;
     }
     if (c === "KeyF") { this.setTool("paint"); return true; }
+    if (c === "KeyT") { this.setTool("terrain"); return true; }
+    if (c === "KeyG") { this.setTool("tex"); return true; }
+    if (c === "KeyV") { this.setTool("veg"); return true; }
+    if ((c === "BracketLeft" || c === "BracketRight") && BRUSH[this.tool]) { const rk = BRUSH[this.tool].r, f = c === "BracketRight" ? 1.15 : 1 / 1.15; this.bs[rk] = clamp(Math.round(this.bs[rk] * f * 10) / 10, 0.3, 40); this.saveUI(); this.renderBrush(); return true; }
     if (c === "KeyX" || c === "Delete") { this.setTool("erase"); return true; }
     const sh = { Digit1: "rect", Digit2: "tri", Digit3: "circle", Digit4: "hex" }[c];
     if (sh) { this.shape = sh; this.setTool("build"); return true; }
@@ -260,6 +295,11 @@ export class Editor {
     }
     if (e.button !== 0) return;
     this.lastE = e;
+    if (BRUSH[this.tool]) {
+      const h = this.brushHit(e); if (!h) return;
+      this.stroke = { before: this.world.snapshot() }; this.painting = true; this.flatY = h.point.y; this.brushApply(h, 1 / 60);
+      return;
+    }
     if (this.tool === "build") {
       if (this.draw && this.draw.phase === "pull") { this.finishPull(); return; }
       const h = this.pick(e); if (!h) return;
@@ -300,7 +340,8 @@ export class Editor {
       }
       return;
     }
-    if (e.target !== this.cv && !this.draw && !this.markDrag) return;
+    if (e.target !== this.cv && !this.draw && !this.markDrag && !this.painting) return;
+    if (BRUSH[this.tool]) return;   // Pinsel: Kreis und Malen laufen in update()
     if (this.draw) { if (this.draw.phase === "draw") this.updateDraw(e); else this.updatePull(e); return; }
     if (this.markDrag) { this.dragMark(e); return; }
     this.hover(e);
@@ -310,6 +351,11 @@ export class Editor {
     if (e.button !== 0) return;
     if (this.draw && this.draw.phase === "draw") this.endDraw(e);
     if (this.markDrag) { const M = this.markDrag; this.markDrag = null; this.undo.push(M.before); this.redo = []; this.save(); this.refreshInfo(); }
+    if (this.painting) {
+      this.painting = false; this.undo.push(this.stroke.before); this.trimUndo(); this.redo = []; this.stroke = null;
+      if (this.tool === "terrain") this.world.veg.refresh(true);   // Pflanzen auf dem Gelände wandern mit
+      this.save(); this.refreshInfo();
+    }
   }
   zoom(e) {
     const c = this.cam, k = Math.exp(e.deltaY * 0.0012 * (e.deltaMode === 1 ? 30 : 1));
@@ -345,7 +391,7 @@ export class Editor {
   // ---------- Bauen: Ebene, Form zeichnen ----------
   startDraw(h, e, cp) {
     let o, n, u;
-    if (h.ground) { n = new THREE.Vector3(0, 1, 0); o = new THREE.Vector3(h.point.x, 0, h.point.z); const a = this.rot * DEG; u = new THREE.Vector3(Math.cos(a), 0, -Math.sin(a)); }
+    if (h.ground) { n = new THREE.Vector3(0, 1, 0); o = new THREE.Vector3(h.point.x, this.world.terrain.active ? h.point.y : 0, h.point.z); const a = this.rot * DEG; u = new THREE.Vector3(Math.cos(a), 0, -Math.sin(a)); }
     else { const f = h.item.prism.face(h.fi); n = f.n.clone(); u = f.u.clone(); o = h.point.clone().addScaledVector(n, n.dot(f.o.clone().sub(h.point))); }
     u.addScaledVector(n, -u.dot(n)).normalize();
     const v = new THREE.Vector3().crossVectors(n, u).normalize();
@@ -508,8 +554,9 @@ export class Editor {
     if (k.KeyD) { c.tx += r.x * sp; c.tz += r.z * sp; } if (k.KeyA) { c.tx -= r.x * sp; c.tz -= r.z * sp; }
     const cam = this.engine.camera, cp = Math.cos(c.pitch);
     cam.position.set(c.tx + Math.sin(c.yaw) * cp * c.dist, c.ty + Math.sin(c.pitch) * c.dist, c.tz + Math.cos(c.yaw) * cp * c.dist);
-    if (cam.position.y < 0.3) cam.position.y = 0.3;
+    const gy = this.world.terrain.heightAt(cam.position.x, cam.position.z); if (cam.position.y < gy + 0.3) cam.position.y = gy + 0.3;
     cam.lookAt(c.tx, c.ty, c.tz);
+    this.brushTick(dt);
     if (cam.fov !== 50) { cam.fov = 50; cam.updateProjectionMatrix(); }
     this.engine.focus(new THREE.Vector3(c.tx, c.ty, c.tz));
     this.engine.tick(dt);
@@ -517,7 +564,7 @@ export class Editor {
     this.saveT = (this.saveT || 0) + dt; if (this.dirty && this.saveT > 1.5) { this.saveT = 0; this.save(); }
   }
   dispose() {
-    this.save();
+    this.save(); this.world.veg.setLimit(true);
     const cv = this.cv;
     cv.removeEventListener("pointerdown", this.h.down); window.removeEventListener("pointermove", this.h.move); window.removeEventListener("pointerup", this.h.up);
     cv.removeEventListener("wheel", this.h.wheel); cv.removeEventListener("contextmenu", this.h.ctx);
@@ -538,3 +585,108 @@ function loopGeo(pr, off) {
 }
 function fmtM(v) { return (Math.round(v * 100) / 100).toFixed(2).replace(".", PRU.lang === "de" ? "," : "."); }
 function fmtClock(h) { h = ((h % 24) + 24) % 24; const H = Math.floor(h), M = Math.floor((h - H) * 60); return (H < 10 ? "0" : "") + H + ":" + (M < 10 ? "0" : "") + M; }
+
+// ---------- Pinsel: Gelände, Texturen, Vegetation (seit v0.28) ----------
+// Bedienung wie der Map-Editor in Leaarn: Werkzeug wählen, Einstellungen im Feld rechts, linke Maus halten zum Malen.
+Editor.prototype.renderBrush = function () {
+  const s = this.bs, w = this.world, T = (k) => t(k), box = this.$("#pru-brush"); if (!box || !BRUSH[this.tool]) return;
+  const seg = (k, opts, cur) => '<div class="pru-seg pru-bseg">' + opts.map((o) => '<button data-bseg="' + k + '" data-v="' + o[0] + '" aria-pressed="' + (String(cur) === String(o[0])) + '">' + o[1] + "</button>").join("") + "</div>";
+  const sl = (k, lab, a, b, st, v, u) => '<label class="pru-bl"><span>' + lab + '</span><em id="pru-bv-' + k + '">' + fmtV(v, st) + (u || "") + '</em></label><input type="range" data-bk="' + k + '" data-u="' + (u || "") + '" min="' + a + '" max="' + b + '" step="' + st + '" value="' + v + '">';
+  const chk = (k, lab, v) => '<label class="pru-chk"><input type="checkbox" data-bk="' + k + '"' + (v ? " checked" : "") + "> " + lab + "</label>";
+  let h = "";
+  if (this.tool === "terrain") {
+    h = "<h3>" + T("tTerrain") + "</h3>" + seg("tmode", [["raise", T("bRaise")], ["lower", T("bLower")], ["smooth", T("bSmooth")], ["flatten", T("bFlatten")], ["noise", T("bNoise")], ["erode", T("bErode")]], s.tmode) +
+      sl("tr", T("bRadius"), 0.5, 40, 0.1, s.tr, " m") + sl("ts", T("bStrength"), 0.05, 1, 0.05, s.ts) + (s.tmode === "erode" ? "<p>" + T("hErode") + "</p>" : "");
+  } else if (this.tool === "tex") {
+    const L = [[0, T("lGrass")], [1, T("lDirt")], [2, T("lSand")], [3, T("lClear")]];
+    h = "<h3>" + T("tTex") + '</h3><div class="pru-layers">' + L.map((o) => '<button data-bseg="layer" data-v="' + o[0] + '" aria-pressed="' + (s.layer === o[0]) + '"><i style="background:' + (o[0] < 3 ? TLAYERS[o[0]].c : "#D6D1C6") + '"></i>' + o[1] + "</button>").join("") + "</div>" +
+      "<label class=\"pru-bl\"><span>" + T("bTgt") + "</span></label>" + seg("ptgt", [["all", T("bTgtAll")], ["ground", T("bTgtGround")], ["struct", T("bTgtStruct")]], s.ptgt) +
+      sl("pr", T("bRadius"), 0.3, 25, 0.1, s.pr, " m") + sl("ps", T("bStrength"), 0.05, 1, 0.05, s.ps) + sl("ph", T("bHard"), 0, 0.95, 0.05, s.ph) +
+      sl("psmin", T("bSlMin"), 0, 90, 1, s.psmin, "°") + sl("psmax", T("bSlMax"), 0, 90, 1, s.psmax, "°");
+  } else if (this.tool === "veg") {
+    const G = w.veg.groups, g = G[clamp(s.vg, 0, G.length - 1)];
+    h = "<h3>" + T("tVeg") + "</h3>" + seg("vmode", [["paint", T("vPaint")], ["erase", T("vErase")]], s.vmode) + sl("vr", T("bRadius"), 0.3, 25, 0.1, s.vr, " m") + chk("vonly", T("vOnly"), s.vonly) +
+      "<h4>" + T("vGroups") + '</h4><div class="pru-groups">' + G.map((x, i) => '<button data-bseg="vg" data-v="' + i + '" aria-pressed="' + (i === s.vg) + '">' + esc(x.n) + "</button>").join("") + '<button data-be="gnew">+ ' + T("vNew") + "</button></div>";
+    if (g) {
+      h += '<div class="pru-gbox"><label class="pru-bl"><span>' + T("vName") + '</span></label><input type="text" data-bk="gname" value="' + esc(g.n) + '">' +
+        g.items.map((it, i) => '<div class="pru-gitem"><span>' + (VTYPES[it.t] ? w.veg.name(it.t) : esc(it.t)) + ' <em id="pru-bv-gi' + i + '">' + it.p + ' %</em></span><input type="range" data-bk="gi' + i + '" min="0" max="100" step="1" value="' + it.p + '"><button data-be="gix' + i + '" title="×">×</button></div>').join("") +
+        '<select data-bk="gadd"><option value="">' + T("vAdd") + "</option>" + Object.keys(VTYPES).filter((k) => !g.items.some((it) => it.t === k)).map((k) => '<option value="' + k + '">' + esc(w.veg.name(k)) + "</option>").join("") + "</select>" +
+        sl("gdens", T("vDens"), 0.2, 150, 0.1, g.dens) + sl("gsp", T("vSp"), 0.25, 1.5, 0.05, g.sp == null ? 1 : g.sp) + sl("gsmin", T("vSmin"), 0.3, 3, 0.05, g.smin) + sl("gsmax", T("vSmax"), 0.3, 3, 0.05, g.smax) +
+        sl("gslopeMin", T("vSlopeMin"), 0, 80, 1, g.slopeMin || 0, "°") + sl("gslope", T("vSlope"), 5, 90, 1, g.slope, "°") +
+        (G.length > 1 ? '<div class="pru-col"><button data-be="gdel">' + T("vDelG") + "</button></div>" : "") + "</div>";
+    }
+    h += '<p class="pru-bdim" id="pru-vcount">' + t("vCount").replace("{n}", w.veg.count()) + "</p>";
+  }
+  box.innerHTML = h;
+};
+function fmtV(v, st) { const d = st >= 1 ? 0 : st >= 0.1 ? 1 : 2; return (+v).toFixed(d).replace(".", PRU.lang === "de" ? "," : "."); }
+Editor.prototype.brushInput = function (e, done) {
+  const el2 = e.target, k = el2.getAttribute && el2.getAttribute("data-bk"); if (!k) return;
+  const s = this.bs, V = this.world.veg, g = V.groups[clamp(s.vg, 0, V.groups.length - 1)];
+  if (el2.type === "checkbox") { s[k] = el2.checked; this.saveUI(); return; }
+  if (k === "gname") { if (g) { g.n = el2.value || "?"; this.dirty = true; if (done) this.renderBrush(); } return; }
+  if (k === "gadd") { if (g && el2.value) { g.items.push({ t: el2.value, p: 30 }); this.dirty = true; this.renderBrush(); } return; }
+  const v = +el2.value, out = this.$("#pru-bv-" + k);
+  if (/^gi\d+$/.test(k)) { const it = g && g.items[+k.slice(2)]; if (it) { it.p = v; this.dirty = true; } if (out) out.textContent = v + " %"; return; }
+  if (/^g/.test(k) && g) { const f = k.slice(1); g[f] = v; this.dirty = true; }
+  else s[k] = v;
+  if (out) out.textContent = fmtV(v, +el2.step) + (el2.getAttribute("data-u") || "");
+  this.saveUI();
+};
+Editor.prototype.brushAction = function (a) {
+  const s = this.bs, V = this.world.veg, G = V.groups, g = G[clamp(s.vg, 0, G.length - 1)];
+  if (a === "gnew") { G.push({ id: "g" + uid(), n: (PRU.lang === "de" ? "Gruppe " : "Group ") + (G.length + 1), items: [{ t: "grass", p: 100 }], dens: 50, smin: 0.85, smax: 1.2, slopeMin: 0, slope: 40 }); s.vg = G.length - 1; }
+  else if (a === "gdel" && g && G.length > 1) { G.splice(G.indexOf(g), 1); s.vg = clamp(s.vg, 0, G.length - 1); }
+  else if (/^gix\d+$/.test(a) && g) g.items.splice(+a.slice(3), 1);
+  this.dirty = true; this.saveUI(); this.renderBrush();
+};
+// Treffer unter der Maus: Gelände-Pinsel nur Boden (durch Formen hindurch), Textur und Vegetation auch Formen
+Editor.prototype.brushHit = function (e) {
+  const r = this.rayOf(e), w = this.world;
+  const h = this.tool === "terrain" ? w.groundRay(r.origin, r.direction, 3000) : w.ray(r.origin, r.direction, 3000, false);
+  if (!h) return null;
+  const onGround = h.object === w.terrain.group, n = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : new THREE.Vector3(0, 1, 0);
+  return { point: h.point.clone(), n: n, ground: onGround };
+};
+Editor.prototype.brushApply = function (h, dt) {
+  const s = this.bs, w = this.world, T = w.terrain, P = h.point, shift = !!(this.keys.ShiftLeft || this.keys.ShiftRight || (this.lastE && this.lastE.shiftKey));
+  dt = Math.min(dt, 0.05);
+  if (this.tool === "terrain") {
+    w.terrainOn();
+    let mode = s.tmode; if (shift) mode = mode === "raise" ? "lower" : mode === "lower" ? "raise" : mode;
+    const box = mode === "erode" ? T.erode(P.x, P.z, s.tr, s.ts, dt, Math.random) : T.sculpt(mode, P.x, P.z, s.tr, s.ts, dt, this.flatY);
+    if (box) w.terrainChanged(box);
+  } else if (this.tool === "tex") {
+    const layer = shift || s.layer === 3 ? -1 : s.layer, smin = Math.min(s.psmin, s.psmax), smax = Math.max(s.psmin, s.psmax);
+    if (s.ptgt !== "struct" && (T.active || (layer >= 0 && Math.abs(P.y) <= s.pr))) {
+      w.terrainOn(); const box = T.paintAt(layer, P.x, P.z, s.pr, s.ps, dt, s.ph, smin, smax, P.y); T.rebuild(box[0], box[1], box[2], box[3]);
+    }
+    if (s.ptgt !== "ground") w.paintStructs(layer, P, s.pr, s.ps, dt, s.ph, smin, smax);
+  } else if (this.tool === "veg") {
+    const V = w.veg, g = V.groups[clamp(s.vg, 0, V.groups.length - 1)]; if (!g) return;
+    if (s.vmode === "erase" || shift) V.erase(P.x, P.y, P.z, s.vr, s.vonly ? g.items.map((it) => it.t) : null);
+    else V.paint(g, P, s.vr, dt, Math.random);
+    const c = this.$("#pru-vcount"); if (c) c.textContent = t("vCount").replace("{n}", V.count());
+  }
+  this.dirty = true;
+};
+// Je Bild: Pinsel-Kreis unter der Maus (folgt dem Gelände bzw. liegt auf der Fläche) und Malen, solange die Maus gedrückt ist
+Editor.prototype.brushTick = function (dt) {
+  if (!BRUSH[this.tool]) { if (this.ring) this.ring.visible = false; return; }
+  if (!this.ring) {
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(97 * 3), 3));
+    this.ring = new THREE.Line(g, this.lineAcc); this.ring.renderOrder = 22; this.ring.frustumCulled = false; this.helpers.add(this.ring);
+  }
+  this.cursor.visible = false; this.hoverLines.visible = false;
+  const e = this.lastE, h = e && !this.drag ? this.brushHit(e) : null;
+  this.ring.visible = !!h; if (!h) return;
+  const r = this.bs[BRUSH[this.tool].r], a = this.ring.geometry.attributes.position, T = this.world.terrain, n = h.n;
+  if (h.ground) for (let i = 0; i <= 96; i++) { const an = i / 96 * Math.PI * 2, x = h.point.x + Math.cos(an) * r, z = h.point.z + Math.sin(an) * r; a.setXYZ(i, x, T.heightAt(x, z) + 0.05, z); }
+  else {
+    const u = Math.abs(n.y) < 0.9 ? new THREE.Vector3(0, 1, 0).cross(n).normalize() : new THREE.Vector3(1, 0, 0).cross(n).normalize(), v = new THREE.Vector3().crossVectors(n, u);
+    for (let i = 0; i <= 96; i++) { const an = i / 96 * Math.PI * 2, q = h.point.clone().addScaledVector(n, 0.03).addScaledVector(u, Math.cos(an) * r).addScaledVector(v, Math.sin(an) * r); a.setXYZ(i, q.x, q.y, q.z); }
+  }
+  a.needsUpdate = true;
+  if (this.painting) this.brushApply(h, dt);
+};
+

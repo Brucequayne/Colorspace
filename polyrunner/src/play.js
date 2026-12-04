@@ -252,7 +252,7 @@ export class Play {
       const lk = e.clone().addScaledVector(fwd, 2.6 * K); lk.y = top - 0.35 * K;
       cam.position.lerp(sp2, w); look = piv.clone().lerp(lk, w);
     }
-    if (cam.position.y < 0.15) cam.position.y = 0.15;
+    { const gy = this.app.world.terrain ? this.app.world.terrain.heightAt(cam.position.x, cam.position.z) : 0; if (cam.position.y < gy + 0.15) cam.position.y = gy + 0.15; }
     cam.lookAt(look);
     if (this.shake > 0) { const a = this.shake * this.shake * 0.12; cam.position.x += (Math.random() - 0.5) * a; cam.position.y += (Math.random() - 0.5) * a; }
     // Sichtfeld weitet sich bei hohem Tempo
