@@ -1,5 +1,5 @@
 // ===== core.js · Namensraum, Texte, Speicher, Mathe, Zufall, Rauschen (aus Poly Racer übernommen) =====
-export const PR = { lang: "de", VERSION: "0.32", stamp: "" };
+export const PR = { lang: "de", VERSION: "0.32.1", stamp: "" };
 export const KEYS = { scene: "leaarn-scene-v1", settings: "leaarn-settings-v1", dev: "leaarn-dev", ui: "leaarn-ui-v1", save: "leaarn-save-v1", houses: "leaarn-houses-v1", house: "leaarn-house-edit-v1" };
 export const DEV_CODE = "282828";   /* Masterpasswort fürs Dev-kit (seit v0.30) */
 
@@ -12,10 +12,27 @@ export function tl(v) { return v && typeof v === "object" ? (v[PR.lang] || v.de)
 
 export const store = {
   get(k, def) { try { const v = localStorage.getItem(k); return v == null ? def : JSON.parse(v); } catch (e) { return def; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { storeFull(k); return false; } },
   raw(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
-  setRaw(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+  setRaw(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { storeFull(k); return false; } }
 };
+
+// Browser-Speicher voll (seit v0.32.1): Alle Apps von Color Space teilen sich denselben Speicher (etwa 5 MB).
+// Ist er voll, schlägt Speichern fehl. Dann Ereignis "le-storefull" (main.js zeigt eine Warnung), höchstens alle 8 s.
+let fullT = -1e9;
+function storeFull(k) { const n = Date.now(); if (n - fullT < 8000) return; fullT = n; try { window.dispatchEvent(new CustomEvent("le-storefull", { detail: { key: k } })); } catch (e) {} }
+// Belegung: Summe und die größten Einträge [Schlüssel, Zeichen]
+export function storeUsage(n) {
+  const L = []; let sum = 0;
+  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i), v = localStorage.getItem(k) || ""; const z = k.length + v.length; sum += z; L.push([k, z]); } } catch (e) {}
+  L.sort((a, b) => b[1] - a[1]); return { sum: sum, top: L.slice(0, n || 4) };
+}
+export function kb(z) { return z >= 1e6 ? (z / 1e6).toFixed(1).replace(".", PR.lang === "de" ? "," : ".") + " MB" : Math.round(z / 1e3) + " KB"; }   // Zeichen; Browser zählen das Limit (≈ 5 Mio.) in Zeichen
+
+// Dev-kit freischalten (seit v0.32.1): gilt sofort im Speicher der Seite, unabhängig davon, ob der Browser es sich merken kann
+let devOk = false;
+export function isDev() { if (devOk) return true; if (store.raw(KEYS.dev) === DEV_CODE) return true; try { return sessionStorage.getItem(KEYS.dev) === DEV_CODE; } catch (e) { return false; } }
+export function unlockDev() { devOk = true; if (store.raw(KEYS.dev) === DEV_CODE) return true; let ok = false; try { localStorage.setItem(KEYS.dev, DEV_CODE); ok = true; } catch (e) {} if (!ok) { try { sessionStorage.setItem(KEYS.dev, DEV_CODE); } catch (e) {} } return ok; }
 
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const lerp = (a, b, k) => a + (b - a) * k;

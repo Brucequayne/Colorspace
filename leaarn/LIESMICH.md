@@ -308,9 +308,12 @@ Kamera beim Fahren: `zoom` (Mausrad, 3,2–26 m), C wechselt zwischen außen und
 ## Speicher im Browser
 
 `leaarn-scene-v1` (Map), `leaarn-save-v1` (Geld, Lernstatistik), `leaarn-houses-v1` (Häuser aus dem Haus-Editor),
-`leaarn-settings-v1`, `leaarn-ui-v1`, `leaarn-dev` (Editor-Code **616161**).
+`leaarn-settings-v1`, `leaarn-ui-v1`, `leaarn-dev` (Dev-kit-Code **282828**, seit v0.30).
 
 ## Geplant
 
 Laden/Kaufen (bessere Häuser, Möbel), Treppen und begehbare Obergeschosse, Auto kaufen und über die Map fahren (car.js/drive.js stehen bereit,
 Kollision Auto ↔ Haus fehlt noch), weitere Fächer und Spielarten, Orte auf der Map mit Aufgaben.
+
+## Voller Browser-Speicher (seit v0.32.1)
+Alle Apps von Color Space teilen sich einen localStorage (Chrome: ≈ 5 Mio. Zeichen). Die Leaarn-Map (`leaarn-scene-v1`) allein belegt gut 2 Mio. Zeichen, Raycrr hat eine eigene Kopie. Ist der Speicher voll, schlagen `store.set`/`setRaw` fehl → Ereignis `le-storefull`, main.js zeigt eine Warnung mit den größten Einträgen (`storeUsage`, `kb` in core.js). Dev-kit: `unlockDev()`/`isDev()` merken die Freischaltung im Speicher der Seite (Rückfall sessionStorage), damit der Code auch bei vollem Speicher sofort wirkt.

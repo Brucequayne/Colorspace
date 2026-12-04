@@ -1,6 +1,6 @@
 // ===== play.js · Spielen: Figur im Hub (3rd Person), Türen, Schreibtisch → Lernmodus, Geld-Anzeige =====
 import * as THREE from "three";
-import { t, addTexts, L2, tl, clamp, lerp, el, esc, store, KEYS, DEV_CODE, PR } from "le/core.js";
+import { t, addTexts, L2, tl, clamp, lerp, el, esc, store, KEYS, DEV_CODE, isDev, PR } from "le/core.js";
 import { Player, camHit, SCALE } from "le/player.js";
 import { Learn } from "le/learn.js";
 import { Inventory } from "le/inventory.js";
@@ -243,7 +243,7 @@ export class Play {
   }
   pause(on) {
     this.paused = on; if (this.pm) { this.pm.remove(); this.pm = null; } if (!on) return;
-    const dev = store.raw(KEYS.dev) === DEV_CODE;
+    const dev = isDev();
     this.pm = el("div", "le-pause", "<h2>" + t("pPause") + '</h2><button data-d="go">' + t("pGo") + "</button>" + gemietet().map((k) => '<button data-d="lease" data-k="' + k + '">' + t("bLease").replace("{n}", esc(hausName(k))) + "</button>").join("") + (dev || this.opts.fromEditor ? '<button data-d="editor">' + t("pEditor") + "</button>" : "") + '<button data-d="menu">' + t("pMenu") + "</button>");
     this.pm.addEventListener("click", (e) => { const b = e.target.closest("[data-d]"); if (!b) return; const a = b.getAttribute("data-d"); if (a === "go") this.pause(false); else if (a === "lease") { this.pause(false); this.mk.show(b.getAttribute("data-k")); } else if (a === "editor") this.app.go("editor"); else this.app.go("menu"); });
     this.app.ui.appendChild(this.pm);

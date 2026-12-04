@@ -1,5 +1,5 @@
 // ===== main.js · Hülle: Start, Zustände (Menü, Spielen, Map-Editor, Haus-Editor, Auto-Test), Schleife, Gestaltung =====
-import { PR, KEYS, store, el } from "le/core.js";
+import { PR, KEYS, store, el, storeUsage, kb } from "le/core.js";
 import { Engine } from "le/engine.js";
 import { World } from "le/world.js";
 import { Input } from "le/input.js";
@@ -24,7 +24,7 @@ const CSS = `
 .le-root button:disabled{opacity:.45;cursor:default}.le-root .le-pri{background:#ED6A5E;border-color:#ED6A5E;color:#fff}
 .le-root input[type=range]{width:100%;accent-color:#ED6A5E;margin:4px 0 0}
 .le-root input[type=text],.le-root input[type=password],.le-root select{width:100%;background:#1B1C1F;color:#ECEAE4;border:1px solid #44474D;padding:6px 8px;font:500 13px var(--f-body,system-ui,sans-serif)}
-.le-toast{position:absolute;left:50%;top:64px;transform:translateX(-50%);background:#1B1C1F;border:1px solid #ED6A5E;padding:10px 16px;font-weight:600;pointer-events:none;z-index:20}
+.le-toast{position:absolute;left:50%;top:64px;transform:translateX(-50%);max-width:min(640px,86%);background:#1B1C1F;border:1px solid #ED6A5E;padding:10px 16px;font-weight:600;pointer-events:none;z-index:20}
 /* Menü */
 .le-menu{position:absolute;inset:0;display:flex;align-items:center;padding:0 7vw;background:linear-gradient(90deg,rgba(14,15,17,.88),rgba(14,15,17,.35) 45%,rgba(14,15,17,0) 70%)}
 .le-mbox{display:flex;flex-direction:column;gap:8px;width:min(340px,86vw)}
@@ -179,7 +179,7 @@ const CSS = `
 .le-cown{position:relative;width:28px;height:28px;display:flex;align-items:center;justify-content:center;border:2px dashed #8A8E96;color:#C6C5B9;font-weight:800;cursor:pointer}.le-cown input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
 .le-cmsg{color:#ED6A5E!important;min-height:18px}.le-chint2{position:absolute;right:20px;bottom:14px;color:#A9ACB2;font-size:12px;pointer-events:none}
 .le-mb small{opacity:.8;font-weight:600;margin-left:6px}
-.le-devkit{top:44px!important}.le-devbox{position:absolute;top:76px;right:16px;display:flex;flex-direction:column;gap:6px;padding:10px;background:rgba(27,28,31,.92);border:1px solid #44474D;min-width:200px}.le-devbox[hidden]{display:none}.le-devbox label{font-size:12px;color:#A9ACB2}.le-devbox div{display:flex;gap:6px}.le-devbox input{width:120px}.le-devbox span{color:#ED6A5E;font-size:12px;font-weight:600}.le-devbox>button{text-align:left}
+.le-devkit{top:44px!important}.le-devbox{position:absolute;top:76px;right:16px;display:flex;flex-direction:column;gap:6px;padding:10px;background:rgba(27,28,31,.92);border:1px solid #44474D;min-width:200px}.le-devbox[hidden]{display:none}.le-fullmsg{max-width:260px;font-size:12px;line-height:1.4;color:#ED6A5E}.le-devbox label{font-size:12px;color:#A9ACB2}.le-devbox div{display:flex;gap:6px}.le-devbox input{width:120px}.le-devbox span{color:#ED6A5E;font-size:12px;font-weight:600}.le-devbox>button{text-align:left}
 .le-reset{position:absolute;top:14px;right:16px;background:transparent!important;border:1px solid transparent!important;color:#8A8E96!important;font-size:12px!important;padding:5px 9px!important}.le-reset:hover{border-color:#ED6A5E!important;color:#ED6A5E!important}
 .le-dlg{position:absolute;inset:0;background:rgba(10,11,13,.7);display:flex;align-items:center;justify-content:center;z-index:30}
 .le-dlg>div{width:min(460px,90vw);background:#1B1C1F;border:1px solid #ED6A5E;padding:20px}.le-dlg h3{margin:0 0 8px;font-size:18px}.le-dlg p{color:#A9ACB2;margin:0 0 12px;font-size:13px;line-height:1.45}
@@ -547,7 +547,10 @@ export function mount(host, lang, stamp) {
     app.modeName = name; ui.setAttribute("data-mode", name);
     app.mode = name === "editor" ? new Editor(app) : name === "drive" ? new Drive(app, opts) : name === "play" ? new Play(app, opts) : name === "house" ? new HouseEditor(app) : name === "char" ? new CharEditor(app, opts) : name === "cars" ? new CarEditor(app) : new Menu(app);
   };
-  app.toast = (msg) => { const tEl = el("div", "le-toast", ""); tEl.textContent = msg; ui.appendChild(tEl); setTimeout(() => tEl.remove(), 2600); };
+  app.toast = (msg, ms) => { const tEl = el("div", "le-toast", ""); tEl.textContent = msg; ui.appendChild(tEl); setTimeout(() => tEl.remove(), ms || 2600); };
+  // Speichern fehlgeschlagen, weil der Browser-Speicher voll ist (seit v0.32.1): deutlich warnen statt still zu verlieren
+  const onFull = () => { const u = storeUsage(3); app.toast((PR.lang === "de" ? "Speichern fehlgeschlagen: Browser-Speicher voll (" + kb(u.sum) + "). Größte Einträge: " : "Saving failed: browser storage full (" + kb(u.sum) + "). Largest entries: ") + u.top.map((q) => q[0] + " " + kb(q[1])).join(", "), 7000); };
+  window.addEventListener("le-storefull", onFull); app.onFull = onFull;
   app.onKey = (e) => { if (app.mode && app.mode.key && app.mode.key(e)) e.preventDefault(); else if (app.modeName === "drive" && /^(Space|ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/.test(e.code)) e.preventDefault(); };
   app.onResize = () => engine.resize();
   window.addEventListener("keydown", app.onKey); window.addEventListener("resize", app.onResize);
@@ -568,7 +571,7 @@ export function mount(host, lang, stamp) {
 }
 export function unmount() {
   if (!A) return;
-  cancelAnimationFrame(A.raf); window.removeEventListener("keydown", A.onKey); window.removeEventListener("resize", A.onResize);
+  cancelAnimationFrame(A.raf); if (A.onFull) window.removeEventListener("le-storefull", A.onFull); window.removeEventListener("keydown", A.onKey); window.removeEventListener("resize", A.onResize);
   if (A.modeName === "editor") autosave(A.world, true);
   if (A.mode) A.mode.dispose(); A.wind.dispose(); A.input.dispose(); A.engine.dispose(); A.root.remove(); A = null; window.LEDBG = null;
 }

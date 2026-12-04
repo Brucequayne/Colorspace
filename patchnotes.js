@@ -443,6 +443,13 @@ window.PATCHNOTES = {
            "New in the map editor: banked roads. The road tool has a new “Bank” mode: click a road, the nearest point is picked, then bank it with the slider (−30° to +30°) or the arrow keys. Hardness sets how softly the neighbouring points follow, for even banked curves. Comma/period jump to the previous/next point, “Whole road flat” resets everything to 0°."] }
   ],
   leaarn: [
+    { v: "0.32.1", t: "2026-12-04T01:05:00+01:00",
+      de: ["Dev-kit repariert: Wenn der Browser-Speicher der Seite voll war, passierte nach dem richtigen Code nichts, weil Leaarn sich den Code nicht merken konnte. Jetzt öffnet der Code das Dev-kit immer sofort. Der Code bleibt bis zum Schließen des Tabs gültig, auch wenn der Speicher voll ist.",
+           "Ist der Speicher voll, steht unter den Editor-Knöpfen ein Hinweis mit der Belegung und den größten Einträgen. Alle Apps von Color Space teilen sich denselben Speicher von etwa 5 MB.",
+           "Schlägt das Speichern fehl (Spielstand, Map, Haus, Auto), erscheint jetzt eine Warnung. Vorher ging die Änderung still verloren."],
+      en: ["Dev kit fixed: if the site\u2019s browser storage was full, nothing happened after the correct code because Leaarn could not remember it. Now the code always opens the dev kit right away and stays valid until the tab is closed, even with full storage.",
+           "If storage is full, a note below the editor buttons shows the usage and the largest entries. All Color Space apps share the same storage of about 5 MB.",
+           "If saving fails (progress, map, house, car), a warning now appears. Before, the change was lost silently."] },
     { v: "0.32", t: "2026-12-02T04:30:00+01:00",
       de: ["Neue Standardkarte: Noahs aktualisierte Hub-Karte (mehr Straßen und Objekte). Wer noch die alte Standardkarte gespeichert hat, bekommt beim nächsten Start einmal die neue; eigene Karten aus dem Editor bleiben unberührt.",
         "Mathe-Aktion: +50 % Belohnung auf alle Mathe-Aufgaben, mit Banner und Countdown auf der Fach-Kachel und in der Themenliste, bis 03.12.2026 um 00:00 Uhr."],
@@ -926,6 +933,11 @@ window.PATCHNOTES = {
         "House editor (separate from the map editor) with floors, walls in plaster, brick and wood with windows and doors, a roof with slopes and gables, and furniture. Houses are exported as .txt."] }
   ],
   monstersarc: [
+    { v: "0.29.4", t: "2026-12-04T01:45:00+01:00",
+      de: ["Deine Start-Map vom 4.12. ist jetzt fest im Spiel: mit den neuen Mauern, Zäunen und Hecken, den neuen Objekten und dem neuen Startpunkt.",
+           "Monster und Attacken sind auf dem Stand von v0.29.3 (8 Monster, 3 Attacken), daran hat sich nichts geändert."],
+      en: ["Your start map from 4 Dec is now built into the game: with the new walls, fences and hedges, the new objects and the new spawn point.",
+           "Monsters and attacks are at the v0.29.3 state (8 monsters, 3 attacks), nothing changed there."] },
     { v: "0.29.3", t: "2026-12-04T00:20:00+01:00",
       de: ["Dein Arbeitsstand vom 4.12. ist jetzt fest im Spiel: 8 Monster (neu dazu: Flossy und Flosser) und 3 Attacken (neu dazu: Hieb).",
            "Dadurch sehen alle Spieler diese Monster und Attacken, auch ohne eigenen Browser-Stand. Dein eigener Stand im Browser hat im Dev-Kit weiter Vorrang."],
