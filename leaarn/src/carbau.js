@@ -3,17 +3,23 @@
 // G verschieben, S skalieren, E extrudieren, Strg+R Loop Cut (Mausrad: Anzahl, danach schieben), X/Entf Flächen löschen, A alles
 // Während G/S/E: X, Y, Z sperrt die Achse (nochmal = frei), Strg rastet ein, Klick/Enter bestätigt, Rechtsklick/Esc bricht ab
 // Kamera: rechte oder mittlere Maustaste ziehen = drehen, mit Umschalt = verschieben, Alt + linke Maus = drehen, Mausrad = Zoom
-// Ziffernblock 1/3/7: Ansicht vorne/Seite/oben. Strg+Z rückgängig, Strg+Umschalt+Z / Strg+Y wiederholen.
+// Ziffernblock 1/3/7: Ansicht vorne/Seite/oben. Strg+Z rückgängig, Strg+Umschalt+Z / Strg+Y wiederholen (auch Pfeile oben rechts, seit Raycrr v0.11, in Leaarn seit v0.33).
+// Proportional Editing (seit Raycrr v0.11, in Leaarn seit v0.33, wie Blender): O schaltet an/aus. Beim Verschieben (G) und Skalieren (S) werden auch Punkte im
+// Einflussbereich (Radius propR um den nächsten gewählten Punkt) mitgenommen, mit Gewicht w = 1 in der inneren Zone (Härte · Radius),
+// danach weich (smoothstep) auf 0 am Rand. Mausrad / Bild ↑↓ während G/S ändert den Radius. Kreis = Einflussbereich um die Auswahl.
 // Die Karosserie ist gespiegelt (nur die linke Hälfte x ≥ 0 wird bearbeitet, Punkte auf der Mitte bleiben auf der Mitte).
 import * as THREE from "three";
-import { t, L2, addTexts, esc, clamp } from "le/core.js";
+import { t, L2, addTexts, esc, clamp, store, KEYS } from "le/core.js";
 import { ekey, EPS_X, kantenMap, kantenRing, loopCut, extrude, loescheFlaechen, dreiecke, flNormal, reifenMass, bodyBox, bodyGeo, tireGeo, boxHalf, cloneMesh, specAusModell, rundeModell } from "le/carmesh.js";
 
 addTexts({
   cbEdit: L2("Bearbeiten", "Edit"), cbBody: L2("Karosserie", "Body"), cbTF: L2("Reifen vorne", "Front tyre"), cbTR: L2("Reifen hinten", "Rear tyre"),
   cbSel: L2("Auswahl", "Selection"), cbV: L2("1 Punkte", "1 Vertices"), cbE: L2("2 Kanten", "2 Edges"), cbF: L2("3 Flächen", "3 Faces"), cbN: L2("{n} ausgewählt", "{n} selected"),
   cbTools: L2("Werkzeuge", "Tools"), cbLoop: L2("Loop Cut", "Loop cut"), cbExt: L2("Extrudieren", "Extrude"), cbMove: L2("Verschieben", "Move"), cbScale: L2("Skalieren", "Scale"), cbDel: L2("Löschen", "Delete"),
-  cbAll: L2("Alles", "All"), cbFlip: L2("Normalen umdrehen", "Flip normals"), cbUndo: L2("↶ Rückgängig", "↶ Undo"), cbRedo: L2("↷ Wiederholen", "↷ Redo"),
+  cbAll: L2("Alles", "All"), cbFlip: L2("Normalen umdrehen", "Flip normals"),
+  cbProp: L2("Proportional", "Proportional"), cbPropOn: L2("An", "On"), cbPropOff: L2("Aus", "Off"), cbPropR: L2("Einflussbereich", "Influence radius"), cbPropH: L2("Härte des Abfalls", "Falloff hardness"),
+  cbPropHint: L2("Wie Proportional Editing in Blender: Beim Verschieben (G) und Skalieren (S) werden Punkte im Kreis mitgenommen, zum Rand hin immer schwächer. Härte 0 % = weicher Abfall über den ganzen Kreis, 100 % = fast alles im Kreis voll. Taste O schaltet an/aus, Mausrad oder Bild ↑/↓ während G/S ändert den Bereich.", "Like proportional editing in Blender: when moving (G) and scaling (S), points inside the circle follow, weaker towards the edge. Hardness 0 % = soft falloff across the whole circle, 100 % = almost everything inside at full strength. O toggles, mouse wheel or Page Up/Down during G/S changes the radius."),
+  cbPropS: L2("Proportional {r} m", "Proportional {r} m"), cbPropKey: L2("Taste O", "key O"),
   cbAxis: L2("Während Verschieben/Skalieren: X, Y oder Z sperrt die Achse, nochmal drücken = frei. Oder Mausrad gedrückt halten und in Achsrichtung ziehen. Strg rastet ein.", "While moving/scaling: X, Y or Z locks the axis, press again = free. Or hold the middle mouse button and drag in the axis direction. Ctrl snaps."),
   cbFace: L2("Fläche", "Face"), cbFaceHint: L2("Im Flächen-Modus (3) Flächen wählen, dann färben oder als Fenster/Licht verwenden.", "In face mode (3) select faces, then colour them or use them as window/light."),
   cbCol: L2("Farbe", "Colour"), cbRough: L2("Rauheit", "Roughness"), cbMetal: L2("Metallic", "Metallic"), cbLack: L2("Normal (Lack)", "Normal (paint)"), cbWin: L2("Als Fenster verwenden", "Use as window"),
@@ -41,9 +47,13 @@ export class Bau {
   constructor(ed) {
     this.ed = ed; this.eng = ed.eng; this.g = new THREE.Group(); ed.stage.add(this.g);
     this.ziel = "body"; this.modus = 3; this.sel = new Set(); this.op = null; this.undoS = []; this.redoS = []; this.xray = false; this.road = true;
+    { const u = store.get(KEYS.ui, {}).prop || {}; this.prop = !!u.on; this.propR = clamp(+u.r || 0.6, 0.05, 4); this.propH = clamp(u.h == null ? 0.2 : +u.h, 0, 1); }   // Proportional Editing (v0.11)
+    this.propRing = null;
     this.cam = { yaw: 0.85, pitch: 0.38, dist: 8.5, t: new THREE.Vector3(0, 0.6, 0) };
     this.ray = new THREE.Raycaster(); this.mouse = { x: 0, y: 0 }; this.csgMs = 0;
     this.solid = new THREE.Group(); this.cage = new THREE.Group(); this.helpG = new THREE.Group(); this.g.add(this.solid, this.cage, this.helpG);
+    { const P = []; for (let i = 0; i <= 64; i++) { const a = i / 64 * Math.PI * 2; P.push(new THREE.Vector3(Math.cos(a), Math.sin(a), 0)); }   // Kreis des Einflussbereichs (zeigt immer zur Kamera)
+      this.propRing = new THREE.Line(new THREE.BufferGeometry().setFromPoints(P), new THREE.LineBasicMaterial({ color: 0xFFFFFF, transparent: true, opacity: 0.75, depthTest: false })); this.propRing.renderOrder = 20; this.propRing.visible = false; this.g.add(this.propRing); }
     this.strasse(); this.rebuild();
   }
   get d() { return this.ed.d; }
@@ -95,7 +105,8 @@ export class Bau {
     const lg = new THREE.BufferGeometry(); lg.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); lg.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
     this.cage.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ vertexColors: true, depthTest: !this.xray, transparent: true, opacity: 0.9 })));
     if (this.modus === 1) {
-      const pp = [], pc = []; M.p.forEach((p, i) => { const c = sel.has(i) ? c1 : c0; pp.push(p[0] + o[0], p[1] + o[1], p[2] + o[2]); pc.push(c.r, c.g, c.b); });
+      const pw = {}; if (this.prop && !this.op) this.propWeights(sel).forEach((q) => { pw[q.i] = q.w; }); else if (this.op && this.op.pv) this.op.pv.forEach((q) => { pw[q.i] = q.w; });   // Einfluss sichtbar
+      const pp = [], pc = []; M.p.forEach((p, i) => { const c = sel.has(i) ? c1 : pw[i] ? c0.clone().lerp(c1, 0.25 + 0.75 * pw[i]) : c0; pp.push(p[0] + o[0], p[1] + o[1], p[2] + o[2]); pc.push(c.r, c.g, c.b); });
       const pg = new THREE.BufferGeometry(); pg.setAttribute("position", new THREE.Float32BufferAttribute(pp, 3)); pg.setAttribute("color", new THREE.Float32BufferAttribute(pc, 3));
       this.cage.add(new THREE.Points(pg, new THREE.PointsMaterial({ size: 7, sizeAttenuation: false, vertexColors: true, depthTest: !this.xray })));
     }
@@ -177,6 +188,31 @@ export class Bau {
     geh(a, b); geh(b, a); return out;
   }
   alles() { const M = this.mesh, n = this.modus === 1 ? M.p.length : this.modus === 2 ? kantenMap(M).size : M.f.length; if (this.sel.size >= n) this.sel = new Set(); else { this.sel = new Set(); if (this.modus === 1) M.p.forEach((_, i) => this.sel.add(i)); else if (this.modus === 2) kantenMap(M).forEach((e, k) => this.sel.add(k)); else M.f.forEach((_, i) => this.sel.add(i)); } this.kaefig(); this.ed.panel(); }
+  // ---------- Proportional Editing (v0.11) ----------
+  propSave() { const u = store.get(KEYS.ui, {}); u.prop = { on: this.prop, r: this.propR, h: this.propH }; store.set(KEYS.ui, u); }
+  propToggle() { this.prop = !this.prop; this.propSave(); this.kaefig(); this.ed.panel(); this.ed.status(); }
+  propFall(d) { const R = this.propR, r0 = this.propH * 0.95 * R; if (d <= r0) return 1; if (d >= R) return 0; const x = 1 - (d - r0) / (R - r0); return x * x * (3 - 2 * x); }
+  // Gewichte der nicht gewählten Punkte: Abstand zum nächsten gewählten Punkt (Positionen pos, Standard = aktuelles Netz)
+  propWeights(vs, pos) {
+    const P = pos || this.mesh.p, out = []; if (!vs.size) return out; const sel = Array.from(vs).map((i) => P[i]), R = this.propR;
+    P.forEach((p, i) => { if (vs.has(i)) return; let best = 1e9; for (const q of sel) { const dx = p[0] - q[0], dy = p[1] - q[1], dz = p[2] - q[2], d = dx * dx + dy * dy + dz * dz; if (d < best) best = d; } best = Math.sqrt(best); if (best < R) { const w = this.propFall(best); if (w > 0.001) out.push({ i: i, w: w }); } });
+    return out;
+  }
+  // Einfluss neu berechnen (Radius geändert): vom Ausgangsnetz aus
+  propNeu() {
+    const op = this.op; if (!op || !op.pv) return; const M = this.mesh;
+    op.pv.forEach((q) => { M.p[q.i] = q.orig; });
+    const base = M.p.map((p) => p.slice()); op.vs.forEach((i, j) => { base[i] = op.orig[j]; });
+    op.pv = this.propWeights(new Set(op.vs), base).map((q) => ({ i: q.i, w: q.w, orig: M.p[q.i].slice() }));
+    this.bewegen(this.mouse.x, this.mouse.y, false);
+  }
+  // Kreis: Mitte der Auswahl (bzw. des laufenden Verschiebens), Radius = Einflussbereich; jedes Bild zur Kamera gedreht
+  propKreis() {
+    const r = this.propRing; if (!r) return;
+    const on = this.prop && (this.op ? (this.op.type === "G" || this.op.type === "S") : this.sel.size > 0); r.visible = !!on; if (!on) return;
+    let c; if (this.op && this.op.piv) { c = this.op.piv.clone(); if (this.op.type === "G" && this.op.dlt) c.add(this.op.dlt); } else { const vs = this.selVerts(), o = this.off(); c = new THREE.Vector3(); vs.forEach((i) => c.add(this.W(i, o))); c.multiplyScalar(1 / (vs.size || 1)); }
+    r.position.copy(c); r.quaternion.copy(this.eng.camera.quaternion); r.scale.setScalar(this.propR);
+  }
   // ---------- Rückgängig ----------
   snap() { this.undoS.push(JSON.stringify(this.m)); if (this.undoS.length > 80) this.undoS.shift(); this.redoS = []; }
   undo() { if (!this.undoS.length || this.op) return; this.redoS.push(JSON.stringify(this.m)); this.d.mdl = JSON.parse(this.undoS.pop()); this.sel = new Set(); this.fertig(); }
@@ -187,6 +223,7 @@ export class Bau {
     const vs = this.selVerts(); if (!vs.size) { this.ed.app.toast(t("cbNeedSel")); return false; }
     const o = this.off(), piv = new THREE.Vector3(); vs.forEach((i) => piv.add(this.W(i, o))); piv.multiplyScalar(1 / vs.size);
     this.op = { type: type, axis: axis == null ? null : axis, vs: Array.from(vs), orig: Array.from(vs).map((i) => this.mesh.p[i].slice()), piv: piv, m0: { x: this.mouse.x, y: this.mouse.y }, ps: this.scr(piv), undo: JSON.stringify(this.m), val: 0 };
+    if (this.prop && (type === "G" || type === "S")) this.op.pv = this.propWeights(vs).map((q) => ({ i: q.i, w: q.w, orig: this.mesh.p[q.i].slice() }));   // Proportional Editing
     this.zeigeAchse(); this.ed.status(); return true;
   }
   zeigeAchse() {
@@ -208,10 +245,12 @@ export class Bau {
       }
       op.dlt = dlt;
       op.vs.forEach((i, j) => { const q = op.orig[j], p = [q[0] + dlt.x, q[1] + dlt.y, q[2] + dlt.z]; if (mir) p[0] = Math.abs(q[0]) < EPS_X ? 0 : Math.max(0, p[0]); M.p[i] = p; });
+      if (op.pv) op.pv.forEach((v) => { const q = v.orig, p = [q[0] + dlt.x * v.w, q[1] + dlt.y * v.w, q[2] + dlt.z * v.w]; if (mir) p[0] = Math.abs(q[0]) < EPS_X ? 0 : Math.max(0, p[0]); M.p[v.i] = p; });
     } else {
       const d0 = Math.hypot(op.m0.x - op.ps.x, op.m0.y - op.ps.y) || 1; let f = Math.hypot(x - op.ps.x, y - op.ps.y) / d0; if (ctrl) f = Math.round(f * 10) / 10; op.val = f;
       const o = this.off(), c = [op.piv.x - o[0], op.piv.y - o[1], op.piv.z - o[2]];
       op.vs.forEach((i, j) => { const q = op.orig[j], p = q.slice(); for (let k = 0; k < 3; k++) if (op.axis == null || op.axis === k) p[k] = c[k] + (q[k] - c[k]) * f; if (mir) p[0] = Math.abs(q[0]) < EPS_X ? 0 : Math.max(0, p[0]); M.p[i] = p; });
+      if (op.pv) op.pv.forEach((v) => { const q = v.orig, p = q.slice(), fw = 1 + (f - 1) * v.w; for (let k = 0; k < 3; k++) if (op.axis == null || op.axis === k) p[k] = c[k] + (q[k] - c[k]) * fw; if (mir) p[0] = Math.abs(q[0]) < EPS_X ? 0 : Math.max(0, p[0]); M.p[v.i] = p; });
     }
     this.rebuild(true); this.ed.status();
   }
@@ -300,6 +339,7 @@ export class Bau {
     const c = this.cam, cam = this.eng.camera, cp = Math.cos(c.pitch);
     cam.position.set(c.t.x + Math.sin(c.yaw) * cp * c.dist, c.t.y + Math.sin(c.pitch) * c.dist, c.t.z + Math.cos(c.yaw) * cp * c.dist); cam.lookAt(c.t);
     if (cam.fov !== 40) { cam.fov = 40; cam.updateProjectionMatrix(); }
+    cam.updateMatrixWorld(); this.propKreis();
   }
   // ---------- Maus und Tasten (vom Auto-Ersteller weitergereicht) ----------
   down(e) {
@@ -346,6 +386,7 @@ export class Bau {
   }
   wheel(e) {
     if (this.op && this.op.type === "loop") { this.op.n = clamp(this.op.n + (e.deltaY < 0 ? 1 : -1), 1, 12); this.loopVorschau(this.mouse.x, this.mouse.y); this.ed.status(); return; }
+    if (this.op && this.op.pv) { this.propR = clamp(this.propR * (e.deltaY < 0 ? 1.12 : 1 / 1.12), 0.05, 4); this.propSave(); this.propNeu(); this.ed.status(); return; }   // Einflussbereich
     this.cam.dist = clamp(this.cam.dist * Math.exp(e.deltaY * 0.0012), 1.2, 30);
   }
   key(e) {
@@ -356,6 +397,8 @@ export class Bau {
     if (c === "Escape") { if (this.op) this.cancel(); else { this.sel = new Set(); this.kaefig(); this.ed.panel(); } return true; }
     if (c === "Enter" || c === "NumpadEnter") { if (this.op && this.op.type !== "loop" && this.op.type !== "place") this.bestaetigen(); return true; }
     if (c === "Numpad1") { this.ansicht("front"); return true; } if (c === "Numpad3") { this.ansicht("side"); return true; } if (c === "Numpad7") { this.ansicht("top"); return true; }
+    if (this.op && this.op.pv && (c === "PageUp" || c === "PageDown")) { this.propR = clamp(this.propR * (c === "PageUp" ? 1.12 : 1 / 1.12), 0.05, 4); this.propSave(); this.propNeu(); this.ed.status(); return true; }
+    if (c === "KeyO" && !ctrl && (!this.op || this.op.type === "G" || this.op.type === "S")) { this.propToggle(); if (this.op && (this.op.type === "G" || this.op.type === "S")) { if (this.prop) { this.op.pv = []; this.propNeu(); } else { const M = this.mesh; (this.op.pv || []).forEach((q) => { M.p[q.i] = q.orig; }); this.op.pv = null; this.bewegen(this.mouse.x, this.mouse.y, false); } } return true; }
     if (this.op && (this.op.type === "G" || this.op.type === "S" || this.op.type === "E")) { const k = { KeyX: 0, KeyY: 1, KeyZ: 2 }[c]; if (k != null) { this.achse(k); return true; } if (c === "KeyG" || c === "KeyS") return true; }
     if (this.op) return c === "Space";
     if (ctrl) return false;
@@ -370,7 +413,7 @@ export class Bau {
     if (op.type === "place") return t("cbPlaceHint").replace("{a}", t(this.ziel === "tr" ? "cbTR" : this.ziel === "tf" ? "cbTF" : "cbWheels"));
     const ax = op.axis == null ? t("cbFree") : op.axis instanceof THREE.Vector3 ? t("cbNorm") : AXN[op.axis];
     const v = op.type === "S" ? "×" + (op.val || 1).toFixed(2) : op.dlt ? "Δ " + (op.axis == null ? op.dlt.length() : op.val).toFixed(2) + " m" : "";
-    return t(op.type === "G" ? "cbOpG" : op.type === "S" ? "cbOpS" : "cbOpE") + " · " + ax + " · " + v + " · " + t("cbOpHint");
+    return t(op.type === "G" ? "cbOpG" : op.type === "S" ? "cbOpS" : "cbOpE") + " · " + ax + " · " + v + (op.pv ? " · " + t("cbPropS").replace("{r}", this.propR.toFixed(2)) : "") + " · " + t("cbOpHint");
   }
   // ---------- Seitenleiste ----------
   panelHtml(fmt) {
@@ -379,8 +422,10 @@ export class Bau {
     const btn = (a, lab, key) => '<button data-cba="' + a + '">' + t(lab) + (key ? " <kbd>" + key + "</kbd>" : "") + "</button>";
     let h = "<h4>" + t("cbEdit") + "</h4>" + seg("cbz", [["body", "cbBody"], ["tf", "cbTF"], ["tr", "cbTR"]], this.ziel);
     h += "<h4>" + t("cbSel") + ' <small class="le-dim">' + t("cbN").replace("{n}", this.sel.size) + "</small></h4>" + seg("cbm", [[1, "cbV"], [2, "cbE"], [3, "cbF"]], this.modus);
-    h += "<h4>" + t("cbTools") + '</h4><div class="le-cbtools">' + btn("loop", "cbLoop", "Strg+R") + btn("ext", "cbExt", "E") + btn("move", "cbMove", "G") + btn("scale", "cbScale", "S") + btn("del", "cbDel", "X") + btn("all", "cbAll", "A") + btn("flip", "cbFlip") + btn("undo", "cbUndo") + btn("redo", "cbRedo") + "</div>" +
+    h += "<h4>" + t("cbTools") + '</h4><div class="le-cbtools">' + btn("loop", "cbLoop", "Strg+R") + btn("ext", "cbExt", "E") + btn("move", "cbMove", "G") + btn("scale", "cbScale", "S") + btn("del", "cbDel", "X") + btn("all", "cbAll", "A") + btn("flip", "cbFlip") + "</div>" +
       '<p class="le-dim le-cbp">' + t("cbAxis") + "</p>";
+    h += "<h4>" + t("cbProp") + ' <small class="le-dim">' + t("cbPropKey") + "</small></h4>" + '<div class="le-seg"><button data-cba="propon" aria-pressed="' + this.prop + '">' + t("cbPropOn") + '</button><button data-cba="propoff" aria-pressed="' + !this.prop + '">' + t("cbPropOff") + "</button></div>" +
+      (this.prop ? sl("propR", "cbPropR", 0.05, 4, 0.05, this.propR, " m") + sl("propH", "cbPropH", 0, 100, 5, Math.round(this.propH * 100), " %") : "") + '<p class="le-dim le-cbp">' + t("cbPropHint") + "</p>";
     const fs = this.modus === 3 ? Array.from(this.sel).map((i) => M.f[i]).filter(Boolean) : [], f0 = fs[0];
     h += "<h4>" + t("cbFace") + "</h4>";
     if (f0) {
@@ -408,6 +453,7 @@ export class Bau {
     if (a === "loop") this.loopStart(); else if (a === "ext") this.extrudieren(); else if (a === "move") { this.mouse = { x: this.rect().left + this.rect().width / 2, y: this.rect().top + this.rect().height / 2 }; this.start("G"); }
     else if (a === "scale") { this.mouse = { x: this.rect().left + this.rect().width * 0.65, y: this.rect().top + this.rect().height / 2 }; this.start("S"); }
     else if (a === "del") this.loeschen(); else if (a === "all") this.alles(); else if (a === "flip") this.umdrehen(); else if (a === "undo") this.undo(); else if (a === "redo") this.redo();
+    else if (a === "propon" || a === "propoff") { if ((a === "propon") !== this.prop) this.propToggle(); }
     else if (a === "allcol") { const c = (this.mesh.f[Array.from(this.sel)[0]] || {}).c; if (c) { this.snap(); this.m.body.f.forEach((f) => { if (!f.t) f.c = c; }); this.d.color = c; this.fertig(); this.ed.liste(); } }
     else if (a === "place") this.setzeStart(); else if (a === "f2r") this.uebernehmen("tf", "tr"); else if (a === "r2f") this.uebernehmen("tr", "tf");
     else if (a === "vfront") this.ansicht("front"); else if (a === "vside") this.ansicht("side"); else if (a === "vtop") this.ansicht("top");
@@ -418,6 +464,7 @@ export class Bau {
   }
   input(e, fmt) {
     const k = e.target.getAttribute("data-cb"); if (!k) return false; const v = e.target.type === "checkbox" ? e.target.checked : e.target.type === "range" ? +e.target.value : e.target.value, m = this.m;
+    if (k === "propR" || k === "propH") { if (k === "propR") this.propR = v; else this.propH = v / 100; this.propSave(); const em0 = this.ed.root.querySelector("#cbv-" + k); if (em0) em0.textContent = k === "propR" ? fmt(v, 0.05) + " m" : Math.round(v) + " %"; this.kaefig(); return true; }
     if (!this.inputUndo) { this.snap(); this.inputUndo = true; clearTimeout(this.inT); }
     clearTimeout(this.inT); this.inT = setTimeout(() => { this.inputUndo = false; }, 600);
     if (k === "col" || k === "rough" || k === "metal") { this.sel.forEach((fi) => { const f = this.mesh.f[fi]; if (!f) return; if (k === "col") { f.c = v; if (f.t) f.t = ""; } else if (k === "rough") f.r = v; else f.m = v; }); }

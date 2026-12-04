@@ -321,3 +321,6 @@ Alle Apps von Color Space teilen sich einen localStorage (Chrome: ≈ 5 Mio. Zei
 ## Großer Speicher (seit dem Update vom 04.12.2026)
 Große Schlüssel (Liste `BIG` in `src/core.js`) liegen in IndexedDB (Datenbank `colorspace-big`, Tabelle `kv`, Schlüssel wie vorher), nicht im localStorage, den sich alle Apps von Color Space teilen (≈ 5 Mio. Zeichen). `core.js` liest sie beim Laden einmal in `MEM` (Top-Level-`await bigInit()`), `store.get/raw` bleiben dadurch synchron; `set/setRaw` schreiben in `MEM` und asynchron nach IndexedDB. Alte localStorage-Einträge werden beim Start übernommen und erst gelöscht, wenn die Kopie gleich zurückgelesen wurde (sonst bleibt der Schlüssel im localStorage, `KEEP`). Ohne IndexedDB läuft alles wie früher. Neue große Daten: Schlüssel in `BIG` eintragen. Löschen über `store.remove(k)`. Three.js liegt seit diesem Update in `lib/three/`.
 
+## Auto-Ersteller wie Raycrr (seit v0.33)
+`carbau.js`, `careditor.js`, `carmesh.js` und `autos.js` sind inhaltlich gleich wie in Raycrr (nur `rc`→`le`, `raycrr-`→`leaarn-`): Proportional Editing (`prop`/`propR`/`propH`, Taste O), Rückgängig-Pfeile `#le-ceundo` (CSS in main.js), Reifen `TIRE_N` 64 mit `feinReifen` für alte 12er-Reifen. Autos sind damit zwischen beiden Spielen austauschbar. Bei künftigen Änderungen am Auto-Ersteller beide Spiele gleich halten.
+

@@ -459,6 +459,15 @@ window.PATCHNOTES = {
            "New in the map editor: banked roads. The road tool has a new “Bank” mode: click a road, the nearest point is picked, then bank it with the slider (−30° to +30°) or the arrow keys. Hardness sets how softly the neighbouring points follow, for even banked curves. Comma/period jump to the previous/next point, “Whole road flat” resets everything to 0°."] }
   ],
   leaarn: [
+    { v: "0.33", t: "2026-12-04T03:50:00+01:00",
+      de: ["Der Auto-Ersteller ist jetzt auf demselben Stand wie in Raycrr. Autos lassen sich in beiden Spielen exportieren und im jeweils anderen importieren.",
+           "Neu: Proportional Editing wie in Blender. Taste O oder der Schalter „Proportional“ schaltet es ein. Beim Verschieben (G) und Skalieren (S) folgen Punkte im Kreis, zum Rand hin schwächer. Den Radius stellst du mit dem Mausrad oder Bild hoch/runter während G/S ein, die Härte des Abfalls mit dem Regler.",
+           "Rückgängig und Wiederholen sind jetzt Pfeile oben rechts statt Knöpfe in der Liste.",
+           "Reifen haben jetzt 64 statt 12 Segmente und sind dadurch deutlich runder. Bestehende Reifen werden automatisch verfeinert, Muster wie Speichen bleiben erhalten."],
+      en: ["The car creator is now at the same state as in Raycrr. Cars can be exported in either game and imported in the other.",
+           "New: proportional editing like in Blender. Key O or the \u201cProportional\u201d switch turns it on. When moving (G) and scaling (S), points inside the circle follow, weaker towards the edge. Set the radius with the mouse wheel or Page Up/Down during G/S, the falloff hardness with the slider.",
+           "Undo and redo are now arrows at the top right instead of buttons in the list.",
+           "Tyres now have 64 instead of 12 segments and look much rounder. Existing tyres are refined automatically, patterns such as spokes are kept."] },
     { v: "0.32.2", t: "2026-12-04T03:05:00+01:00",
       de: ["Große Daten (Map, Häuser, Autos, Spielstand, Bestzeiten) liegen jetzt in einem eigenen, viel größeren Browser-Speicher (IndexedDB) statt im kleinen gemeinsamen Speicher, den sich alle Apps von Color Space teilen (etwa 5 Mio. Zeichen). Dadurch kommt die Warnung „Speicher voll“ nicht mehr, und Speichern klappt wieder.",
            "Beim ersten Öffnen nach dem Update werden deine bisherigen Daten automatisch umgezogen. Der alte Eintrag wird erst gelöscht, wenn die Kopie nachweislich gleich zurückgelesen wurde. Es geht nichts verloren, und du musst nichts tun.",
