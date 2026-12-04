@@ -1,6 +1,6 @@
 // ===== objekte.js · Objekte auf der Map (seit v0.19): Straßenlaternen und später weitere Assets =====
 // Ein Asset in OBJEKTE: n = Name, col = Kollisionsradius (m, 0 = keine), build() = THREE.Group (vorne = +z).
-// Später kommen auch FBX-Modelle von Noah dazu (three/addons/loaders/FBXLoader.js liegt in polyracer/lib/addons/):
+// Später kommen auch FBX-Modelle von Noah dazu (three/addons/loaders/FBXLoader.js liegt in lib/three/addons/):
 // dann build() durch ein geladenes, skaliertes und eingefärbtes Modell ersetzen.
 // Map-Eintrag: { k: Asset, x, z, y (Bodenhöhe), a (Drehung in Grad) } – gespeichert in der Map (raycrr-scene-v1 → objs).
 import * as THREE from "three";

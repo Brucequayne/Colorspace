@@ -1,6 +1,6 @@
 /* Leaarn – Lader.
    Lernspiel: Hub (Zuhause) in Low-Poly-3D wie Poly Racer, Lernaufgaben am Schreibtisch bringen Geld.
-   Die Startseite lädt nur diese Datei. Das Spiel liegt im Ordner leaarn/ als ES-Module; Three.js kommt aus polyracer/lib/.
+   Die Startseite lädt nur diese Datei. Das Spiel liegt im Ordner leaarn/ als ES-Module; Three.js kommt aus lib/three/.
    Import-Map gemeinsam mit Poly Racer (window.CSImport): jedes Modul ("le/…") bekommt den Cache-Stempel der Startseite.
    Aufbau: leaarn/LIESMICH.md */
 (function () {
@@ -63,7 +63,7 @@
     add: function (o) { for (var k in o) if (!(k in this.map)) this.map[k] = o[k]; },
     ensure: function () { if (this.done) return; this.done = true; var s = document.createElement("script"); s.type = "importmap"; s.textContent = JSON.stringify({ imports: this.map }); document.head.appendChild(s); } });
   (function () {
-    var imp = { "three": "./polyracer/lib/three.module.min.js" + q, "three/addons/": "./polyracer/lib/addons/" };
+    var imp = { "three": "./lib/three/three.module.min.js" + q, "three/addons/": "./lib/three/addons/" };
     MODULES.forEach(function (f) { imp["le/" + f] = "./leaarn/src/" + f + q; });
     CS.add(imp);
   })();

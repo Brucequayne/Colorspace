@@ -26,7 +26,7 @@ export function addRunde(fach, thema, richtig, gesamt, lohn) {
 export function charakter() { return save().char || null; }
 export function setCharakter(c) { save().char = c; persist(); }
 // Ganzen Spielstand löschen (Geld, Zwischenkonto, Lernstatistik, Charakter). Maps und Häuser aus den Editoren bleiben.
-export function reset() { try { localStorage.removeItem(KEYS.save); } catch (e) {} S = null; }
+export function reset() { store.remove(KEYS.save); S = null; }
 export function stat(fach, thema) { return save().lern[fach + "/" + thema] || null; }
 // Fokus (seit v0.17): 0…1. Lädt beim aktiven Lernen (leer → voll in 5 Min.), sinkt in der offenen Welt (voll → leer in 10 Min.).
 // Voller Fokus: +15 % auf die Belohnung jedes abgeschlossenen Lernspiels.

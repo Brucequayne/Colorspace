@@ -1,5 +1,5 @@
 // ===== core.js · Namensraum, Texte, Speicher, Mathe, DOM-Hilfen =====
-export const PRU = { lang: "de", VERSION: "0.27.5", stamp: "" };
+export const PRU = { lang: "de", VERSION: "0.27.6", stamp: "" };
 export const KEYS = { map: "polyrunner-map-v1", settings: "polyrunner-settings-v1", dev: "polyrunner-dev", best: "polyrunner-best-v1", ui: "polyrunner-ui-v1", char: "polyrunner-char-v1", kleider: "polyrunner-kleider-v1", tune: "polyrunner-tune-v1", tunePre: "polyrunner-tune-presets-v1", rig: "polyrunner-rig-v1", pose: "polyrunner-pose-v1", akeys: "polyrunner-akeys-v1" };
 export const DEV_CODE = "282828";
 
@@ -10,11 +10,56 @@ export function t(k) { const v = TX[k]; return v ? (v[PRU.lang] || v.de) : k; }
 export function fmt(s, o) { return String(s).replace(/\{(\w+)\}/g, (m, k) => (o[k] != null ? o[k] : m)); }
 
 export const store = {
-  get(k, def) { try { const v = localStorage.getItem(k); return v == null ? def : JSON.parse(v); } catch (e) { return def; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
-  raw(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
-  setRaw(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+  get(k, def) { if (big(k)) { const v = MEM.get(k); if (v == null) return def; try { return JSON.parse(v); } catch (e) { return def; } } try { const v = localStorage.getItem(k); return v == null ? def : JSON.parse(v); } catch (e) { return def; } },
+  set(k, v) { if (big(k)) return bigPut(k, JSON.stringify(v)); try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
+  raw(k) { if (big(k)) { const v = MEM.get(k); return v == null ? null : v; } try { return localStorage.getItem(k); } catch (e) { return null; } },
+  setRaw(k, v) { if (big(k)) return bigPut(k, String(v)); try { localStorage.setItem(k, v); return true; } catch (e) { return false; } },
+  remove(k) { MEM.delete(k); if (DB) idb("readwrite", (st) => { st.delete(k); }); try { localStorage.removeItem(k); } catch (e) {} }
 };
+
+// ---------- Großer Speicher (seit dem Speicher-Update vom 04.12.2026) ----------
+// Alle Apps von Color Space teilen sich einen localStorage (≈ 5 Mio. Zeichen). Große Daten (Map, Häuser, Autos, Spielstand,
+// Bestzeiten/Geister) liegen deshalb in IndexedDB (Datenbank "colorspace-big", Tabelle "kv", Schlüssel wie vorher).
+// Beim Laden werden sie einmal in MEM gelesen, store.get/raw bleiben dadurch synchron. Alte Einträge im localStorage
+// werden beim ersten Start übernommen und erst gelöscht, wenn die Kopie in IndexedDB nachweislich gleich zurückgelesen wurde.
+// Geht IndexedDB nicht (z. B. gesperrt), bleibt alles wie früher im localStorage.
+const BIG = new Set([KEYS.map, KEYS.char, KEYS.kleider, KEYS.rig, KEYS.pose, KEYS.akeys, KEYS.best, KEYS.tune, KEYS.tunePre]);
+const MEM = new Map(), KEEP = new Set();
+let DB = null;
+function big(k) { return !!DB && BIG.has(k) && !KEEP.has(k); }
+function idbOpen() {
+  return new Promise((res) => {
+    let done = false; const fin = (v) => { if (!done) { done = true; res(v); } };
+    try { const r = indexedDB.open("colorspace-big", 1); r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains("kv")) r.result.createObjectStore("kv"); }; r.onsuccess = () => fin(r.result); r.onerror = () => fin(null); r.onblocked = () => fin(null); } catch (e) { fin(null); }
+    setTimeout(() => fin(null), 5000);
+  });
+}
+function idb(mode, fn) {   // eine Transaktion; liefert das Ergebnis der Anfrage (lesen) bzw. true (schreiben), undefined bei Fehler
+  return new Promise((res) => {
+    try { const tx = DB.transaction("kv", mode), r = fn(tx.objectStore("kv")); tx.oncomplete = () => res(r ? r.result : true); tx.onerror = () => res(undefined); tx.onabort = () => res(undefined); } catch (e) { res(undefined); }
+  });
+}
+function bigPut(k, str) {
+  MEM.set(k, str);
+  idb("readwrite", (st) => { st.put(str, k); }).then((ok) => { if (!ok) { try { window.dispatchEvent(new CustomEvent("pru-storefull", { detail: { key: k, idb: true } })); } catch (e) {} } });
+  return true;
+}
+async function bigInit() {
+  DB = await idbOpen(); if (!DB) return;
+  for (const k of BIG) {
+    let ls = null; try { ls = localStorage.getItem(k); } catch (e) {}
+    if (ls != null) {   // Eintrag aus der Zeit vor dem Umzug (oder aus einem Rückfall): ist der neueste Stand
+      const ok = await idb("readwrite", (st) => { st.put(ls, k); });
+      const back = ok ? await idb("readonly", (st) => st.get(k)) : undefined;
+      if (back === ls) { MEM.set(k, ls); try { localStorage.removeItem(k); } catch (e) {} }
+      else KEEP.add(k);   // Umzug hat nicht geklappt: dieser Schlüssel bleibt im localStorage
+    } else {
+      const v = await idb("readonly", (st) => st.get(k));
+      if (typeof v === "string") MEM.set(k, v);
+    }
+  }
+}
+await bigInit();
 
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const lerp = (a, b, k) => a + (b - a) * k;

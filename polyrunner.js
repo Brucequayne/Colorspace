@@ -1,6 +1,6 @@
 /* PolyRunner – Lader.
    Parkour-Zeitfahren in minimalistischem 3D. Die Startseite lädt nur diese Datei. Das Spiel liegt im Ordner polyrunner/ als ES-Module;
-   Three.js kommt aus polyracer/lib/ (nicht doppelt im Repo). Import-Map gemeinsam mit Poly Racer und Leaarn (window.CSImport):
+   Three.js kommt aus lib/three/ (nicht doppelt im Repo). Import-Map gemeinsam mit Poly Racer und Leaarn (window.CSImport):
    jedes Modul ("pru/…") bekommt den Cache-Stempel der Startseite. Aufbau: polyrunner/LIESMICH.md */
 (function () {
   var MODULES = [
@@ -35,7 +35,7 @@
     add: function (o) { for (var k in o) if (!(k in this.map)) this.map[k] = o[k]; },
     ensure: function () { if (this.done) return; this.done = true; var s = document.createElement("script"); s.type = "importmap"; s.textContent = JSON.stringify({ imports: this.map }); document.head.appendChild(s); } });
   (function () {
-    var imp = { "three": "./polyracer/lib/three.module.min.js" + q, "three/addons/": "./polyracer/lib/addons/" };
+    var imp = { "three": "./lib/three/three.module.min.js" + q, "three/addons/": "./lib/three/addons/" };
     MODULES.forEach(function (f) { imp["pru/" + f] = "./polyrunner/src/" + f + q; });
     CS.add(imp);
   })();

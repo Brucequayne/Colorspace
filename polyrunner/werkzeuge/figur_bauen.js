@@ -15,7 +15,7 @@ const Z_SHIFT = 10.14;
 if (process.argv[2] === "dump") {
   const { chromium } = require("playwright"), http = require("http");
   const srv = http.createServer((q, r) => { const f = path.join(ROOT, decodeURIComponent(q.url.split("?")[0])); fs.readFile(f, (e, d) => { if (e) { r.writeHead(404); r.end(); return; } r.writeHead(200, { "Content-Type": f.endsWith(".js") ? "text/javascript" : f.endsWith(".html") ? "text/html" : "application/octet-stream" }); r.end(d); }); }).listen(8799);
-  const html = '<!doctype html><script type="importmap">{"imports":{"three":"/polyracer/lib/three.module.min.js","three/addons/":"/polyracer/lib/addons/"}}</script><script type="module">' +
+  const html = '<!doctype html><script type="importmap">{"imports":{"three":"/lib/three/three.module.min.js","three/addons/":"/lib/three/addons/"}}</script><script type="module">' +
     'import { FBXLoader } from "three/addons/loaders/FBXLoader.js"; new FBXLoader().load("/' + FBX + '", (g) => { g.updateMatrixWorld(true); const m = g.children.find((o) => o.isMesh);' +
     ' const geo = m.geometry.clone(); geo.applyMatrix4(m.matrixWorld); const tm = new Uint8Array(geo.attributes.position.count / 3); geo.groups.forEach((gr) => { for (let i = gr.start / 3; i < (gr.start + gr.count) / 3; i++) tm[i] = gr.materialIndex; });' +
     ' window.OUT = { pos: Array.from(geo.attributes.position.array), tm: Array.from(tm) }; });</script>';

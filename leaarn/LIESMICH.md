@@ -2,7 +2,7 @@
 
 Lernspiel für Klasse 5–10. Man läuft in 3rd Person durch sein Zuhause (Hub), löst am Schreibtisch mit Laptop Lernaufgaben
 und verdient damit Geld, von dem man sich später Neues kaufen kann (bessere Häuser, ein Auto, …).
-Grafik im Low-Poly-Look von Poly Racer, viele Module sind aus Poly Racer übernommen. Three.js r170 kommt aus `polyracer/lib/` (nicht doppelt im Repo).
+Grafik im Low-Poly-Look von Poly Racer, viele Module sind aus Poly Racer übernommen. Three.js r170 kommt aus `lib/three/` (nicht doppelt im Repo).
 
 Die Startseite lädt nur `leaarn.js` (Lader). Er meldet seine Module in einer **gemeinsamen Import-Map mit Poly Racer** an
 (`window.CSImport`, Browser erlauben meist nur eine Import-Map), jedes Modul bekommt den Cache-Stempel der Startseite.
@@ -93,7 +93,7 @@ Sackgassen bekommen einen runden Gelände-Abschluss und eine Stirnwand. `World.c
 ## Objekte und Gras-Sichtweite (seit v0.19)
 
 `objekte.js`: Assets in `OBJEKTE` (bisher `laterne`), Map-Feld `objs: [{ k, x, z, y, a }]`, Kollision über `Objekte.near`. Für FBX-Modelle liegt
-`FBXLoader.js` in `polyracer/lib/addons/loaders/`. Gras/Kleinkram (`sp < 1,2`) liegt in 64-m-Kacheln (`buildTiles`), `cull` blendet Kacheln
+`FBXLoader.js` in `lib/three/addons/loaders/`. Gras/Kleinkram (`sp < 1,2`) liegt in 64-m-Kacheln (`buildTiles`), `cull` blendet Kacheln
 außerhalb der Gras-Sichtweite aus (Einstellung `grass` in `leaarn-settings-v1`, 0 = unbegrenzt), der Shader lässt die Halme davor wegschrumpfen.
 Im Map-Editor gilt keine Grenze (`veg.limit = false`).
 
@@ -317,3 +317,7 @@ Kollision Auto ↔ Haus fehlt noch), weitere Fächer und Spielarten, Orte auf de
 
 ## Voller Browser-Speicher (seit v0.32.1)
 Alle Apps von Color Space teilen sich einen localStorage (Chrome: ≈ 5 Mio. Zeichen). Die Leaarn-Map (`leaarn-scene-v1`) allein belegt gut 2 Mio. Zeichen, Raycrr hat eine eigene Kopie. Ist der Speicher voll, schlagen `store.set`/`setRaw` fehl → Ereignis `le-storefull`, main.js zeigt eine Warnung mit den größten Einträgen (`storeUsage`, `kb` in core.js). Dev-kit: `unlockDev()`/`isDev()` merken die Freischaltung im Speicher der Seite (Rückfall sessionStorage), damit der Code auch bei vollem Speicher sofort wirkt.
+
+## Großer Speicher (seit dem Update vom 04.12.2026)
+Große Schlüssel (Liste `BIG` in `src/core.js`) liegen in IndexedDB (Datenbank `colorspace-big`, Tabelle `kv`, Schlüssel wie vorher), nicht im localStorage, den sich alle Apps von Color Space teilen (≈ 5 Mio. Zeichen). `core.js` liest sie beim Laden einmal in `MEM` (Top-Level-`await bigInit()`), `store.get/raw` bleiben dadurch synchron; `set/setRaw` schreiben in `MEM` und asynchron nach IndexedDB. Alte localStorage-Einträge werden beim Start übernommen und erst gelöscht, wenn die Kopie gleich zurückgelesen wurde (sonst bleibt der Schlüssel im localStorage, `KEEP`). Ohne IndexedDB läuft alles wie früher. Neue große Daten: Schlüssel in `BIG` eintragen. Löschen über `store.remove(k)`. Three.js liegt seit diesem Update in `lib/three/`.
+

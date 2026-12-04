@@ -131,7 +131,7 @@ Sackgassen bekommen einen runden Gelände-Abschluss und eine Stirnwand. `World.c
 ## Objekte und Gras-Sichtweite (seit v0.19)
 
 `objekte.js`: Assets in `OBJEKTE` (bisher `laterne`), Map-Feld `objs: [{ k, x, z, y, a }]`, Kollision über `Objekte.near`. Für FBX-Modelle liegt
-`FBXLoader.js` in `polyracer/lib/addons/loaders/`. Gras/Kleinkram (`sp < 1,2`) liegt in 64-m-Kacheln (`buildTiles`), `cull` blendet Kacheln
+`FBXLoader.js` in `lib/three/addons/loaders/`. Gras/Kleinkram (`sp < 1,2`) liegt in 64-m-Kacheln (`buildTiles`), `cull` blendet Kacheln
 außerhalb der Gras-Sichtweite aus (Einstellung `grass` in `leaarn-settings-v1`, 0 = unbegrenzt), der Shader lässt die Halme davor wegschrumpfen.
 Im Map-Editor gilt keine Grenze (`veg.limit = false`).
 
@@ -257,3 +257,7 @@ Kamera beim Fahren: `zoom` (Mausrad, 3,2–26 m), C wechselt zwischen außen und
 
 Laden/Kaufen (bessere Häuser, Möbel), Treppen und begehbare Obergeschosse, Auto kaufen und über die Map fahren (car.js/drive.js stehen bereit,
 Kollision Auto ↔ Haus fehlt noch), weitere Fächer und Spielarten, Orte auf der Map mit Aufgaben.
+
+## Großer Speicher (seit dem Update vom 04.12.2026)
+Große Schlüssel (Liste `BIG` in `src/core.js`) liegen in IndexedDB (Datenbank `colorspace-big`, Tabelle `kv`, Schlüssel wie vorher), nicht im localStorage, den sich alle Apps von Color Space teilen (≈ 5 Mio. Zeichen). `core.js` liest sie beim Laden einmal in `MEM` (Top-Level-`await bigInit()`), `store.get/raw` bleiben dadurch synchron; `set/setRaw` schreiben in `MEM` und asynchron nach IndexedDB. Alte localStorage-Einträge werden beim Start übernommen und erst gelöscht, wenn die Kopie gleich zurückgelesen wurde (sonst bleibt der Schlüssel im localStorage, `KEEP`). Ohne IndexedDB läuft alles wie früher. Neue große Daten: Schlüssel in `BIG` eintragen. Löschen über `store.remove(k)`. Three.js liegt seit diesem Update in `lib/three/`.
+

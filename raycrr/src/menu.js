@@ -1,6 +1,6 @@
 // ===== menu.js · Hauptmenü: Spielen, Charakter, Einstellungen; Editoren nur über das unauffällige Dev-kit oben rechts (seit v0.30) =====
 import * as THREE from "three";
-import { t, addTexts, L2, tl, el, esc, store, KEYS, DEV_CODE, PR } from "rc/core.js";
+import { t, addTexts, L2, tl, el, esc, store, KEYS, DEV_CODE, PR, isDev, unlockDev, storeUsage, kb } from "rc/core.js";
 import { geld, euro, offen, charakter, reset } from "rc/save.js";
 import { STRECKEN } from "rc/strecken.js";
 import { BEST_KEY, raceOk, fmtTime } from "rc/race.js";
@@ -18,7 +18,7 @@ addTexts({
   mSureSub: L2("Geld, Finanzen und Charakter werden gelöscht. Maps und Häuser aus den Editoren bleiben erhalten.", "Money, finances and character are deleted. Maps and houses from the editors are kept."),
   mYes: L2("Ja, zurücksetzen", "Yes, reset"), mNo: L2("Abbrechen", "Cancel"), mHi: L2("Hallo {n}!", "Hi {n}!"),
   mPend: L2("warten im Laptop aufs Einsammeln", "waiting in the laptop to be collected"), mSet: L2("Einstellungen", "Settings"), mBack: L2("Zurück zu Color Space", "Back to Color Space"), mAcc: L2("Kontostand", "Balance"),
-  mCode: L2("Masterpasswort", "Master password"), mDev: L2("Dev-kit", "Dev kit"), mWrong: L2("Falscher Code", "Wrong code"), mOk: L2("Öffnen", "Open"),
+  mCode: L2("Masterpasswort", "Master password"), mDev: L2("Dev-kit", "Dev kit"), mWrong: L2("Falscher Code", "Wrong code"), mFull: L2("Der Browser-Speicher dieser Seite ist voll ({n} belegt). Der Code gilt deshalb nur bis zum Schließen des Tabs. Größte Einträge: {top}.", "This site\u2019s browser storage is full ({n} used). The code therefore only lasts until you close the tab. Largest entries: {top}."), mOk: L2("Öffnen", "Open"),
   sSteer: L2("Lenkglättung", "Steering smoothing"), sSteerH: L2("Glättet die Tastatur-Lenkung ab 60 km/h, je schneller desto stärker. 0 % = aus, 100 % = Standard, 200 % = sehr weich.", "Smooths keyboard steering from 60 km/h, stronger the faster you go. 0 % = off, 100 % = default, 200 % = very soft."),
   sShadow: L2("Schatten", "Shadows"), sScale: L2("Auflösung", "Resolution"), sOn: L2("An", "On"), sOff: L2("Aus", "Off"),
   mSub: L2("Straßen bauen. Autos fahren. Rennen.", "Build roads. Drive cars. Race."),
@@ -87,7 +87,7 @@ export class Menu {
     else if (m === "resetyes") { reset(); this.app.go("char", { first: true }); }
     else if (m === "resetno") { const d = this.root.querySelector(".rc-dlg"); if (d) d.remove(); }
     else if (m === "devkit") this.devkit();
-    else if (m === "map" || m === "house" || m === "cars") { if (store.raw(KEYS.dev) === DEV_CODE) this.app.go(m === "map" ? "editor" : m); }
+    else if (m === "map" || m === "house" || m === "cars") { if (isDev()) this.app.go(m === "map" ? "editor" : m); }
     else if (m === "code") this.tryCode();
   }
   // Spielstand löschen: eigene Nachfrage (kein Browser-Dialog)
@@ -99,12 +99,15 @@ export class Menu {
   devkit() {
     const b = this.root.querySelector("#rc-devbox"); if (!b.hidden) { b.hidden = true; return; }
     b.hidden = false;
-    if (store.raw(KEYS.dev) === DEV_CODE) b.innerHTML = '<button data-m="map">' + t("mMap") + '</button><button data-m="house">' + t("mHouse") + '</button><button data-m="cars">' + t("mCars") + "</button>";
+    if (isDev()) b.innerHTML = '<button data-m="map">' + t("mMap") + '</button><button data-m="house">' + t("mHouse") + '</button><button data-m="cars">' + t("mCars") + "</button>" + (this.fullMsg ? '<span class="rc-fullmsg">' + esc(this.fullMsg) + "</span>" : "");
     else { b.innerHTML = '<label>' + t("mCode") + '</label><div><input type="password" inputmode="numeric" id="rc-codein" autocomplete="off"><button data-m="code">' + t("mOk") + '</button></div><span id="rc-codemsg"></span>'; const i = b.querySelector("input"); i.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") this.tryCode(); }); i.focus(); }
   }
   tryCode() {
     const v = this.root.querySelector("#rc-codein").value.trim();
-    if (v === DEV_CODE) { store.setRaw(KEYS.dev, DEV_CODE); const b = this.root.querySelector("#rc-devbox"); b.hidden = true; this.devkit(); }
+    if (v === DEV_CODE) {
+      if (!unlockDev()) { const u = storeUsage(4); this.fullMsg = t("mFull").replace("{n}", kb(u.sum)).replace("{top}", u.top.map((q) => q[0] + " " + kb(q[1])).join(", ")); }
+      const b = this.root.querySelector("#rc-devbox"); b.hidden = true; this.devkit();
+    }
     else this.root.querySelector("#rc-codemsg").textContent = t("mWrong");
   }
   key() { return false; }

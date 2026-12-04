@@ -16,7 +16,7 @@ const srv = http.createServer((q, r) => {
   const f = path.join(ROOT, decodeURIComponent(q.url.split("?")[0]));
   fs.readFile(f, (e, d) => { if (e) { r.writeHead(404); r.end(); return; } r.writeHead(200, { "Content-Type": f.endsWith(".js") ? "text/javascript" : f.endsWith(".html") ? "text/html" : "application/octet-stream" }); r.end(d); });
 }).listen(8798);
-const html = '<!doctype html><script type="importmap">{"imports":{"three":"/polyracer/lib/three.module.min.js","pru/":"/polyrunner/src/"}}</script>' +
+const html = '<!doctype html><script type="importmap">{"imports":{"three":"/lib/three/three.module.min.js","pru/":"/polyrunner/src/"}}</script>' +
   '<script type="module">import * as THREE from "three"; import { computeWeights, cloneRig, RIG_DEFAULT, fullJoints } from "pru/rig.js"; import { BONES } from "pru/runner.js";' +
   'const b = await (await fetch("/polyrunner/model/figur.bin?" + Date.now())).arrayBuffer(); const dv = new DataView(b), hl = dv.getUint32(4, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 8, hl)));' +
   'let o = 8 + hl; const n = head.n, T = head.tris, q = new Uint16Array(b, o, n * 3); o += n * 6; const idx = new Uint16Array(b, o, T * 3); o += T * 6; o = (o + 3) & ~3; o += n * 8; const part = new Uint8Array(b, o, n);' +

@@ -1,7 +1,7 @@
 # PolyRunner – Aufbau
 
 Parkour-Zeitfahren in minimalistischem 3D. Ein Level = eine Map mit Start und Ziel, keine Wegweiser. Der Rest des Spiels
-dreht sich um Figur, Bewegung und Parkour. Three.js r170 kommt aus `polyracer/lib/` (nicht doppelt im Repo).
+dreht sich um Figur, Bewegung und Parkour. Three.js r170 kommt aus `lib/three/` (nicht doppelt im Repo).
 
 Die Startseite lädt nur `polyrunner.js` (Lader). Er meldet seine Module in der gemeinsamen Import-Map an
 (`window.CSImport`, zusammen mit Poly Racer und Leaarn), jedes Modul bekommt den Cache-Stempel der Startseite.
@@ -329,3 +329,7 @@ automatisch hochziehen, niedrige Hindernisse bis 1,25 m im Lauf überklettern.
 - Daten: `map.cps` (Reihenfolge = Nummer), `map.mission` (Schalter). world.js: `CpArea` (Ebene + Viereck, `center`, `contains(p)` mit Höhe `-CP_LOW … CP_H` = -0,6 … 4 m über der Fläche), `addCp/removeCp/moveCp`, Anzeige `syncCps` (Fläche, Rand, Nummern-Sprite) in `cpGroup` (hängt in `world.group`, blendet mit den Strukturen aus), `setCpState({ done, t })` = Spielanzeige (nächster gelb pulsierend, erreichte blass, keine Nummern), `null` = Editor.
 - Editor: Werkzeug `cp` (Taste K), zeichnet über `startDraw(h, e, true)` immer ein Viereck, kein Hochziehen (`endDraw`, Mindestfläche 0,25 m²), nur ebene Flächen (n.y ≥ 0,7). `,`/`.` über einem Checkpoint = `moveCp(-1/+1)`. Ecken der Checkpoints sind Einrastpunkte. Leiste `#pru-ctx-cp` (Anzahl, Drehung, Schalter `#pru-mission`).
 - Testlauf (play.js): `checkCps` jedes Bild (höchster noch nicht erreichter Checkpoint, der die Füße enthält → `cpDone`, `cpAt`), Meldung `#pru-cpmsg`. `respawnCp` (R): Mitte des Checkpoints, Blick zu `nextTarget()`, Uhr läuft weiter, auch aus `fail`. Shift+R / ohne Checkpoint = `restart`. Ziel ab Start nur mit allen Checkpoints. `missionMarker()`: Projektion von `nextTarget()` + 1,4 m, außerhalb des Bildes an den Rand (Pfeil gedreht), Text Nummer/Ziel + Meter.
+
+## Großer Speicher (seit dem Update vom 04.12.2026)
+Große Schlüssel (Liste `BIG` in `src/core.js`) liegen in IndexedDB (Datenbank `colorspace-big`, Tabelle `kv`, Schlüssel wie vorher), nicht im localStorage, den sich alle Apps von Color Space teilen (≈ 5 Mio. Zeichen). `core.js` liest sie beim Laden einmal in `MEM` (Top-Level-`await bigInit()`), `store.get/raw` bleiben dadurch synchron; `set/setRaw` schreiben in `MEM` und asynchron nach IndexedDB. Alte localStorage-Einträge werden beim Start übernommen und erst gelöscht, wenn die Kopie gleich zurückgelesen wurde (sonst bleibt der Schlüssel im localStorage, `KEEP`). Ohne IndexedDB läuft alles wie früher. Neue große Daten: Schlüssel in `BIG` eintragen. Löschen über `store.remove(k)`. Three.js liegt seit diesem Update in `lib/three/`.
+

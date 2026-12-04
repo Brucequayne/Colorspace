@@ -1,5 +1,5 @@
 // ===== main.js · Hülle: Start, Zustände (Menü, Spielen, Map-Editor, Haus-Editor, Auto-Test), Schleife, Gestaltung =====
-import { PR, KEYS, store, el } from "rc/core.js";
+import { PR, KEYS, store, el, storeUsage, kb } from "rc/core.js";
 import { Engine } from "rc/engine.js";
 import { World } from "rc/world.js";
 import { Input } from "rc/input.js";
@@ -39,7 +39,7 @@ const CSS = `
 .rc-root button:disabled{opacity:.45;cursor:default}.rc-root .rc-pri{background:#ED6A5E;border-color:#ED6A5E;color:#fff}
 .rc-root input[type=range]{width:100%;accent-color:#ED6A5E;margin:4px 0 0}
 .rc-root input[type=text],.rc-root input[type=password],.rc-root select{width:100%;background:#1B1C1F;color:#ECEAE4;border:1px solid #44474D;padding:6px 8px;font:500 13px var(--f-body,system-ui,sans-serif)}
-.rc-toast{position:absolute;left:50%;top:64px;transform:translateX(-50%);background:#1B1C1F;border:1px solid #ED6A5E;padding:10px 16px;font-weight:600;pointer-events:none;z-index:20}
+.rc-toast{position:absolute;left:50%;top:64px;transform:translateX(-50%);max-width:min(640px,86%);background:#1B1C1F;border:1px solid #ED6A5E;padding:10px 16px;font-weight:600;pointer-events:none;z-index:20}
 /* Menü */
 .rc-menu{position:absolute;inset:0;display:flex;align-items:center;padding:0 7vw;background:linear-gradient(90deg,rgba(14,15,17,.88),rgba(14,15,17,.35) 45%,rgba(14,15,17,0) 70%)}
 .rc-mbox{display:flex;flex-direction:column;gap:8px;width:min(340px,86vw)}
@@ -194,7 +194,7 @@ const CSS = `
 .rc-cown{position:relative;width:28px;height:28px;display:flex;align-items:center;justify-content:center;border:2px dashed #8A8E96;color:#C6C5B9;font-weight:800;cursor:pointer}.rc-cown input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
 .rc-cmsg{color:#ED6A5E!important;min-height:18px}.rc-chint2{position:absolute;right:20px;bottom:14px;color:#A9ACB2;font-size:12px;pointer-events:none}
 .rc-mb small{opacity:.8;font-weight:600;margin-left:6px}
-.rc-devkit{top:44px!important}.rc-devbox{position:absolute;top:76px;right:16px;display:flex;flex-direction:column;gap:6px;padding:10px;background:rgba(27,28,31,.92);border:1px solid #44474D;min-width:200px}.rc-devbox[hidden]{display:none}.rc-devbox label{font-size:12px;color:#A9ACB2}.rc-devbox div{display:flex;gap:6px}.rc-devbox input{width:120px}.rc-devbox span{color:#ED6A5E;font-size:12px;font-weight:600}.rc-devbox>button{text-align:left}
+.rc-devkit{top:44px!important}.rc-devbox{position:absolute;top:76px;right:16px;display:flex;flex-direction:column;gap:6px;padding:10px;background:rgba(27,28,31,.92);border:1px solid #44474D;min-width:200px}.rc-devbox[hidden]{display:none}.rc-fullmsg{max-width:260px;font-size:12px;line-height:1.4;color:#ED6A5E}.rc-devbox label{font-size:12px;color:#A9ACB2}.rc-devbox div{display:flex;gap:6px}.rc-devbox input{width:120px}.rc-devbox span{color:#ED6A5E;font-size:12px;font-weight:600}.rc-devbox>button{text-align:left}
 .rc-reset{position:absolute;top:14px;right:16px;background:transparent!important;border:1px solid transparent!important;color:#8A8E96!important;font-size:12px!important;padding:5px 9px!important}.rc-reset:hover{border-color:#ED6A5E!important;color:#ED6A5E!important}
 .rc-dlg{position:absolute;inset:0;background:rgba(10,11,13,.7);display:flex;align-items:center;justify-content:center;z-index:30}
 .rc-dlg>div{width:min(460px,90vw);background:#1B1C1F;border:1px solid #ED6A5E;padding:20px}.rc-dlg h3{margin:0 0 8px;font-size:18px}.rc-dlg p{color:#A9ACB2;margin:0 0 12px;font-size:13px;line-height:1.45}
@@ -581,7 +581,10 @@ export function mount(host, lang, stamp) {
       app.go("drive", { race: true, track: tr, fromTracks: true }); return true;
     });
   };
-  app.toast = (msg) => { const tEl = el("div", "rc-toast", ""); tEl.textContent = msg; ui.appendChild(tEl); setTimeout(() => tEl.remove(), 2600); };
+  app.toast = (msg, ms) => { const tEl = el("div", "rc-toast", ""); tEl.textContent = msg; ui.appendChild(tEl); setTimeout(() => tEl.remove(), ms || 2600); };
+  // Speichern fehlgeschlagen (seit v0.13.1): deutlich warnen statt still zu verlieren
+  const onFull = () => { const u = storeUsage(3); app.toast((PR.lang === "de" ? "Speichern fehlgeschlagen: Browser-Speicher voll (" + kb(u.sum) + "). Größte Einträge: " : "Saving failed: browser storage full (" + kb(u.sum) + "). Largest entries: ") + u.top.map((q) => q[0] + " " + kb(q[1])).join(", "), 7000); };
+  window.addEventListener("rc-storefull", onFull); app.onFull = onFull;
   app.onKey = (e) => { if (app.mode && app.mode.key && app.mode.key(e)) e.preventDefault(); else if (app.modeName === "drive" && /^(Space|ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/.test(e.code)) e.preventDefault(); };
   app.onResize = () => engine.resize();
   window.addEventListener("keydown", app.onKey); window.addEventListener("resize", app.onResize);
@@ -602,7 +605,7 @@ export function mount(host, lang, stamp) {
 }
 export function unmount() {
   if (!A) return;
-  cancelAnimationFrame(A.raf); window.removeEventListener("keydown", A.onKey); window.removeEventListener("resize", A.onResize);
+  cancelAnimationFrame(A.raf); if (A.onFull) window.removeEventListener("rc-storefull", A.onFull); window.removeEventListener("keydown", A.onKey); window.removeEventListener("resize", A.onResize);
   if (A.modeName === "editor") autosave(A.world, true);
   if (A.mode) A.mode.dispose(); A.wind.dispose(); A.input.dispose(); A.engine.dispose(); A.root.remove(); A = null; window.RCDBG = null;
 }
