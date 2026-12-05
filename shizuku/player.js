@@ -63,8 +63,23 @@
       charge: charge, lunge: A.lunge + charge * (A.chargeLunge || 0), reachBonus: (A.reachBonus || 0) + charge * (A.chargeReach || 0) };
     this.trail = [];
     this.spend();
-    if (kind !== "kaeshi") SZ.audio.play(kind === "tsuki" ? "thrust" : kind === "kaiten" ? "swing_e" : "swing", { x: this.x });
+    if (kind !== "kaeshi") SZ.audio.play(kind === "tsuki" || kind === "dashstab" ? "thrust" : kind === "kaiten" ? "swing_e" : "swing", { x: this.x });
     if (this.airBuff > 0) SZ.airArts(this.world).gust(this, this.face);   // Sturmklinge: Windstoß hinterher
+  };
+  // Dash-Hieb (seit v0.30): während des Aufladens Leertaste → Stich im Dash. Schaden wie der Stich (bei bisheriger Ladung), kostet einen Dash.
+  // Läuft immer in Zielrichtung (Fadenkreuz), kurz unverwundbar wie beim Dash. Rückgabe false = zu wenig Energie.
+  P.startDashStrike = function (charge) {
+    var C = SZ.PLAYER, airy = this.air(), cost = SZ.perk.dashCost(this) * (airy ? SZ.AIR_ART.passive.dash : 1);
+    if (this.en < cost - 0.01) return false;
+    this.en -= cost;
+    this.startAttack("dashstab", charge);
+    var ac = this.act; ac.kind = "tsuki"; ac.dashStrike = true;   // zählt überall (Treffer, Rückstoß, Knock, Pose) wie ein Stich
+    ac.dmg *= (this.weapon.kindMul && this.weapon.kindMul.tsuki) || 1;
+    this.inv = Math.max(this.inv, ac.wind + ac.swing + 0.04);
+    var w = this.world;
+    w.parts.swirl(this.x, this.y, 7, 1, 0.6); w.parts.dust(this.x, this.y, 5); w.push(this.x, this.y, 22, 3, 0.6);
+    SZ.audio.play("dash", { x: this.x });
+    return true;
   };
   P.startParry = function () { this.act = { type: "parry", t: 0, B: SZ.BLOCKS.ukenagashi, ang: this.face }; };
   P.startDodge = function (ix, iy) {
@@ -165,7 +180,9 @@
       if (Wp.type === "bow" || Wp.type === "throw") this.press = null;
       var lock = ac && (ac.type === "cast" || ac.type === "asummon" || ac.type === "beam" || ac.type === "punch" || ac.type === "aslash" || ac.type === "awhirl" || ac.type === "atk" || ac.type === "unsheathe" || ac.type === "dash" || ac.type === "hurt" || ac.type === "dodge");
       if (!lock) this.face = Math.atan2(I.my - (this.y - 12), I.mx - this.x);
-      if ((I.hit(" ")) && !(ac && ac.type === "cast") && (!ac || ac.type === "loose" || ac.type === "charge" || ac.type === "punch" || ac.type === "wbolt" || ac.type === "wcharge" || ac.type === "beam" || ac.type === "aslash" || ac.type === "acharge" || ac.type === "asummon" || (ac.type === "atk" && ac.t > ac.wind + ac.swing))) { this.startDash(ix, iy); ac = this.act; }
+      if (I.hit(" ") && ac && ac.type === "charge" && !this.inputLock) {   // Dash-Hieb: aufgeladener Stich + Leertaste
+        if (this.startDashStrike(SZ.m.clamp(ac.t / SZ.ATTACKS.tsuki.chargeTime, 0, 1))) { this.press = null; ac = this.act; }
+      } else if ((I.hit(" ")) && !(ac && ac.type === "cast") && (!ac || ac.type === "loose" || ac.type === "charge" || ac.type === "punch" || ac.type === "wbolt" || ac.type === "wcharge" || ac.type === "beam" || ac.type === "aslash" || ac.type === "acharge" || ac.type === "asummon" || (ac.type === "atk" && ac.t > ac.wind + ac.swing))) { this.startDash(ix, iy); ac = this.act; }
       var mi = this.modeIndex(I);
       if (this.inputLock || (ac && ac.type === "cast")) {
         // Element-Modus bzw. Beschwörung: keine Angriffe oder Blocks
@@ -235,6 +252,15 @@
         if (ac.t > ac.wind && ac.t < ac.wind + ac.swing) {
           var lk = ac.lunge * (1 - (ac.t - ac.wind) / ac.swing);
           tx += Math.cos(ac.ang) * lk; ty += Math.sin(ac.ang) * lk;
+          if (ac.dashStrike) {   // Dash-Hieb: voller Dash-Schwung, Nachbilder und Windstreifen
+            tx = Math.cos(ac.ang) * lk; ty = Math.sin(ac.ang) * lk; snap = 40;
+            if (Math.floor(ac.t / 0.03) !== Math.floor((ac.t - dt) / 0.03)) {
+              w.parts.ghost(this.sprite(), this.x, this.y);
+              w.parts.wind(this.x + (Math.random() - 0.5) * 6, this.y - 4 - Math.random() * 14, ac.ang, 10 + Math.random() * 8, 0.3, 0.7);
+              w.push(this.x, this.y, 16, 3, 0.5);
+              if (a.tilePx(this.x, this.y) === "w") w.parts.splash(this.x, this.y, 3, 0.5); else w.parts.dust(this.x, this.y, 1);
+            }
+          }
         }
         var end = ac.wind + ac.swing + ac.rec;
         if (this.queued && ac.t > ac.wind + ac.swing * 0.8 && this.combo < (ac.A.combo || 1)) { this.queued = false; this.face = Math.atan2(I.my - (this.y - 12), I.mx - this.x); this.startAttack("kesa"); ac = this.act; }

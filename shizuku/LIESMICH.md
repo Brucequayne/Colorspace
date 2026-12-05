@@ -19,7 +19,7 @@ Kein Build-Schritt nötig: jede Datei hier ist direkt die Datei, die im Browser 
 | `lighting.js` | Tageszeit, Sonnenstand, Schatten, rotes Glühen, Laternenlicht |
 | `particles.js` | Blätter, Staub, Spritzer, Blut (bleibt als Flecken liegen), Ringe, Stroh, Funken, Nachbilder |
 | `world.js` | Spielwelt: zeichnet alles in der richtigen Reihenfolge, Wachstum |
-| `player.js` | Samurai: Bewegung, Dash, Angriffe, Konter, Blocks, Bogen, Wurfwaffen, Wasser beschwören, Leben, Energie |
+| `player.js` | Samurai: Bewegung, Dash, Angriffe, Konter, Blocks, Bogen, Wurfwaffen, Wasser beschwören, Leben, Energie. Dash-Hieb (seit v0.30): Stich aufladen + Leertaste, `P.startDashStrike`, Werte in `SZ.ATTACKS.dashstab` (zählt als `tsuki`) |
 | `perks.js` | Perks (Tugenden): Liste, Stapelwerte, Wirkung auf Schaden/Tempo/Kosten (`SZ.perk`), Auswahl nach jeder 3. Welle |
 | `element-air.js` | Luft-Element: Windhieb, Windrose, Sturm, Sturmklinge (X), luftiger Dash; Werte in `SZ.AIR_ART`. Winde (zwischen den Wellen mit Q kaufen, Wind für die nächste Welle): `SZ.gale`, Werte in `SZ.GALE` |
 | `element-water.js` | Wasser-Element: Fluten (3 Varianten), Absorbieren (heilt, Kachel wird Sand), Wasserfessel (X), Wasser-Kampfkünste für den 3. Slot (Fäuste, Geschosse, Strahl; Werte in `SZ.WATER_ART`). Kosten in `SZ.ELEMENT_COST`, Werte in `SZ.WATER` |

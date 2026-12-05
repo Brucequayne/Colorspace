@@ -33,13 +33,13 @@
       draw: 0.95, quick: 0.55, arrowSpeed: 265, keep: [100, 165], cooldown: [1.3, 2.3],
       stagger: 0.3, parryStagger: 0.6, radius: 4
     },
-    // Monkey Lord (Boss, Welle 10): 40 % größer, kämpft mit einem Stab, doppelt so viel Leben wie ein Heavy Ronin.
+    // Monkey Lord (Boss, Welle 10): 40 % größer, kämpft mit einem Stab. Leben seit v0.30: 160 (vorher 320, also so viel wie ein Heavy Ronin).
     // Drei Angriffsmuster: Schlagkombo (3–4 Hiebe), Sprung mit Stab-Einschlag (Druckwelle), Wirbel (Stab kreist um ihn).
     // Kann dashen (Lücke schließen, ausweichen). Blockt ab und zu (30 % je Angriff, nie zweimal hintereinander, effektiv etwa jeder vierte).
     // Wie der Heavy kein Rückstoß und nicht zu betäuben, nur eine Parade bringt ihn ins Taumeln.
     monkey: {
       name: function () { return L2("Monkey Lord", "Monkey Lord"); },
-      look: "monkey", scale: 1.4, hp: 320, speed: 62, dmg: 13, reach: 25, arc: 150, radius: 7, armored: true, boss: true,
+      look: "monkey", scale: 1.4, hp: 160, speed: 62, dmg: 13, reach: 25, arc: 150, radius: 7, armored: true, boss: true,
       stagger: 0, parryStagger: 1.05, cooldown: [0.9, 1.7],
       combo: { first: 0.46, next: 0.17, swing: 0.14, lunge: 165, rec: 0.7 },
       slam: { crouch: 0.45, air: 0.6, r: 36, dmg: 20, rec: 0.95, height: 30 },

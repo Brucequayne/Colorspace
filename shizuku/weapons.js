@@ -22,10 +22,10 @@
       blocks: ["kamae", "ukenagashi", "ashisabaki"]
     },
     // Yari (Speer): gleiche Steuerung wie das Katana, aber mehr Reichweite, weniger Schaden, stärkerer Rückstoß.
-    // Kein Ziehen nötig. Benutzt vorerst die Katana-Sounds.
+    // Kein Ziehen nötig. Benutzt vorerst die Katana-Sounds. Seit v0.30: Reichweite +10 % (31 → 34,1), Klinge zeichnerisch ebenso (24 → 26,4).
     yari: {
       name: function () { return L2("Yari (Speer)", "Yari (spear)"); },
-      dmg: 7, reach: 31, arc: 110, speed: 0.92, weight: 1.1, blade: 24, knock: 1.8, spear: true,
+      dmg: 7, reach: 34.1, arc: 110, speed: 0.92, weight: 1.1, blade: 26.4, knock: 1.8, spear: true,
       style: { blade: "#D4DBE0", edge: "#7E8993", shine: "#FFFFFF", guard: "#2A1C16", grip: "#6A4A30", wrap: "#4A3020" },
       attacks: ["kesa", "tsuki", "kaiten"],
       blocks: ["kamae", "ukenagashi", "ashisabaki"]
@@ -104,6 +104,10 @@
     // Schaden bis ×(1 + chargeDmg), weiterer Ausfallschritt, mehr Reichweite.
     tsuki:  { name: function () { return L2("Tsuki (aufgeladen)", "Tsuki (charged)"); }, wind: 0.04, swing: 0.17, rec: 0.24, thrust: true, dmgMul: 1.6, lunge: 220, reachBonus: 6,
               chargeTime: 0.6, chargeDmg: 0.7, chargeLunge: 90, chargeReach: 10 },
+    // Dash-Hieb (seit v0.30): Stich aufladen, dann Leertaste. Der Samurai dasht in Zielrichtung und sticht dabei.
+    // Gleicher Schaden wie der Stich (mit der bis dahin aufgeladenen Stärke), kostet einen Dash, Reichweite durch den Dash-Weg (ca. 50 statt 33 px beim Stich) bei gleichem reachBonus.
+    dashstab: { name: function () { return L2("Dash-Hieb", "Dash strike"); }, wind: 0.02, swing: 0.2, rec: 0.26, thrust: true, dmgMul: 1.6, lunge: 420, reachBonus: 6,
+              chargeDmg: 0.7, chargeLunge: 90, chargeReach: 10 },
     // Shift + Linksklick: Drehhieb rundum, langsam und kräftig
     kaiten: { name: function () { return L2("Kaiten", "Kaiten"); }, wind: 0.12, swing: 0.3, rec: 0.2, arcDeg: 380, dmgMul: 1.7, lunge: 0 },
     // Rechtsklick halten + Linksklick: Konter (Kaeshi-waza). Die ersten 0,24 s parieren,
