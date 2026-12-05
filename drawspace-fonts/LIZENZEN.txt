@@ -1,0 +1,91 @@
+Schriften von Google Fonts (github.com/google/fonts), frei nutzbar.
+OFL = SIL Open Font License 1.1, Apache = Apache License 2.0.
+Auf lateinische Zeichen gekürzt (Subset), sonst unverändert.
+
+Abril Fatface: OFL 1.1
+Anton: OFL 1.1
+Archivo Black: OFL 1.1
+Audiowide: OFL 1.1
+Bangers: OFL 1.1
+Bebas Neue: OFL 1.1
+Black Ops One: OFL 1.1
+Bowlby One: OFL 1.1
+Bungee: OFL 1.1
+Bungee Hairline: OFL 1.1
+Bungee Inline: OFL 1.1
+Bungee Shade: OFL 1.1
+Caveat: OFL 1.1
+Codystar: OFL 1.1
+Cormorant Garamond: OFL 1.1
+Courier Prime: OFL 1.1
+Creepster: OFL 1.1
+DM Serif Display: OFL 1.1
+Dancing Script: OFL 1.1
+Ewert: OFL 1.1
+Fascinate: OFL 1.1
+Faster One: OFL 1.1
+Fredericka the Great: OFL 1.1
+Frijole: OFL 1.1
+Gloria Hallelujah: OFL 1.1
+Great Vibes: OFL 1.1
+Indie Flower: OFL 1.1
+JetBrains Mono: OFL 1.1
+Kalam: OFL 1.1
+Kaushan Script: OFL 1.1
+Kumar One Outline: OFL 1.1
+Lacquer: OFL 1.1
+Lato: OFL 1.1
+Libre Baskerville: OFL 1.1
+Lobster: OFL 1.1
+Londrina Outline: OFL 1.1
+Lora: OFL 1.1
+Merriweather: OFL 1.1
+Metal Mania: OFL 1.1
+Monofett: OFL 1.1
+Monoton: OFL 1.1
+Montserrat: OFL 1.1
+Nosifer: OFL 1.1
+Notable: OFL 1.1
+Nunito: OFL 1.1
+Open Sans: OFL 1.1
+Orbitron: OFL 1.1
+Oswald: OFL 1.1
+Pacifico: OFL 1.1
+Patrick Hand: OFL 1.1
+Permanent Marker: Apache 2.0
+Pirata One: OFL 1.1
+Plaster: OFL 1.1
+Playfair Display: OFL 1.1
+Press Start 2P: OFL 1.1
+Racing Sans One: OFL 1.1
+Raleway: OFL 1.1
+Rampart One: OFL 1.1
+Righteous: OFL 1.1
+Roboto: OFL 1.1
+Rock Salt: Apache 2.0
+Rubik Beastly: OFL 1.1
+Rubik Dirt: OFL 1.1
+Rubik Glitch: OFL 1.1
+Rubik Maze: OFL 1.1
+Rubik Microbe: OFL 1.1
+Rubik Mono One: OFL 1.1
+Rubik Puddles: OFL 1.1
+Rubik Spray Paint: OFL 1.1
+Rubik Wet Paint: OFL 1.1
+Sacramento: OFL 1.1
+Satisfy: Apache 2.0
+Sedgwick Ave Display: OFL 1.1
+Shadows Into Light: OFL 1.1
+Shrikhand: OFL 1.1
+Silkscreen: OFL 1.1
+Space Grotesk: OFL 1.1
+Space Mono: OFL 1.1
+Train One: OFL 1.1
+Ultra: Apache 2.0
+UnifrakturMaguntia: OFL 1.1
+VT323: OFL 1.1
+Vast Shadow: OFL 1.1
+Wallpoet: OFL 1.1
+Work Sans: OFL 1.1
+Yellowtail: Apache 2.0
+Zen Tokyo Zoo: OFL 1.1

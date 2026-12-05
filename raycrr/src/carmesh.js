@@ -10,7 +10,7 @@ import * as THREE from "three";
 
 export const EPS_X = 1e-4;
 const r3 = (v) => Math.round(v * 1000) / 1000;
-export const cloneMesh = (m) => ({ p: m.p.map((q) => q.slice()), f: m.f.map((f) => Object.assign({}, f, { v: f.v.slice() })) });
+export const cloneMesh = (m) => ({ p: m.p.map((q) => q.slice()), f: m.f.map((f) => { const g = Object.assign({}, f, { v: f.v.slice() }); if (f.rim) g.rim = Object.assign({}, f.rim); return g; }) });
 export const ekey = (a, b) => (a < b ? a + "_" + b : b + "_" + a);
 
 // ---------- Grundformen ----------
@@ -293,13 +293,124 @@ function geoAus(tris, renderer) {
   return { geo: g, mats: mats };
 }
 // Dreiecke eines Meshes (optional gespiegelt) als Liste { q: [a, b, c], f }
+// Seit Raycrr v0.14: Flächen mit Felgen-Modifier (f.rim) liefern statt der flachen Fläche die erzeugte Felge.
 export function meshTris(m, mirror, sx) {
   const out = [];
-  m.f.forEach((f) => dreiecke(m, f).forEach((t) => {
-    const q = t.map((i) => m.p[i].slice()); if (sx) q.forEach((v) => { v[0] *= -1; });
-    out.push({ q: sx ? [q[0], q[2], q[1]] : q, f: f });
-    if (mirror) { const r = q.map((v) => [-v[0], v[1], v[2]]); out.push({ q: [r[0], r[2], r[1]], f: f }); }
-  }));
+  const put = (q, fp) => {
+    if (sx) q = q.map((v) => [-v[0], v[1], v[2]]);   // neue Punkte: Dreiecke teilen sich Punkt-Objekte
+    out.push({ q: sx ? [q[0], q[2], q[1]] : q, f: fp });
+    if (mirror) { const r = q.map((v) => [-v[0], v[1], v[2]]); out.push({ q: [r[0], r[2], r[1]], f: fp }); }
+  };
+  m.f.forEach((f) => {
+    if (f.rim && istFelgenFlaeche(m, f)) { felgeTris(m, f).forEach((t) => put(t.q, t.f)); return; }
+    dreiecke(m, f).forEach((t) => put(t.map((i) => m.p[i].slice()), f));
+  });
+  return out;
+}
+
+// ---------- Prozedurale Felgen (seit Raycrr v0.14) ----------
+// Die Felge ist ein Modifier auf der runden Mittelfläche eines Rads (Fläche mit f.rim = Einstellungen). Die Fläche selbst bleibt im Netz
+// (zum Auswählen und Bearbeiten); beim Bauen entsteht an ihrer Stelle die Felge: Felgenhorn außen, Speichen (oder Scheibe) bis zur Nabe,
+// Nabe mit Radmuttern und Kappe, dahinter ein dunkles Felgenbett mit Bremsscheibe. Größe und Lage kommen aus der Fläche
+// (Mitte, mittlerer Radius, Ebene x = konstant, Außenseite = Richtung ihrer Normale).
+export const RIM_STILE = ["speichen", "doppel", "turbine", "kreuz", "scheibe"];
+export const RIM_DEF = { st: "speichen", n: 5, bw: 0.38, tp: 0.6, tw: 0, dp: 0.035, th: 0.025, hub: 0.24, lip: 0.07, nuts: 5, cap: true, bk: true, c: "#C9CBCE", rg: 0.3, mt: 0.85, bg: "#1C1D1F" };
+export function rimParams(r) { return Object.assign({}, RIM_DEF, r || {}); }
+// Runde, ebene Fläche quer zur Achse (Mitte nahe der Achse, Ecken etwa gleich weit von der Mitte) – nur solche können Felge werden
+export function istFelgenFlaeche(m, f) {
+  if (!f || f.v.length < 8) return false;
+  const P = f.v.map((i) => m.p[i]); let x0 = 0, cy = 0, cz = 0; P.forEach((q) => { x0 += q[0]; cy += q[1]; cz += q[2]; }); x0 /= P.length; cy /= P.length; cz /= P.length;
+  let rmin = 1e9, rmax = 0; for (const q of P) { if (Math.abs(q[0] - x0) > 0.012) return false; const r = Math.hypot(q[1] - cy, q[2] - cz); rmin = Math.min(rmin, r); rmax = Math.max(rmax, r); }
+  return rmax > 0.04 && rmin / rmax > 0.85 && Math.hypot(cy, cz) < rmax * 0.12;
+}
+export function felgeTris(m, f) {
+  const p = rimParams(f.rim), P = f.v.map((i) => m.p[i]);
+  let x0 = 0, cy = 0, cz = 0, R = 0; P.forEach((q) => { x0 += q[0]; cy += q[1]; cz += q[2]; }); x0 /= P.length; cy /= P.length; cz /= P.length;
+  P.forEach((q) => { R += Math.hypot(q[1] - cy, q[2] - cz); }); R /= P.length;
+  const nr = flNormal(m, f), s = nr[0] >= 0 ? 1 : -1;   // Außenseite
+  const out = [], N = 64, TAU = Math.PI * 2;
+  const MAT = { c: p.c, r: p.rg, m: p.mt, t: "" }, DARK = { c: p.bg, r: 0.8, m: 0.2, t: "" }, BRAKE = { c: "#8C8E92", r: 0.45, m: 0.65, t: "" }, NUT = { c: "#9A9CA0", r: 0.35, m: 0.9, t: "" };
+  const ri = R * (1 - Math.max(0, Math.min(0.3, p.lip))), rh = Math.max(0.02, R * Math.max(0.1, Math.min(0.5, p.hub))), dp = Math.max(0, p.dp), th = Math.max(0.004, p.th);
+  const pt = (x, r, a) => [x, cy + r * Math.cos(a), cz + r * Math.sin(a)];
+  // Tiefe der Speichen-Oberseite: Nabe liegt um dp tiefer als das Felgenhorn (Schüssel)
+  const xs = (r) => { const u = Math.max(0, Math.min(1, (r - rh) / Math.max(1e-4, ri - rh))); return x0 - s * dp * (1 - u) * (1 - u * 0.35); };
+  const tri = (a, b, c, want, fp) => {
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    out.push({ q: n[0] * want[0] + n[1] * want[1] + n[2] * want[2] >= 0 ? [a, b, c] : [a, c, b], f: fp });
+  };
+  const quad = (a, b, c, d, want, fp) => { tri(a, b, c, want, fp); tri(a, c, d, want, fp); };
+  const OUT = [s, 0, 0], IN = [-s, 0, 0];
+  const radial = (a) => [0, Math.cos(a), Math.sin(a)];
+  // Felgenhorn: Ring von ri bis R, außen leicht erhöht, innen fällt eine Wand ins Felgenbett
+  const xb = x0 - s * (dp + 0.075);   // Boden des Felgenbetts
+  for (let k = 0; k < N; k++) {
+    const a = k / N * TAU, b = (k + 1) / N * TAU;
+    quad(pt(x0, ri, a), pt(x0, ri, b), pt(x0 + s * 0.004, R, b), pt(x0 + s * 0.004, R, a), OUT, MAT);
+    const am = (a + b) / 2, inward = [0, -Math.cos(am), -Math.sin(am)];
+    quad(pt(x0, ri, a), pt(x0, ri, b), pt(xb, ri, b), pt(xb, ri, a), inward, DARK);
+    tri(pt(xb, 0, 0), pt(xb, ri, a), pt(xb, ri, b), OUT, DARK);   // Boden
+    if (p.bk) { const xr = x0 - s * (dp + 0.04), rb = ri * 0.8, rk = ri * 0.38; quad(pt(xr, rk, a), pt(xr, rk, b), pt(xr, rb, b), pt(xr, rb, a), OUT, BRAKE); quad(pt(xr, rb, a), pt(xr, rb, b), pt(xr - s * 0.02, rb, b), pt(xr - s * 0.02, rb, a), [0, Math.cos(am), Math.sin(am)], BRAKE); }
+  }
+  // Speichen als Bänder von der Nabe zum Horn: Winkel-Halbbreite aus Breite und Verjüngung, Schwung verdreht zum Horn hin
+  const spoke = (a0, wHub, wRim, twist, curve) => {
+    const K = 8, L = [], Rr = [];
+    for (let i = 0; i <= K; i++) {
+      const u = i / K, r = rh * 0.92 + (ri * 1.02 - rh * 0.92) * u, w = wHub + (wRim - wHub) * u, a = a0 + twist * (curve ? u * u : u), ha = w / 2 / r;
+      L.push([r, a - ha]); Rr.push([r, a + ha]);
+    }
+    for (let i = 0; i < K; i++) {
+      const A = pt(xs(L[i][0]), L[i][0], L[i][1]), B = pt(xs(L[i + 1][0]), L[i + 1][0], L[i + 1][1]), C = pt(xs(Rr[i + 1][0]), Rr[i + 1][0], Rr[i + 1][1]), D = pt(xs(Rr[i][0]), Rr[i][0], Rr[i][1]);
+      quad(A, B, C, D, OUT, MAT);
+      // Seitenwände nach hinten (Dicke th)
+      const back = (q) => [q[0] - s * th, q[1], q[2]], ml = (L[i][1] + L[i + 1][1]) / 2, mr = (Rr[i][1] + Rr[i + 1][1]) / 2;
+      quad(A, B, back(B), back(A), [0, Math.sin(ml), -Math.cos(ml)], MAT);
+      quad(D, C, back(C), back(D), [0, -Math.sin(mr), Math.cos(mr)], MAT);
+    }
+  };
+  const n = Math.max(2, Math.min(24, Math.round(p.n))), sec = TAU / n, bw = Math.max(0.05, Math.min(1, p.bw)), tp = Math.max(0.2, Math.min(2.5, p.tp));
+  const wH = bw * sec * rh, wR = bw * sec * ri * tp * 0.55, tw = p.tw * sec;
+  if (p.st === "scheibe") {
+    // geschlossene Schüssel mit n runden Löchern: ebener Ring mit den Löchern (sauber schattiert), innen und außen je ein Kegel zur Nabe und zum Horn
+    const hr = Math.min((ri - rh) * 0.4, sec * (rh + ri) / 2 * 0.42 * (0.45 + bw), (ri - rh) * 0.4 * (0.45 + bw)), hc = (rh + ri) / 2, mg = Math.max(0.004, Math.min(hr * 0.18, (ri - rh) * 0.06));
+    const r1 = Math.max(rh + 0.002, hc - hr - mg), r2 = Math.min(ri * 1.01, hc + hr + mg), xp = xs(hc), M2 = 72;
+    const ring = (r, dir) => { const A = []; for (let k = 0; k < M2; k++) { const a = dir * k / M2 * TAU; A.push(new THREE.Vector2(r * Math.cos(a), r * Math.sin(a))); } return A; };
+    const outer = ring(r2, 1), inner = ring(r1, -1), holes = [inner];
+    for (let j = 0; j < n; j++) { const a0 = j * sec + tw * 0.5, cx = hc * Math.cos(a0), cyy = hc * Math.sin(a0), H = []; for (let k = 0; k < 20; k++) { const a = -k / 20 * TAU; H.push(new THREE.Vector2(cx + hr * Math.cos(a), cyy + hr * Math.sin(a))); } holes.push(H); }
+    const all = outer.concat(...holes), tris = THREE.ShapeUtils.triangulateShape(outer, holes);
+    const P3 = all.map((v) => [xp, cy + v.x, cz + v.y]);
+    tris.forEach((t) => tri(P3[t[0]], P3[t[1]], P3[t[2]], OUT, MAT));
+    holes.slice(1).forEach((H, hi) => { const off = outer.length + inner.length + hi * 20, hx = H.reduce((q, z) => q + z.x, 0) / 20, hy = H.reduce((q, z) => q + z.y, 0) / 20;
+      H.forEach((v, k) => { const w = H[(k + 1) % 20], A = P3[off + k], B = P3[off + (k + 1) % 20]; quad(A, B, [B[0] - s * th, B[1], B[2]], [A[0] - s * th, A[1], A[2]], [0, hx - (v.x + w.x) / 2, hy - (v.y + w.y) / 2], MAT); }); });
+    // Kegel: Nabe → Ring innen, Ring außen → Horn (je 2 Stufen, folgen der Schüssel)
+    const cone = (ra, xa, rb, xb2) => { const S = 3; for (let i = 0; i < S; i++) { const u0 = i / S, u1 = (i + 1) / S, e = (u) => u * u * (3 - 2 * u), ua = ra + (rb - ra) * u0, ub = ra + (rb - ra) * u1, x1 = xa + (xb2 - xa) * e(u0), x2 = xa + (xb2 - xa) * e(u1);
+      for (let k = 0; k < M2; k++) { const a = k / M2 * TAU, b = (k + 1) / M2 * TAU; quad(pt(x1, ua, a), pt(x1, ua, b), pt(x2, ub, b), pt(x2, ub, a), OUT, MAT); } } };
+    cone(rh * 0.99, xs(rh), r1, xp); cone(r2, xp, ri * 1.01, xs(ri));
+  } else {
+    for (let j = 0; j < n; j++) {
+      const a0 = j * sec;
+      if (p.st === "speichen") spoke(a0, wH, wR, tw, false);
+      else if (p.st === "doppel") { const g = sec * 0.13 * (0.6 + bw); spoke(a0 - g, wH * 0.42, wR * 0.42, tw, false); spoke(a0 + g, wH * 0.42, wR * 0.42, tw, false); }
+      else if (p.st === "turbine") spoke(a0, wH * 0.8, wR * 0.9, (Math.abs(p.tw) < 0.05 ? 0.8 : p.tw) * sec * 1.6, true);
+      else if (p.st === "kreuz") { const t2 = (Math.abs(p.tw) < 0.05 ? 0.6 : Math.abs(p.tw)) * sec; spoke(a0, wH * 0.45, wR * 0.45, t2, false); spoke(a0 + sec / 2, wH * 0.45, wR * 0.45, -t2, false); }
+    }
+  }
+  // Nabe: Scheibe auf Nabentiefe, Kante, Radmuttern, Kappe
+  const xh = xs(rh) + s * 0.006;
+  for (let k = 0; k < 40; k++) {
+    const a = k / 40 * TAU, b = (k + 1) / 40 * TAU, am = (a + b) / 2;
+    tri(pt(xh, 0, 0), pt(xh, rh, a), pt(xh, rh, b), OUT, MAT);
+    quad(pt(xh, rh, a), pt(xh, rh, b), pt(xh - s * th, rh, b), pt(xh - s * th, rh, a), [0, Math.cos(am), Math.sin(am)], MAT);
+  }
+  const nn = Math.round(p.nuts) || 0, rn = rh * 0.58, ns = Math.min(rh * 0.16, 0.02);
+  for (let j = 0; j < nn; j++) {
+    const a0 = j / nn * TAU + (n ? sec / 2 : 0), c0 = [cy + rn * Math.cos(a0), cz + rn * Math.sin(a0)], xt = xh + s * 0.012;
+    for (let k = 0; k < 6; k++) {
+      const a = k / 6 * TAU, b = (k + 1) / 6 * TAU, P1 = [xh, c0[0] + ns * Math.cos(a), c0[1] + ns * Math.sin(a)], P2 = [xh, c0[0] + ns * Math.cos(b), c0[1] + ns * Math.sin(b)];
+      tri([xt, c0[0], c0[1]], [xt, P1[1], P1[2]], [xt, P2[1], P2[2]], OUT, NUT);
+      quad(P1, P2, [xt, P2[1], P2[2]], [xt, P1[1], P1[2]], [0, Math.cos((a + b) / 2), Math.sin((a + b) / 2)], NUT);
+    }
+  }
+  if (p.cap) { const rc = rh * 0.36, xc = xh + s * 0.01; for (let k = 0; k < 32; k++) { const a = k / 32 * TAU, b = (k + 1) / 32 * TAU, am = (a + b) / 2; tri(pt(xc, 0, 0), pt(xc, rc, a), pt(xc, rc, b), OUT, MAT); quad(pt(xc, rc, a), pt(xc, rc, b), pt(xh, rc, b), pt(xh, rc, a), [0, Math.cos(am), Math.sin(am)], MAT); } }
   return out;
 }
 // Karosserie mit Radhäusern: gespiegelte Hälfte minus 4 Zylinder. Schneller Weg ohne Schnitt, wenn archOn aus ist.

@@ -422,6 +422,15 @@ window.PATCHNOTES = {
       en: ["WeFX is here: a new video tool for creative effects, built like Frame Painter (large preview, player with I/O range, fullscreen, foldable bar)", "Effect chain: effects work one after another from top to bottom, each gets the result of the one before. Change the order by drag and drop on the handle or with the arrow keys", "Every effect has its own sliders, a mix slider for its strength, and can be switched off, duplicated and reset", "First three effects: wave, RGB split and pixel (blocks or dot grid)", "Export as Full HD MP4 at 24, 25, 30 or 60 frames per second, with sound and only inside the I/O range, plus single frame as PNG", "Each effect lives in its own file, so effects can grow as deep as needed later without making the tool shaky"] }
   ],
   raycrr: [
+    { v: "0.14", t: "2026-12-05T02:25:00+01:00",
+      de: ["Neu im Auto-Ersteller: prozedurale Felgen. Die runde Mittelfläche eines Rads wird per Modifier zur Felge – Rad wählen (Vorderrad/Hinterrad), im Flächen-Modus die runde Fläche wählen (oder Knopf „Felgenfläche wählen“) und „Felge erstellen“ drücken. Die Fläche selbst bleibt erhalten, die Felge wird aus den Reglern erzeugt und passt sich ihrer Größe an.",
+        "Fünf Grundformen: Speichen, Doppelspeichen, Turbine (geschwungen), Kreuzspeichen und Scheibe (geschlossene Schüssel mit runden Löchern).",
+        "Regler: Anzahl, Breite, Verjüngung nach außen, Schwung, Schüssel-Tiefe, Speichendicke, Nabengröße, Felgenhorn, Radmuttern (0/4/5/6/8), Nabenkappe und Bremsscheibe an/aus, Felgenfarbe, Rauheit, Metall und Farbe des Felgenbetts.",
+        "„Felge entfernen“ macht wieder die flache Fläche daraus. Felgen gelten auf beiden Seiten des Autos, sind im gespeicherten Auto, im Export und beim Kopieren dabei und lassen sich rückgängig machen."],
+      en: ["New in the car creator: procedural rims. The round centre face of a wheel becomes a rim via a modifier – pick the wheel (front/rear), select the round face in face mode (or press “Select rim face”) and press “Create rim”. The face itself stays, the rim is generated from the sliders and follows its size.",
+        "Five base shapes: spokes, split spokes, turbine (curved), mesh and dish (closed dish with round holes).",
+        "Sliders: count, width, outer taper, twist, dish depth, spoke thickness, hub size, lip, lug nuts (0/4/5/6/8), centre cap and brake disc on/off, rim colour, roughness, metal and barrel colour.",
+        "“Remove rim” turns it back into the flat face. Rims apply to both sides of the car, are part of the saved car, the export and copies, and can be undone."] },
     { v: "0.13.1", t: "2026-12-04T03:05:00+01:00",
       de: ["Große Daten (Map, Häuser, Autos, Spielstand, Bestzeiten und Geister) liegen jetzt in einem eigenen, viel größeren Browser-Speicher (IndexedDB) statt im kleinen gemeinsamen Speicher, den sich alle Apps von Color Space teilen (etwa 5 Mio. Zeichen). Dadurch kommt die Warnung „Speicher voll“ nicht mehr, und Speichern klappt wieder.",
            "Beim ersten Öffnen nach dem Update werden deine bisherigen Daten automatisch umgezogen. Der alte Eintrag wird erst gelöscht, wenn die Kopie nachweislich gleich zurückgelesen wurde. Es geht nichts verloren, und du musst nichts tun.",
@@ -1405,6 +1414,15 @@ window.PATCHNOTES = {
   ],
 
   drawspace: [
+    { v: "0.4", t: "2026-12-05T05:35:00+01:00",
+      de: ["87 neue Schriften für Text: eine Liste, die von normalen Schriften bis zu sehr grafischen reicht, sortiert in Klar, Serif, Schreibmaschine, Handschrift, Schreibschrift, Plakativ, Retro und Pixel, Grafisch, Effekt und Sehr grafisch. Jede Schrift wird in ihrem eigenen Aussehen angezeigt. Die Schriften liegen bei Color Space selbst (freie Google-Fonts) und werden erst geladen, wenn man sie in der Liste anschaut.",
+        "Neues Werkzeug Füllen (Farbeimer, Taste G): Klick füllt die zusammenhängende Fläche gleicher Farbe. Einstellbar sind Toleranz, „Rand überdecken“ (Füllung rutscht ein paar Pixel unter die Linien, damit kein heller Saum bleibt) und Deckkraft. Gefüllt wird im sichtbaren Ausschnitt; ist die Fläche offen, gibt es einen Hinweis.",
+        "Neues Symbol: Kreis (gefüllt oder als Umriss, mit den Kanten-Griffen auch als Ellipse).",
+        "Stempel lassen sich jetzt auch freihand aufnehmen, wie mit einem Snipping-Tool: Beim Aufnehmen „Freihand“ wählen und mit gedrückter Maustaste um die Form fahren. Alles außerhalb der Form gehört nicht zum Stempel. „Rechteck“ geht weiterhin."],
+      en: ["87 new fonts for text: a list ranging from normal typefaces to very graphic ones, sorted into Clean, Serif, Monospace, Handwriting, Script, Headline, Retro and pixel, Graphic, Effect and Very graphic. Every font is shown in its own look. The fonts live on Color Space itself (free Google Fonts) and are only loaded when you look at them in the list.",
+        "New Fill tool (paint bucket, key G): a click fills the connected area of the same colour. Adjustable: tolerance, “Cover edge” (the fill slips a few pixels under the lines so no light fringe remains) and opacity. Filling works within the visible view; if the area is open, you get a note.",
+        "New symbol: circle (filled or outline, an ellipse via the edge handles).",
+        "Stamps can now also be captured freehand, like a snipping tool: choose “Freehand” when capturing and trace around the shape with the mouse button held. Everything outside the shape is left out of the stamp. “Rectangle” still works."] },
     { v: "0.32", t: "2026-12-02T09:15:00+01:00",
       de: ["Neu: Einbrennen. Text und Symbole bleiben beweglich, bis du sie einbrennst: Objekt auswählen und auf „Einbrennen“ klicken (oder Taste E). Danach sind sie normale Farbe in der Malebene, lassen sich übermalen, wegradieren und mit dem Textmarker überstreichen.",
            "„Alle einbrennen“ (Umschalt+E) brennt alle Texte und Symbole auf einmal ein, in ihrer bisherigen Reihenfolge.",

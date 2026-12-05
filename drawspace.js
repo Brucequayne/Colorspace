@@ -5,7 +5,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "0.32", T = 500, NT = 200, WORLD = T * NT, ZMIN = 0.01, ZMAX = 16;
+  var VERSION = "0.4", T = 500, NT = 200, WORLD = T * NT, ZMIN = 0.01, ZMAX = 16;
   var lang = "de";
   function L2(de, en) { return { de: de, en: en }; }
   var TX = {
@@ -41,7 +41,7 @@
     stampNone: L2("Noch kein Stempel. Erst einen Bereich als Stempel aufnehmen.", "No stamp yet. First capture an area as a stamp."),
     stampList: L2("Deine Stempel", "Your stamps"), stampDel: L2("Stempel löschen", "Delete stamp"),
     scale: L2("Größe", "Size"), rot: L2("Drehung", "Rotation"), gap: L2("Abstand beim Ziehen", "Spacing when dragging"),
-    stampNote: L2("Klick setzt den Stempel, Ziehen setzt ihn mehrfach im eingestellten Abstand. Bei 100 % Größe und 0° Drehung ist er pixelgenau. Die Stempel bleiben, solange die Seite offen ist.", "Click places the stamp, dragging places it repeatedly at the set spacing. At 100% size and 0° rotation it is pixel-exact. Stamps are kept as long as the page is open."),
+    stampNote: L2("Beim Aufnehmen wählst du Rechteck oder Freihand (wie ein Snipping-Tool, für genaue Formen). Klick setzt den Stempel, Ziehen setzt ihn mehrfach im eingestellten Abstand. Bei 100 % Größe und 0° Drehung ist er pixelgenau. Die Stempel bleiben, solange die Seite offen ist.", "When capturing, choose rectangle or freehand (like a snipping tool, for precise shapes). Click places the stamp, dragging places it repeatedly at the set spacing. At 100% size and 0° rotation it is pixel-exact. Stamps are kept as long as the page is open."),
     img: L2("Bild einfügen", "Insert image"), imgDrop: L2("Bild loslassen: wird pixelgenau eingefügt", "Drop the image: it is inserted pixel-exact"),
     imgBusy: L2("Bild wird eingefügt …", "Inserting image …"), imgDone: L2("Eingefügt: {f} · {w} × {h} px, pixelgenau", "Inserted: {f} · {w} × {h} px, pixel-exact"),
     imgBad: L2("Das Bild konnte nicht gelesen werden.", "The image could not be read."), imgBig: L2("Zu groß: höchstens 16.384 px pro Seite und 100 Megapixel.", "Too large: at most 16,384 px per side and 100 megapixels."),
@@ -51,6 +51,14 @@
     font: L2("Schrift", "Font"), f_sans: L2("Klar", "Sans"), f_serif: L2("Serif", "Serif"), f_mono: L2("Mono", "Mono"), f_hand: L2("Hand", "Hand"),
     bold: L2("Fett", "Bold"), fs: L2("Schriftgröße", "Font size"), osize: L2("Größe", "Size"), orot: L2("Drehung", "Rotation"), oop: L2("Deckkraft", "Opacity"),
     lw: L2("Linienstärke", "Line width"), fillOn: L2("Gefüllt", "Filled"), fillOff: L2("Umriss", "Outline"),
+    sh_circle: L2("Kreis", "Circle"), fillT: L2("Füllen", "Fill"), tol: L2("Toleranz", "Tolerance"), grow: L2("Rand überdecken", "Cover edge"),
+    fillNote: L2("Klick füllt die zusammenhängende Fläche gleicher Farbe (wie ein Farbeimer). Toleranz: wie ähnlich die Farben sein dürfen. „Rand überdecken“ schiebt die Füllung ein paar Pixel unter den Rand der Linien, damit kein heller Saum bleibt. Gefüllt wird im sichtbaren Ausschnitt.", "Click fills the connected area of the same colour (like a paint bucket). Tolerance: how similar the colours may be. “Cover edge” pushes the fill a few pixels under the edge of the lines so no light fringe remains. Filling works within the visible view."),
+    fillFar: L2("Zum Füllen näher heranzoomen – der sichtbare Ausschnitt ist zu groß.", "Zoom in closer to fill – the visible view is too large."),
+    fillOpen: L2("Die Fläche ist nicht geschlossen: gefüllt bis zum Rand des sichtbaren Ausschnitts.", "The area is not closed: filled up to the edge of the visible view."),
+    fillSame: L2("Die Fläche hat schon diese Farbe.", "The area already has this colour."),
+    fontLoad: L2("Schriften werden geladen …", "Loading fonts …"),
+    cmRect: L2("Rechteck", "Rectangle"), cmLasso: L2("Freihand", "Freehand"),
+    lassoHint: L2("Mit gedrückter Maustaste um das herumfahren, was zum Stempel werden soll. Beim Loslassen schließt sich die Form. Neu ziehen ersetzt sie.", "Hold the mouse button and trace around what should become the stamp. Releasing closes the shape. Drawing again replaces it."),
     sh_excl: L2("Ausrufezeichen", "Exclamation mark"), sh_tri: L2("Dreieck", "Triangle"), sh_rect: L2("Viereck", "Rectangle"), sh_arrow: L2("Pfeil", "Arrow"),
     odel: L2("Löschen (Entf)", "Delete (Del)"), burn: L2("Einbrennen (E)", "Burn in (E)"), burnAll: L2("Alle einbrennen (Umschalt+E)", "Burn in all (Shift+E)"),
     burned: L2("Eingebrannt – jetzt normale Farbe. Strg+Z macht es wieder beweglich.", "Burned in – now normal paint. Ctrl+Z makes it movable again."), burnedN: L2("{n} Objekte eingebrannt. Strg+Z macht sie wieder beweglich.", "{n} objects burned in. Ctrl+Z makes them movable again."),
@@ -58,8 +66,8 @@
     textNote: L2("Klick auf eine freie Stelle: neuer Text, einfach lostippen. Esc oder Klick daneben beendet. Text anklicken und ziehen: verschieben. Griffe: oben drehen (Umschalt rastet in 15°-Schritten), Ecke größer/kleiner. Ausgewählten Text noch einmal anklicken oder doppelklicken: weiterschreiben. Entf löscht.", "Click a free spot: new text, just start typing. Esc or a click elsewhere finishes. Click and drag a text: move it. Handles: top rotates (Shift snaps to 15°), corner resizes. Click a selected text again or double-click: keep writing. Del deletes."),
     symNote: L2("Form wählen, dann Klick auf eine freie Stelle: Das Symbol wird gesetzt und ist ausgewählt. Anklicken und ziehen: verschieben. Griffe: oben drehen (Umschalt rastet in 15°-Schritten), Ecke größer/kleiner, rechte und untere Kante strecken. Entf löscht.", "Pick a shape, then click a free spot: the symbol is placed and selected. Click and drag: move it. Handles: top rotates (Shift snaps to 15°), corner resizes, right and bottom edge stretch. Del deletes."),
     objTop: L2("Text und Symbole liegen über dem Gemalten und bleiben beweglich, bis du sie einbrennst (E). Danach sind sie normale Farbe. Beim Export und im Stempel sind sie dabei.", "Text and symbols sit above the painting and stay movable until you burn them in (E). After that they are normal paint. They are included in the export and in stamps."),
-    helpTxt: L2("Mausrad zoomt, Leertaste halten oder mittlere bzw. rechte Maustaste zum Verschieben. Tasten: B Pinsel · 1–5 Pinselart (5 Textmarker) · L Lineal · K Kurve · S Stempel · T Text · Y Symbole · Entf löscht Text/Symbol · E brennt ein (Umschalt+E alle) · H Verschieben · [ ] Dicke · Strg+Z / Strg+Y · 0 zur Mitte · + / − Zoom · Esc bricht ab. Die Fläche ist 100.000 × 100.000 Pixel groß, die kleine Karte unten links zeigt, wo du bist. Deine Zeichnung bleibt erhalten, solange die Seite offen ist. Fotos (JPEG, PNG) einfach auf die Fläche ziehen oder mit Strg+V einfügen: 1 Bildpixel = 1 Pixel der Fläche.",
-                 "The mouse wheel zooms, hold Space or use the middle or right mouse button to pan. Keys: B brush · 1–5 brush type (5 highlighter) · L ruler · K curve · S stamp · T text · Y symbols · Del deletes text/symbol · E burns in (Shift+E all) · H pan · [ ] size · Ctrl+Z / Ctrl+Y · 0 centre · + / − zoom · Esc cancels. The area is 100,000 × 100,000 pixels, the small map at the bottom left shows where you are. Your drawing is kept as long as the page is open. Drag photos (JPEG, PNG) onto the area or paste them with Ctrl+V: 1 image pixel = 1 pixel of the area.")
+    helpTxt: L2("Mausrad zoomt, Leertaste halten oder mittlere bzw. rechte Maustaste zum Verschieben. Tasten: B Pinsel · 1–5 Pinselart (5 Textmarker) · L Lineal · K Kurve · S Stempel · G Füllen · T Text · Y Symbole · Entf löscht Text/Symbol · E brennt ein (Umschalt+E alle) · H Verschieben · [ ] Dicke · Strg+Z / Strg+Y · 0 zur Mitte · + / − Zoom · Esc bricht ab. Die Fläche ist 100.000 × 100.000 Pixel groß, die kleine Karte unten links zeigt, wo du bist. Deine Zeichnung bleibt erhalten, solange die Seite offen ist. Fotos (JPEG, PNG) einfach auf die Fläche ziehen oder mit Strg+V einfügen: 1 Bildpixel = 1 Pixel der Fläche.",
+                 "The mouse wheel zooms, hold Space or use the middle or right mouse button to pan. Keys: B brush · 1–5 brush type (5 highlighter) · L ruler · K curve · S stamp · G fill · T text · Y symbols · Del deletes text/symbol · E burns in (Shift+E all) · H pan · [ ] size · Ctrl+Z / Ctrl+Y · 0 centre · + / − zoom · Esc cancels. The area is 100,000 × 100,000 pixels, the small map at the bottom left shows where you are. Your drawing is kept as long as the page is open. Drag photos (JPEG, PNG) onto the area or paste them with Ctrl+V: 1 image pixel = 1 pixel of the area.")
   };
   function t(k) { return TX[k][lang]; }
   function fmt(s, o) { return s.replace(/\{(\w+)\}/g, function (_, k) { return o[k]; }); }
@@ -115,6 +123,8 @@
       '<path d="M9 24 L16 7 L23 24 M11.6 18 H20.4" stroke="#0E5EA3" stroke-width="4" fill="none" stroke-linejoin="round" stroke-linecap="round"/><path d="M9 24 L16 7 L23 24 M11.6 18 H20.4" stroke="#fff" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/></svg>',
     symbol: '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M10 3 L18 17 H2 Z" fill="url(#dsGreen)" stroke="#1F6B1E" stroke-width=".8" stroke-linejoin="round"/><path d="M10 7v5" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="14.4" r="1" fill="#fff"/>' +
       '<path d="M12 23 H23 V19 L30 25 L23 31 V27 H12 Z" fill="url(#dsAqua)" stroke="#0E5EA3" stroke-width=".8" stroke-linejoin="round"/><rect x="21" y="5" width="9" height="9" fill="var(--dscol,#E2621B)" stroke="rgba(0,0,0,.35)" stroke-width=".6"/></svg>',
+    fill: '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M7 9.5 C7 2.5 21 2.5 21 9.5" fill="none" stroke="#6B7987" stroke-width="1.4"/><g transform="rotate(-28 14 18)"><path d="M5 11 H23 L20.5 29 H7.5 Z" fill="url(#dsAqua)" stroke="#0E5EA3" stroke-width=".8" stroke-linejoin="round"/><path d="M8.2 14 L9.6 26.5" stroke="#fff" stroke-width="1.3" opacity=".7"/><ellipse cx="14" cy="11" rx="9" ry="2.8" fill="url(#dsSilver)" stroke="#6B7987" stroke-width=".6"/><ellipse cx="14" cy="11" rx="6.8" ry="1.6" fill="var(--dscol,#E2621B)"/></g>' +
+      '<path d="M26 13.5 C28 17.5 30 20.5 30 23 A4 4 0 0 1 22 23 C22 20.5 24 17.5 26 13.5 Z" fill="var(--dscol,#E2621B)" stroke="rgba(0,0,0,.35)" stroke-width=".6"/><ellipse cx="24.6" cy="21.5" rx=".9" ry="1.6" fill="#fff" opacity=".6"/></svg>',
     close: '<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12" fill="url(#dsOrb)" stroke="#0E5EA3" stroke-width=".7"/>' + GLOSS(16, 11, 8, 4.5) + '<path d="M11.5 11.5l9 9M20.5 11.5l-9 9" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>'
   };
 
@@ -248,7 +258,7 @@
     } };
   var NEON = ["#FFF200", "#D4FF00", "#39FF14", "#00F5FF", "#4D9DFF", "#B967FF", "#FF3EA5", "#FF9F1C"];
   var STAMPS = {};   // Platz für Stempel: { id: { name, icon, place(E, p) } }
-  var RANGES = { wind: [0, 100, " %"], windDir: [0, 359, "°"], turb: [0, 100, " %"], size: [1, 400, "px"], opacity: [1, 100, " %"], smooth: [0, 100, " %"], pressure: [0, 100, " %"], spread: [0, 100, " %"], flow: [1, 100, " %"], scale: [10, 400, " %"], rot: [0, 359, "°"], gap: [10, 300, " %"],
+  var RANGES = { wind: [0, 100, " %"], windDir: [0, 359, "°"], turb: [0, 100, " %"], size: [1, 400, "px"], opacity: [1, 100, " %"], smooth: [0, 100, " %"], pressure: [0, 100, " %"], spread: [0, 100, " %"], flow: [1, 100, " %"], scale: [10, 400, " %"], rot: [0, 359, "°"], gap: [10, 300, " %"], tol: [0, 100, " %"], grow: [0, 6, "px"],
     fs: [6, 600, "px"], osize: [8, 3000, "px"], orot: [0, 359, "°"], oop: [5, 100, " %"], lw: [1, 120, "px"] };
   function rng(seed) { return function () { seed |= 0; seed = seed + 0x6D2B79F5 | 0; var q = Math.imul(seed ^ seed >>> 15, 1 | seed); q = q + Math.imul(q ^ q >>> 7, 61 | q) ^ q; return ((q ^ q >>> 14) >>> 0) / 4294967296; }; }
 
@@ -266,11 +276,29 @@
   // { id, k: "text"|"sym", x, y (Mitte, Welt), rot (Grad), op (%), col "#RRGGBB" | text: t, fs, font, bold | sym: sh, w, h, fill, lw }
   var OBJ = [], SEL = null, OID = 1;
   var FONTS = { sans: 'system-ui,"Segoe UI",Roboto,Arial,sans-serif', serif: 'Georgia,"Times New Roman",serif', mono: 'ui-monospace,Consolas,"Courier New",monospace', hand: '"Segoe Print","Bradley Hand","Comic Sans MS",cursive' };
-  var SHAPES = { excl: 0.34, tri: 1.15, rect: 1, arrow: 2.4 };   // Seitenverhältnis w/h beim Setzen
+  // Schriften (seit v0.4): 87 freie Google-Fonts, je Kategorie in einer Datei drawspace-fonts/<kategorie>.bin (Kopf: 4 Byte Länge + JSON [id, Gewicht, Start, Länge], danach die WOFF-Dateien).
+  // Eine Kategorie wird erst geladen, wenn sie in der Liste sichtbar wird oder ein Text sie braucht. Reihenfolge: von normal bis sehr grafisch.
+  var FCATS = [["sys", L2("System", "System")], ["sans", L2("Klar", "Clean")], ["serif", L2("Serif", "Serif")], ["mono", L2("Schreibmaschine", "Monospace")], ["hand", L2("Handschrift", "Handwriting")],
+    ["script", L2("Schreibschrift", "Script")], ["display", L2("Plakativ", "Headline")], ["retro", L2("Retro und Pixel", "Retro and pixel")], ["grafik", L2("Grafisch", "Graphic")], ["plakat", L2("Effekt", "Effect")], ["wild", L2("Sehr grafisch", "Very graphic")]];
+  var FLIST = [["roboto","Roboto","sans",1],["opensans","Open Sans","sans",1],["lato","Lato","sans",1],["nunito","Nunito","sans",1],["worksans","Work Sans","sans",1],["montserrat","Montserrat","sans",1],["raleway","Raleway","sans",1],["spacegrotesk","Space Grotesk","sans",1],["oswald","Oswald","sans",1],["lora","Lora","serif",1],["merriweather","Merriweather","serif",1],["librebaskerville","Libre Baskerville","serif",1],["cormorant","Cormorant Garamond","serif",1],["playfair","Playfair Display","serif",1],["dmserif","DM Serif Display","serif"],["abril","Abril Fatface","serif"],["jetbrains","JetBrains Mono","mono",1],["spacemono","Space Mono","mono",1],["courierprime","Courier Prime","mono",1],["caveat","Caveat","hand",1],["patrickhand","Patrick Hand","hand"],["kalam","Kalam","hand",1],["indieflower","Indie Flower","hand"],["shadows","Shadows Into Light","hand"],["gloria","Gloria Hallelujah","hand"],["permmarker","Permanent Marker","hand"],["rocksalt","Rock Salt","hand"],["dancing","Dancing Script","script",1],["satisfy","Satisfy","script"],["pacifico","Pacifico","script"],["lobster","Lobster","script"],["kaushan","Kaushan Script","script"],["yellowtail","Yellowtail","script"],["greatvibes","Great Vibes","script"],["sacramento","Sacramento","script"],["bebas","Bebas Neue","display"],["anton","Anton","display"],["archivoblack","Archivo Black","display"],["bowlby","Bowlby One","display"],["righteous","Righteous","display"],["bangers","Bangers","display"],["shrikhand","Shrikhand","display"],["ultra","Ultra","display"],["notable","Notable","display"],["rubikmono","Rubik Mono One","display"],["bungee","Bungee","display"],["orbitron","Orbitron","retro",1],["audiowide","Audiowide","retro"],["racingsans","Racing Sans One","retro"],["blackops","Black Ops One","retro"],["wallpoet","Wallpoet","retro"],["vt323","VT323","retro"],["silkscreen","Silkscreen","retro"],["pressstart","Press Start 2P","retro"],["unifraktur","UnifrakturMaguntia","grafik"],["pirata","Pirata One","grafik"],["metalmania","Metal Mania","grafik"],["sedgwick","Sedgwick Ave Display","grafik"],["lacquer","Lacquer","grafik"],["frederick","Fredericka the Great","grafik"],["londrina","Londrina Outline","grafik"],["kumar","Kumar One Outline","grafik"],["bungeeinline","Bungee Inline","plakat"],["bungeehair","Bungee Hairline","plakat"],["bungeeshade","Bungee Shade","plakat"],["rampart","Rampart One","plakat"],["trainone","Train One","plakat"],["vastshadow","Vast Shadow","plakat"],["ewert","Ewert","plakat"],["fascinate","Fascinate","plakat"],["plaster","Plaster","plakat"],["frijole","Frijole","plakat"],["fasterone","Faster One","plakat"],["monoton","Monoton","plakat"],["codystar","Codystar","plakat"],["monofett","Monofett","plakat"],["creepster","Creepster","wild"],["nosifer","Nosifer","wild"],["rubikdirt","Rubik Dirt","wild"],["rubikspray","Rubik Spray Paint","wild"],["rubikwet","Rubik Wet Paint","wild"],["rubikpuddles","Rubik Puddles","wild"],["rubikglitch","Rubik Glitch","wild"],["rubikbeastly","Rubik Beastly","wild"],["rubikmicrobe","Rubik Microbe","wild"],["rubikmaze","Rubik Maze","wild"],["zentokyo","Zen Tokyo Zoo","wild"]];
+  var FCAT = {}, FNAME = { sans: L2("Klar (System)", "Sans (system)"), serif: L2("Serif (System)", "Serif (system)"), mono: L2("Mono (System)", "Mono (system)"), hand: L2("Hand (System)", "Hand (system)") }, FLOAD = {};
+  FLIST.forEach(function (f) { FCAT[f[0]] = f[2]; FNAME[f[0]] = f[1]; FONTS[f[0]] = '"DS-' + f[0] + '",' + (f[2] === "serif" ? FONTS.serif : f[2] === "mono" ? FONTS.mono : f[2] === "hand" || f[2] === "script" ? FONTS.hand : FONTS.sans); });
+  function fontName(id) { var n = FNAME[id]; return n ? (n.de ? n[lang] : n) : id; }
+  function loadFontCat(c) {
+    if (FLOAD[c] || !window.FontFace || !window.fetch) return FLOAD[c];
+    FLOAD[c] = fetch("drawspace-fonts/" + c + ".bin?v=" + VERSION).then(function (r) { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(function (buf) {
+      var n = new DataView(buf).getUint32(0, true), idx = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), base = 4 + n;
+      return Promise.all(idx.map(function (e) { var ff = new FontFace("DS-" + e[0], buf.slice(base + e[2], base + e[2] + e[3]), { weight: String(e[1]) }); return ff.load().then(function (f) { document.fonts.add(f); }, function () {}); }));
+    }).then(function () { if (V) { if (V.edit) placeEditor(); V.miniDirty = true; need(); } }, function () { FLOAD[c] = null; });
+    return FLOAD[c];
+  }
+  function needFont(id) { var c = FCAT[id]; if (c && !FLOAD[c]) loadFontCat(c); }
+  var SHAPES = { excl: 0.34, tri: 1.15, rect: 1, circle: 1, arrow: 2.4 };   // Seitenverhältnis w/h beim Setzen
   S.tx = { font: "sans", bold: true, fs: 48, rot: 0, op: 100 };
   S.sy = { sh: "arrow", size: 160, rot: 0, op: 100, fill: 1, lw: 10 };
+  S.fl = { tol: 20, grow: 1, opacity: 100 }; S.stLasso = false;
   var MC = null;
-  function objFont(o) { return (o.bold ? "700 " : "400 ") + o.fs + "px " + FONTS[o.font || "sans"]; }
+  function objFont(o) { needFont(o.font); return (o.bold ? "700 " : "400 ") + o.fs + "px " + (FONTS[o.font] || FONTS.sans); }
   function objDims(o) {
     if (o.k === "sym") return { w: o.w, h: o.h };
     if (!MC) MC = canvas(4, 4).getContext("2d");
@@ -286,6 +314,7 @@
     var w = o.w, h = o.h, a = w / 2, b = h / 2;
     x.beginPath();
     if (o.sh === "rect") x.rect(-a, -b, w, h);
+    else if (o.sh === "circle") x.ellipse(0, 0, a, b, 0, 0, Math.PI * 2);
     else if (o.sh === "tri") { x.moveTo(0, -b); x.lineTo(a, b); x.lineTo(-a, b); x.closePath(); }
     else if (o.sh === "arrow") { var hl = Math.min(w * 0.45, h * 0.95), st = h * 0.19; x.moveTo(-a, -st); x.lineTo(a - hl, -st); x.lineTo(a - hl, -b); x.lineTo(a, 0); x.lineTo(a - hl, b); x.lineTo(a - hl, st); x.lineTo(-a, st); x.closePath(); }
     else if (o.sh === "excl") { var r = Math.min(w * 0.42, h * 0.12), bt = w * 0.42, bb = w * 0.27, by = b - 2.6 * r; x.moveTo(-bt, -b); x.lineTo(bt, -b); x.lineTo(bb, by); x.lineTo(-bb, by); x.closePath(); x.moveTo(r, b - r); x.arc(0, b - r, r, 0, Math.PI * 2); }
@@ -444,7 +473,7 @@
       var gp = w2s(V.hover.x, V.hover.y), gk = S.st.scale / 100 * z;
       x.save(); x.globalAlpha = V.down ? 0 : 0.55; x.imageSmoothingEnabled = gk < 1; x.translate(gp.x, gp.y); x.rotate(S.st.rot * Math.PI / 180); x.scale(gk, gk);
       x.drawImage(gst.cv, -gst.w / 2, -gst.h / 2); x.globalAlpha = 1; x.lineWidth = 1 / gk; x.setLineDash([4 / gk, 4 / gk]); x.strokeStyle = "rgba(14,94,163,.8)"; x.strokeRect(-gst.w / 2, -gst.h / 2, gst.w, gst.h); x.restore();
-    } else if (V.hover && !V.crop && !V.panning && S.tool !== "hand" && !objTool && !V.space) {
+    } else if (V.hover && !V.crop && !V.panning && S.tool !== "hand" && S.tool !== "fill" && !objTool && !V.space) {
       var hs = w2s(V.hover.x, V.hover.y), rr = Math.max(1.5, cur().size / 2 * z);
       x.lineWidth = 1; x.strokeStyle = "rgba(0,0,0,.55)"; x.beginPath(); x.arc(hs.x, hs.y, rr + 1, 0, Math.PI * 2); x.stroke();
       x.strokeStyle = "rgba(255,255,255,.95)"; x.beginPath(); x.arc(hs.x, hs.y, rr, 0, Math.PI * 2); x.stroke();
@@ -561,6 +590,8 @@
       },
       up: function () { commitStroke(); V.stLast = null; }
     },
+    // Füllen (seit v0.4): Farbeimer, füllt die zusammenhängende Fläche im sichtbaren Ausschnitt
+    fill: { key: "g", icon: "fill", down: function (p) { fillAt(p); return false; } },
     hand: { key: "h", icon: "hand", pan: true },
     text: { key: "t", icon: "text", obj: "text" },
     symbol: { key: "y", icon: "symbol", obj: "sym" }
@@ -649,7 +680,7 @@
     var ed = V.edit, o = ed && objById(ed.id); if (!o) return;
     var d = objDims(o), z = V.z, tl = toWorld(o, -d.w / 2, -d.h / 2), s = w2s(tl.x, tl.y), ta = ed.ta;
     ta.style.left = s.x + "px"; ta.style.top = s.y + "px"; ta.style.width = (d.w * z + Math.max(8, o.fs * z * 0.8)) + "px"; ta.style.height = (d.h * z + 2) + "px";
-    ta.style.font = (o.bold ? "700 " : "400 ") + (o.fs * z) + "px " + FONTS[o.font]; ta.style.lineHeight = (o.fs * 1.2 * z) + "px";
+    ta.style.font = (o.bold ? "700 " : "400 ") + (o.fs * z) + "px " + (FONTS[o.font] || FONTS.sans); ta.style.lineHeight = (o.fs * 1.2 * z) + "px";
     ta.style.color = o.col; ta.style.caretColor = o.col; ta.style.opacity = o.op / 100; ta.style.transform = "rotate(" + o.rot + "deg)";
   }
   function endEdit() {
@@ -658,6 +689,55 @@
     if (o && !o.t.replace(/\s/g, "")) { OBJ = OBJ.filter(function (q) { return q.id !== o.id; }); if (SEL === o.id) SEL = null; if (!ed.isNew) pushUndo([{ objs: ed.before }]); }
     else if (o && (ed.isNew || o.t !== ed.t0)) { pushUndo([{ objs: ed.before }]); if (ed.isNew) addRecent(); }
     V.miniDirty = true; if (S.tool === "text" || S.tool === "symbol") updatePanel(); need();
+  }
+  // Farbeimer: sichtbaren Ausschnitt (Papier weiß + Gemaltes) lesen, Fläche ab dem Klickpunkt per Scanline sammeln,
+  // um „Rand überdecken“ Pixel ausdehnen (deckt den weichen Saum der Linien), in die Strichebene malen und wie einen Strich übernehmen.
+  function fillAt(p) {
+    var px = Math.floor(p.x), py = Math.floor(p.y);
+    if (px < 0 || py < 0 || px >= WORLD || py >= WORLD) return;
+    var X0 = Math.max(0, Math.floor(V.vx)), Y0 = Math.max(0, Math.floor(V.vy)), X1 = Math.min(WORLD, Math.ceil(V.vx + V.w / V.z)), Y1 = Math.min(WORLD, Math.ceil(V.vy + V.h / V.z)), w = X1 - X0, h = Y1 - Y0;
+    if (w < 1 || h < 1) return;
+    if (w * h > 24e6) { note(t("fillFar")); return; }
+    var c = canvas(w, h), x = c.getContext("2d", { willReadFrequently: true });
+    x.fillStyle = "#fff"; x.fillRect(0, 0, w, h);
+    for (var ty = Math.floor(Y0 / T); ty <= Math.floor((Y1 - 1) / T); ty++) for (var tx = Math.floor(X0 / T); tx <= Math.floor((X1 - 1) / T); tx++) { var tc = DOC.get(ty * NT + tx); if (tc) x.drawImage(tc, tx * T - X0, ty * T - Y0); }
+    var d = x.getImageData(0, 0, w, h).data, sx = px - X0, sy = py - Y0, si = (sy * w + sx) * 4, r0 = d[si], g0 = d[si + 1], b0 = d[si + 2], thr = S.fl.tol * 2.55;
+    if (Math.abs(r0 - S.r) + Math.abs(g0 - S.g) + Math.abs(b0 - S.b) < 3 && S.fl.opacity >= 100) { note(t("fillSame")); return; }
+    var M = new Uint8Array(w * h), st = [sx, sy], open = false, bx0 = sx, by0 = sy, bx1 = sx, by1 = sy;
+    var ok = function (i) { var k = i * 4; return !M[i] && Math.abs(d[k] - r0) <= thr && Math.abs(d[k + 1] - g0) <= thr && Math.abs(d[k + 2] - b0) <= thr; };
+    while (st.length) {
+      var yy = st.pop(), xx = st.pop(), row = yy * w, l = xx, r = xx;
+      if (!ok(row + xx)) continue;
+      while (l > 0 && ok(row + l - 1)) l--;
+      while (r < w - 1 && ok(row + r + 1)) r++;
+      for (var i = l; i <= r; i++) M[row + i] = 1;
+      if (l === 0 || r === w - 1 || yy === 0 || yy === h - 1) open = true;
+      if (l < bx0) bx0 = l; if (r > bx1) bx1 = r; if (yy < by0) by0 = yy; if (yy > by1) by1 = yy;
+      for (var nyi = 0; nyi < 2; nyi++) {
+        var ny = nyi ? yy + 1 : yy - 1; if (ny < 0 || ny >= h) continue; var nr = ny * w, inRun = false;
+        for (var j = l; j <= r; j++) { var o2 = ok(nr + j); if (o2 && !inRun) { st.push(j, ny); inRun = true; } else if (!o2) inRun = false; }
+      }
+    }
+    var g = Math.round(S.fl.grow);
+    for (var it = 0; it < g; it++) {   // ausdehnen um 1 Pixel (8 Nachbarn)
+      var ax0 = Math.max(0, bx0 - 1), ay0 = Math.max(0, by0 - 1), ax1 = Math.min(w - 1, bx1 + 1), ay1 = Math.min(h - 1, by1 + 1), N = M.slice();
+      for (var y2 = ay0; y2 <= ay1; y2++) for (var x2 = ax0; x2 <= ax1; x2++) {
+        if (M[y2 * w + x2]) continue;
+        var hit = false;
+        for (var dy = -1; dy <= 1 && !hit; dy++) { var y3 = y2 + dy; if (y3 < 0 || y3 >= h) continue; for (var dx = -1; dx <= 1; dx++) { var x3 = x2 + dx; if (x3 >= 0 && x3 < w && M[y3 * w + x3]) { hit = true; break; } } }
+        if (hit) N[y2 * w + x2] = 1;
+      }
+      M = N; bx0 = ax0; by0 = ay0; bx1 = ax1; by1 = ay1;
+    }
+    var fw = bx1 - bx0 + 1, fh = by1 - by0 + 1, fc = canvas(fw, fh), fx = fc.getContext("2d"), im = fx.createImageData(fw, fh), q = im.data;
+    for (var y4 = 0; y4 < fh; y4++) for (var x4 = 0; x4 < fw; x4++) if (M[(y4 + by0) * w + x4 + bx0]) { var k2 = (y4 * fw + x4) * 4; q[k2] = S.r; q[k2 + 1] = S.g; q[k2 + 2] = S.b; q[k2 + 3] = 255; }
+    fx.putImageData(im, 0, 0);
+    var wx = X0 + bx0, wy = Y0 + by0;
+    if (V.curve) curveCommit();
+    STROKE.clear(); V.strokeOp = S.fl.opacity / 100; V.strokeComp = null;
+    paintRect(STROKE, wx, wy, wx + fw - 1, wy + fh - 1, function (cx) { cx.imageSmoothingEnabled = false; cx.drawImage(fc, wx, wy); });
+    commitStroke(); addRecent(); need();
+    if (open) note(t("fillOpen"));
   }
   // Stempel an Weltpunkt p (Mitte) in die Strichebene drücken
   function stampAt(st, p) {
@@ -678,6 +758,8 @@
     var tx0 = Math.max(0, Math.floor(r.x / T)), tx1 = Math.min(NT - 1, Math.floor((r.x + r.w - 1) / T)), ty0 = Math.max(0, Math.floor(r.y / T)), ty1 = Math.min(NT - 1, Math.floor((r.y + r.h - 1) / T));
     for (var ty = ty0; ty <= ty1; ty++) for (var tx = tx0; tx <= tx1; tx++) { var tc = DOC.get(ty * NT + tx); if (tc) x.drawImage(tc, tx * T - r.x, ty * T - r.y); }
     x.save(); x.translate(-r.x, -r.y); drawObjs(x); x.restore();
+    var la = V.crop.lasso;
+    if (la) { x.globalCompositeOperation = "destination-in"; x.beginPath(); la.forEach(function (q, i) { if (i) x.lineTo(q.x - r.x, q.y - r.y); else x.moveTo(q.x - r.x, q.y - r.y); }); x.closePath(); x.fillStyle = "#000"; x.fill(); x.globalCompositeOperation = "source-over"; }
     var d = x.getImageData(0, 0, r.w, r.h).data, bx0 = r.w, by0 = r.h, bx1 = -1, by1 = -1;
     for (var yy = 0; yy < r.h; yy++) for (var xx = 0; xx < r.w; xx++) if (d[(yy * r.w + xx) * 4 + 3]) { if (xx < bx0) bx0 = xx; if (xx > bx1) bx1 = xx; if (yy < by0) by0 = yy; if (yy > by1) by1 = yy; }
     if (bx1 < 0) { note(t("stampEmpty")); return; }
@@ -705,10 +787,24 @@
   function toolIcon(id) { var ic = TOOLS[id].icon; return ICONS[typeof ic === "function" ? ic() : ic]; }
 
   // ---------- Export-Rahmen ----------
-  function cropRect() { var c = V.crop; return { x: Math.round(Math.min(c.x0, c.x1)), y: Math.round(Math.min(c.y0, c.y1)), w: Math.round(Math.abs(c.x1 - c.x0)), h: Math.round(Math.abs(c.y1 - c.y0)) }; }
+  function lassoRect(la) { var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; la.forEach(function (q) { x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y); }); x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0)); return { x: x0, y: y0, w: Math.min(WORLD, Math.ceil(x1)) - x0, h: Math.min(WORLD, Math.ceil(y1)) - y0 }; }
+  function cropRect() { var c = V.crop; if (c.lasso) return lassoRect(c.lasso); return { x: Math.round(Math.min(c.x0, c.x1)), y: Math.round(Math.min(c.y0, c.y1)), w: Math.round(Math.abs(c.x1 - c.x0)), h: Math.round(Math.abs(c.y1 - c.y0)) }; }
   function cropOK(r) { if (V.crop && V.crop.mode === "stamp") return r.w >= 1 && r.h >= 1 && r.w <= 4096 && r.h <= 4096; return r.w >= 1 && r.h >= 1 && r.w <= 16384 && r.h <= 16384 && r.w * r.h <= 120e6; }
   function drawCrop(x) {
-    var c = V.crop; if (c.x0 == null) { label(x, t(c.mode === "stamp" ? "stampHint" : "cropHint"), 16, V.h - 60); return; }
+    var c = V.crop;
+    if (c.mode === "stamp" && S.stLasso) {   // Freihand: außen abdunkeln, Form mit Rand
+      var la = c.lasso || c.ldraw;
+      if (!la || la.length < 2) { var g0 = V.root.querySelector('[data-ds="cropGo"]'); if (g0) g0.disabled = true; return; }
+      var sp = la.map(function (q) { return w2s(q.x, q.y); }), poly = function () { x.beginPath(); sp.forEach(function (q, i) { if (i) x.lineTo(q.x, q.y); else x.moveTo(q.x, q.y); }); if (c.lasso) x.closePath(); };
+      if (c.lasso) { x.fillStyle = "rgba(10,40,70,.35)"; x.beginPath(); x.rect(0, 0, V.w, V.h); sp.forEach(function (q, i) { if (i) x.lineTo(q.x, q.y); else x.moveTo(q.x, q.y); }); x.closePath(); x.fill("evenodd"); }
+      poly(); x.strokeStyle = "#fff"; x.lineWidth = 2; x.stroke(); x.setLineDash([6, 6]); poly(); x.strokeStyle = "#1373C4"; x.stroke(); x.setLineDash([]);
+      var lr = lassoRect(la), lok = !!c.lasso && cropOK(lr), lb = w2s(lr.x, lr.y);
+      label(x, num(lr.w) + " × " + num(lr.h) + " px", Math.min(V.w - 160, Math.max(8, lb.x)), Math.max(24, lb.y - 12));
+      var el2 = V.root.querySelector("#ds-cdim"); if (el2) el2.textContent = num(lr.w) + " × " + num(lr.h) + " px";
+      var go2 = V.root.querySelector('[data-ds="cropGo"]'), wn2 = V.root.querySelector("#ds-cwarn"); if (go2) go2.disabled = !lok; if (wn2) wn2.hidden = !c.lasso || lok;
+      return;
+    }
+    if (c.x0 == null) { label(x, t(c.mode === "stamp" ? "stampHint" : "cropHint"), 16, V.h - 60); return; }
     var r = cropRect(), a = w2s(r.x, r.y), b = w2s(r.x + r.w, r.y + r.h);
     x.fillStyle = "rgba(10,40,70,.35)";
     x.fillRect(0, 0, V.w, a.y); x.fillRect(0, b.y, V.w, V.h - b.y); x.fillRect(0, a.y, a.x, b.y - a.y); x.fillRect(b.x, a.y, V.w - b.x, b.y - a.y);
@@ -725,7 +821,7 @@
     return [{ id: "nw", x: a.x, y: a.y }, { id: "n", x: mx, y: a.y }, { id: "ne", x: b.x, y: a.y }, { id: "e", x: b.x, y: my }, { id: "se", x: b.x, y: b.y }, { id: "s", x: mx, y: b.y }, { id: "sw", x: a.x, y: b.y }, { id: "w", x: a.x, y: my }];
   }
   function cropHit(sx, sy) {
-    var c = V.crop; if (!c || c.x0 == null) return null;
+    var c = V.crop; if (!c || c.x0 == null || (c.mode === "stamp" && S.stLasso)) return null;
     var r = cropRect(), a = w2s(r.x, r.y), b = w2s(r.x + r.w, r.y + r.h), hs = hpts(a, b);
     for (var i = 0; i < hs.length; i++) if (Math.abs(sx - hs[i].x) <= 9 && Math.abs(sy - hs[i].y) <= 9) return hs[i].id;
     if (sx > a.x && sx < b.x && sy > a.y && sy < b.y) return "move";
@@ -736,7 +832,14 @@
     var box = V.root.querySelector("#ds-crop"), st = mode === "stamp"; box.hidden = false; V.root.querySelector("#ds-cdim").textContent = "–";
     box.querySelector("b").textContent = t(st ? "stampH" : "cropH"); box.querySelector(".ds-desc").textContent = t(st ? "stampHint" : "cropHint");
     box.querySelector('[data-ds="cropGo"]').textContent = t(st ? "stampGo" : "cropGo"); box.querySelector("#ds-cwarn").textContent = t(st ? "stampMax" : "cropMax");
+    syncCropMode();
     setCursor(); need();
+  }
+  function syncCropMode() {
+    var box = V.root.querySelector("#ds-crop"), st = V.crop && V.crop.mode === "stamp", m = box.querySelector("#ds-cmode"); m.hidden = !st;
+    Array.prototype.forEach.call(m.querySelectorAll("button"), function (b) { b.setAttribute("aria-pressed", String((b.dataset.ds === "cmLasso") === !!S.stLasso)); });
+    box.querySelector('[data-ds="cropFit"]').hidden = st && S.stLasso;
+    if (st) box.querySelector(".ds-desc").textContent = t(S.stLasso ? "lassoHint" : "stampHint");
   }
   function endCrop() { V.crop = null; V.cdrag = null; V.root.querySelector("#ds-crop").hidden = true; setCursor(); need(); }
   function contentBox() {   // genaue Grenzen alles Gemalten (Randkacheln werden pixelgenau geprüft)
@@ -785,7 +888,8 @@
     }
     if (PTR.size > 2) return;
     var s = sxy(e);
-    if (V.crop) {
+    if (V.crop && V.crop.mode === "stamp" && S.stLasso && e.button === 0 && !V.space) { var lw0 = s2w(s.x, s.y); V.crop.lasso = null; V.crop.ldraw = [{ x: clamp(lw0.x, 0, WORLD), y: clamp(lw0.y, 0, WORLD) }]; need(); return; }
+    if (V.crop && !(V.crop.mode === "stamp" && S.stLasso)) {
       var h = cropHit(s.x, s.y), w = s2w(s.x, s.y);
       if (!h) { V.crop.x0 = V.crop.x1 = clamp(w.x, 0, WORLD); V.crop.y0 = V.crop.y1 = clamp(w.y, 0, WORLD); h = "se"; }
       else { var r = cropRect(); V.crop.x0 = r.x; V.crop.y0 = r.y; V.crop.x1 = r.x + r.w; V.crop.y1 = r.y + r.h; }
@@ -808,6 +912,11 @@
       V.pinch = { d: d, c: c }; clampView(); V.viewMoved = true; need(); return;
     }
     if (V.panning) { var s = sxy(e); V.vx = V.panning.vx - (s.x - V.panning.sx) / V.z; V.vy = V.panning.vy - (s.y - V.panning.sy) / V.z; clampView(); V.viewMoved = true; need(); return; }
+    if (V.crop && V.crop.ldraw) {
+      var lp = V.crop.ldraw, ls = lp[lp.length - 1], ev2 = e.getCoalescedEvents ? e.getCoalescedEvents() : [e]; if (!ev2.length) ev2 = [e];
+      ev2.forEach(function (ce) { var q = sxy(ce), qw = s2w(q.x, q.y), lq = w2s(ls.x, ls.y); if (Math.hypot(q.x - lq.x, q.y - lq.y) >= 2) { ls = { x: clamp(qw.x, 0, WORLD), y: clamp(qw.y, 0, WORLD) }; lp.push(ls); } });
+      need(); return;
+    }
     if (V.cdrag) {
       var s2 = sxy(e), w = s2w(s2.x, s2.y), dg = V.cdrag, c0 = dg.c, cr = V.crop, dx = w.x - dg.sx, dy = w.y - dg.sy;
       if (dg.h === "move") { var ww = c0.x1 - c0.x0, hh = c0.y1 - c0.y0; cr.x0 = clamp(c0.x0 + dx, 0, WORLD - ww); cr.y0 = clamp(c0.y0 + dy, 0, WORLD - hh); cr.x1 = cr.x0 + ww; cr.y1 = cr.y0 + hh; }
@@ -832,6 +941,7 @@
     PTR.delete(e.pointerId);
     if (V.pinch) { if (PTR.size < 2) V.pinch = null; return; }
     if (V.panning) { V.panning = null; setCursor(); return; }
+    if (V.crop && V.crop.ldraw) { var ld = V.crop.ldraw; V.crop.ldraw = null; V.crop.lasso = ld.length >= 3 ? ld : null; need(); return; }
     if (V.cdrag) { V.cdrag = null; var r = cropRect(); var c = V.crop; c.x0 = r.x; c.y0 = r.y; c.x1 = r.x + r.w; c.y1 = r.y + r.h; need(); return; }
     if (V.down && e.pointerId === V.pid) { V.down = false; TOOLS[S.tool].up(); updatePanel(true); need(); }
   }
@@ -886,7 +996,7 @@
   }
   function onKeyUp(e) { if (V && e.key === " ") { V.space = false; setCursor(); } }
   function onBlur() { if (V) { V.space = false; setCursor(); } }
-  function setCursor() { if (!V || !V.cv) return; V.cv.style.cursor = V.crop ? "crosshair" : (V.space || S.tool === "hand") ? "grab" : S.tool === "text" ? "text" : S.tool === "symbol" ? "crosshair" : "none"; need(); }
+  function setCursor() { if (!V || !V.cv) return; V.cv.style.cursor = V.crop ? "crosshair" : (V.space || S.tool === "hand") ? "grab" : S.tool === "text" ? "text" : S.tool === "symbol" || S.tool === "fill" ? "crosshair" : "none"; need(); }
   function setTool(id) {
     if (!TOOLS[id] || V.down) return;
     if (id !== "curve" && V.curve) curveCommit();
@@ -899,12 +1009,12 @@
     // Textmarker merkt sich seine eigene (Neon-)Farbe, die anderen Pinsel ihre
     if (id === "marker" && S.brush !== "marker") { S.normCol = hexCol(); setHex(S.markCol || NEON[0]); }
     else if (id !== "marker" && S.brush === "marker") { S.markCol = hexCol(); if (S.normCol) setHex(S.normCol); }
-    S.brush = id; if (S.tool === "hand" || S.tool === "text" || S.tool === "symbol") { endEdit(); SEL = null; S.tool = "brush"; } closeFly(); syncTools(); updatePanel(); need(); }
+    S.brush = id; if (S.tool === "hand" || S.tool === "text" || S.tool === "symbol" || S.tool === "fill") { endEdit(); SEL = null; S.tool = "brush"; } closeFly(); syncTools(); updatePanel(); need(); }
   function syncTools() {
     var g1 = V.root.querySelector('[data-grp="brush"] > .ds-ib'), g2 = V.root.querySelector('[data-grp="line"] > .ds-ib');
     if (g1) { g1.innerHTML = ICONS[BRUSHES[S.brush].icon] + '<i class="ds-car"></i>'; g1.setAttribute("aria-pressed", String(S.tool === "brush")); g1.title = BRUSHES[S.brush].name[lang] + " (B)"; }
     if (g2) { g2.innerHTML = ICONS[TOOLS[S.lineTool].icon] + '<i class="ds-car"></i>'; g2.dataset.tool = S.lineTool; g2.setAttribute("aria-pressed", String(!!TOOLS[S.tool].line)); g2.title = t(S.lineTool) + " (" + TOOLS[S.lineTool].key.toUpperCase() + ")"; }
-    ["hand", "stamp", "text", "symbol"].forEach(function (id) { var hb = V.root.querySelector('.ds-tools > [data-tool="' + id + '"]'); if (hb) hb.setAttribute("aria-pressed", String(S.tool === id)); });
+    ["hand", "stamp", "fill", "text", "symbol"].forEach(function (id) { var hb = V.root.querySelector('.ds-tools > [data-tool="' + id + '"]'); if (hb) hb.setAttribute("aria-pressed", String(S.tool === id)); });
     Array.prototype.forEach.call(V.root.querySelectorAll("[data-brush]"), function (b) { b.setAttribute("aria-pressed", String(b.dataset.brush === S.brush)); });
     Array.prototype.forEach.call(V.root.querySelectorAll(".ds-fly [data-tool]"), function (b) { b.setAttribute("aria-pressed", String(b.dataset.tool === S.tool)); });
   }
@@ -941,6 +1051,7 @@
     else if (a === "stampNew") startCrop("stamp");
     else if (a === "img") V.root.querySelector("#ds-file").click();
     else if (a === "cropNo") endCrop();
+    else if (a === "cmRect" || a === "cmLasso") { S.stLasso = a === "cmLasso"; if (V.crop) { V.crop = { x0: null, mode: V.crop.mode }; syncCropMode(); } need(); }
     else if (a === "odel") deleteSel();
     else if (a === "burn") burn(false); else if (a === "burnAll") burn(true);
     else if (a === "cropFit") {
@@ -953,6 +1064,7 @@
   function onInput(e) {
     var el = e.target;
     if (el.dataset.oset) { objSet(el.dataset.oset, +el.value); V.root.querySelector("#ds-v-" + el.dataset.oset).textContent = el.value + RANGES[el.dataset.oset][2]; return; }
+    if (el.dataset.fset) { var kf = el.dataset.fset; S.fl[kf] = +el.value; V.root.querySelector("#ds-v-" + kf).textContent = el.value + RANGES[kf][2]; return; }
     if (el.dataset.sset) { var k2 = el.dataset.sset; S.st[k2] = +el.value; V.root.querySelector("#ds-v-" + k2).textContent = el.value + RANGES[k2][2]; need(); return; }
     if (el.dataset.set) { cur()[el.dataset.set] = +el.value; var r = RANGES[el.dataset.set]; V.root.querySelector("#ds-v-" + el.dataset.set).textContent = el.value + r[2];
       if (el.dataset.set === "windDir") { var wa = V.root.querySelector("#ds-warr"); if (wa) wa.style.transform = "rotate(" + el.value + "deg)"; } if (V.curve) curveDraw(); need(); return; }
@@ -964,7 +1076,7 @@
   function note(s) { var n = V && V.root.querySelector("#ds-note"); if (!n) return; n.textContent = s; n.hidden = !s; clearTimeout(V.noteT); V.noteT = setTimeout(function () { if (V) n.hidden = true; }, 4000); }
   function updateBtns() { if (!V) return; var u = V.root.querySelector('[data-ds="undo"]'), r = V.root.querySelector('[data-ds="redo"]'); if (u) u.disabled = !UNDO.length; if (r) r.disabled = !REDO.length; }
   function updateZoom() { var z = V && V.root.querySelector("#ds-zoom"); if (z) z.textContent = (V.z >= 0.1 ? Math.round(V.z * 100) : (V.z * 100).toFixed(1).replace(".", lang === "de" ? "," : ".")) + " %"; }
-  function sl(k, lab, so, attr) { var r = RANGES[k], o = so || cur(); return '<div class="ds-row"><label for="ds-s-' + k + '">' + lab + (k === "windDir" ? '<i class="ds-warr" id="ds-warr" style="transform:rotate(' + o[k] + 'deg)"></i>' : "") + '<span id="ds-v-' + k + '">' + o[k] + r[2] + '</span></label><input type="range" id="ds-s-' + k + '" ' + (attr ? "data-" + attr : so ? 'data-sset' : 'data-set') + '="' + k + '" min="' + r[0] + '" max="' + r[1] + '" step="1" value="' + o[k] + '"></div>'; }
+  function sl(k, lab, so, attr) { var r = RANGES[k], o = so || cur(); return '<div class="ds-row"><label for="ds-s-' + k + '">' + lab + (k === "windDir" ? '<i class="ds-warr" id="ds-warr" style="transform:rotate(' + o[k] + 'deg)"></i>' : "") + '<span id="ds-v-' + k + '">' + o[k] + r[2] + '</span></label><input type="range" id="ds-s-' + k + '" ' + (attr ? "data-" + attr : so === S.fl ? 'data-fset' : so ? 'data-sset' : 'data-set') + '="' + k + '" min="' + r[0] + '" max="' + r[1] + '" step="1" value="' + o[k] + '"></div>'; }
   // Werte für das Panel: das ausgewählte Objekt der passenden Art, sonst die Vorgaben für neue Objekte
   function objTarget() { var o = selObj(), kind = S.tool === "text" ? "text" : "sym"; return o && o.k === kind ? o : null; }
   function objVals() {
@@ -999,10 +1111,12 @@
   function objPanel() {
     var tx = S.tool === "text", v = objVals(), o = objTarget(), h = "<h3>" + ICONS[tx ? "text" : "symbol"] + t(tx ? "text" : "symbol") + "</h3>";
     if (tx) {
-      h += '<div class="ds-desc">' + t("font") + '</div><div class="ds-seg">' + ["sans", "serif", "mono", "hand"].map(function (f) { return '<button type="button" data-ofont="' + f + '" aria-pressed="' + (v.font === f) + '" style="font-family:' + FONTS[f].replace(/"/g, "'") + '">' + t("f_" + f) + "</button>"; }).join("") +
-        '<button type="button" data-obold="1" aria-pressed="' + !!v.bold + '" style="font-weight:800">' + t("bold") + "</button></div>" + sl("fs", t("fs"), v, "oset");
+      h += '<div class="ds-desc">' + t("font") + ': <b class="ds-fcur" style="font-family:' + (FONTS[v.font] || FONTS.sans).replace(/"/g, "'") + '">' + fontName(v.font) + '</b></div><div class="ds-fl" id="ds-fl">' + FCATS.map(function (c) {
+          var ids = c[0] === "sys" ? ["sans", "serif", "mono", "hand"] : FLIST.filter(function (f) { return f[2] === c[0]; }).map(function (f) { return f[0]; });
+          return '<div class="ds-flh" data-fcat="' + c[0] + '">' + c[1][lang] + "</div>" + ids.map(function (f) { return '<button type="button" data-ofont="' + f + '" aria-pressed="' + (v.font === f) + '" style="font-family:' + FONTS[f].replace(/"/g, "'") + '">' + fontName(f) + "</button>"; }).join("");
+        }).join("") + '</div><div class="ds-seg"><button type="button" data-obold="1" aria-pressed="' + !!v.bold + '" style="font-weight:800">' + t("bold") + "</button></div>" + sl("fs", t("fs"), v, "oset");
     } else {
-      h += '<div class="ds-shp">' + ["excl", "tri", "rect", "arrow"].map(function (sh) { return '<button type="button" data-oshape="' + sh + '" aria-pressed="' + (S.sy.sh === sh) + '" title="' + t("sh_" + sh) + '">' + shapeIcon(sh) + "<span>" + t("sh_" + sh) + "</span></button>"; }).join("") + "</div>" +
+      h += '<div class="ds-shp">' + ["excl", "tri", "rect", "circle", "arrow"].map(function (sh) { return '<button type="button" data-oshape="' + sh + '" aria-pressed="' + (S.sy.sh === sh) + '" title="' + t("sh_" + sh) + '">' + shapeIcon(sh) + "<span>" + t("sh_" + sh) + "</span></button>"; }).join("") + "</div>" +
         '<div class="ds-seg"><button type="button" data-ofill="1" aria-pressed="' + (v.fill === 1) + '">' + t("fillOn") + '</button><button type="button" data-ofill="0" aria-pressed="' + (v.fill === 0) + '">' + t("fillOff") + "</button></div>" +
         sl("osize", t("osize"), v, "oset") + (v.fill ? "" : sl("lw", t("lw"), v, "oset"));
     }
@@ -1016,7 +1130,7 @@
     V.root.style.setProperty("--dscol", color());
     var p = V.root.querySelector("#ds-panel");
     if (recentOnly) { var rc = p.querySelector("#ds-rec"); if (rc) rc.innerHTML = recentHTML(); return; }
-    var tool = S.tool;
+    var tool = S.tool, fl0 = p.querySelector("#ds-fl"), keep = V.pTool === tool ? { p: p.scrollTop, f: fl0 ? fl0.scrollTop : 0 } : { p: 0, f: 0 }; V.pTool = tool;
     if (tool === "hand") { p.hidden = true; return; }
     p.hidden = false;
     if (tool === "stamp") {
@@ -1029,15 +1143,24 @@
         '<p class="ds-desc">' + t("stampNote") + "</p>";
       return;
     }
-    var B = BRUSHES[S.brush], head = TOOLS[tool].line ? toolIcon(tool) + t(tool) + '<small> · ' + B.name[lang] + "</small>" : ICONS[B.icon] + B.name[lang], ot = !!TOOLS[tool].obj;
-    p.innerHTML = (ot ? objPanel() : "<h3>" + head + "</h3>" + B.settings.map(function (k) { return sl(k, t(k)); }).join("") +
+    var B = BRUSHES[S.brush], head = TOOLS[tool].line ? toolIcon(tool) + t(tool) + '<small> · ' + B.name[lang] + "</small>" : ICONS[B.icon] + B.name[lang], ot = !!TOOLS[tool].obj, fill = tool === "fill";
+    p.innerHTML = (fill ? "<h3>" + ICONS.fill + t("fillT") + "</h3>" + sl("tol", t("tol"), S.fl) + sl("grow", t("grow"), S.fl) + sl("opacity", t("opacity"), S.fl) + '<p class="ds-desc">' + t("fillNote") + "</p>" :
+      ot ? objPanel() : "<h3>" + head + "</h3>" + B.settings.map(function (k) { return sl(k, t(k)); }).join("") +
       '<p class="ds-desc">' + t(B.note) + "</p>" + (S.brush === "spray" ? '<p class="ds-desc">' + t("windNote") + "</p>" : "") + (TOOLS[tool].line ? '<p class="ds-desc">' + t(tool === "ruler" ? "rulerNote" : "curveNote") + "</p>" : '<p class="ds-desc">' + t("smoothNote") + "</p>")) +
-      '<h3 class="ds-h2">' + t("colour") + '</h3>' + (!ot && B.neon ? '<div class="ds-desc">' + t("neon") + '</div><div class="ds-rec ds-neon">' + NEON.map(function (c) { return '<button type="button" data-col="' + c + '" style="background:' + c + '" title="' + c + '" aria-label="' + c + '"></button>'; }).join("") + "</div>" : "") + '<div class="ds-wheelw"><canvas class="ds-wheel" id="ds-wheel" width="380" height="380" aria-label="' + t("colour") + '"></canvas></div>' +
+      '<h3 class="ds-h2">' + t("colour") + '</h3>' + (!ot && !fill && B.neon ? '<div class="ds-desc">' + t("neon") + '</div><div class="ds-rec ds-neon">' + NEON.map(function (c) { return '<button type="button" data-col="' + c + '" style="background:' + c + '" title="' + c + '" aria-label="' + c + '"></button>'; }).join("") + "</div>" : "") + '<div class="ds-wheelw"><canvas class="ds-wheel" id="ds-wheel" width="380" height="380" aria-label="' + t("colour") + '"></canvas></div>' +
       '<div class="ds-row ds-rgb"><label for="ds-bri">' + t("bright") + '<span id="ds-briv">' + Math.round(S.v * 100) + ' %</span></label><input type="range" id="ds-bri" min="0" max="100" step="1" value="' + Math.round(S.v * 100) + '"></div>' +
       '<div class="ds-col"><span class="ds-orb" style="background:' + color() + '"></span><input type="text" id="ds-hex" value="' + hexCol() + '" maxlength="7" spellcheck="false" aria-label="' + t("colour") + ' Hex"></div>' +
       '<div id="ds-rec">' + recentHTML() + "</div>" + (tool === "brush" ? '<p class="ds-desc">' + t("brushNote") + "</p>" : "");
     V.wheelV = -1; drawWheel(); updateColorUI();
     var wc = p.querySelector("#ds-wheel"); wc.addEventListener("pointerdown", onWheelDown);
+    p.scrollTop = keep.p;
+    var fl = p.querySelector("#ds-fl");
+    if (fl) {   // Schriftliste: Kategorien laden, sobald sie ins Bild scrollen
+      fl.scrollTop = keep.f;
+      var heads = fl.querySelectorAll("[data-fcat]");
+      if (window.IntersectionObserver) { var io = new IntersectionObserver(function (en) { en.forEach(function (x) { if (x.isIntersecting) { loadFontCat(x.target.dataset.fcat); io.unobserve(x.target); } }); }, { root: fl, rootMargin: "120px" }); Array.prototype.forEach.call(heads, function (h) { if (h.dataset.fcat !== "sys") io.observe(h); }); }
+      else FCATS.forEach(function (c) { loadFontCat(c[0]); });
+    }
   }
   // Farbkreis: Winkel = Farbton, Abstand zur Mitte = Sättigung, darunter ein Regler für die Helligkeit
   function drawWheel() {
@@ -1088,6 +1211,7 @@
         '<div class="ds-grp" data-grp="line"><button type="button" class="ds-ib" data-tool="ruler" aria-label="' + t("lines") + '"></button><div class="ds-fly ds-glass" hidden><b>' + t("lines") + "</b>" +
           ["ruler", "curve"].map(function (id) { return '<button type="button" class="ds-fi" data-tool="' + id + '">' + ICONS[TOOLS[id].icon] + "<span>" + t(id) + "</span><kbd>" + TOOLS[id].key.toUpperCase() + "</kbd></button>"; }).join("") + "</div></div>" +
         '<button type="button" class="ds-ib" data-tool="stamp" title="' + t("stamp") + ' (S)" aria-label="' + t("stamp") + '">' + ICONS.stamp + "</button>" +
+        '<button type="button" class="ds-ib" data-tool="fill" title="' + t("fillT") + ' (G)" aria-label="' + t("fillT") + '">' + ICONS.fill + "</button>" +
         '<button type="button" class="ds-ib" data-tool="text" title="' + t("text") + ' (T)" aria-label="' + t("text") + '">' + ICONS.text + "</button>" +
         '<button type="button" class="ds-ib" data-tool="symbol" title="' + t("symbol") + ' (Y)" aria-label="' + t("symbol") + '">' + ICONS.symbol + "</button>" +
         '<button type="button" class="ds-ib" data-tool="hand" title="' + t("hand") + ' (H)" aria-label="' + t("hand") + '">' + ICONS.hand + "</button></div>" +
@@ -1096,7 +1220,7 @@
       '<span class="ds-sep"></span>' + btn("img", "img") + btn("exp", "exp") + btn("help", "help") + '<input type="file" id="ds-file" accept="image/*" hidden></header>' +
       '<aside class="ds-panel ds-glass" id="ds-panel"></aside>' +
       '<div class="ds-bl"><canvas class="ds-mini ds-glass" id="ds-mini" title="100.000 × 100.000"></canvas><span class="ds-pos ds-glass" id="ds-pos">–</span></div>' +
-      '<div class="ds-crop ds-glass" id="ds-crop" hidden><b>' + t("cropH") + '</b><span class="ds-cdim" id="ds-cdim">–</span><span class="ds-desc">' + t("cropHint") + '</span><span class="ds-cwarn" id="ds-cwarn" hidden>' + t("cropMax") + "</span>" +
+      '<div class="ds-crop ds-glass" id="ds-crop" hidden><b>' + t("cropH") + '</b><span class="ds-cdim" id="ds-cdim">–</span><span class="ds-desc">' + t("cropHint") + '</span><div class="ds-seg" id="ds-cmode" hidden><button type="button" data-ds="cmRect">' + t("cmRect") + '</button><button type="button" data-ds="cmLasso">' + t("cmLasso") + '</button></div><span class="ds-cwarn" id="ds-cwarn" hidden>' + t("cropMax") + "</span>" +
         '<div class="ds-cb"><button type="button" class="ds-btn" data-ds="cropFit">' + t("cropFit") + '</button><button type="button" class="ds-btn ds-pri" data-ds="cropGo" disabled>' + t("cropGo") + '</button><button type="button" class="ds-btn" data-ds="cropNo">' + t("cancel") + " (Esc)</button></div></div>" +
       '<div class="ds-help ds-glass" id="ds-help" hidden><button type="button" class="ds-ib ds-x" data-ds="helpX" aria-label="×">' + ICONS.close + "</button><b>" + t("title") + "</b><p>" + t("helpTxt") + "</p></div>" +
       '<div class="ds-drop" id="ds-drop" hidden><span class="ds-glass">' + t("imgDrop") + '</span></div>' +
@@ -1157,8 +1281,13 @@
     ".ds-ta{position:absolute;z-index:3;margin:0;padding:0;border:0;outline:1px dashed rgba(14,94,163,.85);background:rgba(255,255,255,.08);resize:none;overflow:hidden;white-space:pre;transform-origin:0 0;-webkit-user-select:text;user-select:text}" +
     ".ds-seg{display:flex;flex-wrap:wrap;gap:4px}.ds-seg button{flex:1;min-width:46px;padding:6px 6px;font-size:.86rem;border:1px solid rgba(14,94,163,.4);background:linear-gradient(180deg,#fff,#E3F2FC);color:#12324F;cursor:pointer}" +
     ".ds-seg button[aria-pressed=true]{background:radial-gradient(circle at 50% 30%,#fff,rgba(98,203,243,.75));border-color:#1C8FD6;box-shadow:0 0 0 2px rgba(98,203,243,.4)}" +
-    ".ds-shp{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.ds-shp button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 2px;border:1px solid rgba(14,94,163,.35);background:linear-gradient(180deg,#fff,#E3F2FC);cursor:pointer;font:600 .62rem var(--f-body);color:#12324F}" +
+    ".ds-shp{display:grid;grid-template-columns:repeat(auto-fill,minmax(60px,1fr));gap:4px}.ds-shp button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 2px;border:1px solid rgba(14,94,163,.35);background:linear-gradient(180deg,#fff,#E3F2FC);cursor:pointer;font:600 .62rem var(--f-body);color:#12324F}" +
     ".ds-shp img{width:32px;height:32px}.ds-shp button[aria-pressed=true]{border-color:#1C8FD6;box-shadow:0 0 0 2px rgba(98,203,243,.6);background:radial-gradient(circle at 50% 30%,#fff,rgba(98,203,243,.5))}" +
+    ".ds-fl{height:270px;flex:0 0 auto;overflow:auto;display:flex;flex-direction:column;border:1px solid rgba(14,94,163,.35);background:rgba(255,255,255,.6);margin-bottom:4px}" +
+    ".ds-fl button{display:block;width:100%;text-align:left;padding:5px 9px;border:0;border-bottom:1px solid rgba(14,94,163,.12);background:transparent;color:#12324F;cursor:pointer;font-size:1.05rem;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:30px}" +
+    ".ds-fl button:hover{background:rgba(98,203,243,.22)}.ds-fl button[aria-pressed=true]{background:radial-gradient(circle at 30% 30%,#fff,rgba(98,203,243,.7));box-shadow:inset 0 0 0 1px #1C8FD6}" +
+    ".ds-flh{position:sticky;top:0;z-index:1;padding:4px 9px;font:600 .72rem var(--f-body);letter-spacing:.04em;text-transform:uppercase;color:#0E5EA3;background:linear-gradient(180deg,#F4FBFF,#DDEFFC);border-bottom:1px solid rgba(14,94,163,.25)}" +
+    ".ds-fcur{font-size:1rem;color:#12324F}#ds-cmode{margin:4px 0}" +
     ".ds-sel{color:#0E5EA3;font-weight:600}.ds-neon button{width:26px;height:26px}" +
     "@media (max-width:760px){.ds-bl{bottom:70px}.ds-panel{top:auto;bottom:250px;width:min(250px,calc(100% - 24px));max-height:40%}.ds-title,.ds-ver{display:none}.ds-sep{margin:0 2px}.ds-ib{width:36px;height:36px}.ds-ib svg{width:26px;height:26px}.ds-mini{width:110px;height:110px}}";
 
@@ -1199,6 +1328,7 @@
     window.addEventListener("paste", onPaste);
     window.addEventListener("keydown", onKey); window.addEventListener("keyup", onKeyUp); window.addEventListener("blur", onBlur); window.addEventListener("resize", layout);
     syncTools(); updatePanel(); updateBtns(); updateZoom(); setCursor();
+    OBJ.forEach(function (o) { if (o.k === "text") needFont(o.font); });
     raf = requestAnimationFrame(loop);
   }
   function unmount() {

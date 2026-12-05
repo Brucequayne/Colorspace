@@ -261,3 +261,9 @@ Kollision Auto ↔ Haus fehlt noch), weitere Fächer und Spielarten, Orte auf de
 ## Großer Speicher (seit dem Update vom 04.12.2026)
 Große Schlüssel (Liste `BIG` in `src/core.js`) liegen in IndexedDB (Datenbank `colorspace-big`, Tabelle `kv`, Schlüssel wie vorher), nicht im localStorage, den sich alle Apps von Color Space teilen (≈ 5 Mio. Zeichen). `core.js` liest sie beim Laden einmal in `MEM` (Top-Level-`await bigInit()`), `store.get/raw` bleiben dadurch synchron; `set/setRaw` schreiben in `MEM` und asynchron nach IndexedDB. Alte localStorage-Einträge werden beim Start übernommen und erst gelöscht, wenn die Kopie gleich zurückgelesen wurde (sonst bleibt der Schlüssel im localStorage, `KEEP`). Ohne IndexedDB läuft alles wie früher. Neue große Daten: Schlüssel in `BIG` eintragen. Löschen über `store.remove(k)`. Three.js liegt seit diesem Update in `lib/three/`.
 
+
+## Update v0.14: Prozedurale Felgen (05.12.2026)
+- Felge = Modifier auf einer Reifenfläche: `f.rim` (Parameter, Standard `RIM_DEF` in `carmesh.js`). Nur wirksam, wenn die Fläche rund und eben ist und um die Achse liegt (`istFelgenFlaeche`: ≥ 8 Punkte, eben in x, Radius-Verhältnis > 0,85).
+- `meshTris` ersetzt solche Flächen durch `felgeTris(m, f)`: Felgenhorn, dunkles Felgenbett mit Boden, Bremsscheibe, Speichen je Stil (`RIM_STILE`: speichen, doppel, turbine, kreuz, scheibe), Nabe, Radmuttern, Kappe. Außenseite = Richtung der Flächennormale. Spiegeln (`sx`) erzeugt neue Punkte (Dreiecke teilen Punkt-Objekte).
+- Bedienung in `carbau.js`: `felgenHtml`, `felgePick` (runde Fläche mit größtem x), Knöpfe `rimpick/rimon/rimoff`, Stil `data-cbrs`, Muttern `data-cbrn`, Regler `data-cb="rim.<k>"` (Prozent/Millimeter werden umgerechnet). `cloneMesh` kopiert `rim` mit.
+- Leaarn hat den Code noch nicht (dort bleibt die Fläche flach), bis der Auto-Editor wieder angeglichen wird.

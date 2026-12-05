@@ -10,7 +10,7 @@
 // Die Karosserie ist gespiegelt (nur die linke Hälfte x ≥ 0 wird bearbeitet, Punkte auf der Mitte bleiben auf der Mitte).
 import * as THREE from "three";
 import { t, L2, addTexts, esc, clamp, store, KEYS } from "rc/core.js";
-import { ekey, EPS_X, kantenMap, kantenRing, loopCut, extrude, loescheFlaechen, dreiecke, flNormal, reifenMass, bodyBox, bodyGeo, tireGeo, boxHalf, cloneMesh, specAusModell, rundeModell } from "rc/carmesh.js";
+import { RIM_STILE, RIM_DEF, istFelgenFlaeche, flMitte, ekey, EPS_X, kantenMap, kantenRing, loopCut, extrude, loescheFlaechen, dreiecke, flNormal, reifenMass, bodyBox, bodyGeo, tireGeo, boxHalf, cloneMesh, specAusModell, rundeModell } from "rc/carmesh.js";
 
 addTexts({
   cbEdit: L2("Bearbeiten", "Edit"), cbBody: L2("Karosserie", "Body"), cbTF: L2("Reifen vorne", "Front tyre"), cbTR: L2("Reifen hinten", "Rear tyre"),
@@ -37,6 +37,14 @@ addTexts({
   cbLoopHint: L2("Loop Cut: auf eine Kante zeigen · Mausrad: Anzahl {n} · Klick: schneiden · Esc: abbrechen", "Loop cut: point at an edge · Wheel: count {n} · Click: cut · Esc: cancel"),
   cbSlide: L2("Schnitt verschieben · Klick: fertig · Esc: Mitte", "Slide the cut · Click: done · Esc: centre"),
   cbPlaceHint: L2("Klick auf den Boden setzt {a}. Esc: abbrechen", "Click the ground to place {a}. Esc: cancel"),
+  cbRim: L2("Felge", "Rim"), cbRimMake: L2("Felge erstellen", "Create rim"), cbRimDel: L2("Felge entfernen", "Remove rim"), cbRimPick: L2("Felgenfläche wählen", "Select rim face"),
+  cbRimHint: L2("Für eine Felge im Rad die runde Mittelfläche wählen (Flächen-Modus 3), z. B. mit „Felgenfläche wählen“.", "For a rim, select the round centre face of the wheel (face mode 3), e.g. with “Select rim face”."),
+  cbRimInfo: L2("Die Felge ist ein Modifier auf dieser Fläche: Die Fläche bleibt, die Felge wird aus den Reglern erzeugt und passt sich ihrer Größe an.", "The rim is a modifier on this face: the face stays, the rim is generated from the sliders and follows its size."),
+  cbRimNone: L2("Kein runde Mittelfläche gefunden. Tipp: die Seitenfläche des Rads mit E nach innen extrudieren und mit S verkleinern.", "No round centre face found. Tip: extrude the wheel's side face inwards with E and shrink it with S."),
+  rs_speichen: L2("Speichen", "Spokes"), rs_doppel: L2("Doppelspeichen", "Split spokes"), rs_turbine: L2("Turbine", "Turbine"), rs_kreuz: L2("Kreuzspeichen", "Mesh"), rs_scheibe: L2("Scheibe", "Dish"),
+  rn: L2("Anzahl", "Count"), rbw: L2("Breite", "Width"), rtp: L2("Verjüngung (außen)", "Taper (outer)"), rtw: L2("Schwung", "Twist"), rdp: L2("Schüssel-Tiefe", "Dish depth"), rth: L2("Speichendicke", "Spoke thickness"),
+  rhub: L2("Nabe", "Hub"), rlip: L2("Felgenhorn", "Lip"), rnuts: L2("Radmuttern", "Lug nuts"), rcap: L2("Nabenkappe", "Centre cap"), rbk: L2("Bremsscheibe", "Brake disc"),
+  rc: L2("Felgenfarbe", "Rim colour"), rbg: L2("Felgenbett", "Rim barrel"), rrg: L2("Rauheit", "Roughness"), rmt: L2("Metall", "Metal"),
   cbNeedF: L2("Erst im Flächen-Modus (3) Flächen auswählen.", "Select faces in face mode (3) first."), cbNeedSel: L2("Erst etwas auswählen.", "Select something first.")
 });
 
@@ -434,6 +442,7 @@ export class Bau {
         '<div class="rc-cbtools rc-cbmat">' + ["", "win", "fl", "rl"].map((k, i) => '<button data-cbt="' + k + '" aria-pressed="' + (fs.every((f) => (f.t || "") === k)) + '">' + t(["cbLack", "cbWin", "cbFL", "cbRL"][i]) + "</button>").join("") + "</div>" +
         (this.ziel === "body" ? '<button class="rc-cbwide" data-cba="allcol">' + t("cbAllCol") + "</button>" : "");
     } else h += '<p class="rc-dim rc-cbp">' + t("cbFaceHint") + "</p>";
+    if (this.ziel !== "body") h += this.felgenHtml(fs, sl, fmt);
     h += "<h4>" + t("cbWheels") + "</h4>" + sl("xf", "cbXF", 0.3, 1.4, 0.01, m.wf[0], " m") + sl("zf", "cbZF", -3.5, 3.5, 0.01, m.wf[1], " m") + sl("xr", "cbXR", 0.3, 1.4, 0.01, m.wr[0], " m") + sl("zr", "cbZR", -3.5, 3.5, 0.01, m.wr[1], " m") +
       '<div class="rc-cbtools">' + btn("place", "cbPlace") + btn("f2r", "cbF2R") + btn("r2f", "cbR2F") + "</div>" +
       '<label class="rc-row rc-cechk"><input type="checkbox" data-cb="archOn"' + (m.archOn ? " checked" : "") + "> <span>" + t("cbArch") + "</span></label>" + sl("arch", "cbArchL", 0, 0.2, 0.005, m.arch, " m");
@@ -445,7 +454,40 @@ export class Bau {
     h += '<button class="rc-cbwide rc-dangerl" data-cba="newbody">' + t("cbReset") + "</button>";
     return h;
   }
+  // Felgen-Modifier (seit Raycrr v0.14): nur bei genau einer runden Mittelfläche im Rad
+  felgenHtml(fs, sl, fmt) {
+    const M = this.mesh, f0 = fs.length === 1 ? fs[0] : null, ok = f0 && istFelgenFlaeche(M, f0);
+    let h = "<h4>" + t("cbRim") + "</h4>";
+    if (!ok) return h + '<p class="rc-dim rc-cbp">' + t("cbRimHint") + '</p><button class="rc-cbwide" data-cba="rimpick">' + t("cbRimPick") + "</button>";
+    if (!f0.rim) return h + '<p class="rc-dim rc-cbp">' + t("cbRimInfo") + '</p><button class="rc-cbwide" data-cba="rimon">' + t("cbRimMake") + "</button>";
+    const p = Object.assign({}, RIM_DEF, f0.rim), pc = (v) => Math.round(v * 100);
+    const chk = (k, lab) => '<label class="rc-row rc-cechk"><input type="checkbox" data-cb="rim.' + k + '"' + (p[k] ? " checked" : "") + "> <span>" + t(lab) + "</span></label>";
+    const col = (k, lab) => '<label class="rc-row rc-cecol"><span>' + t(lab) + '</span><input type="color" data-cb="rim.' + k + '" value="' + esc(p[k]) + '"></label>';
+    h += '<div class="rc-cbtools rc-cbrim">' + RIM_STILE.map((k) => '<button data-cbrs="' + k + '" aria-pressed="' + (p.st === k) + '">' + t("rs_" + k) + "</button>").join("") + "</div>";
+    h += (p.st !== "scheibe" || true ? sl("rim.n", "rn", 2, 20, 1, p.n, "") : "") + sl("rim.bw", "rbw", 5, 100, 1, pc(p.bw), " %") +
+      (p.st !== "scheibe" ? sl("rim.tp", "rtp", 20, 250, 5, pc(p.tp), " %") : "") + sl("rim.tw", "rtw", -100, 100, 1, pc(p.tw), " %") +
+      sl("rim.dp", "rdp", 0, 120, 1, Math.round(p.dp * 1000), " mm") + sl("rim.th", "rth", 4, 60, 1, Math.round(p.th * 1000), " mm") +
+      sl("rim.hub", "rhub", 10, 50, 1, pc(p.hub), " %") + sl("rim.lip", "rlip", 0, 30, 1, pc(p.lip), " %") +
+      '<label class="rc-row"><span>' + t("rnuts") + '</span></label><div class="rc-seg rc-cbnuts">' + [0, 4, 5, 6, 8].map((v) => '<button data-cbrn="' + v + '" aria-pressed="' + (p.nuts === v) + '">' + v + "</button>").join("") + "</div>" +
+      chk("cap", "rcap") + chk("bk", "rbk") + col("c", "rc") + sl("rim.rg", "rrg", 0, 100, 1, pc(p.rg), " %") + sl("rim.mt", "rmt", 0, 100, 1, pc(p.mt), " %") + col("bg", "rbg") +
+      '<button class="rc-cbwide rc-dangerl" data-cba="rimoff">' + t("cbRimDel") + "</button>";
+    return h;
+  }
+  // Rund-Fläche des Rads automatisch wählen: die runde Fläche mit dem größten |x| auf der Außenseite (bei gleichem Rad die kleinste = innerste)
+  felgePick() {
+    const M = this.mesh; let best = -1, bx = -1e9, br = 1e9;
+    M.f.forEach((f, i) => {
+      if (!istFelgenFlaeche(M, f)) return; const c = flMitte(M, f), r = f.v.reduce((q, k) => q + Math.hypot(M.p[k][1] - c[1], M.p[k][2] - c[2]), 0) / f.v.length;
+      if (c[0] > bx + 0.003 || (Math.abs(c[0] - bx) <= 0.003 && r < br)) { best = i; bx = c[0]; br = r; }
+    });
+    if (best < 0) { this.ed.app.toast(t("cbRimNone")); return; }
+    if (this.modus !== 3) this.setModus(3);
+    this.sel = new Set([best]); this.kaefig(); this.ed.panel();
+  }
+  rimSet(fn) { const M = this.mesh; let any = false; this.sel.forEach((fi) => { const f = M.f[fi]; if (f && f.rim) { fn(f.rim); any = true; } }); return any; }
   click(e) {
+    const rs = e.target.closest("[data-cbrs]"); if (rs) { this.snap(); this.rimSet((r) => { r.st = rs.getAttribute("data-cbrs"); }); this.fertig(); this.ed.panel(); return true; }
+    const rn = e.target.closest("[data-cbrn]"); if (rn) { this.snap(); this.rimSet((r) => { r.nuts = +rn.getAttribute("data-cbrn"); }); this.fertig(); this.ed.panel(); return true; }
     const z = e.target.closest("[data-cbz]"); if (z) { this.setZiel(z.getAttribute("data-cbz")); return true; }
     const mo = e.target.closest("[data-cbm]"); if (mo) { this.setModus(+mo.getAttribute("data-cbm")); return true; }
     const ty = e.target.closest("[data-cbt]"); if (ty) { const k = ty.getAttribute("data-cbt"); this.flaechen((f) => { f.t = k; }); this.ed.panel(); return true; }
@@ -460,6 +502,9 @@ export class Bau {
     else if (a === "xray") { this.xray = !this.xray; this.rebuild(); this.ed.panel(); }
     else if (a === "road") { this.road = !this.road; this.roadG.visible = this.road; this.ed.panel(); }
     else if (a === "newbody") { if (window.confirm(t("cbResetQ"))) this.neuKarosserie(); }
+    else if (a === "rimpick") this.felgePick();
+    else if (a === "rimon") { const f = this.mesh.f[Array.from(this.sel)[0]]; if (f && istFelgenFlaeche(this.mesh, f)) { this.snap(); f.rim = Object.assign({}, RIM_DEF); this.fertig(); this.ed.panel(); } }
+    else if (a === "rimoff") { this.snap(); this.sel.forEach((fi) => { const f = this.mesh.f[fi]; if (f) delete f.rim; }); this.fertig(); this.ed.panel(); }
     return true;
   }
   input(e, fmt) {
@@ -467,6 +512,15 @@ export class Bau {
     if (k === "propR" || k === "propH") { if (k === "propR") this.propR = v; else this.propH = v / 100; this.propSave(); const em0 = this.ed.root.querySelector("#cbv-" + k); if (em0) em0.textContent = k === "propR" ? fmt(v, 0.05) + " m" : Math.round(v) + " %"; this.kaefig(); return true; }
     if (!this.inputUndo) { this.snap(); this.inputUndo = true; clearTimeout(this.inT); }
     clearTimeout(this.inT); this.inT = setTimeout(() => { this.inputUndo = false; }, 600);
+    if (k.indexOf("rim.") === 0) {
+      const rk = k.slice(4), pct = { bw: 1, tp: 1, tw: 1, hub: 1, lip: 1, rg: 1, mt: 1 }, mm = { dp: 1, th: 1 };
+      const val = e.target.type === "checkbox" ? v : e.target.type === "color" ? v : pct[rk] ? v / 100 : mm[rk] ? v / 1000 : v;
+      this.rimSet((r) => { r[rk] = val; });
+      const em2 = this.ed.root.querySelector("#cbv-" + k.replace(".", "\\.")) || this.ed.root.querySelector('[id="cbv-' + k + '"]');
+      if (em2 && e.target.type === "range") em2.textContent = Math.round(v) + (pct[rk] ? " %" : mm[rk] ? " mm" : "");
+      this.rebuild(e.type === "input"); this.ed.modellGeaendert(true);
+      return true;
+    }
     if (k === "col" || k === "rough" || k === "metal") { this.sel.forEach((fi) => { const f = this.mesh.f[fi]; if (!f) return; if (k === "col") { f.c = v; if (f.t) f.t = ""; } else if (k === "rough") f.r = v; else f.m = v; }); }
     else if (k === "xf") m.wf[0] = v; else if (k === "zf") m.wf[1] = v; else if (k === "xr") m.wr[0] = v; else if (k === "zr") m.wr[1] = v;
     else if (k === "archOn") m.archOn = v; else if (k === "arch") m.arch = v;
