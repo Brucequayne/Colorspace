@@ -267,3 +267,9 @@ Große Schlüssel (Liste `BIG` in `src/core.js`) liegen in IndexedDB (Datenbank 
 - `meshTris` ersetzt solche Flächen durch `felgeTris(m, f)`: Felgenhorn, dunkles Felgenbett mit Boden, Bremsscheibe, Speichen je Stil (`RIM_STILE`: speichen, doppel, turbine, kreuz, scheibe), Nabe, Radmuttern, Kappe. Außenseite = Richtung der Flächennormale. Spiegeln (`sx`) erzeugt neue Punkte (Dreiecke teilen Punkt-Objekte).
 - Bedienung in `carbau.js`: `felgenHtml`, `felgePick` (runde Fläche mit größtem x), Knöpfe `rimpick/rimon/rimoff`, Stil `data-cbrs`, Muttern `data-cbrn`, Regler `data-cb="rim.<k>"` (Prozent/Millimeter werden umgerechnet). `cloneMesh` kopiert `rim` mit.
 - Leaarn hat den Code noch nicht (dort bleibt die Fläche flach), bis der Auto-Editor wieder angeglichen wird.
+
+## Update v0.15 (05.12.2026)
+- Auto `columbus` (Pekko Columbus) in `spielautos.js`, Lack = Flächen in `#a69b9b`. Motorsound = `def.snd` aus dem Export (das WAV aus dem Sound-Reiter ist nur eine Vorschau, wird nicht gebraucht).
+- Strecke `valleyrun` = `strecken/Rennen_1_Valley_Run.txt` (Noahs Map-Export mit Toren), erste in `STRECKEN`; Datei-Einträge haben `mode`/`laps` für die Anzeige im Menü.
+- Raycrr nicht mehr in `SECRET` (index.html), nur noch in `PRE`.
+- Manuelle Schaltung: Einstellung `settings.manual`; `car.manual` (setzt `drive.js` jedes Bild), `shiftUp/shiftDown` in car.js (R ↔ N ↔ 1 … n, Runterschalt-Schutz über `rpmW`, R nur unter 1,5 m/s), manuell ist W auch im R Gas. Tasten in `drive.key`: Umschalt hoch, F runter, G tanken. Controller in `input.drive(dt, manual)`: B (1) hoch, A (0) runter, Handbremse X (2) bzw. bei Automatik A oder X.

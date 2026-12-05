@@ -12,6 +12,8 @@ addTexts({
   dHelp: L2("W/↑ Gas · S/↓ Bremse, im Stand rückwärts · A/D lenken · J Maussteuerung · Leertaste Handbremse · T Tempomat (Q/E −/+ 5 km/h) · F tanken · C Kamera (Mausrad: Abstand) · M Motorsound · Alt halten: umschauen · R zurück zum Start · Esc Pause", "W/↑ throttle · S/↓ brake, reverse when stopped · A/D steer · J mouse steering · Space handbrake · T cruise control (Q/E −/+ 5 km/h) · F refuel · C camera (wheel: distance) · M engine sound · hold Alt: look around · R back to start · Esc pause"),
   dTank: L2("Tank", "Fuel"), dAkku: L2("Akku", "Battery"), dEvF: L2("E-Auto: auf einer Ladeplatte anhalten, dann lädt der Akku.", "Electric car: stop on a charging pad to charge the battery."),
   dLaedt: L2("⚡ Lädt · {p} %", "⚡ Charging · {p} %"), dEmptyE: L2("Akku leer! Zu einer Ladeplatte schieben lassen (R = zurück zum Start).", "Battery empty! R = back to start."), dConsE: L2("{n} kWh/100 km · Ø {a} · Reichweite {r} km", "{n} kWh/100 km · avg {a} · range {r} km"), dCruise: L2("Tempomat {v} km/h", "Cruise {v} km/h"), dCruiseOff: L2("Tempomat aus", "Cruise off"), dCruiseMin: L2("Tempomat ab 20 km/h", "Cruise control from 20 km/h"),
+  dHelpM: L2("Manuelle Schaltung: Umschalt hoch · F runter (über N in R) · G tanken · Controller: B hoch, A runter, X Handbremse", "Manual gearbox: Shift up · F down (via N to R) · G refuel · controller: B up, A down, X handbrake"),
+  dShRpm: L2("Zu schnell für den kleineren Gang", "Too fast for the lower gear"), dShFast: L2("Rückwärts erst im Stand", "Reverse only when stopped"),
   dEmpty: L2("Tank leer! F zum Tanken.", "Out of fuel! F to refuel."), dFuel: L2("Getankt: +{l} l · Tank {p} %", "Refuelled: +{l} l · fuel {p} %"), dFull: L2("Der Tank ist voll.", "The tank is full."),
   dCons: L2("{n} l/100 km · Ø {a} · Reichweite {r} km", "{n} l/100 km · avg {a} · range {r} km"), dCarEd: L2("Zum Auto-Ersteller", "To car creator"),
   dPause: L2("Pause", "Paused"), dGo: L2("Weiterfahren", "Continue"), dRestart: L2("Zum Start", "Back to start"), dEditor: L2("Zum Map-Editor", "To map editor"), dMenu: L2("Hauptmenü", "Main menu"),
@@ -62,7 +64,7 @@ export class Drive {
     this.onCvDown = () => { if (this.mouseSteer && !this.paused && document.pointerLockElement !== this.cv) this.lock(); };
     window.addEventListener("mousemove", this.onMM); document.addEventListener("pointerlockchange", this.onPL); this.cv.addEventListener("pointerdown", this.onCvDown);
     this.hud = el("div", "rc-hud", '<div class="rc-cpd" id="rc-cpd"></div><div class="rc-delta" id="rc-delta"></div>' + (this.raceOn ? '<div class="rc-timer rc-rtimer" id="rc-timer"></div>' : "") + '<div class="rc-aim" id="rc-aim"></div>' + '<div class="rc-spd"><b id="rc-kmh">0</b><span>km/h</span></div><div class="rc-gear" id="rc-gear">1</div>' +
-      '<div class="rc-rpm"><i id="rc-rpmb"></i></div><div class="rc-info" id="rc-info"></div><div class="rc-hunger rc-tank" id="rc-tank"><span>' + t(this.car.def.elektro ? "dAkku" : "dTank") + '</span><i><b id="rc-tbar"></b></i><em id="rc-tpct"></em></div><div class="rc-cruise" id="rc-cruise"></div><div class="rc-cons" id="rc-cons"></div><div class="rc-help">' + t("dHelp") + (this.opts.besitz != null ? t("dOutHelp") : "") + "</div>");
+      '<div class="rc-rpm"><i id="rc-rpmb"></i></div><div class="rc-info" id="rc-info"></div><div class="rc-hunger rc-tank" id="rc-tank"><span>' + t(this.car.def.elektro ? "dAkku" : "dTank") + '</span><i><b id="rc-tbar"></b></i><em id="rc-tpct"></em></div><div class="rc-cruise" id="rc-cruise"></div><div class="rc-cons" id="rc-cons"></div><div class="rc-help">' + (this.app.settings.manual ? t("dHelp").replace(/ · F (tanken|refuel)/, "") + " · " + t("dHelpM") : t("dHelp")) + (this.opts.besitz != null ? t("dOutHelp") : "") + "</div>");
     app.ui.appendChild(this.hud);
     this.reset();
   }
@@ -143,8 +145,19 @@ export class Drive {
       return true;
     }
     if ((e.code === "KeyE" || e.code === "KeyQ") && this.car.cruise) { const c = this.car.cruise; c.v = Math.max(20, Math.round(c.v * 3.6 / 5) * 5 + (e.code === "KeyE" ? 5 : -5)) / 3.6; return true; }
+    if (this.app.settings.manual) {   // Manuelle Schaltung (seit v0.15): Umschalt hoch, F runter; Tanken dann mit G
+      if ((e.code === "ShiftLeft" || e.code === "ShiftRight") && !e.repeat) { this.schalten(1); return true; }
+      if (e.code === "KeyF" && !e.repeat) { this.schalten(-1); return true; }
+      if (e.code === "KeyG" && !e.repeat) { this.tanken(); return true; }
+      return false;
+    }
     if (e.code === "KeyF" && !e.repeat) { this.tanken(); return true; }
     return false;
+  }
+  schalten(dir) {
+    const c = this.car; c.manual = true;
+    const r = dir > 0 ? c.shiftUp() : c.shiftDown();
+    if (r === "rpm") this.app.toast(t("dShRpm"), 1200); else if (r === "fast") this.app.toast(t("dShFast"), 1200);
   }
   pause(on) {
     this.paused = on;
@@ -161,7 +174,9 @@ export class Drive {
     this.app.ui.appendChild(this.pm);
   }
   update(dt) {
-    const c = this.car, inp = this.app.input.drive(dt);
+    const man = !!this.app.settings.manual, c = this.car; c.manual = man;
+    const inp = this.app.input.drive(dt, man);
+    if (man && !this.paused && !this.done) { if (inp.up) this.schalten(1); if (inp.down) this.schalten(-1); }
     if (inp.pause) this.pause(!this.paused);
     if (this.done) { inp.throttle = 0; inp.brake = 1; inp.steer = 0; }
     if (!this.paused) { this.steering(dt, inp); c.update(dt, inp); }

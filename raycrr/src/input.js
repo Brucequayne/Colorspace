@@ -1,6 +1,7 @@
 // ===== input.js · Tastatur und Controller =====
 // Fahren: W/↑ Gas, S/↓ Bremse (im Stand: rückwärts), A/D bzw. ←/→ lenken, Leertaste Handbremse.
-// Controller (Standard-Belegung): rechter Trigger Gas, linker Trigger Bremse, linker Stick lenken, A Handbremse, Start Pause.
+// Controller (Standard-Belegung): rechter Trigger Gas, linker Trigger Bremse, linker Stick lenken, A (oder X) Handbremse, Start Pause.
+// Manuelle Schaltung (seit v0.15): B hoch, A runter, Handbremse dann nur X.
 import { clamp } from "rc/core.js";
 
 export class Input {
@@ -15,8 +16,8 @@ export class Input {
   k(...codes) { return codes.some((c) => this.keys[c]); }
   poll() { const ps = navigator.getGamepads ? navigator.getGamepads() : []; this.pad = null; for (const p of ps) if (p && p.connected) { this.pad = p; break; } return this.pad; }
   // Fahrbefehle (0 … 1, Lenkung -1 … 1, + = rechts)
-  drive(dt) {
-    const p = this.poll(), o = { throttle: 0, brake: 0, steer: 0, hand: false, pause: false };
+  drive(dt, manual) {
+    const p = this.poll(), o = { throttle: 0, brake: 0, steer: 0, hand: false, pause: false, up: false, down: false };
     let ks = (this.k("KeyD", "ArrowRight") ? 1 : 0) - (this.k("KeyA", "ArrowLeft") ? 1 : 0);
     // Tastatur-Lenkung weich ein- und ausblenden (zurück zur Mitte schneller)
     const rate = ks === 0 || Math.sign(ks) !== Math.sign(this.steer) ? 5 : 2.6;
@@ -27,7 +28,10 @@ export class Input {
       if (Math.abs(dz) > 0.01) { o.steer = Math.sign(dz) * Math.pow(Math.abs(dz), 1.4); this.steer = o.steer; }
       const rt = p.buttons[7] ? p.buttons[7].value : 0, lt = p.buttons[6] ? p.buttons[6].value : 0;
       o.throttle = Math.max(o.throttle, rt); o.brake = Math.max(o.brake, lt);
-      if (p.buttons[0] && p.buttons[0].pressed) o.hand = true;
+      const bA = !!(p.buttons[0] && p.buttons[0].pressed), bB = !!(p.buttons[1] && p.buttons[1].pressed), bX = !!(p.buttons[2] && p.buttons[2].pressed);
+      if (bX || (bA && !manual)) o.hand = true;
+      if (manual) { if (bB && !this.prevB) o.up = true; if (bA && !this.prevA) o.down = true; }
+      this.prevA = bA; this.prevB = bB;
       const st = !!(p.buttons[9] && p.buttons[9].pressed); if (st && !this.prevStart) o.pause = true; this.prevStart = st;
     }
     return o;

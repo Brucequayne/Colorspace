@@ -19,6 +19,8 @@ addTexts({
   mYes: L2("Ja, zurücksetzen", "Yes, reset"), mNo: L2("Abbrechen", "Cancel"), mHi: L2("Hallo {n}!", "Hi {n}!"),
   mPend: L2("warten im Laptop aufs Einsammeln", "waiting in the laptop to be collected"), mSet: L2("Einstellungen", "Settings"), mBack: L2("Zurück zu Color Space", "Back to Color Space"), mAcc: L2("Kontostand", "Balance"),
   mCode: L2("Masterpasswort", "Master password"), mDev: L2("Dev-kit", "Dev kit"), mWrong: L2("Falscher Code", "Wrong code"), mFull: L2("Der Browser-Speicher dieser Seite ist voll ({n} belegt). Der Code gilt deshalb nur bis zum Schließen des Tabs. Größte Einträge: {top}.", "This site\u2019s browser storage is full ({n} used). The code therefore only lasts until you close the tab. Largest entries: {top}."), mOk: L2("Öffnen", "Open"),
+  sGear: L2("Schaltung", "Gearbox"), sAuto: L2("Automatik", "Automatic"), sMan: L2("Manuell", "Manual"),
+  sGearH: L2("Manuell: Umschalt hoch, F runter (über N bis R), Tanken dann mit G. Controller: B hoch, A runter, Handbremse X.", "Manual: Shift up, F down (via N to R), refuel with G then. Controller: B up, A down, handbrake X."),
   sSteer: L2("Lenkglättung", "Steering smoothing"), sSteerH: L2("Glättet die Tastatur-Lenkung ab 60 km/h, je schneller desto stärker. 0 % = aus, 100 % = Standard, 200 % = sehr weich.", "Smooths keyboard steering from 60 km/h, stronger the faster you go. 0 % = off, 100 % = default, 200 % = very soft."),
   sShadow: L2("Schatten", "Shadows"), sScale: L2("Auflösung", "Resolution"), sOn: L2("An", "On"), sOff: L2("Aus", "Off"),
   mSub: L2("Straßen bauen. Autos fahren. Rennen.", "Build roads. Drive cars. Race."),
@@ -40,6 +42,7 @@ export class Menu {
       '<label>' + t("sShadow") + "</label>" + seg("shadows", [[true, "sOn"], [false, "sOff"]]) +
       '<label>' + t("sScale") + "</label>" + seg("scale", [[0.6, "60 %"], [0.8, "80 %"], [1, "100 %"]]) +
       '<label>' + t("sGrass") + "</label>" + seg("grass", [[50, "50 m"], [100, "100 m"], [200, "200 m"], [0, "sFar"]]) + '<p class="rc-dim rc-shint2">' + t("sGrassH") + "</p>" +
+      '<label>' + t("sGear") + "</label>" + seg("manual", [[false, "sAuto"], [true, "sMan"]]) + '<p class="rc-dim rc-shint2">' + t("sGearH") + "</p>" +
       '<label>' + t("sSteer") + ' <b id="rc-ssv">' + s.steerSmooth + ' %</b></label><input type="range" class="rc-srange" data-sset="steerSmooth" min="0" max="200" step="10" value="' + s.steerSmooth + '"><p class="rc-dim rc-shint2">' + t("sSteerH") + "</p>" +
       "</details>" +
       '<a class="rc-mlink" href="#">← ' + t("mBack") + "</a></div>" +
@@ -63,7 +66,7 @@ export class Menu {
     };
     let h = '<div class="rc-trbox"><div class="rc-trhead"><h2>' + t("trTitle") + '</h2><button data-m="trback">' + t("trBack") + "</button></div>";
     const C = loadCars(); h += '<label class="rc-trcar"><span>' + t("trCar") + '</span><select id="rc-trcar">' + C.list.map((d, i) => '<option value="' + i + '"' + (i === C.cur ? " selected" : "") + ">" + esc(d.name || "?") + "</option>").join("") + "</select></label>";
-    h += STRECKEN.map((s) => row(s.id, tl(s.name), tl(s.info), s.auto ? s.auto.mode : "lap", s.auto ? s.auto.laps || 1 : 3, "b:" + s.id)).join("");
+    h += STRECKEN.map((s) => row(s.id, tl(s.name), tl(s.info), s.auto ? s.auto.mode : s.mode || "lap", s.auto ? s.auto.laps || 1 : s.laps || 3, "b:" + s.id)).join("");
     const R = this.app.world.race; if (raceOk(R)) h += row("editor", t("trEditor"), t("trEdInfo").replace("{n}", this.app.world.name || "Map"), R.mode, R.laps, "e:" + (this.app.world.name || "map"));
     h += '<p class="rc-dim">' + t("trHint") + "</p></div>";
     let box = this.root.querySelector(".rc-trwrap"); if (!box) { box = el("div", "rc-trwrap", ""); this.root.appendChild(box); }

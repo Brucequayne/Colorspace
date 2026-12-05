@@ -125,7 +125,8 @@ export class Car {
     this.thrS = lerp(this.thrS, ctl.throttle, 1 - Math.exp(-dt * 2.5));   // geglättetes Gas für die Schaltpunkte
     // Gangwahl und Rückwärts
     this.autoShift(dt, vf, ctl);
-    const rev = this.gear === -1, brk = rev ? ctl.throttle : ctl.brake; let thr = rev ? ctl.brake : ctl.throttle;
+    const rev = this.gear === -1, sw = rev && !this.manual, brk = sw ? ctl.throttle : ctl.brake; let thr = sw ? ctl.brake : ctl.throttle;   // manuell: auch im R ist W Gas
+
     if (this.fuel <= 0) thr = 0;                                          // Tank leer
     if (d.vmax > 0) thr *= clamp((d.vmax - Math.abs(vf) * 3.6) / 4, 0, 1);   // Höchstgeschwindigkeit begrenzt
     if (d.tcs && thr > 0) { const ms = Math.max(...this.wh.filter((w) => d.drive === "awd" || (d.drive === "fwd" ? w.front : !w.front)).map((w) => (w.contact ? Math.abs(w.sr) : 0))); if (ms > 0.12) thr *= clamp(1 - (ms - 0.12) * 6, 0.2, 1); }   // Traktionskontrolle
@@ -281,8 +282,18 @@ export class Car {
       this.scrape = Math.max(this.scrape || 0, Math.min(1, pen * 4));
     }
   }
+  // Manuelle Schaltung (seit Raycrr v0.15): R ↔ N ↔ 1 … n, schalten ohne Wartezeit hintereinander möglich.
+  // Runter in R nur fast im Stand, runter in einen Gang nur, wenn die Drehzahl danach nicht weit über den Begrenzer geht.
+  shiftUp() { const n = this.def.gears.length; if (this.gear >= n) return false; this.gear = this.gear === -1 ? 0 : this.gear + 1; this.shiftT = this.gear >= 2 ? this.def.shiftTime : 0.06; this.cruise = this.gear >= 1 ? this.cruise : null; return true; }
+  shiftDown() {
+    const d = this.def; if (this.gear === -1) return false;
+    if (this.gear === 0) { if (this.fwdSpeed() > 1.5 || this.v.length() > 4) return "fast"; this.gear = -1; this.shiftT = 0.06; return true; }
+    if (this.gear >= 2 && (this.rpmW || 0) * d.gears[this.gear - 2] / d.gears[this.gear - 1] > d.engine.red * 1.04) return "rpm";
+    this.gear--; this.shiftT = this.gear >= 1 ? d.shiftTime * 0.7 : 0.06; if (this.gear < 1) this.cruise = null; return true;
+  }
   autoShift(dt, vf, ctl) {
     const d = this.def;
+    if (this.manual) { this.revT = 0; return; }
     if (this.gear === -1) { if (ctl.throttle > 0.1 && vf > -1.5) this.gear = 1; return; }
     if (ctl.brake > 0.1 && ctl.throttle < 0.05 && vf < 0.6) { this.revT += dt; if (this.revT > 0.35) { this.gear = -1; this.revT = 0; } return; }
     this.revT = 0;

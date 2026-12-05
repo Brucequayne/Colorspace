@@ -550,7 +550,7 @@ export function mount(host, lang, stamp) {
   host.innerHTML = "";
   const root = el("div", "rc-root"); host.appendChild(root);
   const engine = new Engine(root), ui = el("div", "rc-ui"); root.appendChild(ui);
-  const settings = Object.assign({ shadows: true, scale: 1, drive: "rwd", grass: 200, steerSmooth: 100 }, store.get(KEYS.settings, {}));   // steerSmooth: Lenkglättung in % (seit Raycrr v0.13)
+  const settings = Object.assign({ shadows: true, scale: 1, drive: "rwd", grass: 200, steerSmooth: 100, manual: false }, store.get(KEYS.settings, {}));   // steerSmooth: Lenkglättung in % (seit Raycrr v0.13)
   engine.quality({ shadows: settings.shadows, scale: settings.scale });
   const world = new World(engine);
   // gespeicherte Szene, wenn sie zur aktuellen Standardkarte gehört; sonst Standardkarte laden (seit v0.20 aus raycrr/maps/hub.txt)
