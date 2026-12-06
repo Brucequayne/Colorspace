@@ -10,9 +10,11 @@ import { Bau } from "rc/carbau.js";
 import { startModell, normModell, specAusModell } from "rc/carmesh.js";
 import { loadCars, saveCars, kennwerte } from "rc/autos.js";
 import { SoundTab } from "rc/carsound.js";
-import { SPIELAUTOS, lackiert } from "rc/spielautos.js";
+import { SPIELAUTOS, lackiert, imSpiel } from "rc/spielautos.js";
 
 addTexts({
+  ceInGame: L2("im Spiel", "in game"), ceLokal: L2("lokal", "local"),
+  ceLegend: L2("„im Spiel“ = ein Auto mit diesem Namen ist fest eingebaut (alle Spieler haben es). „lokal“ (rot) = nur hier in deinem Browser – zum Einbauen exportieren und schicken. Ein lokal geändertes Spiel-Auto bleibt „im Spiel“; im Rennen fährt dann die eingebaute Fassung.", "“in game” = a car with this name is built in (all players have it). “local” (red) = only here in your browser – export it and send it to get it built in. A locally changed game car stays “in game”; races use the built-in version."),
   ceUndo: L2("Rückgängig (Strg+Z)", "Undo (Ctrl+Z)"), ceRedo: L2("Wiederholen (Strg+Y)", "Redo (Ctrl+Y)"),
   ceSpiel: L2("Spiel-Autos", "Game cars"), ceSpielHint: L2("Fügt eine Kopie des Spiel-Autos zu deiner Liste hinzu. Änderungen gelten nur für deine Kopie.", "Adds a copy of the game car to your list. Changes only affect your copy."),
   ceTabSn: L2("Sound", "Sound"),
@@ -128,7 +130,8 @@ export class CarEditor {
   }
   liste() {
     const L = this.root.querySelector("#rc-celist");
-    L.innerHTML = "<h4>" + t("ceCars") + '</h4><div class="rc-cecars">' + this.C.list.map((d, i) => '<button data-car="' + i + '" aria-pressed="' + (i === this.C.cur) + '"><i style="background:' + esc(d.color) + '"></i>' + esc(d.name || "?") + "</button>").join("") + "</div>" +
+    L.innerHTML = "<h4>" + t("ceCars") + '</h4><div class="rc-cecars">' + this.C.list.map((d, i) => { const sp = imSpiel(d); return '<button data-car="' + i + '" aria-pressed="' + (i === this.C.cur) + '"' + (sp ? "" : ' class="rc-celoc"') + '><i style="background:' + esc(d.color) + '"></i><span>' + esc(d.name || "?") + "</span><em" + (sp ? "" : ' class="rc-celoc"') + ">" + t(sp ? "ceInGame" : "ceLokal") + "</em></button>"; }).join("") + "</div>" +
+      '<p class="rc-dim rc-celeg">' + t("ceLegend") + "</p>" +   /* seit v0.17: im Spiel (spielautos.js, gleicher Name) oder nur lokal in diesem Browser */
       '<p class="rc-dim">' + esc(this.d.name) + " " + t("ceActive") + "</p>" +
       '<div class="rc-btns rc-col"><button data-c="new">' + t("ceNew") + '</button><button data-c="dup">' + t("ceDup") + '</button><button data-c="del"' + (this.C.list.length < 2 ? " disabled" : "") + ">" + t("ceDel") + "</button>" +
       '<button data-c="exp">' + t("ceExp") + '</button><button data-c="copy">' + t("ceCopy") + '</button><button data-c="imp">' + t("ceImp") + '</button><button data-c="reset">' + t("ceReset") + "</button></div>" +

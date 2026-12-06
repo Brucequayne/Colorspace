@@ -281,3 +281,11 @@ Große Schlüssel (Liste `BIG` in `src/core.js`) liegen in IndexedDB (Datenbank 
 - Curb-Sound (`curbsound.js`, neu in `MODULES`): je Rad Anteil der Reifenbreite auf dem Curb (5 Messpunkte über 26 cm), für jede Fuge (`RIPPE` = 0,32 m) ein kurzer synthetischer Schlag, Lautstärke linear mit dem Anteil.
 - Strecke „Rennen 2: Nürnbergring“ (`strecken/Rennen_2_Nuernbergring.txt`, 1 Runde, 13 Checkpoints).
 - v0.16.1: Curb-Sound = Noahs `sounds/curb.wav` (Lautstärke je Schlag 0,75 = Lautheit seines 100-km/h-Beispiels), ein Schlag je Curb-Streifen (`RIPPE` 2,2 m → 12,6 Schläge/s bei 100 km/h, gemessen in seinem Beispiel ≈ 0,077 s Abstand). Ohne Datei: synthetischer Ersatz.
+
+## Update v0.17 (06.12.2026)
+- Hauptmenü: „Spielen“ ausgegraut (`disabled`, bis Noah den neuen Racing-Hub liefert), „Rennstrecken“ ist der Hauptknopf.
+- `strecken.js`: Testring und Hub-Sprint entfernt (gen/map-Einträge funktionieren weiter).
+- Rundenzahl 1–20 je Rundkurs im Menü (`raycrr-runden-v1` je Strecken-id), übergeben als `opts.laps` an Drive; Drive nimmt eine Kopie von `world.race` mit dieser Rundenzahl (die Map selbst bleibt unverändert). Bestzeiten fürs Rennen gelten je Rundenzahl (wie vorher `best.race[laps]`).
+- Auto-Wahl als eigener Schritt (menu.js `pick`, `pickUI`, `statsHTML`, `zeigeAuto`, `pickGo`): Welt ausgeblendet wie im Auto-Ersteller, Bühne mit drehendem Modell (`autoModell` aus objekte.js), Lackfarben aus `spielautos.js`, 15 Werte (0–100, Spitze, Verbrauch simuliert über `kennwerte`, Cache `KENN`). Start über `app.raceTrack(strecke, { carDef, laps })`. Letzte Wahl in `raycrr-autowahl-v1`.
+- `spielautos.js`: Lambotti Faro (Noahs Export vom 06.12.), `imSpiel(def)` = Spiel-Auto mit gleichem Namen. Im Spiel nur Sprotto, Columbus, Faro; lokale Autos (Auto-Ersteller) erscheinen in der Auto-Wahl nur mit Dev-kit-Code und rot.
+- Auto-Ersteller: Liste zeigt „im Spiel“ / rot „lokal“ (Abgleich über den Namen).

@@ -16,6 +16,24 @@ import { autosave, savedIsCurrent, loadStandard, loadSaved, loadText, fetchTrack
 import { autoRace } from "rc/strecken.js";
 
 const CSS = `
+/* Raycrr v0.17: Runden-Wahl, Auto-Wahl mit Vorschau und Fahrzeugwerten, lokale Autos rot */
+.rc-trwrap[hidden]{display:none!important}
+.rc-trlaps{display:inline-flex;align-items:center;gap:6px;margin-right:12px;color:#ED6A5E}.rc-trlaps select{padding:2px 4px;background:#26292E;color:#fff;border:1px solid #44474D;font:inherit;font-weight:700}
+.rc-menu.rc-picking{background:none}.rc-menu.rc-picking>.rc-reset,.rc-menu.rc-picking>.rc-devbox,.rc-menu.rc-picking>.rc-mfoot{display:none}
+.rc-pick{position:absolute;inset:0;pointer-events:none}.rc-pick>*{pointer-events:auto}
+.rc-pkhead{position:absolute;left:4vw;top:22px;display:flex;align-items:center;gap:16px;background:rgba(22,23,26,.9);padding:10px 16px 10px 12px}.rc-pkhead h2{margin:0;font-size:28px;color:#fff}.rc-pkhead small{color:#C6C5B9;font-weight:700;font-size:14px}
+.rc-pkl{position:absolute;left:4vw;top:112px;width:250px;max-height:calc(100vh - 200px);overflow-y:auto;background:rgba(22,23,26,.9);border-left:4px solid #ED6A5E;padding:12px}
+.rc-pkl h4{margin:12px 0 6px;color:#ED6A5E;font-size:13px}
+.rc-pkcars{display:flex;flex-direction:column;gap:4px}.rc-pkcars button{display:flex;align-items:center;gap:8px;text-align:left;padding:9px 10px!important;font-size:15px!important}.rc-pkcars button[aria-pressed="true"]{background:#4A6D7C;border-color:#62929E;color:#fff}
+.rc-pkcars i{width:14px;height:14px;flex:none;border:1px solid rgba(255,255,255,.4)}
+.rc-root .rc-pkloc,.rc-root .rc-pkcars button.rc-pkloc{color:#FF5A4C!important}
+.rc-pkr{position:absolute;right:4vw;top:22px;width:340px;max-height:calc(100vh - 120px);overflow-y:auto;background:rgba(22,23,26,.9);border-right:4px solid #ED6A5E;padding:14px 16px}
+.rc-pkr h3{margin:0 0 6px;font-size:22px;color:#fff}.rc-pkr h4{margin:6px 0 2px;color:#C6C5B9;font-size:13px}
+.rc-pkstats{display:flex;flex-direction:column;gap:5px;margin-top:6px}.rc-pkstats>div{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:13px;color:#C6C5B9}.rc-pkstats b{color:#fff;font-variant-numeric:tabular-nums;text-align:right}
+.rc-pkbar{grid-column:1/3;display:block;height:4px;background:#34383C}.rc-pkbar b{display:block;height:100%;background:#62929E}
+.rc-pkgo{position:absolute;left:50%;bottom:34px;transform:translateX(-50%);font-size:20px!important;padding:14px 42px!important}
+.rc-pkdrag{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);margin:0;color:#A9ACB2;font-size:12px;pointer-events:none!important}
+@media (max-width:900px){.rc-pkl{width:190px}.rc-pkr{width:260px;top:96px}}
 /* Raycrr v0.12: Rennstrecken, Rennanzeige, Maussteuerung */
 .rc-mbox[hidden]{display:none!important}
 .rc-srange{width:100%;accent-color:#ED6A5E;margin:2px 0 0}
@@ -526,7 +544,7 @@ button.rc-slot2.rc-wot{width:auto;height:auto;min-height:72px;flex-direction:col
 .rc-cons{position:absolute;left:20px;bottom:70px;color:#ECEAE4;font-weight:700;font-size:13px;text-shadow:0 1px 4px rgba(0,0,0,.8);font-variant-numeric:tabular-nums}
 .rc-celist{background:rgba(22,23,26,.95);border:1px solid #2E3035;padding:10px;overflow-y:auto;width:250px}.rc-celist h4{margin:0 0 4px;font-size:13px;color:#A9ACB2}.rc-celist p{font-size:12px;line-height:1.4;margin:6px 0 0}
 .rc-cecars{display:flex;flex-direction:column;gap:4px}.rc-cecars button{display:flex;align-items:center;gap:8px;text-align:left;padding:7px 9px!important}.rc-cecars button[aria-pressed="true"]{background:#4A6D7C;border-color:#62929E;color:#fff}
-.rc-cecars i{width:14px;height:14px;flex:none;border:1px solid rgba(255,255,255,.4)}
+.rc-cecars i{width:14px;height:14px;flex:none;border:1px solid rgba(255,255,255,.4)}.rc-cecars span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}.rc-cecars em{font-style:normal;font-size:11px;color:#7FC8D4;flex:none}.rc-root .rc-cecars .rc-celoc{color:#FF5A4C}.rc-celeg{font-size:11px}
 .rc-celist .rc-btns{flex-direction:row;flex-wrap:wrap;gap:4px;margin-top:8px}.rc-celist .rc-btns button{flex:1 1 45%;font-size:12px!important;padding:6px 6px!important}
 .rc-cepanel{width:340px}.rc-cetabs{margin-left:10px}.rc-cetabs button{min-width:84px}.rc-ceauto em{color:#7FC8D4!important}
 .rc-cbpanel h4{margin:12px 0 5px;font-size:12px;color:#A9ACB2;text-transform:none}.rc-cbpanel h4:first-child{margin-top:0}.rc-cbtools{display:grid;grid-template-columns:1fr 1fr;gap:4px}.rc-cbtools button{font-size:12px!important;padding:6px 6px!important;text-align:left}
@@ -565,8 +583,9 @@ export function mount(host, lang, stamp) {
     app.mode = name === "editor" ? new Editor(app) : name === "drive" ? new Drive(app, opts) : name === "play" ? new Play(app, opts) : name === "house" ? new HouseEditor(app) : name === "char" ? new CharEditor(app, opts) : name === "cars" ? new CarEditor(app) : new Menu(app, opts);
   };
   // Rennstrecke laden und losfahren (Eintrag aus STRECKEN oder { id: "editor" } = eigene Map)
-  app.raceTrack = (tr) => {
-    if (tr.id === "editor") { app.go("drive", { race: true, track: tr, fromTracks: true }); return Promise.resolve(true); }
+  app.raceTrack = (tr, extra) => {   /* extra (seit v0.17): { carDef, laps } aus der Auto-Wahl */
+    const o = Object.assign({ race: true, track: tr, fromTracks: true }, extra || {});
+    if (tr.id === "editor") { app.go("drive", o); return Promise.resolve(true); }
     if (app.mode) { app.mode.dispose(); app.mode = null; }
     const wait = el("div", "rc-loadmap", "<b>" + (PR.lang === "en" ? "Loading track…" : "Strecke wird geladen …") + "</b>"); ui.appendChild(wait);
     return new Promise((res) => setTimeout(res, 30)).then(() => {
@@ -578,7 +597,7 @@ export function mount(host, lang, stamp) {
       if (ok && tr.auto) world.race = autoRace(world, tr.auto);
       app.trackOn = tr;
       if (!ok) { app.toast(PR.lang === "en" ? "Could not load the track." : "Strecke konnte nicht geladen werden."); app.go("menu", { tracks: true }); return false; }
-      app.go("drive", { race: true, track: tr, fromTracks: true }); return true;
+      app.go("drive", o); return true;
     });
   };
   app.toast = (msg, ms) => { const tEl = el("div", "rc-toast", ""); tEl.textContent = msg; ui.appendChild(tEl); setTimeout(() => tEl.remove(), ms || 2600); };

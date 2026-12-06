@@ -49,7 +49,8 @@ export class Drive {
     this.onBl = () => { this.alt = false; };
     window.addEventListener("pointermove", this.onMP); window.addEventListener("keyup", this.onKU); window.addEventListener("blur", this.onBl);
     // Rennen (seit Raycrr v0.12): Tore aus world.race, Zeiten gegen die Bestzeit, Ghost der Bestzeit
-    const RC = this.world.race; this.raceOn = !!(this.opts.race && raceOk(RC));
+    let RC = this.world.race; if (RC && RC.mode === "lap" && this.opts.laps) RC = Object.assign({}, RC, { laps: Math.max(1, Math.min(20, this.opts.laps | 0)) });   /* Rundenzahl aus dem Menü (seit v0.17) */
+    this.raceOn = !!(this.opts.race && raceOk(RC));
     if (this.opts.race && !this.raceOn) this.app.toast(t("dRaceNo"));
     this.gates = new GateMarkers(this.world);
     if (this.raceOn) {

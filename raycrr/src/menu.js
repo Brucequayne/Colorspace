@@ -4,7 +4,14 @@ import { t, addTexts, L2, tl, el, esc, store, KEYS, DEV_CODE, PR, isDev, unlockD
 import { geld, euro, offen, charakter, reset } from "rc/save.js";
 import { STRECKEN } from "rc/strecken.js";
 import { BEST_KEY, raceOk, fmtTime } from "rc/race.js";
-import { loadCars, saveCars } from "rc/autos.js";
+import { loadCars, kennwerte } from "rc/autos.js";
+import { SPIELAUTOS, lackiert, farbName, imSpiel } from "rc/spielautos.js";
+import { autoModell } from "rc/objekte.js";
+import { normCar, peakPS, peakNm } from "rc/car.js";
+import { normModell, startModell, specAusModell } from "rc/carmesh.js";
+
+const RUNDEN_KEY = "raycrr-runden-v1", WAHL_KEY = "raycrr-autowahl-v1";   // gewählte Rundenzahl je Strecke, zuletzt gewähltes Auto (seit v0.17)
+const KENN = new Map();   // simulierte Kennwerte je Auto (0–100, Spitze, Verbrauch), einmal je Sitzung
 
 addTexts({
   sGrass: L2("Gras-Sichtweite", "Grass view distance"), sFar: L2("Unbegrenzt", "Unlimited"), sGrassH: L2("Weniger Gras = schneller auf langsamen Rechnern", "Less grass = faster on slow computers"),
@@ -12,7 +19,12 @@ addTexts({
   trLap: L2("{n} Runden", "{n} laps"), trLap1: L2("1 Runde", "1 lap"), trOne: L2("One-Way", "One-way"), trBestLap: L2("Beste Runde {t}", "Best lap {t}"), trBestRun: L2("Bestzeit {t}", "Best time {t}"), trNone: L2("noch keine Zeit", "no time yet"),
   trEditor: L2("Deine Editor-Map", "Your editor map"), trEdInfo: L2("{n} · Tore aus dem Map-Editor (Werkzeug Rennen)", "{n} · gates from the map editor (race tool)"), trCar: L2("Auto", "Car"),
   trHint: L2("Bestzeiten und Ghost gelten je Strecke. Ändern sich die Tore einer Strecke, beginnen die Bestzeiten neu.", "Best times and ghost are per track. If a track's gates change, best times start over."),
-  mPlay: L2("Spielen", "Play"), mMap: L2("Map-Editor", "Map editor"), mHouse: L2("Haus-Editor", "House editor"), mCars: L2("Auto-Ersteller", "Car creator"),
+  mPlay: L2("Spielen", "Play"), mPlaySoon: L2("kommt mit dem neuen Racing-Hub", "coming with the new racing hub"),
+  trLaps: L2("Runden", "Laps"), pkTitle: L2("Auto wählen", "Choose your car"), pkBack: L2("← Strecken", "← Tracks"), pkGo: L2("Los", "Go"), pkLocal: L2("Nur lokal (noch nicht im Spiel)", "Local only (not in the game yet)"),
+  pkLack: L2("Lackfarbe", "Paint"), pkOwn: L2("eigene Farbe", "own colour"), pkCalc: L2("wird gemessen …", "measuring …"), pkDrag: L2("Ziehen = Auto drehen", "Drag = rotate car"),
+  stPS: L2("Leistung", "Power"), stNm: L2("Drehmoment", "Torque"), stKg: L2("Gewicht", "Weight"), stKgPS: L2("Leistungsgewicht", "Power-to-weight"), st100: L2("0–100 km/h", "0–100 km/h"), stVmax: L2("Höchstgeschwindigkeit", "Top speed"),
+  stDrv: L2("Antrieb", "Drive"), stGear: L2("Getriebe", "Gearbox"), stGears: L2("{n} Gänge", "{n} gears"), stGear1: L2("1 Gang", "1 gear"), stRed: L2("Drehzahl max.", "Max. rpm"), stGrip: L2("Reifenhaftung", "Tyre grip"), stBrake: L2("Bremsen", "Brakes"),
+  stCw: L2("Luftwiderstand (cw)", "Drag (cd)"), stHelp: L2("Fahrhilfen", "Driver aids"), stNone: L2("keine", "none"), stTank: L2("Tank", "Fuel tank"), stAkku: L2("Akku", "Battery"), stL100: L2("Verbrauch bei 100 km/h", "Consumption at 100 km/h"), stLen: L2("Länge × Breite", "Length × width"), mMap: L2("Map-Editor", "Map editor"), mHouse: L2("Haus-Editor", "House editor"), mCars: L2("Auto-Ersteller", "Car creator"),
   mChar: L2("Charakter", "Character"), mReset: L2("Spielstand zurücksetzen", "Reset progress"),
   mSure: L2("Bist du dir sicher? Dein gesamter Spielfortschritt geht verloren.", "Are you sure? All your progress will be lost."),
   mSureSub: L2("Geld, Finanzen und Charakter werden gelöscht. Maps und Häuser aus den Editoren bleiben erhalten.", "Money, finances and character are deleted. Maps and houses from the editors are kept."),
@@ -36,8 +48,8 @@ export class Menu {
     this.root = el("div", "rc-menu",
       '<div class="rc-mbox"><h1>RAY<span>CRR</span></h1><p class="rc-msub">' + t("mSub") + '</p>' +
       '<div class="rc-macc"><span>' + t("mAcc") + "</span><b>" + euro(geld()) + "</b></div>" +
-      '<button class="rc-mb rc-pri" data-m="play">' + t("mPlay") + (charakter() ? " <small>" + esc(t("mHi").replace("{n}", charakter().name)) + "</small>" : "") + "</button>" +
-      '<button class="rc-mb" data-m="tracks">' + t("mTracks") + "</button>" +
+      '<button class="rc-mb" data-m="play" disabled title="' + esc(t("mPlaySoon")) + '">' + t("mPlay") + " <small>" + esc(t("mPlaySoon")) + "</small></button>" +   /* v0.17: ausgegraut, bis Noah den Racing-Hub neu gebaut hat */
+      '<button class="rc-mb rc-pri" data-m="tracks">' + t("mTracks") + (charakter() ? " <small>" + esc(t("mHi").replace("{n}", charakter().name)) + "</small>" : "") + "</button>" +
       '<button class="rc-mb" data-m="char">' + t("mChar") + "</button>" +
       '<details class="rc-set"><summary>' + t("mSet") + "</summary>" +
       '<label>' + t("sShadow") + "</label>" + seg("shadows", [[true, "sOn"], [false, "sOff"]]) +
@@ -55,27 +67,107 @@ export class Menu {
     app.ui.appendChild(this.root);
     this.root.addEventListener("click", (e) => this.click(e));
     this.root.addEventListener("input", (e) => { const k = e.target.getAttribute && e.target.getAttribute("data-sset"); if (!k) return; const S = this.app.settings; S[k] = +e.target.value; store.set(KEYS.settings, S); const em = this.root.querySelector(k === "fov" ? "#rc-sfv" : "#rc-ssv"); if (em) em.textContent = S[k] + (k === "fov" ? "°" : " %"); });
-    this.root.addEventListener("change", (e) => { if (e.target.id === "rc-trcar") { const C = loadCars(); C.cur = +e.target.value; saveCars(C); } });
+    this.root.addEventListener("change", (e) => { const id = e.target.getAttribute && e.target.getAttribute("data-laps"); if (id) { const R = store.get(RUNDEN_KEY, {}); R[id] = +e.target.value; store.set(RUNDEN_KEY, R); } });
+    // Auto-Vorschau drehen: Ziehen auf freier Fläche (nicht in den Feldern)
+    this.onPD = (e) => { if (!this.pk || e.target.closest(".rc-pkl,.rc-pkr,.rc-pkhead,.rc-pkgo")) return; this.pk.drag = e.clientX; this.pk.spin = 0; };
+    this.onPM = (e) => { if (!this.pk || this.pk.drag == null) return; this.pk.a -= (e.clientX - this.pk.drag) * 0.01; this.pk.drag = e.clientX; };
+    this.onPU = () => { if (this.pk && this.pk.drag != null) { this.pk.drag = null; this.pk.spin = 1.5; } };
+    this.root.addEventListener("pointerdown", this.onPD); window.addEventListener("pointermove", this.onPM); window.addEventListener("pointerup", this.onPU);
     if (opts && opts.tracks) this.tracks();
   }
   // Rennstrecken (seit Raycrr v0.12): eingebaute Strecken + eigene Editor-Map, Bestzeit je Strecke, Auto-Wahl
   tracks() {
     const all = store.get(BEST_KEY, {}), best = (pre) => { let lap = null, run = null; Object.keys(all).forEach((k) => { if (k.indexOf(pre + "|") !== 0) return; const e = all[k]; if (e.lap && (lap == null || e.lap.t < lap)) lap = e.lap.t; if (e.run && (run == null || e.run.t < run)) run = e.run.t; }); return { lap: lap, run: run }; };
+    const RN = store.get(RUNDEN_KEY, {});
     const row = (id, name, info, mode, laps, pre) => {
       const b = best(pre), bt = mode === "one" ? (b.run != null ? t("trBestRun").replace("{t}", fmtTime(b.run)) : t("trNone")) : (b.lap != null ? t("trBestLap").replace("{t}", fmtTime(b.lap)) : t("trNone"));
-      const m = mode === "one" ? t("trOne") : laps === 1 ? t("trLap1") : t("trLap").replace("{n}", laps);
-      return '<div class="rc-trk"><div><b>' + esc(name) + '</b><small>' + esc(info) + '</small><span><i>' + m + "</i>" + bt + '</span></div><button class="rc-pri" data-tr="' + esc(id) + '">' + t("trGo") + "</button></div>";
+      // Rundkurs (seit v0.17): Rundenzahl 1–20 selbst wählen, gemerkt je Strecke
+      const n = Math.max(1, Math.min(20, RN[id] || laps || 1));
+      const m = mode === "one" ? "<i>" + t("trOne") + "</i>" : '<label class="rc-trlaps"><select data-laps="' + esc(id) + '">' + Array.from({ length: 20 }, (_, k) => '<option value="' + (k + 1) + '"' + (k + 1 === n ? " selected" : "") + ">" + (k + 1) + "</option>").join("") + "</select>" + t("trLaps") + "</label>";
+      return '<div class="rc-trk"><div><b>' + esc(name) + '</b><small>' + esc(info) + '</small><span>' + m + bt + '</span></div><button class="rc-pri" data-tr="' + esc(id) + '">' + t("trGo") + "</button></div>";
     };
     let h = '<div class="rc-trbox"><div class="rc-trhead"><h2>' + t("trTitle") + '</h2><button data-m="trback">' + t("trBack") + "</button></div>";
-    const C = loadCars(); h += '<label class="rc-trcar"><span>' + t("trCar") + '</span><select id="rc-trcar">' + C.list.map((d, i) => '<option value="' + i + '"' + (i === C.cur ? " selected" : "") + ">" + esc(d.name || "?") + "</option>").join("") + "</select></label>";
     h += STRECKEN.map((s) => row(s.id, tl(s.name), tl(s.info), s.auto ? s.auto.mode : s.mode || "lap", s.auto ? s.auto.laps || 1 : s.laps || 3, "b:" + s.id)).join("");
     const R = this.app.world.race; if (raceOk(R)) h += row("editor", t("trEditor"), t("trEdInfo").replace("{n}", this.app.world.name || "Map"), R.mode, R.laps, "e:" + (this.app.world.name || "map"));
     h += '<p class="rc-dim">' + t("trHint") + "</p></div>";
     let box = this.root.querySelector(".rc-trwrap"); if (!box) { box = el("div", "rc-trwrap", ""); this.root.appendChild(box); }
-    box.innerHTML = h; this.root.querySelector(".rc-mbox").hidden = true;
+    box.innerHTML = h; box.hidden = false; this.root.querySelector(".rc-mbox").hidden = true;
+  }
+  // ---------- Auto-Wahl (seit v0.17): eigener Schritt nach der Strecke, drehendes Modell, Lackfarbe, Fahrzeugwerte ----------
+  autoListe() {
+    const L = SPIELAUTOS.map((a) => ({ k: "s:" + a.id, a: a, name: a.def.name, spiel: true }));
+    // lokale Autos aus dem Auto-Ersteller, die (noch) nicht im Spiel sind: nur mit Dev-kit-Code, rot markiert
+    if (isDev()) loadCars().list.forEach((d, i) => { if (imSpiel(d)) return; const c = JSON.parse(JSON.stringify(d)); c.mdl = normModell(c.mdl) || startModell(c); specAusModell(c); L.push({ k: "l:" + i, a: { id: "lokal", farben: [[L2("eigene Farbe", "own colour"), c.color]], def: c }, name: d.name || "?", spiel: false }); });
+    return L;
+  }
+  pick(S) {
+    const w = this.root.querySelector(".rc-trwrap"); if (w) w.hidden = true;
+    const W = store.get(WAHL_KEY, {}), L = this.autoListe(), cur = L.find((c) => c.k === W.k) || L[0];
+    this.pk = { S: S, L: L, c: cur, l: cur.spiel ? Math.max(0, Math.min(cur.a.farben.length - 1, W.l | 0)) : 0, a: 0.6, spin: 0, drag: null };
+    if (!this.stage) {
+      this.hid = [this.app.world.terrain.group, this.app.world.roadGroup, this.app.world.veg.group, this.app.world.houseGroup, this.app.world.objs && this.app.world.objs.group].filter(Boolean).map((g) => [g, g.visible]); this.hid.forEach((h) => { h[0].visible = false; });
+      this.stage = new THREE.Group(); this.app.engine.scene.add(this.stage);
+      const gp = new THREE.Mesh(new THREE.CircleGeometry(9, 64), new THREE.MeshLambertMaterial({ color: 0x475657 })); gp.rotation.x = -Math.PI / 2; gp.receiveShadow = true; this.stage.add(gp);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(3.3, 3.42, 96), new THREE.MeshBasicMaterial({ color: 0xED6A5E })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01; this.stage.add(ring);
+    }
+    this.root.classList.add("rc-picking"); this.pickUI(); this.zeigeAuto();
+  }
+  pickClose() {
+    if (this.car) { this.stage.remove(this.car); this.car = null; }
+    if (this.stage) { this.app.engine.scene.remove(this.stage); this.stage.traverse((o) => { if (o.geometry && o.parent === this.stage) o.geometry.dispose(); }); this.stage = null; }
+    if (this.hid) { this.hid.forEach((h) => { h[0].visible = h[1]; }); this.hid = null; }
+    const p = this.root.querySelector(".rc-pick"); if (p) p.remove(); this.root.classList.remove("rc-picking"); this.pk = null;
+  }
+  laps(S) { const id = S.id, R = store.get(RUNDEN_KEY, {}); return Math.max(1, Math.min(20, R[id] || S.laps || (S.auto && S.auto.laps) || 1)); }
+  lapMode(S) { return S.id === "editor" ? (this.app.world.race || {}).mode || "lap" : S.auto ? S.auto.mode : S.mode || "lap"; }
+  pickUI() {
+    const P = this.pk, S = P.S, c = P.c, A = c.a;
+    const nm = S.id === "editor" ? t("trEditor") : tl(S.name), lm = this.lapMode(S) === "one" ? t("trOne") : (this.laps(S) === 1 ? t("trLap1") : t("trLap").replace("{n}", this.laps(S)));
+    const item = (x) => '<button data-pk="' + esc(x.k) + '" aria-pressed="' + (x === c) + '"' + (x.spiel ? "" : ' class="rc-pkloc"') + '><i style="background:' + esc(x.spiel ? x.a.farben[x === c ? P.l : 0][1] : x.a.def.color) + '"></i>' + esc(x.name) + "</button>";
+    const sp = P.L.filter((x) => x.spiel), lo = P.L.filter((x) => !x.spiel);
+    let h = '<div class="rc-pkhead"><button data-m="pkback">' + t("pkBack") + "</button><div><h2>" + t("pkTitle") + "</h2><small>" + esc(nm) + " · " + lm + "</small></div></div>";
+    h += '<div class="rc-pkl"><div class="rc-pkcars">' + sp.map(item).join("") + "</div>" + (lo.length ? "<h4>" + t("pkLocal") + '</h4><div class="rc-pkcars">' + lo.map(item).join("") + "</div>" : "") + "</div>";
+    h += '<div class="rc-pkr"><h3' + (c.spiel ? "" : ' class="rc-pkloc"') + ">" + esc(c.name) + "</h3>" +
+      "<h4>" + t("pkLack") + ": " + esc(c.spiel ? farbName(A, P.l) : t("pkOwn")) + '</h4><div class="rc-lack">' + A.farben.map((f, i) => '<button data-pkl="' + i + '" title="' + esc(tl(f[0])) + '" aria-pressed="' + (i === P.l) + '" style="background:' + f[1] + '"></button>').join("") + "</div>" +
+      '<div class="rc-pkstats" id="rc-pkstats">' + this.statsHTML(A.def, c.k) + "</div></div>";
+    h += '<button class="rc-pri rc-pkgo" data-m="pkgo">' + t("pkGo") + ' →</button><p class="rc-pkdrag">' + t("pkDrag") + "</p>";
+    let box = this.root.querySelector(".rc-pick"); if (!box) { box = el("div", "rc-pick", ""); this.root.appendChild(box); }
+    box.innerHTML = h;
+    if (!KENN.has(c.k)) { clearTimeout(this.kT); this.kT = setTimeout(() => { let k = null; try { k = kennwerte(A.def); } catch (e) { k = {}; } KENN.set(c.k, k); if (this.pk && this.pk.c === c) { const s = this.root.querySelector("#rc-pkstats"); if (s) s.innerHTML = this.statsHTML(A.def, c.k); } }, 60); }
+  }
+  // die wichtigsten Fahrzeugwerte; Balken mit festen Skalen (vergleichbar zwischen allen Autos)
+  statsHTML(d0, key) {
+    const d = normCar(d0), K = KENN.get(key), ps = peakPS(d), nm = peakNm(d), de = PR.lang !== "en", num = (x, n) => x.toLocaleString(de ? "de-DE" : "en-GB", { minimumFractionDigits: n || 0, maximumFractionDigits: n || 0 });
+    const bar = (f) => '<i class="rc-pkbar"><b style="width:' + Math.round(Math.max(0.03, Math.min(1, f)) * 100) + '%"></b></i>';
+    const row = (k, v, f) => '<div><span>' + t(k) + "</span><b>" + v + "</b>" + (f == null ? "" : bar(f)) + "</div>";
+    const wait = '<em class="rc-dim">' + t("pkCalc") + "</em>", DRV = { rwd: L2("Heck", "RWD"), fwd: L2("Front", "FWD"), awd: L2("Allrad", "AWD") };
+    const hilf = [d.abs ? "ABS" : "", d.tcs ? (de ? "ASR" : "TCS") : ""].filter(Boolean).join(" · ") || t("stNone");
+    return row("stPS", num(ps) + " PS", ps / 650) + row("stNm", num(nm) + " Nm", nm / 750) +
+      row("st100", K ? (K.t100 ? num(K.t100, 1) + " s" : "–") : wait, K && K.t100 ? (12 - K.t100) / 9.5 : null) +
+      row("stVmax", K ? num(K.vmax) + " km/h" : wait, K ? (K.vmax - 100) / 240 : null) +
+      row("stKg", num(d.mass) + " kg") + row("stKgPS", num(d.mass / ps, 1) + " kg/PS", (14 - d.mass / ps) / 12) +
+      row("stGrip", num(d.tire.mu, 2) + " µ", (d.tire.mu - 0.8) / 0.75) + row("stBrake", num(d.brake) + " Nm", d.brake / 5200) +
+      row("stDrv", tl(DRV[d.drive] || DRV.rwd)) + row("stGear", d.elektro || d.gears.length === 1 ? t("stGear1") : t("stGears").replace("{n}", d.gears.length)) +
+      row("stRed", num(d.engine.red) + (de ? " U/min" : " rpm")) + row("stCw", num(d.cd, 2)) + row("stHelp", hilf) +
+      row(d.elektro ? "stAkku" : "stTank", d.elektro ? num(d.akku) + " kWh" : num(d.tank) + " l") +
+      (d.elektro ? "" : row("stL100", K ? (K.l100 ? num(K.l100, 1) + " l/100 km" : "–") : wait));
+  }
+  zeigeAuto() {
+    const P = this.pk; if (!P) return;
+    if (this.car) { this.stage.remove(this.car); this.car = null; }
+    this.car = autoModell(P.c.a, P.l, this.app.world); this.stage.add(this.car);
+  }
+  pickGo() {
+    const P = this.pk; if (!P) return; const c = P.c, S = P.S;
+    store.set(WAHL_KEY, { k: c.k, l: P.l });
+    const def = c.spiel ? lackiert(c.a, P.l) : JSON.parse(JSON.stringify(loadCars().list[+c.k.slice(2)]));
+    const ex = { carDef: def }; if (this.lapMode(S) === "lap") ex.laps = this.laps(S);
+    this.app.raceTrack(S, ex);
   }
   click(e) {
-    const tr = e.target.closest("[data-tr]"); if (tr) { const id = tr.getAttribute("data-tr"), S = id === "editor" ? { id: "editor" } : STRECKEN.find((x) => x.id === id); if (S) this.app.raceTrack(S); return; }
+    const tr = e.target.closest("[data-tr]"); if (tr) { const id = tr.getAttribute("data-tr"), S = id === "editor" ? { id: "editor" } : STRECKEN.find((x) => x.id === id); if (S) this.pick(S); return; }
+    const pc = e.target.closest("[data-pk]"); if (pc && this.pk) { const c = this.pk.L.find((x) => x.k === pc.getAttribute("data-pk")); if (c && c !== this.pk.c) { this.pk.c = c; this.pk.l = 0; this.pickUI(); this.zeigeAuto(); } return; }
+    const pl = e.target.closest("[data-pkl]"); if (pl && this.pk) { this.pk.l = +pl.getAttribute("data-pkl"); this.pickUI(); this.zeigeAuto(); return; }
     const b = e.target.closest("[data-m],[data-set]"); if (!b) return;
     const s = this.app.settings;
     if (b.hasAttribute("data-set")) {
@@ -87,6 +179,8 @@ export class Menu {
     if (m === "play") this.app.go(charakter() ? "play" : "char", { first: true });
     else if (m === "char") this.app.go("char");
     else if (m === "tracks") this.tracks();
+    else if (m === "pkback") { this.pickClose(); this.tracks(); }
+    else if (m === "pkgo") this.pickGo();
     else if (m === "trback") { const w = this.root.querySelector(".rc-trwrap"); if (w) w.remove(); this.root.querySelector(".rc-mbox").hidden = false; }
     else if (m === "reset") this.askReset();
     else if (m === "resetyes") { reset(); this.app.go("char", { first: true }); }
@@ -117,6 +211,13 @@ export class Menu {
   }
   key() { return false; }
   update(dt) {
+    if (this.pk) {   // Auto-Wahl: Kamera steht, das Auto dreht sich langsam (Ziehen dreht von Hand)
+      const P = this.pk; if (P.drag == null) { if (P.spin > 0) P.spin -= dt; else P.a += dt * 0.35; }
+      if (this.car) this.car.rotation.y = P.a;
+      const cam = this.app.engine.camera, w = innerWidth / Math.max(1, innerHeight), dist = w < 1.2 ? 14 : 11;
+      cam.position.set(0, 2.3, dist); cam.lookAt(0, 0.55, 0); if (cam.fov !== 40) { cam.fov = 40; cam.updateProjectionMatrix(); }
+      this.app.engine.focus(new THREE.Vector3(0, 0, 0)); return;
+    }
     // Kamera kreist langsam um das Zuhause
     this.a += dt * 0.07;
     const h = this.app.world.home(), cx = h ? h.e.x : 0, cz = h ? h.e.z : 0, cy = h ? h.e.y : 0;
@@ -125,5 +226,5 @@ export class Menu {
     if (cam.fov !== 55) { cam.fov = 55; cam.updateProjectionMatrix(); }
     this.app.engine.focus(new THREE.Vector3(cx, cy, cz));
   }
-  dispose() { this.root.remove(); }
+  dispose() { this.pickClose(); window.removeEventListener("pointermove", this.onPM); window.removeEventListener("pointerup", this.onPU); this.root.remove(); }
 }
