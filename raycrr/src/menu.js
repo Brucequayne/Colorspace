@@ -35,6 +35,8 @@ addTexts({
   mCode: L2("Masterpasswort", "Master password"), mDev: L2("Dev-kit", "Dev kit"), mWrong: L2("Falscher Code", "Wrong code"), mFull: L2("Der Browser-Speicher dieser Seite ist voll ({n} belegt). Der Code gilt deshalb nur bis zum Schließen des Tabs. Größte Einträge: {top}.", "This site\u2019s browser storage is full ({n} used). The code therefore only lasts until you close the tab. Largest entries: {top}."), mOk: L2("Öffnen", "Open"),
   sFov: L2("Sichtfeld (FOV)", "Field of view (FOV)"), sFovH: L2("Außenansicht, Standard 53,5°. Die Motorhaube verschiebt sich um gleich viel. Auch im Pausenmenü (Esc) einstellbar.", "Chase view, default 53.5°. The hood view shifts by the same amount. Also adjustable in the pause menu (Esc)."),
   sLook: L2("Look-Stärke", "Look strength"), sLookH: L2("Farben und Effekte im Rennen (nicht die Kamera): 0 % = Spiel ohne Look, 100 % = voller Raycrr-Look. Auch im Pausenmenü (Esc) einstellbar.", "Colours and effects in races (not the camera): 0 % = game without look, 100 % = full Raycrr look. Also adjustable in the pause menu (Esc)."),
+  sShDist: L2("Schattendistanz", "Shadow distance"), sShNear: L2("Niedrig", "Low"), sShMid: L2("Mittel", "Medium"), sShFar: L2("Weit", "Far"),
+  sShDistH: L2("Wie weit Schatten zu sehen sind. Weiter = Schatten auch weit vorne, dafür etwas gröber und mehr Grafikleistung.", "How far shadows are visible. Farther = shadows far ahead too, but a bit coarser and more graphics load."),
   sGear: L2("Schaltung", "Gearbox"), sAuto: L2("Automatik", "Automatic"), sMan: L2("Manuell", "Manual"),
   sGearH: L2("Manuell: Umschalt hoch, F runter (über N bis R), Tanken dann mit G. Controller: B hoch, A runter, Handbremse X.", "Manual: Shift up, F down (via N to R), refuel with G then. Controller: B up, A down, handbrake X."),
   sSteer: L2("Lenkglättung", "Steering smoothing"), sSteerH: L2("Glättet die Tastatur-Lenkung ab 60 km/h, je schneller desto stärker. 0 % = aus, 100 % = Standard, 200 % = sehr weich.", "Smooths keyboard steering from 60 km/h, stronger the faster you go. 0 % = off, 100 % = default, 200 % = very soft."),
@@ -57,6 +59,7 @@ export class Menu {
       '<button class="rc-mb" data-m="char">' + t("mChar") + "</button>" +
       '<details class="rc-set"><summary>' + t("mSet") + "</summary>" +
       '<label>' + t("sShadow") + "</label>" + seg("shadows", [[false, "sOff"], ["low", "sLow"], ["mid", "sMid"], ["high", "sHigh"]]) + '<p class="rc-dim rc-shint2">' + t("sShadowH") + "</p>" +
+      '<label>' + t("sShDist") + "</label>" + seg("shadowDist", [["near", "sShNear"], ["mid", "sShMid"], ["far", "sShFar"]]) + '<p class="rc-dim rc-shint2">' + t("sShDistH") + "</p>" +
       '<label>' + t("sScale") + "</label>" + seg("scale", [[0.6, "60 %"], [0.8, "80 %"], [1, "100 %"]]) +
       '<label>' + t("sGrass") + "</label>" + seg("grass", [[50, "50 m"], [100, "100 m"], [200, "200 m"], [0, "sFar"]]) + '<p class="rc-dim rc-shint2">' + t("sGrassH") + "</p>" +
       '<label>' + t("sGear") + "</label>" + seg("manual", [[false, "sAuto"], [true, "sMan"]]) + '<p class="rc-dim rc-shint2">' + t("sGearH") + "</p>" +
@@ -202,7 +205,7 @@ export class Menu {
     const s = this.app.settings;
     if (b.hasAttribute("data-set")) {
       const k = b.getAttribute("data-set"), raw = b.getAttribute("data-v"), v = raw === "true" ? true : raw === "false" ? false : isNaN(+raw) ? raw : +raw;
-      s[k] = v; store.set(KEYS.settings, s); this.app.engine.quality({ shadows: s.shadows, scale: s.scale }); this.app.world.veg.setDist(s.grass);
+      s[k] = v; store.set(KEYS.settings, s); this.app.engine.quality({ shadows: s.shadows, scale: s.scale, shadowDist: s.shadowDist || "near" }); this.app.world.veg.setDist(s.grass);
       b.parentNode.querySelectorAll("button").forEach((o) => o.setAttribute("aria-pressed", String(o === b))); return;
     }
     const m = b.getAttribute("data-m");

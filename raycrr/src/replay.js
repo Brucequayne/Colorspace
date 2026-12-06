@@ -51,8 +51,13 @@ addTexts({
   rpInGame: L2("Kamera und Look auch beim Fahren verwenden (nur in diesem Browser)", "Use camera and look while driving too (this browser only)"),
   rpSound: L2("Ton", "Sound"), rpHide: L2("UI ausblenden (H)", "Hide UI (H)"), rpCmp: L2("Vorher (B halten)", "Before (hold B)"),
   rpNone: L2("Noch keine Fahrt aufgenommen – fahr erst ein Rennen.", "No drive recorded yet – race first."),
-  rpHint: L2("Leertaste = Abspielen/Pause · ← → = 1 s (Umschalt 5 s) · H = UI aus · B = Vorher/Nachher · Frei: Ziehen dreht, Mausrad zoomt", "Space = play/pause · ← → = 1 s (Shift 5 s) · H = hide UI · B = before/after · Free: drag rotates, wheel zooms"),
+  rpHint: L2("Leertaste = Abspielen/Pause · ← → = 1 s (Umschalt 5 s) · I / O = Bereich für MP4 · H = UI aus · B = Vorher/Nachher · Frei: Ziehen dreht, Mausrad zoomt", "Space = play/pause · ← → = 1 s (Shift 5 s) · I / O = range for MP4 · H = hide UI · B = before/after · Free: drag rotates, wheel zooms"),
   rpCamHint: L2("Die Werte gelten für die Außenansicht beim Fahren. Exportieren und mir schicken – dann wird das die neue Standard-Kamera.", "These values are the chase view while driving. Export and send them to me – they become the new default camera."),
+  rpMp4: L2("MP4 exportieren", "Export MP4"), rpMp4Info: L2("Bereich {a} bis {b} ({d}) · Kamera und Look wie gerade eingestellt.", "Range {a} to {b} ({d}) · camera and look as currently set."),
+  rpMp4Hint: L2("Das Video wird Bild für Bild im Browser gerechnet (ohne Ton). Ohne I/O-Bereich wird die ganze Fahrt exportiert.", "The video is rendered frame by frame in your browser (no sound). Without an I/O range the whole drive is exported."),
+  rpRes: L2("Auflösung", "Resolution"), rpFps: L2("Bilder pro Sekunde", "Frames per second"), rpMp4Go: L2("Export starten", "Start export"), rpCancel: L2("Abbrechen", "Cancel"),
+  rpNoEnc: L2("Dein Browser kann keine Videos kodieren (WebCodecs fehlt). Chrome oder Edge können es.", "Your browser cannot encode video (no WebCodecs). Chrome or Edge can."), rpNoCodec: L2("Kein passender H.264-Encoder für diese Auflösung.", "No suitable H.264 encoder for this resolution."),
+  rpMp4Err: L2("Export abgebrochen:", "Export stopped:"), rpStopped: L2("abgebrochen", "cancelled"), rpIOClr: L2("Bereich löschen", "Clear range"),
   rpDone: L2("Gespeichert: {f}", "Saved: {f}"), rpBad: L2("Datei passt nicht (Raycrr_Kamera_Look.json erwartet)", "File does not match (expected Raycrr_Kamera_Look.json)"), rpLoaded: L2("Kamera und Look geladen", "Camera and look loaded"),
   lgMB: L2("Bewegungsunschärfe", "Motion blur"), lgMBArt: L2("Stil", "Style"), lgMBK: L2("Kamera", "Camera"), lgMBR: L2("Tempo (radial)", "Speed (radial)"), lgMBB: L2("Beides", "Both"), lgMBS: L2("Stärke", "Strength"), lgMBAuto: L2("Auto bleibt scharf", "Keep the car sharp"),
   lgLens: L2("Objektiv", "Lens"), lgCA: L2("Chromatische Aberration", "Chromatic aberration"), lgVig: L2("Vignette", "Vignette"), lgVigW: L2("Vignette Weichheit", "Vignette softness"),
@@ -73,6 +78,16 @@ const LG = [
   ["lgLens", [["ca", "lgCA", 0, 100, 1, ""], ["vig", "lgVig", 0, 100, 1, ""], ["vigW", "lgVigW", 0, 100, 1, ""]]],
   ["lgStyle", [["bloom", "lgBloom", 0, 100, 1, ""], ["bloomS", "lgBloomS", 0, 100, 1, " %"], ["korn", "lgKorn", 0, 100, 1, ""], ["kornG", "lgKornG", 0.5, 5, 0.1, " px"], ["split", "lgSplit", 0, 100, 1, ""], ["splitB", "lgSplitB", -100, 100, 1, ""], ["kino", "lgKino", 0, 100, 1, " %"]]]
 ];
+// mp4-muxer.js (MIT, liegt im Hauptordner) bei Bedarf nachladen – wie EZ Crop
+function ladeMuxer() { if (window.Mp4Muxer) return Promise.resolve(); return new Promise((res, rej) => { const s = document.createElement("script"); s.src = "mp4-muxer.js"; s.onload = res; s.onerror = () => rej(new Error("mp4-muxer.js")); document.head.appendChild(s); }); }
+async function waehleCodec(w, h, fps, br) {
+  for (const codec of ["avc1.640034", "avc1.640033", "avc1.640032", "avc1.640028", "avc1.4d0034", "avc1.4d0028", "avc1.42e034", "avc1.42e028"])
+    for (const hw of ["prefer-hardware", "prefer-software"]) {
+      const c = { codec: codec, width: w, height: h, bitrate: br, framerate: fps, hardwareAcceleration: hw, avc: { format: "avc" } };
+      try { const s = await VideoEncoder.isConfigSupported(c); if (s && s.supported) return c; } catch (e) {}
+    }
+  return null;
+}
 const fmtT = (s) => { s = Math.max(0, s); const m = Math.floor(s / 60), r = s - m * 60; return m + ":" + (r < 10 ? "0" : "") + r.toFixed(1); };
 const n1 = (v, st) => { const d = st >= 1 ? 0 : st >= 0.1 ? 1 : 2; return (+v).toFixed(d).replace(".", PR.lang === "en" ? "." : ","); };
 
@@ -107,13 +122,14 @@ export class ReplayEditor {
     if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && e.target.type !== "range" && e.target.type !== "checkbox") return false;
     if (e.code === "Space") { this.setPlay(!this.play); return true; }
     if (e.code === "ArrowLeft" || e.code === "ArrowRight") { this.seek(this.T + (e.code === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 5 : 1)); return true; }
+    if (e.code === "KeyI" || e.code === "KeyO") { this.setIO(e.code === "KeyI" ? "i" : "o"); return true; }
     if (e.code === "KeyH") { this.hidden = !this.hidden; this.root.classList.toggle("rc-rphide", this.hidden); return true; }
     if (e.code === "KeyB") { if (!e.repeat) this.setCmp(true); return true; }
     if (e.code === "Escape" && this.hidden) { this.hidden = false; this.root.classList.remove("rc-rphide"); return true; }
     return false;
   }
   setCmp(v) { this.cmp = v; const b = this.root && this.root.querySelector("[data-rp=cmp]"); if (b) b.setAttribute("aria-pressed", String(v)); }
-  setPlay(v) { this.play = v; if (v && this.T >= this.rep.dauer - 0.05) this.seek(0); const b = this.root.querySelector("[data-rp=play]"); if (b) b.textContent = this.play ? "❚❚" : "▶"; }
+  setPlay(v) { this.play = v; if (v && this.T >= (this.aus != null ? this.aus : this.rep.dauer) - 0.05) this.seek(this.ein || 0); const b = this.root.querySelector("[data-rp=play]"); if (b) b.textContent = this.play ? "❚❚" : "▶"; }
   seek(T) { this.T = clamp(T, 0, this.rep.dauer); this.preroll(this.T); this.zeit(); }
   zeit() { const r = this.root.querySelector("#rc-rpscrub"), x = this.root.querySelector("#rc-rptime"); if (r && document.activeElement !== r) r.value = this.T; if (x) x.textContent = fmtT(this.T) + " / " + fmtT(this.rep.dauer); }
   speichern() { clearTimeout(this.svT); this.svT = setTimeout(() => speichereLook(this.L), 300); }
@@ -125,7 +141,8 @@ export class ReplayEditor {
       (this.opts.back ? '<button data-rp="again" class="rc-pri">' + t("rpAgain") + "</button>" : "") + (this.opts.back && this.opts.back.fromTracks ? '<button data-rp="tracks">' + t("rpTracks") + "</button>" : "") + (this.opts.back && this.opts.back.fromEditor ? '<button data-rp="editor">Map-Editor</button>' : "") + '<button data-rp="menu">' + t("rpMenu") + "</button></div>" +
       '<div class="rc-rppanel"><div class="rc-rptabs"><button data-rptab="kamera">' + t("rpCam") + '</button><button data-rptab="look">' + t("rpLook") + '</button></div><div class="rc-rpbody" id="rc-rpbody"></div>' +
       '<div class="rc-rpfoot"><label class="rc-rpchk"><input type="checkbox" data-rpk="imSpiel"' + (this.L.imSpiel ? " checked" : "") + "> " + t("rpInGame") + '</label><div class="rc-rpbtns"><button data-rp="exp" class="rc-pri">' + t("rpExp") + '</button><button data-rp="imp">' + t("rpImp") + '</button><button data-rp="resettab">' + t("rpResetTab") + '</button></div></div></div>' +
-      '<div class="rc-rpbar"><button data-rp="play" class="rc-rpplay">❚❚</button><span id="rc-rptime"></span><input type="range" id="rc-rpscrub" min="0" max="' + R.dauer.toFixed(2) + '" step="0.01" value="0">' +
+      '<div class="rc-rpbar"><button data-rp="play" class="rc-rpplay">❚❚</button><span id="rc-rptime"></span><div class="rc-rpscrubw"><span id="rc-rpsel" hidden></span><input type="range" id="rc-rpscrub" min="0" max="' + R.dauer.toFixed(2) + '" step="0.01" value="0"></div>' +
+      '<button data-rp="in" title="I">I</button><button data-rp="out" title="O">O</button><button data-rp="ioclr" title="' + t("rpIOClr") + '">×</button><span id="rc-rpio" class="rc-rpio"></span><button data-rp="mp4" class="rc-pri">' + t("rpMp4") + "</button>" +
       '<div class="rc-rpseg">' + [0.25, 0.5, 1, 2].map((v) => '<button data-rprate="' + v + '" aria-pressed="' + (v === 1) + '">' + String(v).replace(".", PR.lang === "en" ? "." : ",") + "×</button>").join("") + "</div>" +
       '<div class="rc-rpseg">' + [["c3", "rpC3"], ["frei", "rpCFree"], ["haube", "rpCHood"]].map((c) => '<button data-rpcam="' + c[0] + '" aria-pressed="' + (c[0] === this.camArt) + '">' + t(c[1]) + "</button>").join("") + "</div>" +
       '<button data-rp="ton" aria-pressed="true">' + t("rpSound") + '</button><button data-rp="cmp" aria-pressed="false" title="B">' + t("rpCmp") + '</button><button data-rp="hide">' + t("rpHide") + "</button></div>" +
@@ -133,7 +150,7 @@ export class ReplayEditor {
     this.app.ui.appendChild(r);
     r.addEventListener("click", (e) => this.click(e)); r.addEventListener("input", (e) => this.input(e)); r.addEventListener("change", (e) => this.change(e));
     r.addEventListener("pointerdown", (e) => { if (e.target.id === "rc-rpscrub") this.scrubbing = true; }); window.addEventListener("pointerup", this.onScrubUp = () => { this.scrubbing = false; });
-    this.panel(); this.zeit();
+    this.panel(); this.zeit(); this.ioZeigen();
   }
   panel() {
     this.root.querySelectorAll("[data-rptab]").forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute("data-rptab") === this.tab)));
@@ -176,6 +193,7 @@ export class ReplayEditor {
     else if (a === "editor") app.go("editor");
     else if (a === "menu") app.go("menu");
     else if (a === "exp") this.exportieren();
+    else if (a === "in") this.setIO("i"); else if (a === "out") this.setIO("o"); else if (a === "ioclr") this.setIO(null); else if (a === "mp4") this.exportDialog();
     else if (a === "imp") this.root.querySelector("#rc-rpfile").click();
     else if (a === "resettab") { if (this.tab === "kamera") { this.L.kamera = kameraWerte(); this.preroll(this.T); } else this.L.look = lookWerte(); this.panel(); this.speichern(); }
     else if (a === "hslreset") { const i = this.hslSel; this.L.look.hsl[i * 3] = this.L.look.hsl[i * 3 + 1] = this.L.look.hsl[i * 3 + 2] = 0; this.panel(); this.speichern(); }
@@ -213,7 +231,15 @@ export class ReplayEditor {
     if (this.dead) return;
     const R = this.rep, eng = this.app.engine, cam = eng.camera, d = this.d;
     const st = this.play && !this.scrubbing ? dt * this.rate : 0;
-    if (st) { this.T += st; if (this.T >= R.dauer) { this.T = R.dauer; this.setPlay(false); } this.zeit(); }
+    if (this.exp) return;   // MP4-Export rechnet selbst Bild für Bild
+    const ende = this.aus != null ? this.aus : R.dauer;
+    if (st) { this.T += st; if (this.T >= ende) { this.T = ende; this.setPlay(false); } this.zeit(); }
+    this.szene(st, this.rate);
+    if (this.msnd) this.msnd.set(this.S.rpm, this.S.load, this.ton && st > 0 && Math.abs(this.rate - 1) < 1e-3);
+  }
+  // Auto, Kamera und Look für die Zeit this.T; st = vergangene Replay-Zeit seit dem letzten Bild
+  szene(st, rate, frameDt) {
+    const R = this.rep, eng = this.app.engine, cam = eng.camera, d = this.d;
     const S = R.at(this.T, this.S);
     // Auto
     this.group.position.copy(S.p); this.group.quaternion.copy(S.q);
@@ -237,8 +263,70 @@ export class ReplayEditor {
       cam.fov = clamp(hc.fov + clamp(sp * 0.35, 0, 14), 20, 130);
     }
     cam.updateProjectionMatrix(); eng.focus(S.p);
-    eng.look = this.cmp ? null : this.L.look; eng.lookCtx = { carDist: cam.position.distanceTo(S.p), speed: sp * (st > 0 ? this.rate : 0) };
-    if (this.msnd) this.msnd.set(S.rpm, S.load, this.ton && st > 0 && Math.abs(this.rate - 1) < 1e-3);
+    eng.look = this.cmp ? null : this.L.look; eng.lookCtx = { carDist: cam.position.distanceTo(S.p), speed: sp * (st > 0 ? rate : 0), frameDt: frameDt };
+  }
+  // ---------- I/O-Bereich und MP4-Export (seit v0.20) ----------
+  setIO(k) {
+    if (k === "i") { this.ein = this.T; if (this.aus != null && this.aus <= this.ein + 0.05) this.aus = null; }
+    else if (k === "o") { this.aus = this.T; if (this.ein != null && this.ein >= this.aus - 0.05) this.ein = null; }
+    else { this.ein = this.aus = null; }
+    this.ioZeigen();
+  }
+  ioZeigen() {
+    const D = this.rep.dauer || 1, a = this.ein != null ? this.ein : 0, b = this.aus != null ? this.aus : D, sel = this.root.querySelector("#rc-rpsel"), x = this.root.querySelector("#rc-rpio");
+    if (sel) { sel.style.left = (a / D * 100) + "%"; sel.style.width = Math.max(0, (b - a) / D * 100) + "%"; sel.hidden = this.ein == null && this.aus == null; }
+    if (x) x.textContent = "I " + fmtT(a) + " · O " + fmtT(b) + " · " + fmtT(b - a);
+  }
+  exportDialog() {
+    if (this.exp || this.root.querySelector(".rc-rpdlg")) return;
+    if (typeof VideoEncoder === "undefined") { this.app.toast(t("rpNoEnc"), 4000); return; }
+    this.setPlay(false);
+    const a = this.ein != null ? this.ein : 0, b = this.aus != null ? this.aus : this.rep.dauer, E = this.expSet || (this.expSet = { h: 1080, fps: 60 });
+    const seg = (k, opts) => '<div class="rc-rpseg">' + opts.map((o) => '<button data-rpx="' + k + '" data-v="' + o[0] + '" aria-pressed="' + (E[k] === o[0]) + '">' + o[1] + "</button>").join("") + "</div>";
+    const dl = el("div", "rc-rpdlg", '<div><h3>' + t("rpMp4") + '</h3><p class="rc-rpdim">' + t("rpMp4Info").replace("{a}", fmtT(a)).replace("{b}", fmtT(b)).replace("{d}", fmtT(b - a)) + "</p>" +
+      "<h4>" + t("rpRes") + "</h4>" + seg("h", [[720, "720p"], [1080, "1080p"], [1440, "1440p"], [2160, "4K"]]) + "<h4>" + t("rpFps") + "</h4>" + seg("fps", [[30, "30"], [60, "60"]]) +
+      '<p class="rc-rpdim">' + t("rpMp4Hint") + '</p><div class="rc-rpprog" hidden><i><b id="rc-rpbar"></b></i><span id="rc-rppct"></span></div>' +
+      '<div class="rc-rpbtns"><button data-rpx="go" class="rc-pri">' + t("rpMp4Go") + '</button><button data-rpx="x">' + t("rpCancel") + "</button></div></div>");
+    this.root.appendChild(dl);
+    dl.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-rpx]"); if (!btn) return; const k = btn.getAttribute("data-rpx");
+      if (k === "h" || k === "fps") { E[k] = +btn.getAttribute("data-v"); btn.parentNode.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === btn))); return; }
+      if (k === "x") { if (this.exp) this.exp.stop = true; else dl.remove(); return; }
+      if (k === "go" && !this.exp) { btn.disabled = true; dl.querySelectorAll("[data-rpx=h],[data-rpx=fps]").forEach((x) => { x.disabled = true; }); this.mp4(a, b, E, dl).catch((er) => { this.app.toast(t("rpMp4Err") + " " + (er && er.message ? er.message : er), 6000); }).then(() => { this.exp = null; dl.remove(); this.app.engine.resize(); }); }
+    });
+  }
+  async mp4(a, b, E, dl) {
+    await ladeMuxer();
+    const OH = E.h, OW = Math.round(OH * 16 / 9 / 2) * 2, FR = E.fps, n = Math.max(1, Math.round((b - a) * FR)), eng = this.app.engine, r = eng.renderer, cam = eng.camera;
+    const br = Math.round(OW * OH * FR * 0.12), cfg = await waehleCodec(OW, OH, FR, br); if (!cfg) throw new Error(t("rpNoCodec"));
+    const target = new Mp4Muxer.ArrayBufferTarget(), muxer = new Mp4Muxer.Muxer({ target: target, video: { codec: "avc", width: OW, height: OH, frameRate: FR }, fastStart: "in-memory", firstTimestampBehavior: "offset" });
+    const sent = []; let err = null;
+    const enc = new VideoEncoder({ output: (c, m) => { const ts = sent.length ? sent.shift() : c.timestamp; muxer.addVideoChunk(c, m, ts); }, error: (e) => { err = e; } });
+    enc.configure(cfg);
+    const X = this.exp = { stop: false }, render = eng.render.bind(eng), alt = eng.render; eng.render = () => {};   // die normale Bildschleife ruht während des Exports
+    const bar = dl.querySelector("#rc-rpbar"), pct = dl.querySelector("#rc-rppct"); dl.querySelector(".rc-rpprog").hidden = false;
+    try {
+      r.setPixelRatio(1); r.setSize(OW, OH, false); cam.aspect = OW / OH; cam.updateProjectionMatrix();
+      if (eng.lookPass) eng.lookPass.hasPrev = false;
+      this.T = a; this.preroll(a); this.spin = [0, 0, 0, 0];
+      const dt = 1 / FR;
+      for (let i = 0; i < n; i++) {
+        if (X.stop) throw new Error(t("rpStopped")); if (err) throw err;
+        this.T = Math.min(b, a + i * dt);
+        this.world.update(dt); this.szene(i ? dt : 0, 1, dt); render();
+        const ts = Math.round(i * 1e6 / FR), fr = new VideoFrame(r.domElement, { timestamp: ts, duration: Math.round(1e6 / FR) });
+        sent.push(ts); enc.encode(fr, { keyFrame: i % (FR * 2) === 0 }); fr.close();
+        while (enc.encodeQueueSize > 4) await new Promise((res) => setTimeout(res, 2));
+        if (i % 3 === 0) { const p = (i + 1) / n; bar.style.width = (p * 100).toFixed(1) + "%"; pct.textContent = Math.floor(p * 100) + " %"; await new Promise((res) => setTimeout(res, 0)); }
+      }
+      await enc.flush(); muxer.finalize();
+      const blob = new Blob([target.buffer], { type: "video/mp4" }), url = URL.createObjectURL(blob), aa = document.createElement("a");
+      aa.href = url; aa.download = "Raycrr_Replay_" + String(this.world.name || "Strecke").replace(/[^\wäöüÄÖÜß\- ]+/g, "").replace(/\s+/g, "_") + ".mp4"; document.body.appendChild(aa); aa.click(); aa.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
+      this.app.toast(t("rpDone").replace("{f}", aa.download), 4000);
+    } finally {
+      eng.render = alt; try { if (enc.state !== "closed") enc.close(); } catch (e) {}
+      eng.resize(); if (eng.lookPass) eng.lookPass.hasPrev = false; this.preroll(this.T);
+    }
   }
   dispose() {
     if (this.dead) return;

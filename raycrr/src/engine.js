@@ -11,6 +11,7 @@ export const SCHATTEN = {
   mid: { map: 4096, half: 70, bias: -0.0003, nb: 0.14, fwd: 0.35, pcf: false },       // ≈ 3,4 cm
   high: { map: 4096, half: 42, bias: -0.00012, nb: 0.045, fwd: 0.45, pcf: true }     // ≈ 2 cm, scharf
 };
+export const SCHATTEN_DIST = { near: 1, mid: 1.7, far: 2.6 };
 export const schattenStufe = (v) => (v === false || v === "off" ? null : v === true || !SCHATTEN[v] ? "low" : v);
 // weicher Lichtschein und Ring für Sonne und Linsenreflex (Canvas-Texturen, seit v0.21.1)
 function glowTexture() {
@@ -135,7 +136,8 @@ export class Engine {
     const st = schattenStufe(this.q.shadows), s = this.sun, r = this.renderer;
     r.shadowMap.enabled = !!st; s.castShadow = !!st;
     if (st) {
-      const S = this.sh = SCHATTEN[st], sc = s.shadow.camera;
+      // Schattendistanz (seit v0.20): near = wie bisher, mid ×1,7, far ×2,6 Bereich; Karte wächst mit (höchstens 4096), Versatz mit der Punktgröße
+      const f = SCHATTEN_DIST[this.q.shadowDist] || 1, S0 = SCHATTEN[st], S = this.sh = Object.assign({}, S0, { half: S0.half * f, map: Math.min(4096, Math.round(S0.map * Math.sqrt(f) / 256) * 256), nb: S0.nb * Math.sqrt(f) }), sc = s.shadow.camera;
       if (s.shadow.mapSize.x !== S.map) { s.shadow.mapSize.set(S.map, S.map); if (s.shadow.map) { s.shadow.map.dispose(); s.shadow.map = null; } }
       sc.left = -S.half; sc.right = S.half; sc.top = S.half; sc.bottom = -S.half; sc.updateProjectionMatrix();
       s.shadow.bias = S.bias; s.shadow.normalBias = S.nb; s.shadow.radius = S.pcf ? 1.4 : 1;

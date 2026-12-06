@@ -8,7 +8,8 @@ import { Road, TYPEN, KMODES } from "rc/road.js";
 import { OBJEKTE, objName, istAuto, einrasten, KAM_DEF, kameraPose, kameraFokus } from "rc/objekte.js";
 import { spielAuto, farbName, SPIELAUTOS } from "rc/spielautos.js";
 import { GateMarkers, gateAt, normRace, raceOk } from "rc/race.js";   // Rennstrecke (seit Raycrr v0.12)
-import { download, loadText, autosave, loadStandard } from "rc/sceneio.js";
+import { download, loadText, autosave, loadStandard, STD_MAP } from "rc/sceneio.js";
+import { STRECKEN } from "rc/strecken.js";
 import { HOUSES } from "rc/haeuser.js";
 import { HouseInst, MAT } from "rc/houses.js";
 
@@ -88,6 +89,8 @@ addTexts({
   okInfo: L2("Fokus {d} m · scharf von ca. {a} bis {b} m", "Focus {d} m · sharp from approx. {a} to {b} m"), okView: L2("Durch die Kamera schauen (V)", "Look through the camera (V)"), okViewEnd: L2("Kamera-Vorschau beenden (V / Esc)", "End camera preview (V / Esc)"),
   okHint: L2("Kleine Blendenzahl (f/1,4) = wenig Schärfe, weicher Hintergrund. Lange Brennweite verstärkt das. Bildausschnitt in der Vorschau = dein Fenster; der gelbe Rahmen zeigt 16:9.", "Small f-number (f/1.4) = shallow focus, soft background. A long focal length increases it. Frame in the preview = your window; the yellow frame shows 16:9."),
   okLive: L2("Kamera-Vorschau · {mm} mm · f/{fs} · Fokus {d} m", "Camera preview · {mm} mm · f/{fs} · focus {d} m"),
+  fGame: L2("Aus dem Spiel laden", "Load from the game"), fGameH: L2("Lädt die Strecke oder Szene so, wie sie im Spiel ist. Danach bearbeiten und mit „Exportieren“ als .txt speichern.", "Loads the track or scene as it is in the game. Edit it, then save it as .txt with “Export”."),
+  fScMenu: L2("Szene: Hauptmenü", "Scene: main menu"), fScPick: L2("Szene: Auto-Wahl", "Scene: car selection"),
   tObj: L2("Objekte", "Objects"), oAssets: L2("Assets", "Assets"), oRot: L2("Drehung (R)", "Rotation (R)"), oAuto: L2("Zur Straße ausrichten", "Face the road"),
   oCount: L2("{n} Objekte auf der Map", "{n} objects on the map"), oSel: L2("Gewähltes Objekt", "Selected object"), oDel: L2("Objekt löschen", "Delete object"),
   oHelp: L2("Klick ins Freie setzt das gewählte Asset (auf Straße und Gehweg in deren Höhe). Klick auf ein Objekt wählt es, Ziehen verschiebt es. R dreht um 15° (Umschalt: 90°), Entf löscht, Esc hebt die Auswahl auf. Laternen drehen ihren Ausleger automatisch zur nächsten Straße.", "Click on free ground places the selected asset (on roads and sidewalks at their height). Click an object to select it, drag to move it. R rotates by 15° (Shift: 90°), Del deletes, Esc deselects. Lamps turn their arm towards the nearest road automatically."),
@@ -260,7 +263,7 @@ export class Editor {
       this.status(fmt(t("rsRace"), { k: t(s.gk === "cp" ? "raCp" : s.gk === "finish" ? "raFin" : lap ? "raSF" : "raStart") }));
     } else if (s.tool === "file") {
       h = "<h3>" + t("tFile") + '</h3><label class="rc-row"><span>' + t("fName") + '</span><input type="text" data-k="fname" value="' + esc(w.name) + '"></label>' +
-        '<div class="rc-btns rc-col"><button data-e="export" class="rc-pri">' + t("fExport") + '</button><button data-e="import">' + t("fImport") + '</button><button data-e="std">' + t("fStd") + '</button>' + "</div>" + this.sizeUI() + "<p>" + t("fNote") + "</p>";
+        '<div class="rc-btns rc-col"><button data-e="export" class="rc-pri">' + t("fExport") + '</button><button data-e="import">' + t("fImport") + '</button><button data-e="std">' + t("fStd") + '</button>' + "</div>" + this.spielMaps() + this.sizeUI() + "<p>" + t("fNote") + "</p>";
     }
     P.innerHTML = h;
     this.ring.visible = s.tool === "terrain" || s.tool === "paint" || s.tool === "veg";
@@ -272,6 +275,11 @@ export class Editor {
     function fmtv(v, st) { return st < 1 ? (+v).toFixed(st < 0.1 ? 2 : 1) : v; }
   }
   status(msg) { const e = this.root.querySelector("#rc-st"); if (e) e.textContent = msg || ""; }
+  // Maps aus dem Spiel laden (seit v0.20): Rennstrecken und Szenen direkt aus dem Repo, zum Überarbeiten und neu Exportieren
+  spielMaps() {
+    const L = STRECKEN.filter((s) => s.file).map((s) => ["raycrr/strecken/" + s.file, tl(s.name)]).concat([["raycrr/szenen/hauptmenue.txt", t("fScMenu")], ["raycrr/szenen/autowahl.txt", t("fScPick")]]);
+    return "<h4>" + t("fGame") + '</h4><div class="rc-btns rc-col">' + L.map((x) => '<button data-e="gload" data-f="' + esc(x[0]) + '">' + esc(x[1]) + "</button>").join("") + '</div><p class="rc-dim">' + t("fGameH") + "</p>";
+  }
   // Map-Größe für „Neue leere Map“ (seit v0.17.1)
   sizeUI() {
     const T = this.world.terrain, n = (v) => String(+(+v).toFixed(1)).replace(".", ","), R = rasterFuer(this.s.msize || MAP_STD);
@@ -365,6 +373,14 @@ export class Editor {
     else if (/^gix\d+$/.test(a)) { const g = w.veg.groups[this.s.vg]; g.items.splice(+a.slice(3), 1); this.panel(); autosave(w); }
     else if (a === "export") { const f = download(w, w.name); this.app.toast(fmt(t("fDone"), { f: f })); }
     else if (a === "import") this.root.querySelector("#rc-file").click();
+    else if (a === "gload") {
+      if (!confirmLite(t("fSure"))) return; const f = b.getAttribute("data-f");
+      fetch(f + (PR.stamp ? "?v=" + PR.stamp : "")).then((r) => { if (!r.ok) throw new Error(r.status); return r.text(); }).then((txt) => {
+        if (this.app.mode !== this) return; this.push();
+        if (loadText(w, txt)) { w.std = STD_MAP;   /* bleibt beim nächsten Start erhalten */ this.selNone(); this.rebuildHandles(); this.panel(); autosave(w); const T = w.terrain; this.cam.x = 0; this.cam.z = 0; this.cam.dist = clamp(T.size * 0.6, 20, 700); this.app.toast(fmt(t("fLoaded"), { n: w.name })); }
+        else { this.undo.pop(); this.app.toast(t("fBad")); }
+      }).catch(() => this.app.toast(t("fBad")));
+    }
     else if (a === "std" || a === "blank") {
       if (!confirmLite(t("fSure"))) return; this.push();
       const done = () => { this.selNone(); this.rebuildHandles(); this.panel(); autosave(w); };

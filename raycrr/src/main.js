@@ -675,10 +675,18 @@ button.rc-slot2.rc-wot{width:auto;height:auto;min-height:72px;flex-direction:col
 .rc-root .rc-rphsl button[aria-pressed=true]{background:rgba(205,228,239,.2);border-color:#fff}
 .rc-rpcols{display:flex;gap:8px;margin-top:8px}.rc-rpcols label{flex:1;display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:var(--rc-dim)}.rc-rpcols input{width:100%;height:30px;border:1px solid var(--rc-line);border-radius:6px!important;background:none;padding:0}
 .rc-rpbar{position:absolute;left:16px;right:16px;bottom:30px;display:flex;align-items:center;gap:10px;background:var(--rc-panel2);border:1px solid var(--rc-line);border-radius:12px!important;padding:8px 12px;backdrop-filter:blur(8px)}
-.rc-rpbar #rc-rpscrub{flex:1;min-width:120px;margin:0}.rc-rpbar #rc-rptime{color:#fff;font-weight:700;font-variant-numeric:tabular-nums;min-width:112px;font-size:13px}
+.rc-rpbar #rc-rpscrub{margin:0}.rc-rpbar #rc-rptime{color:#fff;font-weight:700;font-variant-numeric:tabular-nums;min-width:112px;font-size:13px}
 .rc-root .rc-rpbar .rc-rpplay{width:42px;font-size:15px!important;background:var(--rc-teal);border-color:var(--rc-teal);color:#fff}
 .rc-rphint{position:absolute;left:16px;bottom:6px;margin:0;color:rgba(205,228,239,.6);font-size:11px;pointer-events:none!important}
 @media (max-width:1100px){.rc-rppanel{width:300px}.rc-rptop{right:328px}.rc-rpbar{flex-wrap:wrap}}
+/* Raycrr v0.20: Replay I/O-Bereich und MP4-Export */
+.rc-rpscrubw{position:relative;flex:1;min-width:120px;display:flex;align-items:center}.rc-rpscrubw #rc-rpscrub{flex:1;position:relative;z-index:1}
+#rc-rpsel{position:absolute;top:50%;height:14px;margin-top:-7px;background:rgba(195,141,116,.35);border-left:2px solid var(--rc-terra);border-right:2px solid var(--rc-terra);border-radius:3px!important;pointer-events:none}#rc-rpsel[hidden]{display:none}
+.rc-rpio{color:var(--rc-dim);font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rc-rpdlg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(16,39,50,.55);backdrop-filter:blur(4px);z-index:20}
+.rc-rpdlg>div{width:min(440px,92vw);background:var(--rc-panel2);border:1px solid var(--rc-line);border-radius:14px!important;padding:18px 20px}.rc-rpdlg h3{margin:0 0 6px;color:#fff}.rc-rpdlg h4{margin:12px 0 6px;color:var(--rc-ice);font-size:12px;letter-spacing:.06em;text-transform:uppercase}
+.rc-rpdlg .rc-rpseg button{flex:1}.rc-rpprog{display:flex;align-items:center;gap:10px;margin-top:12px}.rc-rpprog[hidden]{display:none}.rc-rpprog i{flex:1;height:8px;border-radius:4px!important;background:rgba(205,228,239,.12);overflow:hidden}.rc-rpprog b{display:block;height:100%;width:0;background:var(--rc-teal2)}.rc-rpprog span{color:#fff;font-weight:700;min-width:44px;text-align:right}
+.rc-rpbar{flex-wrap:wrap;row-gap:8px}.rc-rpscrubw{flex:1 1 calc(100% - 178px)}.rc-root .rc-rpbar button{white-space:nowrap}.rc-rppanel{bottom:142px}
 `;
 
 let A = null;
@@ -689,10 +697,10 @@ export function mount(host, lang, stamp) {
   host.innerHTML = "";
   const root = el("div", "rc-root"); host.appendChild(root);
   const engine = new Engine(root), ui = el("div", "rc-ui"); root.appendChild(ui);
-  const settings = Object.assign({ shadows: true, scale: 1, drive: "rwd", grass: 200, steerSmooth: 100, manual: false, fov: 53.5, look: 100 }, store.get(KEYS.settings, {}));
+  const settings = Object.assign({ shadows: true, scale: 1, drive: "rwd", grass: 200, steerSmooth: 100, manual: false, fov: 53.5, look: 100, shadowDist: "near" }, store.get(KEYS.settings, {}));
   if (!settings.fov191) { if (settings.fov === 55) settings.fov = 53.5; settings.fov191 = true; store.set(KEYS.settings, settings); }   // v0.19.1: neue Standard-Kamera (Noah) mit 53,5° – wer nie etwas verstellt hatte, bekommt sie   // steerSmooth: Lenkglättung in % (seit Raycrr v0.13)
   if (settings.shadows === true) settings.shadows = "low"; else if (settings.shadows !== false && !["low", "mid", "high"].includes(settings.shadows)) settings.shadows = "low";   // seit v0.17.2: Stufen statt An/Aus (An = Niedrig)
-  engine.quality({ shadows: settings.shadows, scale: settings.scale });
+  engine.quality({ shadows: settings.shadows, scale: settings.scale, shadowDist: settings.shadowDist || "near" });
   const world = new World(engine);
   // gespeicherte Szene, wenn sie zur aktuellen Standardkarte gehört; sonst Standardkarte laden (seit v0.20 aus raycrr/maps/hub.txt)
   // seit v0.18: Mit Charakter startet das Spiel im Hauptmenü mit Noahs Menü-Szene – die eigene Map wird erst geladen, wenn man sie braucht (Editor, Charakter …)

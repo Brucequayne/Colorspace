@@ -324,3 +324,9 @@ Große Schlüssel (Liste `BIG` in `src/core.js`) liegen in IndexedDB (Datenbank 
 - Drive setzt den Look jetzt immer (`lookSetzen()`): `LOOK_STD` (bzw. der Replay-Editor-Look bei „im Spiel verwenden“) × Einstellung `settings.look` (0–100, Standard 100; Einstellungen und Pausenmenü). Menü und Auto-Wahl bleiben ohne Look.
 - `settings.fov` Standard 53,5 (einmalige Umstellung von 55 über `fov191`), Regler in 0,5°-Schritten.
 - Strecke `strecken/Rennen_3_Montacana_Circuit.txt` (id `montacana`).
+
+## Update v0.20 (06.12.2026)
+- Schattendistanz: `settings.shadowDist` near/mid/far → `engine.quality({ shadowDist })`, `SCHATTEN_DIST` (×1 / ×1,7 / ×2,6 Bereich); Kartengröße wächst mit √Faktor (höchstens 4096), normalBias ebenso.
+- Replay-Editor: I/O-Bereich (`ein`/`aus`, Tasten I/O, Anzeige `#rc-rpsel`), Abspielen stoppt bei O. MP4-Export (`exportDialog`, `mp4`): Renderer auf Zielgröße (16:9, Pixelverhältnis 1), normale Bildschleife ruht (`engine.render` ersetzt), Bild für Bild `szene(dt, 1, dt)` → `VideoFrame` aus der WebGL-Leinwand → `VideoEncoder` (H.264, `waehleCodec`, Bitrate ≈ 0,12 Bit je Bildpunkt) → `mp4-muxer.js` (wie EZ Crop nachgeladen). Zeitstempel selbst vergeben. Bewegungsunschärfe mit fester Bildzeit (`lookCtx.frameDt`). Ohne Ton.
+- `LOOK_STD` = Noahs zweiter Export (06.12.2026).
+- Map-Editor → Datei → „Aus dem Spiel laden“ (`spielMaps()`, `data-e="gload"`): alle `STRECKEN` mit Datei + `szenen/hauptmenue.txt` + `szenen/autowahl.txt`; geladen wird mit `std = STD_MAP`, damit die Map beim nächsten Start nicht durch den Hub ersetzt wird.

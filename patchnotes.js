@@ -443,6 +443,17 @@ window.PATCHNOTES = {
       en: ["WeFX is here: a new video tool for creative effects, built like Frame Painter (large preview, player with I/O range, fullscreen, foldable bar)", "Effect chain: effects work one after another from top to bottom, each gets the result of the one before. Change the order by drag and drop on the handle or with the arrow keys", "Every effect has its own sliders, a mix slider for its strength, and can be switched off, duplicated and reset", "First three effects: wave, RGB split and pixel (blocks or dot grid)", "Export as Full HD MP4 at 24, 25, 30 or 60 frames per second, with sound and only inside the I/O range, plus single frame as PNG", "Each effect lives in its own file, so effects can grow as deep as needed later without making the tool shaky"] }
   ],
   raycrr: [
+    { v: "0.20", t: "2026-12-06T13:12:00+01:00",
+      de: ["Neue Einstellung „Schattendistanz“: Niedrig (wie bisher), Mittel und Weit. Weiter heißt, Schatten sind auch weit vorne zu sehen; dafür werden sie etwas gröber.",
+           "Replay-Editor: Mit I und O (oder den Knöpfen) markierst du einen Bereich, der auf der Zeitleiste hervorgehoben wird. Abspielen läuft dann nur bis O.",
+           "Replay-Editor: „MP4 exportieren“ rechnet den Bereich (oder die ganze Fahrt) Bild für Bild als Video, in 720p, 1080p, 1440p oder 4K mit 30 oder 60 Bildern pro Sekunde. Kamera und Look kommen so, wie du sie im Editor eingestellt hast. Das Video ist ohne Ton.",
+           "Neuer Raycrr-Look von Noah ersetzt den bisherigen.",
+           "Map-Editor, Datei: „Aus dem Spiel laden“ lädt jede Rennstrecke und die Szenen Hauptmenü und Auto-Wahl direkt aus dem Spiel, zum Überarbeiten und neu Exportieren."],
+      en: ["New setting “Shadow distance”: Low (as before), Medium and Far. Farther means shadows are visible far ahead too, but they get a bit coarser.",
+           "Replay editor: mark a range with I and O (or the buttons); it is highlighted on the timeline and playback stops at O.",
+           "Replay editor: “Export MP4” renders the range (or the whole drive) frame by frame as a video, in 720p, 1080p, 1440p or 4K at 30 or 60 frames per second, with the camera and look set in the editor. The video has no sound.",
+           "Noah's new Raycrr look replaces the previous one.",
+           "Map editor, file: “Load from the game” loads any race track and the main menu and car selection scenes straight from the game, to rework and export again."] },
     { v: "0.19.1", t: "2026-12-06T12:48:00+01:00",
       de: ["Neue Rennstrecke: Rennen 3 „Montacana Circuit“ (Rundkurs, 7 Checkpoints).",
            "Neue Standard-Außenansicht nach Noahs Einstellung aus dem Replay-Editor: näher und tiefer am Auto, folgt schneller, Sichtfeld 53,5° und wächst stärker mit dem Tempo, kippt leicht in Kurven.",

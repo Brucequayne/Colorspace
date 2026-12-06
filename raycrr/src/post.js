@@ -11,12 +11,12 @@ export const LOOK_NEUTRAL = {
   hsl: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   bloom: 0, bloomS: 70, vig: 0, vigW: 50, korn: 0, kornG: 1.4, split: 0, splitT: "#29647F", splitL: "#C38D74", splitB: 0, kino: 0
 };
-// Standard-Look seit v0.19.1 = Noahs Export aus dem Replay-Editor (06.12.2026). In den Einstellungen „Look-Stärke“ 0–100 % blendet zwischen LOOK_NEUTRAL (0 = Spiel ohne Look) und LOOK_STD (100) über.
+// Standard-Look = Noahs Export aus dem Replay-Editor (v0.19.1, ersetzt in v0.20 durch seinen zweiten Export vom 06.12.2026). In den Einstellungen „Look-Stärke“ 0–100 % blendet zwischen LOOK_NEUTRAL (0 = Spiel ohne Look) und LOOK_STD (100) über.
 export const LOOK_STD = {
-  mbArt: "kamera", mb: 0, mbAuto: true, ca: 8,
-  exp: 1.55, con: -3, hi: -17, sh: 3, wh: -17, bl: -12, cla: 4, str: 66, tmp: -18, tint: -5, hue: 7, sat: 8, vib: -1,
-  hsl: [0, 0, 0, 0, 0, 0, -33, 10, -31, 0, 0, -10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-  bloom: 0, bloomS: 73, vig: 18, vigW: 50, korn: 35, kornG: 0.5, split: 48, splitT: "#34037c", splitL: "#cc4100", splitB: 9, kino: 0
+  mbArt: "kamera", mb: 0, mbAuto: true, ca: 23,
+  exp: 1.55, con: -14, hi: -17, sh: 5, wh: 5, bl: -8, cla: 4, str: 21, tmp: -11, tint: -5, hue: 7, sat: 8, vib: -1,
+  hsl: [0, 0, 0, 0, 0, 0, -33, 10, -31, -78, 25, 12, 0, 15, -66, -6, 28, 12, 0, 0, 0, 0, 0, 0],
+  bloom: 0, bloomS: 0, vig: 36, vigW: 50, korn: 32, kornG: 0.7, split: 45, splitT: "#507c75", splitL: "#6685ff", splitB: -35, kino: 0
 };
 export function lookWerte(o) {
   const L = JSON.parse(JSON.stringify(LOOK_STD)); if (!o) return L;
@@ -155,7 +155,7 @@ export class LookPass {
     if (!this.hasPrev) { this.prev.copy(vp); this.hasPrev = true; }
     U.tCol.value = colorTex; U.tDep.value = depthTex; U.tMid.value = this.m4 ? this.m4.texture : null; U.tBig.value = this.m16 ? this.m16.texture : null; U.tB1.value = this.b4.texture; U.tB2.value = this.b16.texture;
     U.uInvVP.value.copy(vp).invert(); U.uPrevVP.value.copy(this.prev); U.uCamPos.value.copy(camera.position); U.uRes.value.set(w, h);
-    const now = performance.now(), fk = this.last ? clamp1((1000 / 60) / Math.max(1, now - this.last)) : 1; this.last = now;   // Unschärfe unabhängig von der Bildrate (Bezug 60 Bilder/s)
+    const now = performance.now(), fk = c.frameDt ? clamp1((1 / 60) / c.frameDt) : this.last ? clamp1((1000 / 60) / Math.max(1, now - this.last)) : 1; this.last = now;   // MP4-Export: feste Bildzeit   // Unschärfe unabhängig von der Bildrate (Bezug 60 Bilder/s)
     /* Stärke 100 = Verschluss offen für 2 Bilder bei 60 Bildern/s */ U.uMB.value = L.mb / 100 * 2 * fk; U.uMBArt.value = L.mbArt === "radial" ? 1 : L.mbArt === "beides" ? 2 : 0; U.uSpeed.value = Math.min(1.5, (c.speed || 0) / 80); U.uCarDist.value = c.carDist || 8; U.uMBAuto.value = L.mbAuto ? 1 : 0;
     U.uCA.value = L.ca / 100; U.uBloom.value = L.bloom / 100 * 1.5; U.uHasMid.value = mid ? 1 : 0; U.uHasBloom.value = bloom ? 1 : 0;
     U.uExp.value = L.exp; U.uCon.value = L.con / 100; U.uHi.value = L.hi / 100; U.uSh.value = L.sh / 100; U.uWh.value = L.wh / 100; U.uBl.value = L.bl / 100; U.uCla.value = L.cla / 100; U.uStr.value = L.str / 100;
