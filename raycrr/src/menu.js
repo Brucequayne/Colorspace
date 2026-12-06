@@ -3,10 +3,11 @@ import * as THREE from "three";
 import { t, addTexts, L2, tl, el, esc, store, KEYS, DEV_CODE, PR, isDev, unlockDev, storeUsage, kb } from "rc/core.js";
 import { geld, euro, offen, charakter, reset } from "rc/save.js";
 import { STRECKEN } from "rc/strecken.js";
-import { BEST_KEY, raceOk, fmtTime } from "rc/race.js";
+import { BEST_KEY, raceOk, fmtTime, normRace } from "rc/race.js";
 import { loadCars, kennwerte } from "rc/autos.js";
 import { SPIELAUTOS, lackiert, farbName, imSpiel } from "rc/spielautos.js";
-import { autoModell } from "rc/objekte.js";
+import { autoModell, kameraPose, kameraFokus, KAM_DEF } from "rc/objekte.js";
+import { KEYS as _K } from "rc/core.js";
 import { normCar, peakPS, peakNm } from "rc/car.js";
 import { normModell, startModell, specAusModell } from "rc/carmesh.js";
 
@@ -75,6 +76,15 @@ export class Menu {
     this.onPU = () => { if (this.pk && this.pk.drag != null) { this.pk.drag = null; this.pk.spin = 1.5; } };
     this.root.addEventListener("pointerdown", this.onPD); window.addEventListener("pointermove", this.onPM); window.addEventListener("pointerup", this.onPU);
     if (opts && opts.tracks) this.tracks();
+    this.app.szene("menu");   // Noahs Hauptmenü-Szene (seit v0.18)
+  }
+  // Blick aus der Szenen-Kamera der geladenen Szene (Brennweite, Blende, Fokus) – seit v0.18
+  szenenBlick(ziel) {
+    const W = this.app.world, o = W.objs.list.find((x) => x.e.k === "kamera"); if (!o) return false;
+    const P = kameraPose(o.e), k = Object.assign({}, KAM_DEF, o.e), d = ziel ? P.pos.distanceTo(ziel) : kameraFokus(o.e, W), cam = this.app.engine.camera;
+    cam.position.copy(P.pos); cam.quaternion.copy(P.quat); if (Math.abs(cam.fov - P.fov) > 1e-3) { cam.fov = P.fov; cam.updateProjectionMatrix(); }
+    this.app.engine.dof = { focus: d, fs: k.fs, mm: k.mm }; this.app.engine.focus(P.pos.clone().addScaledVector(P.dir, Math.min(d, 40)));
+    return true;
   }
   // Rennstrecken (seit Raycrr v0.12): eingebaute Strecken + eigene Editor-Map, Bestzeit je Strecke, Auto-Wahl
   tracks() {
@@ -89,7 +99,7 @@ export class Menu {
     };
     let h = '<div class="rc-trbox"><div class="rc-trhead"><h2>' + t("trTitle") + '</h2><button data-m="trback">' + t("trBack") + "</button></div>";
     h += STRECKEN.map((s) => row(s.id, tl(s.name), tl(s.info), s.auto ? s.auto.mode : s.mode || "lap", s.auto ? s.auto.laps || 1 : s.laps || 3, "b:" + s.id)).join("");
-    const R = this.app.world.race; if (raceOk(R)) h += row("editor", t("trEditor"), t("trEdInfo").replace("{n}", this.app.world.name || "Map"), R.mode, R.laps, "e:" + (this.app.world.name || "map"));
+    const own = this.eigeneMap(), R = own && own.race; if (raceOk(R)) h += row("editor", t("trEditor"), t("trEdInfo").replace("{n}", own.name || "Map"), R.mode, R.laps, "e:" + (own.name || "map"));
     h += '<p class="rc-dim">' + t("trHint") + "</p></div>";
     let box = this.root.querySelector(".rc-trwrap"); if (!box) { box = el("div", "rc-trwrap", ""); this.root.appendChild(box); }
     box.innerHTML = h; box.hidden = false; this.root.querySelector(".rc-mbox").hidden = true;
@@ -104,23 +114,37 @@ export class Menu {
   pick(S) {
     const w = this.root.querySelector(".rc-trwrap"); if (w) w.hidden = true;
     const W = store.get(WAHL_KEY, {}), L = this.autoListe(), cur = L.find((c) => c.k === W.k) || L[0];
-    this.pk = { S: S, L: L, c: cur, l: cur.spiel ? Math.max(0, Math.min(cur.a.farben.length - 1, W.l | 0)) : 0, a: 0.6, spin: 0, drag: null };
+    this.pk = { S: S, L: L, c: cur, l: cur.spiel ? Math.max(0, Math.min(cur.a.farben.length - 1, W.l | 0)) : 0, a: 0, spin: 2.5, drag: null }; this.platz = null;
+    this.root.classList.add("rc-picking"); this.pickUI();
+    // Noahs Szene für die Auto-Wahl (seit v0.18): Auto auf dem Platzhalter, Blick aus der Szenen-Kamera; ohne Szene die schlichte Bühne von v0.17
+    this.app.szene("autowahl").then((ok) => {
+      if (!this.pk) return; const pl = ok ? this.app.world.objs.list.find((o) => o.e.k === "autoplatz") : null;
+      if (pl) this.platz = pl.e; else this.buehne(); this.zeigeAuto();
+    });
+  }
+  buehne() {
+    this.pk.a = 0.6; this.pk.spin = 0;
     if (!this.stage) {
       this.hid = [this.app.world.terrain.group, this.app.world.roadGroup, this.app.world.veg.group, this.app.world.houseGroup, this.app.world.objs && this.app.world.objs.group].filter(Boolean).map((g) => [g, g.visible]); this.hid.forEach((h) => { h[0].visible = false; });
       this.stage = new THREE.Group(); this.app.engine.scene.add(this.stage);
       const gp = new THREE.Mesh(new THREE.CircleGeometry(9, 64), new THREE.MeshLambertMaterial({ color: 0x475657 })); gp.rotation.x = -Math.PI / 2; gp.receiveShadow = true; this.stage.add(gp);
       const ring = new THREE.Mesh(new THREE.RingGeometry(3.3, 3.42, 96), new THREE.MeshBasicMaterial({ color: 0xED6A5E })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01; this.stage.add(ring);
     }
-    this.root.classList.add("rc-picking"); this.pickUI(); this.zeigeAuto();
   }
   pickClose() {
-    if (this.car) { this.stage.remove(this.car); this.car = null; }
+    if (this.car) { if (this.car.parent) this.car.parent.remove(this.car); this.car = null; } this.platz = null;
     if (this.stage) { this.app.engine.scene.remove(this.stage); this.stage.traverse((o) => { if (o.geometry && o.parent === this.stage) o.geometry.dispose(); }); this.stage = null; }
     if (this.hid) { this.hid.forEach((h) => { h[0].visible = h[1]; }); this.hid = null; }
     const p = this.root.querySelector(".rc-pick"); if (p) p.remove(); this.root.classList.remove("rc-picking"); this.pk = null;
   }
+  // eigene Map (Editor) für „Deine Editor-Map“: nur mit Dev-kit-Code, aus dem Browser-Speicher (die Welt zeigt gerade eine Szene)
+  eigeneMap() {
+    if (!isDev()) return null; if (this._own !== undefined) return this._own;
+    let o = null; try { const raw = store.raw(_K.scene); if (raw) { const j = JSON.parse(raw); o = { name: j.name, race: j.race ? normRace(j.race) : null }; } } catch (e) {}
+    return (this._own = o);
+  }
   laps(S) { const id = S.id, R = store.get(RUNDEN_KEY, {}); return Math.max(1, Math.min(20, R[id] || S.laps || (S.auto && S.auto.laps) || 1)); }
-  lapMode(S) { return S.id === "editor" ? (this.app.world.race || {}).mode || "lap" : S.auto ? S.auto.mode : S.mode || "lap"; }
+  lapMode(S) { return S.id === "editor" ? ((this.eigeneMap() || {}).race || {}).mode || "lap" : S.auto ? S.auto.mode : S.mode || "lap"; }
   pickUI() {
     const P = this.pk, S = P.S, c = P.c, A = c.a;
     const nm = S.id === "editor" ? t("trEditor") : tl(S.name), lm = this.lapMode(S) === "one" ? t("trOne") : (this.laps(S) === 1 ? t("trLap1") : t("trLap").replace("{n}", this.laps(S)));
@@ -155,8 +179,10 @@ export class Menu {
   }
   zeigeAuto() {
     const P = this.pk; if (!P) return;
-    if (this.car) { this.stage.remove(this.car); this.car = null; }
-    this.car = autoModell(P.c.a, P.l, this.app.world); this.stage.add(this.car);
+    if (this.car) { if (this.car.parent) this.car.parent.remove(this.car); this.car = null; }
+    if (!this.platz && !this.stage) return;   // Szene lädt noch
+    this.car = autoModell(P.c.a, P.l, this.app.world);
+    if (this.platz) { const e = this.platz; this.car.position.set(e.x, e.y, e.z); this.app.engine.scene.add(this.car); } else this.stage.add(this.car);
   }
   pickGo() {
     const P = this.pk; if (!P) return; const c = P.c, S = P.S;
@@ -180,7 +206,7 @@ export class Menu {
     if (m === "play") this.app.go(charakter() ? "play" : "char", { first: true });
     else if (m === "char") this.app.go("char");
     else if (m === "tracks") this.tracks();
-    else if (m === "pkback") { this.pickClose(); this.tracks(); }
+    else if (m === "pkback") { this.pickClose(); this.tracks(); this.app.szene("menu"); }
     else if (m === "pkgo") this.pickGo();
     else if (m === "trback") { const w = this.root.querySelector(".rc-trwrap"); if (w) w.remove(); this.root.querySelector(".rc-mbox").hidden = false; }
     else if (m === "reset") this.askReset();
@@ -214,12 +240,16 @@ export class Menu {
   update(dt) {
     if (this.pk) {   // Auto-Wahl: Kamera steht, das Auto dreht sich langsam (Ziehen dreht von Hand)
       const P = this.pk; if (P.drag == null) { if (P.spin > 0) P.spin -= dt; else P.a += dt * 0.35; }
-      if (this.car) this.car.rotation.y = P.a;
+      if (this.car) this.car.rotation.y = (this.platz ? (this.platz.a || 0) * Math.PI / 180 : 0) + P.a;
+      if (this.platz && this.szenenBlick(this.car ? new THREE.Vector3(this.platz.x, this.platz.y + 0.6, this.platz.z) : null)) return;   // Fokus immer auf dem Auto
+      this.app.engine.dof = null;
       const cam = this.app.engine.camera, w = innerWidth / Math.max(1, innerHeight), dist = w < 1.2 ? 14 : 11;
       cam.position.set(0, 2.3, dist); cam.lookAt(0, 0.55, 0); if (cam.fov !== 40) { cam.fov = 40; cam.updateProjectionMatrix(); }
       this.app.engine.focus(new THREE.Vector3(0, 0, 0)); return;
     }
-    // Kamera kreist langsam um das Zuhause
+    if (this.app.szeneAn === "menu" && this.szenenBlick()) return;
+    this.app.engine.dof = null;
+    // Kamera kreist langsam um das Zuhause (ohne Szene)
     this.a += dt * 0.07;
     const h = this.app.world.home(), cx = h ? h.e.x : 0, cz = h ? h.e.z : 0, cy = h ? h.e.y : 0;
     const cam = this.app.engine.camera, x = cx + Math.cos(this.a) * 22, z = cz + Math.sin(this.a) * 22;
@@ -227,5 +257,5 @@ export class Menu {
     if (cam.fov !== 55) { cam.fov = 55; cam.updateProjectionMatrix(); }
     this.app.engine.focus(new THREE.Vector3(cx, cy, cz));
   }
-  dispose() { this.pickClose(); window.removeEventListener("pointermove", this.onPM); window.removeEventListener("pointerup", this.onPU); this.root.remove(); }
+  dispose() { this.app.engine.dof = null; this.pickClose(); window.removeEventListener("pointermove", this.onPM); window.removeEventListener("pointerup", this.onPU); this.root.remove(); }
 }

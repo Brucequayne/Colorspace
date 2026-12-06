@@ -443,6 +443,17 @@ window.PATCHNOTES = {
       en: ["WeFX is here: a new video tool for creative effects, built like Frame Painter (large preview, player with I/O range, fullscreen, foldable bar)", "Effect chain: effects work one after another from top to bottom, each gets the result of the one before. Change the order by drag and drop on the handle or with the arrow keys", "Every effect has its own sliders, a mix slider for its strength, and can be switched off, duplicated and reset", "First three effects: wave, RGB split and pixel (blocks or dot grid)", "Export as Full HD MP4 at 24, 25, 30 or 60 frames per second, with sound and only inside the I/O range, plus single frame as PNG", "Each effect lives in its own file, so effects can grow as deep as needed later without making the tool shaky"] }
   ],
   raycrr: [
+    { v: "0.18", t: "2026-12-06T11:25:00+01:00",
+      de: ["Neues Hauptmenü mit Noahs Menü-Szene: Blick, Brennweite und Schärfe kommen aus seiner Szenen-Kamera.",
+           "Die Auto-Wahl vor dem Rennen spielt jetzt in Noahs eigener Szene. Das gewählte Auto steht auf dem Platzhalter und dreht sich langsam, die Schärfe liegt immer auf dem Auto.",
+           "Neues Design für alles, was Spieler sehen: Menü, Einstellungen, Rennstrecken, Auto-Wahl, Pause, Ergebnis, Charakter und Meldungen. Navy als Grundfarbe, Petrol für Knöpfe und Auswahl, Eisblau und Terrakotta nur als Akzente, dezent abgerundete Ecken.",
+           "Rennanzeige: analoger Drehzahlmesser mit Nadel und rotem Bereich, größere Geschwindigkeit in der Mitte, der Gang leuchtet am Schaltpunkt. Tank, Rundenzeit, Checkpoint-Anzeige und Tempomat im gleichen Farbschema.",
+           "Map-Editor, Straße: neuer Modus „Teil löschen“. Maus über die Straße zeigt das Stück rot, Klick löscht es. Ein Rundkurs wird dabei zur offenen Straße, eine offene Straße wird geteilt. Strg+Z macht es rückgängig."],
+      en: ["New main menu with Noah's menu scene: view, focal length and focus come from his scene camera.",
+           "The car selection before a race now takes place in Noah's own scene. The chosen car stands on the placeholder and turns slowly, the focus is always on the car.",
+           "New design for everything players see: menu, settings, race tracks, car selection, pause, results, character and messages. Navy as the base colour, petrol for buttons and selection, ice blue and terracotta only as accents, subtly rounded corners.",
+           "Race display: analogue rev counter with needle and red zone, larger speed in the centre, the gear lights up at the shift point. Fuel, lap time, checkpoint display and cruise control in the same colour scheme.",
+           "Map editor, road: new mode “Delete part”. Hovering over the road shows the piece in red, a click deletes it. A circuit becomes an open road, an open road is split. Ctrl+Z undoes it."] },
     { v: "0.17.2", t: "2026-12-06T10:35:00+01:00",
       de: ["Schatten in drei Stufen (Einstellungen): Niedrig (wie bisher, weich, großer Bereich), Mittel (doppelte Auflösung, genauer) und Hoch (noch feiner und mit scharfen Kanten). Bisher „An“ wird zu „Niedrig“.",
            "Bei Mittel und Hoch liegt der Schattenbereich vor allem vor der Kamera, und die Schatten rasten auf das Raster der Schattenkarte ein. So flimmern die Kanten beim Fahren nicht.",

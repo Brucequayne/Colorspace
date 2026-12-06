@@ -2,6 +2,23 @@
 import { MotorSound, audioCtx, sndOf } from "rc/motorsound.js";
 import { CurbSound } from "rc/curbsound.js";
 import * as THREE from "three";
+// Drehzahlmesser (seit v0.18): analoge Nadel, 270° von unten links nach unten rechts, roter Bereich ab der Drehzahlgrenze
+const TACHO_R = 130;
+function tachoWinkel(rpm, max) { return 135 + 270 * Math.max(0, Math.min(1.04, rpm / max)); }
+function tachoSVG(red) {
+  const max = Math.ceil((red + 600) / 1000) * 1000, c = TACHO_R, P = (a, r) => [c + Math.cos(a * Math.PI / 180) * r, c + Math.sin(a * Math.PI / 180) * r];
+  const arc = (a0, a1, r) => { const p0 = P(a0, r), p1 = P(a1, r); return "M" + p0[0].toFixed(1) + " " + p0[1].toFixed(1) + " A" + r + " " + r + " 0 " + (a1 - a0 > 180 ? 1 : 0) + " 1 " + p1[0].toFixed(1) + " " + p1[1].toFixed(1); };
+  let h = '<svg viewBox="0 0 260 260" class="rc-tsvg"><circle cx="130" cy="130" r="124" class="rc-tbg"/>' +
+    '<path d="' + arc(135, 405, 112) + '" class="rc-tarc"/><path d="' + arc(tachoWinkel(red, max), 405, 112) + '" class="rc-tred"/>';
+  for (let r = 0; r <= max; r += 500) {
+    const a = tachoWinkel(r, max), big = r % 1000 === 0, p0 = P(a, big ? 100 : 105), p1 = P(a, 112), hot = r >= red;
+    h += '<line x1="' + p0[0].toFixed(1) + '" y1="' + p0[1].toFixed(1) + '" x2="' + p1[0].toFixed(1) + '" y2="' + p1[1].toFixed(1) + '" class="' + (big ? "rc-tbig" : "rc-tsml") + (hot ? " rc-thot" : "") + '"/>';
+    if (big) { const q = P(a, 86); h += '<text x="' + q[0].toFixed(1) + '" y="' + (q[1] + 5).toFixed(1) + '" class="rc-tnum' + (hot ? " rc-thot" : "") + '">' + r / 1000 + "</text>"; }
+  }
+  h += '<text x="130" y="104" class="rc-tunit">×1000 ' + (PR.lang === "en" ? "rpm" : "U/min") + '</text>';
+  h += '<g id="rc-needle" transform="rotate(135 130 130)"><path d="M118 127 L224 129.2 L224 130.8 L118 133 Z" class="rc-tneedle"/></g><circle cx="130" cy="130" r="9" class="rc-tcap"/></svg>';
+  return { svg: h, max: max };
+}
 import { t, addTexts, L2, clamp, el, store, KEYS, PR } from "rc/core.js";
 import { Car } from "rc/car.js";
 import { RaceRun, GateMarkers, Ghost, raceOk, raceKey, fmtTime, fmtDelta } from "rc/race.js";   // Rennstrecken (seit Raycrr v0.12)
@@ -65,8 +82,7 @@ export class Drive {
     this.onPL = () => { if (document.pointerLockElement !== this.cv && this.mouseSteer && !this.paused && !this.done) { this.lockLost = performance.now(); this.pause(true); } };
     this.onCvDown = () => { if (this.mouseSteer && !this.paused && document.pointerLockElement !== this.cv) this.lock(); };
     window.addEventListener("mousemove", this.onMM); document.addEventListener("pointerlockchange", this.onPL); this.cv.addEventListener("pointerdown", this.onCvDown);
-    this.hud = el("div", "rc-hud", '<div class="rc-cpd" id="rc-cpd"></div><div class="rc-delta" id="rc-delta"></div>' + (this.raceOn ? '<div class="rc-timer rc-rtimer" id="rc-timer"></div>' : "") + '<div class="rc-aim" id="rc-aim"></div>' + '<div class="rc-spd"><b id="rc-kmh">0</b><span>km/h</span></div><div class="rc-gear" id="rc-gear">1</div>' +
-      '<div class="rc-rpm"><i id="rc-rpmb"></i></div><div class="rc-info" id="rc-info"></div><div class="rc-hunger rc-tank" id="rc-tank"><span>' + t(this.car.def.elektro ? "dAkku" : "dTank") + '</span><i><b id="rc-tbar"></b></i><em id="rc-tpct"></em></div><div class="rc-cruise" id="rc-cruise"></div><div class="rc-cons" id="rc-cons"></div><div class="rc-help">' + (this.app.settings.manual ? t("dHelp").replace(/ · F (tanken|refuel)/, "") + " · " + t("dHelpM") : t("dHelp")) + (this.opts.besitz != null ? t("dOutHelp") : "") + "</div>");
+    this.hud = el("div", "rc-hud", '<div class="rc-cpd" id="rc-cpd"></div><div class="rc-delta" id="rc-delta"></div>' + (this.raceOn ? '<div class="rc-timer rc-rtimer" id="rc-timer"></div>' : "") + '<div class="rc-aim" id="rc-aim"></div>' + '' + (() => { const T = tachoSVG(this.car.def.engine.red); this.tMax = T.max; return '<div class="rc-tacho">' + T.svg + '<div class="rc-tgear" id="rc-gear">1</div><div class="rc-tspd"><b id="rc-kmh">0</b><span>km/h</span></div></div>'; })() + '<div class="rc-info" id="rc-info"></div><div class="rc-hunger rc-tank" id="rc-tank"><span>' + t(this.car.def.elektro ? "dAkku" : "dTank") + '</span><i><b id="rc-tbar"></b></i><em id="rc-tpct"></em></div><div class="rc-cruise" id="rc-cruise"></div><div class="rc-cons" id="rc-cons"></div><div class="rc-help">' + (this.app.settings.manual ? t("dHelp").replace(/ · F (tanken|refuel)/, "") + " · " + t("dHelpM") : t("dHelp")) + (this.opts.besitz != null ? t("dOutHelp") : "") + "</div>");
     app.ui.appendChild(this.hud);
     this.reset();
   }
@@ -232,7 +248,10 @@ export class Drive {
     // Anzeige
     const kmh = Math.round(Math.abs(c.fwdSpeed()) * 3.6);
     this.set("rc-kmh", kmh); this.set("rc-gear", c.gear === -1 ? "R" : c.gear === 0 ? "N" : c.gear);
-    const rb = document.getElementById("rc-rpmb"); if (rb) { const r = clamp(c.rpm / c.def.engine.red, 0, 1.05); rb.style.width = r * 100 + "%"; rb.style.background = r > 0.92 ? "#E8503A" : "#E8A04A"; }
+    // Nadel mit leichter Trägheit; ab 92 % der Drehzahlgrenze leuchtet der Gang (Schaltpunkt)
+    this.nd = this.nd == null ? c.rpm : this.nd + (c.rpm - this.nd) * (1 - Math.exp(-dt * 18));
+    const nd = this.ndEl || (this.ndEl = document.getElementById("rc-needle")); if (nd) nd.setAttribute("transform", "rotate(" + tachoWinkel(this.nd, this.tMax).toFixed(2) + " 130 130)");
+    const ge = this.geEl || (this.geEl = document.getElementById("rc-gear")); if (ge) ge.classList.toggle("rc-shift", c.rpm > c.def.engine.red * 0.92);
     const wk = c.wh.map((w) => (w.contact ? (w.kind === "road" ? "■" : w.kind === "curb" ? "▣" : "□") : "·")).join("");
     this.set("rc-info", t("dDrive") + ": " + DRIVES[c.def.drive][this.app.lang] + " · " + Math.round(c.rpm) + " U/min · " + wk);
   }
@@ -289,7 +308,7 @@ export class Drive {
     this.laedt = ev && Math.abs(c.fwdSpeed()) < 0.6 && this.aufLadeplatte();
     if (this.laedt) c.fuel = Math.min(cap, c.fuel + cap * 0.02 * Math.min(4, c.def.ladeKW / 11) * dt);
     const p = c.fuel / cap, b = document.getElementById("rc-tbar"), pe = document.getElementById("rc-tpct"), box = document.getElementById("rc-tank");
-    if (b) { b.style.width = (p * 100).toFixed(1) + "%"; b.style.background = p < 0.15 ? "#ED6A5E" : "#E3C567"; }
+    if (b) { b.style.width = (p * 100).toFixed(1) + "%"; b.style.background = ""; }
     if (pe) pe.textContent = Math.ceil(p * 100) + " %"; if (box) box.classList.toggle("rc-low", p < 0.15);
     const v = Math.abs(c.fwdSpeed()), now = v > 1 ? c.flow / v * 100000 : 0; this.consS += (Math.min(now, 99) - this.consS) * (1 - Math.exp(-dt * 1.5));
     const avg = c.dist > 200 ? c.used / c.dist * 100000 : null, fx = (n) => n == null ? "–" : n.toFixed(1).replace(".", this.app.lang === "en" ? "." : ",");

@@ -562,6 +562,96 @@ button.rc-slot2.rc-wot{width:auto;height:auto;min-height:72px;flex-direction:col
 .rc-cestats{background:#20262A;border-left:4px solid #ED6A5E;padding:8px 10px;margin-bottom:8px}.rc-cestats h4{margin:0 0 6px!important;color:#fff!important}
 .rc-cestats div{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:2px 0;border-bottom:1px solid #2E3035}.rc-cestats div span{color:#A9ACB2}.rc-cestats div b{color:#fff;font-variant-numeric:tabular-nums;text-align:right}
 .rc-cestats p{margin:6px 0 0!important}
+/* ===== Raycrr v0.18: neues Spieler-UI (Menü, Strecken, Auto-Wahl, Rennanzeige, Pause, Ergebnis, Charakter) =====
+   Palette (Noah): Navy #102732 = Hauptfarbe (Flächen), Petrol #29647F = zweite Farbe (Hauptknöpfe, Auswahl, Balken),
+   Eisblau #CDE4EF und Terrakotta #C38D74 nur als Akzente (Logo, Bestzeit, roter Bereich, Warnung). Der Editor bleibt wie er ist. */
+.rc-root{--rc-navy:#102732;--rc-teal:#29647F;--rc-teal2:#337895;--rc-ice:#CDE4EF;--rc-terra:#C38D74;--rc-panel:rgba(16,39,50,.80);--rc-panel2:rgba(16,39,50,.92);--rc-line:rgba(205,228,239,.14);--rc-line2:rgba(205,228,239,.32);--rc-text:#EEF5F8;--rc-dim:rgba(205,228,239,.64);--rc-rad:10px}
+.rc-root :is(.rc-menu,.rc-pause,.rc-dlg,.rc-char) button{border-radius:8px!important;background:rgba(205,228,239,.06);border:1px solid var(--rc-line);color:var(--rc-text);font-weight:600;transition:background .15s,border-color .15s,transform .15s}
+.rc-root :is(.rc-menu,.rc-pause,.rc-dlg,.rc-char) button:hover:not(:disabled){border-color:var(--rc-line2);background:rgba(205,228,239,.11)}
+.rc-root :is(.rc-menu,.rc-pause,.rc-dlg,.rc-char) button[aria-pressed=true]{background:var(--rc-teal);border-color:var(--rc-teal);color:#fff}
+.rc-root :is(.rc-menu,.rc-pause,.rc-dlg,.rc-char) .rc-pri{background:var(--rc-teal);border-color:var(--rc-teal);color:#fff}
+.rc-root :is(.rc-menu,.rc-pause,.rc-dlg,.rc-char) .rc-pri:hover:not(:disabled){background:var(--rc-teal2);border-color:var(--rc-teal2)}
+.rc-root :is(.rc-menu,.rc-pause,.rc-char) input[type=range]{accent-color:var(--rc-teal)}
+.rc-root :is(.rc-menu,.rc-char,.rc-dlg) :is(input[type=text],input[type=password],select){border-radius:8px!important;background:rgba(16,39,50,.9);border:1px solid var(--rc-line);color:var(--rc-text)}
+/* Hauptmenü */
+.rc-menu{align-items:safe center;overflow-y:auto;background:linear-gradient(90deg,rgba(16,39,50,.82),rgba(16,39,50,.42) 34%,rgba(16,39,50,0) 58%)}
+.rc-menu .rc-mbox h1{letter-spacing:.04em;color:#fff}.rc-menu .rc-mbox h1 span{color:var(--rc-terra)}
+.rc-menu .rc-msub{color:var(--rc-dim)}
+.rc-menu .rc-macc{border-radius:var(--rc-rad)!important;background:var(--rc-panel);border:1px solid var(--rc-line);backdrop-filter:blur(8px)}.rc-menu .rc-macc span{color:var(--rc-dim)}
+.rc-root .rc-menu .rc-mb{border-radius:var(--rc-rad)!important;background:var(--rc-panel);backdrop-filter:blur(8px);padding:14px 18px!important}
+.rc-root .rc-menu .rc-mb:hover:not(:disabled){transform:translateX(3px)}
+.rc-root .rc-menu .rc-mb.rc-pri{background:var(--rc-teal)}
+.rc-root .rc-menu .rc-mb:disabled{opacity:.5}.rc-menu .rc-mb small{color:var(--rc-dim);opacity:1}
+.rc-menu .rc-set{border-radius:var(--rc-rad)!important;background:var(--rc-panel2);border:1px solid var(--rc-line);padding:10px 14px;backdrop-filter:blur(8px)}
+.rc-menu .rc-set label{color:var(--rc-dim)}.rc-menu .rc-set label b{color:var(--rc-text)}
+.rc-root .rc-menu .rc-seg{border:1px solid var(--rc-line);border-radius:8px!important;overflow:hidden;gap:0}
+.rc-root .rc-menu .rc-seg button{border-radius:0!important;border:0;background:transparent;padding:7px 8px}.rc-root .rc-menu .rc-seg button+button{border-left:1px solid var(--rc-line)}
+.rc-menu .rc-shint2,.rc-menu .rc-dim{color:var(--rc-dim)}
+.rc-menu .rc-mlink{color:var(--rc-dim)}.rc-menu .rc-mlink:hover{color:var(--rc-ice)}
+.rc-menu .rc-mfoot{color:rgba(205,228,239,.45)}.rc-menu:has(.rc-set[open]) .rc-mfoot{display:none}
+.rc-root .rc-menu .rc-reset{border-radius:8px!important;color:rgba(205,228,239,.55)!important}.rc-root .rc-menu .rc-reset:hover{border-color:var(--rc-terra)!important;color:var(--rc-terra)!important}
+.rc-menu .rc-devbox{border-radius:var(--rc-rad)!important;background:var(--rc-panel2);border-color:var(--rc-line)}
+/* Rennstrecken */
+.rc-menu .rc-trwrap{border-radius:14px!important;background:var(--rc-panel2);border:1px solid var(--rc-line);backdrop-filter:blur(10px);padding:20px 22px}
+.rc-menu .rc-trhead h2{color:#fff}
+.rc-menu .rc-trk{border-top:1px solid var(--rc-line)}.rc-menu .rc-trk small{color:var(--rc-dim)}.rc-menu .rc-trk span{color:var(--rc-dim)}
+.rc-menu .rc-trlaps{color:var(--rc-ice)}.rc-root .rc-menu .rc-trlaps select{border-radius:6px!important;background:rgba(205,228,239,.08);border:1px solid var(--rc-line);color:#fff;padding:3px 6px}
+.rc-menu .rc-trk span i{color:var(--rc-ice)}
+/* Auto-Wahl */
+.rc-menu .rc-pkhead,.rc-menu .rc-pkl,.rc-menu .rc-pkr{border-radius:14px!important;background:var(--rc-panel2);border:1px solid var(--rc-line);backdrop-filter:blur(10px)}
+.rc-menu .rc-pkhead small{color:var(--rc-dim)}.rc-menu .rc-pkl h4{color:var(--rc-dim)}
+.rc-menu .rc-pkr h4{color:var(--rc-dim)}.rc-menu .rc-pkstats>div{color:var(--rc-dim)}
+.rc-menu .rc-pkbar{background:rgba(205,228,239,.12);border-radius:3px!important;overflow:hidden}.rc-menu .rc-pkbar b{background:var(--rc-teal2)}
+.rc-root .rc-menu .rc-pkcars button[aria-pressed=true]{background:var(--rc-teal);border-color:var(--rc-teal)}
+.rc-menu .rc-pkcars i{border-radius:4px!important}
+.rc-root .rc-menu .rc-lack button{border-radius:8px!important;border:2px solid var(--rc-line);width:30px;height:30px}.rc-root .rc-menu .rc-lack button[aria-pressed=true]{border-color:#fff;outline:2px solid var(--rc-teal);outline-offset:1px}
+.rc-root .rc-menu .rc-pkgo{border-radius:12px!important;box-shadow:0 8px 26px rgba(16,39,50,.45)}
+.rc-menu .rc-pkdrag{color:rgba(205,228,239,.7);text-shadow:0 1px 4px rgba(0,0,0,.6)}
+.rc-root .rc-menu .rc-pkloc{color:#F0705F!important}
+/* Dialog, Meldungen, Laden */
+.rc-dlg{background:rgba(16,39,50,.62);backdrop-filter:blur(4px)}
+.rc-dlg>div{border-radius:14px!important;background:var(--rc-panel2);border:1px solid var(--rc-line)}.rc-dlg p{color:var(--rc-dim)}
+.rc-root .rc-dlg .rc-danger{background:var(--rc-terra);border-color:var(--rc-terra);color:#fff}
+.rc-toast{border-radius:var(--rc-rad)!important;background:var(--rc-panel2);border:1px solid var(--rc-line);border-left:3px solid var(--rc-teal);color:var(--rc-text);backdrop-filter:blur(8px)}
+.rc-loadmap{background:var(--rc-navy);color:var(--rc-ice)}.rc-loadmap b{font-weight:600;letter-spacing:.02em}
+.rc-loadmap.rc-loadsoft{background:rgba(16,39,50,.72);backdrop-filter:blur(6px)}
+/* Charakter */
+.rc-char{background:linear-gradient(90deg,rgba(16,39,50,.85),rgba(16,39,50,.5) 40%,rgba(16,39,50,0) 62%)}.rc-char .rc-cbox2 p{color:var(--rc-dim)}
+/* Pause und Ergebnis */
+.rc-pause{background:rgba(16,39,50,.55);backdrop-filter:blur(6px);gap:10px}
+.rc-pause h2{color:#fff;letter-spacing:.02em}
+.rc-root .rc-pause button{width:280px;border-radius:10px!important;background:var(--rc-panel2);padding:12px!important}
+.rc-root .rc-pause button.rc-pri,.rc-root .rc-pause button[data-d=go]{background:var(--rc-teal);border-color:var(--rc-teal)}
+.rc-pause .rc-pfov{width:280px;background:var(--rc-panel2);border:1px solid var(--rc-line);border-radius:10px!important;padding:10px 12px}.rc-pause .rc-pfov label{color:var(--rc-dim)}.rc-pause .rc-pfov b{color:#fff}
+.rc-result p{color:var(--rc-dim)}.rc-result .rc-resbig b{color:#fff}.rc-result .rc-resgood{color:var(--rc-ice)!important}.rc-result .rc-resbad{color:var(--rc-terra)}
+.rc-result .rc-reslaps{color:var(--rc-dim)}
+/* Rennanzeige */
+.rc-hud .rc-tacho{position:absolute;right:22px;bottom:62px;width:260px;height:260px}
+.rc-hud .rc-tsvg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.rc-tbg{fill:rgba(16,39,50,.78);stroke:var(--rc-line);stroke-width:1.5}
+.rc-tarc{fill:none;stroke:rgba(205,228,239,.22);stroke-width:3}.rc-tred{fill:none;stroke:var(--rc-terra);stroke-width:7;stroke-linecap:butt}
+.rc-tbig{stroke:var(--rc-ice);stroke-width:2.6}.rc-tsml{stroke:rgba(205,228,239,.45);stroke-width:1.4}.rc-thot{stroke:var(--rc-terra)}
+.rc-tnum{fill:var(--rc-ice);font:700 15px var(--f-body,system-ui,sans-serif);text-anchor:middle}.rc-tnum.rc-thot{fill:var(--rc-terra)}
+.rc-tunit{fill:rgba(205,228,239,.5);font:600 9.5px var(--f-body,system-ui,sans-serif);text-anchor:middle;letter-spacing:.04em}
+.rc-tneedle{fill:var(--rc-terra);filter:drop-shadow(0 0 3px rgba(195,141,116,.55))}.rc-tcap{fill:var(--rc-navy);stroke:var(--rc-terra);stroke-width:3}
+.rc-hud .rc-tspd{position:absolute;left:0;right:0;top:142px;text-align:center;line-height:1}
+.rc-hud .rc-tspd b{display:block;font:800 56px/1 var(--f-display,system-ui,sans-serif);color:#fff;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.rc-hud .rc-tspd span{display:block;margin-top:2px;color:var(--rc-dim);font-weight:700;font-size:12px;letter-spacing:.08em}
+.rc-hud .rc-tgear{position:absolute;left:50%;top:220px;transform:translateX(-50%);min-width:34px;padding:3px 8px;text-align:center;border-radius:8px!important;background:var(--rc-teal);color:#fff;font:800 20px/1.1 var(--f-display,system-ui,sans-serif);transition:background .1s}
+.rc-hud .rc-tgear.rc-shift{background:var(--rc-terra)}
+.rc-hud .rc-tank{z-index:auto;border-radius:var(--rc-rad)!important;background:var(--rc-panel);border:1px solid var(--rc-line);border-left:1px solid var(--rc-line);backdrop-filter:blur(6px);grid-template-columns:auto 150px auto}
+.rc-hud .rc-tank span{color:var(--rc-dim);font-weight:700;letter-spacing:.06em}.rc-hud .rc-tank em{color:var(--rc-text)}
+.rc-hud .rc-tank i{height:8px;border-radius:4px!important;background:rgba(205,228,239,.12);border:0}.rc-hud .rc-tank i b{background:var(--rc-teal2);border-radius:4px!important}
+.rc-hud .rc-tank.rc-low{border-color:var(--rc-terra)}.rc-hud .rc-tank.rc-low i b{background:var(--rc-terra)}.rc-hud .rc-tank.rc-low em{color:var(--rc-terra)}
+.rc-hud .rc-timer{border-radius:var(--rc-rad)!important;background:var(--rc-panel);border:1px solid var(--rc-line);backdrop-filter:blur(6px);padding:9px 14px;color:var(--rc-dim);text-shadow:none;font-size:14px}.rc-hud .rc-timer b{color:#fff;font-size:17px}.rc-hud .rc-timer small{color:var(--rc-ice)}
+.rc-hud .rc-cpd{border-radius:999px!important;background:var(--rc-panel);border:1px solid var(--rc-line);color:var(--rc-text);padding:5px 14px;backdrop-filter:blur(6px)}
+.rc-hud .rc-delta{color:#fff}.rc-hud .rc-delta.rc-good{color:var(--rc-ice)}.rc-hud .rc-delta.rc-bad{color:var(--rc-terra)}
+.rc-hud .rc-cruise{right:22px;bottom:334px;border-radius:8px!important;background:var(--rc-panel);border:1px solid var(--rc-line);color:var(--rc-ice);text-shadow:none;padding:5px 10px}
+.rc-hud .rc-cons{color:var(--rc-dim);text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.rc-hud .rc-info{color:rgba(205,228,239,.55);font-size:12px;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.rc-hud .rc-help{color:rgba(205,228,239,.6);padding-right:300px}
+.rc-hud .rc-aim.rc-aimtxt{border-radius:8px!important;background:var(--rc-panel)}
+.rc-wind{border-radius:var(--rc-rad)!important;background:rgba(16,39,50,.6)!important}
 `;
 
 let A = null;
@@ -577,16 +667,33 @@ export function mount(host, lang, stamp) {
   engine.quality({ shadows: settings.shadows, scale: settings.scale });
   const world = new World(engine);
   // gespeicherte Szene, wenn sie zur aktuellen Standardkarte gehört; sonst Standardkarte laden (seit v0.20 aus raycrr/maps/hub.txt)
-  const cur = savedIsCurrent(), ok = cur && world.fromJSON(cur);
+  // seit v0.18: Mit Charakter startet das Spiel im Hauptmenü mit Noahs Menü-Szene – die eigene Map wird erst geladen, wenn man sie braucht (Editor, Charakter …)
+  const cur = savedIsCurrent(), lazy = !!(cur && charakter()), ok = cur && (lazy || world.fromJSON(cur));
   const app = A = { engine: engine, world: world, ui: ui, root: root, input: new Input(), settings: settings, lang: PR.lang, mode: null, modeName: "", raf: 0, last: performance.now() };
   world.veg.setDist(settings.grass);   // Gras-Sichtweite (seit v0.19)
   app.go = (name, opts) => {
     if (app.mode) app.mode.dispose();
     // Rennstrecke geladen (seit Raycrr v0.12): wer die Fahrt verlässt, bekommt wieder die eigene Map (Hub/Editor)
-    if (app.trackOn && !(name === "drive" && opts && opts.track)) { app.trackOn = null; if (!loadSaved(world)) world.standard(); }
+    // seit v0.18 auch Szenen (Hauptmenü, Auto-Wahl): das Menü behält seine Szene, alles andere bekommt die eigene Map
+    if (app.trackOn && name !== "menu" && !(name === "drive" && opts && opts.track && opts.track.id !== "editor")) { app.trackOn = null; app.szeneAn = null; if (!loadSaved(world)) world.standard(); }
     app.modeName = name; ui.setAttribute("data-mode", name);
     app.mode = name === "editor" ? new Editor(app) : name === "drive" ? new Drive(app, opts) : name === "play" ? new Play(app, opts) : name === "house" ? new HouseEditor(app) : name === "char" ? new CharEditor(app, opts) : name === "cars" ? new CarEditor(app) : new Menu(app, opts);
   };
+  // Szenen (seit v0.18): Noahs Maps fürs Hauptmenü und die Auto-Wahl (raycrr/szenen/), einmal geladen und im Speicher gehalten.
+  // Platzhalter und Kamera darin sind im Spiel unsichtbar; das Menü nimmt Blick, Brennweite, Blende und Fokus aus der Szenen-Kamera.
+  const SZENEN = { menu: "hauptmenue.txt", autowahl: "autowahl.txt" }, SZ_TXT = {};
+  app.szene = (name) => {
+    if (app.szeneAn === name) return Promise.resolve(true);
+    const f = SZENEN[name]; if (!f) return Promise.resolve(false);
+    const wait = el("div", "rc-loadmap rc-loadsoft", "<b>" + (PR.lang === "en" ? "Loading…" : "Wird geladen …") + "</b>"); ui.appendChild(wait);
+    const get = SZ_TXT[name] ? Promise.resolve(SZ_TXT[name]) : fetch("raycrr/szenen/" + f + (stamp ? "?v=" + stamp : "")).then((r) => { if (!r.ok) throw new Error(r.status); return r.text(); }).then((x) => (SZ_TXT[name] = x));
+    return get.then((x) => new Promise((res) => setTimeout(() => res(x), 20))).then((x) => {
+      if (A !== app) return false; const good = loadText(world, x);
+      if (good) { app.szeneAn = name; app.trackOn = { id: "szene:" + name }; world.objs.zeigeHelfer(false, true); }
+      return good;
+    }).catch(() => false).then((good) => { wait.remove(); return good; });
+  };
+  if (lazy) app.trackOn = { id: "leer" };   // eigene Map noch nicht geladen
   // Rennstrecke laden und losfahren (Eintrag aus STRECKEN oder { id: "editor" } = eigene Map)
   app.raceTrack = (tr, extra) => {   /* extra (seit v0.17): { carDef, laps } aus der Auto-Wahl */
     const o = Object.assign({ race: true, track: tr, fromTracks: true }, extra || {});
@@ -600,7 +707,7 @@ export function mount(host, lang, stamp) {
     }).catch(() => false).then((ok) => {
       wait.remove(); if (A !== app) return false;
       if (ok && tr.auto) world.race = autoRace(world, tr.auto);
-      app.trackOn = tr;
+      app.trackOn = tr; app.szeneAn = null;
       if (!ok) { app.toast(PR.lang === "en" ? "Could not load the track." : "Strecke konnte nicht geladen werden."); app.go("menu", { tracks: true }); return false; }
       app.go("drive", o); return true;
     });

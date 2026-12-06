@@ -30,7 +30,9 @@ addTexts({
   hPaint: L2("Linke Maus malt die Bodenart. Steile Hänge werden automatisch zu Fels. Die Bodenart bestimmt später die Haftung neben der Strecke.", "Left mouse paints the ground type. Steep slopes turn to rock automatically. The ground type later sets the grip next to the track."),
   hRoad: L2("Straßentyp wählen, dann Gerade oder Kurve: Klick setzt den Anfang, jeder weitere Klick ein Stück (Kurve: erst Bogenpunkt, dann Ende). Esc oder Rechtsklick beendet die Straße. Verbinden: am Ende einer Straße anfangen oder aufhören (rastet ein; gleicher Typ wird zu einer Straße). Abzweigung: auf einer Straße anfangen oder aufhören. Kreuzung: einfach über eine Straße bauen. C/V: Höhe für Brücken. Auswählen: Straße anklicken, Entf löscht.", "Pick a road type, then straight or curve: click sets the start, every further click adds a piece (curve: bend point first, then end). Esc or right click ends the road. Connect: start or stop at the end of a road (snaps; same type becomes one road). Junction: start or stop on a road. Crossing: just build across a road. C/V: height for bridges. Select: click a road, Del deletes it."),
   hRoadOld: L2("Gerade/Kurve: Klick ins Freie beginnt eine neue Straße, jeder weitere Klick setzt ein Stück (bei Kurve erst Bogenpunkt, dann Ende). Esc oder Rechtsklick beendet die Straße – danach baust du wieder frei. Abzweigung: in einem Platzier-Modus auf einen Punkt einer Straße klicken (oder auf die Fahrbahn) und von dort bauen. Einmündung: auf einer anderen Straße oder ihrem Punkt enden. Brücke über eine Straße: mit V mindestens 3 m höher bauen, die Überführung entsteht automatisch. C/V Höhe (Umschalt = 5 m). Bearbeiten: Punkte ziehen, Umschalt+Ziehen = Höhe, Strg+Klick fügt ein, Entf löscht.", "Straight/curve: clicking empty ground starts a new road, every further click places a piece (for curves first the bend point, then the end). Esc or right click finishes the road – after that you build freely again. Branch: in a placement mode click a point of a road (or its surface) and build from there. Merge: end on another road or one of its points. Bridge over a road: build at least 3 m higher with V, the overpass is created automatically. C/V height (Shift = 5 m). Edit: drag points, Shift+drag = height, Ctrl+click inserts, Del deletes."),
-  rEdit: L2("Auswählen", "Select"), rBank: L2("Neigen", "Bank"),
+  rEdit: L2("Auswählen", "Select"), rBank: L2("Neigen", "Bank"), rCut: L2("Teil löschen", "Delete part"),
+  rsCut: L2("Teil löschen: Maus über die Straße – das rot markierte Stück wird mit Klick gelöscht. Ein Rundkurs wird dabei zur offenen Straße, eine offene Straße wird geteilt.", "Delete part: hover over the road – click deletes the piece marked in red. A circuit becomes an open road, an open road is split in two."),
+  rCutHelp: L2("Mehrmals klicken löscht weitere Stücke. Rückgängig mit Strg+Z.", "Click again to delete more pieces. Undo with Ctrl+Z."),
   rsBank: L2("Neigen: Klick auf eine Straße wählt den nächsten Punkt · Regler im Panel neigt die Straße dort", "Bank: click a road to pick the nearest point · the slider in the panel banks the road there"),
   rbTitle: L2("Straße neigen", "Bank road"), rbNone: L2("Klick auf eine Straße: Der nächste Punkt (alle ca. 11 m) wird gewählt.", "Click a road: the nearest point (about every 11 m) is picked."),
   rbHelp: L2("Der Pfeil zeigt die Richtung der Straße. + = linke Seite höher, − = rechte Seite höher. Härte 100 % neigt nur diesen Punkt, weniger nimmt die Nachbarpunkte weich mit (bis ca. 120 m) – so entsteht eine gleichmäßige Steilkurve. Pfeiltasten ← → neigen um 1°, mit Umschalt um 5°. Komma/Punkt wählt den vorigen/nächsten Punkt.", "The arrow shows the road direction. + = left side higher, − = right side higher. Hardness 100 % banks only this point, less takes the neighbours along softly (up to about 120 m) – for an even banked curve. Arrow keys ← → bank by 1°, with Shift by 5°. comma/period picks the previous/next point."),
@@ -146,6 +148,7 @@ export class Editor {
     this.setGhost(null);
     this.eng.dof = null; this.world.objs.zeigeHelfer(false, true);   // Szenen-Helfer nur im Editor (seit v0.17.1)
     this.world.veg.limit = true; if (this.selM) { this.eng.scene.remove(this.selM); this.selM.geometry.dispose(); }
+    if (this.cutM) { this.eng.scene.remove(this.cutM); this.cutM.geometry.dispose(); }
     this.eng.scene.remove(this.ring); this.eng.scene.remove(this.handles); this.eng.scene.remove(this.pv); this.eng.scene.remove(this.gm); this.eng.scene.remove(this.gl); this.eng.scene.remove(this.mk); this.gates.dispose(); this.root.remove(); this.saveUI();
   }
   saveUI() { const u = store.get(KEYS.ui, {}); u.ed = this.s; u.cam = this.cam; store.set(KEYS.ui, u); }
@@ -180,7 +183,7 @@ export class Editor {
       const lg = (c, k) => '<span class="rc-lg"><i style="background:' + c + '"></i>' + t(k) + "</span>";
       h = "<h3>" + t("tRoad") + '</h3><p class="rc-dim">' + fmt(t("rRoads"), { n: RS.length, l: Math.round(tl2) }) + (bl > 0 ? " · " + fmt(t("rBridge"), { n: Math.round(bl) }) : "") + "</p>" +
         '<div class="rc-row"><span>' + t("rTyp") + '</span></div><div class="rc-groups rc-rtyp">' + Object.keys(TYPEN).map((k) => '<button data-seg="rtyp" data-v="' + k + '" aria-pressed="' + (s.rtyp === k) + '">' + t("ty_" + k) + "</button>").join("") + "</div>" +
-        seg("rmode", [["edit", t("rEdit")], ["straight", t("rStraight")], ["curve", t("rCurve")], ["bank", t("rBank")]], s.rmode) +
+        seg("rmode", [["edit", t("rEdit")], ["straight", t("rStraight")], ["curve", t("rCurve")], ["bank", t("rBank")], ["cut", t("rCut")]], s.rmode) +
         sl("rh", t("rH"), -30, 80, 0.5, s.rh, " m") +
         '<div class="rc-row"><span>' + t("rTerr") + "</span></div>" + seg("rterr", [[1, t("rOn")], [0, t("rOff")]], s.rterr) +
         '<div class="rc-legend">' + lg(GC.on, "lgOn") + lg(GC.up, "lgUp") + lg(GC.down, "lgDown") + lg(GC.br, "lgBr") + lg(GC.x, "lgX") + "</div>";
@@ -190,6 +193,7 @@ export class Editor {
           '<div class="rc-row"><span>' + t("stK") + '</span></div><div class="rc-groups">' + KMODES.map((k) => '<button data-seg="skm" data-v="' + k + '" aria-pressed="' + (km === k) + '">' + t("km_" + k) + "</button>").join("") + "</div>" +
           (km !== "aus" ? sl("skw", t("stKw"), 0.4, 3, 0.1, kw, " m") : "") + '<p class="rc-dim">' + t("stHint") + "</p></div>";
       }
+      if (s.rmode === "cut") h += '<div class="rc-box"><b>' + t("rCut") + '</b><p class="rc-dim">' + t("rsCut") + " " + t("rCutHelp") + "</p></div>";
       if (s.rmode === "bank") {   // Straßen neigen (Raycrr v0.1)
         const P = this.pt();
         h += '<div class="rc-box"><b>' + t("rbTitle") + "</b>" + (R && P ? ' <span class="rc-dim">' + fmt(t("pPoint"), { i: this.sel + 1, n: R.pts.length }) + "</span>" +
@@ -260,7 +264,7 @@ export class Editor {
     }
     P.innerHTML = h;
     this.ring.visible = s.tool === "terrain" || s.tool === "paint" || s.tool === "veg";
-    this.handles.visible = s.tool === "road";
+    this.handles.visible = s.tool === "road"; if (this.cutM && (s.tool !== "road" || s.rmode !== "cut")) this.cutM.visible = false;
     this.gateShow();
     if (s.tool !== "house") this.setGhost(null);
     /* Zahlenfeld (seit v0.28): Wert tippen, Enter übernimmt */
@@ -531,6 +535,37 @@ export class Editor {
     const P = [], S = R.S, n = R.segCount(); for (let i = 0; i < n; i++) { const a = S[i], b = S[(i + 1) % S.length]; [a.L, a.R, b.R, a.L, b.R, b.L].forEach((v) => P.push(v.x, v.y + 0.3, v.z)); }
     this.selM.geometry.dispose(); const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); this.selM.geometry = g;
   }
+  // ---------- Teil löschen (seit v0.18): Stück zwischen zwei Punkten einer Straße ----------
+  cutAt(g) {
+    if (!g) return null; let best = null, bd = 1e9;
+    this.world.roads.forEach((r, ri) => {
+      const P = r.pts, n = P.length; if (n < 2) return;
+      for (let i = 0; i < (r.closed ? n : n - 1); i++) {
+        const a = P[i], b = P[(i + 1) % n], dx = b.x - a.x, dz = b.z - a.z, L2q = dx * dx + dz * dz, u = L2q > 1e-9 ? clamp(((g.x - a.x) * dx + (g.z - a.z) * dz) / L2q, 0, 1) : 0;
+        const d = Math.hypot(a.x + dx * u - g.x, a.z + dz * u - g.z), lim = Math.max(a.w || 8, b.w || 8) / 2 + 4;
+        if (d < lim && d < bd) { bd = d; best = { ri: ri, i: i }; }
+      }
+    });
+    return best;
+  }
+  cutShow(c) {
+    if (!this.cutM) { this.cutM = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xFF3B2A, transparent: true, opacity: 0.75, depthTest: false, side: THREE.DoubleSide })); this.cutM.renderOrder = 14; this.cutM.frustumCulled = false; this.eng.scene.add(this.cutM); }
+    if (!c) { this.cutM.visible = false; return; }
+    const R = this.world.roads[c.ri], n = R.pts.length, a = R.pts[c.i], b = R.pts[(c.i + 1) % n], dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz) || 1, nx = -dz / L, nz = dx / L, w = Math.max(a.w, b.w) / 2 + 0.5;
+    const v = [a.x + nx * w, a.y + 0.4, a.z + nz * w, a.x - nx * w, a.y + 0.4, a.z - nz * w, b.x + nx * w, b.y + 0.4, b.z + nz * w, b.x - nx * w, b.y + 0.4, b.z - nz * w];
+    this.cutM.geometry.setAttribute("position", new THREE.Float32BufferAttribute(v, 3)); this.cutM.geometry.setIndex([0, 1, 2, 1, 3, 2]); this.cutM.visible = true;
+  }
+  cutRoad(ri, i) {
+    const w = this.world, R = w.roads[ri], P = R.pts, n = P.length;
+    if (R.closed) { R.pts = P.slice(i + 1).concat(P.slice(0, i + 1)); R.closed = false; }   // Rundkurs → offene Straße, Lücke am gelöschten Stück
+    else {
+      const o = R.toJSON(), B = P.slice(i + 1); R.pts = P.slice(0, i + 1);
+      if (B.length >= 2) { delete o.uid; o.pit = undefined; o.box = undefined; o.closed = false; o.pts = o.pts.slice(i + 1); const N = w.addRoad(o); if (N.pts[0]) N.pts[0].j = 0; }   // zweite Hälfte als eigene Straße
+    }
+    if (R.pts.length) { R.pts[0].j = 0; R.pts[R.pts.length - 1].j = 0; }
+    if (R.pts.length < 2) { w.removeRoad(R); if (!w.roads.length) w.addRoad(); }
+    this.selNone(); this.rebuildHandles(); this.roadEdit(true); this.panel();
+  }
   delPoint() {
     const w = this.world, R = this.rd(); if (!R || !R.pts[this.sel]) return; this.push();
     R.pts.splice(this.sel, 1);
@@ -679,6 +714,7 @@ export class Editor {
     this.gm.visible = this.gl.visible = this.mk.visible = this.pv.visible = false;
     if (s.tool === "road" && s.rmode === "edit") this.status(t("rsSel"));
     if (s.tool === "road" && s.rmode === "bank") this.status(t("rsBank"));
+    if (s.tool === "road" && s.rmode === "cut") { this.status(t("rsCut")); this.cutShow(this.btn < 0 ? this.cutAt(this.groundHit(this.cx || 0, this.cy || 0)) : null); } else this.cutShow(null);
     if (!g) return;
     const E = this.endAt(g), A = this.pt(), C = s.rmode === "curve" && this.place ? this.place.ctrl : null;
     this.mk.position.set(E.x, E.y + 0.6, E.z); this.mk.scale.setScalar(Math.max(0.8, this.cam.dist * 0.008)); this.mk.material.color.set(E.end ? 0x7FC8D4 : E.j ? 0xFFFFFF : 0xED6A5E); this.mk.visible = true;
@@ -726,6 +762,7 @@ export class Editor {
     const s = this.s, w = this.world;
     if (s.tool === "road") {
       const g = this.groundHit(e.clientX, e.clientY);
+      if (s.rmode === "cut") { const c = this.cutAt(g); if (c) { this.push(); this.cutRoad(c.ri, c.i); this.cutShow(null); } return; }   // Teil löschen (seit v0.18)
       if (s.rmode === "bank") {   // Neigen: Straße unter der Maus, dort den nächsten Punkt wählen
         let best = null, bd = 1e9; if (g) w.roads.forEach((r, ri) => { if (r.S.length < 2) return; const q = r.nearest(g.x, g.z); if (q && Math.abs(q.d) < q.w / 2 + q.walk + 1 && Math.abs(q.d) < bd) { bd = Math.abs(q.d); best = ri; } });
         if (best == null) this.selNone(); else { const R = w.roads[best]; let bi = 0, bpd = 1e9; R.pts.forEach((p, i) => { const d = Math.hypot(p.x - g.x, p.z - g.z); if (d < bpd) { bpd = d; bi = i; } }); this.sr = best; this.sel = bi; }
