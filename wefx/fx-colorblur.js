@@ -294,8 +294,11 @@
       { k: "col", type: "select", label: { de: "Farbe des Schweifs", en: "Trail colour" }, def: "orig", options: [["orig", { de: "Original", en: "Original" }], ["tint", { de: "Eigene", en: "Custom" }], ["rainbow", { de: "Regenbogen", en: "Rainbow" }]] },
       { k: "tint", type: "color", label: { de: "Eigene Farbe", en: "Custom colour" }, def: "#F87666" },
       { k: "blend", type: "select", label: { de: "Mischung", en: "Blend" }, def: "normal", options: [["normal", { de: "Normal", en: "Normal" }], ["screen", { de: "Aufhellen", en: "Screen" }], ["glow", { de: "Leuchten", en: "Glow" }]] },
-      { k: "obj", type: "check", label: { de: "Objekt scharf obendrauf", en: "Keep object sharp on top" }, def: true }
+      { k: "obj", type: "check", label: { de: "Objekt scharf obendrauf", en: "Keep object sharp on top" }, def: true },
+      { k: "after", type: "check", label: { de: "Afterglow: am Ende nachleuchten lassen", en: "Afterglow: let it fade out at the end" }, def: false, hint: { de: "Beim Export wird das letzte Bild so viele Frames eingefroren, wie der Schweif lang ist – der Effekt rechnet dabei zu Ende.", en: "On export the last frame is frozen for as many frames as the trail is long – the effect keeps running until it has faded." } }
     ],
+    // Afterglow (seit WeFX v0.15): so viele Frames Standbild am Ende, wie der Schweif nachwirkt (Länge in Frames)
+    nachlauf: function (p) { return p.after ? Math.ceil(p.len) : 0; },
     render: function (c) {
       var g = gpu();
       if (g) { try { renderGL(c, g); return; } catch (e) { console.warn("Color Blur: WebGL-Fehler, rechne mit Canvas 2D.", e); free(c.state); G = false; } }

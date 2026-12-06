@@ -391,6 +391,15 @@ window.PATCHNOTES = {
         "Export and import the map as a .json file, the map is also saved automatically in the browser."] }
   ],
   wefx: [
+    { v: "0.15", t: "2026-12-06T15:05:00+01:00",
+      de: ["Color Blur: Bei der Pipette kannst du die Farbe jetzt auch von Hand über ein Farbfeld einstellen.",
+           "Jeder Effekt lässt sich per Keyframe an- und ausschalten: In der Effektkarte „Ab hier an“ oder „Ab hier aus“ setzen. Die Marken erscheinen grün und rot auf der Zeitleiste, so können verschiedene Effekte zu verschiedenen Zeiten laufen.",
+           "Color Blur: Neue Einstellung Afterglow. Beim Export wird das letzte Bild so lange eingefroren, wie der Effekt noch nachwirkt, und der Blur rechnet sauber zu Ende.",
+           "Jede Effekt-Einstellung lässt sich über das Diskettensymbol als Textdatei speichern (Setup_Effektname.txt) und über das Ordnersymbol wieder laden."],
+      en: ["Color Blur: the eyedropper colour can now also be set by hand with a colour field.",
+           "Every effect can be switched on and off with keyframes: set “On from here” or “Off from here” in the effect card. Markers show green and red on the timeline, so different effects can run at different times.",
+           "Color Blur: new Afterglow setting. On export the last frame is frozen for as long as the effect still trails, so the blur finishes cleanly.",
+           "Every effect setup can be saved as a text file (Setup_EffectName.txt) with the disk icon and loaded again with the folder icon."] },
     { v: "0.14.2", t: "2026-12-06T08:10:00+01:00",
       de: ["Export hält jetzt die eingestellte Bitrate: Er kodiert mit konstanter Bitrate, weil Hardware-Encoder (z. B. NVIDIA) bei 4K/60 im variablen Modus weit darunter blieben. Dadurch waren die Dateien zu klein und sahen schlechter aus.",
         "Sicherheitsnetz: Bleibt der Encoder trotzdem deutlich unter der Vorgabe, exportiert WeFX automatisch noch einmal mit dem Software-Encoder.",
@@ -443,6 +452,15 @@ window.PATCHNOTES = {
       en: ["WeFX is here: a new video tool for creative effects, built like Frame Painter (large preview, player with I/O range, fullscreen, foldable bar)", "Effect chain: effects work one after another from top to bottom, each gets the result of the one before. Change the order by drag and drop on the handle or with the arrow keys", "Every effect has its own sliders, a mix slider for its strength, and can be switched off, duplicated and reset", "First three effects: wave, RGB split and pixel (blocks or dot grid)", "Export as Full HD MP4 at 24, 25, 30 or 60 frames per second, with sound and only inside the I/O range, plus single frame as PNG", "Each effect lives in its own file, so effects can grow as deep as needed later without making the tool shaky"] }
   ],
   raycrr: [
+    { v: "0.21", t: "2026-12-06T15:05:00+01:00",
+      de: ["Lenkglättung steht jetzt standardmäßig auf 10 % und geht höchstens bis 30 %.",
+           "Neue Spieler landen nach der Charaktererstellung direkt im Hauptmenü statt im Hub.",
+           "Übungsmodus: Bei jeder Strecke gibt es „Üben“. Dort läuft keine Zeit. R gedrückt halten spult zurück, beim Loslassen zählt ein Countdown 2 Sekunden herunter und du fährst an der Stelle weiter.",
+           "Alle Einstellungen wurden einmal zurückgesetzt. Beim ersten Start fragt Raycrr nach einem Grafik-Preset: Low (Mobile), Mid (Laptop) oder High (Gaming-PC). Gras wird auch bei High nur bis 200 m gezeichnet."],
+      en: ["Steering smoothing now defaults to 10 % and goes up to 30 % at most.",
+           "New players go straight to the main menu after creating their character instead of the hub.",
+           "Practice mode: every track has “Practice”. No time is taken. Hold R to rewind; on release a 2-second countdown runs and you continue from that spot.",
+           "All settings were reset once. On first start Raycrr asks for a graphics preset: Low (Mobile), Mid (Laptop) or High (Gaming PC). Even on High grass is only drawn up to 200 m."] },
     { v: "0.20", t: "2026-12-06T13:12:00+01:00",
       de: ["Neue Einstellung „Schattendistanz“: Niedrig (wie bisher), Mittel und Weit. Weiter heißt, Schatten sind auch weit vorne zu sehen; dafür werden sie etwas gröber.",
            "Replay-Editor: Mit I und O (oder den Knöpfen) markierst du einen Bereich, der auf der Zeitleiste hervorgehoben wird. Abspielen läuft dann nur bis O.",

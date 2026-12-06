@@ -31,6 +31,8 @@ export class Aufnahme {
       w[0].comp, w[1].comp, w[2].comp, w[3].comp, w[0].om, w[1].om, w[2].om, w[3].om, c.rpm, c.load || 0, c.gear, c.fwdSpeed() * 3.6);
     this.n++;
   }
+  // Übungsmodus (seit v0.21): alles nach Zeit t verwerfen – ab hier wird neu aufgenommen
+  cut(t) { const f = this.f; let n = this.n; while (n > 1 && f[(n - 1) * ST] > t) n--; f.length = n * ST; this.n = n; this.t = n ? f[(n - 1) * ST] : 0; this.acc = 0; }
   get dauer() { return this.n ? this.f[(this.n - 1) * ST] : 0; }
   // Zustand zur Zeit tt (zwischen zwei Bildern weich überblendet)
   at(tt, o) {

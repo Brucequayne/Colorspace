@@ -31,7 +31,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "0.14.2", RATES = [24, 25, 30, 60], PQ = [854, 1280, 1920];
+  var VERSION = "0.15", RATES = [24, 25, 30, 60], PQ = [854, 1280, 1920];
   // Je Effekt eine Datei: wefx/fx-<id>.js. Neue Effekte hier eintragen.
   var FX_FILES = ["grade", "grain", "stabil", "colorblur", "datamosh", "wave", "rgbsplit", "pixelate"];
   var STAMP = (function () { var s = document.currentScript && document.currentScript.src, m = s && /[?&]v=([^&]+)/.exec(s); return m ? m[1] : VERSION; })();
@@ -58,7 +58,13 @@
     addH: L2("Effekt hinzufügen", "Add effect"), fxLoading: L2("Effekte werden geladen …", "Loading effects …"), fxFail: L2("{n} konnte nicht geladen werden.", "{n} could not be loaded."),
     mix: L2("Mix", "Mix"), on: L2("Ein- oder ausschalten", "Turn on or off"), openFx: L2("Einstellungen öffnen oder schließen", "Open or close settings"),
     del: L2("Entfernen", "Remove"), dup: L2("Duplizieren", "Duplicate"), reset: L2("Zurücksetzen", "Reset"), grip: L2("Ziehen zum Sortieren (oder Pfeiltasten)", "Drag to reorder (or arrow keys)"),
-    pickBtn: L2("Pipette", "Picker"), pickOn: L2("Klick ins Bild nimmt die Farbe (Esc bricht ab)", "Click the image to take the colour (Esc cancels)"),
+    pickBtn: L2("Pipette", "Picker"), pickMan: L2("Farbe von Hand wählen", "Choose colour by hand"),
+    kfH: L2("An/Aus-Keyframes", "On/off keyframes"), kfOn: L2("Ab hier an", "On from here"), kfOff: L2("Ab hier aus", "Off from here"), kfDel: L2("Keyframe hier löschen", "Delete keyframe here"), kfClear: L2("Alle löschen", "Clear all"),
+    kfNone: L2("Keine Keyframes: Der Effekt ist im ganzen Video an (Auge oben schaltet ihn ganz aus). Ein Keyframe gilt ab seinem Zeitpunkt bis zum nächsten.", "No keyframes: the effect is on for the whole video (the eye above turns it off completely). A keyframe applies from its time until the next one."),
+    kfList: L2("Grün = an, Rot = aus (auch als Striche in der Zeitleiste)", "Green = on, red = off (also shown as ticks on the timeline)"),
+    saveFx: L2("Einstellungen als Textdatei speichern", "Save settings as text file"), loadFx: L2("Einstellungen aus Textdatei laden", "Load settings from text file"),
+    setupSaved: L2("Gespeichert: {f}", "Saved: {f}"), setupBad: L2("Diese Datei passt nicht zu diesem Effekt.", "This file does not fit this effect."), setupLoaded: L2("Einstellungen geladen", "Settings loaded"),
+    afterNote: L2("Afterglow: {n} Frames Standbild am Ende", "Afterglow: {n} still frames at the end"), pickOn: L2("Klick ins Bild nimmt die Farbe (Esc bricht ab)", "Click the image to take the colour (Esc cancels)"),
     cropH: L2("Bereich", "Area"), cropOn: L2("Nur in einem Bereich wirken", "Only work inside an area"), cropEdit: L2("Bereich bearbeiten", "Edit area"), cropDone: L2("Fertig", "Done"),
     cropClear: L2("Keyframes löschen", "Clear keyframes"), cropInv: L2("Umkehren: außerhalb wirken", "Invert: work outside"), cropFeather: L2("Weiche Kante", "Soft edge"), cropSmooth: L2("Glättung der Bewegung", "Motion smoothing"),
     cropKeys: L2("{n} Keyframes", "{n} keyframes"), cropNoKeys: L2("Noch keine Keyframes: der Bereich steht still.", "No keyframes yet: the area stays still."),
@@ -367,6 +373,18 @@
     keys.forEach(function (k) { if (it[k] && d && d.dispose) { try { d.dispose(it[k]); } catch (e) { console.error(e); } } it[k] = null; it[k + "G"] = null; });
   }
   // inp: Canvas mit dem Videobild (Größe w × h). Gibt das Canvas mit dem Ergebnis zurück.
+  // An/Aus-Keyframes (seit v0.15): it.keys = [{ t, on }], sortiert. Ein Keyframe gilt ab seiner Zeit; vor dem ersten gilt das Gegenteil des ersten.
+  function keyOn(it, tm) {
+    var k = it.keys; if (!k || !k.length) return true;
+    var on = !k[0].on; for (var i = 0; i < k.length; i++) { if (k[i].t <= tm + 1e-6) on = k[i].on; else break; } return on;
+  }
+  function keyAt(it, tm) { var tol = 0.5 / fps(); return (it.keys || []).findIndex(function (q) { return Math.abs(q.t - tm) < tol; }); }
+  function keySet(it, on) {
+    var tm = tFrame(F.idx), i = keyAt(it, tm); it.keys = it.keys || [];
+    if (on === null) { if (i >= 0) it.keys.splice(i, 1); }
+    else if (i >= 0) it.keys[i].on = on; else { it.keys.push({ t: tm, on: on }); it.keys.sort(function (a, b) { return a.t - b.t; }); }
+    updateSide(); drawStrip(); need();
+  }
   function runChain(inp, store, info) {
     var w = inp.width, h = inp.height, B = chainBuffers(store, w, h), cur = inp, outs = [B.a, B.b, B.c], k = 0;
     var gap = store.lastFrame == null ? 0 : info.frame - store.lastFrame, same = gap === 0 && store.lastFrame != null, cont = gap >= 1 && gap <= 4;
@@ -374,11 +392,13 @@
     S.chain.forEach(function (it) {
       var def = REG[it.id]; if (!def || !it.on || it.mix <= 0) return;
       var key = info.export ? "stx" : "st";
+      if (!keyOn(it, info.t)) { it[key + "P"] = true; return; }   // per Keyframe aus: Bild läuft unverändert durch
+      var pause = it[key + "P"]; it[key + "P"] = false;   // nach einer Pause neu ansetzen (kein Schweif von früher)
       if (!it[key] || it[key + "G"] !== B.gen) { dropState(it, key); it[key] = {}; it[key + "G"] = B.gen; if (def.init) try { def.init(it[key], { w: w, h: h, scale: w / 1920, util: util }); } catch (e) { console.error(e); } }
       var dst = outs[k % 3] === cur ? outs[(k + 1) % 3] : outs[k % 3];
       var dx = dst.getContext("2d"); dx.setTransform(1, 0, 0, 1, 0, 0); dx.globalAlpha = 1; dx.globalCompositeOperation = "source-over"; dx.filter = "none"; dx.clearRect(0, 0, w, h);
       try {
-        def.render({ src: cur, dst: dst, w: w, h: h, scale: w / 1920, t: info.t, frame: info.frame, fps: fps(), p: it.p, state: it[key], cont: cont, gap: gap, same: same, export: !!info.export, util: util });
+        def.render({ src: cur, dst: dst, w: w, h: h, scale: w / 1920, t: info.t, frame: info.frame, fps: fps(), p: it.p, state: it[key], cont: cont && !pause, gap: gap, same: same && !pause, export: !!info.export, after: !!info.after, util: util });
       } catch (e) { console.error("WeFX " + it.id, e); return; }
       if (it.mix < 100) {   // Mix: Ergebnis mit dem Bild davor mischen
         var mixc = [B.a, B.b, B.c].filter(function (c) { return c !== cur && c !== dst; })[0], mx = mixc.getContext("2d");
@@ -394,7 +414,7 @@
   function addFx(id) {
     var def = REG[id]; if (!def) return;
     S.chain.forEach(function (it) { it.open = false; });
-    S.chain.push({ uid: ++uidN, id: id, on: true, open: true, mix: 100, p: defaults(def), crop: newCrop() });
+    S.chain.push({ uid: ++uidN, id: id, on: true, open: true, mix: 100, p: defaults(def), crop: newCrop(), keys: [] });
     updateSide(); need();
   }
   function findIt(uid) { for (var i = 0; i < S.chain.length; i++) if (S.chain[i].uid === uid) return S.chain[i]; return null; }
@@ -453,7 +473,7 @@
   // Solange sich an Effekten, Bereichen, Bildrate und I/O nichts ändert, zeigt und spielt die Vorschau dieses Video.
   function bakeSig() {
     var io = ioRange();
-    return JSON.stringify([S.chain.map(function (it) { return [it.id, it.on, it.mix, it.p, it.crop]; }), S.master, S.fpsI, io.a, io.b, S.fmt], function (k, v) { return v && typeof v === "object" && v.wxId ? v.wxId : v; });   // Analyse-Daten nur über ihre Kennung
+    return JSON.stringify([S.chain.map(function (it) { return [it.id, it.on, it.mix, it.p, it.crop, it.keys || []]; }), S.master, S.fpsI, io.a, io.b, S.fmt], function (k, v) { return v && typeof v === "object" && v.wxId ? v.wxId : v; });   // Analyse-Daten nur über ihre Kennung
   }
   function bakeFresh() { return !!(V && V.bake && V.bake.sig === bakeSig()); }
   function bakeShows(frame) { var b = V.bake; return !!(b && b.ready && !V.peek && !V.allOff && frame >= b.a && frame <= b.b && bakeFresh()); }
@@ -537,8 +557,9 @@
     var x = c.getContext("2d"); x.clearRect(0, 0, c.width, c.height);
     var ec = V.editCrop && cropOf(V.editCrop);
     if (ec && ec.keys.length && F.dur) { x.fillStyle = "#95A78D"; ec.keys.forEach(function (q) { x.fillRect(Math.floor(q.t / F.dur * c.width), 0, Math.max(1, Math.round(dpr)), c.height); }); }
-    S.chain.forEach(function (it) {   // Marker aufgeklappter Effekte als Sand-Striche
+    S.chain.forEach(function (it) {   // Marker aufgeklappter Effekte als Sand-Striche, An/Aus-Keyframes grün/rot (seit v0.15)
       var d = REG[it.id]; if (!it.open || !d || !F.dur) return;
+      (it.keys || []).forEach(function (q) { x.fillStyle = q.on ? "#95C98D" : "#F87666"; x.fillRect(Math.floor(q.t / F.dur * c.width) - Math.round(dpr), 0, Math.max(3, Math.round(3 * dpr)), c.height); });
       d.params.forEach(function (q) { if (q.type !== "marks" || !Array.isArray(it.p[q.k])) return; x.fillStyle = "#C8C6AF"; it.p[q.k].forEach(function (m) { x.fillRect(Math.floor(m / F.dur * c.width) - Math.round(dpr), 0, Math.max(2, Math.round(2 * dpr)), c.height); }); });
     });
     if (F.inF != null || F.outF != null) {
@@ -913,6 +934,17 @@
       if (ix) { fastTry = true; fast = await framesDecoded(ix, ctx); fastTry = false; }
       if (!fast) await framesSeek(ctx);
       if (encErr) throw encErr;
+      // Afterglow (seit v0.15): letztes Bild einfrieren, solange ein Effekt noch nachwirkt (z. B. Color Blur: so viele Frames wie seine Länge)
+      var extra = 0, tEnd = tFrame(i0 + n - 1);
+      if (!bake && !cancelReq) S.chain.forEach(function (it) { var d = REG[it.id]; if (d && d.nachlauf && it.on && it.mix > 0 && keyOn(it, tEnd)) extra = Math.max(extra, d.nachlauf(it.p, FPS) | 0); });
+      for (var xa = 0; xa < extra && !cancelReq && !encErr; xa++) {
+        var ii = n + xa, fx = i0 + ii, outA = runChain(base, store, { t: tEnd + (xa + 1) / FPS, frame: fx, export: true, after: true });
+        var vfa = new VideoFrame(outA, { timestamp: Math.round(ii * us), duration: Math.round(us) });
+        sent.push(Math.round(ii * us)); venc.encode(vfa, { keyFrame: ii % FPS === 0 }); vfa.close();
+        var wa = roomIn(venc, 8); if (wa) await wa;
+      }
+      if (extra) { notes.push(fmt(t("afterNote"), { n: extra })); n += extra; }
+      if (encErr) throw encErr;
       if (cancelReq) { venc.close(); if (audioTask) await audioTask.catch(function () {}); note(t(bake ? "bakeCancelled" : "cancelled")); return null; }
       await venc.flush(); venc.close();
       drop += sent.length; sent.length = 0;
@@ -1041,6 +1073,8 @@
     ".wx-add:hover{background:#E1DBD4}.wx-add b{display:flex;align-items:center;gap:8px;font:600 .9rem var(--f-display)}.wx-add span{font-size:.76rem;line-height:1.35;color:var(--soft)}",
     ".wx-add .wx-fico{width:26px;height:26px}.wx-add .wx-fico svg{width:17px;height:17px}.wx-add[disabled]{opacity:.45;cursor:default}",
     ".wx-pickr{display:flex;align-items:center;gap:10px}.wx-sw{width:34px;height:34px;flex:none;border-radius:8px;box-shadow:inset 0 0 0 1px rgba(10,9,8,.25)}.wx-pickr code{font:600 .86rem ui-monospace,SFMono-Regular,Menlo,monospace;flex:1}",
+    ".wx-pkc{width:34px;height:34px;flex:none;padding:0;border:1px solid var(--line, rgba(10,9,8,.25));border-radius:8px;background:none;cursor:pointer}.wx-pkc::-webkit-color-swatch-wrapper{padding:3px}.wx-pkc::-webkit-color-swatch{border:0;border-radius:5px}" +
+    ".wx-kfl{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 2px}.wx-kfc{font:600 .78rem var(--f-body);padding:4px 9px;border-radius:999px;border:1.5px solid #F87666;background:transparent;color:inherit;cursor:pointer}.wx-kfc.on{border-color:#5E9E55}" +
     ".wx-pk{font:600 .82rem var(--f-body);padding:7px 12px;border:0;border-radius:999px;background:var(--ink);color:var(--bg);cursor:pointer}.wx-pk[aria-pressed=true]{background:var(--accent);color:var(--ink)}",
     ".wx-hint{margin:-4px 0 0;color:var(--soft);font-size:.76rem;line-height:1.35}",
     ".wx-crop{display:flex;flex-direction:column;gap:10px;padding:10px;border-radius:10px;background:var(--card)}.wx-crop h4{margin:0;font:600 .7rem/1 var(--f-body);letter-spacing:.12em;text-transform:uppercase;color:var(--soft)}",
@@ -1065,6 +1099,8 @@
   ].join("");
 
   var ICO = {
+    disk: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h13l3 3v15H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M8 3v6h8V3" fill="none" stroke="currentColor" stroke-width="2"/><rect x="8" y="14" width="8" height="5" fill="currentColor"/></svg>',
+    open: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
     grip: '<svg viewBox="0 0 12 18" aria-hidden="true"><g fill="currentColor"><circle cx="3" cy="3" r="1.6"/><circle cx="9" cy="3" r="1.6"/><circle cx="3" cy="9" r="1.6"/><circle cx="9" cy="9" r="1.6"/><circle cx="3" cy="15" r="1.6"/><circle cx="9" cy="15" r="1.6"/></g></svg>',
     eye: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>',
     eyeOff: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 20L20 4" stroke="currentColor" stroke-width="2"/></svg>',
@@ -1076,7 +1112,7 @@
 
   function html() {
     return '<h1 class="ptitle">' + t("title") + '<span class="wx-ver">v' + VERSION + '</span></h1><p class="pintro">' + t("intro") + "</p>" +
-      '<div class="wx-wrap' + (S.sideOpen ? "" : " wx-closed") + '"><div class="wx-deskbox"><div class="wx-desk" id="wx-desk"></div><div id="wx-bar"></div><input type="file" id="wx-file" accept="video/*,.mp4,.mov,.m4v,.webm" hidden>' +
+      '<div class="wx-wrap' + (S.sideOpen ? "" : " wx-closed") + '"><div class="wx-deskbox"><div class="wx-desk" id="wx-desk"></div><div id="wx-bar"></div><input type="file" id="wx-file" accept="video/*,.mp4,.mov,.m4v,.webm" hidden><input type="file" id="wx-setupf" accept=".txt,.json,text/plain" hidden>' +
       '<button type="button" class="wx-stog" data-wx="side" aria-label="' + t("sideTog") + '" title="' + t("sideTog") + '" aria-expanded="' + S.sideOpen + '"><span aria-hidden="true"></span></button></div>' +
       '<aside class="wx-side" id="wx-side"><div class="wx-tabs" id="wx-tabs" role="tablist"></div><div class="wx-sc" id="wx-sc"></div></aside></div>' +
       '<section class="phow"><h2>' + t("howH") + "</h2><p>" + t("how1") + "</p><p>" + t("how2") + "</p><p>" + t("how4") + "</p><p>" + t("how3") + "</p></section>";
@@ -1122,7 +1158,7 @@
     if (q.type === "select") return '<div class="wx-row"><label>' + lab + '</label><div class="wx-seg">' + q.options.map(function (o) {
       return '<button type="button" data-uid="' + it.uid + '" data-k="' + q.k + '" data-v="' + esc(o[0]) + '" aria-pressed="' + (v === o[0]) + '">' + tl(o[1]) + "</button>"; }).join("") + "</div></div>";
     if (q.type === "color") return '<div class="wx-row"><label for="' + id + '">' + lab + '<span>' + v + '</span></label><input type="color" id="' + id + '" data-uid="' + it.uid + '" data-k="' + q.k + '" value="' + v + '"></div>';
-    if (q.type === "pick") return '<div class="wx-row"><label>' + lab + '</label><div class="wx-pickr"><span class="wx-sw" style="background:' + v + '"></span><code>' + v + '</code><button type="button" class="wx-pk" data-pick="' + it.uid + '" data-k="' + q.k + '" aria-pressed="' + !!(V.picking && V.picking.uid === it.uid && V.picking.k === q.k) + '">' + t("pickBtn") + "</button></div>" + (V.picking && V.picking.uid === it.uid && V.picking.k === q.k ? '<p class="wx-hint">' + t("pickOn") + "</p>" : "") + "</div>";
+    if (q.type === "pick") return '<div class="wx-row"><label>' + lab + '</label><div class="wx-pickr"><span class="wx-sw" style="background:' + v + '"></span><code>' + v + '</code><input type="color" class="wx-pkc" title="' + t("pickMan") + '" aria-label="' + t("pickMan") + '" data-uid="' + it.uid + '" data-k="' + q.k + '" value="' + v + '"><button type="button" class="wx-pk" data-pick="' + it.uid + '" data-k="' + q.k + '" aria-pressed="' + !!(V.picking && V.picking.uid === it.uid && V.picking.k === q.k) + '">' + t("pickBtn") + "</button></div>" + (V.picking && V.picking.uid === it.uid && V.picking.k === q.k ? '<p class="wx-hint">' + t("pickOn") + "</p>" : "") + "</div>";
     if (q.type === "marks") {
       var ms = Array.isArray(v) ? v : [], here = F && V.ready ? markAt(ms) : -1;
       return '<div class="wx-row"><label>' + lab + "<span>" + ms.length + '</span></label><div class="wx-acts">' +
@@ -1143,8 +1179,36 @@
       return '<div class="wx-row"><label>' + lab + '<span id="wx-an-' + it.uid + '">' + (run ? Math.round(AN.i / Math.max(1, AN.n) * 100) + " %" : "") + '</span></label><div class="wx-acts"><button type="button" class="navbtn" data-anl="' + it.uid + '" data-k="' + q.k + '"' + (F && V.ready && (!busy || run) ? "" : " disabled") + ">" + t(run ? "anStop" : has ? "anRe" : "anBtn") + "</button></div>" +
         '<p class="wx-hint">' + (has ? fmt(t("anHas"), { n: v.n }) : t("anNone")) + (q.hint ? " " + tl(q.hint) : "") + "</p></div>";
     }
-    if (q.type === "check") return '<label class="wx-chk"><input type="checkbox" data-uid="' + it.uid + '" data-k="' + q.k + '"' + (v ? " checked" : "") + "> " + lab + "</label>";
+    if (q.type === "check") return '<label class="wx-chk"><input type="checkbox" data-uid="' + it.uid + '" data-k="' + q.k + '"' + (v ? " checked" : "") + "> " + lab + "</label>" + (q.hint ? '<p class="wx-hint">' + tl(q.hint) + "</p>" : "");
     return "";
+  }
+  function keysHTML(it) {
+    var k = it.keys || [], ok = F && V.ready, here = ok ? keyAt(it, tFrame(F.idx)) : -1;
+    return '<div class="wx-crop wx-keys"><h4>' + t("kfH") + '</h4><div class="wx-acts">' +
+      '<button type="button" class="navbtn" data-kf="' + it.uid + '" data-op="on"' + (ok ? "" : " disabled") + ">" + t("kfOn") + "</button>" +
+      '<button type="button" class="navbtn" data-kf="' + it.uid + '" data-op="off"' + (ok ? "" : " disabled") + ">" + t("kfOff") + "</button>" +
+      (here >= 0 ? '<button type="button" class="navbtn" data-kf="' + it.uid + '" data-op="del">' + t("kfDel") + "</button>" : "") +
+      (k.length ? '<button type="button" class="navbtn" data-kf="' + it.uid + '" data-op="clear">' + t("kfClear") + "</button>" : "") + "</div>" +
+      (k.length ? '<div class="wx-kfl">' + k.map(function (q, i) { return '<button type="button" class="wx-kfc' + (q.on ? " on" : "") + '" data-kfgo="' + q.t + '" title="' + t(q.on ? "kfOn" : "kfOff") + '">' + tc(q.t) + "</button>"; }).join("") + '</div><p class="wx-desc">' + t("kfList") + "</p>" : '<p class="wx-desc">' + t("kfNone") + "</p>") + "</div>";
+  }
+  // Effekt-Einstellungen als Textdatei (seit v0.15): Setup_<Effektname>.txt
+  function setupName(def) { return "Setup_" + tl(def.name).replace(/[^A-Za-z0-9ÄÖÜäöüß]+/g, "_").replace(/^_+|_+$/g, "") + ".txt"; }
+  function setupSave(it) {
+    var def = REG[it.id]; if (!def) return;
+    var o = { typ: "wefx-setup", wefx: VERSION, effekt: it.id, name: tl(def.name), an: it.on, mix: it.mix, werte: it.p, keyframes: it.keys || [], bereich: it.crop };
+    var blob = new Blob([JSON.stringify(o, null, 2)], { type: "text/plain" }), name = setupName(def);
+    download(blob, name, 4000); note(fmt(t("setupSaved"), { f: name }));
+  }
+  function setupLoad(it, file) {
+    file.text().then(function (txt) {
+      var o = null; try { o = JSON.parse(txt); } catch (e) {}
+      var def = REG[it.id]; if (!o || o.typ !== "wefx-setup" || o.effekt !== it.id || !def) { note(t("setupBad")); return; }
+      var p = defaults(def); Object.keys(p).forEach(function (k) { if (o.werte && o.werte[k] !== undefined) p[k] = o.werte[k]; }); it.p = p;
+      if (typeof o.mix === "number") it.mix = clamp(o.mix, 0, 100); if (typeof o.an === "boolean") it.on = o.an;
+      it.keys = Array.isArray(o.keyframes) ? o.keyframes.filter(function (q) { return q && typeof q.t === "number"; }).map(function (q) { return { t: q.t, on: !!q.on }; }) : [];
+      if (o.bereich && o.bereich.keys) it.crop = o.bereich;
+      dropState(it); updateSide(); drawStrip(); need(); note(t("setupLoaded"));
+    });
   }
   function cropHTML(cr, key, master) {
     var ed = V.editCrop === key, h = '<div class="wx-crop"><h4>' + t(master ? "masterH" : "cropH") + "</h4>" +
@@ -1166,11 +1230,13 @@
       var def = REG[it.id], name = def ? tl(def.name) : it.id;
       var body = it.open && def ? '<div class="wx-body">' + (def.desc ? '<p class="wx-desc">' + tl(def.desc) + "</p>" : "") + def.params.map(function (q) { return paramHTML(it, def, q); }).join("") +
         '<div class="wx-row"><label for="wx-mix-' + it.uid + '">' + t("mix") + '<span id="wx-mix-' + it.uid + '-v">' + it.mix + ' %</span></label><input type="range" id="wx-mix-' + it.uid + '" data-uid="' + it.uid + '" data-k="__mix" min="0" max="100" step="1" value="' + it.mix + '"></div>' +
-        cropHTML(it.crop, String(it.uid), false) +
+        keysHTML(it) + cropHTML(it.crop, String(it.uid), false) +
         '<div class="wx-acts"><button type="button" class="navbtn" data-wx="dup" data-uid="' + it.uid + '">' + t("dup") + '</button><button type="button" class="navbtn" data-wx="reset" data-uid="' + it.uid + '">' + t("reset") + "</button></div></div>" : "";
       return '<div class="wx-item' + (it.on ? "" : " off") + '" data-item="' + it.uid + '"><div class="wx-ih">' +
         '<button type="button" class="wx-grip" data-grip="' + it.uid + '" title="' + t("grip") + '" aria-label="' + t("grip") + ": " + esc(name) + '">' + ICO.grip + "</button>" +
         '<span class="wx-fico">' + (def && def.icon || ICO.fx) + "</span><b>" + esc(name) + "</b>" + (it.crop.on ? '<span class="wx-cbadge" title="' + t("cropH") + '">' + ICO.crop + "</span>" : "") + '<span class="wx-num">' + (i + 1) + "</span>" +
+        '<button type="button" class="wx-ib" data-wx="save" data-uid="' + it.uid + '" title="' + t("saveFx") + '" aria-label="' + t("saveFx") + '">' + ICO.disk + "</button>" +
+        '<button type="button" class="wx-ib" data-wx="load" data-uid="' + it.uid + '" title="' + t("loadFx") + '" aria-label="' + t("loadFx") + '">' + ICO.open + "</button>" +
         '<button type="button" class="wx-ib wx-onb" data-wx="on" data-uid="' + it.uid + '" aria-pressed="' + it.on + '" title="' + t("on") + '" aria-label="' + t("on") + '">' + (it.on ? ICO.eye : ICO.eyeOff) + "</button>" +
         '<button type="button" class="wx-ib wx-caret" data-wx="open" data-uid="' + it.uid + '" aria-expanded="' + !!it.open + '" title="' + t("openFx") + '" aria-label="' + t("openFx") + '">' + ICO.caret + "</button>" +
         '<button type="button" class="wx-ib" data-wx="del" data-uid="' + it.uid + '" title="' + t("del") + '" aria-label="' + t("del") + '">' + ICO.x + "</button></div>" + body + '</div>' + '<div class="wx-flow"></div>';
@@ -1346,7 +1412,9 @@
 
   // ---------- Eingaben ----------
   function onClick(e) {
-    var b = e.target.closest("[data-wx],[data-tab],[data-add],[data-v],[data-fps],[data-pq],[data-mark],[data-pick],[data-cropedit],[data-cropclear],[data-anl],[data-hslc],[data-res],[data-fmt]"); if (!b) return;
+    var b = e.target.closest("[data-wx],[data-tab],[data-add],[data-v],[data-fps],[data-pq],[data-mark],[data-pick],[data-cropedit],[data-cropclear],[data-anl],[data-hslc],[data-res],[data-fmt],[data-kf],[data-kfgo]"); if (!b) return;
+    if (b.dataset.kf) { var ik = findIt(+b.dataset.kf); if (!ik || !F || !V.ready) return; var op = b.dataset.op; if (op === "clear") { ik.keys = []; updateSide(); drawStrip(); need(); } else keySet(ik, op === "on" ? true : op === "off" ? false : null); return; }
+    if (b.dataset.kfgo !== undefined) { if (F && V.ready) goFrame(Math.round(+b.dataset.kfgo * fps() - 0.5)); return; }
     if (b.dataset.hslc) { V.hsl = V.hsl || {}; V.hsl[b.dataset.hslc] = +b.dataset.i; updateSide(); return; }
     if (b.dataset.anl) { if (AN && AN.uid === +b.dataset.anl) cancelReq = true; else { var ia = findIt(+b.dataset.anl); if (ia) analyzeFx(ia, b.dataset.k); } return; }
     if (b.dataset.res) { if (busy) return; S.res = b.dataset.res; var rb = recBr(S.res, fps()); if (S.res === "4k" && S.mbit < rb[0]) S.mbit = rb[1]; if (S.res === "fhd" && S.mbit > 60) S.mbit = 16; updateSide(); return; }
@@ -1365,9 +1433,11 @@
     if (a === "fs") { if (F && V.ready) toggleFS(); return; }
     if (a === "file") { if (!busy) V.root.querySelector("#wx-file").click(); return; }
     if (a === "on" && it) { it.on = !it.on; updateSide(); need(); return; }
+    if (a === "save" && it) { setupSave(it); return; }
+    if (a === "load" && it) { var fi2 = V.root.querySelector("#wx-setupf"); fi2.dataset.uid = it.uid; fi2.click(); return; }
     if (a === "open" && it) { it.open = !it.open; updateSide(); drawStrip(); return; }
     if (a === "del" && it) { dropState(it); S.chain = S.chain.filter(function (q) { return q !== it; }); if (V.editCrop === String(it.uid)) V.editCrop = null; if (V.picking && V.picking.uid === it.uid) V.picking = null; cursorState(); updateSide(); need(); return; }
-    if (a === "dup" && it) { var i = S.chain.indexOf(it), cp = { uid: ++uidN, id: it.id, on: it.on, open: true, mix: it.mix, p: JSON.parse(JSON.stringify(it.p)), crop: JSON.parse(JSON.stringify(it.crop)) }; it.open = false; S.chain.splice(i + 1, 0, cp); updateSide(); need(); return; }
+    if (a === "dup" && it) { var i = S.chain.indexOf(it), cp = { uid: ++uidN, id: it.id, on: it.on, open: true, mix: it.mix, p: JSON.parse(JSON.stringify(it.p)), crop: JSON.parse(JSON.stringify(it.crop)), keys: JSON.parse(JSON.stringify(it.keys || [])) }; it.open = false; S.chain.splice(i + 1, 0, cp); updateSide(); need(); return; }
     if (a === "reset" && it && REG[it.id]) { it.p = defaults(REG[it.id]); it.mix = 100; updateSide(); need(); return; }
     if (a === "allOff") { V.allOff = !V.allOff; b.setAttribute("aria-pressed", String(V.allOff)); need(); return; }
     if (!F || !V.ready) return;
@@ -1393,6 +1463,7 @@
       else if (q.type === "range") { it.p[q.k] = +el.value; var lb = V.root.querySelector("#wx-p-" + it.uid + "-" + q.k + "-v"); if (lb) lb.textContent = el.value + (q.unit || ""); }
       else if (q.type === "color") { it.p[q.k] = el.value; var sp = el.parentNode.querySelector("label span"); if (sp) sp.textContent = el.value; }
       else if (q.type === "check") it.p[q.k] = el.checked;
+      else if (q.type === "pick") { it.p[q.k] = el.value; var pr = el.parentNode, sw = pr.querySelector(".wx-sw"), cd = pr.querySelector("code"); if (sw) sw.style.background = el.value; if (cd) cd.textContent = el.value; }   // seit v0.15: Farbe von Hand
       need(); return;
     }
     if (el.dataset.crop && el.dataset.ck) {
@@ -1407,6 +1478,7 @@
   function onChange(e) {
     var el = e.target;
     if (el.id === "wx-file" && el.files[0]) { loadFile(el.files[0]); el.value = ""; return; }
+    if (el.id === "wx-setupf" && el.files[0]) { var iu = findIt(+el.dataset.uid); if (iu) setupLoad(iu, el.files[0]); el.value = ""; return; }
     if (el.dataset.opt) { S[el.dataset.opt] = el.checked; el.blur(); }
   }
   function onKey(e) {

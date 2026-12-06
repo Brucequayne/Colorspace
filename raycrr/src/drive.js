@@ -45,7 +45,7 @@ addTexts({
   dLapN: L2("Runde {n}/{m}", "Lap {n}/{m}"), dTotal: L2("Gesamt", "Total"), dBestLap: L2("Beste Runde", "Best lap"), dTime: L2("Zeit", "Time"), dBestRun: L2("Bestzeit", "Best time"),
   dNextStart: L2("Start", "Start"), dNextCp: L2("CP {n}/{m}", "CP {n}/{m}"), dNextFin: L2("Ziel", "Finish"), dNextSF: L2("Start/Ziel", "Start/finish"),
   dLapMsg: L2("Runde {n}", "Lap {n}"), dDone: L2("Ziel!", "Finish!"), dResT: L2("Gesamtzeit", "Total time"), dResBest: L2("Neuer Rekord!", "New record!"), dResOld: L2("Bisheriger Rekord", "Previous record"),
-  dLook: L2("Look-Stärke", "Look strength"), dAgain: L2("Nochmal fahren", "Race again"), dReplay: L2("Replay-Editor", "Replay editor"), dTracks: L2("Rennstrecken", "Race tracks"), dRestartR: L2("Rennen neu starten", "Restart race"), dGhost: L2("Ghost: deine Bestzeit", "Ghost: your best time"),
+  dRwHelp: L2("R halten zurückspulen", "hold R rewind"), dPractice: L2("Übungsmodus · R halten = zurückspulen", "Practice · hold R = rewind"), dLook: L2("Look-Stärke", "Look strength"), dAgain: L2("Nochmal fahren", "Race again"), dReplay: L2("Replay-Editor", "Replay editor"), dTracks: L2("Rennstrecken", "Race tracks"), dRestartR: L2("Rennen neu starten", "Restart race"), dGhost: L2("Ghost: deine Bestzeit", "Ghost: your best time"),
   dMouseOn: L2("Maussteuerung an (J): Das Auto lenkt dorthin, wohin die Maus schaut. A/D lenken weiter direkt.", "Mouse steering on (J): the car steers to where the mouse looks. A/D still steer directly."), dMouseOff: L2("Maussteuerung aus (J)", "Mouse steering off (J)"),
   dMouseLock: L2("Klick ins Bild, um die Maus zu fangen", "Click into the view to capture the mouse"), dDrive: L2("Antrieb", "Drive"), dSurf: { de: "Untergrund", en: "Surface" }
 });
@@ -69,14 +69,17 @@ export class Drive {
     this.hq = new THREE.Quaternion(); this.hqInit = false;   /* seit v0.30.2: träge Kamera */
     this.alt = false; this.altRef = { x: 0, y: 0 }; this.mp = { x: innerWidth / 2, y: innerHeight / 2 }; this.ly = 0; this.lp = 0;   /* Alt gehalten = Umschauen */
     this.onMP = (e) => { this.mp.x = e.clientX; this.mp.y = e.clientY; };
-    this.onKU = (e) => { if (e.code === "AltLeft" || e.code === "AltRight") this.alt = false; };
-    this.onBl = () => { this.alt = false; };
+    this.onKU = (e) => { if (e.code === "AltLeft" || e.code === "AltRight") this.alt = false; if (e.code === "KeyR" && this.rw) this.spulenEnde(); };
+    this.onBl = () => { this.alt = false; if (this.rw) this.spulenEnde(); };
     window.addEventListener("pointermove", this.onMP); window.addEventListener("keyup", this.onKU); window.addEventListener("blur", this.onBl);
     // Rennen (seit Raycrr v0.12): Tore aus world.race, Zeiten gegen die Bestzeit, Ghost der Bestzeit
     let RC = this.world.race; if (RC && RC.mode === "lap" && this.opts.laps) RC = Object.assign({}, RC, { laps: Math.max(1, Math.min(20, this.opts.laps | 0)) });   /* Rundenzahl aus dem Menü (seit v0.17) */
     this.raceOn = !!(this.opts.race && raceOk(RC));
     if (this.opts.race && !this.raceOn) this.app.toast(t("dRaceNo"));
     this.gates = new GateMarkers(this.world);
+    // Übungsmodus (seit v0.21): Strecke ohne Zeitmessung, R halten = zurückspulen, beim Loslassen 2 s Countdown, dann weiter von dort
+    this.uebung = !!this.opts.practice && raceOk(this.world.race); this.rw = null; this.cd = 0;
+    if (this.uebung) this.gates.build(this.world.race, { next: -1, done: 0, dim: true });
     if (this.raceOn) {
       const pre = this.opts.track && this.opts.track.id !== "editor" ? "b:" + this.opts.track.id : "e:" + (this.world.name || "map");
       this.run = new RaceRun(RC, raceKey(RC, pre), this.car.def.name); this.ghost = new Ghost(this.world, this.car.def);
@@ -89,12 +92,17 @@ export class Drive {
     this.onPL = () => { if (document.pointerLockElement !== this.cv && this.mouseSteer && !this.paused && !this.done) { this.lockLost = performance.now(); this.pause(true); } };
     this.onCvDown = () => { if (this.mouseSteer && !this.paused && document.pointerLockElement !== this.cv) this.lock(); };
     window.addEventListener("mousemove", this.onMM); document.addEventListener("pointerlockchange", this.onPL); this.cv.addEventListener("pointerdown", this.onCvDown);
-    this.hud = el("div", "rc-hud", '<div class="rc-cpd" id="rc-cpd"></div><div class="rc-delta" id="rc-delta"></div>' + (this.raceOn ? '<div class="rc-timer rc-rtimer" id="rc-timer"></div>' : "") + '<div class="rc-aim" id="rc-aim"></div>' + '' + (() => { const T = tachoSVG(this.car.def.engine.red); this.tMax = T.max; return '<div class="rc-tacho">' + T.svg + '<div class="rc-tgear" id="rc-gear">1</div><div class="rc-tspd"><b id="rc-kmh">0</b><span>km/h</span></div></div>'; })() + '<div class="rc-info" id="rc-info"></div><div class="rc-hunger rc-tank" id="rc-tank"><span>' + t(this.car.def.elektro ? "dAkku" : "dTank") + '</span><i><b id="rc-tbar"></b></i><em id="rc-tpct"></em></div><div class="rc-cruise" id="rc-cruise"></div><div class="rc-cons" id="rc-cons"></div><div class="rc-help">' + (this.app.settings.manual ? t("dHelp").replace(/ · F (tanken|refuel)/, "") + " · " + t("dHelpM") : t("dHelp")) + (this.opts.besitz != null ? t("dOutHelp") : "") + "</div>");
+    this.hud = el("div", "rc-hud", (this.uebung ? '<div class="rc-uebung">' + t("dPractice") + '</div><div class="rc-uecd" id="rc-uecd"></div>' : "") + '<div class="rc-cpd" id="rc-cpd"></div><div class="rc-delta" id="rc-delta"></div>' + (this.raceOn ? '<div class="rc-timer rc-rtimer" id="rc-timer"></div>' : "") + '<div class="rc-aim" id="rc-aim"></div>' + '' + (() => { const T = tachoSVG(this.car.def.engine.red); this.tMax = T.max; return '<div class="rc-tacho">' + T.svg + '<div class="rc-tgear" id="rc-gear">1</div><div class="rc-tspd"><b id="rc-kmh">0</b><span>km/h</span></div></div>'; })() + '<div class="rc-info" id="rc-info"></div><div class="rc-hunger rc-tank" id="rc-tank"><span>' + t(this.car.def.elektro ? "dAkku" : "dTank") + '</span><i><b id="rc-tbar"></b></i><em id="rc-tpct"></em></div><div class="rc-cruise" id="rc-cruise"></div><div class="rc-cons" id="rc-cons"></div><div class="rc-help">' + ((this.app.settings.manual ? t("dHelp").replace(/ · F (tanken|refuel)/, "") + " · " + t("dHelpM") : t("dHelp")).replace(/R (zurück zum Start|back to start)/, this.uebung ? t("dRwHelp") : "$&")) + (this.opts.besitz != null ? t("dOutHelp") : "") + "</div>");
     app.ui.appendChild(this.hud);
     this.reset();
   }
   reset() {
-    if (this.rec) this.rec.clear();
+    if (this.rec) this.rec.clear(); this.rw = null; this.cd = 0; this.ueAnz("");
+    if (this.uebung) {   // Übung: vor dem Start-Tor wie im Rennen, ohne Zeitmessung
+      const G = this.world.race.start, fx = Math.sin(G.a), fz = Math.cos(G.a);
+      this.car.fuel = capOf(this.car.def); this.car.setCruise(null); this.car.place(new THREE.Vector3(G.x - fx * 9, 0, G.z - fz * 9), new THREE.Vector3(fx, 0, fz));
+      this.prevP.copy(this.car.p); this.aimYaw = null; this.snapCam(); return;
+    }
     if (this.raceOn) {   // Rennen: 9 m vor dem Start-Tor, in Fahrtrichtung
       const G = this.world.race.start, fx = Math.sin(G.a), fz = Math.cos(G.a);
       this.car.fuel = capOf(this.car.def); this.car.setCruise(null);
@@ -136,7 +144,7 @@ export class Drive {
       this.stM += (cmd - this.stM) * (1 - Math.exp(-dt * 7)); inp.steer = this.stM; this.stS = inp.steer;
     } else {
       if (this.mouseSteer) this.aimYaw = null;
-      const sm = clamp((this.app.settings.steerSmooth == null ? 100 : this.app.settings.steerSmooth) / 100, 0, 2);   // Stärke aus den Einstellungen (seit v0.13), 0 = aus
+      const sm = clamp((this.app.settings.steerSmooth == null ? 10 : this.app.settings.steerSmooth) / 100, 0, 0.3);   // seit v0.21 höchstens 30 %   // Stärke aus den Einstellungen (seit v0.13), 0 = aus
       const f = clamp((kmh - 60) / 100, 0, 1) * sm;   // ab 60 km/h glätten, bei 160 km/h voll
       if (f > 0 && !this.app.input.pad) { const tau = 0.04 + 0.32 * f, target = inp.steer * (1 - Math.min(0.6, 0.3 * f)); this.stS += (target - this.stS) * (1 - Math.exp(-dt / tau)); inp.steer = this.stS; }
       else this.stS = inp.steer;
@@ -158,6 +166,25 @@ export class Drive {
     const k = this.app.settings.look == null ? 100 : this.app.settings.look; if (k === this.lookK) return; this.lookK = k;
     const L = lookMitStaerke(this.look.imSpiel ? this.look.look : LOOK_STD, k / 100); this.app.engine.look = lookNeutral(L) ? null : L;
   }
+  // ---------- Übungsmodus: Zurückspulen über die Aufnahme ----------
+  zustand(S) {   // Auto auf einen aufgenommenen Zustand setzen (steht still, bis es weitergeht)
+    const c = this.car; c.p.copy(S.p); c.q.copy(S.q); c.v.set(0, 0, 0); c.w.set(0, 0, 0); c.setCruise(null);
+    c.wh.forEach((w, i) => { w.comp = w.prevComp = S.comp[i]; w.om = 0; }); c.rpm = Math.max(c.def.engine.idle, S.rpm * 0.6); c.gear = Math.max(1, S.gear | 0); c.sync();
+  }
+  spulenStart() { if (!this.rec.n) return; this.rw = { t: this.rec.t, S: null }; this.cd = 0; this.ueAnz("◀◀", true); }
+  spulen(dt) {
+    const R = this.rec, t0 = R.n ? R.f[0] : 0; this.rw.t = Math.max(t0, this.rw.t - dt * 2);   // doppelt so schnell zurück
+    this.rw.S = R.at(this.rw.t, this.rw.S); this.zustand(this.rw.S);
+  }
+  spulenEnde() {
+    const W = this.rw; this.rw = null; if (!W || !W.S) { this.ueAnz(""); return; }
+    this.rec.cut(W.t); const S = W.S; this.weiter = { v: S.v.clone(), om: S.om.slice(), gear: S.gear | 0, rpm: S.rpm }; this.cd = 2; this.ueAnz("2", true);
+  }
+  countdown(dt) {
+    this.cd -= dt; this.zustand(this.rec.at(this.rec.t)); this.ueAnz(this.cd > 1 ? "2" : this.cd > 0 ? "1" : "", true);
+    if (this.cd <= 0) { const c = this.car, W = this.weiter; c.v.copy(W.v); c.wh.forEach((w, i) => { w.om = W.om[i]; }); c.gear = Math.max(1, W.gear); c.rpm = W.rpm; this.cd = 0; this.ueAnz(""); }
+  }
+  ueAnz(x, gross) { const e = this.hud && this.hud.querySelector("#rc-uecd"); if (e) { e.textContent = x; e.classList.toggle("rc-on", !!x); } }
   snapCam() { const c = this.car; this.vf.snap(c.p, c.q); this.hq.copy(c.q); this.ly = this.lp = 0; }
   key(e) {
     if (e.code === "Escape") { if (performance.now() - this.lockLost < 400) return true; if (this.done) return true; this.pause(!this.paused); return true; }
@@ -168,7 +195,7 @@ export class Drive {
     if (e.code === "AltLeft" || e.code === "AltRight") return true;
     if (e.code === "KeyC") { this.camMode = this.camMode === 2 ? 0 : 2; return true; }
     if (e.code === "KeyE" && !e.repeat && this.besitz() && !this.car.cruise) { this.aussteigen(); return true; }
-    if (e.code === "KeyR") { this.reset(); return true; }
+    if (e.code === "KeyR") { if (this.uebung) { if (!e.repeat && !this.rw) this.spulenStart(); return true; } this.reset(); return true; }
     if (e.code === "KeyM" && !e.repeat) { STUMM = !STUMM; this.app.toast(t(STUMM ? "dSndOff" : "dSndOn")); return true; }
     if (e.code === "KeyT" && !e.repeat) {   // Tempomat an/aus (seit v0.26)
       const c = this.car; if (c.cruise) { c.setCruise(null); this.app.toast(t("dCruiseOff")); }
@@ -215,7 +242,9 @@ export class Drive {
     if (man && !this.paused && !this.done) { if (inp.up) this.schalten(1); if (inp.down) this.schalten(-1); }
     if (inp.pause) this.pause(!this.paused);
     if (this.done) { inp.throttle = 0; inp.brake = 1; inp.steer = 0; }
-    if (!this.paused) { this.steering(dt, inp); c.update(dt, inp); this.rec.add(dt, c); }
+    if (this.rw && !this.paused) this.spulen(dt);
+    else if (this.cd > 0 && !this.paused) this.countdown(dt);
+    else if (!this.paused) { this.steering(dt, inp); c.update(dt, inp); this.rec.add(dt, c); }
     // Kamera: Verfolger (kamera.js, seit v0.19 mit einstellbaren Werten aus dem Replay-Editor) oder Motorhaube (C)
     const cam = this.app.engine.camera, hc = Object.assign({ x: 0, y: 0.75, z: 0.6, pitch: 0, fov: 55 }, c.def.cam || {}), UP = new THREE.Vector3(0, 1, 0);
     const sp = c.v.clone().setY(0).length();

@@ -12,6 +12,12 @@ import { normCar, peakPS, peakNm } from "rc/car.js";
 import { KAMERA_STD } from "rc/kamera.js";
 import { normModell, startModell, specAusModell } from "rc/carmesh.js";
 
+// Grafik-Voreinstellungen (seit v0.21): Low = alles aus/niedrig (Auflösung bleibt), Mid = niedrige Schatten, Gras 100 m, High = alles hoch, Gras 200 m
+const GRAFIK = {
+  low: { shadows: false, shadowDist: "near", grass: 50, look: 0, dof: false },
+  mid: { shadows: "low", shadowDist: "near", grass: 100, look: 100, dof: true },
+  high: { shadows: "high", shadowDist: "far", grass: 200, look: 100, dof: true }
+};
 const RUNDEN_KEY = "raycrr-runden-v1", WAHL_KEY = "raycrr-autowahl-v1";   // gewählte Rundenzahl je Strecke, zuletzt gewähltes Auto (seit v0.17)
 const KENN = new Map();   // simulierte Kennwerte je Auto (0–100, Spitze, Verbrauch), einmal je Sitzung
 
@@ -34,6 +40,12 @@ addTexts({
   mPend: L2("warten im Laptop aufs Einsammeln", "waiting in the laptop to be collected"), mSet: L2("Einstellungen", "Settings"), mBack: L2("Zurück zu Color Space", "Back to Color Space"), mAcc: L2("Kontostand", "Balance"),
   mCode: L2("Masterpasswort", "Master password"), mDev: L2("Dev-kit", "Dev kit"), mWrong: L2("Falscher Code", "Wrong code"), mFull: L2("Der Browser-Speicher dieser Seite ist voll ({n} belegt). Der Code gilt deshalb nur bis zum Schließen des Tabs. Größte Einträge: {top}.", "This site\u2019s browser storage is full ({n} used). The code therefore only lasts until you close the tab. Largest entries: {top}."), mOk: L2("Öffnen", "Open"),
   sFov: L2("Sichtfeld (FOV)", "Field of view (FOV)"), sFovH: L2("Außenansicht, Standard 53,5°. Die Motorhaube verschiebt sich um gleich viel. Auch im Pausenmenü (Esc) einstellbar.", "Chase view, default 53.5°. The hood view shifts by the same amount. Also adjustable in the pause menu (Esc)."),
+  sDof: L2("Unschärfe im Menü (Schärfentiefe)", "Menu blur (depth of field)"), trPrac: L2("Üben", "Practice"), trPracH: L2("Übungsmodus: keine Zeitmessung, R halten = zurückspulen", "Practice: no timing, hold R = rewind"),
+  gpTitle: L2("Grafik einstellen", "Graphics setup"), gpInfo: L2("Wähl, auf welchem Gerät du spielst. Alles lässt sich später in den Einstellungen ändern.", "Choose the device you play on. You can change everything later in the settings."),
+  gpLow: L2("Low (Mobile)", "Low (mobile)"), gpLowH: L2("Keine Schatten, Gras 50 m, kein Look, keine Unschärfe", "No shadows, grass 50 m, no look, no blur"),
+  gpMid: L2("Mid (Laptop)", "Mid (laptop)"), gpMidH: L2("Niedrige Schatten, Gras 100 m, Look an", "Low shadows, grass 100 m, look on"),
+  gpHigh: L2("High (Gaming-PC)", "High (gaming PC)"), gpHighH: L2("Hohe Schatten mit weiter Distanz, Gras 200 m, alles an", "High shadows with far distance, grass 200 m, everything on"),
+  gpDone: L2("Grafik: {p}", "Graphics: {p}"),
   sLook: L2("Look-Stärke", "Look strength"), sLookH: L2("Farben und Effekte im Rennen (nicht die Kamera): 0 % = Spiel ohne Look, 100 % = voller Raycrr-Look. Auch im Pausenmenü (Esc) einstellbar.", "Colours and effects in races (not the camera): 0 % = game without look, 100 % = full Raycrr look. Also adjustable in the pause menu (Esc)."),
   sShDist: L2("Schattendistanz", "Shadow distance"), sShNear: L2("Niedrig", "Low"), sShMid: L2("Mittel", "Medium"), sShFar: L2("Weit", "Far"),
   sShDistH: L2("Wie weit Schatten zu sehen sind. Weiter = Schatten auch weit vorne, dafür etwas gröber und mehr Grafikleistung.", "How far shadows are visible. Farther = shadows far ahead too, but a bit coarser and more graphics load."),
@@ -62,10 +74,11 @@ export class Menu {
       '<label>' + t("sShDist") + "</label>" + seg("shadowDist", [["near", "sShNear"], ["mid", "sShMid"], ["far", "sShFar"]]) + '<p class="rc-dim rc-shint2">' + t("sShDistH") + "</p>" +
       '<label>' + t("sScale") + "</label>" + seg("scale", [[0.6, "60 %"], [0.8, "80 %"], [1, "100 %"]]) +
       '<label>' + t("sGrass") + "</label>" + seg("grass", [[50, "50 m"], [100, "100 m"], [200, "200 m"], [0, "sFar"]]) + '<p class="rc-dim rc-shint2">' + t("sGrassH") + "</p>" +
+      '<label>' + t("sDof") + "</label>" + seg("dof", [[true, "sOn"], [false, "sOff"]]) +
       '<label>' + t("sGear") + "</label>" + seg("manual", [[false, "sAuto"], [true, "sMan"]]) + '<p class="rc-dim rc-shint2">' + t("sGearH") + "</p>" +
       '<label>' + t("sFov") + ' <b id="rc-sfv">' + String(s.fov == null ? KAMERA_STD.fov : s.fov).replace(".", PR.lang === "en" ? "." : ",") + '°</b></label><input type="range" class="rc-srange" data-sset="fov" min="40" max="100" step="0.5" value="' + (s.fov == null ? KAMERA_STD.fov : s.fov) + '"><p class="rc-dim rc-shint2">' + t("sFovH") + "</p>" +
       '<label>' + t("sLook") + ' <b id="rc-slk">' + (s.look == null ? 100 : s.look) + ' %</b></label><input type="range" class="rc-srange" data-sset="look" min="0" max="100" step="1" value="' + (s.look == null ? 100 : s.look) + '"><p class="rc-dim rc-shint2">' + t("sLookH") + "</p>" +
-      '<label>' + t("sSteer") + ' <b id="rc-ssv">' + s.steerSmooth + ' %</b></label><input type="range" class="rc-srange" data-sset="steerSmooth" min="0" max="200" step="10" value="' + s.steerSmooth + '"><p class="rc-dim rc-shint2">' + t("sSteerH") + "</p>" +
+      '<label>' + t("sSteer") + ' <b id="rc-ssv">' + s.steerSmooth + ' %</b></label><input type="range" class="rc-srange" data-sset="steerSmooth" min="0" max="30" step="1" value="' + s.steerSmooth + '"><p class="rc-dim rc-shint2">' + t("sSteerH") + "</p>" +
       "</details>" +
       '<a class="rc-mlink" href="#">← ' + t("mBack") + "</a></div>" +
       '<button class="rc-reset" data-m="reset">' + t("mReset") + "</button>" +
@@ -82,14 +95,29 @@ export class Menu {
     this.onPU = () => { if (this.pk && this.pk.drag != null) { this.pk.drag = null; this.pk.spin = 1.5; } };
     this.root.addEventListener("pointerdown", this.onPD); window.addEventListener("pointermove", this.onPM); window.addEventListener("pointerup", this.onPU);
     if (opts && opts.tracks) this.tracks();
+    if (!s.preset) this.presetFrage();   // seit v0.21: einmal nach der Grafik-Voreinstellung fragen
     this.app.szene("menu");   // Noahs Hauptmenü-Szene (seit v0.18)
+  }
+  // ---------- Grafik-Voreinstellung (seit v0.21) ----------
+  presetFrage() {
+    const P = [["low", "gpLow", "gpLowH"], ["mid", "gpMid", "gpMidH"], ["high", "gpHigh", "gpHighH"]];
+    this.gpDlg = el("div", "rc-dlg rc-gpdlg", "<div><h3>" + t("gpTitle") + '</h3><p>' + t("gpInfo") + '</p><div class="rc-gpopts">' + P.map((x) => '<button data-gp="' + x[0] + '"' + (x[0] === "mid" ? ' class="rc-pri"' : "") + "><b>" + t(x[1]) + "</b><small>" + t(x[2]) + "</small></button>").join("") + "</div></div>");
+    this.root.appendChild(this.gpDlg);
+  }
+  presetSetzen(k) {
+    const s = this.app.settings; Object.assign(s, GRAFIK[k] || GRAFIK.mid, { preset: k }); store.set(KEYS.settings, s);
+    this.app.engine.quality({ shadows: s.shadows, scale: s.scale, shadowDist: s.shadowDist || "near" }); this.app.world.veg.setDist(s.grass);
+    if (this.gpDlg) { this.gpDlg.remove(); this.gpDlg = null; }
+    const set = this.root.querySelector(".rc-set"); if (set) set.querySelectorAll("[data-set]").forEach((b) => b.setAttribute("aria-pressed", String(String(s[b.getAttribute("data-set")]) === b.getAttribute("data-v"))));
+    const lk = this.root.querySelector('[data-sset="look"]'); if (lk) { lk.value = s.look; const em = this.root.querySelector("#rc-slk"); if (em) em.textContent = s.look + " %"; }
+    this.app.toast(t("gpDone").replace("{p}", t(k === "low" ? "gpLow" : k === "high" ? "gpHigh" : "gpMid")));
   }
   // Blick aus der Szenen-Kamera der geladenen Szene (Brennweite, Blende, Fokus) – seit v0.18
   szenenBlick(ziel) {
     const W = this.app.world, o = W.objs.list.find((x) => x.e.k === "kamera"); if (!o) return false;
     const P = kameraPose(o.e), k = Object.assign({}, KAM_DEF, o.e), d = ziel ? P.pos.distanceTo(ziel) : kameraFokus(o.e, W), cam = this.app.engine.camera;
     cam.position.copy(P.pos); cam.quaternion.copy(P.quat); if (Math.abs(cam.fov - P.fov) > 1e-3) { cam.fov = P.fov; cam.updateProjectionMatrix(); }
-    this.app.engine.dof = { focus: d, fs: k.fs, mm: k.mm }; this.app.engine.focus(P.pos.clone().addScaledVector(P.dir, Math.min(d, 40)));
+    this.app.engine.dof = this.app.settings.dof === false ? null : { focus: d, fs: k.fs, mm: k.mm }; this.app.engine.focus(P.pos.clone().addScaledVector(P.dir, Math.min(d, 40)));
     return true;
   }
   // Rennstrecken (seit Raycrr v0.12): eingebaute Strecken + eigene Editor-Map, Bestzeit je Strecke, Auto-Wahl
@@ -101,7 +129,7 @@ export class Menu {
       // Rundkurs (seit v0.17): Rundenzahl 1–20 selbst wählen, gemerkt je Strecke
       const n = Math.max(1, Math.min(20, RN[id] || laps || 1));
       const m = mode === "one" ? "<i>" + t("trOne") + "</i>" : '<label class="rc-trlaps"><select data-laps="' + esc(id) + '">' + Array.from({ length: 20 }, (_, k) => '<option value="' + (k + 1) + '"' + (k + 1 === n ? " selected" : "") + ">" + (k + 1) + "</option>").join("") + "</select>" + t("trLaps") + "</label>";
-      return '<div class="rc-trk"><div><b>' + esc(name) + '</b><small>' + esc(info) + '</small><span>' + m + bt + '</span></div><button class="rc-pri" data-tr="' + esc(id) + '">' + t("trGo") + "</button></div>";
+      return '<div class="rc-trk"><div><b>' + esc(name) + '</b><small>' + esc(info) + '</small><span>' + m + bt + '</span></div><div class="rc-trbtns"><button data-tr="' + esc(id) + '" data-ue="1" title="' + esc(t("trPracH")) + '">' + t("trPrac") + '</button><button class="rc-pri" data-tr="' + esc(id) + '">' + t("trGo") + "</button></div></div>";
     };
     let h = '<div class="rc-trbox"><div class="rc-trhead"><h2>' + t("trTitle") + '</h2><button data-m="trback">' + t("trBack") + "</button></div>";
     h += STRECKEN.map((s) => row(s.id, tl(s.name), tl(s.info), s.auto ? s.auto.mode : s.mode || "lap", s.auto ? s.auto.laps || 1 : s.laps || 3, "b:" + s.id)).join("");
@@ -153,7 +181,7 @@ export class Menu {
   lapMode(S) { return S.id === "editor" ? ((this.eigeneMap() || {}).race || {}).mode || "lap" : S.auto ? S.auto.mode : S.mode || "lap"; }
   pickUI() {
     const P = this.pk, S = P.S, c = P.c, A = c.a;
-    const nm = S.id === "editor" ? t("trEditor") : tl(S.name), lm = this.lapMode(S) === "one" ? t("trOne") : (this.laps(S) === 1 ? t("trLap1") : t("trLap").replace("{n}", this.laps(S)));
+    const nm = S.id === "editor" ? t("trEditor") : tl(S.name), lm = this.uebung ? t("trPrac") : this.lapMode(S) === "one" ? t("trOne") : (this.laps(S) === 1 ? t("trLap1") : t("trLap").replace("{n}", this.laps(S)));
     const item = (x) => '<button data-pk="' + esc(x.k) + '" aria-pressed="' + (x === c) + '"' + (x.spiel ? "" : ' class="rc-pkloc"') + '><i style="background:' + esc(x.spiel ? x.a.farben[x === c ? P.l : 0][1] : x.a.def.color) + '"></i>' + esc(x.name) + "</button>";
     const sp = P.L.filter((x) => x.spiel), lo = P.L.filter((x) => !x.spiel);
     let h = '<div class="rc-pkhead"><button data-m="pkback">' + t("pkBack") + "</button><div><h2>" + t("pkTitle") + "</h2><small>" + esc(nm) + " · " + lm + "</small></div></div>";
@@ -194,11 +222,12 @@ export class Menu {
     const P = this.pk; if (!P) return; const c = P.c, S = P.S;
     store.set(WAHL_KEY, { k: c.k, l: P.l });
     const def = c.spiel ? lackiert(c.a, P.l) : JSON.parse(JSON.stringify(loadCars().list[+c.k.slice(2)]));
-    const ex = { carDef: def }; if (this.lapMode(S) === "lap") ex.laps = this.laps(S);
+    const ex = { carDef: def }; if (this.uebung) { ex.race = false; ex.practice = true; } else if (this.lapMode(S) === "lap") ex.laps = this.laps(S);
     this.app.raceTrack(S, ex);
   }
   click(e) {
-    const tr = e.target.closest("[data-tr]"); if (tr) { const id = tr.getAttribute("data-tr"), S = id === "editor" ? { id: "editor" } : STRECKEN.find((x) => x.id === id); if (S) this.pick(S); return; }
+    const tr = e.target.closest("[data-tr]"); if (tr) { const id = tr.getAttribute("data-tr"), S = id === "editor" ? { id: "editor" } : STRECKEN.find((x) => x.id === id); this.uebung = tr.hasAttribute("data-ue"); if (S) this.pick(S); return; }
+    const gp = e.target.closest("[data-gp]"); if (gp) { this.presetSetzen(gp.getAttribute("data-gp")); return; }
     const pc = e.target.closest("[data-pk]"); if (pc && this.pk) { const c = this.pk.L.find((x) => x.k === pc.getAttribute("data-pk")); if (c && c !== this.pk.c) { this.pk.c = c; this.pk.l = 0; this.pickUI(); this.zeigeAuto(); } return; }
     const pl = e.target.closest("[data-pkl]"); if (pl && this.pk) { this.pk.l = +pl.getAttribute("data-pkl"); this.pickUI(); this.zeigeAuto(); return; }
     const b = e.target.closest("[data-m],[data-set]"); if (!b) return;

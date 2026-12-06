@@ -62,7 +62,7 @@ export class CharEditor {
     if (d.getAttribute("data-cd") === "cancel") { this.app.go("menu"); return; }
     const name = this.c.name.trim(); if (!name) { this.root.querySelector("#rc-cmsg").textContent = t("cNeed"); this.root.querySelector("#rc-cname").focus(); return; }
     setCharakter({ name: name, alter: clamp(Math.round(+this.c.alter) || 12, 8, 99), top: this.c.top, pants: this.c.pants, shoes: this.c.shoes, hair: this.c.hair, outfit: this.c.outfit || undefined });
-    this.app.go(this.first ? "play" : "menu");
+    this.app.go("menu");   // seit v0.21 auch beim ersten Start ins Hauptmenü (der Hub ist noch in Arbeit)
   }
   key(e) { if (e.code === "Enter" && e.target.id === "rc-cname") { this.click({ target: this.root.querySelector('[data-cd="ok"]') }); return true; } return false; }
   update(dt) {

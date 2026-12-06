@@ -330,3 +330,8 @@ Große Schlüssel (Liste `BIG` in `src/core.js`) liegen in IndexedDB (Datenbank 
 - Replay-Editor: I/O-Bereich (`ein`/`aus`, Tasten I/O, Anzeige `#rc-rpsel`), Abspielen stoppt bei O. MP4-Export (`exportDialog`, `mp4`): Renderer auf Zielgröße (16:9, Pixelverhältnis 1), normale Bildschleife ruht (`engine.render` ersetzt), Bild für Bild `szene(dt, 1, dt)` → `VideoFrame` aus der WebGL-Leinwand → `VideoEncoder` (H.264, `waehleCodec`, Bitrate ≈ 0,12 Bit je Bildpunkt) → `mp4-muxer.js` (wie EZ Crop nachgeladen). Zeitstempel selbst vergeben. Bewegungsunschärfe mit fester Bildzeit (`lookCtx.frameDt`). Ohne Ton.
 - `LOOK_STD` = Noahs zweiter Export (06.12.2026).
 - Map-Editor → Datei → „Aus dem Spiel laden“ (`spielMaps()`, `data-e="gload"`): alle `STRECKEN` mit Datei + `szenen/hauptmenue.txt` + `szenen/autowahl.txt`; geladen wird mit `std = STD_MAP`, damit die Map beim nächsten Start nicht durch den Hub ersetzt wird.
+
+## Update v0.21 (06.12.2026)
+- Einstellungen: `SET_V = 21` in main.js – ältere Stände werden einmal verworfen. Lenkglättung Standard 10 %, Regler bis 30 % (drive.js begrenzt auf 0,3).
+- Erster Start: charedit.js geht nach dem Charakter immer ins Menü. Ohne `settings.preset` zeigt menu.js `presetFrage()` (Low/Mid/High aus `GRAFIK`, `presetSetzen(k)`); Low schaltet Schatten, Look und Menü-Unschärfe (`settings.dof`, neue Einstellung) aus, Auflösung bleibt. High: Schatten hoch/weit, Gras 200 m.
+- Übungsmodus: Knopf „Üben“ (`data-ue`) je Strecke → Drive mit `{ race: false, practice: true }`. R halten = `spulenStart`/`spulen` (2-fach Tempo rückwärts durch `Aufnahme`), Loslassen = `spulenEnde` (Aufnahme ab dort abgeschnitten über `Aufnahme.cut(t)`, Countdown `cd` 2 s, dann weiter mit dem Tempo dieses Augenblicks). Keine Zeitmessung, Tore nur gedimmt.

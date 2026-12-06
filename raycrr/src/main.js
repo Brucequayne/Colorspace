@@ -687,6 +687,12 @@ button.rc-slot2.rc-wot{width:auto;height:auto;min-height:72px;flex-direction:col
 .rc-rpdlg>div{width:min(440px,92vw);background:var(--rc-panel2);border:1px solid var(--rc-line);border-radius:14px!important;padding:18px 20px}.rc-rpdlg h3{margin:0 0 6px;color:#fff}.rc-rpdlg h4{margin:12px 0 6px;color:var(--rc-ice);font-size:12px;letter-spacing:.06em;text-transform:uppercase}
 .rc-rpdlg .rc-rpseg button{flex:1}.rc-rpprog{display:flex;align-items:center;gap:10px;margin-top:12px}.rc-rpprog[hidden]{display:none}.rc-rpprog i{flex:1;height:8px;border-radius:4px!important;background:rgba(205,228,239,.12);overflow:hidden}.rc-rpprog b{display:block;height:100%;width:0;background:var(--rc-teal2)}.rc-rpprog span{color:#fff;font-weight:700;min-width:44px;text-align:right}
 .rc-rpbar{flex-wrap:wrap;row-gap:8px}.rc-rpscrubw{flex:1 1 calc(100% - 178px)}.rc-root .rc-rpbar button{white-space:nowrap}.rc-rppanel{bottom:142px}
+/* Raycrr v0.21: Üben, Countdown, Grafik-Voreinstellung */
+.rc-trbtns{display:flex;gap:6px;flex:none}.rc-root .rc-menu .rc-trbtns button{padding:9px 14px!important}
+.rc-hud .rc-uebung{position:absolute;left:50%;top:14px;transform:translateX(-50%);border-radius:999px!important;background:var(--rc-panel);border:1px solid var(--rc-line);color:var(--rc-ice);font-weight:700;font-size:13px;padding:5px 14px;backdrop-filter:blur(6px)}
+.rc-hud .rc-uecd{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);font:800 96px/1 var(--f-display,system-ui,sans-serif);color:#fff;text-shadow:0 4px 24px rgba(16,39,50,.8);opacity:0;transition:opacity .12s}.rc-hud .rc-uecd.rc-on{opacity:1}
+.rc-gpdlg>div{width:min(560px,94vw)}.rc-gpopts{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.rc-root .rc-gpdlg .rc-gpopts button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:12px 14px!important}.rc-gpopts b{font-size:16px}.rc-gpopts small{font-weight:500;opacity:.8}
 `;
 
 let A = null;
@@ -697,7 +703,9 @@ export function mount(host, lang, stamp) {
   host.innerHTML = "";
   const root = el("div", "rc-root"); host.appendChild(root);
   const engine = new Engine(root), ui = el("div", "rc-ui"); root.appendChild(ui);
-  const settings = Object.assign({ shadows: true, scale: 1, drive: "rwd", grass: 200, steerSmooth: 100, manual: false, fov: 53.5, look: 100, shadowDist: "near" }, store.get(KEYS.settings, {}));
+  // seit v0.21: alle Einstellungen einmal zurück auf Standard (Version SET_V); die Grafik-Voreinstellung (preset) wird danach im Hauptmenü gefragt
+  const SET_V = 21; let gesp = store.get(KEYS.settings, {}); if (!gesp || gesp.v !== SET_V) { gesp = { v: SET_V }; store.set(KEYS.settings, gesp); }
+  const settings = Object.assign({ shadows: "low", scale: 1, drive: "rwd", grass: 100, steerSmooth: 10, manual: false, fov: 53.5, look: 100, shadowDist: "near", dof: true, fov191: true }, gesp);
   if (!settings.fov191) { if (settings.fov === 55) settings.fov = 53.5; settings.fov191 = true; store.set(KEYS.settings, settings); }   // v0.19.1: neue Standard-Kamera (Noah) mit 53,5° – wer nie etwas verstellt hatte, bekommt sie   // steerSmooth: Lenkglättung in % (seit Raycrr v0.13)
   if (settings.shadows === true) settings.shadows = "low"; else if (settings.shadows !== false && !["low", "mid", "high"].includes(settings.shadows)) settings.shadows = "low";   // seit v0.17.2: Stufen statt An/Aus (An = Niedrig)
   engine.quality({ shadows: settings.shadows, scale: settings.scale, shadowDist: settings.shadowDist || "near" });
