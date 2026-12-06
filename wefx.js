@@ -3,12 +3,12 @@
 
    Aufbau
    - Dieser Kern kümmert sich um Oberfläche, Video, Player, I/O-Bereich, Vollbild, die Effektkette und den Export.
-   - Jeder Effekt liegt in einer eigenen Datei fx-<id>.js im Hauptverzeichnis und meldet sich mit WeFX.register({...}) an.
+   - Jeder Effekt liegt in einer eigenen Datei wefx/fx-<id>.js (seit v0.14.1 im Ordner wefx, vorher im Hauptverzeichnis) und meldet sich mit WeFX.register({...}) an.
      So kann ein Effekt beliebig tief werden, ohne den Kern anzufassen.
    - Die Reihenfolge der Kette zählt: Das Video läuft von oben nach unten durch alle eingeschalteten Effekte,
      jeder bekommt das Ergebnis des vorigen. Per Drag & Drop am Griff lässt sich die Reihenfolge ändern.
 
-   Effekt-Schnittstelle (siehe fx-wave.js als Vorlage)
+   Effekt-Schnittstelle (siehe wefx/fx-wave.js als Vorlage)
    WeFX.register({
      id: "wave", name: { de, en }, desc: { de, en }, icon: "<svg …>",
      params: [ { k, type: "range" | "select" | "color" | "check", label: { de, en }, def, min, max, step, unit, options: [[wert, { de, en }], …] } ],
@@ -31,8 +31,8 @@
 (function () {
   "use strict";
 
-  var VERSION = "0.14", RATES = [24, 25, 30, 60], PQ = [854, 1280, 1920];
-  // Je Effekt eine Datei: fx-<id>.js im Hauptverzeichnis. Neue Effekte hier eintragen.
+  var VERSION = "0.14.1", RATES = [24, 25, 30, 60], PQ = [854, 1280, 1920];
+  // Je Effekt eine Datei: wefx/fx-<id>.js. Neue Effekte hier eintragen.
   var FX_FILES = ["grade", "grain", "stabil", "colorblur", "datamosh", "wave", "rgbsplit", "pixelate"];
   var STAMP = (function () { var s = document.currentScript && document.currentScript.src, m = s && /[?&]v=([^&]+)/.exec(s); return m ? m[1] : VERSION; })();
   var lang = "de";
@@ -199,7 +199,7 @@
     {
       if (REG[id] || LOADING[id]) return;
       LOADING[id] = true; delete FAILED[id];
-      var s = document.createElement("script"); s.src = "fx-" + id + ".js?v=" + STAMP; s.async = true;
+      var s = document.createElement("script"); s.src = "wefx/fx-" + id + ".js?v=" + STAMP; s.async = true;
       s.onerror = function () { delete LOADING[id]; FAILED[id] = true; if (V) updateSide(); };
       document.head.appendChild(s);
     }

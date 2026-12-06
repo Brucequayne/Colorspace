@@ -925,7 +925,7 @@
       draw: function (x, W, H, o) { ccDraw(x, W, H, o); }
     }
   };
-  // Effekte aus WeFX (seit v0.4): Datamosh und Color Blur rechnet derselbe Code wie in WeFX (fx-datamosh.js, fx-colorblur.js).
+  // Effekte aus WeFX (seit v0.4): Datamosh und Color Blur rechnet derselbe Code wie in WeFX (wefx/fx-datamosh.js, wefx/fx-colorblur.js).
   // Beide bauen sich Bild für Bild auf: Zustand je Effekt, getrennt für Vorschau und Export. Neuer Tastendruck (seed), Sprung in der
   // Zeit oder andere Bildgröße = neuer Anfang (beim Datamosh fällt dort das I-Frame weg).
   var WXS = {};

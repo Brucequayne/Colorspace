@@ -391,6 +391,9 @@ window.PATCHNOTES = {
         "Export and import the map as a .json file, the map is also saved automatically in the browser."] }
   ],
   wefx: [
+    { v: "0.14.1", t: "2026-12-06T07:15:00+01:00",
+      de: ["Intern aufgeräumt: Alle Effekt-Dateien liegen jetzt im eigenen Ordner wefx. Für WeFX und SkapeForm ändert sich sonst nichts."],
+      en: ["Internal tidy-up: all effect files now live in their own wefx folder. Nothing else changes for WeFX or SkapeForm."] },
     { v: "0.14", t: "2026-12-06T07:05:00+01:00",
       de: ["Deutlich schnellerer Export (und schnelleres Baken): Die Bilder werden jetzt am Stück gelesen wie bei EZ Crop, statt für jedes Bild im Video zu springen. Dazu nutzt der Export die Grafikkarte und kodiert den Ton parallel. Im Test war der Export rund sechsmal so schnell. Ohne Effekte geht es jetzt schneller als Echtzeit.",
         "Export in 4K UHD (3840 × 2160 quer oder 2160 × 3840 hoch). Dazu kommt die Wahl des Formats: wie das Video, quer 16:9 oder hoch 9:16. Der Bitrate-Regler geht in 4K bis 150 Mbit/s, zeigt den empfohlenen Bereich und rät bei zu niedriger Bitrate deutlich ab.",
