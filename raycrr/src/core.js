@@ -1,5 +1,5 @@
 // ===== core.js · Namensraum, Texte, Speicher, Mathe, Zufall, Rauschen (aus Poly Racer übernommen) =====
-export const PR = { lang: "de", VERSION: "0.18", stamp: "" };
+export const PR = { lang: "de", VERSION: "0.19", stamp: "" };
 export const KEYS = { scene: "raycrr-scene-v1", settings: "raycrr-settings-v1", dev: "raycrr-dev", ui: "raycrr-ui-v1", save: "raycrr-save-v1", houses: "raycrr-houses-v1", house: "raycrr-house-edit-v1" };
 export const DEV_CODE = "282828";   /* Masterpasswort fürs Dev-kit (seit v0.30) */
 

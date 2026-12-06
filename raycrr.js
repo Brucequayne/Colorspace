@@ -7,6 +7,9 @@
   var MODULES = [
     "core.js",        // Namensraum, Texte (L2), Speicher, Mathe, Zufall, Rauschen (aus Poly Racer)
     "engine.js",      // Renderer, Kamera, Himmel, Sonne/Licht, Nebel, Schatten (aus Poly Racer)
+    "post.js",        // Look / Nachbearbeitung (seit v0.19)
+    "kamera.js",      // 3rd-Person-Kamera mit einstellbaren Werten (seit v0.19)
+    "replay.js",      // Aufnahme und Replay-Editor (seit v0.19)
     "terrain.js",     // Gelände 360 × 360 auf 1440 m (aus Poly Racer)
     "road.js",        // Straßen (aus Poly Racer)
     "junction.js",    // Kreuzungen und Einmündungen (seit v0.19.8)

@@ -1,6 +1,7 @@
 // ===== engine.js · Renderer, Szene, Kamera, Himmel, Sonne/Mond nach Uhrzeit, Nebel, Schatten, Qualität =====
 import * as THREE from "three";
 import { clamp, lerp, DEG } from "rc/core.js";
+import { LookPass } from "rc/post.js";
 
 const C = (h) => new THREE.Color(h);
 // Schatten-Stufen (seit Raycrr v0.17.2). map = Auflösung der Schattenkarte, half = halbe Breite des Schattenbereichs (m), nb = Versatz gegen Flimmern,
@@ -151,7 +152,7 @@ export class Engine {
   }
   // Schärfentiefe (seit v0.17.1): this.dof = { focus: m, fs: Blende, mm: Brennweite } → Bild + Tiefe in eine Textur, dann Bokeh-Unschärfe nach Zerstreuungskreis.
   // Zerstreuungskreis wie bei einer echten Vollformat-Kamera: c = f² / (N · (s − f)) · |d − s| / d, umgerechnet in Bildpunkte über 24 mm Sensorhöhe.
-  renderDOF() {
+  renderDOF(target, ohneSzene) {
     const r = this.renderer, sz = r.getDrawingBufferSize(new THREE.Vector2()), w = sz.x, h = sz.y;
     if (!this.dofRT || this.dofRT.width !== w || this.dofRT.height !== h) {
       if (this.dofRT) { this.dofRT.dispose(); this.dofRT.depthTexture.dispose(); }
@@ -190,17 +191,36 @@ export class Engine {
     U.tCol.value = this.dofRT.texture; U.tDep.value = this.dofRT.depthTexture; U.uPx.value.set(1 / w, 1 / h); U.uNear.value = c.near; U.uFar.value = c.far; U.uFocus.value = s;
     U.uK.value = (f * f / (N * (s - f))) / 0.024 * h / 2;   // Radius = halber Durchmesser
     U.uMax.value = Math.max(1, h * 0.03 * (D.max || 1)); U.uStep.value = Math.max(0.5, U.uMax.value * U.uMax.value / 260);   // ca. 130 Proben je Bildpunkt
-    r.setRenderTarget(this.dofRT); r.render(this.scene, c); r.setRenderTarget(null); r.render(this.dofScene, this.dofCam);
+    if (!ohneSzene) { r.setRenderTarget(this.dofRT); r.render(this.scene, c); }
+    r.setRenderTarget(target || null); r.render(this.dofScene, this.dofCam); r.setRenderTarget(null);
+  }
+  // Look (seit v0.19): Szene + Tiefe in eine Textur, optional Schärfentiefe, dann LookPass (post.js) aufs Bild
+  renderLook() {
+    const r = this.renderer, sz = r.getDrawingBufferSize(new THREE.Vector2()), w = sz.x, h = sz.y, c = this.camera;
+    if (!this.dofRT || this.dofRT.width !== w || this.dofRT.height !== h) {
+      if (this.dofRT) { this.dofRT.dispose(); this.dofRT.depthTexture.dispose(); }
+      this.dofRT = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(w, h, THREE.FloatType) });
+    }
+    r.setRenderTarget(this.dofRT); r.render(this.scene, c); r.setRenderTarget(null);
+    let col = this.dofRT.texture;
+    if (this.dof) {
+      if (!this.dofOut || this.dofOut.width !== w || this.dofOut.height !== h) { if (this.dofOut) this.dofOut.dispose(); this.dofOut = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false }); }
+      this.renderDOF(this.dofOut, true); col = this.dofOut.texture;
+    }
+    if (!this.lookPass) this.lookPass = new LookPass();
+    this.lookPass.render(r, c, this.look, col, this.dofRT.depthTexture, w, h, this.lookCtx);
   }
   render() {
     this.place(); const r = this.renderer;
+    if (this.look) { this.renderLook(); if (this.flare()) { r.autoClear = false; r.clearDepth(); r.render(this.flareScene, this.flareCam); r.autoClear = true; } return; }
+    if (this.lookPass) this.lookPass.hasPrev = false;
     if (this.dof) { this.renderDOF(); return; }
     r.render(this.scene, this.camera);
     if (this.flare()) { r.autoClear = false; r.clearDepth(); r.render(this.flareScene, this.flareCam); r.autoClear = true; }
   }
   dispose() {
     this.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach((m) => m.dispose()); });
-    if (this.dofRT) { this.dofRT.dispose(); this.dofRT.depthTexture.dispose(); }
+    if (this.dofRT) { this.dofRT.dispose(); this.dofRT.depthTexture.dispose(); } if (this.dofOut) this.dofOut.dispose(); if (this.lookPass) this.lookPass.dispose();
     this.renderer.dispose(); this.renderer.domElement.remove();
   }
 }
