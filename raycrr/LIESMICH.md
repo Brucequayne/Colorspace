@@ -280,3 +280,4 @@ Große Schlüssel (Liste `BIG` in `src/core.js`) liegen in IndexedDB (Datenbank 
 - Sichtfeld: `settings.fov` (Standard 55°), Regler im Pausenmenü (`data-pfov`) und in den Einstellungen; Motorhaube um denselben Betrag verschoben.
 - Curb-Sound (`curbsound.js`, neu in `MODULES`): je Rad Anteil der Reifenbreite auf dem Curb (5 Messpunkte über 26 cm), für jede Fuge (`RIPPE` = 0,32 m) ein kurzer synthetischer Schlag, Lautstärke linear mit dem Anteil.
 - Strecke „Rennen 2: Nürnbergring“ (`strecken/Rennen_2_Nuernbergring.txt`, 1 Runde, 13 Checkpoints).
+- v0.16.1: Curb-Sound = Noahs `sounds/curb.wav` (Lautstärke je Schlag 0,75 = Lautheit seines 100-km/h-Beispiels), ein Schlag je Curb-Streifen (`RIPPE` 2,2 m → 12,6 Schläge/s bei 100 km/h, gemessen in seinem Beispiel ≈ 0,077 s Abstand). Ohne Datei: synthetischer Ersatz.

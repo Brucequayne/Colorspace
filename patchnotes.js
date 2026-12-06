@@ -422,6 +422,9 @@ window.PATCHNOTES = {
       en: ["WeFX is here: a new video tool for creative effects, built like Frame Painter (large preview, player with I/O range, fullscreen, foldable bar)", "Effect chain: effects work one after another from top to bottom, each gets the result of the one before. Change the order by drag and drop on the handle or with the arrow keys", "Every effect has its own sliders, a mix slider for its strength, and can be switched off, duplicated and reset", "First three effects: wave, RGB split and pixel (blocks or dot grid)", "Export as Full HD MP4 at 24, 25, 30 or 60 frames per second, with sound and only inside the I/O range, plus single frame as PNG", "Each effect lives in its own file, so effects can grow as deep as needed later without making the tool shaky"] }
   ],
   raycrr: [
+    { v: "0.16.1", t: "2026-12-06T06:40:00+01:00",
+      de: ["Curbs klingen jetzt mit dem echten Curb-Sound und deutlich langsamer: ein Schlag pro Curb-Streifen, bei 100 km/h etwa 13 pro Sekunde."],
+      en: ["Curbs now use the real curb sound and rattle much slower: one knock per curb stripe, about 13 per second at 100 km/h."] },
     { v: "0.16", t: "2026-12-06T06:15:00+01:00",
       de: ["Gelände kommt an stark geneigten Straßen nicht mehr durch die Fahrbahn.",
         "Die Außenkamera bleibt bei hohem Tempo nah am Auto: bei 300 km/h ist sie höchstens 1,5 m weiter weg.",

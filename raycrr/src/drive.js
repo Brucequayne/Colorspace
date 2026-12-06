@@ -2,7 +2,7 @@
 import { MotorSound, audioCtx, sndOf } from "rc/motorsound.js";
 import { CurbSound } from "rc/curbsound.js";
 import * as THREE from "three";
-import { t, addTexts, L2, clamp, el, store, KEYS } from "rc/core.js";
+import { t, addTexts, L2, clamp, el, store, KEYS, PR } from "rc/core.js";
 import { Car } from "rc/car.js";
 import { RaceRun, GateMarkers, Ghost, raceOk, raceKey, fmtTime, fmtDelta } from "rc/race.js";   // Rennstrecken (seit Raycrr v0.12)
 import { aktuellesAuto } from "rc/autos.js";
@@ -38,7 +38,7 @@ export class Drive {
     // seit v0.26: Auto aus dem Auto-Ersteller (gewähltes Auto, oder das übergebene bei der Probefahrt)
     const ak = aktuellesAuto(), def = this.opts.carDef || ak.def;
     this.car = new Car(this.world, def); this.car.fuelX = ak.fuelX; this.consS = 0;
-    { const ac = audioCtx(); this.msnd = ac ? new MotorSound(sndOf(this.car.def), ac) : null; if (this.msnd) this.msnd.red = this.car.def.engine.red; this.csnd = new CurbSound(ac); }   /* Curb-Rattern (seit v0.16) */   /* Motorsound live (seit v0.31), M = stumm */
+    { const ac = audioCtx(); this.msnd = ac ? new MotorSound(sndOf(this.car.def), ac) : null; if (this.msnd) this.msnd.red = this.car.def.engine.red; this.csnd = new CurbSound(ac, PR.stamp); }   /* Curb-Rattern (seit v0.16) */   /* Motorsound live (seit v0.31), M = stumm */
     this.zoom = 7.4; this.onWh = (e) => { if (this.paused) return; e.preventDefault(); this.zoom = clamp(this.zoom * Math.exp(e.deltaY * 0.0012), 3.2, 26); };   /* seit v0.31.3: eine Außenansicht, Mausrad = Abstand */
     this.app.engine.renderer.domElement.addEventListener("wheel", this.onWh, { passive: false });
     this.camMode = 0; this.camPos = new THREE.Vector3(); this.camLook = new THREE.Vector3(); this.paused = false;

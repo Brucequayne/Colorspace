@@ -1,14 +1,21 @@
 // ===== curbsound.js · Curb-Rattern (seit Raycrr v0.16) =====
-// Ein kurzer, einfacher Schlag (Rauschen durch Tiefpass + tiefer Puls, ca. 30 ms) wird für jede Fuge/Rippe im Curb einmal abgespielt.
-// Die Fugen liegen alle RIPPE Meter; je schneller das Auto, desto dichter folgen die Schläge → das typische Rattern.
+// Seit v0.16.1: Noahs Sound raycrr/sounds/curb.wav wird für jede Fuge im Curb einmal abgespielt (Lautstärke der Datei unverändert).
+// Die Fugen liegen alle RIPPE Meter (= Länge eines rot-weißen Curb-Streifens). Bei 100 km/h ≈ 12,6 Schläge pro Sekunde,
+// gemessen an Noahs Beispiel „Curbsound bei ca. 100 kmh“ (Abstand der Schläge ≈ 0,077 s). Fehlt die Datei, spielt ein synthetischer Schlag.
 // Lautstärke je Rad linear mit dem Anteil der Reifenbreite auf dem Curb (0 … 100 %). Linke Räder etwas links, rechte etwas rechts im Stereobild.
 import * as THREE from "three";
 import { mountOf } from "rc/car.js";
 
-export const RIPPE = 0.32;      // Abstand der Fugen in Metern (bei 100 km/h ≈ 87 Schläge pro Sekunde)
+export const RIPPE = 2.2;       // Abstand der Fugen in Metern = Curb-Streifen (bei 100 km/h ≈ 12,6 Schläge pro Sekunde)
 const REIFEN = 0.26;            // Reifenbreite in Metern (für den Anteil auf dem Curb)
 const PROBEN = 5;               // Messpunkte quer über die Reifenbreite
-const LAUT = 0.35;              // Grundlautstärke
+const LAUT = 0.75;              // Gesamtlautstärke je Schlag: 0,75 ergibt bei 100 km/h mit einem Rad dieselbe Lautheit (RMS) wie Noahs Beispiel
+let DATEI = null, LADEN = null; // geladene curb.wav (AudioBuffer) bzw. laufendes Laden
+function datei(ctx, stamp) {
+  if (!LADEN) LADEN = fetch("raycrr/sounds/curb.wav" + (stamp ? "?v=" + stamp : "")).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+    .then((a) => new Promise((ok, no) => ctx.decodeAudioData(a, ok, no))).then((b) => { DATEI = b; return b; }).catch(() => null);
+  return LADEN;
+}
 
 let PUFFER = null;
 function schlag(ctx) {
@@ -26,8 +33,8 @@ function schlag(ctx) {
 }
 
 export class CurbSound {
-  constructor(ctx) {
-    this.ctx = ctx; this.on = !!ctx; if (!ctx) return;
+  constructor(ctx, stamp) {
+    this.ctx = ctx; this.on = !!ctx; if (!ctx) return; datei(ctx, stamp);
     this.out = ctx.createGain(); this.out.gain.value = LAUT; this.out.connect(ctx.destination);
     this.pan = [-0.45, 0.45].map((v) => { const p = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain(); if (p.pan) p.pan.value = v; p.connect(this.out); return p; });
     this.buf = schlag(ctx); this.rad = []; this._a = new THREE.Vector3(); this._b = new THREE.Vector3(); this._r = new THREE.Vector3(); this.g = {}; this.anteil = [0, 0, 0, 0];
@@ -47,15 +54,15 @@ export class CurbSound {
     if (!this.on || dt <= 0) return;
     const ctx = this.ctx, an = this.anteil = laut ? this.messen(car, world) : [0, 0, 0, 0], v = car.v.length(), t0 = ctx.currentTime + 0.03;
     car.wh.forEach((w, i) => {
-      const R = this.rad[i] || (this.rad[i] = { s: 0 }), a = an[i];
-      if (a <= 0 || v < 0.5) { R.s = 0; return; }
+      const R = this.rad[i] || (this.rad[i] = { s: RIPPE * 0.85 }), a = an[i];
+      if (a <= 0 || v < 0.5) { R.s = RIPPE * 0.85; return; }   // beim Auffahren kommt der erste Schlag nach ~30 cm
       const s0 = R.s, s1 = s0 + v * dt; R.s = s1 % RIPPE;
       let n = Math.floor(s1 / RIPPE); if (n > 12) n = 12;   // Sicherheit bei Rucklern
       const gain = a * Math.min(1, 0.55 + v / 50);           // linear mit dem Reifen-Anteil, sehr langsam etwas leiser
       for (let k = 1; k <= n; k++) {
         const at = t0 + ((k * RIPPE - s0) / (v * dt)) * dt - dt;   // Zeitpunkt der Fuge innerhalb des letzten Bildes
         const src = ctx.createBufferSource(), g = ctx.createGain();
-        src.buffer = this.buf; src.playbackRate.value = 0.92 + ((i * 7 + k * 13) % 10) * 0.016; g.gain.value = gain;
+        src.buffer = DATEI || this.buf; g.gain.value = gain * (DATEI ? 1 : 0.35); if (!DATEI) src.playbackRate.value = 0.92 + ((i * 7 + k * 13) % 10) * 0.016;
         src.connect(g); g.connect(this.pan[w.x > 0 ? 0 : 1]); src.start(Math.max(ctx.currentTime, at));
       }
     });
