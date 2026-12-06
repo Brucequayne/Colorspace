@@ -613,6 +613,13 @@ window.PATCHNOTES = {
            "New in the map editor: banked roads. The road tool has a new “Bank” mode: click a road, the nearest point is picked, then bank it with the slider (−30° to +30°) or the arrow keys. Hardness sets how softly the neighbouring points follow, for even banked curves. Comma/period jump to the previous/next point, “Whole road flat” resets everything to 0°."] }
   ],
   leaarn: [
+    { v: "0.36.1", t: "2026-12-06T13:27:00+01:00",
+      de: ["Neues Spanisch-Spiel „Tabelle ausfüllen: pretérito indefinido“: Die Tabelle aus dem Buch (hablar, comer, vivir, ser/ir × 6 Personen) ist leer. Wörter aus der Wortbank anklicken und in die richtige Zelle setzen.",
+           "Leicht: nur die 24 Formen aus der Tabelle. Mittel: 8 zusätzliche Wörter, die nicht passen (Presente, Imperfecto, Perfecto). Schwer: 16 zusätzliche Wörter, auch fast richtige Formen ohne Akzent oder mit falscher Endung.",
+           "Tipps zu den Regeln (Hilfsblatt): Wann man das indefinido benutzt, Unterschied zum perfecto, Bauplan, Akzente, typische Endungen und unregelmäßige Stämme – ohne die Lösungen der Tabelle zu verraten."],
+      en: ["New Spanish game “Fill in the table: pretérito indefinido”: the table from the book (hablar, comer, vivir, ser/ir × 6 persons) is empty. Click words in the word bank and put them in the right cell.",
+           "Easy: only the 24 forms from the table. Medium: 8 extra words that don't fit (present, imperfect, perfect). Hard: 16 extra words, including almost-right forms without accent or with a wrong ending.",
+           "Tips on the rules (help sheet): when to use the indefinido, how it differs from the perfecto, building plan, accents, typical endings and irregular stems – without giving away the table's answers."] },
     { v: "0.35", t: "2026-12-06T10:15:00+01:00",
       de: ["Villa Sensei und die Standardkarte sind auf dem neuesten Stand.",
         "Haus-Editor: Giebel lassen sich jetzt genau wie Wände färben (Malen, außen und innen getrennt).",

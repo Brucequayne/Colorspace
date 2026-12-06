@@ -434,6 +434,20 @@ const CSS = `
 .le-zt input{width:100%;min-width:110px;padding:5px 6px;background:#1F2125;border:1px solid #44474D;color:#fff;font:inherit}.le-zt input:focus{border-color:#62929E;outline:none}
 .le-ztgiv{background:#3C4A3F;color:#E3EED8;font-weight:800}.le-ztok{background:rgba(127,163,107,.22);color:#CFE6C2}.le-ztno{background:rgba(237,106,94,.16)}.le-ztno s{color:#D99089}.le-ztno b{color:#fff}.le-ztres{margin:8px 0 0}
 .le-fe~.le-btns,.le-mf~.le-btns,.le-zs~.le-btns{justify-content:center}
+/* v0.36.1: Spanisch „Tabelle ausfüllen: pretérito indefinido“ */
+.le-pi{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;align-items:start}
+.le-pitab{background:#2E3A39;border:1px solid #4A5A5B;padding:0 0 6px}.le-pihead{background:#E3C567;color:#1B1C1F;font-weight:800;padding:6px 10px;font-size:14px}
+.le-pit{width:100%;border-collapse:collapse;table-layout:fixed}.le-pit th{font-size:13px;color:#C6C5B9;font-weight:800;padding:6px 4px;text-align:left}.le-pit thead th{background:#3B4A4A;color:#fff;text-align:center}
+.le-pit tbody th{background:#3B4A4A;width:22%;padding-left:8px}.le-pit td{padding:3px}
+.le-root .le-pic{width:100%;min-height:40px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;background:#33403F;border:2px dashed #6E7276;padding:3px!important}
+.le-pic i{color:#6E7276;font-style:normal}.le-pic b{font-size:15px;color:#fff}.le-pic em{font-size:12px;color:#7FC8D4;font-weight:800;font-style:normal}
+.le-root .le-pic.le-picset{border-style:solid;border-color:#C6C5B9}.le-root .le-pic.le-picaim{border-color:#ED6A5E}.le-root .le-pic.le-on{border:2px solid #ED6A5E;background:#3F3533}
+.le-root .le-pic.le-vg{border:2px solid #7FC8D4;opacity:1}.le-root .le-pic.le-vb{border:2px solid #ED6A5E;opacity:1}.le-pic.le-vb b{color:#ED6A5E;text-decoration:line-through}
+.le-piside h4{margin:0 0 6px;font-size:13px;color:#A9ACB2}.le-piside h4 small{font-weight:600}
+.le-root .le-piside .le-piw{font-size:14px!important;padding:5px 9px!important}.le-piside .le-mfpool{gap:5px}
+.le-root .le-pitbtn{width:100%;margin:4px 0 8px;background:#3B4A4A}
+.le-pitips{max-height:300px;overflow-y:auto;background:#2E3A39;border:1px solid #4A5A5B;padding:8px 10px;scrollbar-width:thin}.le-pitips p{margin:0 0 7px;font-size:12px;line-height:1.45;color:#C6C5B9}.le-pitips b{color:#E3C567;display:block}
+@media (max-width:760px){.le-pi{grid-template-columns:1fr}}
 .le-mf{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:start}
 .le-mftree{position:relative;height:340px;background:#2E3A39;border:1px solid #4A5A5B}
 .le-mflin{position:absolute;inset:0;width:100%;height:100%}.le-mflin line{stroke:#62929E;stroke-width:2px;vector-effect:non-scaling-stroke}

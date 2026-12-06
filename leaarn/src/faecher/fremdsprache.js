@@ -3,6 +3,7 @@
 // Die Fach-ID bleibt „fremdsprache“, damit Statistik und Boni im Spielstand weiterpassen.
 import { L2 } from "le/core.js";
 import { FAMILIA } from "le/faecher/familia.js";   // Minispiel seit v0.22
+import { INDEFINIDO_TABELLE } from "le/faecher/indefinido.js";   // Tabelle ausfüllen seit v0.36.1
 import { VOK_ES, vokWertung } from "le/faecher/vokabeln.js";
 
 // Vokabeltest Spanisch (seit v0.20.3): aufgebaut wie Englisch – 5 Wörter, Themengebiet und Schwierigkeit vor dem Start, gleiche Punkte und Belohnung.
@@ -28,7 +29,7 @@ export default {
     vokabeln("es", L2("Vokabeln: Spanisch → Deutsch", "Vocabulary: Spanish → German"), L2("Du siehst 5 spanische Wörter und schreibst sie auf Deutsch.", "You see 5 Spanish words and write them in German.")),
     { id: "spanisch-ser-estar", name: L2("ser und estar", "ser and estar"), klasse: 6, geplant: true },
     { id: "spanisch-presente", name: L2("Presente (regelmäßige Verben)", "Present tense (regular verbs)"), klasse: 6, geplant: true },
-    { id: "spanisch-preterito-indefinido", name: L2("Pretérito indefinido", "Pretérito indefinido"), klasse: 8, geplant: true },
+    INDEFINIDO_TABELLE,
     { id: "spanisch-subjuntivo", name: L2("Subjuntivo", "Subjunctive"), klasse: 10, geplant: true }
   ]
 };
