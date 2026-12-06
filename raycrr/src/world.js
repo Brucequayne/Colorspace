@@ -93,7 +93,7 @@ export class World {
   carve(x, z, b) {
     let best = null, lo = Infinity;
     for (const r of this.roads) {
-      if (r.S.length < 2) continue; const c = r.carve(x, z); if (!c) continue;
+      if (r.S.length < 2) continue; const c = r.carve(x, z, this.terrain.cell); if (!c) continue;
       if (c.lo) { if (c.h < lo) lo = c.h; } else if (!best || (c.under && !best.under) || (c.under && best.under ? c.h < best.h : !best.under && (c.w > best.w || (c.w === best.w && c.h > best.h)))) best = c;   // unter einer Fahrbahn wird immer abgesenkt (seit v0.19.8), sonst stärkster Einfluss
     }
     let h = b; if (best) h = best.w >= 1 ? best.h : lerp(b, best.h, best.w);

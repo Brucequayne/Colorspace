@@ -11,6 +11,8 @@ import { gateOnRoad } from "rc/race.js";
 export const STRECKEN = [
   { id: "valleyrun", name: L2("Rennen 1: Valley Run", "Race 1: Valley Run"), info: L2("Rundkurs durchs Tal · 10 Checkpoints", "Circuit through the valley · 10 checkpoints"),
     file: "Rennen_1_Valley_Run.txt", mode: "lap", laps: 1 },
+  { id: "nuernbergring", name: L2("Rennen 2: Nürnbergring", "Race 2: Nürnbergring"), info: L2("Rundkurs mit Steilkurven · 13 Checkpoints", "Circuit with banked corners · 13 checkpoints"),
+    file: "Rennen_2_Nuernbergring.txt", mode: "lap", laps: 1 },
   { id: "testring", name: L2("Testring", "Test ring"), info: L2("Rundkurs auf der eingebauten Testkarte · 3 Runden · Platzhalter zum Ausprobieren", "Circuit on the built-in test map · 3 laps · placeholder to try things out"),
     gen: "standard", auto: { road: 0, mode: "lap", laps: 3, cps: 3 } },
   { id: "hubsprint", name: L2("Hub-Sprint", "Hub sprint"), info: L2("One-Way auf der langen Landstraße der Hub-Karte · Platzhalter zum Ausprobieren", "One-way on the long country road of the hub map · placeholder to try things out"),

@@ -1,5 +1,6 @@
 // ===== drive.js · Testfahrt: Auto auf der Strecke, Verfolgerkamera (3rd Person), Anzeige =====
 import { MotorSound, audioCtx, sndOf } from "rc/motorsound.js";
+import { CurbSound } from "rc/curbsound.js";
 import * as THREE from "three";
 import { t, addTexts, L2, clamp, el, store, KEYS } from "rc/core.js";
 import { Car } from "rc/car.js";
@@ -16,7 +17,7 @@ addTexts({
   dShRpm: L2("Zu schnell für den kleineren Gang", "Too fast for the lower gear"), dShFast: L2("Rückwärts erst im Stand", "Reverse only when stopped"),
   dEmpty: L2("Tank leer! F zum Tanken.", "Out of fuel! F to refuel."), dFuel: L2("Getankt: +{l} l · Tank {p} %", "Refuelled: +{l} l · fuel {p} %"), dFull: L2("Der Tank ist voll.", "The tank is full."),
   dCons: L2("{n} l/100 km · Ø {a} · Reichweite {r} km", "{n} l/100 km · avg {a} · range {r} km"), dCarEd: L2("Zum Auto-Ersteller", "To car creator"),
-  dPause: L2("Pause", "Paused"), dGo: L2("Weiterfahren", "Continue"), dRestart: L2("Zum Start", "Back to start"), dEditor: L2("Zum Map-Editor", "To map editor"), dMenu: L2("Hauptmenü", "Main menu"),
+  dFov: L2("Sichtfeld (FOV)", "Field of view (FOV)"), dPause: L2("Pause", "Paused"), dGo: L2("Weiterfahren", "Continue"), dRestart: L2("Zum Start", "Back to start"), dEditor: L2("Zum Map-Editor", "To map editor"), dMenu: L2("Hauptmenü", "Main menu"),
   dNoRoad: L2("Keine Straße in der Szene – im Developer Tool erst eine Strecke bauen.", "No road in the scene – build a track in the developer tool first."),
   dLap: L2("Runde", "Lap"), dBest: L2("Beste", "Best"), dLast: L2("Letzte", "Last"), dGoLine: L2("Über die Startlinie fahren, dann läuft die Zeit", "Cross the start line to start the timer"),
   dNewBest: L2("Neue Bestzeit", "New best time"), dRaceNo: L2("Diese Map hat noch keine fertige Rennstrecke (Start, im One-Way-Modus auch Ziel) – jetzt Testfahrt.", "This map has no complete race track yet (start, in one-way mode also finish) – starting a test drive."),
@@ -37,7 +38,7 @@ export class Drive {
     // seit v0.26: Auto aus dem Auto-Ersteller (gewähltes Auto, oder das übergebene bei der Probefahrt)
     const ak = aktuellesAuto(), def = this.opts.carDef || ak.def;
     this.car = new Car(this.world, def); this.car.fuelX = ak.fuelX; this.consS = 0;
-    { const ac = audioCtx(); this.msnd = ac ? new MotorSound(sndOf(this.car.def), ac) : null; if (this.msnd) this.msnd.red = this.car.def.engine.red; }   /* Motorsound live (seit v0.31), M = stumm */
+    { const ac = audioCtx(); this.msnd = ac ? new MotorSound(sndOf(this.car.def), ac) : null; if (this.msnd) this.msnd.red = this.car.def.engine.red; this.csnd = new CurbSound(ac); }   /* Curb-Rattern (seit v0.16) */   /* Motorsound live (seit v0.31), M = stumm */
     this.zoom = 7.4; this.onWh = (e) => { if (this.paused) return; e.preventDefault(); this.zoom = clamp(this.zoom * Math.exp(e.deltaY * 0.0012), 3.2, 26); };   /* seit v0.31.3: eine Außenansicht, Mausrad = Abstand */
     this.app.engine.renderer.domElement.addEventListener("wheel", this.onWh, { passive: false });
     this.camMode = 0; this.camPos = new THREE.Vector3(); this.camLook = new THREE.Vector3(); this.paused = false;
@@ -127,7 +128,7 @@ export class Drive {
     const s = (c.def.size ? c.def.size[0] : 1.8) / 2 + 0.8;
     this.app.go("play", { spawn: { x: c.p.x + Math.cos(a) * s, z: c.p.z - Math.sin(a) * s, h: a } });
   }
-  snapCam() { const c = this.car; this.camPos.copy(c.p).add(new THREE.Vector3(0, 3, -8).applyQuaternion(c.q)); this.camLook.copy(c.p); this.camDir.set(0, 0, 1).applyQuaternion(c.q).setY(0).normalize(); this.hq.copy(c.q); this.ly = this.lp = 0; }
+  snapCam() { const c = this.car; this.camRel = this.lookRel = null; this.camPos.copy(c.p).add(new THREE.Vector3(0, 3, -8).applyQuaternion(c.q)); this.camLook.copy(c.p); this.camDir.set(0, 0, 1).applyQuaternion(c.q).setY(0).normalize(); this.hq.copy(c.q); this.ly = this.lp = 0; }
   key(e) {
     if (e.code === "Escape") { if (performance.now() - this.lockLost < 400) return true; if (this.done) return true; this.pause(!this.paused); return true; }
     if (this.paused || this.done) return false;
@@ -165,7 +166,9 @@ export class Drive {
     if (!on) { if (this.mouseSteer) this.lock(); return; }
     if (document.pointerLockElement === this.cv) document.exitPointerLock();
     this.pm = el("div", "rc-pause", "<h2>" + t("dPause") + '</h2><button data-d="go">' + t("dGo") + '</button><button data-d="restart">' + t(this.raceOn ? "dRestartR" : "dRestart") + "</button>" + (this.opts.fromTracks ? '<button data-d="tracks">' + t("dTracks") + "</button>" : "") +
-      (this.opts.fromEditor ? '<button data-d="editor">' + t("dEditor") + "</button>" : "") + (this.opts.fromCars ? '<button data-d="cars">' + t("dCarEd") + "</button>" : "") + (this.besitz() ? '<button data-d="out">' + t("dOut") + "</button>" : "") + '<button data-d="menu">' + t("dMenu") + "</button>");
+      (this.opts.fromEditor ? '<button data-d="editor">' + t("dEditor") + "</button>" : "") + (this.opts.fromCars ? '<button data-d="cars">' + t("dCarEd") + "</button>" : "") + (this.besitz() ? '<button data-d="out">' + t("dOut") + "</button>" : "") + '<button data-d="menu">' + t("dMenu") + "</button>" +
+      '<div class="rc-pfov"><label>' + t("dFov") + ' <b id="rc-pfv">' + (this.app.settings.fov == null ? 55 : this.app.settings.fov) + '°</b></label><input type="range" min="40" max="100" step="1" value="' + (this.app.settings.fov == null ? 55 : this.app.settings.fov) + '" data-pfov></div>');
+    this.pm.addEventListener("input", (e) => { if (!e.target.hasAttribute || !e.target.hasAttribute("data-pfov")) return; const S = this.app.settings; S.fov = +e.target.value; store.set(KEYS.settings, S); const b = this.pm.querySelector("#rc-pfv"); if (b) b.textContent = S.fov + "°"; });
     this.pm.addEventListener("click", (e) => {
       const b = e.target.closest("[data-d]"); if (!b) return; const a = b.getAttribute("data-d");
       if (a === "out") { this.pause(false); this.aussteigen(); return; }
@@ -195,15 +198,20 @@ export class Drive {
       this.hq.slerp(c.q, 1 - Math.exp(-dt * 11));   /* Blick folgt dem Auto minimal verzögert */
       cam.position.copy(c.p).add(new THREE.Vector3(hc.x, hc.y, hc.z).applyQuaternion(c.q));
       cam.quaternion.copy(this.hq).multiply(new THREE.Quaternion().setFromAxisAngle(UP, Math.PI)).multiply(new THREE.Quaternion().setFromAxisAngle(UP, this.ly)).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -this.lp + (hc.pitch || 0) * Math.PI / 180));
-      this.camPos.copy(cam.position); this.camLook.copy(c.p);
+      this.camPos.copy(cam.position); this.camLook.copy(c.p); this.camRel = this.lookRel = null;
     } else {
       this.hqInit = false;
       this.camDir.lerp(fwd, 1 - Math.exp(-dt * (this.mouseSteer && this.aimYaw != null ? 9 : 2.2))); if (this.camDir.lengthSq() < 1e-6) this.camDir.copy(fwd); this.camDir.normalize();   /* Blickrichtung hängt träge hinter der Fahrtrichtung */
-      const dist = this.zoom + clamp(sp * 0.02, 0, 2), ht = 0.6 + this.zoom * 0.38;
+      // seit v0.16: Abstand wächst mit dem Tempo nur noch linear bis +1,5 m bei 300 km/h (weich animiert);
+      // geglättet wird der Versatz zum Auto, nicht die Weltposition – so fällt die Kamera bei hohem Tempo nicht mehr zurück
+      this.camX = (this.camX || 0) + (clamp(sp / (300 / 3.6), 0, 1) * 1.5 - (this.camX || 0)) * (1 - Math.exp(-dt * 1.6));
+      const dist = this.zoom + this.camX, ht = 0.6 + this.zoom * 0.38;
       const want = c.p.clone().addScaledVector(this.camDir, -dist).add(new THREE.Vector3(0, ht, 0));
-      this.camPos.lerp(want, 1 - Math.exp(-dt * 3.4));
+      if (!this.camRel) this.camRel = this.camPos.clone().sub(c.p);
+      this.camRel.lerp(want.clone().sub(c.p), 1 - Math.exp(-dt * 3.4)); this.camPos.copy(c.p).add(this.camRel);
       const g0 = this.world.ground(this.camPos.x, this.camPos.z, {}); if (this.camPos.y < g0.h + 1) this.camPos.y = g0.h + 1;
-      this.camLook.lerp(c.p.clone().addScaledVector(this.camDir, 4).add(new THREE.Vector3(0, 1.3, 0)), 1 - Math.exp(-dt * 5));
+      if (!this.lookRel) this.lookRel = this.camLook.clone().sub(c.p);
+      this.lookRel.lerp(this.camDir.clone().multiplyScalar(4).add(new THREE.Vector3(0, 1.3, 0)), 1 - Math.exp(-dt * 5)); this.camLook.copy(c.p).add(this.lookRel);
       let cp = this.camPos.clone(), lk = this.camLook.clone();
       if (Math.abs(this.ly) + Math.abs(this.lp) > 0.002) {   /* Kamera um das Auto herumschwenken */
         const P = c.p.clone().add(new THREE.Vector3(0, 1.2, 0)), rel = cp.clone().sub(P), len = rel.length(), hr = Math.hypot(rel.x, rel.z) || 1e-3;
@@ -214,9 +222,11 @@ export class Drive {
       }
       cam.position.copy(cp); cam.lookAt(lk);
     }
-    cam.fov = (hood ? hc.fov : 55) + clamp(sp * 0.35, 0, 14); cam.updateProjectionMatrix();
+    const fs = this.app.settings.fov == null ? 55 : this.app.settings.fov;   // Sichtfeld aus den Einstellungen (seit v0.16), Motorhaube um gleich viel verschoben
+    cam.fov = clamp((hood ? hc.fov + fs - 55 : fs) + clamp(sp * 0.35, 0, 14), 20, 130); cam.updateProjectionMatrix();
     this.app.engine.focus(c.p);
     if (this.msnd) this.msnd.set(c.rpm, c.load || 0, !this.paused && !STUMM && c.fuel > 0);
+    if (this.csnd) this.csnd.update(this.paused ? 0 : dt, c, this.world, !this.paused);
     this.raceHud(dt); this.fuelHud(dt);
     // Anzeige
     const kmh = Math.round(Math.abs(c.fwdSpeed()) * 3.6);
@@ -297,5 +307,5 @@ export class Drive {
     return false;
   }
   set(id, v) { const e = document.getElementById(id); if (e && e.textContent !== String(v)) e.textContent = v; }
-  dispose() { this.app.engine.renderer.domElement.removeEventListener("wheel", this.onWh); if (this.msnd) this.msnd.stop(); window.removeEventListener("pointermove", this.onMP); window.removeEventListener("keyup", this.onKU); window.removeEventListener("blur", this.onBl); this.gates.dispose(); if (this.ghost) this.ghost.dispose(); if (this.res) this.res.remove(); window.removeEventListener("mousemove", this.onMM); document.removeEventListener("pointerlockchange", this.onPL); this.cv.removeEventListener("pointerdown", this.onCvDown); if (document.pointerLockElement === this.cv) document.exitPointerLock(); this.car.dispose(); this.hud.remove(); if (this.pm) this.pm.remove(); }
+  dispose() { this.app.engine.renderer.domElement.removeEventListener("wheel", this.onWh); if (this.msnd) this.msnd.stop(); if (this.csnd) this.csnd.stop(); window.removeEventListener("pointermove", this.onMP); window.removeEventListener("keyup", this.onKU); window.removeEventListener("blur", this.onBl); this.gates.dispose(); if (this.ghost) this.ghost.dispose(); if (this.res) this.res.remove(); window.removeEventListener("mousemove", this.onMM); document.removeEventListener("pointerlockchange", this.onPL); this.cv.removeEventListener("pointerdown", this.onCvDown); if (document.pointerLockElement === this.cv) document.exitPointerLock(); this.car.dispose(); this.hud.remove(); if (this.pm) this.pm.remove(); }
 }

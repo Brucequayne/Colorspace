@@ -273,3 +273,10 @@ Große Schlüssel (Liste `BIG` in `src/core.js`) liegen in IndexedDB (Datenbank 
 - Strecke `valleyrun` = `strecken/Rennen_1_Valley_Run.txt` (Noahs Map-Export mit Toren), erste in `STRECKEN`; Datei-Einträge haben `mode`/`laps` für die Anzeige im Menü.
 - Raycrr nicht mehr in `SECRET` (index.html), nur noch in `PRE`.
 - Manuelle Schaltung: Einstellung `settings.manual`; `car.manual` (setzt `drive.js` jedes Bild), `shiftUp/shiftDown` in car.js (R ↔ N ↔ 1 … n, Runterschalt-Schutz über `rpmW`, R nur unter 1,5 m/s), manuell ist W auch im R Gas. Tasten in `drive.key`: Umschalt hoch, F runter, G tanken. Controller in `input.drive(dt, manual)`: B (1) hoch, A (0) runter, Handbremse X (2) bzw. bei Automatik A oder X.
+
+## Update v0.16 (06.12.2026)
+- Gelände unter geneigten Straßen (`road.carve(x, z, cell)`): Rasterpunkte bis 1,5 Zellen vor der tiefen Fahrbahnkante liegen auf Höhe der tiefen Kante, unter der Fahrbahn bei Neigung etwas tiefer (`0,15 + 0,6·tan`). Vorher ragte das 4-m-Raster an der tiefen Kante durch (gemessen am Nürnbergring: 2912 → 13 Messpunkte, max. 35 → 6 cm). Das Raster bleibt 4 m.
+- Fahrkamera (drive.js): Versatz zum Auto geglättet (`camRel`, `lookRel`), Tempo-Abstand `camX` linear bis +1,5 m bei 300 km/h.
+- Sichtfeld: `settings.fov` (Standard 55°), Regler im Pausenmenü (`data-pfov`) und in den Einstellungen; Motorhaube um denselben Betrag verschoben.
+- Curb-Sound (`curbsound.js`, neu in `MODULES`): je Rad Anteil der Reifenbreite auf dem Curb (5 Messpunkte über 26 cm), für jede Fuge (`RIPPE` = 0,32 m) ein kurzer synthetischer Schlag, Lautstärke linear mit dem Anteil.
+- Strecke „Rennen 2: Nürnbergring“ (`strecken/Rennen_2_Nuernbergring.txt`, 1 Runde, 13 Checkpoints).

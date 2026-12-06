@@ -422,6 +422,17 @@ window.PATCHNOTES = {
       en: ["WeFX is here: a new video tool for creative effects, built like Frame Painter (large preview, player with I/O range, fullscreen, foldable bar)", "Effect chain: effects work one after another from top to bottom, each gets the result of the one before. Change the order by drag and drop on the handle or with the arrow keys", "Every effect has its own sliders, a mix slider for its strength, and can be switched off, duplicated and reset", "First three effects: wave, RGB split and pixel (blocks or dot grid)", "Export as Full HD MP4 at 24, 25, 30 or 60 frames per second, with sound and only inside the I/O range, plus single frame as PNG", "Each effect lives in its own file, so effects can grow as deep as needed later without making the tool shaky"] }
   ],
   raycrr: [
+    { v: "0.16", t: "2026-12-06T06:15:00+01:00",
+      de: ["Gelände kommt an stark geneigten Straßen nicht mehr durch die Fahrbahn.",
+        "Die Außenkamera bleibt bei hohem Tempo nah am Auto: bei 300 km/h ist sie höchstens 1,5 m weiter weg.",
+        "Neuer Regler für das Sichtfeld (FOV) im Pausenmenü und in den Einstellungen.",
+        "Curbs rattern jetzt: Jede Fuge gibt einen kurzen Schlag, je schneller du fährst, desto dichter. Die Lautstärke hängt davon ab, wie viel vom Reifen auf dem Curb ist.",
+        "Neue Strecke: Rennen 2: Nürnbergring."],
+      en: ["Terrain no longer pokes through steeply banked roads.",
+        "The chase camera stays close to the car at high speed: at 300 km/h it is at most 1.5 m further back.",
+        "New field of view (FOV) slider in the pause menu and in the settings.",
+        "Curbs now rattle: every joint gives a short knock, denser the faster you drive. The volume depends on how much of the tyre is on the curb.",
+        "New track: Race 2: Nürnbergring."] },
     { v: "0.15", t: "2026-12-05T07:20:00+01:00",
       de: ["Neues Auto: Pekko Columbus (395 PS, Heckantrieb, 7 Gänge) mit eigenem Motorsound, in 8 Lackfarben. Es steht unter den Spiel-Autos und in der Auto-Wahl bei den Rennstrecken.",
         "Neue erste Rennstrecke: Rennen 1 – Valley Run, ein Rundkurs durchs Tal mit 10 Checkpoints. Sie steht ganz oben in der Liste der Rennstrecken.",

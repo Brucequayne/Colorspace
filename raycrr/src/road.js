@@ -250,7 +250,7 @@ export class Road {
   }
   // Gelände-Einbettung (seit v0.11 bündig): unter der Fahrbahn knapp darunter versteckt, neben der Straße ein 2,5 m breiter
   // Randstreifen genau auf Kantenhöhe (man kommt leicht wieder auf die Straße), danach Böschung über fall Meter zur Grundhöhe
-  carve(x, z) {
+  carve(x, z, cell) {
     if (!this.S.length) return null;
     const q = this.nearest(x, z); if (!q) return null;
     const hw = q.w / 2, edge = hw + (q.curb ? q.kw : 0) + (q.sw ? GW : 0), shoulder = edge + 2.5, ad = Math.abs(q.d), up = q.sw ? KH : 0;
@@ -268,7 +268,15 @@ export class Road {
       return { h: top + Math.max(0, ad - e2), w: 1, lo: true };
     }
     if (ad > shoulder + this.fall) return null;
-    if (ad <= edge) return { h: q.y - q.d * q.tan - 0.15, w: 1, under: true, road: this };
+    // Geneigte Fahrbahn (Fix seit v0.16): Das Gelände-Raster (4 m) verbindet Punkte unter der Straße geradlinig mit dem Randstreifen.
+    // Liegt ein Punkt unter der hohen Seite, aber nah an der tiefen Kante, ragte diese Linie über die tiefe Kante hinaus.
+    // Deshalb liegen Punkte bis 1,5 Rasterzellen vor der tiefen Kante auf Höhe der tiefen Kante (−15 cm) – die Linie bleibt unter der Fahrbahn.
+    if (ad <= edge) {
+      const dp = 0.15 + Math.abs(q.tan) * 0.6;   // bei Neigung etwas tiefer (Neigung ändert sich entlang der Straße, das Raster folgt dem nicht exakt)
+      let h = q.y - q.d * q.tan - dp;
+      if (q.tan) { const sg = q.tan > 0 ? 1 : -1, toLow = edge - q.d * sg; if (toLow < (cell || 4) * 1.5) h = Math.min(h, q.y - edge * Math.abs(q.tan) - dp); }
+      return { h: h, w: 1, under: true, road: this };
+    }
     const he = q.y - Math.sign(q.d) * edge * q.tan - 0.03 + up;   // mit Gehweg: Randstreifen bündig mit dem Gehweg
     return { h: he, w: ad <= shoulder ? 1 : 1 - smooth((ad - shoulder) / this.fall) };
   }

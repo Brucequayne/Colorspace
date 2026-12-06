@@ -83,7 +83,7 @@ const CSS = `
 .rc-wind{position:absolute;top:14px;right:14px;display:flex;flex-direction:column;align-items:center;gap:2px;pointer-events:none;color:#C6C5B9;font-size:11px;font-weight:700;background:rgba(22,23,26,.55);padding:6px 8px 5px}
 .rc-wind.rc-wed{top:58px;right:332px}
 .rc-pause{position:absolute;inset:0;background:rgba(10,11,13,.6);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
-.rc-pause h2{margin:0 0 10px;font-size:28px}.rc-pause button{width:260px;font-size:15px!important;padding:11px!important}
+.rc-pause h2{margin:0 0 10px;font-size:28px}.rc-pfov{width:260px;margin-top:10px;display:flex;flex-direction:column;gap:4px}.rc-pfov label{display:flex;justify-content:space-between;font-size:13px}.rc-pfov input{width:100%}.rc-pause button{width:260px;font-size:15px!important;padding:11px!important}
 /* Leaarn: Menü */
 .rc-mbox h1 span{color:#ED6A5E}.rc-msub{margin:-8px 0 14px;color:#C6C5B9;font-weight:600}
 .rc-macc{display:flex;justify-content:space-between;align-items:baseline;background:rgba(27,28,31,.85);border:1px solid #44474D;padding:9px 12px;margin-bottom:6px}.rc-macc span{color:#A9ACB2;font-weight:600}.rc-macc b{font:800 20px var(--f-display,system-ui,sans-serif);color:#fff}
@@ -550,7 +550,7 @@ export function mount(host, lang, stamp) {
   host.innerHTML = "";
   const root = el("div", "rc-root"); host.appendChild(root);
   const engine = new Engine(root), ui = el("div", "rc-ui"); root.appendChild(ui);
-  const settings = Object.assign({ shadows: true, scale: 1, drive: "rwd", grass: 200, steerSmooth: 100, manual: false }, store.get(KEYS.settings, {}));   // steerSmooth: Lenkglättung in % (seit Raycrr v0.13)
+  const settings = Object.assign({ shadows: true, scale: 1, drive: "rwd", grass: 200, steerSmooth: 100, manual: false, fov: 55 }, store.get(KEYS.settings, {}));   // steerSmooth: Lenkglättung in % (seit Raycrr v0.13)
   engine.quality({ shadows: settings.shadows, scale: settings.scale });
   const world = new World(engine);
   // gespeicherte Szene, wenn sie zur aktuellen Standardkarte gehört; sonst Standardkarte laden (seit v0.20 aus raycrr/maps/hub.txt)
