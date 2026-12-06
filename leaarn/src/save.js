@@ -29,11 +29,18 @@ export function setCharakter(c) { save().char = c; persist(); }
 export function reset() { store.remove(KEYS.save); S = null; }
 export function stat(fach, thema) { return save().lern[fach + "/" + thema] || null; }
 // Fokus (seit v0.17): 0…1. Lädt beim aktiven Lernen (leer → voll in 5 Min.), sinkt in der offenen Welt (voll → leer in 10 Min.).
-// Voller Fokus: +15 % auf die Belohnung jedes abgeschlossenen Lernspiels.
-export const FOKUS = { laden: 300, entladen: 600, bonus: 0.15 };
-export function fokus() { const v = save().fokus; return typeof v === "number" ? Math.max(0, Math.min(1, v)) : 0; }
-export function setFokus(v, keep) { save().fokus = Math.max(0, Math.min(1, v)); if (!keep) persist(); }
+// Seit v0.34 geht der Fokus bis 150 % (max 1.5, Laden/Entladen im selben Tempo weiter). Bonus ab 100 %: +15 %, bei 150 %: +30 %.
+export const FOKUS = { laden: 300, entladen: 600, bonus: 0.15, max: 1.5, bonusMax: 0.3 };
+export function fokus() { const v = save().fokus; return typeof v === "number" ? Math.max(0, Math.min(FOKUS.max, v)) : 0; }
+export function setFokus(v, keep) { save().fokus = Math.max(0, Math.min(FOKUS.max, v)); if (!keep) persist(); }
 export const fokusVoll = () => fokus() >= 0.999;
+export const fokusBonusVon = (f) => (f >= FOKUS.max - 1e-6 ? FOKUS.bonusMax : f >= 1 - 1e-6 ? FOKUS.bonus : 0);
+export const fokusBonus = () => fokusBonusVon(fokus());
+// Fokus-Fach (seit v0.34): einmal am Tag (ab 00:00 deutscher Zeit) gewählt, gibt bis 23:59 +30 % auf dieses Fach
+export const FOKUS_FACH = 0.3;
+export function heute(now) { try { return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit" }).format(now == null ? Date.now() : now); } catch (e) { return new Date().toISOString().slice(0, 10); } }
+export function fokusFach() { const x = save().fokusFach; return x && x.d === heute() ? x.f : null; }
+export function setFokusFach(id) { save().fokusFach = { d: heute(), f: id }; persist(); }
 // Hunger (seit v0.20): 1 = satt, 0 = verhungert. Sinkt beim Spielen (nicht in der Pause) von voll auf leer in 60 Minuten.
 // Bei 0 wird man ohnmächtig und wacht mit 25 % im eigenen Bett auf. Ab 20 % kommt eine Warnung.
 export const HUNGER = { leer: 3600, wach: 0.25, warn: 0.2 };

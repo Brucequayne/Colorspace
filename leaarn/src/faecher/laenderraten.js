@@ -1,5 +1,6 @@
 // ===== faecher/laenderraten.js · Erdkunde-Spiel „Länder raten“ (seit v0.19.5) =====
 // Karte wählen (Deutschland, ein Kontinent oder die Welt), 10 Runden: ein Land pulsiert, anklicken, Namen ins Fenster schreiben.
+// Deutschland seit v0.34: nur 5 Bundesländer, jedes zählt doppelt (richtig 2, Tippfehler 1) – gleiche Belohnung wie vorher (max. 10 Punkte).
 // Richtig = 1 Punkt, kleiner Tippfehler = ½ Punkt. Belohnung seit v0.29 um 50 % höher als bei den anderen 10-Punkte-Spiele (0 = 8 €, 1–5 = 38 €, 6–9 = 113 €, 10 = 225 €), dazu der Stufen-Faktor.
 // Kartendaten: faecher/karte_*.js (aus Natural Earth erzeugt, werden erst beim Spielen geladen), Namen und Schwierigkeits-Gruppen: faecher/laender.js
 import { L2 } from "le/core.js";
@@ -28,12 +29,14 @@ export const karte = (id) => KARTEN.find((k) => k.id === id) || KARTEN[0];
 export const ladeKarte = (id) => import("le/faecher/karte_" + id + ".js").then((m) => m.default);
 // Name eines Landes / Bundeslandes in der aktuellen Sprache (lang "de" | "en")
 export function landName(id, lang) { const x = LAND[id] || BUNDESLAND[id]; return x ? (lang === "en" ? x[1] : x[0]) : id; }
+export const runden = (id) => (id === "deutschland" ? 5 : 10);   // Runden je Karte
+export const rundenWert = (id) => 10 / runden(id);              // Punkte für ein richtiges Land
 export function anzahl(id) { return id === "deutschland" ? 16 : GRUPPEN[id].reduce((s, g) => s + g.length, 0); }
 
 // Auswahl der 10 Länder: Leicht = Gruppe 1; Mittel = 7 aus Gruppe 2, Rest aus Gruppe 1; Schwer = 6 aus Gruppe 3, Rest aus Gruppe 2 (dann 1).
 // Karten ohne Stufen: alle Länder gemischt.
 export function laenderZiehen(R, opt) {
-  const k = karte(opt && opt.karte), lvl = k.stufen ? (opt.lvl | 0) : -1, n = 10;
+  const k = karte(opt && opt.karte), lvl = k.stufen ? (opt.lvl | 0) : -1, n = runden(k.id);
   if (k.id === "deutschland") return shuffle(Object.keys(BUNDESLAND), R).slice(0, n).map((id) => ({ art: "karte", id: id }));
   const G = GRUPPEN[k.id].map((g) => shuffle(g, R)); let out = [];
   const take = (g, m) => { for (const id of g) { if (out.length >= m) break; if (!out.includes(id)) out.push(id); } };

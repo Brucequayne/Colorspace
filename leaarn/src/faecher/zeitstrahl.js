@@ -1,6 +1,6 @@
 // ===== faecher/zeitstrahl.js · Geschichte „Zeitstrahl-Sprint“ (seit v0.22) =====
 // Ereigniskarten gegen die Uhr in die richtige Reihenfolge bringen: Karte anklicken, dann Platz auf dem Zeitstrahl.
-// Leicht: 5 Karten aus weit auseinanderliegenden Zeiten, 90 s. Mittel: 5 Karten Steinzeit bis Rom, 75 s. Schwer: 6 Karten mit nahen Jahreszahlen, 60 s.
+// Seit v0.34: 30 neue Ereignisse. Leicht: 5 Karten aus weit auseinanderliegenden Zeiten, 90 s. Mittel: 5 Karten Steinzeit bis Rom, 75 s. Schwer: 6 Karten mit nahen Jahreszahlen, 60 s.
 import { L2, t, tl, esc, addTexts, PR } from "le/core.js";
 import { shuffle } from "le/faecher/werkzeug.js";
 import { stufen, minispiel } from "le/faecher/spiele.js";
@@ -72,7 +72,48 @@ const E = [
   [2, 1789, 0, "Die Französische Revolution beginnt", "The French Revolution begins"],
   [2, 1815, 0, "Der Wiener Kongress ordnet Europa neu", "The Congress of Vienna reshapes Europe"],
   [2, 1848, 0, "Revolution in Deutschland", "Revolution in Germany"],
-  [2, 1871, 0, "Das Deutsche Kaiserreich wird gegründet", "The German Empire is founded"]
+  [2, 1871, 0, "Das Deutsche Kaiserreich wird gegründet", "The German Empire is founded"],
+  // ---- seit v0.34: 30 neue Ereignisse (dazu ein paar bekannte jetzt auch in anderen Stufen) ----
+  [0, -776, 0, "Die ersten Olympischen Spiele in Griechenland", "The first Olympic Games in Greece"],
+  [0, -221, 0, "China wird unter dem ersten Kaiser geeint", "China is united under its first emperor"],
+  [0, -44, 0, "Julius Caesar wird ermordet", "Julius Caesar is murdered"],
+  [0, 476, 0, "Das Weströmische Reich geht unter", "The Western Roman Empire falls"],
+  [0, 1347, 0, "Die Pest erreicht Europa", "The Black Death reaches Europe"],
+  [0, 1517, 0, "Luther veröffentlicht seine 95 Thesen", "Luther publishes his 95 Theses"],
+  [0, 1522, 0, "Die erste Weltumsegelung (Magellan-Expedition) wird abgeschlossen", "The first voyage around the world (Magellan expedition) is completed"],
+  [0, 1776, 0, "Die USA erklären ihre Unabhängigkeit", "The USA declares its independence"],
+  [0, 1871, 0, "Das Deutsche Kaiserreich wird gegründet", "The German Empire is founded"],
+  [0, 1879, 0, "Edison stellt seine Glühbirne vor", "Edison presents his light bulb"],
+  [0, 1928, 0, "Alexander Fleming entdeckt das Penicillin", "Alexander Fleming discovers penicillin"],
+  [0, 1939, 0, "Der Zweite Weltkrieg beginnt", "World War II begins"],
+  [0, 1945, 0, "Der Zweite Weltkrieg endet", "World War II ends"],
+  [0, 1957, 0, "Sputnik, der erste Satellit, umkreist die Erde", "Sputnik, the first satellite, orbits the Earth"],
+  [0, 1990, 0, "Deutschland wird wiedervereinigt", "Germany is reunified"],
+  [0, 1991, 0, "Das World Wide Web geht online", "The World Wide Web goes online"],
+  [1, -300000, 1, "Der moderne Mensch (Homo sapiens) entsteht in Afrika", "Modern humans (Homo sapiens) appear in Africa"],
+  [1, -3000, 1, "Der Bau von Stonehenge beginnt", "Building of Stonehenge begins"],
+  [1, -1754, 1, "Hammurabi lässt seine Gesetze aufschreiben", "Hammurabi has his laws written down"],
+  [1, -399, 0, "Sokrates wird in Athen zum Tode verurteilt", "Socrates is sentenced to death in Athens"],
+  [1, -221, 0, "China wird unter dem ersten Kaiser geeint", "China is united under its first emperor"],
+  [1, -27, 0, "Augustus wird der erste römische Kaiser", "Augustus becomes the first Roman emperor"],
+  [1, 64, 0, "Ein großer Brand zerstört weite Teile Roms", "A great fire destroys large parts of Rome"],
+  [1, 80, 0, "Das Kolosseum in Rom wird eröffnet", "The Colosseum in Rome opens"],
+  [2, 1190, 0, "Kaiser Barbarossa ertrinkt auf dem Kreuzzug", "Emperor Barbarossa drowns on crusade"],
+  [2, 1291, 0, "Gründung der Schweizer Eidgenossenschaft (Überlieferung)", "Founding of the Swiss Confederacy (tradition)"],
+  [2, 1356, 0, "Die Goldene Bulle regelt die Wahl des Königs", "The Golden Bull sets the rules for electing the king"],
+  [2, 1415, 0, "Jan Hus wird in Konstanz verbrannt", "Jan Hus is burned at the stake in Constance"],
+  [2, 1453, 0, "Die Osmanen erobern Konstantinopel", "The Ottomans conquer Constantinople"],
+  [2, 1498, 0, "Vasco da Gama erreicht Indien auf dem Seeweg", "Vasco da Gama reaches India by sea"],
+  [2, 1521, 0, "Luther verteidigt sich auf dem Reichstag zu Worms", "Luther defends himself at the Diet of Worms"],
+  [2, 1525, 0, "Der Deutsche Bauernkrieg", "The German Peasants' War"],
+  [2, 1555, 0, "Der Augsburger Religionsfrieden", "The Peace of Augsburg"],
+  [2, 1683, 0, "Die Osmanen belagern Wien", "The Ottomans besiege Vienna"],
+  [2, 1740, 0, "Friedrich der Große wird König von Preußen", "Frederick the Great becomes King of Prussia"],
+  [2, 1776, 0, "Die USA erklären ihre Unabhängigkeit", "The USA declares its independence"],
+  [2, 1806, 0, "Das Heilige Römische Reich endet", "The Holy Roman Empire ends"],
+  [2, 1813, 0, "Völkerschlacht bei Leipzig", "Battle of the Nations at Leipzig"],
+  [2, 1835, 0, "Die erste deutsche Eisenbahn fährt von Nürnberg nach Fürth", "The first German railway runs from Nuremberg to Fürth"],
+  [2, 1866, 0, "Krieg zwischen Preußen und Österreich", "War between Prussia and Austria"]
 ];
 const ZEIT = [90, 75, 60], ANZ = [5, 5, 6];
 

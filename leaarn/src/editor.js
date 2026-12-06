@@ -64,7 +64,7 @@ addTexts({
   fNote: L2("Die Map wird automatisch im Browser gespeichert. Für das Spiel: exportieren und mir die .txt schicken.", "The map is saved automatically in the browser. For the game: export and send me the .txt."),
   hsFix: L2("Fertige Häuser", "Finished houses"), hsShops: L2("Läden (Spieler kaufen dort mit E ein)", "Shops (players buy there with E)"), hsLocal: L2("Aus dem Haus-Editor (lokal)", "From the house editor (local)"), hsNoLocal: L2("Noch keine – im Haus-Editor bauen.", "None yet – build some in the house editor."),
   tObj: L2("Objekte", "Objects"), oAssets: L2("Assets", "Assets"), oRot: L2("Drehung (R)", "Rotation (R)"), oAuto: L2("Zur Straße ausrichten", "Face the road"),
-  oCount: L2("{n} Objekte auf der Map", "{n} objects on the map"), oSel: L2("Gewähltes Objekt", "Selected object"), oDel: L2("Objekt löschen", "Delete object"),
+  oCount: L2("{n} Objekte auf der Map", "{n} objects on the map"), oPlaced: L2("Platzierte Autos ({n}) – anklicken wählt aus, × entfernt", "Placed cars ({n}) – click selects, × removes"), oSel: L2("Gewähltes Objekt", "Selected object"), oDel: L2("Objekt löschen", "Delete object"),
   oHelp: L2("Klick ins Freie setzt das gewählte Asset (auf Straße und Gehweg in deren Höhe). Klick auf ein Objekt wählt es, Ziehen verschiebt es. R dreht um 15° (Umschalt: 90°), Entf löscht, Esc hebt die Auswahl auf. Laternen drehen ihren Ausleger automatisch zur nächsten Straße.", "Click on free ground places the selected asset (on roads and sidewalks at their height). Click an object to select it, drag to move it. R rotates by 15° (Shift: 90°), Del deletes, Esc deselects. Lamps turn their arm towards the nearest road automatically."),
   hsList: L2("Platzierte Häuser", "Placed houses"), hsMove: L2("Verschieben (M)", "Move (M)"), hsMoving: L2("Haus hängt an der Maus: Klick setzt es ab, Esc bricht ab.", "House follows the mouse: click to drop it, Esc cancels."),
   hsGo: L2("Kamera hin", "Go to"), hsHomeTag: L2("Zuhause", "Home"),
@@ -88,6 +88,7 @@ export class Editor {
     this.cam = Object.assign({ x: 0, y: 0, z: 0, dist: 420, yaw: 0.6, pitch: 0.85 }, u.cam || {});
     this.sel = -1; this.sr = -1; this.undo = []; this.redo = []; this.mouse = new THREE.Vector2(); this.hit = null; this.btn = -1; this.drag = null;
     this.ray = new THREE.Raycaster();
+    this.obox = new THREE.BoxHelper(undefined, 0xED6A5E); this.obox.material.depthTest = false; this.obox.renderOrder = 11; this.obox.visible = false; this.eng.scene.add(this.obox);   /* Rahmen ums gewählte Objekt (seit v0.34) */
     // Pinsel-Kreis
     const lg = new THREE.BufferGeometry(); lg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(65 * 3), 3));
     this.ring = new THREE.Line(lg, new THREE.LineBasicMaterial({ color: 0xFFE08A, depthTest: false, transparent: true })); this.ring.renderOrder = 10; this.eng.scene.add(this.ring);
@@ -116,6 +117,7 @@ export class Editor {
     c.removeEventListener("pointerdown", this.onDown); window.removeEventListener("pointermove", this.onMove); window.removeEventListener("pointerup", this.onUp);
     c.removeEventListener("wheel", this.onWheel); c.removeEventListener("contextmenu", this.onCtx);
     this.setGhost(null);
+    this.eng.scene.remove(this.obox); this.obox.geometry.dispose();
     this.world.veg.limit = true; if (this.selM) { this.eng.scene.remove(this.selM); this.selM.geometry.dispose(); }
     this.eng.scene.remove(this.ring); this.eng.scene.remove(this.handles); this.eng.scene.remove(this.pv); this.eng.scene.remove(this.gm); this.eng.scene.remove(this.gl); this.eng.scene.remove(this.mk); this.cpm.dispose(); this.root.remove(); this.saveUI();
   }
@@ -164,7 +166,7 @@ export class Editor {
       const O = this.osel;
       h = "<h3>" + t("tObj") + '</h3><p class="le-dim">' + fmt(t("oCount"), { n: w.objs.list.length }) + "</p><h4>" + t("oAssets") + '</h4><div class="le-groups">' +
         Object.keys(OBJEKTE).filter((k) => !istAuto(k)).map((k) => '<button data-seg="ok" data-v="' + k + '" aria-pressed="' + (s.ok === k) + '">' + esc(objName(k)) + "</button>").join("") + "</div>" +
-        "<h4>" + t("oAutos") + '</h4><div class="le-groups">' + Object.keys(OBJEKTE).filter(istAuto).map((k) => { const A = spielAuto(OBJEKTE[k].auto); return '<button data-seg="ok" data-v="' + k + '" aria-pressed="' + (s.ok === k) + '">' + esc(objName(k)) + ' <small class="le-dim">' + euro0(A.preis) + "</small></button>"; }).join("") + '</div><p class="le-dim">' + t("oAnker") + "</p>" +
+        "<h4>" + t("oAutos") + '</h4><div class="le-groups">' + Object.keys(OBJEKTE).filter(istAuto).map((k) => { const A = spielAuto(OBJEKTE[k].auto); return '<button data-seg="ok" data-v="' + k + '" aria-pressed="' + (s.ok === k) + '">' + esc(objName(k)) + ' <small class="le-dim">' + euro0(A.preis) + "</small></button>"; }).join("") + '</div><p class="le-dim">' + t("oAnker") + "</p>" + this.autoListe() +
         chk("oauto", t("oAuto"), s.oauto) + sl("oa", t("oRot"), 0, 345, 15, s.oa, "°");
       if (O) h += '<div class="le-box"><b>' + t("oSel") + '</b> <span class="le-dim">' + esc(objName(O.e.k)) + '</span>' + (istAuto(O.e.k) ? (() => { const A = spielAuto(OBJEKTE[O.e.k].auto); return '<p class="le-dim">' + t("oLack") + '</p><div class="le-lack">' + A.farben.map((f, i) => '<button data-olack="' + i + '" title="' + esc(farbName(A, i)) + '" aria-pressed="' + ((O.e.l || 0) === i) + '" style="background:' + f[1] + '"></button>').join("") + "</div>"; })() : "") + '<div class="le-btns"><button data-e="odel">' + t("oDel") + "</button></div></div>";
       h += "<p>" + t("oHelp") + "</p>";
@@ -222,6 +224,8 @@ export class Editor {
   }
   hdreh(d) { const H = this.hsel; if (!H) return; this.push(); H.e.a = +((((H.e.a || 0) + d) % 360 + 360) % 360).toFixed(1); H.place(); this.world.housesChanged(); autosave(this.world); this.panel(); }
   click(e) {
+    const op = e.target.closest("[data-opick]"); if (op) { const o = this.world.objs.list[+op.getAttribute("data-opick")]; if (o) { this.osel = o; this.oFocus(o); this.panel(); } return; }
+    const ox = e.target.closest("[data-odelx]"); if (ox) { const o = this.world.objs.list[+ox.getAttribute("data-odelx")]; if (o) { this.push(); this.world.objs.remove(o); if (this.osel === o) this.osel = null; this.panel(); autosave(this.world); } return; }
     const lk = e.target.closest("[data-olack]"); if (lk && this.osel) { this.push(); this.osel.e.l = +lk.getAttribute("data-olack") || undefined; this.world.objs.neu(this.osel); this.panel(); autosave(this.world); return; }
     const tb = e.target.closest("[data-tool]"); if (tb) { this.setTool(tb.getAttribute("data-tool")); return; }
     const hs = e.target.closest("[data-hs]"); if (hs) { const H = this.world.houses[+hs.getAttribute("data-hs")]; if (H) { if (this.hmove) this.moveCancel(); this.hsel = H; this.cam.x = H.e.x; this.cam.z = H.e.z; this.cam.dist = Math.min(this.cam.dist, 60); this.panel(); this.saveUI(); } return; }
@@ -532,6 +536,21 @@ export class Editor {
     this.mouse.set((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
     this.ray.setFromCamera(this.mouse, this.eng.camera); return this.ray.ray;
   }
+  // Auto unter der Maus (seit v0.34): Strahl gegen die Auto-Modelle (andere Objekte wählt weiter der Klick in ihrer Nähe)
+  objHit(cx, cy) {
+    const L = this.world.objs.list.filter((o) => istAuto(o.e.k)); if (!L.length) return null; this.rayAt(cx, cy);
+    const hits = this.ray.intersectObjects(L.map((o) => o.root), true); if (!hits.length) return null;
+    for (const h of hits) { let n = h.object; while (n && !L.some((o) => o.root === n)) n = n.parent; if (n) return L.find((o) => o.root === n); }
+    return null;
+  }
+  // Platzierte Autos (seit v0.34): anklicken = auswählen und hinfahren, × = entfernen
+  autoListe() {
+    const L = this.world.objs.list.filter((o) => istAuto(o.e.k)); if (!L.length) return "";
+    return "<h4>" + fmt(t("oPlaced"), { n: L.length }) + '</h4><div class="le-oplaced">' + L.map((o) => { const A = spielAuto(OBJEKTE[o.e.k].auto), i = this.world.objs.list.indexOf(o), f = A ? (A.farben[o.e.l || 0] || A.farben[0]) : null;
+      return '<div' + (o === this.osel ? ' class="le-osel"' : "") + '><button data-opick="' + i + '">' + (f ? '<i style="background:' + f[1] + '"></i>' : "") + esc(objName(o.e.k)) + ' <small class="le-dim">' + Math.round(o.e.x) + " / " + Math.round(o.e.z) + '</small></button><button data-odelx="' + i + '" title="' + t("oDel") + '">×</button></div>'; }).join("") + "</div>";
+  }
+  // gewähltes Objekt: Kamera hinfahren
+  oFocus(o) { if (!o) return; this.cam.x = o.e.x; this.cam.z = o.e.z; this.cam.dist = Math.min(this.cam.dist, 28); }
   groundHit(cx, cy) { const ry = this.rayAt(cx, cy); return this.world.terrain.raycast(ry.origin, ry.direction); }
   down(e) {
     this.btn = e.button; this.last = [e.clientX, e.clientY]; this.d0 = [e.clientX, e.clientY]; this.cx = e.clientX; this.cy = e.clientY;
@@ -556,8 +575,8 @@ export class Editor {
       this.commitPlace(this.endAt(g), false); return;
     }
     if (s.tool === "obj") {   // Objekte (seit v0.19): wählen/ziehen oder neu setzen
-      const g = this.groundHit(e.clientX, e.clientY); if (!g) return;
-      const hit = w.objs.at(g.x, g.z, Math.max(1, this.cam.dist * 0.012));
+      const g = this.groundHit(e.clientX, e.clientY), mh = this.objHit(e.clientX, e.clientY); if (!g && !mh) return;
+      const hit = mh || w.objs.at(g.x, g.z, Math.max(1, this.cam.dist * 0.012));
       if (hit) { this.osel = hit; this.push(); this.odrag = { o: hit, moved: false }; this.panel(); return; }
       const A = OBJEKTE[s.ok]; if (!A) return; this.push();
       const fa = s.oauto ? w.objs.faceRoad(g.x, g.z) : null, en = { k: s.ok, x: g.x, z: g.z, y: w.objs.groundY(g.x, g.z), a: fa != null ? fa : s.oa };
@@ -676,6 +695,7 @@ export class Editor {
     if (this.handles.visible && this.hm) for (const h of this.hm) { const m = h.m, k = clamp(m.position.distanceTo(cam.position) * 0.011, 0.5, 30) * m.userData.k; m.scale.setScalar(k); }
     if (!(s0.tool === "road" && s0.rmode !== "edit")) this.gm.visible = this.gl.visible = this.mk.visible = this.pv.visible = false;
     if (s0.tool === "house") this.houseGhost();
+    { const O = s0.tool === "obj" && this.osel && this.world.objs.list.includes(this.osel) ? this.osel : null; this.obox.visible = !!O; if (O) this.obox.setFromObject(O.root); }
     // Pinsel-Kreis
     const s = this.s, rad = s.tool === "terrain" ? s.tr : s.tool === "paint" ? s.pr : s.vr, h = this.btn < 0 || this.btn === 0 ? this.groundHit(this.cx || 0, this.cy || 0) : null;
     if (this.ring.visible && h) {

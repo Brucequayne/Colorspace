@@ -3,19 +3,20 @@ import { t, addTexts, L2, tl, el, esc, fmt, rng, PR, store, KEYS } from "le/core
 import { Stats } from "le/stats.js";
 import { tick } from "le/sound.js";
 import { FAECHER, fach, spielbar, fachAktiv, belohnung, runde, pruefe, STANDARD_LOHN } from "le/faecher/index.js";
-import { addOffen, offen, einsammeln, addRunde, stat, euro, save, persist, fokusVoll, FOKUS } from "le/save.js";
+import { addOffen, offen, einsammeln, addRunde, stat, euro, save, persist, fokusBonus, FOKUS, fokusFach, FOKUS_FACH, fokusBonusVon } from "le/save.js";
 import { hsb, rgbHex, de2000, rating } from "le/faecher/farben.js";
 import { KAT, WORTARTEN, ART_KURZ, STUFEN, VOK_LOHN, VOK_EN, stufenPool } from "le/faecher/vokabeln.js";
 import { ELEMENTE, KATEG, ZUSTAND, STUFEN_PSE, PSE_LOHN, psePool, pseBewerte, valenz, STUFEN_SCHALE, SCHALE_MAX, neutronen, schalePool, schaleBewerte, STUFEN_STECK, ROEM, STECK_FELDER, steckSoll, steckBewerte } from "le/faecher/elemente.js";
-import { fachBonus, restzeit } from "le/faecher/boni.js";
-import { KARTEN, STUFEN_KARTE, karte, ladeKarte, landName, anzahl, landBewerte, LAENDER_LOHN } from "le/faecher/laenderraten.js";
+import { fachBonus, restzeit, bonusTxt } from "le/faecher/boni.js";
+import { KARTEN, STUFEN_KARTE, karte, ladeKarte, landName, anzahl, landBewerte, LAENDER_LOHN, rundenWert } from "le/faecher/laenderraten.js";
 
 addTexts({
   // Länder raten (Erdkunde, v0.19.5)
   kIntro: L2("Auf der Karte leuchtet ein Land auf. Klick es an, dann öffnet sich ein Fenster: Namen eintippen und mit Enter bestätigen. Das Fenster lässt sich an der Kopfzeile verschieben. 10 Länder pro Durchgang.", "A country lights up on the map. Click it and a small window opens: type the name and confirm with Enter. You can move the window by its title bar. 10 countries per round."),
   kMap: L2("Karte", "Map"), kPts: L2("Richtig = 1 Punkt, kleiner Tippfehler = ½ Punkt (max. 10). Deutsche und englische Namen zählen.", "Correct = 1 point, small typo = ½ point (max 10). German and English names both count."),
   kNoLvl: L2("Hier gibt es keine Stufen: alle {n} Länder sind dabei, 10 davon kommen dran.", "No levels here: all {n} countries are in, 10 of them come up."),
-  kNoLvlDe: L2("Keine Stufen: 10 der {n} Bundesländer kommen dran.", "No levels: 10 of the {n} states come up."),
+  kNoLvlDe: L2("Keine Stufen: 5 der {n} Bundesländer kommen dran.", "No levels: 5 of the {n} states come up."),
+  kPtsDe: L2("Richtig = 2 Punkte, kleiner Tippfehler = 1 Punkt (max. 10). Deutsche und englische Namen zählen.", "Correct = 2 points, small typo = 1 point (max 10). German and English names both count."),
   kLoad: L2("Karte wird geladen …", "Loading map …"), kErr: L2("Die Karte konnte nicht geladen werden.", "The map could not be loaded."),
   kRound: L2("Land {i} von {n}", "Country {i} of {n}"), kClick: L2("Klick auf das leuchtende Land (Enter öffnet das Fenster auch)", "Click the glowing country (Enter opens the window too)"),
   kLupe: L2("Strg halten: Lupe für kleine Länder · Strg + Mausrad: stärker/schwächer", "Hold Ctrl: magnifier for small countries · Ctrl + mouse wheel: zoom in/out"),
@@ -33,8 +34,8 @@ addTexts({
   stx_p: L2("= Ordnungszahl", "= atomic number"), stx_n: L2("= gerundete Atommasse − Ordnungszahl", "= rounded atomic mass − atomic number"), stx_m: L2("auf ganze Zahl runden", "round to a whole number"),
   stTask: L2("Steckbrief von {n}", "Profile of {n}"), stCheck: L2("Prüfen", "Check"), stGot: L2("{p} von 10 Punkten", "{p} of 10 points"), stAll: L2("Alles richtig – Bonuspunkt!", "All correct – bonus point!"),
   stHow: L2("Enter springt zum nächsten Feld, im letzten Feld prüft Enter", "Enter jumps to the next field, in the last field Enter checks"), stEnd: L2("Zur Auswertung", "See results"),
-  bBanner: L2("+{p} % Bonus", "+{p} % bonus"), bLeft: L2("noch {t}", "{t} left"), bBar: L2("{f}-Bonus: +{p} % Geld auf alle Aufgaben", "{f} bonus: +{p} % money on every task"),
-  bUntil: L2("bis {d}", "until {d}"), bEarn: L2("{f}-Bonus +{p} %: +{e}", "{f} bonus +{p} %: +{e}"),
+  bBanner: L2("{p} Geld", "{p} money"), bLeft: L2("noch {t}", "{t} left"), bBar: L2("{f}-Bonus: {p} Geld auf alle Aufgaben", "{f} bonus: +{p} % money on every task"),
+  bUntil: L2("bis {d}", "until {d}"), bEarn: L2("{f}-Bonus {p}: +{e}", "{f} bonus {p}: +{e}"),
   lHello: L2("Fächer", "Subjects"), nSubj: L2("Fächer", "Subjects"), nStats: L2("Statistiken", "Statistics"), nHome: L2("Wohnung einrichten", "Furnish home"), nClose: L2("Schließen", "Close"), lFull: L2("Vollbild", "Fullscreen"), lWin: L2("Fenster", "Window"), lSoon: L2("bald", "soon"), lBack: L2("Zurück", "Back"), lClose: L2("Laptop zuklappen", "Close laptop"),
   lClass: L2("Klasse", "Grade"), lStart: L2("Starten", "Start"), lBest: L2("Bestes: {b}/{m} · {n}× gespielt", "Best: {b}/{m} · played {n}×"),
   cDrop: L2("Zieh eine Farbe auf die erste Farbe (oder klick sie an, Tasten 1–3)", "Drag a colour onto the first colour (or click it, keys 1–3)"),
@@ -77,7 +78,7 @@ addTexts({
   scHow: L2("Klick auf eine Schale setzt ein Elektron, Rechtsklick nimmt eins weg · Umschalt + Klick bei Protonen/Neutronen: ±5 · Enter prüft", "Click a shell to add an electron, right click removes one · Shift + click on protons/neutrons: ±5 · Enter checks"),
   scCheck: L2("Prüfen", "Check"), scYours: L2("Dein Modell", "Your model"), scRight: L2("Richtig", "Correct"), scGot: L2("{p} von 5 Punkten", "{p} of 5 points"), scNoSh: L2("Noch keine Schale – füge eine hinzu.", "No shell yet – add one."),
   spOpen: L2("Periodensystem", "Periodic table"), spBack: L2("← Periodensystem", "← Periodic table"), spHint: L2("Element anklicken für die Infos", "Click an element for details"),
-  fLap: L2("Fokus", "Focus"), fBoost: L2("Fokus-Bonus +15 %: +{e}", "Focus bonus +15 %: +{e}"), fCharge: L2("lädt", "charging"),
+  fLap: L2("Fokus", "Focus"), fBoost: L2("Fokus-Bonus +{p} %: +{e}", "Focus bonus +{p} %: +{e}"), ffEarn: L2("Fokus-Fach +30 %: +{e}", "Focus subject +30 %: +{e}"), ffTag: L2("Fokus-Fach +30 %", "Focus subject +30 %"), fCharge: L2("lädt", "charging"),
   sBas: L2("Basics", "Basics"), sAdv: L2("Fortgeschritten", "Advanced"), sExp: L2("Experte", "Expert"), sAll: L2("Alle Stufen", "All levels"),
   // Vokabeltest (v0.15)
   vArea: L2("Themengebiet", "Topic area"), vAll: L2("Alle Wörter", "All words"), vTypes: L2("Wortarten", "Word types"), vLevel: L2("Schwierigkeit", "Difficulty"),
@@ -153,7 +154,7 @@ export class Learn {
     if (this.view === "home") {
       this.body('<h2>' + t("lHello") + '</h2><div class="le-subj">' + FAECHER.map((f) => {
         const on = fachAktiv(f), nr = f.themen.filter(spielbar).length;
-        return '<button data-f="' + f.id + '"' + (on ? "" : ' class="le-off"') + '><i style="background:' + f.farbe + '">' + esc(f.kurz) + "</i><b>" + esc(tl(f.name)) + "</b><small>" + (on ? fmt(t("lReady"), { n: nr }) : t("lSoon")) + "</small>" + (on ? this.bonusTag(f) : "") + "</button>";
+        return '<button data-f="' + f.id + '"' + (on ? "" : ' class="le-off"') + '><i style="background:' + f.farbe + '">' + esc(f.kurz) + "</i><b>" + esc(tl(f.name)) + "</b><small>" + (on ? fmt(t("lReady"), { n: nr }) : t("lSoon")) + "</small>" + (on ? this.bonusTag(f) : "") + (on && fokusFach() === f.id ? '<span class="le-ffban">' + t("ffTag") + "</span>" : "") + "</button>";
       }).join("") + "</div>");
     } else if (this.view === "fach") {
       const f = this.f;
@@ -207,20 +208,21 @@ export class Learn {
   setFokus(f, up) {
     const k = Math.floor(f * 100) + (up ? "u" : ""); if (k === this.fkKey) return; this.fkKey = k;
     const e = this.root.querySelector("#le-lfok"); if (!e) return;
-    e.querySelector("b").style.width = (f * 100).toFixed(1) + "%"; e.querySelector("em").textContent = f >= 0.999 ? "+15 %" : Math.floor(f * 100) + " %" + (up ? " ▲" : "");
-    e.classList.toggle("le-full", f >= 0.999); e.classList.toggle("le-up", !!up);
+    const bo = Math.round(fokusBonusVon(f) * 100);
+    e.querySelector("b").style.width = (f / FOKUS.max * 100).toFixed(1) + "%"; e.querySelector("em").textContent = Math.floor(f * 100 + 1e-6) + " %" + (bo ? " · +" + bo + " %" : up ? " ▲" : "");
+    e.classList.toggle("le-full", f >= 0.999); e.classList.toggle("le-max", f >= FOKUS.max - 1e-6); e.classList.toggle("le-up", !!up);
   }
   // Fokus-Bonus auf dem Ergebnis-Bildschirm
   boostHtml() {
     const q = this.q; if (!q) return "";
-    return (q.ebon && q.ebon.e ? '<p class="le-fboost le-ebon">' + fmt(t("bEarn"), { f: esc(tl(this.f.name)), p: q.ebon.pct, e: euro(q.ebon.e) }) + "</p>" : "") + (q.boost ? '<p class="le-fboost">' + fmt(t("fBoost"), { e: euro(q.boost) }) + "</p>" : "");
+    return (q.ebon && q.ebon.e ? '<p class="le-fboost le-ebon">' + fmt(t("bEarn"), { f: esc(tl(this.f.name)), p: bonusTxt(q.ebon.pct), e: euro(q.ebon.e) }) + "</p>" : "") + (q.ffach ? '<p class="le-fboost">' + fmt(t("ffEarn"), { e: euro(q.ffach) }) + "</p>" : "") + (q.boost ? '<p class="le-fboost">' + fmt(t("fBoost"), { p: Math.round(q.boostP * 100), e: euro(q.boost) }) + "</p>" : "");
   }
   // Fach-Bonus: Banner auf der Fach-Kachel, Leiste in der Themenliste, Timer läuft jede Sekunde (seit v0.19.4)
-  bonusTag(f) { const b = fachBonus(f.id); return b ? '<span class="le-bban"><b>' + fmt(t("bBanner"), { p: b.pct }) + '</b><em data-bcd="' + b.end + '">' + fmt(t("bLeft"), { t: restzeit(b.end) }) + "</em></span>" : ""; }
+  bonusTag(f) { const b = fachBonus(f.id); return b ? '<span class="le-bban"><b>' + fmt(t("bBanner"), { p: bonusTxt(b.pct) }) + '</b><em data-bcd="' + b.end + '">' + fmt(t("bLeft"), { t: restzeit(b.end) }) + "</em></span>" : ""; }
   bonusBar(f) {
     const b = fachBonus(f.id); if (!b) return "";
     let d = ""; try { d = new Date(b.end).toLocaleString(PR.lang === "en" ? "en-GB" : "de-DE", { timeZone: "Europe/Berlin", weekday: "short", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }); } catch (e) { d = ""; }
-    return '<div class="le-bbar"><b>' + fmt(t("bBar"), { f: esc(tl(f.name)), p: b.pct }) + "</b><span>" + (d ? fmt(t("bUntil"), { d: d }) + " · " : "") + '<em data-bcd="' + b.end + '">' + fmt(t("bLeft"), { t: restzeit(b.end) }) + "</em></span></div>";
+    return '<div class="le-bbar"><b>' + fmt(t("bBar"), { f: esc(tl(f.name)), p: bonusTxt(b.pct) }) + "</b><span>" + (d ? fmt(t("bUntil"), { d: d }) + " · " : "") + '<em data-bcd="' + b.end + '">' + fmt(t("bLeft"), { t: restzeit(b.end) }) + "</em></span></div>";
   }
   bTick() {
     const els = this.root.querySelectorAll("[data-bcd]"); if (!els.length) return; const now = Date.now(); let over = false;
@@ -235,8 +237,10 @@ export class Learn {
     else { r = q.res.filter((x) => x.ok).length; lohn = belohnung(r, n, th); }
     // Fach-Bonus (seit v0.19.4, faecher/boni.js): auf die Belohnung nach der Schwierigkeit, vor dem Fokus-Bonus
     q.ebon = null; const fbo = fachBonus(this.f.id); if (fbo) { const b = Math.ceil(lohn * (1 + fbo.pct / 100) - 1e-9); q.ebon = { pct: fbo.pct, e: b - lohn }; lohn = b; }
-    // voller Fokus (seit v0.17): +15 % auf die Belohnung (aufgerundet)
-    q.boost = 0; if (fokusVoll()) { const b = Math.ceil(lohn * (1 + FOKUS.bonus) - 1e-9); q.boost = b - lohn; lohn = b; }
+    // Fokus-Fach des Tages (seit v0.34): +30 %
+    q.ffach = 0; if (fokusFach() === this.f.id) { const b = Math.ceil(lohn * (1 + FOKUS_FACH) - 1e-9); q.ffach = b - lohn; lohn = b; }
+    // Fokus (seit v0.17, bis 150 % seit v0.34): ab 100 % +15 %, bei 150 % +30 % auf die Belohnung (aufgerundet)
+    q.boost = 0; q.boostP = fokusBonus(); if (q.boostP) { const b = Math.ceil(lohn * (1 + q.boostP) - 1e-9); q.boost = b - lohn; lohn = b; }
     addOffen(lohn); addRunde(this.f.id, th.id, r, th.wertung ? (th.maxPunkte || n * 10) : n, lohn); q.r = r; q.lohn = lohn;
     // Lern-Protokoll für die Statistik: Zeitpunkt, Fach, Thema, Dauer (max. 30 Min. je Runde), Euro
     const S = save(); S.log = S.log || []; S.log.push({ t: Date.now(), f: this.f.id, th: th.id, s: Math.round(Math.min(1800, (performance.now() - (q.t0 || performance.now())) / 1000)), e: lohn });
@@ -560,7 +564,7 @@ export class Learn {
     this.body('<div class="le-lhead"><button data-l="fach">← ' + t("lBack") + '</button><i style="background:' + f.farbe + '">' + esc(f.kurz) + "</i><h2>" + esc(tl(th.name)) + "</h2></div>" + this.bonusBar(f) +
       '<div class="le-tset"><p>' + t("kIntro") + "</p><h4>" + t("kMap") + '</h4><div class="le-kmaps">' +
       KARTEN.map((k) => '<button data-km="' + k.id + '"' + (k.id === o.karte ? ' class="le-vsel"' : "") + "><b>" + esc(tl(k.name)) + "</b><small>" + anzahl(k.id) + " " + esc(tl(k.was)) + "</small></button>").join("") + "</div>" +
-      '<div class="le-vlvl" id="le-klvl"></div><p class="le-dim">' + t("kPts") + '</p><p class="le-dim" id="le-ktiers"></p><div class="le-btns"><button class="le-pri le-vgo" data-l="vgo">Start ↵</button></div></div>');
+      '<div class="le-vlvl" id="le-klvl"></div><p class="le-dim" id="le-kpts">' + t("kPts") + '</p><p class="le-dim" id="le-ktiers"></p><div class="le-btns"><button class="le-pri le-vgo" data-l="vgo">Start ↵</button></div></div>');
     this.kLvlInfo();
   }
   kLvlInfo() {
@@ -570,6 +574,7 @@ export class Learn {
     box.innerHTML = k.stufen
       ? "<b>" + t("vLevel") + '</b><input type="range" data-kl min="0" max="2" step="1" value="' + o.lvl + '"><div class="le-vlab">' + STUFEN_KARTE.map((x) => '<span class="' + (x.id === o.lvl ? "le-vsel" : "") + '">' + esc(tl(x.name)) + "</span>").join("") + "</div><p><b>" + esc(tl(st.info)) + "</b> · " + (st.faktor > 1 ? '<em class="le-good">' + fmt(t("vBonusPct"), { p: Math.round((st.faktor - 1) * 100) }) + "</em>" : t("vBase")) + "</p>"
       : '<p class="le-dim">' + fmt(t(k.id === "deutschland" ? "kNoLvlDe" : "kNoLvl"), { n: anzahl(k.id) }) + "</p>";
+    const kp = this.root.querySelector("#le-kpts"); if (kp) kp.textContent = t(k.id === "deutschland" ? "kPtsDe" : "kPts");
     const ti = this.root.querySelector("#le-ktiers"); if (ti) ti.innerHTML = "<b>" + t("vRewards") + ":</b> " + pseTiers(st.faktor, null, LAENDER_LOHN);
   }
   kName(id) { return landName(id, PR.lang); }
@@ -653,17 +658,17 @@ export class Learn {
   kClose() { const pop = this.root.querySelector("#le-kpop"); if (pop) pop.hidden = true; }
   kCheck() {
     const q = this.q, ip = this.root.querySelector("#le-kans"); if (!q || q.ph === "shown" || !ip) return; const v = ip.value.trim(); if (!v) return;
-    const id = q.list[q.i].id, p = landBewerte(id, v), score = p === 2 ? 1 : p === 1 ? 0.5 : 0; q.res.push({ id: id, e: v, score: score }); q.ph = "shown"; tick(score ? 2 : 0);
-    ip.disabled = true; ip.classList.add(score >= 1 ? "le-good" : score ? "le-half" : "le-bad");
+    const id = q.list[q.i].id, p = landBewerte(id, v), wv = rundenWert(q.opt.karte), score = p === 2 ? wv : p === 1 ? wv / 2 : 0; q.res.push({ id: id, e: v, score: score }); q.ph = "shown"; tick(score ? 2 : 0);
+    ip.disabled = true; ip.classList.add(score >= wv ? "le-good" : score ? "le-half" : "le-bad");
     const nm = esc(this.kName(id)), fb = this.root.querySelector("#le-kfb");
-    fb.innerHTML = '<p class="' + (score >= 1 ? "le-good" : score ? "le-khalft" : "le-bad") + '">' + (score >= 1 ? "✓ " + fmt(t("kRight"), { n: nm }) : score ? "≈ " + fmt(t("kTypo"), { n: nm }) : "✗ " + fmt(t("kWrong"), { n: nm })) + '</p><div class="le-btns"><button class="le-pri le-vgo" data-l="knext">' + t(q.i + 1 >= q.list.length ? "kEnd" : "kNext") + " ↵</button></div>";
+    fb.innerHTML = '<p class="' + (score >= wv ? "le-good" : score ? "le-khalft" : "le-bad") + '">' + (score >= wv ? "✓ " + fmt(t("kRight"), { n: nm }) : score ? "≈ " + fmt(t("kTypo"), { n: nm }) : "✗ " + fmt(t("kWrong"), { n: nm })) + '</p><div class="le-btns"><button class="le-pri le-vgo" data-l="knext">' + t(q.i + 1 >= q.list.length ? "kEnd" : "kNext") + " ↵</button></div>";
     const kok = this.root.querySelector("[data-l=kok]"); if (kok) kok.disabled = true;
     this.kMark(); const bt = fb.querySelector("button"); if (bt) bt.focus();
   }
   kNext() { const q = this.q; if (!q || q.ph !== "shown") return; q.i++; q.ph = "ask"; this.kClose(); if (q.i >= q.list.length) this.finish(); else this.kMark(); }
   renderKarteDone() {
-    const q = this.q, w = q.w, k = karte(q.opt.karte), st = k.stufen ? STUFEN_KARTE[q.opt.lvl | 0] : STUFEN_KARTE[0], pts = (s) => (s >= 1 ? "+1" : s ? "+½" : "0");
-    const rows = q.res.map((r) => '<div class="' + (r.score >= 1 ? "le-vg" : r.score ? "le-vh" : "le-vb") + '"><i>' + (r.score >= 1 ? "✓" : r.score ? "≈" : "✗") + "</i><span>" + esc(this.kName(r.id)) + "</span><b>" + (r.score >= 1 ? "" : esc(r.e) + " ") + '<small>' + pts(r.score) + "</small></b></div>").join("");
+    const q = this.q, w = q.w, k = karte(q.opt.karte), st = k.stufen ? STUFEN_KARTE[q.opt.lvl | 0] : STUFEN_KARTE[0], wv = rundenWert(q.opt.karte), pts = (s) => (!s ? "0" : s === 0.5 ? "+½" : "+" + s);
+    const rows = q.res.map((r) => '<div class="' + (r.score >= wv ? "le-vg" : r.score ? "le-vh" : "le-vb") + '"><i>' + (r.score >= wv ? "✓" : r.score ? "≈" : "✗") + "</i><span>" + esc(this.kName(r.id)) + "</span><b>" + (r.score >= wv ? "" : esc(r.e) + " ") + '<small>' + pts(r.score) + "</small></b></div>").join("");
     const sum = num(w.summe, w.summe % 1 ? 1 : 0);
     this.body('<div class="le-done"><h2>' + t("lDone") + '</h2><div class="le-big">' + sum + "<small>/10</small></div>" +
       "<p>" + esc(tl(k.name)) + " · " + fmt(t("vPts"), { p: sum }) + (st.faktor > 1 ? ' · <span class="le-dim">' + fmt(t("vMult"), { s: tl(st.name), b: euro(w.basis), f: String(st.faktor).replace(".", PR.lang === "en" ? "." : ","), e: euro(w.euro) }) + "</span>" : "") + "</p>" +

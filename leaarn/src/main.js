@@ -12,7 +12,7 @@ import { HouseEditor } from "le/houseeditor.js";
 import { CharEditor } from "le/charedit.js";
 import { charakter } from "le/save.js";
 import { WindIcon } from "le/wind.js";
-import { autosave, savedIsCurrent, loadStandard } from "le/sceneio.js";
+import { autosave, savedIsCurrent, loadStandard, nachruesten } from "le/sceneio.js";
 
 const CSS = `
 /* Leaarn v0.33: Rückgängig-Pfeile im Auto-Ersteller (wie Raycrr) */
@@ -330,6 +330,18 @@ const CSS = `
 .le-bbar{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;margin:0 0 10px;padding:7px 10px;background:#ED6A5E;color:#1B1C1F;font-size:13px}
 .le-bbar em{font-style:normal;font-weight:800;font-variant-numeric:tabular-nums}
 .le-ebon{color:#ED6A5E!important}
+/* v0.34: Map-Editor – platzierte Autos */
+.le-oplaced{display:flex;flex-direction:column;gap:3px;max-height:220px;overflow:auto;margin:0 0 8px}.le-oplaced>div{display:flex;gap:3px}.le-oplaced>div button:first-child{flex:1;display:flex;align-items:center;gap:6px;text-align:left}
+.le-oplaced i{display:inline-block;width:12px;height:12px;border:1px solid #141518}.le-oplaced>div button:last-child{width:30px;flex:none}.le-oplaced .le-osel button:first-child{border-color:#ED6A5E;color:#ED6A5E}
+/* v0.34: Fokus bis 150 % (Strich bei 100 %), Fokus-Fach */
+.le-focus i,.le-lfok i{position:relative}.le-focus i::after,.le-lfok i::after{content:"";position:absolute;left:66.67%;top:-1px;bottom:-1px;width:2px;background:#C6C5B9;opacity:.75}
+.le-focus.le-max i b,.le-lfok.le-max i b{background:#FFB25A}.le-focus.le-max em,.le-lfok.le-max em{color:#FFB25A}.le-focus.le-max{border-left-color:#FFB25A}
+.le-ffhud{position:absolute;left:16px;top:90px;background:rgba(22,23,26,.72);border-left:4px solid #62929E;padding:5px 12px;font-size:12px;font-weight:800;color:#ECEAE4;pointer-events:none;z-index:11}
+.le-hud.le-hasff .le-where{top:124px!important}
+.le-ffdlg>div{width:min(560px,92vw)}.le-ffgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px;max-height:55vh;overflow:auto}
+.le-ffgrid button{display:flex;align-items:center;gap:8px;text-align:left;padding:8px;background:#33403F;border:1px solid #4A5A5B;color:#ECEAE4;cursor:pointer;font:inherit}
+.le-ffgrid button:hover{border-color:#ED6A5E;background:#3B4A49}.le-ffgrid i{display:inline-flex;align-items:center;justify-content:center;min-width:30px;height:24px;font-style:normal;font-weight:800;font-size:11px;color:#141518}
+.le-subj button .le-ffban{position:absolute;bottom:0;left:0;right:0;padding:2px 6px;background:#62929E;color:#141518;font-size:11px;font-weight:800}
 .le-tset{max-width:640px}
 .le-tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
 .le-tf{display:flex;flex-direction:column;gap:3px;background:#33403F;border:1px solid #44514F;padding:7px 8px}
@@ -563,7 +575,7 @@ export function mount(host, lang, stamp) {
   };
   app.wind = new WindIcon(app);
   const start = () => { world.veg.setDist(settings.grass); app.go(charakter() ? "menu" : "char", { first: true }); };   // erster Start: Charakter-Editor
-  if (ok) { start(); app.ready = Promise.resolve(); }
+  if (ok) { nachruesten(world); start(); app.ready = Promise.resolve(); }
   else {
     const wait = el("div", "le-loadmap", "<b>" + (PR.lang === "en" ? "Loading map…" : "Karte wird geladen …") + "</b>"); ui.appendChild(wait);
     app.ready = loadStandard(world, stamp).then((good) => { if (A !== app) return; if (!good) world.standard(); autosave(world, true); wait.remove(); start(); });

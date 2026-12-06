@@ -1,6 +1,7 @@
 // ===== faecher/kopfrechnen.js · Mathe: Kopfrechen-Kette (seit v0.22) =====
 // Eine Startzahl, dann 10 Rechenschritte nacheinander (+ und −, auf Schwer auch · und :). Man rechnet im Kopf mit und tippt am Ende nur das Ergebnis ein.
-// Leicht: runde Zahlen (auch 3–4-stellig), langsam · Mittel: krumme Zahlen, schneller · Schwer: mit Mal und Geteilt, am schnellsten.
+// Seit v0.34 leichter: Leicht = runde Zahlen, 5 s je Schritt · Mittel = das alte Leicht (runde Zahlen, 3,5 s) · Schwer = das alte Mittel (krumme Zahlen, 2,6 s).
+// Die alte Schwer-Stufe (Mal und Geteilt) kann kette() weiter erzeugen (Erzeugungs-Stufe 2), wird aber nicht mehr angeboten.
 // Wertung: richtig = 10 Punkte (150 € × Stufe), falsch = 0 Punkte (5 €).
 import { L2, t, tl, esc, addTexts, PR } from "le/core.js";
 import { euro } from "le/save.js";
@@ -14,10 +15,10 @@ addTexts({
   krTiers: { de: "richtig → {a} · falsch → {b}", en: "correct → {a} · wrong → {b}" }
 });
 
-const S = stufen(L2("Runde Zahlen, nur Plus und Minus, 3,5 Sekunden je Schritt", "Round numbers, only plus and minus, 3.5 seconds per step"),
-  L2("Krumme Zahlen, Plus und Minus, 2,6 Sekunden je Schritt", "Uneven numbers, plus and minus, 2.6 seconds per step"),
-  L2("Auch Mal und Geteilt, 2 Sekunden je Schritt", "Also times and divide, 2 seconds per step"));
-const TEMPO = [3500, 2600, 2000];
+const S = stufen(L2("Runde Zahlen, nur Plus und Minus, 5 Sekunden je Schritt", "Round numbers, only plus and minus, 5 seconds per step"),
+  L2("Runde Zahlen, nur Plus und Minus, 3,5 Sekunden je Schritt", "Round numbers, only plus and minus, 3.5 seconds per step"),
+  L2("Krumme Zahlen, Plus und Minus, 2,6 Sekunden je Schritt", "Uneven numbers, plus and minus, 2.6 seconds per step"));
+const TEMPO = [5000, 3500, 2600], GEN = [0, 0, 1];   // je Stufe: Zeit je Schritt, Art der Zahlen (Erzeugungs-Stufe für kette)
 const ri = (R, a, b) => a + Math.floor(R() * (b - a + 1));
 
 // Kette erzeugen: Startzahl, 10 Schritte [op, zahl], Zwischenergebnisse. Alle Ergebnisse ganz und ≥ 0.
@@ -86,6 +87,6 @@ export const KOPFRECHNEN = minispiel({
   id: "kopfrechen-kette", name: L2("Kopfrechen-Kette", "Mental maths chain"), stufen: S, spiel: SPIEL,
   info: L2("Startzahl merken, 10 Rechenschritte im Kopf mitrechnen, am Ende nur das Ergebnis eintippen.", "Remember the starting number, follow 10 steps in your head and type only the final result."),
   regeln: L2("Du siehst eine Startzahl und danach zehn Rechenschritte, einen nach dem anderen. Rechne im Kopf mit – aufschreiben gilt nicht! Am Ende tippst du nur das Ergebnis ein. Richtig = volle Belohnung.", "You see a starting number and then ten steps, one after another. Work it out in your head – no writing! At the end you type only the result. Correct = full reward."),
-  erzeugen(R, opt) { return [Object.assign({ art: "spiel" }, kette(R, (opt && opt.lvl) | 0))]; },
+  erzeugen(R, opt) { return [Object.assign({ art: "spiel" }, kette(R, GEN[(opt && opt.lvl) | 0] | 0))]; },
   tiers(faktor, pts) { const a = euro(Math.ceil(150 * faktor - 1e-9)), b = euro(Math.ceil(5 * faktor - 1e-9)); return pts == null ? t("krTiers").replace("{a}", a).replace("{b}", b) : t("krTiers").replace("{a}", pts >= 10 ? "<b>" + a + "</b>" : a).replace("{b}", pts < 10 ? "<b>" + b + "</b>" : b); }
 });

@@ -27,6 +27,18 @@ export function loadSaved(world) { const s = store.raw(KEYS.scene); return s ? l
 // Kennung wird beim nächsten Start einmal durch die neue Standardkarte ersetzt; wer danach im Editor weiterbaut, behält seine Änderungen.
 export const STD_MAP = "hub-3", STD_FILE = "hub.txt";   /* hub-3 seit v0.32 (aktualisierte Karte von Noah), hub-2 seit v0.29 */
 export function savedIsCurrent() { const s = store.raw(KEYS.scene); if (!s) return null; try { const o = JSON.parse(s); return o && o.std === STD_MAP ? o : null; } catch (e) { return null; } }
+// Nachrüsten (seit v0.34): neue Objekte der Standardkarte auch in gespeicherte Szenen setzen, einmal je Eintrag
+// (wer es danach im Editor löscht, bekommt es nicht wieder). Nur, wenn der Platz frei ist.
+const NACHRUESTEN = [{ id: "faro-v034", e: { k: "auto-faro", x: 45.46, z: 3.64, y: 6.26, a: 87 } }];
+export function nachruesten(world) {
+  const u = store.get(KEYS.ui, {}), done = u.nach || []; let neu = false;
+  NACHRUESTEN.forEach((n) => {
+    if (done.includes(n.id)) return; done.push(n.id); neu = true;
+    if (world.std !== STD_MAP || world.objs.list.some((o) => o.e.k === n.e.k || Math.hypot(o.e.x - n.e.x, o.e.z - n.e.z) < 2.5)) return;
+    world.objs.add(Object.assign({}, n.e)); autosave(world, true);
+  });
+  if (neu) { u.nach = done; store.set(KEYS.ui, u); }
+}
 export function loadStandard(world, stamp) { return fetchTrack(world, STD_FILE, stamp).then((ok) => { if (ok) world.std = STD_MAP; return ok; }).catch(() => false); }
 // Map aus dem Repo laden (leaarn/maps/<datei>)
 export function fetchTrack(world, file, stamp) {

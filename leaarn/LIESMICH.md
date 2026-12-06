@@ -324,3 +324,12 @@ Große Schlüssel (Liste `BIG` in `src/core.js`) liegen in IndexedDB (Datenbank 
 ## Auto-Ersteller wie Raycrr (seit v0.33)
 `carbau.js`, `careditor.js`, `carmesh.js` und `autos.js` sind inhaltlich gleich wie in Raycrr (nur `rc`→`le`, `raycrr-`→`leaarn-`): Proportional Editing (`prop`/`propR`/`propH`, Taste O), Rückgängig-Pfeile `#le-ceundo` (CSS in main.js), Reifen `TIRE_N` 64 mit `feinReifen` für alte 12er-Reifen. Autos sind damit zwischen beiden Spielen austauschbar. Bei künftigen Änderungen am Auto-Ersteller beide Spiele gleich halten.
 
+## Update v0.34 (06.12.2026)
+- Fach-Boni (`faecher/boni.js`): `fach: "*"` gilt für alle Fächer; `bonusTxt(pct)` zeigt volle Hunderter als Faktor (200 % → „3×“). Aktion: 3× Geld bis 06.12. 23:59.
+- Fokus bis 150 % (`FOKUS.max`, `fokusBonusVon`): ab 100 % +15 %, bei 150 % +30 %. Leisten zeigen 0–150 % mit Strich bei 100 %.
+- Fokus-Fach (`save.fokusFach = { d, f }`, `heute()` = Datum deutscher Zeit): Abfrage `askFokusFach()` in play.js einmal am Tag, +30 % (`FOKUS_FACH`) auf dieses Fach. Reihenfolge der Boni: Fach-Bonus → Fokus-Fach → Fokus.
+- Kopfrechen-Kette leichter (`TEMPO`, `GEN` in kopfrechnen.js). Zeitstrahl-Sprint: 30 neue Ereignisse. Länderraten Deutschland: 5 Runden à 2 Punkte (`runden`, `rundenWert`).
+- Kamera drinnen: keine Draufsicht mehr, Decke bleibt (cutAbove nur noch am Schreibtisch und beim Einrichten), Abstand max. 2,3 m, unter der Decke, FOV +15°.
+- Fahrkamera: Versatz zum Auto (`camRel`, `lookRel`) wird geglättet statt der Weltposition – kein Zurückfallen mehr bei Tempo; bei hohem Tempo bis 1,5 m weiter weg (`camX`).
+- Lambotti Faro (`faro`, 85.000 €) in spielautos.js, in hub.txt auf dem freien Stellplatz im Autohaus. `nachruesten()` (sceneio.js) setzt ihn einmal auch in gespeicherte Szenen.
+- Map-Editor: Autos per Klick aufs Modell wählen (`objHit`), Rahmen ums gewählte Objekt (`obox`), Liste „Platzierte Autos“ mit Auswählen/Entfernen.

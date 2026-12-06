@@ -5,7 +5,8 @@ import { Player, camHit, SCALE } from "le/player.js";
 import { Learn } from "le/learn.js";
 import { Inventory } from "le/inventory.js";
 import { Musik } from "le/musik.js";
-import { geld, euro, offen, einsammeln, charakter, setCharakter, fokus, setFokus, FOKUS, hunger, setHunger, HUNGER } from "le/save.js";
+import { geld, euro, offen, einsammeln, charakter, setCharakter, fokus, setFokus, FOKUS, fokusBonusVon, fokusFach, setFokusFach, hunger, setHunger, HUNGER } from "le/save.js";
+import { FAECHER, fachAktiv } from "le/faecher/index.js";
 import { Makler, kaufbar, frei, hausName, abrechnen, gemietet } from "le/besitz.js";
 import { Shop, LADEN } from "le/shop.js";
 import { Autohaus, meineAutos, autoDef } from "le/autohaus.js";   // Auto kaufen (seit v0.31.2), eigene Autos parken und fahren (seit v0.31.3)
@@ -28,7 +29,9 @@ addTexts({
   pOpen: L2("Tür öffnen", "Open door"), pShut: L2("Tür schließen", "Close door"), pLearn: L2("Am Laptop lernen", "Learn on the laptop"), pMusic: L2("Ghettoblaster benutzen", "Use the boombox"),
   pHome: L2("Zuhause", "Home"), pPause: L2("Pause", "Paused"), pGo: L2("Weiter", "Continue"), pMenu: L2("Hauptmenü", "Main menu"), pEditor: L2("Zum Map-Editor", "To map editor"),
   pNoHome: L2("Kein Haus in der Map – im Map-Editor ein Haus setzen.", "No house in the map – place one in the map editor."), pEarned: L2("+{n}", "+{n}"),
-  pShop: L2("Einkaufen: {n}", "Shop: {n}"), pFocus: L2("Fokus", "Focus"), pFocusFull: L2("+15 % Belohnung", "+15 % reward"),
+  pShop: L2("Einkaufen: {n}", "Shop: {n}"), pFocus: L2("Fokus", "Focus"), pFocusFull: L2("+{p} % Belohnung", "+{p} % reward"),
+  ffAsk: L2("Dein Fokus-Fach für heute", "Your focus subject for today"), ffSub: L2("Das Fach, das du wählst, gibt heute bis 23:59 Uhr 30 % mehr Geld. Morgen ab 0:00 Uhr wählst du neu.", "The subject you pick pays 30 % more money today until 23:59. From midnight you pick again."),
+  ffSet: L2("Fokus-Fach heute: {f} (+30 %)", "Focus subject today: {f} (+30 %)"), ffHud: L2("Fokus-Fach: {f} +30 %", "Focus subject: {f} +30 %"),
   pSit: L2("Hinsetzen", "Sit down"), pStand: L2("Aufstehen (E oder Laufen)", "Stand up (E or walk)"), pStore: L2("{n} öffnen", "Open {n}")
 });
 
@@ -39,7 +42,7 @@ export class Play {
     this.pl = new Player(this.world, ch); this.world.sensor = this.pl.p; laden(); this.pl.onStep = (v) => schritt(untergrund(this.world, this.pl.p, this.pl.g), v);   // Automatiktüren reagieren auf den Spieler (seit v0.19.7)
     this.cam = { yaw: 0, pitch: 0.36, dist: 5.2, inside: 0, pos: new THREE.Vector3(), look: new THREE.Vector3(), snap: true };
     this.act = null; this.learn = null; this.paused = false; this.btn = -1;
-    this.hud = el("div", "le-hud", '<div class="le-money"><span>' + esc(ch && ch.name ? ch.name : "") + '</span><b id="le-money"></b></div><div class="le-gain" id="le-gain"></div><div class="le-prompt" id="le-prompt"></div><div class="le-focus" id="le-focus"><span>' + t("pFocus") + '</span><i><b id="le-fbar"></b></i><em id="le-fpct"></em></div><div class="le-hunger" id="le-hunger"><span>' + t("pHunger") + '</span><i><b id="le-hbar"></b></i><em id="le-hpct"></em></div><div class="le-where" id="le-where"></div><div class="le-help">' + t("pHelp") + "</div>");
+    this.hud = el("div", "le-hud", '<div class="le-money"><span>' + esc(ch && ch.name ? ch.name : "") + '</span><b id="le-money"></b></div><div class="le-gain" id="le-gain"></div><div class="le-prompt" id="le-prompt"></div><div class="le-focus" id="le-focus"><span>' + t("pFocus") + '</span><i><b id="le-fbar"></b></i><em id="le-fpct"></em></div><div class="le-hunger" id="le-hunger"><span>' + t("pHunger") + '</span><i><b id="le-hbar"></b></i><em id="le-hpct"></em></div><div class="le-ffhud" id="le-ffach"></div><div class="le-where" id="le-where"></div><div class="le-help">' + t("pHelp") + "</div>");
     app.ui.appendChild(this.hud); this.shown = geld(); this.money();
     this.inv = new Inventory(app); this.musik = new Musik(app);
     this.ah = new Autohaus(app, () => { this.shown = geld(); this.money(); this.parken(); }, this.world, () => this.pl.p);
@@ -73,7 +76,7 @@ export class Play {
     c.addEventListener("wheel", this.onWheel, { passive: false }); c.addEventListener("contextmenu", this.onCtx);
   }
   dispose() {
-    this.inv.dispose(); this.musik.dispose(); this.shop.dispose(); this.ah.dispose(); this.parkWeg(); this.mk.dispose(); this.outfit.dispose(); setFokus(this.fk); setHunger(this.hu); if (this.fadeEl) this.fadeEl.remove();
+    this.inv.dispose(); this.musik.dispose(); this.shop.dispose(); this.ah.dispose(); this.parkWeg(); this.mk.dispose(); this.outfit.dispose(); setFokus(this.fk); setHunger(this.hu); if (this.fadeEl) this.fadeEl.remove(); if (this.ffDlg) { this.ffDlg.remove(); this.ffDlg = null; }
     const c = this.app.engine.renderer.domElement;
     window.removeEventListener("pointerdown", this.onGest, true); window.removeEventListener("keydown", this.onGest, true); document.removeEventListener("pointerlockchange", this.onLock); if (document.pointerLockElement) document.exitPointerLock();
     c.removeEventListener("pointerdown", this.onDown); window.removeEventListener("pointermove", this.onMove); window.removeEventListener("pointerup", this.onUp);
@@ -256,7 +259,7 @@ export class Play {
     const inp = this.app.input, c = this.cam, p = this.pl, pad = inp.poll();
     // Steuerung relativ zur Kamera
     let f = 0, s = 0, run = inp.k("ShiftLeft", "ShiftRight"), jump = false;
-    const busy = this.inv.open || this.musik.open || this.shop.open || this.ah.open || this.mk.open || this.outfit.open || this.faint;
+    const busy = !!this.ffDlg || this.inv.open || this.musik.open || this.shop.open || this.ah.open || this.mk.open || this.outfit.open || this.faint;
     { const cv = this.app.engine.renderer.domElement, want = !this.paused && !this.learn && !busy, on = document.pointerLockElement === cv, now = performance.now();
       if (!want && on) { this.selfUnlock = true; document.exitPointerLock(); }
       else if (want && !on && now - this.gest < 4000 && now - this.lockAt > 600 && document.hasFocus()) { this.lockAt = now; try { const r = cv.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) { } } }   // Maus fangen, solange man herumläuft
@@ -275,8 +278,8 @@ export class Play {
     }
     const sy = Math.sin(c.yaw), cy = Math.cos(c.yaw), Fx = -sy, Fz = -cy, Rx = cy, Rz = -sy;
     if (!this.paused) p.update(dt, { x: Fx * f + Rx * s, z: Fz * f + Rz * s, run: run, jump: jump });
-    // drinnen: höhere Etagen und Dach ausblenden
-    this.world.houses.forEach((h) => h.cutAbove(h === p.house ? p.level : null));
+    // drinnen: seit v0.34 bleiben Decke, obere Etagen und Dach sichtbar (3rd-Person-Kamera statt Draufsicht)
+    this.world.houses.forEach((h) => h.cutAbove(this.learnCam && h === p.house ? p.level : null));   /* nur am Schreibtisch (Laptop-Kamera von oben) */
     // Interaktion
     if (!this.learn && !this.paused) {
       this.act = this.findAct();
@@ -288,6 +291,7 @@ export class Play {
       if (wh && wh.textContent !== wt) wh.textContent = wt;
     }
     this.musik.update(this.pl.p);
+    if (!this.ffDlg && !this.learn && !this.paused && !this.faint && !fokusFach()) this.askFokusFach();
     this.focusTick(dt);
     this.hungerTick(dt);
     if ((this.rentT += dt) > 30) { this.rentT = 0; this.rent(); }
@@ -347,17 +351,30 @@ export class Play {
   // lädt nur während einer Lern-Challenge (nicht im Laptop-Menü), sinkt in der offenen Welt, steht in Pause und Laptop-Menü
   focusTick(dt) {
     const L = this.learn, active = !!(L && L.view === "quiz"), roam = !L && !this.paused, f0 = this.fk;
-    if (active) this.fk = Math.min(1, this.fk + dt / FOKUS.laden); else if (roam) this.fk = Math.max(0, this.fk - dt / FOKUS.entladen);
-    if (this.fk !== f0) { setFokus(this.fk, true); this.fkSave += dt; if (this.fkSave > 5 || (this.fk >= 1) !== (f0 >= 1) || this.fk === 0) { this.fkSave = 0; setFokus(this.fk); } }
+    if (active) this.fk = Math.min(FOKUS.max, this.fk + dt / FOKUS.laden); else if (roam) this.fk = Math.max(0, this.fk - dt / FOKUS.entladen);
+    if (this.fk !== f0) { setFokus(this.fk, true); this.fkSave += dt; if (this.fkSave > 5 || fokusBonusVon(this.fk) !== fokusBonusVon(f0) || this.fk === 0) { this.fkSave = 0; setFokus(this.fk); } }
     this.focusUi(false, active);
     if (L && L.setFokus) L.setFokus(this.fk, active);
   }
+  // Fokus-Fach (seit v0.34): einmal am Tag fragen, Auswahl gilt bis 23:59
+  askFokusFach() {
+    const list = FAECHER.filter(fachAktiv);
+    this.ffDlg = el("div", "le-dlg le-ffdlg", "<div><h3>" + t("ffAsk") + "</h3><p>" + t("ffSub") + '</p><div class="le-ffgrid">' +
+      list.map((f) => '<button data-ff="' + f.id + '"><i style="background:' + f.farbe + '">' + esc(f.kurz) + "</i><b>" + esc(tl(f.name)) + "</b></button>").join("") + "</div></div>");
+    this.ffDlg.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-ff]"); if (!b) return; const id = b.getAttribute("data-ff"), F = list.find((x) => x.id === id);
+      setFokusFach(id); this.ffDlg.remove(); this.ffDlg = null; this.focusUi(true); if (F) this.app.toast(t("ffSet").replace("{f}", tl(F.name)));
+    });
+    this.app.ui.appendChild(this.ffDlg);
+  }
   focusUi(force, up) {
-    const pct = Math.floor(this.fk * 100 + 1e-6), key = pct + (up ? "u" : "");
+    const pct = Math.floor(this.fk * 100 + 1e-6), ff = fokusFach(), key = pct + (up ? "u" : "") + (ff || "");
     if (!force && key === this.fkKey) return; this.fkKey = key;
     const b = document.getElementById("le-fbar"), p = document.getElementById("le-fpct"), box = document.getElementById("le-focus"); if (!b) return;
-    b.style.width = (this.fk * 100).toFixed(1) + "%"; const full = this.fk >= 0.999;
-    p.textContent = full ? t("pFocusFull") : pct + " %"; box.classList.toggle("le-full", full); box.classList.toggle("le-up", !!up);
+    b.style.width = (this.fk / FOKUS.max * 100).toFixed(1) + "%"; const bo = Math.round(fokusBonusVon(this.fk) * 100);   /* Leiste 0–150 %, Strich bei 100 % */
+    p.textContent = pct + " %" + (bo ? " · " + t("pFocusFull").replace("{p}", bo) : "");
+    box.classList.toggle("le-full", this.fk >= 0.999); box.classList.toggle("le-max", this.fk >= FOKUS.max - 1e-6); box.classList.toggle("le-up", !!up);
+    const fe = document.getElementById("le-ffach"); if (fe) { const F = ff && FAECHER.find((x) => x.id === ff); fe.textContent = F ? t("ffHud").replace("{f}", tl(F.name)) : ""; fe.style.display = F ? "" : "none"; this.hud.classList.toggle("le-hasff", !!F); }
   }
   camera(dt) {
     const c = this.cam, p = this.pl, cam = this.app.engine.camera;
@@ -365,15 +382,16 @@ export class Play {
       const k = 1 - Math.exp(-dt * 5); c.pos.lerp(this.learnCam.pos, k); c.look.lerp(this.learnCam.look, k);
       cam.position.copy(c.pos); cam.lookAt(c.look); this.app.engine.focus(p.p); return;
     }
-    // drinnen: Kamera steiler und näher, damit sie über die Wände ins Zimmer schaut
+    // drinnen (seit v0.34): 3rd Person bleibt, Kamera eng hinter der Figur, flacher Winkel, unter der Decke; FOV +15°
     c.inside = lerp(c.inside, p.house ? 1 : 0, 1 - Math.exp(-dt * 4));
-    const pitch = lerp(c.pitch, Math.max(c.pitch, 0.98), c.inside), dist = lerp(c.dist, clamp(c.dist, 3.6, 6.5), c.inside);
+    const pitch = lerp(c.pitch, clamp(c.pitch, -0.1, 0.38), c.inside), dist = lerp(c.dist, Math.min(c.dist, 2.3), c.inside);
     const tgt = new THREE.Vector3(p.p.x, p.p.y + 1.45 * SCALE + (p.sit ? p.sit.dy : 0), p.p.z), cp = Math.cos(pitch);
     const want = new THREE.Vector3(tgt.x + Math.sin(c.yaw) * cp * dist, tgt.y + Math.sin(pitch) * dist, tgt.z + Math.cos(c.yaw) * cp * dist);
     // Wände zwischen Figur und Kamera: Kamera davor ziehen
     const th = camHit(this.world, tgt, want);
     if (th < 1) want.lerpVectors(tgt, want, Math.max(0.12, th - 0.08));
     const gy = this.world.terrain.heightAt(want.x, want.z) + 0.35; if (want.y < gy) want.y = gy;
+    if (p.house) { const H = p.house, top = H.e.y + ((p.level | 0) + 1) * LH - 0.35, bot = H.e.y + (p.level | 0) * LH + 0.45; want.y = clamp(want.y, Math.min(bot, top), top); }   /* nicht durch Decke oder Boden */
     if (c.snap) { c.pos.copy(want); c.look.copy(tgt); c.snap = false; }
     else {
       // heranziehen sofort (nicht durch Wände blicken), wegfahren weich
@@ -382,7 +400,7 @@ export class Play {
       c.look.lerp(tgt, 1 - Math.exp(-dt * 14));
     }
     cam.position.copy(c.pos); cam.lookAt(c.look);
-    if (cam.fov !== 60) { cam.fov = 60; cam.updateProjectionMatrix(); }
+    const fov = 60 + 15 * c.inside; if (Math.abs(cam.fov - fov) > 0.01) { cam.fov = fov; cam.updateProjectionMatrix(); }   /* drinnen weiter (seit v0.34) */
     this.app.engine.focus(p.p);
   }
 }

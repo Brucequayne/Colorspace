@@ -69,7 +69,7 @@ export class Drive {
     const s = (c.def.size ? c.def.size[0] : 1.8) / 2 + 0.8;
     this.app.go("play", { spawn: { x: c.p.x + Math.cos(a) * s, z: c.p.z - Math.sin(a) * s, h: a } });
   }
-  snapCam() { const c = this.car; this.camPos.copy(c.p).add(new THREE.Vector3(0, 3, -8).applyQuaternion(c.q)); this.camLook.copy(c.p); this.camDir.set(0, 0, 1).applyQuaternion(c.q).setY(0).normalize(); this.hq.copy(c.q); this.ly = this.lp = 0; }
+  snapCam() { const c = this.car; this.camRel = this.lookRel = null; this.camPos.copy(c.p).add(new THREE.Vector3(0, 3, -8).applyQuaternion(c.q)); this.camLook.copy(c.p); this.camDir.set(0, 0, 1).applyQuaternion(c.q).setY(0).normalize(); this.hq.copy(c.q); this.ly = this.lp = 0; }
   key(e) {
     if (e.code === "Escape") { this.pause(!this.paused); return true; }
     if (this.paused) return false;
@@ -119,15 +119,19 @@ export class Drive {
       this.hq.slerp(c.q, 1 - Math.exp(-dt * 11));   /* Blick folgt dem Auto minimal verzögert */
       cam.position.copy(c.p).add(new THREE.Vector3(hc.x, hc.y, hc.z).applyQuaternion(c.q));
       cam.quaternion.copy(this.hq).multiply(new THREE.Quaternion().setFromAxisAngle(UP, Math.PI)).multiply(new THREE.Quaternion().setFromAxisAngle(UP, this.ly)).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -this.lp + (hc.pitch || 0) * Math.PI / 180));
-      this.camPos.copy(cam.position); this.camLook.copy(c.p);
+      this.camPos.copy(cam.position); this.camLook.copy(c.p); this.camRel = this.lookRel = null;
     } else {
       this.hqInit = false;
       this.camDir.lerp(fwd, 1 - Math.exp(-dt * 2.2)); if (this.camDir.lengthSq() < 1e-6) this.camDir.copy(fwd); this.camDir.normalize();   /* Blickrichtung hängt träge hinter der Fahrtrichtung */
-      const dist = this.zoom + clamp(sp * 0.02, 0, 2), ht = 0.6 + this.zoom * 0.38;
+      // seit v0.34: Abstand bleibt fast gleich – bei hohem Tempo weich bis 1,5 m weiter weg (ab ~160 km/h ganz), die Kamera hängt nicht mehr mit dem Tempo hinterher
+      this.camX = (this.camX || 0) + (clamp(sp / 45, 0, 1) * 1.5 - (this.camX || 0)) * (1 - Math.exp(-dt * 1.6));
+      const dist = this.zoom + this.camX, ht = 0.6 + this.zoom * 0.38;
       const want = c.p.clone().addScaledVector(this.camDir, -dist).add(new THREE.Vector3(0, ht, 0));
-      this.camPos.lerp(want, 1 - Math.exp(-dt * 3.4));
+      if (!this.camRel) this.camRel = this.camPos.clone().sub(c.p);
+      this.camRel.lerp(want.clone().sub(c.p), 1 - Math.exp(-dt * 3.4)); this.camPos.copy(c.p).add(this.camRel);   /* Versatz zum Auto wird weich nachgeführt, nicht die Weltposition */
       const g0 = this.world.ground(this.camPos.x, this.camPos.z, {}); if (this.camPos.y < g0.h + 1) this.camPos.y = g0.h + 1;
-      this.camLook.lerp(c.p.clone().addScaledVector(this.camDir, 4).add(new THREE.Vector3(0, 1.3, 0)), 1 - Math.exp(-dt * 5));
+      if (!this.lookRel) this.lookRel = this.camLook.clone().sub(c.p);
+      this.lookRel.lerp(this.camDir.clone().multiplyScalar(4).add(new THREE.Vector3(0, 1.3, 0)), 1 - Math.exp(-dt * 5)); this.camLook.copy(c.p).add(this.lookRel);   /* Blickpunkt ebenfalls relativ (seit v0.34) */
       let cp = this.camPos.clone(), lk = this.camLook.clone();
       if (Math.abs(this.ly) + Math.abs(this.lp) > 0.002) {   /* Kamera um das Auto herumschwenken */
         const P = c.p.clone().add(new THREE.Vector3(0, 1.2, 0)), rel = cp.clone().sub(P), len = rel.length(), hr = Math.hypot(rel.x, rel.z) || 1e-3;
