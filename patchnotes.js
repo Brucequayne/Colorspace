@@ -532,6 +532,15 @@ window.PATCHNOTES = {
            "New in the map editor: banked roads. The road tool has a new “Bank” mode: click a road, the nearest point is picked, then bank it with the slider (−30° to +30°) or the arrow keys. Hardness sets how softly the neighbouring points follow, for even banked curves. Comma/period jump to the previous/next point, “Whole road flat” resets everything to 0°."] }
   ],
   leaarn: [
+    { v: "0.35", t: "2026-12-06T10:15:00+01:00",
+      de: ["Villa Sensei und die Standardkarte sind auf dem neuesten Stand.",
+        "Haus-Editor: Giebel lassen sich jetzt genau wie Wände färben (Malen, außen und innen getrennt).",
+        "Haus-Editor: Treppen aus Holz mit Geländer, Holz an der Wand oder Beton. Eine Treppe ist 4 Felder lang und führt eine Etage hoch, R dreht sie. Der Boden darüber bekommt automatisch ein Treppenloch.",
+        "Spanisch: Der Vokabeltest hat die neue Kategorie „Unidad 3 – Mi comunidad: Andalucía“ mit 81 Wörtern aus dem Vokabelbuch (unter „Aus dem Schulbuch“)."],
+      en: ["Villa Sensei and the standard map are up to date.",
+        "House editor: gables can now be painted just like walls (paint tool, outside and inside separately).",
+        "House editor: stairs in wood with railing, wood along a wall or concrete. A staircase is 4 cells long and leads up one floor, R rotates it. The floor above automatically gets a stairwell.",
+        "Spanish: the vocabulary test has the new category “Unidad 3 – Mi comunidad: Andalucía” with 81 words from the textbook (under “From the textbook”)."] },
     { v: "0.34", t: "2026-12-06T04:30:00+01:00",
       de: ["Aktion: Heute gibt es bis 23:59 Uhr dreifaches Geld auf alle Übungen in allen Fächern.",
         "Fokus geht jetzt bis 150 %. Ab 100 % gibt es wie bisher +15 % auf die Belohnung, bei vollen 150 % sogar +30 %.",

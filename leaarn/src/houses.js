@@ -4,7 +4,9 @@
 // Zellen-Teile (Boden, Dach, Möbel) liegen in Zelle (x, z), r = Drehung in 90°-Schritten.
 // Kanten-Teile (Wände, Fenster, Türen, Giebel) liegen auf einer Kante der Zelle: r 0 = Norden (z klein), 1 = Osten, 2 = Süden, 3 = Westen.
 // stufe: Höhe von Dachschrägen und Giebeln (je Stufe eine Zelle Steigung: 1 m bei 45°, 0,41 m bei 22,5°). spiegeln: Giebel steigt in die andere Richtung, 2 = Giebelspitze (seit v0.21.1).
-// farbe (seit v0.21.1, Index 7 bei Wänden): [Seite außen entlang der Kanten-Normale, andere Seite], je null oder [Farbe, Stil] – Stil siehe WSTIL
+// farbe (seit v0.21.1, Index 7 bei Wänden, seit v0.35 auch bei Giebeln): [Seite außen entlang der Kanten-Normale, andere Seite], je null oder [Farbe, Stil] – Stil siehe WSTIL (Giebel: nur die Farbe)
+// Treppe (seit v0.35, kind "stair"): [id, x, z, r, etage] – unterste Stufe in Zelle (x, z), steigt 4 Zellen weit in Richtung r (0 Norden, 1 Osten, 2 Süden, 3 Westen)
+//   bis auf den Boden der nächsten Etage. Böden/Decken der nächsten Etage über der Treppe fallen automatisch weg (Treppenloch).
 // Etage: Teile auf Etage 1 liegen auf den Wänden der Etage 0 (Decke/Dach). Wer im Haus steht, sieht alles darüber nicht.
 import * as THREE from "three";
 import { L2, tl, hash2 } from "le/core.js";
@@ -42,7 +44,11 @@ export const PARTS = {
   "boden-bodenplatte": { kind: "floor", cat: "floor", n: L2("Beton-Bodenplatte (Auffahrt)", "Concrete slab (driveway)"), c: "#A8A69E", slab: true },   // seit v0.27
   "boden-parkplatz": { kind: "floor", cat: "floor", n: L2("Parkplatz (Linie drehen mit R)", "Parking space (rotate line with R)"), c: "#45484C", park: true },
   "boden-strom": { kind: "floor", cat: "floor", n: L2("Ladeplatte für E-Autos", "EV charging pad"), c: "#7E8A86", strom: true },   // Zellen in b.strom: dort lädt ein E-Auto im Stand
-  "pool": { kind: "floor", cat: "floor", n: L2("Pool (1 m tief)", "Pool (1 m deep)"), c: "#3FA7C9", pool: true },   // seit v0.21.1: Zellen nebeneinander werden ein Becken
+  "pool": { kind: "floor", cat: "floor", n: L2("Pool (1 m tief)", "Pool (1 m deep)"), c: "#3FA7C9", pool: true },
+  // Treppen (seit v0.35): 4 Zellen lang, eine Etage hoch, R dreht die Laufrichtung
+  "treppe-holz": { kind: "stair", cat: "floor", n: L2("Treppe Holz mit Geländer (4 m, 1 Etage)", "Stairs wood with railing (4 m, 1 floor)"), c: COL.holz, rail: true },
+  "treppe-holz-offen": { kind: "stair", cat: "floor", n: L2("Treppe Holz an der Wand (ohne Geländer)", "Stairs wood along wall (no railing)"), c: COL.holz },
+  "treppe-beton": { kind: "stair", cat: "floor", n: L2("Treppe Beton (4 m, 1 Etage)", "Stairs concrete (4 m, 1 floor)"), c: COL.beton, massiv: true },   // seit v0.21.1: Zellen nebeneinander werden ein Becken
   // Wände (Putz, Ziegel, Holz) mit Fenster und Tür
   "wand-putz": { kind: "wall", cat: "wall", n: L2("Wand Putz", "Wall plaster"), c: COL.putz },
   "fenster-putz": { kind: "wall", cat: "wall", n: L2("Fenster Putz", "Window plaster"), c: COL.putz, win: true },
@@ -140,7 +146,7 @@ export const PARTS = {
   "umkleide": { kind: "obj", cat: "objekte", n: L2("Umkleidekabine", "Changing cubicle"), c: "#62929E", box: [1.0, 1.0] },
   "standspiegel": { kind: "obj", cat: "objekte", n: L2("Standspiegel", "Standing mirror"), c: "#BFE3EC", box: [0.6, 0.3] }
 };
-export const CATS = [["floor", L2("Böden", "Floors")], ["wall", L2("Wände", "Walls")], ["roof", L2("Dach", "Roof")], ["obj", L2("Möbel", "Furniture")], ["garden", L2("Garten", "Garden")], ["objekte", L2("Objekte", "Objects")]];
+export const CATS = [["floor", L2("Böden & Treppen", "Floors & stairs")], ["wall", L2("Wände", "Walls")], ["roof", L2("Dach", "Roof")], ["obj", L2("Möbel", "Furniture")], ["garden", L2("Garten", "Garden")], ["objekte", L2("Objekte", "Objects")]];
 export const partName = (id) => (PARTS[id] ? tl(PARTS[id].n) : id);
 
 // Kante als Strecke: Startpunkt a, Richtung u, Normale n (nach außen aus der Zelle)
@@ -317,7 +323,7 @@ function roofParts(def, x, z, y0, r, s, seed, out) {
   roofPlate(def, out, seed, 1, R, RISE[r & 3], x + 0.5, y + R / 2, z + 0.5);
 }
 // Giebel: Fläche unter einer Dachschräge, auf einer Kante. Steigt entlang der Kante (f = 1: in die andere Richtung, f = 2: Giebelspitze in der Mitte, seit v0.21.1)
-function gableParts(def, E, y0, s, f, seed, out) {
+function gableParts(def, E, y0, s, f, seed, out, paint) {
   const sh = new THREE.Shape(), R = def.rise || 1, lo = s * R, hi = (s + 1) * R;
   if (f === 2) { sh.moveTo(0, 0); sh.lineTo(1, 0); sh.lineTo(1, lo); sh.lineTo(0.5, lo + R / 2); sh.lineTo(0, lo); }
   else if (!f) { sh.moveTo(0, 0); sh.lineTo(1, 0); sh.lineTo(1, hi); sh.lineTo(0, lo); }
@@ -327,6 +333,42 @@ function gableParts(def, E, y0, s, f, seed, out) {
   g.translate(0, 0, -WT / 2);
   const ang = Math.atan2(-E.uz, E.ux), m = M(E.ax, y0, E.az, 1, 1, 1, ang);
   out.push(part(g, def.c, m, 0, seed));
+  // Farbe (seit v0.35): dünne Schicht in Giebelform vor jeder gefärbten Seite. Lokal +z zeigt entgegen der Kanten-Normalen (Seite 0 = außen).
+  if (paint) [0, 1].forEach((si) => {
+    const P = paint[si]; if (!P) return;
+    const pg = new THREE.ExtrudeGeometry(sh, { depth: 0.012, bevelEnabled: false }); pg.translate(0, 0, si ? WT / 2 + 0.002 : -WT / 2 - 0.014);
+    out.push(part(pg, P[0], m, 0, seed + 90 + si));
+  });
+}
+// Treppe (seit v0.35): Richtung je r, Zellen der Treppe, Höhe auf der Treppe (für die Figur)
+export const STAIR_D = [[0, -1], [1, 0], [0, 1], [-1, 0]], STAIR_N = 4;
+export function stairCells(x, z, r) { const D = STAIR_D[r & 3], c = []; for (let k = 0; k < STAIR_N; k++) c.push([x + D[0] * k, z + D[1] * k]); return c; }
+// Punkt (lokal im Haus) auf der Treppe? → Höhe über dem Hausboden (Etage l: l·LH + FLOOR … (l+1)·LH + FLOOR), sonst null
+export function stairHeight(st, px, pz) {
+  const D = STAIR_D[st.r & 3], vx = px - (st.x + 0.5), vz = pz - (st.z + 0.5), along = vx * D[0] + vz * D[1] + 0.5, across = vx * -D[1] + vz * D[0];
+  if (along < -0.05 || along > STAIR_N + 0.05 || Math.abs(across) > 0.47) return null;
+  return st.l * LH + FLOOR + Math.max(0, Math.min(1, along / STAIR_N)) * LH;
+}
+function stairParts(def, x, z, r, y0, seed, out) {
+  const N = 14, rise = LH / N, tread = STAIR_N / N, w = 0.9, col = def.c, dark = shade(col, 0.72);
+  const T = new THREE.Matrix4().makeTranslation(x + 0.5, y0, z + 0.5).multiply(new THREE.Matrix4().makeRotationY(-r * Math.PI / 2));
+  const box = (sx, sy, sz, cx, cy, cz, c, k, rx) => { const m = T.clone().multiply(new THREE.Matrix4().makeTranslation(cx, cy, cz)); if (rx) m.multiply(new THREE.Matrix4().makeRotationX(rx)); out.push(part(new THREE.BoxGeometry(sx, sy, sz), c, m, 0, seed + k)); };
+  for (let k = 0; k < N; k++) {
+    const top = FLOOR + (k + 1) * rise, z0 = 0.5 - k * tread, z1 = 0.5 - (k + 1) * tread, zc = (z0 + z1) / 2;
+    if (def.massiv) box(w, top, tread + 0.002, 0, top / 2, zc, k & 1 ? shade(col, 0.95) : col, k);
+    else {
+      box(w, 0.05, tread + 0.03, 0, top - 0.025, zc, col, k);                         // Trittstufe
+      box(w - 0.04, rise - 0.05, 0.03, 0, top - 0.05 - (rise - 0.05) / 2, z0 - 0.02, shade(col, 0.86), 40 + k);   // Setzstufe
+      [-1, 1].forEach((sg) => box(0.05, top - 0.02, tread + 0.002, sg * (w / 2 + 0.025), (top - 0.02) / 2, zc, dark, 60 + k * 2 + (sg > 0)));   // Wangen (geschlossen)
+    }
+  }
+  if (def.rail) {   // Geländer rechts (in Laufrichtung): Pfosten unten und oben, schräger Handlauf
+    const xr = w / 2 + 0.03, L = Math.hypot(STAIR_N, LH), ang = Math.atan2(LH, STAIR_N);
+    box(0.06, 1.0, 0.06, xr, FLOOR + rise + 0.5, 0.5 - tread / 2, dark, 100);
+    box(0.06, 1.0, 0.06, xr, FLOOR + LH + 0.5, 0.5 - STAIR_N + tread / 2, dark, 101);
+    box(0.05, 0.05, L - tread, xr, FLOOR + rise / 2 + LH / 2 + 0.95, 0.5 - STAIR_N / 2, col, 102, ang);
+    for (let k = 1; k < 7; k++) { const a = k / 7, zz = 0.5 - tread / 2 - a * (STAIR_N - tread), yy = FLOOR + rise + a * (LH - rise); box(0.025, 0.95, 0.025, xr, yy + 0.475, zz, dark, 103 + k); }
+  }
 }
 // Markise (seit v0.19.7): hängt an der Wand-Kante, lokal x entlang der Kante (0…1), z von der Wand weg in die angeklickte Zelle (f = 1: auf die andere Seite)
 function awningParts(def, E, y0, f, seed, out) {
@@ -598,10 +640,20 @@ export function buildHouse(def, opts) {
   const ext = (x, z) => { out.min[0] = Math.min(out.min[0], x); out.min[1] = Math.min(out.min[1], z); out.max[0] = Math.max(out.max[0], x); out.max[1] = Math.max(out.max[1], z); ext2(x, z); };
   out.min2 = [1e9, 1e9]; out.max2 = [-1e9, -1e9];   // alles inkl. Zaun/Hecke (Kollision)
   const ext2 = (x, z) => { out.min2[0] = Math.min(out.min2[0], x); out.min2[1] = Math.min(out.min2[1], z); out.max2[0] = Math.max(out.max2[0], x); out.max2[1] = Math.max(out.max2[1], z); };
+  // Treppen (seit v0.35): über der Treppe fallen Böden und Flachdecken der nächsten Etage weg (Treppenloch)
+  out.stairs = []; const holes = new Set();
+  parts.forEach((p) => { const d = PARTS[p[0]]; if (d && d.kind === "stair") stairCells(p[1] | 0, p[2] | 0, (p[3] | 0) & 3).forEach((c) => holes.add(cellKey(c[0], c[1], (p[4] | 0) + 1))); });
   parts.forEach((p, i) => {
     const id = p[0], def2 = PARTS[id]; if (!def2) return;
     const x = p[1] | 0, z = p[2] | 0, r = (p[3] | 0) & 3, l = p[4] | 0, s = p[5] | 0, f = p[6] | 0, y0 = l * LH, seed = (x * 73 + z * 151 + l * 37 + i) | 0, list = L(l), n0 = list.length;
-    if (def2.kind === "floor" && def2.pool) { pools.push({ x: x, z: z, l: l, pi: i }); out.boxes.push({ cx: x + 0.5, cz: z + 0.5, hw: 0.5, hd: 0.5, l: l, y1: y0 + 1, pool: true }); for (let k = 0; k < l; k++) out.cover.add(cellKey(x, z, k)); ext(x, z); ext(x + 1, z + 1); }   // Pool (seit v0.21.1): Becken nach der Schleife, nicht begehbar
+    if ((def2.kind === "floor" || (def2.kind === "roof" && def2.flat)) && holes.has(cellKey(x, z, l))) return;   // Treppenloch
+    if (def2.kind === "stair") {
+      stairParts(def2, x, z, r, y0, seed, list); out.stairs.push({ x: x, z: z, r: r, l: l, pi: i });
+      stairCells(x, z, r).forEach((c) => { out.cover.add(cellKey(c[0], c[1], l)); ext(c[0], c[1]); ext(c[0] + 1, c[1] + 1); });
+      if (def2.rail) { const D = STAIR_D[r], rx = -D[1], rz = D[0], bx0 = x + 0.5 + rx * 0.48 - D[0] * 0.5, bz0 = z + 0.5 + rz * 0.48 - D[1] * 0.5;   // Handlauf-Seite als Geländer (Kollision)
+        out.segs.push({ ax: bx0, az: bz0, bx: bx0 + D[0] * STAIR_N, bz: bz0 + D[1] * STAIR_N, l: l, y1: y0 + LH + 1, rail: true }); }
+    }
+    else if (def2.kind === "floor" && def2.pool) { pools.push({ x: x, z: z, l: l, pi: i }); out.boxes.push({ cx: x + 0.5, cz: z + 0.5, hw: 0.5, hd: 0.5, l: l, y1: y0 + 1, pool: true }); for (let k = 0; k < l; k++) out.cover.add(cellKey(x, z, k)); ext(x, z); ext(x + 1, z + 1); }   // Pool (seit v0.21.1): Becken nach der Schleife, nicht begehbar
     else if (def2.kind === "floor") { floorParts(def2, x, z, y0, seed, list, r); if (def2.strom) (out.strom = out.strom || []).push([x, z, l]); out.cells.add(cellKey(x, z, l)); for (let k = 0; k < l; k++) out.cover.add(cellKey(x, z, k)); ext(x, z); ext(x + 1, z + 1); }
     else if (def2.kind === "wall") {
       const E = edgeOf(x, z, r), gard = def2.fence || def2.hedge; wallParts(def2, E, y0, seed, list, Array.isArray(p[7]) ? p[7] : null);
@@ -641,7 +693,7 @@ export function buildHouse(def, opts) {
       } else out.segs.push({ ax: E.ax, az: E.az, bx: E.ax + E.ux, bz: E.az + E.uz, l: l, y1: y0 + (def2.rail || def2.fence ? 1 : def2.hedge ? 1.3 : def2.quarter ? LH / 4 + 0.04 : LH), rail: !!(def2.rail || def2.fence), th: def2.hedge ? 0.28 : def2.fence ? 0.05 : undefined, win: !!def2.win, garden: !!gard });
     } else if (def2.kind === "roof") { roofParts(def2, x, z, y0, r, s, seed, list); for (let k = 0; k < l; k++) out.cover.add(cellKey(x, z, k)); ext(x, z); ext(x + 1, z + 1); out.top = Math.max(out.top, y0 + (s + 1) * (def2.rise || 1) + 0.2); if (def2.flat) out.cells.add(cellKey(x, z, l)); }
     else if (def2.kind === "deco") { awningParts(def2, edgeOf(x, z, r), y0, f, seed, list); }
-    else if (def2.kind === "gable") { const E = edgeOf(x, z, r); gableParts(def2, E, y0, s, f, seed, list); out.top = Math.max(out.top, y0 + (s + 1) * (def2.rise || 1)); }
+    else if (def2.kind === "gable") { const E = edgeOf(x, z, r); gableParts(def2, E, y0, s, f, seed, list, Array.isArray(p[7]) ? p[7] : null); out.top = Math.max(out.top, y0 + (s + 1) * (def2.rise || 1)); }
     else if (def2.kind === "obj") {
       const ps = objParts(id, seed), g = merge(ps), m = new THREE.Matrix4().makeTranslation(x + 0.5, y0 + FLOOR, z + 0.5).multiply(new THREE.Matrix4().makeRotationY(-r * Math.PI / 2));
       g.applyMatrix4(m); g.deleteAttribute("normal"); list.push(g);

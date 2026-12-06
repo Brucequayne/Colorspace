@@ -2511,3 +2511,90 @@ el melocotón=der Pfirsich=E=n
 maleducado|maleducada=unhöflich;frech=O=a
 el riel;la barandilla=die Schiene;das Geländer=R=n
 `;
+
+// ===== Lehrbuch-Kapitel (seit v0.35): eigene Kategorien im Vokabeltest Spanisch, aus Noahs Vokabelbuch abgetippt =====
+// Gleiches Zeilenformat (Thema-Feld bleibt leer: „-“). Diese Wörter erscheinen nur in ihrer Kapitel-Kategorie, nicht in „Alle Wörter“.
+// Schwierigkeit: Wörter, die auch in der großen Liste stehen, bekommen deren Häufigkeit; die übrigen kommen dahinter (in Buchreihenfolge).
+export const RAW_ES_UNIDAD3 = `
+el viaje=die Reise=-=n
+tener ganas de=Lust haben;Lust haben auf=-=v
+el día festivo=der Feiertag=-=n
+espectacular=spektakulär;sensationell=-=a
+impresionante=beeindruckend=-=a
+la vista=die Aussicht;die Sicht=-=n
+el recuerdo=die Erinnerung;das Souvenir=-=n
+el bar de tapas;el bar=die Tapasbar;die Bar=-=n
+el mercado=der Markt=-=n
+viajar=reisen=-=v
+el camino=der Weg=-=n
+cruzar=kreuzen;überqueren=-=v
+estar perdido|estar perdida=sich verlaufen haben=-=v
+perdido|perdida=verirrt;verloren=-=a
+girar=abbiegen=-=v
+perdón=Verzeihung;Entschuldigung=-=x
+seguir=folgen;weitermachen=-=v
+todo recto=geradeaus=-=d
+disfrutar;disfrutar de=genießen=-=v
+el paisaje=die Landschaft=-=n
+descubrir=entdecken=-=v
+la cueva=die Höhle=-=n
+caminar=gehen;spazieren gehen;spazieren=-=v
+el parque nacional=der Nationalpark=-=n
+tomar el sol=sich sonnen=-=v
+sacar una foto=ein Foto machen;fotografieren=-=v
+el puente=die Brücke=-=n
+la capital=die Hauptstadt=-=n
+Andalucía=Andalusien=-=n
+la provincia=die Provinz=-=n
+el río=der Fluss=-=n
+el mar=das Meer=-=n
+la costa=die Küste=-=n
+la presentación=die Präsentation;das Referat=-=n
+sobre=über;auf=-=x
+dar=geben=-=v
+dar una presentación=ein Referat halten=-=v
+el tema=das Thema=-=n
+la hoja=das Blatt=-=n
+la información=die Information=-=n
+la comunidad autónoma=die autonome Region=-=n
+español|española=spanisch=-=a
+el habitante|la habitante=der Einwohner;die Einwohnerin=-=n
+el sur=der Süden=-=n
+limitar con=grenzen an;angrenzen;grenzen=-=v
+el oeste=der Westen=-=n
+el Mar Mediterráneo=das Mittelmeer=-=n
+el Océano Atlántico=der Atlantische Ozean;der Atlantik=-=n
+el turista|la turista=der Tourist;die Touristin=-=n
+la cultura=die Kultur=-=n
+nacer=geboren werden=-=v
+morir=sterben=-=v
+el nombre=der Name=-=n
+esquiar=Ski fahren=-=v
+escalar=bergsteigen;klettern=-=v
+el árabe|la árabe=der Araber;die Araberin=-=n
+reinar=regieren;herrschen=-=v
+llamar=nennen;benennen=-=v
+la región=die Region=-=n
+el monumento=das Denkmal;das Monument=-=n
+la fortaleza=die Festung;die Festungsanlage=-=n
+el jardín=der Garten=-=n
+la influencia=der Einfluss=-=n
+árabe=arabisch=-=a
+la arquitectura=die Architektur=-=n
+la lengua=die Sprache=-=n
+la palabra=das Wort=-=n
+la almohada=das Kopfkissen=-=n
+el albaricoque=die Aprikose=-=n
+el gaditano|la gaditana=der Einwohner von Cádiz;die Einwohnerin von Cádiz=-=n
+antiguo|antigua=alt;ehemalig=-=a
+el casco antiguo=die Altstadt=-=n
+la catedral=die Kathedrale=-=n
+la iglesia=die Kirche=-=n
+el carnaval=der Karneval=-=n
+el norte=der Norden=-=n
+el este=der Osten=-=n
+el rey|la reina=der König;die Königin=-=n
+estudiar=lernen;studieren=-=v
+la universidad=die Universität=-=n
+casarse;casarse con=heiraten=-=v
+`;

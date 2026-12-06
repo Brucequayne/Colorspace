@@ -25,7 +25,7 @@ export function autosave(world, now) {
 export function loadSaved(world) { const s = store.raw(KEYS.scene); return s ? loadText(world, s) : false; }
 // Standardkarte (seit v0.20): leaarn/maps/hub.txt, von Noah im Map-Editor gebaut. Eine gespeicherte Szene mit einer anderen (älteren)
 // Kennung wird beim nächsten Start einmal durch die neue Standardkarte ersetzt; wer danach im Editor weiterbaut, behält seine Änderungen.
-export const STD_MAP = "hub-3", STD_FILE = "hub.txt";   /* hub-3 seit v0.32 (aktualisierte Karte von Noah), hub-2 seit v0.29 */
+export const STD_MAP = "hub-4", STD_FILE = "hub.txt";   /* hub-4 seit v0.35, hub-3 seit v0.32 (aktualisierte Karten von Noah), hub-2 seit v0.29 */
 export function savedIsCurrent() { const s = store.raw(KEYS.scene); if (!s) return null; try { const o = JSON.parse(s); return o && o.std === STD_MAP ? o : null; } catch (e) { return null; } }
 // Nachrüsten (seit v0.34): neue Objekte der Standardkarte auch in gespeicherte Szenen setzen, einmal je Eintrag
 // (wer es danach im Editor löscht, bekommt es nicht wieder). Nur, wenn der Platz frei ist.

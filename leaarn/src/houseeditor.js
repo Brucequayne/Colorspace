@@ -14,7 +14,7 @@ addTexts({
   hNew: L2("Neues Haus", "New house"), hCopy: L2("Kopie", "Copy"), hDel: L2("Löschen", "Delete"), hExport: L2("Exportieren (.txt)", "Export (.txt)"), hImport: L2("Importieren (.txt)", "Import (.txt)"),
   hStarter: L2("Starterhaus als Vorlage", "Starter house as template"), hMarket: L2("Supermarkt als Vorlage (neues Haus)", "Supermarket as template (new house)"), hSure: L2("Dieses Haus löschen?", "Delete this house?"),
   hInfo: L2("{n} Bauteile · Grundfläche {w} × {d} m · {l} Etage(n)", "{n} parts · footprint {w} × {d} m · {l} floor(s)"),
-  hHelp: L2("Linke Maus setzt (Ziehen malt), Rechtsklick oder Umschalt+Links entfernt. Wände: die Kante unter der Maus wird gewählt. R dreht (Giebel: spiegeln / Giebelspitze, Markise: spiegeln). Bild↑/↓ Etage, ,/. Dachstufe, 1–6 Kategorie, 7 Grundstück, Strg+Z/Y.", "Left mouse places (drag paints), right click or Shift+left removes. Walls: the edge under the mouse is used. R rotates (gable: mirror / peak, awning: mirror). PgUp/PgDn floor, ,/. roof step, 1–6 category, 7 plot, Ctrl+Z/Y."),
+  hHelp: L2("Linke Maus setzt (Ziehen malt), Rechtsklick oder Umschalt+Links entfernt. Wände: die Kante unter der Maus wird gewählt. R dreht (Giebel: spiegeln / Giebelspitze, Markise: spiegeln, Treppe: Laufrichtung – sie steigt 4 Zellen weit bis zur nächsten Etage, der Boden darüber fällt dort automatisch weg). Bild↑/↓ Etage, ,/. Dachstufe, 1–6 Kategorie, 7 Grundstück, Strg+Z/Y.", "Left mouse places (drag paints), right click or Shift+left removes. Walls: the edge under the mouse is used. R rotates (gable: mirror / peak, awning: mirror, stairs: direction – they climb 4 cells up to the next floor, the floor above is left out automatically). PgUp/PgDn floor, ,/. roof step, 1–6 category, 7 plot, Ctrl+Z/Y."),
   hCam: L2("Kamera: Q/E halten oder rechte Maus ziehen drehen · mittlere Maus oder Umschalt+rechte verschieben · Rad zoomen · WASD bewegen", "Camera: hold Q/E or right drag rotate · middle mouse or Shift+right pan · wheel zoom · WASD move"),
   hBull: L2("Bulldozer", "Bulldozer"), hPlot: L2("Grundstück", "Plot"),
   hPlotHelp: L2("Linke Maus ziehen: Rechteck zum Grundstück hinzufügen · Umschalt+Ziehen oder Rechtsklick: entfernen. Auf der Map wird das ganze Grundstück flach gemacht, dort wachsen keine Pflanzen.", "Left drag: add a rectangle to the plot · Shift+drag or right click: remove. On the map the whole plot is levelled and no plants grow there."),
@@ -27,7 +27,7 @@ addTexts({
   hRot: L2("Drehung", "Rotation"), hMirror: L2("gespiegelt", "mirrored"), hPart: L2("Bauteil", "Part"),
   hPeak: L2("Giebelspitze", "Gable peak"), hTpl: L2("{n} als Vorlage (neues Haus)", "{n} as template (new house)"),
   hPaint: L2("Farbe", "Paint"), hPaintStyle: L2("Stil", "Style"),
-  hPaintHelp: L2("Klick auf eine Wandseite färbt sie: außen = Fassade, innen = Zimmer. Ziehen malt mehrere Wände. Umschalt+Klick oder Rechtsklick entfernt die Farbe. Der Stil gilt für die angeklickte Seite.", "Click a wall side to paint it: outside = facade, inside = room. Drag to paint several walls. Shift+click or right click removes the paint. The style applies to the clicked side."),
+  hPaintHelp: L2("Klick auf eine Wand- oder Giebelseite färbt sie: außen = Fassade, innen = Zimmer. Ziehen malt mehrere Wände. Umschalt+Klick oder Rechtsklick entfernt die Farbe. Der Stil gilt für die angeklickte Seite.", "Click a wall or gable side to paint it: outside = facade, inside = room. Drag to paint several walls. Shift+click or right click removes the paint. The style applies to the clicked side."),
   hPaintSt: L2("Farbe {c} · {s} · Wandseite anklicken", "Colour {c} · {s} · click a wall side")
 });
 
@@ -40,6 +40,7 @@ function slot(p) {
   if (d.kind === "gable") return "g" + edgeKey(p[1], p[2], p[3], p[4]) + "," + (p[5] | 0);
   if (d.kind === "roof") return "r" + cellKey(p[1], p[2], p[4]) + "," + (d.flat ? "f" : p[5] | 0);
   if (d.kind === "floor") return "f" + cellKey(p[1], p[2], p[4]);
+  if (d.kind === "stair") return "t" + cellKey(p[1], p[2], p[4]);   // Treppe (seit v0.35): eigener Platz, Boden darunter bleibt
   if (d.col) return "c" + cellKey(p[1], p[2], p[4]);   // Säulen (seit v0.21.1): eigener Platz, Möbel daneben bleiben
   return "o" + cellKey(p[1], p[2], p[4]);
 }
@@ -220,7 +221,7 @@ export class HouseEditor {
   }
   place(c) {
     if (!c) return false; const k = slot(c), P = this.def.parts, i = P.findIndex((p) => slot(p) === k);
-    if (i >= 0 && Array.isArray(P[i][7]) && PARTS[c[0]].kind === "wall" && !c[7]) { while (c.length < 7) c.push(0); c[7] = P[i][7]; }   // Wandfarbe bleibt beim Austauschen (seit v0.21.1)
+    if (i >= 0 && Array.isArray(P[i][7]) && (PARTS[c[0]].kind === "wall" || PARTS[c[0]].kind === "gable") && !c[7]) { while (c.length < 7) c.push(0); c[7] = P[i][7]; }   // Giebel seit v0.35   // Wandfarbe bleibt beim Austauschen (seit v0.21.1)
     if (i >= 0 && JSON.stringify(P[i]) === JSON.stringify(c)) return false;
     if (i >= 0) P.splice(i, 1); P.push(c); return true;
   }
@@ -331,7 +332,7 @@ export class HouseEditor {
     if (key !== this.gkey) {
       this.gkey = key; if (this.ghost) { this.ghost.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); this.stage.remove(this.ghost); this.ghost = null; }
       if (cd) { const b = buildHouse({ parts: [cd] }, { mat: this.gmat }); this.ghost = b.group; this.ghost.traverse((o) => { if (o.isMesh) { o.material = this.gmat; o.castShadow = false; } }); this.stage.add(this.ghost); }
-      if (cd) { const d = PARTS[cd[0]]; this.status(t("hPart") + ": " + partName(cd[0]) + " · " + t("hLevel") + " " + this.s.lv + (d.kind === "roof" && !d.flat || d.kind === "gable" ? " · " + t("hStage").split(" (")[0] + " " + this.s.st : "") + (d.kind === "obj" || (d.kind === "roof" && !d.flat) ? " · " + t("hRot") + " " + (this.s.rot & 3) * 90 + "°" : "") + ((d.kind === "gable" || d.kind === "deco") && this.s.mir ? " · " + t(d.kind === "gable" && this.s.mir === 2 ? "hPeak" : "hMirror") : "")); }
+      if (cd) { const d = PARTS[cd[0]]; this.status(t("hPart") + ": " + partName(cd[0]) + " · " + t("hLevel") + " " + this.s.lv + (d.kind === "roof" && !d.flat || d.kind === "gable" ? " · " + t("hStage").split(" (")[0] + " " + this.s.st : "") + (d.kind === "obj" || d.kind === "stair" || (d.kind === "roof" && !d.flat) ? " · " + t("hRot") + " " + (this.s.rot & 3) * 90 + "°" : "") + ((d.kind === "gable" || d.kind === "deco") && this.s.mir ? " · " + t(d.kind === "gable" && this.s.mir === 2 ? "hPeak" : "hMirror") : "")); }
     }
   }
 }
@@ -355,7 +356,7 @@ HouseEditor.prototype.paintAt = function (cx, cy, erase) {
   for (const hit of this.ray.intersectObjects(meshes, false)) {
     const pi = hit.object.userData.pi != null ? hit.object.userData.pi : partAt(hit.object, hit.faceIndex), p = this.def.parts[pi], d = p && PARTS[p[0]];
     if (!d || !hit.face) continue;
-    if (d.kind !== "wall" || d.rail || d.fence || d.hedge || (d.shopwin && d.shopwin !== 4)) continue;   // Geländer, Möbel usw. davor: dahinter weitersuchen
+    if ((d.kind !== "wall" && d.kind !== "gable") || d.rail || d.fence || d.hedge || (d.shopwin && d.shopwin !== 4)) continue;   // Giebel färbbar seit v0.35   // Geländer, Möbel usw. davor: dahinter weitersuchen
     const E = edgeOf(p[1], p[2], p[3]), n = hit.face.normal, dot = n.x * E.nx + n.z * E.nz; if (Math.abs(dot) < 0.5) return false;
     const si = dot > 0 ? 0 : 1, cur = Array.isArray(p[7]) ? p[7].slice() : [null, null], val = erase ? null : [this.s.pcol, this.s.pst | 0];
     if (JSON.stringify(cur[si]) === JSON.stringify(val)) return false;

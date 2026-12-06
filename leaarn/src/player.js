@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { clamp, lerp } from "le/core.js";
 import { merge } from "le/models.js";
 import { koerper } from "le/kleidung.js";
-import { LH, FLOOR, WT } from "le/houses.js";
+import { LH, FLOOR, WT, stairHeight } from "le/houses.js";
 
 // Aussehen und Kleidung (seit v0.21): Körperteile kommen aus kleidung.js (koerper), hier werden daraus die beweglichen Glieder
 export { LOOK } from "le/kleidung.js";
@@ -42,10 +42,12 @@ export class Player {
   place(x, z, face) { this.p.set(x, 0, z); this.p.y = this.groundAt(x, z, 1e3); this.face = face || 0; this.v.set(0, 0, 0); this.vy = 0; this.sync(0); }
   // Boden unter der Figur: Hausboden (wenn auf einer Bodenzelle), sonst Straße/Gelände
   groundAt(x, z, y) {
-    let h = this.world.ground(x, z, this.g, y).h;
+    let h = this.world.ground(x, z, this.g, y).h; this.onStair = null;
     for (const hs of this.world.houses) {
       if (!hs.contains(x, z, 0.5)) continue;
       for (let l = 0; l < 4; l++) { const fy = hs.e.y + l * LH + FLOOR; if (fy > y + 0.45) break; if (hs.floorAt(x, z, l)) h = Math.max(h, fy); }
+      // Treppen (seit v0.35): schräge Fläche, nur betretbar, wenn sie höchstens 0,45 m über den Füßen liegt (von der Seite also nicht)
+      if (hs.b.stairs.length) { const q = hs.toLocal(x, z); for (const st of hs.b.stairs) { const sh = stairHeight(st, q.x, q.z); if (sh == null) continue; const fy = hs.e.y + sh; if (fy <= y + 0.45 && fy >= h - 0.001) { h = fy; this.onStair = st; } } }
     }
     return h;
   }

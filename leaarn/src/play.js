@@ -391,7 +391,7 @@ export class Play {
     const th = camHit(this.world, tgt, want);
     if (th < 1) want.lerpVectors(tgt, want, Math.max(0.12, th - 0.08));
     const gy = this.world.terrain.heightAt(want.x, want.z) + 0.35; if (want.y < gy) want.y = gy;
-    if (p.house) { const H = p.house, top = H.e.y + ((p.level | 0) + 1) * LH - 0.35, bot = H.e.y + (p.level | 0) * LH + 0.45; want.y = clamp(want.y, Math.min(bot, top), top); }   /* nicht durch Decke oder Boden */
+    if (p.house) { const H = p.house, top = H.e.y + ((p.level | 0) + (p.onStair ? 2 : 1)) * LH - 0.35, bot = H.e.y + (p.level | 0) * LH + 0.45; want.y = clamp(want.y, Math.min(bot, top), top); }   /* nicht durch Decke oder Boden */
     if (c.snap) { c.pos.copy(want); c.look.copy(tgt); c.snap = false; }
     else {
       // heranziehen sofort (nicht durch Wände blicken), wegfahren weich

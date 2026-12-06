@@ -11,7 +11,7 @@
 // Schwierigkeit = Position in der Häufigkeitsliste: leicht = häufigstes Drittel des gewählten Bereichs, mittel = mittleres, schwer = seltenstes.
 import { L2 } from "le/core.js";
 import { RAW } from "le/faecher/wortliste.js";
-import { RAW_ES } from "le/faecher/wortliste_es.js";
+import { RAW_ES, RAW_ES_UNIDAD3 } from "le/faecher/wortliste_es.js";
 import { shuffle } from "le/faecher/werkzeug.js";
 
 export const KAT = [
@@ -59,21 +59,33 @@ const TOL = (len) => (len <= 3 ? 0 : len <= 6 ? 1 : 2);
 // ---------- Eine Sprache ----------
 // Zeile der Wortliste: fremd=deutsch=Thema=Wortart. Wort: { r: Rang, en: [[Variante, …], …] (Synonym-Gruppen der Fremdsprache), de: [Übersetzung, …], k, p }
 // (das Feld heißt aus Kompatibilität „en“, enthält bei Spanisch die spanischen Wörter)
-export function sprache(raw, L) {
-  const WORTE = raw.trim().split("\n").map((l, i) => {
+// buch (seit v0.35): Lehrbuch-Kapitel [{ id, name, raw }] als eigene Kategorien (Bereich "u:<id>"), nicht Teil von „Alle Wörter“
+export function sprache(raw, L, buch) {
+  const parse = (txt, r0, kk) => txt.trim().split("\n").map((l, i) => {
     const [e, d, k, p] = l.split("=");
-    return { r: i + 1, en: e.split(";").map((g) => g.split("|").map((v) => v.trim())), de: d.split(";").map((v) => v.trim()), k: k, p: p };
+    return { r: r0 + i + 1, en: e.split(";").map((g) => g.split("|").map((v) => v.trim())), de: d.split(";").map((v) => v.trim()), k: kk || k, p: p };
   });
+  const WORTE = parse(raw, 0);
+  // Kapitel: Rang aus der großen Liste übernehmen (gleiches fremdes Wort), sonst dahinter in Buchreihenfolge → Schwierigkeit wie gewohnt nach Häufigkeit
+  const RANG = new Map(); for (const w of WORTE) for (const g of w.en) for (const v of g) { const n = norm(v, L); if (!RANG.has(n)) RANG.set(n, w.r); }
+  const BUCH = (buch || []).map((b) => {
+    const list = parse(b.raw, 100000, "u:" + b.id);
+    list.forEach((w) => { let best = null; for (const g of w.en) for (const v of g) { const r = RANG.get(norm(v, L)); if (r != null && (best == null || r < best)) best = r; } if (best != null) w.r = best + 0.5; });
+    list.sort((a, c) => a.r - c.r);
+    return { id: b.id, name: b.name, list: list };
+  });
+  const ALLE = WORTE.concat(...BUCH.map((b) => b.list));
   // alle bekannten Wörter je Sprache (ein Tippfehler zählt nicht, wenn er selbst ein anderes echtes Wort ist, z. B. horse statt house)
   const KNOWN = { [L]: new Set(), de: new Set() };
   const BY_DE = new Map();   // deutsche Vergleichsform → Wörter (für Deutsch → Fremdsprache: alle passenden Wörter zählen)
-  for (const w of WORTE) {
+  for (const w of ALLE) {
     for (const g of w.en) for (const v of g) KNOWN[L].add(norm(v, L));
     for (const v of w.de) { const n = norm(v, "de"); KNOWN.de.add(n); if (!BY_DE.has(n)) BY_DE.set(n, []); BY_DE.get(n).push(w); }
   }
   // Bereiche (Themengebiete, Wortarten)
   function bereich(id) {
     if (!id || id === "alle") return WORTE;
+    if (id.startsWith("u:")) { const b = BUCH.find((x) => "u:" + x.id === id); return b ? b.list : WORTE; }
     if (id.startsWith("k:")) return WORTE.filter((w) => w.k === id.slice(2));
     if (id === "w:dx") return WORTE.filter((w) => w.p === "d" || w.p === "x");
     if (id.startsWith("w:")) return WORTE.filter((w) => w.p === id.slice(2));
@@ -131,7 +143,7 @@ export function sprache(raw, L) {
     const bonus = haupt && teile[1] ? treffer(teile[1], a.gruppen, a.lang, haupt.g) : null;
     return { haupt: haupt, bonus: bonus, punkte: (haupt ? haupt.p : 0) + (bonus ? bonus.p : 0), teile: teile };
   }
-  return { code: L, WORTE, bereich, stufenPool, aufgabe, gleich, ziehen, bewerte };
+  return { code: L, WORTE, BUCH, bereich, stufenPool, aufgabe, gleich, ziehen, bewerte };
 }
 // Ausschnitt nach Schwierigkeit (Drittel des Bereichs, nach Häufigkeit sortiert)
 export function stufenPool(list, lvl) {
@@ -139,7 +151,9 @@ export function stufenPool(list, lvl) {
   return { list: list.slice(a, b), von: a + 1, bis: b };
 }
 
-export const VOK_EN = sprache(RAW, "en"), VOK_ES = sprache(RAW_ES, "es");
+export const VOK_EN = sprache(RAW, "en"), VOK_ES = sprache(RAW_ES, "es", [
+  { id: "unidad3", name: L2("Unidad 3 – Mi comunidad: Andalucía", "Unidad 3 – Mi comunidad: Andalucía"), raw: RAW_ES_UNIDAD3 }   // seit v0.35, aus Noahs Vokabelbuch
+]);
 // Englisch wie bisher (andere Dateien importieren diese Namen)
 export const WORTE = VOK_EN.WORTE, bereich = VOK_EN.bereich, aufgabe = VOK_EN.aufgabe, gleich = VOK_EN.gleich, ziehen = VOK_EN.ziehen, bewerte = VOK_EN.bewerte;
 

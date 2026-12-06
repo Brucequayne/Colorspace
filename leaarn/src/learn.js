@@ -81,7 +81,7 @@ addTexts({
   fLap: L2("Fokus", "Focus"), fBoost: L2("Fokus-Bonus +{p} %: +{e}", "Focus bonus +{p} %: +{e}"), ffEarn: L2("Fokus-Fach +30 %: +{e}", "Focus subject +30 %: +{e}"), ffTag: L2("Fokus-Fach +30 %", "Focus subject +30 %"), fCharge: L2("lädt", "charging"),
   sBas: L2("Basics", "Basics"), sAdv: L2("Fortgeschritten", "Advanced"), sExp: L2("Experte", "Expert"), sAll: L2("Alle Stufen", "All levels"),
   // Vokabeltest (v0.15)
-  vArea: L2("Themengebiet", "Topic area"), vAll: L2("Alle Wörter", "All words"), vTypes: L2("Wortarten", "Word types"), vLevel: L2("Schwierigkeit", "Difficulty"),
+  vBook: L2("Aus dem Schulbuch", "From the textbook"), vArea: L2("Themengebiet", "Topic area"), vAll: L2("Alle Wörter", "All words"), vTypes: L2("Wortarten", "Word types"), vLevel: L2("Schwierigkeit", "Difficulty"),
   vN: L2("{n} Wörter", "{n} words"), vRange: L2("Wörter {a}–{b} von {n} nach Häufigkeit", "Words {a}–{b} of {n} by frequency"),
   vLvl0: L2("die häufigsten Wörter", "the most common words"), vLvl1: L2("mittel häufige Wörter", "medium-frequency words"), vLvl2: L2("seltenere Wörter", "less common words"),
   vBonusPct: L2("Belohnung +{p} %", "Reward +{p} %"), vBase: L2("normale Belohnung", "normal reward"), vGo: L2("Los geht's", "Let's go"), vRewards: L2("Belohnung", "Reward"),
@@ -834,7 +834,8 @@ export class Learn {
     const tiersTxt = '<p class="le-dim" id="le-vtiers"></p>';
     this.body('<div class="le-lhead"><button data-l="fach">← ' + t("lBack") + '</button><i style="background:' + f.farbe + '">' + esc(f.kurz) + "</i><h2>" + esc(tl(th.name)) + "</h2></div>" +
       '<div class="le-vset"><div class="le-vcol"><h4>' + t("vArea") + '</h4><div class="le-vkat">' + btn("alle", t("vAll")) + KAT.map((k) => btn("k:" + k.id, tl(k.name))).join("") + "</div>" +
-      "<h4>" + t("vTypes") + '</h4><div class="le-vkat">' + WORTARTEN.map((w) => btn("w:" + w.id, tl(w.name))).join("") + "</div></div>" +
+      "<h4>" + t("vTypes") + '</h4><div class="le-vkat">' + WORTARTEN.map((w) => btn("w:" + w.id, tl(w.name))).join("") + "</div>" +
+      (V.BUCH && V.BUCH.length ? "<h4>" + t("vBook") + '</h4><div class="le-vkat">' + V.BUCH.map((b) => btn("u:" + b.id, tl(b.name))).join("") + "</div>" : "") + "</div>" +
       '<div class="le-vcol le-vside"><h4>' + t("vLevel") + '</h4><div class="le-vlvl"><input type="range" data-vl min="0" max="2" step="1" value="' + o.lvl + '"><div class="le-vlab">' +
       STUFEN.map((s) => '<span data-vls="' + s.id + '">' + esc(tl(s.name)) + "</span>").join("") + '</div><p id="le-vlinfo"></p></div>' +
       "<h4>" + t("vRewards") + "</h4>" + tiersTxt + '<p class="le-dim">' + (th.regeln ? tl(th.regeln) : t("vRules")) + '</p><div class="le-btns"><button class="le-pri le-vgo" data-l="vgo">' + t("vGo") + " ↵</button></div></div></div>");

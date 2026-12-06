@@ -333,3 +333,9 @@ Große Schlüssel (Liste `BIG` in `src/core.js`) liegen in IndexedDB (Datenbank 
 - Fahrkamera: Versatz zum Auto (`camRel`, `lookRel`) wird geglättet statt der Weltposition – kein Zurückfallen mehr bei Tempo; bei hohem Tempo bis 1,5 m weiter weg (`camX`).
 - Lambotti Faro (`faro`, 85.000 €) in spielautos.js, in hub.txt auf dem freien Stellplatz im Autohaus. `nachruesten()` (sceneio.js) setzt ihn einmal auch in gespeicherte Szenen.
 - Map-Editor: Autos per Klick aufs Modell wählen (`objHit`), Rahmen ums gewählte Objekt (`obox`), Liste „Platzierte Autos“ mit Auswählen/Entfernen.
+
+## Update v0.35 (06.12.2026)
+- Villa Sensei neu (Noahs Export) in haeuser.js, Standardkarte neu (`maps/hub.txt`, `STD_MAP` = hub-4; doppelter Lambotti auf derselben Rampe entfernt).
+- Giebel färbbar: Index 7 wie bei Wänden ([außen, innen], nur die Farbe, Stil wird bei Giebeln nicht genutzt), `gableParts(…, paint)`, Malen im Haus-Editor (`paintAt`).
+- Treppen (`kind: "stair"`, `treppe-holz`, `treppe-holz-offen`, `treppe-beton`, Kategorie „Böden & Treppen“): 4 Zellen lang, eine Etage hoch, Richtung r. `stairCells`, `stairHeight`, `b.stairs`; Böden/Flachdecken der nächsten Etage über der Treppe fallen weg (Treppenloch), Geländer als Kollision. Figur: `groundAt` nimmt die Treppe als schräge Fläche (Stufen-Regel 0,45 m, von der Seite nicht betretbar), `player.onStair`; Kamera drinnen darf auf der Treppe bis unter die Decke der nächsten Etage.
+- Spanisch-Vokabeltest: Lehrbuch-Kategorien (`sprache(raw, L, buch)`, Bereich `u:<id>`, `VOK_ES.BUCH`), erste: „Unidad 3 – Mi comunidad: Andalucía“ (`RAW_ES_UNIDAD3` in wortliste_es.js, 81 Wörter aus Noahs Vokabelbuch). Nicht in „Alle Wörter“; Schwierigkeit über die Häufigkeit aus der großen Liste.
