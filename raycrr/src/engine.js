@@ -125,12 +125,58 @@ export class Engine {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / Math.max(1, h); this.camera.updateProjectionMatrix();
   }
+  // Schärfentiefe (seit v0.17.1): this.dof = { focus: m, fs: Blende, mm: Brennweite } → Bild + Tiefe in eine Textur, dann Bokeh-Unschärfe nach Zerstreuungskreis.
+  // Zerstreuungskreis wie bei einer echten Vollformat-Kamera: c = f² / (N · (s − f)) · |d − s| / d, umgerechnet in Bildpunkte über 24 mm Sensorhöhe.
+  renderDOF() {
+    const r = this.renderer, sz = r.getDrawingBufferSize(new THREE.Vector2()), w = sz.x, h = sz.y;
+    if (!this.dofRT || this.dofRT.width !== w || this.dofRT.height !== h) {
+      if (this.dofRT) { this.dofRT.dispose(); this.dofRT.depthTexture.dispose(); }
+      this.dofRT = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(w, h, THREE.FloatType) });
+    }
+    if (!this.dofQ) {
+      const mat = new THREE.ShaderMaterial({
+        uniforms: { tCol: { value: null }, tDep: { value: null }, uPx: { value: new THREE.Vector2() }, uNear: { value: 0.3 }, uFar: { value: 4000 }, uFocus: { value: 10 }, uK: { value: 0 }, uMax: { value: 20 }, uStep: { value: 1 } },
+        vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
+        fragmentShader: [
+          "uniform sampler2D tCol; uniform sampler2D tDep; uniform vec2 uPx; uniform float uNear, uFar, uFocus, uK, uMax, uStep; varying vec2 vUv;",
+          "float dist(vec2 uv){ float z = texture2D(tDep, uv).x * 2.0 - 1.0; return 2.0 * uNear * uFar / (uFar + uNear - z * (uFar - uNear)); }",
+          "float coc(float d){ return min(uMax, uK * abs(d - uFocus) / max(d, 0.001)); }",   // Radius in Bildpunkten
+          "void main(){",
+          "  vec3 c0 = texture2D(tCol, vUv).rgb; float d0 = dist(vUv), s0 = coc(d0);",
+          "  vec3 acc = c0; float tot = 1.0; float rad = 0.5; float ang = 0.0;",
+          "  for (int i = 0; i < 160; i++) {",
+          "    if (rad >= uMax) break;",
+          "    vec2 tc = vUv + vec2(cos(ang), sin(ang)) * uPx * rad;",
+          "    vec3 sc = texture2D(tCol, tc).rgb; float sd = dist(tc), ss = coc(sd);",
+          "    if (sd > d0) ss = clamp(ss, 0.0, s0 * 2.0);",   // Hintergrund blutet nicht über scharfe Kanten davor
+          "    float m = smoothstep(rad - 0.5, rad + 0.5, ss);",
+          "    acc += mix(acc / tot, sc, m); tot += 1.0;",
+          "    ang += 2.39996323; rad += uStep / rad;",
+          "  }",
+          "  gl_FragColor = vec4(acc / tot, 1.0);",
+          "  #include <colorspace_fragment>",
+          "}"
+        ].join("\n"), depthTest: false, depthWrite: false
+      });
+      this.dofQ = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat); this.dofQ.frustumCulled = false;
+      this.dofScene = new THREE.Scene(); this.dofScene.add(this.dofQ); this.dofCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    }
+    const D = this.dof, c = this.camera, f = (D.mm || 50) / 1000, s = Math.max(f * 1.5, D.focus || 10), N = Math.max(0.7, D.fs || 2.8);
+    const U = this.dofQ.material.uniforms;
+    U.tCol.value = this.dofRT.texture; U.tDep.value = this.dofRT.depthTexture; U.uPx.value.set(1 / w, 1 / h); U.uNear.value = c.near; U.uFar.value = c.far; U.uFocus.value = s;
+    U.uK.value = (f * f / (N * (s - f))) / 0.024 * h / 2;   // Radius = halber Durchmesser
+    U.uMax.value = Math.max(1, h * 0.03 * (D.max || 1)); U.uStep.value = Math.max(0.5, U.uMax.value * U.uMax.value / 260);   // ca. 130 Proben je Bildpunkt
+    r.setRenderTarget(this.dofRT); r.render(this.scene, c); r.setRenderTarget(null); r.render(this.dofScene, this.dofCam);
+  }
   render() {
-    this.place(); const r = this.renderer; r.render(this.scene, this.camera);
+    this.place(); const r = this.renderer;
+    if (this.dof) { this.renderDOF(); return; }
+    r.render(this.scene, this.camera);
     if (this.flare()) { r.autoClear = false; r.clearDepth(); r.render(this.flareScene, this.flareCam); r.autoClear = true; }
   }
   dispose() {
     this.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach((m) => m.dispose()); });
+    if (this.dofRT) { this.dofRT.dispose(); this.dofRT.depthTexture.dispose(); }
     this.renderer.dispose(); this.renderer.domElement.remove();
   }
 }

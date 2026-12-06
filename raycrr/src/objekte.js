@@ -7,7 +7,7 @@ import * as THREE from "three";
 import { L2, tl } from "rc/core.js";
 import { part, merge, M } from "rc/models.js";
 import { fbxGeo } from "rc/fbxdaten.js";
-import { SPIELAUTOS, lackiert } from "rc/spielautos.js";
+import { SPIELAUTOS, lackiert, spielAuto } from "rc/spielautos.js";
 import { carAusModell } from "rc/carmesh.js";
 import { normCar, mountOf } from "rc/car.js";
 
@@ -90,6 +90,8 @@ export const OBJEKTE = {
       if (d >= 8) return null; return { h: e.y, w: d <= 0 ? 1 : 1 - d / 8 };
     }
   },
+  autoplatz: { n: L2("Auto-Platzhalter", "Car placeholder"), col: 0, noAuto: true, helper: true, extra: ["nr", "car"], build: platzBuild },
+  kamera: { n: L2("Szenen-Kamera", "Scene camera"), col: 0, noAuto: true, helper: true, extra: ["ch", "cp", "cr", "mm", "fs", "fd"], build: kameraBuild },
   laterne: {
     n: L2("Straßenlaterne", "Street lamp"), col: 0.16,
     // Mast 5,6 m mit Ausleger nach vorne (+z, zur Straße), Leuchte mit heller Unterseite
@@ -118,6 +120,66 @@ Object.assign(OBJEKTE, {
   container: { n: L2("Müllcontainer", "Dumpster"), cols: reihe(2.0, 0, 0.52), build: fbxObj("container") },
   betonsperre: { n: L2("Betonsperre", "Concrete barrier"), cols: reihe(2.0, 0, 0.4), build: fbxObj("betonsperre") }
 });
+// ---------- Szenen-Helfer (seit Raycrr v0.17.1): Auto-Platzhalter und Szenen-Kamera ----------
+// Sichtbar nur im Map-Editor (helper: true). Noah baut damit kleine Szenen (Fahrzeugwahl, Garage, Showcase) und schickt sie als Map;
+// Claude setzt später an jeden Platzhalter das gewählte Auto und nimmt die Szenen-Kamera (Brennweite, Blende, Fokus) als Blick.
+// Platzhalter: { k: "autoplatz", x, z, y, a, nr (Nummer), car (Vorschau-Auto: id aus spielautos.js oder ""), l (Lackfarbe) } – vorne = +z (Pfeil).
+// Kamera:      { k: "kamera", x, z, y (Boden), a (Blickrichtung), ch (Höhe über Boden m), cp (Neigung nach unten °), cr (Rollen °), mm (Brennweite, Vollformat), fs (Blende f/…), fd (Fokus-Abstand m, 0 = automatisch auf den nächsten Platzhalter im Bild) }
+export const PLATZ = { w: 2.3, l: 5.0 };
+export const KAM_DEF = { ch: 1.4, cp: 6, cr: 0, mm: 50, fs: 2.8, fd: 0 };
+const DEGR = Math.PI / 180;
+export const vfovAus = (mm) => 2 * Math.atan(12 / Math.max(8, mm || 50)) / DEGR;   // senkrechter Bildwinkel bei 24 mm Sensorhöhe (Vollformat)
+const helferMat = (c, o) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+const nurEd = (m) => { m.userData.nurEditor = true; return m; };
+function zahlTex(n) {
+  const c = document.createElement("canvas"); c.width = c.height = 128; const x = c.getContext("2d");
+  x.fillStyle = "#F2F0EA"; x.font = "800 92px system-ui, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(String(n), 64, 70);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function platzBuild(e, world) {
+  const g = new THREE.Group(), W = PLATZ.w, L = PLATZ.l, y = 0.04;
+  const f = nurEd(new THREE.Mesh(new THREE.PlaneGeometry(W, L), helferMat(0xED6A5E, 0.28))); f.rotation.x = -Math.PI / 2; f.position.y = y; g.add(f);
+  const r = [[-W / 2, -L / 2], [W / 2, -L / 2], [W / 2, L / 2], [-W / 2, L / 2], [-W / 2, -L / 2]].map((q) => new THREE.Vector3(q[0], y + 0.01, q[1]));
+  g.add(nurEd(new THREE.Line(new THREE.BufferGeometry().setFromPoints(r), new THREE.LineBasicMaterial({ color: 0xED6A5E }))));
+  const ar = new THREE.Shape(); ar.moveTo(0, L / 2 + 0.9); ar.lineTo(0.55, L / 2 + 0.15); ar.lineTo(-0.55, L / 2 + 0.15); ar.closePath();   // Pfeil = vorne
+  const am = nurEd(new THREE.Mesh(new THREE.ShapeGeometry(ar), helferMat(0xED6A5E, 0.9))); am.rotation.x = Math.PI / 2; am.position.y = y + 0.01; am.scale.y = -1; g.add(am);
+  const nm = nurEd(new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.4), new THREE.MeshBasicMaterial({ map: zahlTex(e.nr || 1), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })));
+  nm.rotation.x = -Math.PI / 2; nm.position.set(0, y + 0.02, -L / 2 + 0.95); g.add(nm);
+  const A = e.car ? spielAuto(e.car) : null; if (A) g.add(autoModell(A, e.l || 0, world));
+  return g;
+}
+// Lage und Blick der Kamera in Weltkoordinaten (für Vorschau und später fürs Spiel)
+export function kameraPose(e, out) {
+  const k = Object.assign({}, KAM_DEF, e), o = out || {};
+  o.pos = new THREE.Vector3(e.x, e.y + k.ch, e.z);
+  o.quat = new THREE.Quaternion().setFromEuler(new THREE.Euler(-k.cp * DEGR, ((e.a || 0) + 180) * DEGR, -k.cr * DEGR, "YXZ"));   // Kamera schaut entlang -z → +180°
+  o.fov = vfovAus(k.mm); o.dir = new THREE.Vector3(0, 0, -1).applyQuaternion(o.quat); return o;
+}
+// Fokus-Abstand: fest eingestellt oder automatisch auf den nächsten Auto-Platzhalter im Bild (Mitte, 0,6 m hoch); sonst Boden in Blickrichtung
+export function kameraFokus(e, world) {
+  if (e.fd > 0) return e.fd;
+  const P = kameraPose(e), half = Math.max(P.fov, 30) * DEGR * 0.75; let best = null;
+  if (world && world.objs) world.objs.list.forEach((o) => { if (o.e.k !== "autoplatz") return; const v = new THREE.Vector3(o.e.x, o.e.y + 0.6, o.e.z).sub(P.pos), d = v.length(); if (d < 0.3) return; if (v.normalize().angleTo(P.dir) > half) return; if (best == null || d < best) best = d; });
+  if (best != null) return best;
+  if (P.dir.y < -0.02) return Math.min(200, (P.pos.y - e.y) / -P.dir.y);
+  return 10;
+}
+function kameraBuild(e, world) {
+  const k = Object.assign({}, KAM_DEF, e), g = new THREE.Group(), cam = new THREE.Group(), C = 0x2B2F33, Y = 0xFFD34A;
+  cam.position.y = k.ch; cam.rotation.order = "YXZ"; cam.rotation.set(k.cp * DEGR, 0, -k.cr * DEGR); g.add(cam);   // im Objekt: vorne = +z
+  const body = nurEd(new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.24, 0.2), new THREE.MeshLambertMaterial({ color: C }))); cam.add(body);
+  const lens = nurEd(new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, 0.12 + k.mm / 1200, 16), new THREE.MeshLambertMaterial({ color: 0x15181A }))); lens.rotation.x = Math.PI / 2; lens.position.z = 0.1 + (0.12 + k.mm / 1200) / 2; cam.add(lens);
+  const st = nurEd(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, k.ch, 6), new THREE.MeshLambertMaterial({ color: C }))); st.position.y = k.ch / 2; g.add(st);   // Stativ-Stange zum Boden
+  // Bildausschnitt bis zur Schärfe-Ebene (16:9), Schärfe-Ebene als Rahmen
+  const d = kameraFokus(e, world), hh = Math.tan(vfovAus(k.mm) * DEGR / 2) * d, hw = hh * 16 / 9;
+  const cs = [[hw, hh], [-hw, hh], [-hw, -hh], [hw, -hh]].map((q) => new THREE.Vector3(q[0], q[1], d)), pts = [];
+  cs.forEach((q, i) => { pts.push(new THREE.Vector3(0, 0, 0.1), q, q, cs[(i + 1) % 4]); });
+  const lm = new THREE.LineBasicMaterial({ color: Y, transparent: true, opacity: 0.85, depthTest: false });
+  const lines = nurEd(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), lm)); lines.renderOrder = 11; cam.add(lines);
+  const fp = nurEd(new THREE.Mesh(new THREE.PlaneGeometry(hw * 2, hh * 2), helferMat(Y, 0.08))); fp.position.z = d; fp.rotation.y = Math.PI; cam.add(fp);
+  return g;
+}
+
 /* Autos aus spielautos.js (seit v0.31.2): Schlüssel "auto-<id>", Map-Eintrag e.l = Lackfarbe (Index). Stehen still, wie im Stand eingefedert. */
 SPIELAUTOS.forEach((a) => {
   const d0 = a.def, L = (d0.size && d0.size[2]) || 4, B = (d0.size && d0.size[0]) || 1.8, r = B / 2 * 0.95, n = Math.max(2, Math.ceil(L / r / 1.3)), cols = [];
@@ -142,18 +204,23 @@ export function einrasten(world, e) {
 export const istAuto = (k) => !!(OBJEKTE[k] && OBJEKTE[k].auto);
 export const objName = (k) => (OBJEKTE[k] ? tl(OBJEKTE[k].n) : k);
 
+// Zusatzfelder eines Objekts für den Export (Platzhalter, Kamera – seit v0.17.1)
+function extraOut(e) { const A = OBJEKTE[e.k], o = {}; if (A && A.extra) A.extra.forEach((k) => { if (e[k] != null && e[k] !== "") o[k] = typeof e[k] === "number" ? Math.round(e[k] * 1000) / 1000 : e[k]; }); return o; }
 export class Objekte {
-  constructor(world) { this.world = world; this.group = new THREE.Group(); this.list = []; }
+  constructor(world) { this.world = world; this.group = new THREE.Group(); this.list = []; this.helfer = false; this.edOnly = true; }
+  // Szenen-Helfer (seit v0.17.1): nur im Map-Editor sichtbar; in der Kamera-Vorschau nur das Vorschau-Auto (ohne Fläche, Pfeil, Kamera)
+  zeigeHelfer(v, edOnly) { this.helfer = !!v; if (edOnly != null) this.edOnly = !!edOnly; this.list.forEach((o) => this.helferSicht(o)); }
+  helferSicht(o) { const A = OBJEKTE[o.e.k]; if (!A || !A.helper) return; o.root.visible = this.helfer; o.root.traverse((m) => { if (m.userData.nurEditor) m.visible = this.edOnly; }); }
   // Objekt in die Welt setzen (e = Map-Eintrag), gibt { e, root } zurück
   add(e) {
     const A = OBJEKTE[e.k]; if (!A) return null;
-    const o = { e: e, root: A.build(e, this.world) }; this.place(o); this.group.add(o.root); this.list.push(o); return o;
+    const o = { e: e, root: A.build(e, this.world) }; this.place(o); this.group.add(o.root); this.list.push(o); this.helferSicht(o); return o;
   }
   // Box (v0.13): verknüpfte Boxengasse nachführen; dirty → die Welt muss Straßen und Gelände neu rechnen
   sync(o) { const A = OBJEKTE[o.e.k]; if (A && A.sync && A.sync(o, this.world)) this.world.boxDirty = true; }
   carve(x, z) { let best = null; for (const o of this.list) { const A = OBJEKTE[o.e.k]; if (!A || !A.carve) continue; const c = A.carve(o.e, x, z); if (c && (!best || c.w > best.w)) best = c; } return best; }
   place(o) { this.sync(o); const e = o.e; o.root.position.set(e.x, e.y, e.z); o.root.rotation.order = "YXZ"; o.root.rotation.set(-(e.p || 0) * Math.PI / 180, (e.a || 0) * Math.PI / 180, 0); o.root.updateMatrixWorld(true); }   /* p = Neigung nach vorne oben (Rampe im Autohaus) */
-  neu(o) { const i = this.list.indexOf(o); if (i < 0) return; this.group.remove(o.root); o.root = OBJEKTE[o.e.k].build(o.e, this.world); this.place(o); this.group.add(o.root); }   /* nach Änderung (z. B. Lackfarbe) neu bauen */
+  neu(o) { const i = this.list.indexOf(o); if (i < 0) return; this.group.remove(o.root); o.root = OBJEKTE[o.e.k].build(o.e, this.world); this.place(o); this.group.add(o.root); this.helferSicht(o); }   /* nach Änderung (z. B. Lackfarbe) neu bauen */
   remove(o) { const i = this.list.indexOf(o); if (i < 0) return; const A0 = OBJEKTE[o.e.k]; if (A0 && A0.unsync && this.world && !this.clearing && A0.unsync(o, this.world)) this.world.boxDirty = true; this.list.splice(i, 1); this.group.remove(o.root); if (!istAuto(o.e.k)) o.root.traverse((m) => { if (m.geometry) m.geometry.dispose(); }); }   /* Auto-Geometrien liegen im Zwischenspeicher von carmesh.js */
   clear() { this.clearing = true; this.list.slice().forEach((o) => this.remove(o)); this.clearing = false; }
   at(x, z, r) { let best = null, bd = r || 1; for (const o of this.list) { const A = OBJEKTE[o.e.k]; if (A && A.hit && A.hit(o.e, x, z) && bd > 0.5) { bd = 0.5; best = o; continue; } const d = Math.hypot(o.e.x - x, o.e.z - z); if (d < bd) { bd = d; best = o; } } return best; }
@@ -178,6 +245,6 @@ export class Objekte {
     for (const r of this.world.roads) { if (r.S.length < 2) continue; const q = r.nearest(x, z); if (!q) continue; const d = Math.abs(q.d); if (d < bd) { bd = d; best = q; } }
     return best ? Math.atan2(best.cx - x, best.cz - z) * 180 / Math.PI : null;
   }
-  toJSON() { return this.list.filter((o) => !o.e.temp).map((o) => ({ k: o.e.k, x: Math.round(o.e.x * 100) / 100, z: Math.round(o.e.z * 100) / 100, y: Math.round(o.e.y * 100) / 100, a: Math.round((o.e.a || 0) * 10) / 10, l: o.e.l || undefined, p: o.e.p || undefined, rid: o.e.rid || undefined }));   /* temp = geparktes eigenes Auto im Spiel, nicht in der Map */ }
+  toJSON() { return this.list.filter((o) => !o.e.temp).map((o) => Object.assign({ k: o.e.k, x: Math.round(o.e.x * 100) / 100, z: Math.round(o.e.z * 100) / 100, y: Math.round(o.e.y * 100) / 100, a: Math.round((o.e.a || 0) * 10) / 10, l: o.e.l || undefined, p: o.e.p || undefined, rid: o.e.rid || undefined }, extraOut(o.e)));   /* temp = geparktes eigenes Auto im Spiel, nicht in der Map */ }
   fromJSON(a) { this.clear(); (Array.isArray(a) ? a : []).forEach((e) => { if (OBJEKTE[e.k]) this.add(Object.assign({}, e)); }); }
 }

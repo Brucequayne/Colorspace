@@ -18,11 +18,18 @@ export const LAYERS = [
 export const LAYER_COL = LAYERS.map((l) => new THREE.Color(l.c));
 const ROCK = new THREE.Color("#7D7A73");
 
+// Map-Größe (seit Raycrr v0.17.1): Seitenlänge in Metern → Rastergröße. Kleine Maps bekommen ein feineres Raster.
+export const MAP_STD = 1440;
+export function rasterFuer(size) {
+  size = Math.max(10, Math.min(MAP_STD, +size || MAP_STD));
+  const cell = size <= 40 ? 0.5 : size <= 160 ? 1 : size <= 640 ? 2 : 4, res = Math.max(4, Math.round(size / cell));
+  return { size: res * cell, res: res, cell: cell };
+}
 export class Terrain {
   constructor(size = 1440, res = 360) {
     this.size = size; this.res = res; this.cell = size / res; this.n = res + 1; this.org = -size / 2;
     this.h = new Float32Array(this.n * this.n); this.hr = new Float32Array(this.n * this.n); this.paint = new Uint8Array(this.n * this.n);
-    this.CH = 36; this.nch = res / this.CH;
+    this.CH = res % 36 === 0 ? 36 : [40, 32, 30, 24, 20, 16, 12, 10, 8, 5, 4].find((c) => res % c === 0) || res; this.nch = res / this.CH;   // Kachelgröße muss im Raster aufgehen (kleine Maps seit v0.17.1)
     this.group = new THREE.Group(); this.chunks = [];
     this.mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     this.carve = null;   // (x, z, grundhöhe) => gezeichnete Höhe (von der Welt, alle Straßen)

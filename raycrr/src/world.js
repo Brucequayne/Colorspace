@@ -2,7 +2,7 @@
 // Seit v0.13 mehrere Straßen (roads). Die Hauptstrecke (road) ist der erste Rundkurs, sonst die längste Straße.
 import * as THREE from "three";
 import { fbm, rng, clamp, lerp } from "rc/core.js";
-import { Terrain } from "rc/terrain.js";
+import { Terrain, MAP_STD, rasterFuer } from "rc/terrain.js";
 import { Road } from "rc/road.js";
 import { Vegetation, TYPES } from "rc/vegetation.js";
 import { HouseInst } from "rc/houses.js";
@@ -142,6 +142,8 @@ export class World {
   toJSON() { const rs = this.roads.filter((r) => r.pts.length > 1); return { v: 1, std: this.std || undefined, name: this.name, env: this.env, terrain: this.terrain.toJSON(), road: this.road.toJSON(), roads: rs.map((r) => r.toJSON()), veg: this.veg.toJSON(), objs: this.objs.toJSON(), houses: this.houses.map((h) => houseOut(h.e)), race: raceOut(this.race) }; }
   fromJSON(o) {
     if (!o || !o.terrain) return false;
+    // Map-Größe aus der Datei (seit v0.17.1). Alte Maps mit 4-m-Raster (auch kleinere aus v0.1) kommen wie bisher in die 1440-m-Fläche.
+    { const g = o.terrain, cell = g.size / g.res; if (g.size > 0 && g.res > 0) { const alt = Math.abs(cell - 4) < 1e-6; this.setTerrain(alt ? MAP_STD : g.size, alt ? MAP_STD / 4 : g.res); } }
     if (!this.terrain.fromJSON(o.terrain)) return false;
     this.name = o.name || "Map"; this.std = o.std || null; Object.assign(this.env, o.env || {});   // std (seit v0.20): Kennung der Standardkarte
     this.setHouses(o.houses || []);
@@ -149,12 +151,21 @@ export class World {
     this.race = normRace(o.race);
     this.veg.fromJSON(o.veg); this.objs.fromJSON(o.objs); this.rebuildAll(); return true;
   }
-  // Leere Fläche
-  blank() {
+  // Gelände neu anlegen, wenn sich die Map-Größe ändert (seit v0.17.1). Alles andere greift immer über world.terrain zu.
+  setTerrain(size, res) {
+    const T0 = this.terrain; if (T0.size === size && T0.res === res) return false;
+    const vis = T0.group.visible; this.engine.scene.remove(T0.group); T0.chunks.forEach((c) => c.m.geometry.dispose()); T0.mat.dispose();
+    const T = this.terrain = new Terrain(size, res); T.carve = (x, z, b) => this.carve(x, z, b); T.group.visible = vis; this.engine.scene.add(T.group);
+    return true;
+  }
+  // Leere Fläche (size in Metern, seit v0.17.1; ohne Angabe die bisherige Größe)
+  blank(size) {
+    if (size) { const R = rasterFuer(size); this.setTerrain(R.size, R.res); }
     this.terrain.h.fill(0); this.terrain.paint.fill(0); this.setRoads([]); this.setHouses([]); this.objs.clear(); this.veg.fromJSON({}); this.name = "Neue Map"; this.race = null; this.rebuildAll();
   }
   // Standard-Hub (Leaarn): sanfte Hügel, Rundstraße, Zuhause (Starterhaus) mit Zufahrt auf einer kleinen Ebene, Wald und Wiese
   standard() {
+    this.setTerrain(MAP_STD, MAP_STD / 4);
     const T = this.terrain, n = T.n, R = rng(4242), HX = 0, HZ = 92;
     this.objs.clear(); this.race = null;
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {

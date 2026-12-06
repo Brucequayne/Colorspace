@@ -2,11 +2,11 @@
 // Kamera: rechte Maustaste drehen, mittlere Maustaste (oder Umschalt + rechte) verschieben, Mausrad zoomen, WASD bewegen.
 import * as THREE from "three";
 import { t, addTexts, L2, tl, clamp, lerp, el, esc, fmt, store, KEYS, PR } from "rc/core.js";
-import { LAYERS } from "rc/terrain.js";
+import { LAYERS, rasterFuer, MAP_STD } from "rc/terrain.js";
 import { TYPES } from "rc/vegetation.js";
 import { Road, TYPEN, KMODES } from "rc/road.js";
-import { OBJEKTE, objName, istAuto, einrasten } from "rc/objekte.js";
-import { spielAuto, farbName } from "rc/spielautos.js";
+import { OBJEKTE, objName, istAuto, einrasten, KAM_DEF, kameraPose, kameraFokus } from "rc/objekte.js";
+import { spielAuto, farbName, SPIELAUTOS } from "rc/spielautos.js";
 import { GateMarkers, gateAt, normRace, raceOk } from "rc/race.js";   // Rennstrecke (seit Raycrr v0.12)
 import { download, loadText, autosave, loadStandard } from "rc/sceneio.js";
 import { HOUSES } from "rc/haeuser.js";
@@ -77,6 +77,15 @@ addTexts({
   fName: L2("Streckenname", "Track name"), fExport: L2("Exportieren (.txt)", "Export (.txt)"), fImport: L2("Importieren (.txt)", "Import (.txt)"), fNew: L2("Neue leere Fläche", "New blank area"), fStd: L2("Standardkarte (Hub) laden", "Load standard map (hub)"),
   fNote: L2("Die Map wird automatisch im Browser gespeichert. Für das Spiel: exportieren und mir die .txt schicken.", "The map is saved automatically in the browser. For the game: export and send me the .txt."),
   hsFix: L2("Fertige Häuser", "Finished houses"), hsShops: L2("Läden (Spieler kaufen dort mit E ein)", "Shops (players buy there with E)"), hsLocal: L2("Aus dem Haus-Editor (lokal)", "From the house editor (local)"), hsNoLocal: L2("Noch keine – im Haus-Editor bauen.", "None yet – build some in the house editor."),
+  mSize: L2("Größe der neuen Map", "Size of the new map"), mSizeOwn: L2("Eigene Größe (m)", "Custom size (m)"), mapNow: L2("Diese Map: {s} × {s} m · Raster {c} m", "This map: {s} × {s} m · grid {c} m"),
+  mNewBtn: L2("Neue leere Map ({s} × {s} m)", "New blank map ({s} × {s} m)"), mSizeHint: L2("Kleine Maps (z. B. 20 × 20 m für Showcase, Garage, Fahrzeugwahl) bekommen ein feineres Raster: bis 40 m 0,5 m, bis 160 m 1 m, bis 640 m 2 m, sonst 4 m. Außerhalb der Fläche ist nichts.", "Small maps (e.g. 20 × 20 m for showcase, garage, car selection) get a finer grid: up to 40 m 0.5 m, up to 160 m 1 m, up to 640 m 2 m, otherwise 4 m. Outside the area there is nothing."),
+  oHelfer: L2("Szene", "Scene"), oHelferH: L2("Platzhalter und Kamera sind nur im Map-Editor sichtbar. Sie zeigen mir, wo in deiner Szene die Autos stehen und von wo man schaut.", "Placeholders and camera are only visible in the map editor. They show me where the cars stand in your scene and where it is viewed from."),
+  oRotSel: L2("Drehung", "Rotation"), opNr: L2("Nummer", "Number"), opCar: L2("Vorschau-Auto", "Preview car"), opNone: L2("keins", "none"),
+  okH: L2("Höhe über Boden", "Height above ground"), okP: L2("Neigung nach unten", "Tilt down"), okR: L2("Rollen", "Roll"), okMM: L2("Brennweite", "Focal length"), okFS: L2("Blende", "Aperture"),
+  okAF: L2("Fokus automatisch auf den nächsten Auto-Platzhalter im Bild", "Focus automatically on the nearest car placeholder in view"), okFD: L2("Fokus-Abstand", "Focus distance"),
+  okInfo: L2("Fokus {d} m · scharf von ca. {a} bis {b} m", "Focus {d} m · sharp from approx. {a} to {b} m"), okView: L2("Durch die Kamera schauen (V)", "Look through the camera (V)"), okViewEnd: L2("Kamera-Vorschau beenden (V / Esc)", "End camera preview (V / Esc)"),
+  okHint: L2("Kleine Blendenzahl (f/1,4) = wenig Schärfe, weicher Hintergrund. Lange Brennweite verstärkt das. Bildausschnitt in der Vorschau = dein Fenster; der gelbe Rahmen zeigt 16:9.", "Small f-number (f/1.4) = shallow focus, soft background. A long focal length increases it. Frame in the preview = your window; the yellow frame shows 16:9."),
+  okLive: L2("Kamera-Vorschau · {mm} mm · f/{fs} · Fokus {d} m", "Camera preview · {mm} mm · f/{fs} · focus {d} m"),
   tObj: L2("Objekte", "Objects"), oAssets: L2("Assets", "Assets"), oRot: L2("Drehung (R)", "Rotation (R)"), oAuto: L2("Zur Straße ausrichten", "Face the road"),
   oCount: L2("{n} Objekte auf der Map", "{n} objects on the map"), oSel: L2("Gewähltes Objekt", "Selected object"), oDel: L2("Objekt löschen", "Delete object"),
   oHelp: L2("Klick ins Freie setzt das gewählte Asset (auf Straße und Gehweg in deren Höhe). Klick auf ein Objekt wählt es, Ziehen verschiebt es. R dreht um 15° (Umschalt: 90°), Entf löscht, Esc hebt die Auswahl auf. Laternen drehen ihren Ausleger automatisch zur nächsten Straße.", "Click on free ground places the selected asset (on roads and sidewalks at their height). Click an object to select it, drag to move it. R rotates by 15° (Shift: 90°), Del deletes, Esc deselects. Lamps turn their arm towards the nearest road automatically."),
@@ -93,6 +102,9 @@ const GC = { on: "#C6C5B9", up: "#4A6D7C", down: "#ED6A5E", br: "#62929E", x: "#
 const GCc = {}; Object.keys(GC).forEach((k) => { GCc[k] = new THREE.Color(GC[k]); });
 const TOOLS = [["terrain", "tTerrain"], ["paint", "tPaint"], ["road", "tRoad"], ["veg", "tVeg"], ["house", "tHouse"], ["obj", "tObj"], ["env", "tEnv"], ["race", "tRace"], ["file", "tFile"]];
 
+// Kamera (seit v0.17.1): Blendenreihe und Schärfebereich (Zerstreuungskreis 0,03 mm, Vollformat)
+const FSTOPS = [1.2, 1.4, 1.8, 2, 2.8, 4, 5.6, 8, 11, 16, 22];
+function schaerfe(mm, N, s) { const f = mm / 1000, H = f * f / (N * 0.00003) + f, a = s * (H - f) / (H + s - 2 * f), b = s >= H ? Infinity : s * (H - f) / (H - s); return [a, b]; }
 export class Editor {
   constructor(app) {
     this.app = app; this.world = app.world; this.eng = app.engine;
@@ -125,12 +137,14 @@ export class Editor {
     c.addEventListener("pointerdown", this.onDown); window.addEventListener("pointermove", this.onMove); window.addEventListener("pointerup", this.onUp);
     c.addEventListener("wheel", this.onWheel, { passive: false }); c.addEventListener("contextmenu", this.onCtx);
     this.rebuildHandles();
+    this.world.objs.zeigeHelfer(true, true); this.camView = null;
   }
   dispose() {
     const c = this.eng.renderer.domElement;
     c.removeEventListener("pointerdown", this.onDown); window.removeEventListener("pointermove", this.onMove); window.removeEventListener("pointerup", this.onUp);
     c.removeEventListener("wheel", this.onWheel); c.removeEventListener("contextmenu", this.onCtx);
     this.setGhost(null);
+    this.eng.dof = null; this.world.objs.zeigeHelfer(false, true);   // Szenen-Helfer nur im Editor (seit v0.17.1)
     this.world.veg.limit = true; if (this.selM) { this.eng.scene.remove(this.selM); this.selM.geometry.dispose(); }
     this.eng.scene.remove(this.ring); this.eng.scene.remove(this.handles); this.eng.scene.remove(this.pv); this.eng.scene.remove(this.gm); this.eng.scene.remove(this.gl); this.eng.scene.remove(this.mk); this.gates.dispose(); this.root.remove(); this.saveUI();
   }
@@ -189,10 +203,12 @@ export class Editor {
     } else if (s.tool === "obj") {
       const O = this.osel;
       h = "<h3>" + t("tObj") + '</h3><p class="rc-dim">' + fmt(t("oCount"), { n: w.objs.list.length }) + "</p><h4>" + t("oAssets") + '</h4><div class="rc-groups">' +
-        Object.keys(OBJEKTE).filter((k) => !istAuto(k)).map((k) => '<button data-seg="ok" data-v="' + k + '" aria-pressed="' + (s.ok === k) + '">' + esc(objName(k)) + "</button>").join("") + "</div>" +
+        Object.keys(OBJEKTE).filter((k) => !istAuto(k) && !OBJEKTE[k].helper).map((k) => '<button data-seg="ok" data-v="' + k + '" aria-pressed="' + (s.ok === k) + '">' + esc(objName(k)) + "</button>").join("") + "</div>" +
         "<h4>" + t("oAutos") + '</h4><div class="rc-groups">' + Object.keys(OBJEKTE).filter(istAuto).map((k) => { const A = spielAuto(OBJEKTE[k].auto); return '<button data-seg="ok" data-v="' + k + '" aria-pressed="' + (s.ok === k) + '">' + esc(objName(k)) + ' <small class="rc-dim">' + euro0(A.preis) + "</small></button>"; }).join("") + '</div><p class="rc-dim">' + t("oAnker") + "</p>" +
+        "<h4>" + t("oHelfer") + '</h4><div class="rc-groups">' + Object.keys(OBJEKTE).filter((k) => OBJEKTE[k].helper).map((k) => '<button data-seg="ok" data-v="' + k + '" aria-pressed="' + (s.ok === k) + '">' + esc(objName(k)) + "</button>").join("") + '</div><p class="rc-dim">' + t("oHelferH") + "</p>" +
         chk("oauto", t("oAuto"), s.oauto) + sl("oa", t("oRot"), 0, 345, 15, s.oa, "°");
-      if (O) h += '<div class="rc-box"><b>' + t("oSel") + '</b> <span class="rc-dim">' + esc(objName(O.e.k)) + '</span>' + (istAuto(O.e.k) ? (() => { const A = spielAuto(OBJEKTE[O.e.k].auto); return '<p class="rc-dim">' + t("oLack") + '</p><div class="rc-lack">' + A.farben.map((f, i) => '<button data-olack="' + i + '" title="' + esc(farbName(A, i)) + '" aria-pressed="' + ((O.e.l || 0) === i) + '" style="background:' + f[1] + '"></button>').join("") + "</div>"; })() : "") + '<div class="rc-btns"><button data-e="odel">' + t("oDel") + "</button></div></div>";
+      if (O && OBJEKTE[O.e.k] && OBJEKTE[O.e.k].helper) h += '<div class="rc-box"><b>' + t("oSel") + '</b> <span class="rc-dim">' + esc(objName(O.e.k)) + "</span>" + this.helferUI(O, sl, chk) + '<div class="rc-btns"><button data-e="odel">' + t("oDel") + "</button></div></div>";
+      else if (O) h += '<div class="rc-box"><b>' + t("oSel") + '</b> <span class="rc-dim">' + esc(objName(O.e.k)) + '</span>' + (istAuto(O.e.k) ? (() => { const A = spielAuto(OBJEKTE[O.e.k].auto); return '<p class="rc-dim">' + t("oLack") + '</p><div class="rc-lack">' + A.farben.map((f, i) => '<button data-olack="' + i + '" title="' + esc(farbName(A, i)) + '" aria-pressed="' + ((O.e.l || 0) === i) + '" style="background:' + f[1] + '"></button>').join("") + "</div>"; })() : "") + '<div class="rc-btns"><button data-e="odel">' + t("oDel") + "</button></div></div>";
       h += "<p>" + t("oHelp") + "</p>";
     } else if (s.tool === "veg") {
       const V = w.veg, G = V.groups, g = G[clamp(s.vg, 0, G.length - 1)];
@@ -240,7 +256,7 @@ export class Editor {
       this.status(fmt(t("rsRace"), { k: t(s.gk === "cp" ? "raCp" : s.gk === "finish" ? "raFin" : lap ? "raSF" : "raStart") }));
     } else if (s.tool === "file") {
       h = "<h3>" + t("tFile") + '</h3><label class="rc-row"><span>' + t("fName") + '</span><input type="text" data-k="fname" value="' + esc(w.name) + '"></label>' +
-        '<div class="rc-btns rc-col"><button data-e="export" class="rc-pri">' + t("fExport") + '</button><button data-e="import">' + t("fImport") + '</button><button data-e="std">' + t("fStd") + '</button><button data-e="blank">' + t("fNew") + "</button></div><p>" + t("fNote") + "</p>";
+        '<div class="rc-btns rc-col"><button data-e="export" class="rc-pri">' + t("fExport") + '</button><button data-e="import">' + t("fImport") + '</button><button data-e="std">' + t("fStd") + '</button>' + "</div>" + this.sizeUI() + "<p>" + t("fNote") + "</p>";
     }
     P.innerHTML = h;
     this.ring.visible = s.tool === "terrain" || s.tool === "paint" || s.tool === "veg";
@@ -252,6 +268,42 @@ export class Editor {
     function fmtv(v, st) { return st < 1 ? (+v).toFixed(st < 0.1 ? 2 : 1) : v; }
   }
   status(msg) { const e = this.root.querySelector("#rc-st"); if (e) e.textContent = msg || ""; }
+  // Map-Größe für „Neue leere Map“ (seit v0.17.1)
+  sizeUI() {
+    const T = this.world.terrain, n = (v) => String(+(+v).toFixed(1)).replace(".", ","), R = rasterFuer(this.s.msize || MAP_STD);
+    return "<h4>" + t("mSize") + '</h4><p class="rc-dim">' + fmt(t("mapNow"), { s: n(T.size), c: n(T.cell) }) + '</p><div class="rc-groups">' +
+      [20, 40, 80, 160, 320, 640, 1440].map((v) => '<button data-seg="msize" data-v="' + v + '" aria-pressed="' + (+this.s.msize === v) + '">' + v + " m</button>").join("") + "</div>" +
+      '<label class="rc-row"><span>' + t("mSizeOwn") + '</span><input type="text" inputmode="numeric" data-k="msize" value="' + n(R.size) + '"></label>' +
+      '<div class="rc-btns rc-col"><button data-e="blank">' + fmt(t("mNewBtn"), { s: n(R.size) }) + '</button></div><p class="rc-dim">' + t("mSizeHint") + "</p>";
+  }
+  // Szenen-Helfer (seit v0.17.1): Felder für Auto-Platzhalter und Szenen-Kamera
+  helferUI(O, sl, chk) {
+    const e = O.e, rot = ((((e.a || 0) + 180) % 360) + 360) % 360 - 180;
+    let h = sl("o_a", t("oRotSel"), -180, 180, 0.5, +rot.toFixed(1), "°");
+    if (e.k === "autoplatz") {
+      h += sl("o_nr", t("opNr"), 1, 12, 1, e.nr || 1, "") + '<p class="rc-dim">' + t("opCar") + '</p><div class="rc-groups"><button data-ocar="" aria-pressed="' + !e.car + '">' + t("opNone") + "</button>" +
+        SPIELAUTOS.map((a) => '<button data-ocar="' + a.id + '" aria-pressed="' + (e.car === a.id) + '">' + esc(a.def.name) + "</button>").join("") + "</div>";
+      const A = e.car && spielAuto(e.car); if (A) h += '<div class="rc-lack">' + A.farben.map((f, i) => '<button data-olack="' + i + '" title="' + esc(farbName(A, i)) + '" aria-pressed="' + ((e.l || 0) === i) + '" style="background:' + f[1] + '"></button>').join("") + "</div>";
+    } else if (e.k === "kamera") {
+      const k = Object.assign({}, KAM_DEF, e), fi = FSTOPS.reduce((b, v, i) => (Math.abs(v - k.fs) < Math.abs(FSTOPS[b] - k.fs) ? i : b), 0), d = kameraFokus(e, this.world), r = schaerfe(k.mm, k.fs, d), n1 = (v) => String(+v.toFixed(v < 10 ? 2 : 1)).replace(".", ",");
+      h += sl("o_ch", t("okH"), 0.1, 20, 0.05, k.ch, " m") + sl("o_cp", t("okP"), -45, 85, 0.5, k.cp, "°") + sl("o_cr", t("okR"), -30, 30, 0.5, k.cr, "°") +
+        sl("o_mm", t("okMM"), 14, 200, 1, k.mm, " mm") + sl("o_fsi", t("okFS"), 0, FSTOPS.length - 1, 1, fi, "").replace('<em id="pv-o_fsi">' + fi + "</em>", '<em id="pv-o_fsi">f/' + String(FSTOPS[fi]).replace(".", ",") + "</em>") +
+        chk("o_af", t("okAF"), !(k.fd > 0)) + (k.fd > 0 ? sl("o_fd", t("okFD"), 0.3, 100, 0.1, k.fd, " m") : "") +
+        '<p class="rc-dim" id="rc-okinfo">' + fmt(t("okInfo"), { d: n1(d), a: n1(r[0]), b: r[1] === Infinity ? "∞" : n1(r[1]) }) + "</p>" +
+        '<div class="rc-btns rc-col"><button data-e="camview" class="rc-pri">' + t(this.camView === O ? "okViewEnd" : "okView") + '</button></div><p class="rc-dim">' + t("okHint") + "</p>";
+    }
+    return h;
+  }
+  // Durch die Szenen-Kamera schauen: Pose, Bildwinkel aus der Brennweite, Schärfentiefe in der Engine
+  camViewSet(o) {
+    this.camView = o || null; const W = this.world;
+    W.objs.zeigeHelfer(true, !o); if (!o) this.eng.dof = null;
+    let lab = this.root.querySelector("#rc-camlab"); if (o && !lab) { lab = el("div", "rc-camlab", ""); lab.id = "rc-camlab"; this.root.appendChild(lab); this.frame = el("div", "rc-camframe", ""); this.root.appendChild(this.frame); }
+    if (!o && lab) { lab.remove(); if (this.frame) this.frame.remove(); this.frame = null; }
+    this.root.classList.toggle("rc-camviewing", !!o);
+    if (this.s.tool === "obj") this.panel();
+  }
+  kamerasNeu() { this.world.objs.list.forEach((o) => { if (o.e.k === "kamera" && !(o.e.fd > 0)) this.world.objs.neu(o); }); }
   // Haus fein drehen (seit v0.27): Schritte bis 0,1°
   /* Haus-Höhe fein (seit v0.28) und Werte direkt setzen */
   hhoch(d) { const H = this.hsel; if (!H) return; this.push(); H.e.y = +((+H.e.y || 0) + d).toFixed(2); H.place(); this.world.housesChanged(); autosave(this.world); this.panel(); }
@@ -262,6 +314,7 @@ export class Editor {
   }
   hdreh(d) { const H = this.hsel; if (!H) return; this.push(); H.e.a = +((((H.e.a || 0) + d) % 360 + 360) % 360).toFixed(1); H.place(); this.world.housesChanged(); autosave(this.world); this.panel(); }
   click(e) {
+    const oc = e.target.closest("[data-ocar]"); if (oc && this.osel) { this.push(); const v = oc.getAttribute("data-ocar"); this.osel.e.car = v || undefined; this.osel.e.l = undefined; this.world.objs.neu(this.osel); this.panel(); autosave(this.world); return; }
     const lk = e.target.closest("[data-olack]"); if (lk && this.osel) { this.push(); this.osel.e.l = +lk.getAttribute("data-olack") || undefined; this.world.objs.neu(this.osel); this.panel(); autosave(this.world); return; }
     const tb = e.target.closest("[data-tool]"); if (tb) { this.setTool(tb.getAttribute("data-tool")); return; }
     const hs = e.target.closest("[data-hs]"); if (hs) { const H = this.world.houses[+hs.getAttribute("data-hs")]; if (H) { if (this.hmove) this.moveCancel(); this.hsel = H; this.cam.x = H.e.x; this.cam.z = H.e.z; this.cam.dist = Math.min(this.cam.dist, 60); this.panel(); this.saveUI(); } return; }
@@ -279,6 +332,7 @@ export class Editor {
     const b = e.target.closest("[data-e]"); if (!b) return;
     const a = b.getAttribute("data-e"), w = this.world, R = this.rd(), p = this.pt();
     if (a === "undo") this.doUndo(); else if (a === "redo") this.doRedo();
+    else if (a === "camview") { const o = this.osel && this.osel.e.k === "kamera" ? this.osel : null; this.camViewSet(this.camView || !o ? null : o); }
     else if (a === "drive") { autosave(w, true); this.app.go("drive", { fromEditor: true }); }
     else if (a === "gtest") { autosave(w, true); this.app.go("drive", { fromEditor: true, race: true }); }
     else if (a === "gflip") this.raceKey({ code: "KeyR" }); else if (a === "gdel") this.raceKey({ code: "Delete" }); else if (a === "gup") this.raceKey({ code: "Comma" }); else if (a === "gdown") this.raceKey({ code: "Period" });
@@ -310,7 +364,8 @@ export class Editor {
     else if (a === "std" || a === "blank") {
       if (!confirmLite(t("fSure"))) return; this.push();
       const done = () => { this.selNone(); this.rebuildHandles(); this.panel(); autosave(w); };
-      if (a === "std") loadStandard(w, PR.stamp).then((ok) => { if (!ok) w.standard(); done(); }); else { w.blank(); done(); }   // Standardkarte aus raycrr/maps/hub.txt (seit v0.20)
+      if (a === "std") loadStandard(w, PR.stamp).then((ok) => { if (!ok) w.standard(); done(); });
+      else { const R = rasterFuer(this.s.msize || MAP_STD); w.blank(R.size); this.cam.x = 0; this.cam.z = 0; this.cam.dist = clamp(R.size * 1.1, 6, 420); done(); }   // Größe seit v0.17.1   // Standardkarte aus raycrr/maps/hub.txt (seit v0.20)
     }
   }
   input(e) {
@@ -321,6 +376,14 @@ export class Editor {
       this.s[k] = v; const R0 = this.rd(); if (R0 && R0.typ === "strecke") { if (!this.sliding) { this.push(); this.sliding = true; } if (k === "stw") R0.tw = v; else R0.kw = v; this.roadEdit(false); }
       return;
     }
+    if (/^o_/.test(k) && this.osel) {   // Szenen-Helfer (seit v0.17.1)
+      const O = this.osel, E = O.e; if (!this.sliding && e.target.type === "range") { this.push(); this.sliding = true; }
+      if (k === "o_af") { this.push(); E.fd = v ? 0 : +kameraFokus(E, w).toFixed(1); w.objs.neu(O); autosave(w); this.panel(); return; }
+      if (k === "o_a") E.a = (+v + 360) % 360; else if (k === "o_fsi") E.fs = FSTOPS[+v]; else E[k.slice(2)] = +v;
+      if (k === "o_fsi" && lab) lab.textContent = "f/" + String(E.fs).replace(".", ",");
+      w.objs.neu(O); if (E.k === "autoplatz") this.kamerasNeu(); return;
+    }
+    if (k === "msize") { this.s.msize = v; return; }
     if (k in this.s) { this.s[k] = v; if (k === "rh") this.preview(); if (k === "ha") this.hgk = ""; return; }
     if ((k === "hrot" || k === "hy") && this.hsel) { if (!this.sliding) { this.push(); this.sliding = true; } if (k === "hrot") this.hsel.e.a = v; else this.hsel.e.y = v; this.hsel.place(); const nf = this.root.querySelector('[data-n="' + k + '"]'); if (nf) nf.value = (+v).toFixed(k === "hy" ? 2 : 1).replace(".", ","); return; }
     if (k === "py" || k === "pw" || k === "pb") {
@@ -352,6 +415,8 @@ export class Editor {
     }
     if (k === "gadd" && e.target.value) { const g = w.veg.groups[this.s.vg]; g.items.push({ t: e.target.value, p: 50 }); this.panel(); autosave(w); return; }
     if (k === "hhome" && this.hsel) { this.push(); w.houses.forEach((h) => { delete h.e.home; }); if (e.target.checked) this.hsel.e.home = true; autosave(w); return; }
+    if (/^o_/.test(k || "") && this.sliding) { this.sliding = false; autosave(w); this.panel(); return; }
+    if (k === "msize") { const R = rasterFuer(String(this.s.msize).replace(",", ".")); this.s.msize = R.size; this.panel(); return; }
     if (this.sliding) { this.sliding = false; if (k === "stw" || k === "skw") this.roadEdit(true); if (k === "glaps" || k === "gw") autosave(w); if (k === "py" || k === "pw" || k === "pb" || k === "fall") this.roadEdit(true); if (k === "hrot" || k === "hy") { w.housesChanged(); autosave(w); } }
     if (k === "fname" || /^g/.test(k || "") || /^e/.test(k || "")) autosave(w);
     this.saveUI();
@@ -687,7 +752,9 @@ export class Editor {
       const hit = w.objs.at(g.x, g.z, Math.max(1, this.cam.dist * 0.012));
       if (hit) { this.osel = hit; this.push(); this.odrag = { o: hit, moved: false }; this.panel(); return; }
       const A = OBJEKTE[s.ok]; if (!A) return; this.push();
-      const fa = s.oauto && !A.noAuto ? w.objs.faceRoad(g.x, g.z) : null, en = { k: s.ok, x: g.x, z: g.z, y: A.noAuto ? w.terrain.heightAt(g.x, g.z, true) : w.objs.groundY(g.x, g.z), a: fa != null ? fa : s.oa };
+      const fa = s.oauto && !A.noAuto ? w.objs.faceRoad(g.x, g.z) : null, en = { k: s.ok, x: g.x, z: g.z, y: A.noAuto && !A.helper ? w.terrain.heightAt(g.x, g.z, true) : w.objs.groundY(g.x, g.z), a: fa != null ? fa : s.oa };
+      if (s.ok === "autoplatz") { en.nr = 1 + w.objs.list.reduce((m, o) => (o.e.k === "autoplatz" ? Math.max(m, o.e.nr || 1) : m), 0); en.car = "faro"; }
+      if (s.ok === "kamera") Object.assign(en, KAM_DEF);
       if (!A.noAuto) einrasten(w, en); this.osel = w.objs.add(en); this.boxCheck(); this.panel(); autosave(w); return;
     }
     if (s.tool === "house") {
@@ -723,7 +790,7 @@ export class Editor {
     }
     if (this.gdrag && this.btn === 0) { this.raceMove(e); return; }
     if (this.odrag && this.btn === 0) {
-      const g = this.groundHit(e.clientX, e.clientY); if (g) { const o = this.odrag.o, W = this.world, nA = (OBJEKTE[o.e.k] || {}).noAuto; o.e.x = g.x; o.e.z = g.z; o.e.y = nA ? W.terrain.heightAt(g.x, g.z, true) : W.objs.groundY(g.x, g.z); if (nA) { W.objs.place(o); this.odrag.moved = true; return; } if (this.s.oauto) { const fa = W.objs.faceRoad(g.x, g.z); if (fa != null) o.e.a = fa; } einrasten(W, o.e); W.objs.place(o); this.odrag.moved = true; }
+      const g = this.groundHit(e.clientX, e.clientY); if (g) { const o = this.odrag.o, W = this.world, nA = (OBJEKTE[o.e.k] || {}).noAuto; o.e.x = g.x; o.e.z = g.z; const hp = (OBJEKTE[o.e.k] || {}).helper; o.e.y = nA && !hp ? W.terrain.heightAt(g.x, g.z, true) : W.objs.groundY(g.x, g.z); if (nA) { if (hp) { W.objs.neu(o); if (o.e.k === "autoplatz") this.kamerasNeu(); } else W.objs.place(o); this.odrag.moved = true; return; } if (this.s.oauto) { const fa = W.objs.faceRoad(g.x, g.z); if (fa != null) o.e.a = fa; } einrasten(W, o.e); W.objs.place(o); this.odrag.moved = true; }
       return;
     }
     if (this.hmove && this.btn < 0) {   // Verschieben (seit v0.18): Haus folgt der Maus
@@ -750,7 +817,7 @@ export class Editor {
     if (this.s.tool === "road") this.preview();
   }
   endRoad() { if (this.place) { this.place = null; this.preview(); return; } if (this.sr < 0) return; this.selNone(); this.prune(); this.world.roadChanged(); this.rebuildHandles(); this.panel(); this.preview(); }
-  wheel(e) { e.preventDefault(); this.cam.dist = clamp(this.cam.dist * Math.exp(e.deltaY * 0.0012), 8, 1600); }
+  wheel(e) { e.preventDefault(); this.cam.dist = clamp(this.cam.dist * Math.exp(e.deltaY * 0.0012), 2, 1600);   /* seit v0.17.1 bis 2 m (kleine Maps) */ }
   key(e) {
     if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return false;
     if ((e.ctrlKey || e.metaKey) && e.code === "KeyZ") { e.shiftKey ? this.doRedo() : this.doUndo(); return true; }
@@ -760,6 +827,8 @@ export class Editor {
     if (this.s.tool === "race" && this.raceKey(e)) return true;   // Straßen neigen (Raycrr v0.1)
     if ((e.code === "KeyQ" || e.code === "KeyE") && !e.ctrlKey && !e.metaKey) return true;   // Kamera drehen (gehalten, siehe update)
     if ((e.code === "Delete" || e.code === "Backspace") && this.s.tool === "road") { const R = this.rd(); if (R && !this.pt()) { this.push(); this.world.removeRoad(R); if (!this.world.roads.length) this.world.addRoad(); this.selNone(); this.roadEdit(true); } return true; }
+    if (this.camView && e.code === "Escape") { this.camViewSet(null); return true; }
+    if (e.code === "KeyV" && !e.ctrlKey && !e.metaKey && (this.camView || this.s.tool !== "road")) { const o = this.camView ? null : this.osel && this.osel.e.k === "kamera" ? this.osel : this.world.objs.list.find((x) => x.e.k === "kamera"); if (this.camView || o) { this.camViewSet(o); return true; } }
     if (this.s.tool === "obj") {
       if ((e.code === "Delete" || e.code === "Backspace") && this.osel) { this.push(); this.world.objs.remove(this.osel); this.osel = null; this.boxCheck(); this.panel(); autosave(this.world); return true; }
       if (e.code === "KeyR") { const st = e.shiftKey ? 90 : 15; if (this.osel) { this.push(); this.osel.e.a = ((this.osel.e.a || 0) + st) % 360; this.world.objs.place(this.osel); this.boxCheck(); autosave(this.world); } else { this.s.oa = (this.s.oa + st) % 360; } this.panel(); this.saveUI(); return true; }
@@ -798,10 +867,20 @@ export class Editor {
       const rot = (inp.k("KeyQ") ? 1 : 0) - (inp.k("KeyE") ? 1 : 0); if (rot) c.yaw += rot * 1.9 * dt;   // Q/E halten: Kamera drehen (seit v0.17)
     }
     const lim = this.world.terrain.size / 2 + 20; c.x = clamp(c.x, -lim, lim); c.z = clamp(c.z, -lim, lim);
+    if (this.camView) {   // Kamera-Vorschau (seit v0.17.1)
+      const o = this.camView; if (this.world.objs.list.indexOf(o) < 0) { this.camViewSet(null); return; }
+      const P = kameraPose(o.e), k = Object.assign({}, KAM_DEF, o.e), d = kameraFokus(o.e, this.world), cam = this.eng.camera;
+      cam.position.copy(P.pos); cam.quaternion.copy(P.quat); if (Math.abs(cam.fov - P.fov) > 1e-3) { cam.fov = P.fov; cam.updateProjectionMatrix(); }
+      this.eng.dof = { focus: d, fs: k.fs, mm: k.mm }; this.eng.focus(P.pos.clone().addScaledVector(P.dir, Math.min(d, 60)));
+      this.ring.visible = false; this.handles.visible = false;
+      const lab = this.root.querySelector("#rc-camlab"); if (lab) lab.textContent = fmt(t("okLive"), { mm: Math.round(k.mm), fs: String(k.fs).replace(".", ","), d: String(+d.toFixed(1)).replace(".", ",") }) + " · V / Esc";
+      if (this.frame) { const W = innerWidth, H = innerHeight, fw = Math.min(W, H * 16 / 9), fh = fw * 9 / 16; Object.assign(this.frame.style, { width: fw + "px", height: fh + "px", left: (W - fw) / 2 + "px", top: (H - fh) / 2 + "px" }); }
+      return;
+    }
     const T = this.world.terrain; c.y = lerp(c.y, T.heightAt(c.x, c.z), 1 - Math.exp(-dt * 4));
     const cam = this.eng.camera, cp = Math.cos(c.pitch);
     cam.position.set(c.x + Math.sin(c.yaw) * cp * c.dist, c.y + Math.sin(c.pitch) * c.dist, c.z + Math.cos(c.yaw) * cp * c.dist);
-    const gy = T.heightAt(cam.position.x, cam.position.z) + 2; if (cam.position.y < gy) cam.position.y = gy;
+    const gy = T.heightAt(cam.position.x, cam.position.z) + (c.dist < 30 ? 0.3 : 2); if (cam.position.y < gy) cam.position.y = gy;
     cam.lookAt(c.x, c.y, c.z); if (cam.fov !== 55) { cam.fov = 55; cam.updateProjectionMatrix(); }
     this.eng.focus(new THREE.Vector3(c.x, c.y, c.z));
     if (this.handles.visible && this.hm) for (const h of this.hm) { const m = h.m, k = clamp(m.position.distanceTo(cam.position) * 0.011, 0.5, 30) * m.userData.k; m.scale.setScalar(k); }

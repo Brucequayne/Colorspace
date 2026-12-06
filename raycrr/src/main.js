@@ -16,6 +16,10 @@ import { autosave, savedIsCurrent, loadStandard, loadSaved, loadText, fetchTrack
 import { autoRace } from "rc/strecken.js";
 
 const CSS = `
+/* Raycrr v0.17.1: Kamera-Vorschau im Map-Editor */
+.rc-ed>.rc-camlab{position:absolute;left:50%;top:58px;transform:translateX(-50%);background:rgba(22,23,26,.85);color:#F2F0EA;font-weight:700;font-size:13px;padding:6px 12px;pointer-events:none;white-space:nowrap}
+.rc-ed>.rc-camframe{position:absolute;border:1px solid rgba(255,211,74,.75);box-shadow:0 0 0 9999px rgba(0,0,0,.28);pointer-events:none}
+.rc-camviewing .rc-tools,.rc-camviewing .rc-status{opacity:.25}
 /* Raycrr v0.17: Runden-Wahl, Auto-Wahl mit Vorschau und Fahrzeugwerten, lokale Autos rot */
 .rc-trwrap[hidden]{display:none!important}
 .rc-trlaps{display:inline-flex;align-items:center;gap:6px;margin-right:12px;color:#ED6A5E}.rc-trlaps select{padding:2px 4px;background:#26292E;color:#fff;border:1px solid #44474D;font:inherit;font-weight:700}
