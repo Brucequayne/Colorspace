@@ -191,7 +191,7 @@ export function autoModell(a, lack, world) {
   if (!d.mdl || !rn) { const m = new THREE.Mesh(new THREE.BoxGeometry(d.size[0], d.size[1], d.size[2]), new THREE.MeshLambertMaterial({ color: d.color })); m.position.y = d.size[1] / 2 + 0.3; g.add(m); return g; }
   const c = carAusModell(d, rn), h = d.R + d.rest * 0.25 - mountOf(d);   /* Fahrzeugmitte über dem Boden im Stand (Feder zu 75 % eingefedert) */
   c.group.position.y = h; c.wheels.forEach((w, i) => { const q = d.wheels[i]; w.pivot.position.set(q[0], mountOf(d) - d.rest * 0.25, q[1]); });
-  c.group.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+  c.group.traverse((m) => { if (m.isMesh && !m.userData.schattenProxy) m.receiveShadow = true; });   /* Schattenwurf regelt carAusModell (seit v0.17.2) */
   g.add(c.group); return g;
 }
 /* Auto auf den nächsten Anker eines Autohauses (Rampe/Stellplatz) einrasten, wenn näher als 3 m. Gibt true zurück, wenn eingerastet. */

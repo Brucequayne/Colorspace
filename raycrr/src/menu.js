@@ -35,7 +35,8 @@ addTexts({
   sGear: L2("Schaltung", "Gearbox"), sAuto: L2("Automatik", "Automatic"), sMan: L2("Manuell", "Manual"),
   sGearH: L2("Manuell: Umschalt hoch, F runter (über N bis R), Tanken dann mit G. Controller: B hoch, A runter, Handbremse X.", "Manual: Shift up, F down (via N to R), refuel with G then. Controller: B up, A down, handbrake X."),
   sSteer: L2("Lenkglättung", "Steering smoothing"), sSteerH: L2("Glättet die Tastatur-Lenkung ab 60 km/h, je schneller desto stärker. 0 % = aus, 100 % = Standard, 200 % = sehr weich.", "Smooths keyboard steering from 60 km/h, stronger the faster you go. 0 % = off, 100 % = default, 200 % = very soft."),
-  sShadow: L2("Schatten", "Shadows"), sScale: L2("Auflösung", "Resolution"), sOn: L2("An", "On"), sOff: L2("Aus", "Off"),
+  sShadow: L2("Schatten", "Shadows"), sScale: L2("Auflösung", "Resolution"), sOn: L2("An", "On"), sOff: L2("Aus", "Off"), sLow: L2("Niedrig", "Low"), sMid: L2("Mittel", "Medium"), sHigh: L2("Hoch", "High"),
+  sShadowH: L2("Niedrig = wie bisher (weich, großer Bereich). Mittel und Hoch: schärfere, genauere Schatten nahe am Auto, kosten mehr Grafikleistung.", "Low = as before (soft, large area). Medium and High: sharper, more precise shadows near the car, cost more graphics performance."),
   mSub: L2("Straßen bauen. Autos fahren. Rennen.", "Build roads. Drive cars. Race."),
   mFoot: L2("Version {v} · Grundlage aus Leaarn: Hub, Map-Editor mit neigbaren Straßen, Autos", "Version {v} · foundation from Leaarn: hub, map editor with banked roads, cars")
 });
@@ -52,7 +53,7 @@ export class Menu {
       '<button class="rc-mb rc-pri" data-m="tracks">' + t("mTracks") + (charakter() ? " <small>" + esc(t("mHi").replace("{n}", charakter().name)) + "</small>" : "") + "</button>" +
       '<button class="rc-mb" data-m="char">' + t("mChar") + "</button>" +
       '<details class="rc-set"><summary>' + t("mSet") + "</summary>" +
-      '<label>' + t("sShadow") + "</label>" + seg("shadows", [[true, "sOn"], [false, "sOff"]]) +
+      '<label>' + t("sShadow") + "</label>" + seg("shadows", [[false, "sOff"], ["low", "sLow"], ["mid", "sMid"], ["high", "sHigh"]]) + '<p class="rc-dim rc-shint2">' + t("sShadowH") + "</p>" +
       '<label>' + t("sScale") + "</label>" + seg("scale", [[0.6, "60 %"], [0.8, "80 %"], [1, "100 %"]]) +
       '<label>' + t("sGrass") + "</label>" + seg("grass", [[50, "50 m"], [100, "100 m"], [200, "200 m"], [0, "sFar"]]) + '<p class="rc-dim rc-shint2">' + t("sGrassH") + "</p>" +
       '<label>' + t("sGear") + "</label>" + seg("manual", [[false, "sAuto"], [true, "sMan"]]) + '<p class="rc-dim rc-shint2">' + t("sGearH") + "</p>" +

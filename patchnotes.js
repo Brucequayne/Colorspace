@@ -443,6 +443,13 @@ window.PATCHNOTES = {
       en: ["WeFX is here: a new video tool for creative effects, built like Frame Painter (large preview, player with I/O range, fullscreen, foldable bar)", "Effect chain: effects work one after another from top to bottom, each gets the result of the one before. Change the order by drag and drop on the handle or with the arrow keys", "Every effect has its own sliders, a mix slider for its strength, and can be switched off, duplicated and reset", "First three effects: wave, RGB split and pixel (blocks or dot grid)", "Export as Full HD MP4 at 24, 25, 30 or 60 frames per second, with sound and only inside the I/O range, plus single frame as PNG", "Each effect lives in its own file, so effects can grow as deep as needed later without making the tool shaky"] }
   ],
   raycrr: [
+    { v: "0.17.2", t: "2026-12-06T10:35:00+01:00",
+      de: ["Schatten in drei Stufen (Einstellungen): Niedrig (wie bisher, weich, großer Bereich), Mittel (doppelte Auflösung, genauer) und Hoch (noch feiner und mit scharfen Kanten). Bisher „An“ wird zu „Niedrig“.",
+           "Bei Mittel und Hoch liegt der Schattenbereich vor allem vor der Kamera, und die Schatten rasten auf das Raster der Schattenkarte ein. So flimmern die Kanten beim Fahren nicht.",
+           "Autos werfen jetzt richtige Schatten. Die Karosserie ist unten offen und warf deshalb fast keinen Schatten. Jetzt übernimmt das eine unsichtbare Schattenform des Autos, in allen Stufen."],
+      en: ["Shadows in three levels (settings): Low (as before, soft, large area), Medium (double resolution, more precise) and High (even finer with sharp edges). The old “On” becomes “Low”.",
+           "On Medium and High the shadow area sits mainly in front of the camera, and shadows snap to the shadow-map grid, so edges do not shimmer while driving.",
+           "Cars now cast proper shadows. The body is open underneath and therefore cast almost no shadow. An invisible shadow shape of the car now does this, on every level."] },
     { v: "0.17.1", t: "2026-12-06T10:20:00+01:00",
       de: ["Map-Editor: Bei „Neue leere Map“ stellst du jetzt die Größe ein, von 10 × 10 m bis 1440 × 1440 m (Schnellwahl 20, 40, 80, 160, 320, 640, 1440 m oder eigene Zahl). Kleine Maps bekommen ein feineres Raster (bis 40 m: 0,5 m), damit man auch auf 20 × 20 m sauber formen kann. Die Größe wird mit der Map exportiert.",
            "Neues Objekt „Auto-Platzhalter“ (Objekte → Szene): eine Fläche in Autogröße mit Pfeil nach vorne und Nummer. Darauf kann ein Vorschau-Auto in Lackfarbe stehen. Zeigt mir, wo in deiner Szene die Autos stehen sollen.",

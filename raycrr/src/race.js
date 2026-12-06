@@ -162,7 +162,7 @@ export class Ghost {
     this.world = world; const d = this.d = normCar(def), rn = world.engine.renderer;
     const m = d.mdl && rn ? carAusModell(d, rn) : carModel(d.color); this.group = m.group; this.wheels = m.wheels;
     this.group.traverse((o) => {
-      if (!o.isMesh) return; const ms = Array.isArray(o.material) ? o.material : [o.material];
+      if (!o.isMesh) return; if (o.userData.schattenProxy) { o.visible = false; return; } const ms = Array.isArray(o.material) ? o.material : [o.material];
       const nm = ms.map((x) => { const c = x.clone(); c.transparent = true; c.opacity = 0.32; c.depthWrite = false; if (c.emissive) c.emissive.set(0x000000); return c; });
       o.material = Array.isArray(o.material) ? nm : nm[0]; o.castShadow = false; o.receiveShadow = false;
     });

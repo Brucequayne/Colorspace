@@ -3,6 +3,14 @@ import * as THREE from "three";
 import { clamp, lerp, DEG } from "rc/core.js";
 
 const C = (h) => new THREE.Color(h);
+// Schatten-Stufen (seit Raycrr v0.17.2). map = Auflösung der Schattenkarte, half = halbe Breite des Schattenbereichs (m), nb = Versatz gegen Flimmern,
+// fwd = Bereich um diesen Anteil in Blickrichtung verschieben (mehr Schatten im Bild), pcf = scharfe Kanten mit leichter Glättung statt weicher Kante
+export const SCHATTEN = {
+  low: { map: 2048, half: 90, bias: -0.0003, nb: 0.2, fwd: 0, pcf: false },          // bisherige Einstellung (≈ 9 cm je Schattenpunkt); Versatz 0,5 → 0,2, sonst verschwinden Autoschatten
+  mid: { map: 4096, half: 70, bias: -0.0003, nb: 0.14, fwd: 0.35, pcf: false },       // ≈ 3,4 cm
+  high: { map: 4096, half: 42, bias: -0.00012, nb: 0.045, fwd: 0.45, pcf: true }     // ≈ 2 cm, scharf
+};
+export const schattenStufe = (v) => (v === false || v === "off" ? null : v === true || !SCHATTEN[v] ? "low" : v);
 // weicher Lichtschein und Ring für Sonne und Linsenreflex (Canvas-Texturen, seit v0.21.1)
 function glowTexture() {
   const cv = document.createElement("canvas"); cv.width = cv.height = 128; const g = cv.getContext("2d"), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
@@ -88,7 +96,15 @@ export class Engine {
   // Schatten folgen dem Blickpunkt (Kamera-Ziel bzw. Auto)
   focus(v) {
     this.focusAt.copy(v);
-    const s = this.sun; s.target.position.copy(v); s.position.copy(v).addScaledVector(this.sunDir, 300);
+    const s = this.sun, S = this.sh || SCHATTEN.low, p = this._fp || (this._fp = new THREE.Vector3());
+    p.copy(v);
+    if (S.fwd) { const d = this.camera.getWorldDirection(this._fd || (this._fd = new THREE.Vector3())); d.y = 0; if (d.lengthSq() > 1e-6) p.addScaledVector(d.normalize(), S.half * S.fwd); }   // mehr Schatten vor der Kamera
+    // auf das Raster der Schattenkarte einrasten: Schattenkanten flimmern beim Fahren nicht
+    const z = this.sunDir, x = this._sx || (this._sx = new THREE.Vector3()), y = this._sy || (this._sy = new THREE.Vector3());
+    x.set(0, 1, 0).cross(z); if (x.lengthSq() < 1e-6) x.set(1, 0, 0); x.normalize(); y.copy(z).cross(x);
+    const tex = 2 * S.half / S.map, px = p.dot(x), py = p.dot(y);
+    p.addScaledVector(x, Math.round(px / tex) * tex - px).addScaledVector(y, Math.round(py / tex) * tex - py);
+    s.target.position.copy(p); s.position.copy(p).addScaledVector(this.sunDir, 300);
     this.place();
   }
   // Himmel und Sonnenscheibe immer knapp innerhalb der Sichtweite um die Kamera
@@ -115,7 +131,15 @@ export class Engine {
   }
   quality(q) {
     Object.assign(this.q, q);
-    this.renderer.shadowMap.enabled = !!this.q.shadows; this.sun.castShadow = !!this.q.shadows;
+    const st = schattenStufe(this.q.shadows), s = this.sun, r = this.renderer;
+    r.shadowMap.enabled = !!st; s.castShadow = !!st;
+    if (st) {
+      const S = this.sh = SCHATTEN[st], sc = s.shadow.camera;
+      if (s.shadow.mapSize.x !== S.map) { s.shadow.mapSize.set(S.map, S.map); if (s.shadow.map) { s.shadow.map.dispose(); s.shadow.map = null; } }
+      sc.left = -S.half; sc.right = S.half; sc.top = S.half; sc.bottom = -S.half; sc.updateProjectionMatrix();
+      s.shadow.bias = S.bias; s.shadow.normalBias = S.nb; s.shadow.radius = S.pcf ? 1.4 : 1;
+      r.shadowMap.type = S.pcf ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap; r.shadowMap.needsUpdate = true;
+    }
     this.scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { m.needsUpdate = true; }); });
     this.resize();
   }

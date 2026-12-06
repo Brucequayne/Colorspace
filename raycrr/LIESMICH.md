@@ -298,3 +298,8 @@ Große Schlüssel (Liste `BIG` in `src/core.js`) liegen in IndexedDB (Datenbank 
   - Zusatzfelder kommen über `extra` mit in den Export (`extraOut`).
 - **Schärfentiefe** (`engine.js` `renderDOF`, an mit `engine.dof = { focus, fs, mm }`): Szene + Tiefe in ein Render-Target (HalfFloat, 4× MSAA), dann ein Bokeh-Durchgang (goldener Winkel, ca. 130 Proben, Radius max. 3 % der Bildhöhe). Zerstreuungskreis physikalisch: c = f²/(N·(s−f))·|d−s|/d.
 - Editor: `helferUI`, `camViewSet(o)` (Taste V, Esc beendet), `kamerasNeu()` (Auto-Fokus nach Verschieben von Platzhaltern). Für Noahs Szenen (Fahrzeugwahl, Garage, Showcase): Map-Export laden, an jeden `autoplatz` das gewählte Auto setzen, Blick und Schärfe aus `kamera` übernehmen.
+
+## Update v0.17.2 (06.12.2026): Schatten
+- `engine.js` `SCHATTEN` (Stufen low/mid/high) + `schattenStufe(v)`; Einstellung `settings.shadows` = false | "low" | "mid" | "high" (alt `true` → "low", Umstellung in main.js). `quality()` setzt Kartengröße (2048/4096/4096), Bereich (±90/±70/±42 m), Bias/normalBias (0,2/0,14/0,045), Typ (PCFSoft, bei Hoch PCF mit radius 1,4).
+- `focus(v)`: Bereich bei Mittel/Hoch um `fwd` × half in Blickrichtung verschoben, Mittelpunkt auf das Raster der Schattenkarte eingerastet (kein Kantenflimmern).
+- Autoschatten: Die Karosserie aus dem Auto-Ersteller ist einseitig und unten offen (von oben fehlen die Rückseiten, mit normalBias 0,5 blieb fast nichts). `carAusModell` setzt `castShadow = false` am Körper und hängt eine unsichtbare Kopie (`SCHATTEN_MAT`: colorWrite aus, `shadowSide` beidseitig, `userData.schattenProxy`) an, um 3 % zur Mitte verkleinert (kein Streifen-Flimmern auf der echten Oberfläche). Ghost blendet sie aus, `autoModell` (objekte.js) setzt am Proxy kein receiveShadow.

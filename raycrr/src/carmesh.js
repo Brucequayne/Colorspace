@@ -434,12 +434,18 @@ export function tireGeo(t, renderer, sx) { return geoAus(meshTris(t, false, sx),
 
 // ---------- Fertiges Auto fürs Spiel (gleiche Schnittstelle wie carModel: group + wheels[{ pivot, mesh }]) ----------
 const CACHE = new Map();
+const SCHATTEN_MAT = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, shadowSide: THREE.DoubleSide });
 export function carAusModell(d, renderer) {
   const m = d.mdl, sp = specAusModell(Object.assign({}, d, { wheels: d.wheels.map((w) => w.slice()) })), key = JSON.stringify(m);
   let c = CACHE.get(key);
   if (!c) { const tf = feinReifen(m.tf), tr = feinReifen(m.tr); c = { body: bodyGeo(m, renderer), tf: [tireGeo(tf, renderer, false), tireGeo(tf, renderer, true)], tr: [tireGeo(tr, renderer, false), tireGeo(tr, renderer, true)] }; CACHE.set(key, c); if (CACHE.size > 6) CACHE.delete(CACHE.keys().next().value); }
   const H0 = d.R + d.rest * 0.25 - d.mountY, g = new THREE.Group(), b = new THREE.Mesh(c.body.geo, c.body.mats);
-  b.position.set(0, -H0, -sp.dz); b.castShadow = true; b.receiveShadow = true; g.add(b);
+  b.position.set(0, -H0, -sp.dz); b.castShadow = false; b.receiveShadow = true; g.add(b);
+  // Schatten-Körper (seit v0.17.2): Die Karosserie ist unten offen und einseitig, von oben gesehen fehlten ihr die Rückseiten → kaum Schatten.
+  // Darum wirft eine unsichtbare, um 3 % zur Mitte verkleinerte Kopie den Schatten von beiden Seiten. Verkleinert, damit die echte Oberfläche davor liegt (kein Streifen-Flimmern).
+  if (!c.body.geo.boundingBox) c.body.geo.computeBoundingBox();
+  const bc = c.body.geo.boundingBox.getCenter(new THREE.Vector3()), K = 0.97, px = new THREE.Mesh(c.body.geo, SCHATTEN_MAT);
+  px.scale.setScalar(K); px.position.copy(b.position).addScaledVector(bc, 1 - K); px.castShadow = true; px.receiveShadow = false; px.userData.schattenProxy = true; g.add(px);
   const wheels = [];
   for (let i = 0; i < 4; i++) {
     const front = i < 2, left = i % 2 === 0, G = (front ? c.tf : c.tr)[left ? 0 : 1], R = (front ? sp.tf : sp.tr).R;
