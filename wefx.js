@@ -31,7 +31,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "0.14.1", RATES = [24, 25, 30, 60], PQ = [854, 1280, 1920];
+  var VERSION = "0.14.2", RATES = [24, 25, 30, 60], PQ = [854, 1280, 1920];
   // Je Effekt eine Datei: wefx/fx-<id>.js. Neue Effekte hier eintragen.
   var FX_FILES = ["grade", "grain", "stabil", "colorblur", "datamosh", "wave", "rgbsplit", "pixelate"];
   var STAMP = (function () { var s = document.currentScript && document.currentScript.src, m = s && /[?&]v=([^&]+)/.exec(s); return m ? m[1] : VERSION; })();
@@ -65,13 +65,16 @@
     cropHelp: L2("Im Bild: innen ziehen verschiebt, an Kante oder Ecke ziehen ändert die Größe. Beim Abspielen mit gedrückter Maus wird die Bewegung aufgenommen, im Stand setzt Ziehen einen Keyframe.", "In the image: drag inside to move, drag an edge or corner to resize. Hold the mouse during playback to record the move, when paused dragging sets one keyframe."),
     masterH: L2("Master-Bereich", "Master area"), masterOn: L2("Alle Effekte auf einen Bereich begrenzen", "Limit all effects to one area"), masterNote: L2("Außerhalb bleibt das Original, innen wirkt die ganze Kette.", "Outside stays original, inside the whole chain works."),
     rec: L2("Aufnahme", "Recording"),
-    exportH: L2("Export", "Export"), fps: L2("Bildrate", "Frame rate"), bitrate: L2("Bitrate (variabel)", "Bitrate (variable)"), audio: L2("Ton des Videos mitnehmen", "Keep the video's sound"),
-    exportInfo: L2("MP4 · H.264 · {w} × {h} ({q}) · {f} Bilder/s · variable Bitrate um {br} Mbit/s", "MP4 · H.264 · {w} × {h} ({q}) · {f} fps · variable bitrate around {br} Mbit/s"),
+    exportH: L2("Export", "Export"), fps: L2("Bildrate", "Frame rate"), bitrate: L2("Bitrate", "Bitrate"), audio: L2("Ton des Videos mitnehmen", "Keep the video's sound"),
+    exportInfo: L2("MP4 · H.264 · {w} × {h} ({q}) · {f} Bilder/s · konstante Bitrate {br} Mbit/s", "MP4 · H.264 · {w} × {h} ({q}) · {f} fps · constant bitrate {br} Mbit/s"),
     res: L2("Auflösung", "Resolution"), resF: L2("Full HD", "Full HD"), res4: L2("4K UHD", "4K UHD"),
     fmtL: L2("Format", "Format"), fmtA: L2("Wie das Video", "Like the video"), fmtH: L2("Quer 16:9", "Landscape 16:9"), fmtV: L2("Hoch 9:16", "Portrait 9:16"),
     brRec: L2("Empfohlen für {q} bei {f} Bilder/s: {a}–{b} Mbit/s.", "Recommended for {q} at {f} fps: {a}–{b} Mbit/s."),
     brLow: L2("Zu niedrig für {q}: Unter {a} Mbit/s wird das Bild matschig und blockig. Wir raten davon ab, so in {q} zu exportieren – lieber die Bitrate erhöhen oder in Full HD exportieren.", "Too low for {q}: below {a} Mbit/s the image gets mushy and blocky. We advise against exporting {q} like this – raise the bitrate or export in Full HD."),
     no4k: L2("Dieser Browser kann auf diesem Gerät kein 4K-H.264 kodieren. Bitte Full HD wählen oder einen aktuellen Chrome/Edge mit Grafikkarte nutzen.", "This browser cannot encode 4K H.264 on this device. Please choose Full HD or use a current Chrome/Edge with a graphics card."),
+    avgBr: L2("Im Schnitt {m} Mbit/s (eingestellt {z}).", "Average {m} Mbit/s (set {z})."),
+    swRate: L2("Der Hardware-Encoder hat die eingestellte Bitrate nicht erreicht, deshalb wurde mit dem Software-Encoder exportiert (langsamer, aber in voller Qualität).", "The hardware encoder did not reach the set bitrate, so it was exported with the software encoder (slower, but in full quality)."),
+    swRateNow: L2("Hardware-Encoder bleibt unter der Bitrate – starte neu mit dem Software-Encoder …", "Hardware encoder stays below the bitrate – restarting with the software encoder …"),
     speed: L2(" · {f} Bilder/s", " · {f} fps"), took: L2("Dauer {s} s ({x}× Echtzeit).", "Took {s} s ({x}× real time)."),
     swRoute: L2("Der Hardware-Encoder hat Bilder verloren, deshalb wurde mit dem Software-Encoder exportiert (langsamer, aber vollständig).", "The hardware encoder lost frames, so it was exported with the software encoder (slower, but complete)."),
     silentAudio: L2("Die Tonspur ließ sich nicht lesen, der Ton ist deshalb still.", "The audio track could not be read, so the audio is silent."),
@@ -602,12 +605,13 @@
   function outDims(bake) { var k = !bake && S.res === "4k" ? 2 : 1; return { w: F.ow * k, h: F.oh * k }; }
   function recBr(res, f) { return res === "4k" ? (f > 30 ? [53, 68] : [35, 45]) : (f > 30 ? [12, 20] : [8, 16]); }   // empfohlene Bitrate (Mbit/s) wie YouTube
   // Seit v0.14 wie EZ Crop: je Profil zuerst der Hardware-Encoder, dann Software. 4K braucht H.264-Level 5.1/5.2.
+  // Seit v0.14.2: zuerst konstante Bitrate (CBR) – Hardware-Encoder (z. B. NVIDIA) blieben im variablen Modus bei 4K/60 weit unter der Vorgabe.
   async function pickVideoCodec(w, h, br, f, swOnly) {
     var big = w * h > 2304 * 1296, list = big ? [["avc1.640034", 240e6], ["avc1.640033", 240e6], ["avc1.4d0033", 240e6], ["avc1.42e033", 240e6]]
       : [["avc1.64002a", 62.5e6], ["avc1.4d002a", 50e6], ["avc1.42e02a", 50e6], ["avc1.640028", 25e6], ["avc1.4d0028", 20e6], ["avc1.42e028", 20e6]];
     for (var i = 0; i < list.length; i++) {
-      for (var hw = swOnly ? 1 : 0; hw < 2; hw++) {
-        var cfg = { codec: list[i][0], width: w, height: h, bitrate: Math.min(br, list[i][1]), bitrateMode: "variable", framerate: f, latencyMode: "quality", avc: { format: "avc" } };
+      for (var hw = swOnly ? 1 : 0; hw < 2; hw++) for (var md = 0; md < 2; md++) {
+        var cfg = { codec: list[i][0], width: w, height: h, bitrate: Math.min(br, list[i][1]), bitrateMode: md ? "variable" : "constant", framerate: f, latencyMode: "quality", avc: { format: "avc" } };
         cfg.hardwareAcceleration = hw === 0 ? "prefer-hardware" : swOnly ? "prefer-software" : "no-preference";
         try { var r = await VideoEncoder.isConfigSupported(cfg); if (r.supported) return cfg; } catch (e) {}
       }
@@ -859,8 +863,10 @@
       var muxer = new Mp4Muxer.Muxer({ target: target, video: { codec: "avc", width: OW, height: OH, frameRate: FPS },
         audio: acfg ? { codec: acfg.mux, sampleRate: 48000, numberOfChannels: ach } : undefined, fastStart: "in-memory", firstTimestampBehavior: "offset" });
       // Zeitstempel der kodierten Bilder selbst vergeben (Liste der geschickten Zeiten); fehlen Bilder, war der Hardware-Encoder schuld → Software
-      var sent = [], drop = 0;
-      venc = new VideoEncoder({ output: function (c, m) {
+      var sent = [], drop = 0, vBytes = 0, tgt = vcfg.bitrate, hwTry = !F.swEnc;
+      // Seit v0.14.2: tatsächliche Bitrate prüfen. Bleibt der (Hardware-)Encoder weit unter der Vorgabe, wird automatisch mit dem Software-Encoder neu exportiert.
+      var rateLow = function (frames, lim) { var sec = frames / FPS; return hwTry && sec >= 2 && vBytes * 8 / sec < tgt * lim; };
+      venc = new VideoEncoder({ output: function (c, m) { vBytes += c.byteLength;
         var ts = c.timestamp, j = -1;
         for (var q = 0; q < sent.length && q < 64; q++) if (Math.abs(sent[q] - ts) <= 1000) { j = q; break; }
         var use; if (j >= 0) { drop += j; use = sent.splice(0, j + 1)[j]; } else use = sent.length ? sent.shift() : ts;
@@ -896,6 +902,7 @@
           var vf = new VideoFrame(out, { timestamp: Math.round(i * us), duration: Math.round(us) });
           sent.push(Math.round(i * us)); venc.encode(vf, { keyFrame: i % FPS === 0 }); vf.close();
           var w = roomIn(venc, 8); if (w) await w;
+          if (i === FPS * 3 && rateLow(i + 1 - sent.length, 0.5)) throw retryErr("rate");   // nach 3 s: weniger als die Hälfte → gleich neu
           if (i % 3 === 0) {
             var el = (performance.now() - tStart) / 1000, sp = el > 0.5 ? Math.round((i + 1) / el) : 0;
             note(fmt(t(bake ? "baking" : "working"), { i: i + 1, n: n, p: Math.round(i / n * 100) }) + (sp ? fmt(t("speed"), { f: sp }) : ""));
@@ -910,17 +917,19 @@
       await venc.flush(); venc.close();
       drop += sent.length; sent.length = 0;
       if (drop > 0 && !F.swEnc) throw retryErr("sw");
+      if (rateLow(n, 0.7)) throw retryErr("rate");   // am Ende: unter 70 % der Vorgabe
       if (audioTask) { note(t("audioW")); await audioTask; }
       if (encErr) throw encErr;
       muxer.finalize();
       var blob = new Blob([target.buffer], { type: "video/mp4" }), secs = (performance.now() - tStart) / 1000;
-      if (F.swEnc === "auto") notes.push(t("swRoute"));
+      if (F.swEnc === "auto") notes.push(t("swRoute")); else if (F.swEnc === "rate") notes.push(t("swRate"));
+      var real = vBytes * 8 / (n / FPS) / 1e6; notes.unshift(fmt(t("avgBr"), { m: dec(real, 1), z: S.mbit }));
       V.lastExport = { fast: fast, secs: secs, n: n, w: OW, h: OH, hw: vcfg.hardwareAcceleration || "", codec: vcfg.codec };
       var rt = n / FPS / Math.max(0.01, secs); notes.unshift(fmt(t("took"), { s: dec(secs, 1), x: dec(rt, rt < 1 ? 2 : 1) }));
       res = { blob: blob, a: io.a, b: io.b, sig: sig, mbit: S.mbit, audio: S.audio, res: bake ? "fhd" : S.res, notes: notes };
       return res;
     } catch (e) {
-      if (e && e.wxRetry && !cancelReq) { retry = kind; F.swEnc = "auto"; try { venc.close(); } catch (e2) {} }
+      if (e && e.wxRetry && !cancelReq) { retry = kind; F.swEnc = e.wxRetry === "rate" ? "rate" : "auto"; try { venc.close(); } catch (e2) {} if (e.wxRetry === "rate") note(t("swRateNow")); }
       else if (fastTry && !cancelReq) { retry = kind; F.noFast = "auto"; try { venc.close(); } catch (e2) {} }
       else note(fmt(t("failed"), { e: (e && e.message) || e }));
       return null;

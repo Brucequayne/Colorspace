@@ -391,6 +391,13 @@ window.PATCHNOTES = {
         "Export and import the map as a .json file, the map is also saved automatically in the browser."] }
   ],
   wefx: [
+    { v: "0.14.2", t: "2026-12-06T08:10:00+01:00",
+      de: ["Export hält jetzt die eingestellte Bitrate: Er kodiert mit konstanter Bitrate, weil Hardware-Encoder (z. B. NVIDIA) bei 4K/60 im variablen Modus weit darunter blieben. Dadurch waren die Dateien zu klein und sahen schlechter aus.",
+        "Sicherheitsnetz: Bleibt der Encoder trotzdem deutlich unter der Vorgabe, exportiert WeFX automatisch noch einmal mit dem Software-Encoder.",
+        "Nach dem Export steht die tatsächlich erreichte Bitrate neben der eingestellten."],
+      en: ["The export now keeps the set bitrate: it encodes with constant bitrate, because hardware encoders (e.g. NVIDIA) stayed far below it at 4K/60 in variable mode. That made the files too small and look worse.",
+        "Safety net: if the encoder still stays well below the target, WeFX automatically exports again with the software encoder.",
+        "After the export, the bitrate actually reached is shown next to the one you set."] },
     { v: "0.14.1", t: "2026-12-06T07:15:00+01:00",
       de: ["Intern aufgeräumt: Alle Effekt-Dateien liegen jetzt im eigenen Ordner wefx. Für WeFX und SkapeForm ändert sich sonst nichts."],
       en: ["Internal tidy-up: all effect files now live in their own wefx folder. Nothing else changes for WeFX or SkapeForm."] },
