@@ -391,6 +391,17 @@ window.PATCHNOTES = {
         "Export and import the map as a .json file, the map is also saved automatically in the browser."] }
   ],
   wefx: [
+    { v: "0.14", t: "2026-12-06T07:05:00+01:00",
+      de: ["Deutlich schnellerer Export (und schnelleres Baken): Die Bilder werden jetzt am Stück gelesen wie bei EZ Crop, statt für jedes Bild im Video zu springen. Dazu nutzt der Export die Grafikkarte und kodiert den Ton parallel. Im Test war der Export rund sechsmal so schnell. Ohne Effekte geht es jetzt schneller als Echtzeit.",
+        "Export in 4K UHD (3840 × 2160 quer oder 2160 × 3840 hoch). Dazu kommt die Wahl des Formats: wie das Video, quer 16:9 oder hoch 9:16. Der Bitrate-Regler geht in 4K bis 150 Mbit/s, zeigt den empfohlenen Bereich und rät bei zu niedriger Bitrate deutlich ab.",
+        "Neuer Effekt: Grading mit Belichtung, Kontrast, Lichtern, Tiefen, Weiß, Schwarz, Klarheit, Struktur, Temperatur, Tönung, Farbton, Sättigung, Dynamik und HSL für 8 Farbbereiche.",
+        "Neuer Effekt: Filmkorn (35 mm, 16 mm, Super 8 oder digital) mit Menge, Korngröße, Weichheit, Farbkorn und Verteilung.",
+        "Neuer Effekt: Stabilisierung. Einmal „Analysieren“, dann wahlweise Glätten (mit Stärke) oder Stativ, Drehung ausgleichen und Auto-Zoom gegen die Ränder."],
+      en: ["Much faster export (and baking): frames are now read in one go like in EZ Crop instead of seeking in the video for every frame. The export also uses the graphics card and encodes the sound in parallel. In testing the export was about six times as fast. Without effects it now runs faster than real time.",
+        "Export in 4K UHD (3840 × 2160 landscape or 2160 × 3840 portrait), plus a choice of format: like the video, landscape 16:9 or portrait 9:16. In 4K the bitrate slider goes up to 150 Mbit/s, shows the recommended range and clearly advises against a bitrate that is too low.",
+        "New effect: grading with exposure, contrast, highlights, shadows, whites, blacks, clarity, texture, temperature, tint, hue, saturation, vibrance and HSL for 8 colour ranges.",
+        "New effect: film grain (35 mm, 16 mm, Super 8 or digital) with amount, grain size, softness, colour grain and distribution.",
+        "New effect: stabilisation. Analyse once, then choose smooth (with strength) or tripod, correct rotation and auto zoom against the edges."] },
     { v: "0.13.1", t: "2026-12-04T04:10:00+01:00",
       de: ["Intern: Andere Apps können WeFX-Effekte jetzt mitbenutzen. SkapeForm nutzt seit v0.4 Datamosh und Color Blur direkt aus WeFX. Für WeFX selbst ändert sich nichts."],
       en: ["Internal: other apps can now reuse WeFX effects. SkapeForm uses Datamosh and Color Blur straight from WeFX since v0.4. Nothing changes in WeFX itself."] },
