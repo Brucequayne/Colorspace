@@ -689,7 +689,8 @@ export function mount(host, lang, stamp) {
   host.innerHTML = "";
   const root = el("div", "rc-root"); host.appendChild(root);
   const engine = new Engine(root), ui = el("div", "rc-ui"); root.appendChild(ui);
-  const settings = Object.assign({ shadows: true, scale: 1, drive: "rwd", grass: 200, steerSmooth: 100, manual: false, fov: 55 }, store.get(KEYS.settings, {}));   // steerSmooth: Lenkglättung in % (seit Raycrr v0.13)
+  const settings = Object.assign({ shadows: true, scale: 1, drive: "rwd", grass: 200, steerSmooth: 100, manual: false, fov: 53.5, look: 100 }, store.get(KEYS.settings, {}));
+  if (!settings.fov191) { if (settings.fov === 55) settings.fov = 53.5; settings.fov191 = true; store.set(KEYS.settings, settings); }   // v0.19.1: neue Standard-Kamera (Noah) mit 53,5° – wer nie etwas verstellt hatte, bekommt sie   // steerSmooth: Lenkglättung in % (seit Raycrr v0.13)
   if (settings.shadows === true) settings.shadows = "low"; else if (settings.shadows !== false && !["low", "mid", "high"].includes(settings.shadows)) settings.shadows = "low";   // seit v0.17.2: Stufen statt An/Aus (An = Niedrig)
   engine.quality({ shadows: settings.shadows, scale: settings.scale });
   const world = new World(engine);

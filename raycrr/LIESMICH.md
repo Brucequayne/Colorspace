@@ -317,3 +317,10 @@ Große Schlüssel (Liste `BIG` in `src/core.js`) liegen in IndexedDB (Datenbank 
 - **Kamera** (`kamera.js`): `KAMERA_STD` (= Kamera bis v0.18), `KAMERA_INFO` (Regler), `Verfolger` wird von Drive und Replay benutzt. Noahs Export → Werte in `KAMERA_STD` eintragen. Im Spiel ersetzt die Spieler-Einstellung „Sichtfeld“ `fov` (außer bei „im Spiel verwenden“).
 - **Look** (`post.js`): `LOOK_STD` (neutral), `LookPass` (Szene+Tiefe → verkleinerte Kopien für Klarheit/Struktur und Bloom → Abschluss-Shader). Bewegungsunschärfe aus der Tiefe zurückgerechnet (vorige View-Projection), Maske „Auto bleibt scharf“ über Abstand zur Kamera (`lookCtx.carDist`), normiert auf 60 Bilder/s. `engine.look` (null = aus) und `engine.lookCtx`; Schärfentiefe läuft davor, falls an. Noahs Export → Werte in `LOOK_STD` eintragen und in Drive `engine.look` immer setzen (heute nur mit „im Spiel verwenden“, Speicher `raycrr-look-v1`).
 - Export/Import: `Raycrr_Kamera_Look.json` = `{ typ: "raycrr-kamera-look", kamera, look }`.
+
+## Update v0.19.1 (06.12.2026): Standard-Kamera und -Look von Noah, Montacana Circuit
+- `kamera.js` `KAMERA_STD` = Noahs Export (Raycrr_Kamera_Look.json vom 06.12.), alte Werte im Kommentar darüber.
+- `post.js`: `LOOK_NEUTRAL` (alter neutraler Look) und `LOOK_STD` = Noahs Look. `lookMitStaerke(L, k)` blendet Wirkungs-Werte linear zwischen neutral und L; Form-Werte (`FORM`: Stil, Glow-Schwelle, Vignetten-Weichheit, Korngröße, Split-Farben, Balance) bleiben.
+- Drive setzt den Look jetzt immer (`lookSetzen()`): `LOOK_STD` (bzw. der Replay-Editor-Look bei „im Spiel verwenden“) × Einstellung `settings.look` (0–100, Standard 100; Einstellungen und Pausenmenü). Menü und Auto-Wahl bleiben ohne Look.
+- `settings.fov` Standard 53,5 (einmalige Umstellung von 55 über `fov191`), Regler in 0,5°-Schritten.
+- Strecke `strecken/Rennen_3_Montacana_Circuit.txt` (id `montacana`).

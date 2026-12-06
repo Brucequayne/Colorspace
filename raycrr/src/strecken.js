@@ -13,7 +13,9 @@ export const STRECKEN = [
   { id: "valleyrun", name: L2("Rennen 1: Valley Run", "Race 1: Valley Run"), info: L2("Rundkurs durchs Tal · 10 Checkpoints", "Circuit through the valley · 10 checkpoints"),
     file: "Rennen_1_Valley_Run.txt", mode: "lap", laps: 1 },
   { id: "nuernbergring", name: L2("Rennen 2: Nürnbergring", "Race 2: Nürnbergring"), info: L2("Rundkurs mit Steilkurven · 13 Checkpoints", "Circuit with banked corners · 13 checkpoints"),
-    file: "Rennen_2_Nuernbergring.txt", mode: "lap", laps: 1 }
+    file: "Rennen_2_Nuernbergring.txt", mode: "lap", laps: 1 },
+  { id: "montacana", name: L2("Rennen 3: Montacana Circuit", "Race 3: Montacana Circuit"), info: L2("Rundkurs · 7 Checkpoints", "Circuit · 7 checkpoints"),
+    file: "Rennen_3_Montacana_Circuit.txt", mode: "lap", laps: 1 }
 ];
 
 // Tore aus einer Straße berechnen

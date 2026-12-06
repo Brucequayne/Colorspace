@@ -5,16 +5,30 @@
 // → Farbton/HSL/Sättigung/Dynamik → Split-Toning → Vignette → Filmkorn → Kinobalken.
 import * as THREE from "three";
 
-export const LOOK_STD = {
+export const LOOK_NEUTRAL = {
   mbArt: "kamera", mb: 0, mbAuto: true, ca: 0,
   exp: 0, con: 0, hi: 0, sh: 0, wh: 0, bl: 0, cla: 0, str: 0, tmp: 0, tint: 0, hue: 0, sat: 0, vib: 0,
   hsl: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   bloom: 0, bloomS: 70, vig: 0, vigW: 50, korn: 0, kornG: 1.4, split: 0, splitT: "#29647F", splitL: "#C38D74", splitB: 0, kino: 0
 };
+// Standard-Look seit v0.19.1 = Noahs Export aus dem Replay-Editor (06.12.2026). In den Einstellungen „Look-Stärke“ 0–100 % blendet zwischen LOOK_NEUTRAL (0 = Spiel ohne Look) und LOOK_STD (100) über.
+export const LOOK_STD = {
+  mbArt: "kamera", mb: 0, mbAuto: true, ca: 8,
+  exp: 1.55, con: -3, hi: -17, sh: 3, wh: -17, bl: -12, cla: 4, str: 66, tmp: -18, tint: -5, hue: 7, sat: 8, vib: -1,
+  hsl: [0, 0, 0, 0, 0, 0, -33, 10, -31, 0, 0, -10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  bloom: 0, bloomS: 73, vig: 18, vigW: 50, korn: 35, kornG: 0.5, split: 48, splitT: "#34037c", splitL: "#cc4100", splitB: 9, kino: 0
+};
 export function lookWerte(o) {
   const L = JSON.parse(JSON.stringify(LOOK_STD)); if (!o) return L;
   Object.keys(LOOK_STD).forEach((k) => { const v = o[k], d = LOOK_STD[k]; if (Array.isArray(d)) { if (Array.isArray(v) && v.length === d.length) L[k] = v.map((x) => +x || 0); } else if (typeof d === typeof v) L[k] = v; });
   return L;
+}
+// Look-Stärke (seit v0.19.1): Wirkungs-Werte linear zwischen neutral und L; Form-Werte (Glow-Schwelle, Vignetten-Weichheit, Korngröße, Farben, Balance, Stil) bleiben
+const FORM = ["mbArt", "mbAuto", "bloomS", "vigW", "kornG", "splitT", "splitL", "splitB"];
+export function lookMitStaerke(L, k) {
+  k = Math.max(0, Math.min(1, k)); if (k >= 1) return L; const N = LOOK_NEUTRAL, o = {};
+  Object.keys(LOOK_STD).forEach((key) => { const v = L[key]; o[key] = FORM.includes(key) ? v : Array.isArray(v) ? v.map((x, i) => N[key][i] + (x - N[key][i]) * k) : N[key] + (v - N[key]) * k; });
+  return o;
 }
 // alles neutral? Dann rechnet die Engine wie bisher ohne Nachbearbeitung
 export function lookNeutral(L) { return !L || Object.keys(LOOK_STD).every((k) => k === "mbArt" || k === "mbAuto" || k === "bloomS" || k === "vigW" || k === "kornG" || k === "splitT" || k === "splitL" || k === "splitB" || (Array.isArray(LOOK_STD[k]) ? L[k].every((x) => !x) : !L[k])); }

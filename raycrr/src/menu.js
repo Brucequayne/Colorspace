@@ -9,6 +9,7 @@ import { SPIELAUTOS, lackiert, farbName, imSpiel } from "rc/spielautos.js";
 import { autoModell, kameraPose, kameraFokus, KAM_DEF } from "rc/objekte.js";
 import { KEYS as _K } from "rc/core.js";
 import { normCar, peakPS, peakNm } from "rc/car.js";
+import { KAMERA_STD } from "rc/kamera.js";
 import { normModell, startModell, specAusModell } from "rc/carmesh.js";
 
 const RUNDEN_KEY = "raycrr-runden-v1", WAHL_KEY = "raycrr-autowahl-v1";   // gewählte Rundenzahl je Strecke, zuletzt gewähltes Auto (seit v0.17)
@@ -32,7 +33,8 @@ addTexts({
   mYes: L2("Ja, zurücksetzen", "Yes, reset"), mNo: L2("Abbrechen", "Cancel"), mHi: L2("Hallo {n}!", "Hi {n}!"),
   mPend: L2("warten im Laptop aufs Einsammeln", "waiting in the laptop to be collected"), mSet: L2("Einstellungen", "Settings"), mBack: L2("Zurück zu Color Space", "Back to Color Space"), mAcc: L2("Kontostand", "Balance"),
   mCode: L2("Masterpasswort", "Master password"), mDev: L2("Dev-kit", "Dev kit"), mWrong: L2("Falscher Code", "Wrong code"), mFull: L2("Der Browser-Speicher dieser Seite ist voll ({n} belegt). Der Code gilt deshalb nur bis zum Schließen des Tabs. Größte Einträge: {top}.", "This site\u2019s browser storage is full ({n} used). The code therefore only lasts until you close the tab. Largest entries: {top}."), mOk: L2("Öffnen", "Open"),
-  sFov: L2("Sichtfeld (FOV)", "Field of view (FOV)"), sFovH: L2("Außenansicht, Standard 55°. Die Motorhaube verschiebt sich um gleich viel. Auch im Pausenmenü (Esc) einstellbar.", "Chase view, default 55°. The hood view shifts by the same amount. Also adjustable in the pause menu (Esc)."),
+  sFov: L2("Sichtfeld (FOV)", "Field of view (FOV)"), sFovH: L2("Außenansicht, Standard 53,5°. Die Motorhaube verschiebt sich um gleich viel. Auch im Pausenmenü (Esc) einstellbar.", "Chase view, default 53.5°. The hood view shifts by the same amount. Also adjustable in the pause menu (Esc)."),
+  sLook: L2("Look-Stärke", "Look strength"), sLookH: L2("Farben und Effekte im Rennen (nicht die Kamera): 0 % = Spiel ohne Look, 100 % = voller Raycrr-Look. Auch im Pausenmenü (Esc) einstellbar.", "Colours and effects in races (not the camera): 0 % = game without look, 100 % = full Raycrr look. Also adjustable in the pause menu (Esc)."),
   sGear: L2("Schaltung", "Gearbox"), sAuto: L2("Automatik", "Automatic"), sMan: L2("Manuell", "Manual"),
   sGearH: L2("Manuell: Umschalt hoch, F runter (über N bis R), Tanken dann mit G. Controller: B hoch, A runter, Handbremse X.", "Manual: Shift up, F down (via N to R), refuel with G then. Controller: B up, A down, handbrake X."),
   sSteer: L2("Lenkglättung", "Steering smoothing"), sSteerH: L2("Glättet die Tastatur-Lenkung ab 60 km/h, je schneller desto stärker. 0 % = aus, 100 % = Standard, 200 % = sehr weich.", "Smooths keyboard steering from 60 km/h, stronger the faster you go. 0 % = off, 100 % = default, 200 % = very soft."),
@@ -58,7 +60,8 @@ export class Menu {
       '<label>' + t("sScale") + "</label>" + seg("scale", [[0.6, "60 %"], [0.8, "80 %"], [1, "100 %"]]) +
       '<label>' + t("sGrass") + "</label>" + seg("grass", [[50, "50 m"], [100, "100 m"], [200, "200 m"], [0, "sFar"]]) + '<p class="rc-dim rc-shint2">' + t("sGrassH") + "</p>" +
       '<label>' + t("sGear") + "</label>" + seg("manual", [[false, "sAuto"], [true, "sMan"]]) + '<p class="rc-dim rc-shint2">' + t("sGearH") + "</p>" +
-      '<label>' + t("sFov") + ' <b id="rc-sfv">' + (s.fov == null ? 55 : s.fov) + '°</b></label><input type="range" class="rc-srange" data-sset="fov" min="40" max="100" step="1" value="' + (s.fov == null ? 55 : s.fov) + '"><p class="rc-dim rc-shint2">' + t("sFovH") + "</p>" +
+      '<label>' + t("sFov") + ' <b id="rc-sfv">' + String(s.fov == null ? KAMERA_STD.fov : s.fov).replace(".", PR.lang === "en" ? "." : ",") + '°</b></label><input type="range" class="rc-srange" data-sset="fov" min="40" max="100" step="0.5" value="' + (s.fov == null ? KAMERA_STD.fov : s.fov) + '"><p class="rc-dim rc-shint2">' + t("sFovH") + "</p>" +
+      '<label>' + t("sLook") + ' <b id="rc-slk">' + (s.look == null ? 100 : s.look) + ' %</b></label><input type="range" class="rc-srange" data-sset="look" min="0" max="100" step="1" value="' + (s.look == null ? 100 : s.look) + '"><p class="rc-dim rc-shint2">' + t("sLookH") + "</p>" +
       '<label>' + t("sSteer") + ' <b id="rc-ssv">' + s.steerSmooth + ' %</b></label><input type="range" class="rc-srange" data-sset="steerSmooth" min="0" max="200" step="10" value="' + s.steerSmooth + '"><p class="rc-dim rc-shint2">' + t("sSteerH") + "</p>" +
       "</details>" +
       '<a class="rc-mlink" href="#">← ' + t("mBack") + "</a></div>" +
@@ -68,7 +71,7 @@ export class Menu {
       '<div class="rc-mfoot"><span>' + t("mFoot").replace("{v}", PR.VERSION) + "</span></div>");
     app.ui.appendChild(this.root);
     this.root.addEventListener("click", (e) => this.click(e));
-    this.root.addEventListener("input", (e) => { const k = e.target.getAttribute && e.target.getAttribute("data-sset"); if (!k) return; const S = this.app.settings; S[k] = +e.target.value; store.set(KEYS.settings, S); const em = this.root.querySelector(k === "fov" ? "#rc-sfv" : "#rc-ssv"); if (em) em.textContent = S[k] + (k === "fov" ? "°" : " %"); });
+    this.root.addEventListener("input", (e) => { const k = e.target.getAttribute && e.target.getAttribute("data-sset"); if (!k) return; const S = this.app.settings; S[k] = +e.target.value; store.set(KEYS.settings, S); const em = this.root.querySelector(k === "fov" ? "#rc-sfv" : k === "look" ? "#rc-slk" : "#rc-ssv"); if (em) em.textContent = String(S[k]).replace(".", PR.lang === "en" ? "." : ",") + (k === "fov" ? "°" : " %"); });
     this.root.addEventListener("change", (e) => { const id = e.target.getAttribute && e.target.getAttribute("data-laps"); if (id) { const R = store.get(RUNDEN_KEY, {}); R[id] = +e.target.value; store.set(RUNDEN_KEY, R); } });
     // Auto-Vorschau drehen: Ziehen auf freier Fläche (nicht in den Feldern)
     this.onPD = (e) => { if (!this.pk || e.target.closest(".rc-pkl,.rc-pkr,.rc-pkhead,.rc-pkgo")) return; this.pk.drag = e.clientX; this.pk.spin = 0; };

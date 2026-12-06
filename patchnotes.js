@@ -443,6 +443,17 @@ window.PATCHNOTES = {
       en: ["WeFX is here: a new video tool for creative effects, built like Frame Painter (large preview, player with I/O range, fullscreen, foldable bar)", "Effect chain: effects work one after another from top to bottom, each gets the result of the one before. Change the order by drag and drop on the handle or with the arrow keys", "Every effect has its own sliders, a mix slider for its strength, and can be switched off, duplicated and reset", "First three effects: wave, RGB split and pixel (blocks or dot grid)", "Export as Full HD MP4 at 24, 25, 30 or 60 frames per second, with sound and only inside the I/O range, plus single frame as PNG", "Each effect lives in its own file, so effects can grow as deep as needed later without making the tool shaky"] }
   ],
   raycrr: [
+    { v: "0.19.1", t: "2026-12-06T12:48:00+01:00",
+      de: ["Neue Rennstrecke: Rennen 3 „Montacana Circuit“ (Rundkurs, 7 Checkpoints).",
+           "Neue Standard-Außenansicht nach Noahs Einstellung aus dem Replay-Editor: näher und tiefer am Auto, folgt schneller, Sichtfeld 53,5° und wächst stärker mit dem Tempo, kippt leicht in Kurven.",
+           "Neuer Raycrr-Look im Rennen (Noahs Einstellung): heller belichtet, mehr Struktur, kühlere Farben mit Split-Toning, leichte Vignette, feines Filmkorn und ein Hauch chromatische Aberration.",
+           "Neue Einstellung „Look-Stärke“ (Einstellungen und Pausenmenü): 0 % = Spiel ohne Look, 100 % = voller Look. Gilt für Farben und Effekte, nicht für die Kamera.",
+           "Das Sichtfeld steht jetzt standardmäßig auf 53,5° und lässt sich in halben Grad einstellen. Wer bisher den alten Standard 55° hatte, bekommt einmalig den neuen."],
+      en: ["New race track: Race 3 “Montacana Circuit” (circuit, 7 checkpoints).",
+           "New default chase view from Noah's replay editor settings: closer and lower to the car, follows faster, field of view 53.5° that grows more with speed, slight roll in corners.",
+           "New Raycrr look in races (Noah's settings): brighter exposure, more texture, cooler colours with split toning, a light vignette, fine film grain and a touch of chromatic aberration.",
+           "New setting “Look strength” (settings and pause menu): 0 % = game without look, 100 % = full look. Affects colours and effects, not the camera.",
+           "The field of view now defaults to 53.5° and can be set in half degrees. Anyone still on the old default of 55° is moved to the new one once."] },
     { v: "0.19", t: "2026-12-06T11:58:00+01:00",
       de: ["Neu: Replay-Editor. Jede Fahrt wird aufgenommen; aus dem Pausenmenü oder dem Ergebnis öffnet „Replay-Editor“ die Fahrt. Dort gibt es Abspielen, Spulen, Tempo 0,25× bis 2×, Ton und drei Kameras (3rd Person, frei, Motorhaube).",
            "Kamera-Reiter: Die 3rd-Person-Außenansicht ist komplett einstellbar, die Änderung siehst du sofort im Replay. Werte: Abstand, Höhe, seitlich, Neigung, Blickpunkt, Sichtfeld und wie es mit dem Tempo wächst, Abstand bei Tempo, Trägheit, Mitkippen in Kurven und Wackeln.",

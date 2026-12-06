@@ -1,28 +1,29 @@
 // ===== kamera.js · Außenansicht (3rd Person) mit einstellbaren Werten (seit Raycrr v0.19) =====
 // Die Fahrt (drive.js) und der Replay-Editor (replay.js) benutzen genau diese Kamera. Im Replay-Editor stellt Noah die Werte ein,
-// exportiert sie (Raycrr_Kamera_Look.json) und Claude trägt sie hier in KAMERA_STD ein. Die Standardwerte entsprechen der Kamera bis v0.18.
+// exportiert sie (Raycrr_Kamera_Look.json) und Claude trägt sie hier in KAMERA_STD ein. Seit v0.19.1 sind Noahs Werte der Standard.
 import * as THREE from "three";
 import { L2, clamp } from "rc/core.js";
 
+// Standard seit v0.19.1 = Noahs Export aus dem Replay-Editor (06.12.2026). Bis v0.19: abstand 7.4, hoehe 3.41, tempoAbstand 1.5, richtTr 2.2, fahrtrichtung 0.35, posTr 3.4, neigung 0, fov 55, fovTempo 0.35, boden 1, kurvenRoll 0, wackeln 0
 export const KAMERA_STD = {
-  abstand: 7.4,      // m hinter dem Auto (Mausrad in der Fahrt skaliert Abstand und Höhe gemeinsam)
-  hoehe: 3.41,       // m über dem Auto
+  abstand: 4.5,      // m hinter dem Auto (Mausrad in der Fahrt skaliert Abstand und Höhe gemeinsam)
+  hoehe: 1.6,       // m über dem Auto
   seite: 0,          // m seitlich versetzt (+ = rechts)
-  tempoAbstand: 1.5, // zusätzlicher Abstand bei 300 km/h (linear)
+  tempoAbstand: 1.9, // zusätzlicher Abstand bei 300 km/h (linear)
   tempoTr: 1.6,      // wie schnell sich der Tempo-Abstand anpasst
-  richtTr: 2.2,      // wie schnell die Kamera der Fahrtrichtung folgt (klein = träge)
-  fahrtrichtung: 0.35, // 0 = Kamera schaut wie das Auto, 1 = in die tatsächliche Bewegungsrichtung (Driften)
-  posTr: 3.4,        // wie fest die Kamera am Auto hängt (klein = mehr Nachziehen)
+  richtTr: 9.55,      // wie schnell die Kamera der Fahrtrichtung folgt (klein = träge)
+  fahrtrichtung: 0.42, // 0 = Kamera schaut wie das Auto, 1 = in die tatsächliche Bewegungsrichtung (Driften)
+  posTr: 6.85,        // wie fest die Kamera am Auto hängt (klein = mehr Nachziehen)
   voraus: 4,         // Blickpunkt m vor dem Auto
   blickHoehe: 1.3,   // Blickpunkt m über dem Auto
   blickTr: 5,        // wie schnell der Blickpunkt folgt
-  neigung: 0,        // zusätzliche Neigung in Grad (+ = mehr nach unten)
-  fov: 55,           // Sichtfeld im Stand (Grad); Spieler-Einstellung „Sichtfeld“ ersetzt diesen Wert im Spiel
-  fovTempo: 0.35,    // Grad mehr Sichtfeld je m/s
+  neigung: -1.5,        // zusätzliche Neigung in Grad (+ = mehr nach unten)
+  fov: 53.5,           // Sichtfeld im Stand (Grad); Spieler-Einstellung „Sichtfeld“ ersetzt diesen Wert im Spiel
+  fovTempo: 1.5,    // Grad mehr Sichtfeld je m/s
   fovMax: 14,        // höchstens so viel Grad mehr
-  boden: 1,          // Mindesthöhe über dem Boden (m)
-  kurvenRoll: 0,     // Kamera kippt in Kurven mit (Grad bei voller Lenkung)
-  wackeln: 0         // leichtes Wackeln bei hohem Tempo (0–100)
+  boden: 1.85,          // Mindesthöhe über dem Boden (m)
+  kurvenRoll: -1.5,     // Kamera kippt in Kurven mit (Grad bei voller Lenkung)
+  wackeln: 2         // leichtes Wackeln bei hohem Tempo (0–100)
 };
 // Bedienung im Replay-Editor: [Schlüssel, Name, min, max, Schritt, Einheit, Gruppe]
 export const KAMERA_INFO = [

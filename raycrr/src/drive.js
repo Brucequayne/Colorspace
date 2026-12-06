@@ -4,6 +4,8 @@ import { CurbSound } from "rc/curbsound.js";
 import * as THREE from "three";
 import { Verfolger, kameraWerte } from "rc/kamera.js";
 import { ladeLook, lookWerte, lookNeutral, Aufnahme } from "rc/replay.js";
+import { LOOK_STD, lookMitStaerke } from "rc/post.js";
+import { KAMERA_STD } from "rc/kamera.js";
 // Drehzahlmesser (seit v0.18): analoge Nadel, 270° von unten links nach unten rechts, roter Bereich ab der Drehzahlgrenze
 const TACHO_R = 130;
 function tachoWinkel(rpm, max) { return 135 + 270 * Math.max(0, Math.min(1.04, rpm / max)); }
@@ -43,7 +45,7 @@ addTexts({
   dLapN: L2("Runde {n}/{m}", "Lap {n}/{m}"), dTotal: L2("Gesamt", "Total"), dBestLap: L2("Beste Runde", "Best lap"), dTime: L2("Zeit", "Time"), dBestRun: L2("Bestzeit", "Best time"),
   dNextStart: L2("Start", "Start"), dNextCp: L2("CP {n}/{m}", "CP {n}/{m}"), dNextFin: L2("Ziel", "Finish"), dNextSF: L2("Start/Ziel", "Start/finish"),
   dLapMsg: L2("Runde {n}", "Lap {n}"), dDone: L2("Ziel!", "Finish!"), dResT: L2("Gesamtzeit", "Total time"), dResBest: L2("Neuer Rekord!", "New record!"), dResOld: L2("Bisheriger Rekord", "Previous record"),
-  dAgain: L2("Nochmal fahren", "Race again"), dReplay: L2("Replay-Editor", "Replay editor"), dTracks: L2("Rennstrecken", "Race tracks"), dRestartR: L2("Rennen neu starten", "Restart race"), dGhost: L2("Ghost: deine Bestzeit", "Ghost: your best time"),
+  dLook: L2("Look-Stärke", "Look strength"), dAgain: L2("Nochmal fahren", "Race again"), dReplay: L2("Replay-Editor", "Replay editor"), dTracks: L2("Rennstrecken", "Race tracks"), dRestartR: L2("Rennen neu starten", "Restart race"), dGhost: L2("Ghost: deine Bestzeit", "Ghost: your best time"),
   dMouseOn: L2("Maussteuerung an (J): Das Auto lenkt dorthin, wohin die Maus schaut. A/D lenken weiter direkt.", "Mouse steering on (J): the car steers to where the mouse looks. A/D still steer directly."), dMouseOff: L2("Maussteuerung aus (J)", "Mouse steering off (J)"),
   dMouseLock: L2("Klick ins Bild, um die Maus zu fangen", "Click into the view to capture the mouse"), dDrive: L2("Antrieb", "Drive"), dSurf: { de: "Untergrund", en: "Surface" }
 });
@@ -62,7 +64,7 @@ export class Drive {
     this.app.engine.renderer.domElement.addEventListener("wheel", this.onWh, { passive: false });
     this.camMode = 0; this.paused = false;
     // Look und Kamera aus dem Replay-Editor, wenn dort „Im Spiel verwenden“ an ist (seit v0.19); sonst Standard
-    this.look = ladeLook(); this.vf = new Verfolger(this.world, kameraWerte(this.look.imSpiel ? this.look.kamera : null)); this.app.engine.look = this.look.imSpiel && !lookNeutral(this.look.look) ? this.look.look : null;
+    this.look = ladeLook(); this.vf = new Verfolger(this.world, kameraWerte(this.look.imSpiel ? this.look.kamera : null)); this.lookK = null; this.lookSetzen();
     this.rec = new Aufnahme(this.car.def, { name: this.world.name }); this.app.replay = this.rec;   // Aufnahme für den Replay-Editor (seit v0.19)
     this.hq = new THREE.Quaternion(); this.hqInit = false;   /* seit v0.30.2: träge Kamera */
     this.alt = false; this.altRef = { x: 0, y: 0 }; this.mp = { x: innerWidth / 2, y: innerHeight / 2 }; this.ly = 0; this.lp = 0;   /* Alt gehalten = Umschauen */
@@ -151,6 +153,11 @@ export class Drive {
     const s = (c.def.size ? c.def.size[0] : 1.8) / 2 + 0.8;
     this.app.go("play", { spawn: { x: c.p.x + Math.cos(a) * s, z: c.p.z - Math.sin(a) * s, h: a } });
   }
+  // Look (seit v0.19.1): Noahs Standard-Look (oder der aus dem Replay-Editor bei „im Spiel verwenden“), abgeschwächt mit der Einstellung „Look-Stärke“
+  lookSetzen() {
+    const k = this.app.settings.look == null ? 100 : this.app.settings.look; if (k === this.lookK) return; this.lookK = k;
+    const L = lookMitStaerke(this.look.imSpiel ? this.look.look : LOOK_STD, k / 100); this.app.engine.look = lookNeutral(L) ? null : L;
+  }
   snapCam() { const c = this.car; this.vf.snap(c.p, c.q); this.hq.copy(c.q); this.ly = this.lp = 0; }
   key(e) {
     if (e.code === "Escape") { if (performance.now() - this.lockLost < 400) return true; if (this.done) return true; this.pause(!this.paused); return true; }
@@ -190,8 +197,10 @@ export class Drive {
     if (document.pointerLockElement === this.cv) document.exitPointerLock();
     this.pm = el("div", "rc-pause", "<h2>" + t("dPause") + '</h2><button data-d="go">' + t("dGo") + '</button><button data-d="restart">' + t(this.raceOn ? "dRestartR" : "dRestart") + "</button>" + (this.opts.fromTracks ? '<button data-d="tracks">' + t("dTracks") + "</button>" : "") +
       (this.opts.fromEditor ? '<button data-d="editor">' + t("dEditor") + "</button>" : "") + (this.opts.fromCars ? '<button data-d="cars">' + t("dCarEd") + "</button>" : "") + (this.besitz() ? '<button data-d="out">' + t("dOut") + "</button>" : "") + '<button data-d="replay">' + t("dReplay") + '</button><button data-d="menu">' + t("dMenu") + "</button>" +
-      '<div class="rc-pfov"><label>' + t("dFov") + ' <b id="rc-pfv">' + (this.app.settings.fov == null ? 55 : this.app.settings.fov) + '°</b></label><input type="range" min="40" max="100" step="1" value="' + (this.app.settings.fov == null ? 55 : this.app.settings.fov) + '" data-pfov></div>');
-    this.pm.addEventListener("input", (e) => { if (!e.target.hasAttribute || !e.target.hasAttribute("data-pfov")) return; const S = this.app.settings; S.fov = +e.target.value; store.set(KEYS.settings, S); const b = this.pm.querySelector("#rc-pfv"); if (b) b.textContent = S.fov + "°"; });
+      (() => { const S = this.app.settings, fv = S.fov == null ? KAMERA_STD.fov : S.fov, lk = S.look == null ? 100 : S.look, n = (v) => String(v).replace(".", PR.lang === "en" ? "." : ",");
+        return '<div class="rc-pfov"><label>' + t("dFov") + ' <b id="rc-pfv">' + n(fv) + '°</b></label><input type="range" min="40" max="100" step="0.5" value="' + fv + '" data-pfov="fov">' +
+          '<label>' + t("dLook") + ' <b id="rc-plk">' + lk + ' %</b></label><input type="range" min="0" max="100" step="1" value="' + lk + '" data-pfov="look"></div>'; })());
+    this.pm.addEventListener("input", (e) => { const k = e.target.getAttribute && e.target.getAttribute("data-pfov"); if (!k) return; const S = this.app.settings; S[k] = +e.target.value; store.set(KEYS.settings, S); const b = this.pm.querySelector(k === "fov" ? "#rc-pfv" : "#rc-plk"); if (b) b.textContent = String(S[k]).replace(".", PR.lang === "en" ? "." : ",") + (k === "fov" ? "°" : " %"); });
     this.pm.addEventListener("click", (e) => {
       const b = e.target.closest("[data-d]"); if (!b) return; const a = b.getAttribute("data-d");
       if (a === "out") { this.pause(false); this.aussteigen(); return; }
@@ -215,21 +224,21 @@ export class Drive {
     const ty = this.alt && !this.paused ? clamp(-(this.mp.x - this.altRef.x) / W * 3.4, hood ? -2.6 : -3.1, hood ? 2.6 : 3.1) : 0;
     const tp = this.alt && !this.paused ? clamp((this.mp.y - this.altRef.y) / H * 1.6, hood ? -0.9 : -0.5, hood ? 0.9 : 1.2) : 0;
     const kl = 1 - Math.exp(-dt * (this.alt ? 14 : 4.5)); this.ly += (ty - this.ly) * kl; this.lp += (tp - this.lp) * kl;
-    const fs = this.look.imSpiel ? this.vf.K.fov : this.app.settings.fov == null ? 55 : this.app.settings.fov;   // Sichtfeld aus den Einstellungen (seit v0.16), Motorhaube um gleich viel verschoben
+    const fs = this.look.imSpiel ? this.vf.K.fov : this.app.settings.fov == null ? KAMERA_STD.fov : this.app.settings.fov;   // Sichtfeld aus den Einstellungen (seit v0.16), Motorhaube um gleich viel verschoben
     if (hood) {
       if (!this.hqInit) { this.hq.copy(c.q); this.hqInit = true; }
       this.hq.slerp(c.q, 1 - Math.exp(-dt * 11));   /* Blick folgt dem Auto minimal verzögert */
       cam.position.copy(c.p).add(new THREE.Vector3(hc.x, hc.y, hc.z).applyQuaternion(c.q));
       cam.quaternion.copy(this.hq).multiply(new THREE.Quaternion().setFromAxisAngle(UP, Math.PI)).multiply(new THREE.Quaternion().setFromAxisAngle(UP, this.ly)).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -this.lp + (hc.pitch || 0) * Math.PI / 180));
       this.vf.camPos.copy(cam.position); this.vf.camLook.copy(c.p); this.vf.camRel = this.vf.lookRel = null;
-      cam.fov = clamp(hc.fov + fs - 55 + clamp(sp * 0.35, 0, 14), 20, 130);
+      cam.fov = clamp(hc.fov + fs - KAMERA_STD.fov + clamp(sp * 0.35, 0, 14), 20, 130);
     } else {
       this.hqInit = false;
       const aim = this.mouseSteer && this.aimYaw != null && !this.paused ? new THREE.Vector3(Math.sin(this.aimYaw), 0, Math.cos(this.aimYaw)) : null;   // Maussteuerung: Kamera schaut in Zielrichtung
       cam.fov = this.vf.update(dt, { p: c.p, q: c.q, v: c.v }, { aim: aim, zoomK: this.zoom / 7.4, ly: this.ly, lp: this.lp }, cam, fs);
     }
     cam.updateProjectionMatrix();
-    if (this.look.imSpiel) this.app.engine.lookCtx = { carDist: cam.position.distanceTo(c.p), speed: sp };
+    this.lookSetzen(); if (this.app.engine.look) this.app.engine.lookCtx = { carDist: cam.position.distanceTo(c.p), speed: sp };
     this.app.engine.focus(c.p);
     if (this.msnd) this.msnd.set(c.rpm, c.load || 0, !this.paused && !STUMM && c.fuel > 0);
     if (this.csnd) this.csnd.update(this.paused ? 0 : dt, c, this.world, !this.paused);
