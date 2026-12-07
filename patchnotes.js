@@ -391,6 +391,17 @@ window.PATCHNOTES = {
         "Export and import the map as a .json file, the map is also saved automatically in the browser."] }
   ],
   ovrview: [
+    { v: "0.12", t: "2026-12-07T16:30:00+01:00",
+      de: ["Einheiten gibt es jetzt auch innerhalb einer Kategorie: Jede Tätigkeit kann ihre eigene Einheit haben. In „Alltag“ kann Einkaufen in Zeit laufen, Schritte als Anzahl, Wasser in Litern und Gewicht in kg.",
+           "Die Einheit der Kategorie ist der Standard für neue Tätigkeiten. Unter „Kategorien“ wählst du bei jeder Tätigkeit „Einheit wie Kategorie“ oder eine eigene, auch beim Anlegen.",
+           "Neue Einheiten: Grad (°C) und Prozent (%). Durchschnitts-Werte wie Grad dürfen auch 0 oder negativ sein.",
+           "Übersicht, Vergleich, Abfrage, Tabellen und CSV rechnen jede Tätigkeit in ihrer eigenen Einheit. Eine gemischte Kategorie taucht unter „Bereich“ in jeder ihrer Einheiten auf, jeweils mit den passenden Tätigkeiten.",
+           "Tätigkeiten lassen sich jetzt in jede Kategorie verschieben, ihre Einheit wandert mit."],
+      en: ["Units now also work inside a category: every activity can have its own unit. In “Everyday”, shopping can be time, steps a count, water in litres and weight in kg.",
+           "The category's unit is the default for new activities. Under “Categories” you pick “Unit as category” or an own unit for each activity, also when adding it.",
+           "New units: degrees (°C) and percent (%). Average values like degrees may also be 0 or negative.",
+           "Overview, comparison, check-in, tables and CSV calculate every activity in its own unit. A mixed category shows up under “Area” in each of its units, each time with the matching activities.",
+           "Activities can now be moved into any category; their unit moves with them."] },
     { v: "0.11", t: "2026-12-07T08:30:00+01:00",
       de: ["Kategorien haben jetzt eine Einheit: Zeit (Dauer), Uhrzeit, Anzahl (z. B. Schritte), Geld (€), Gewicht (kg), Liter, Meter, Kilometer oder eine eigene Einheit. Damit lassen sich auch Dinge erfassen, die nichts mit Zeit zu tun haben.",
            "Für jede Kategorie wählst du, ob sie als Summe (Schritte, Ausgaben) oder als Durchschnitt (Gewicht, Aufstehzeit) ausgewertet wird. Übersicht, Vergleich und Tabellen rechnen und zeigen passend zur Einheit.",

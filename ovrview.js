@@ -8,11 +8,14 @@
      Das Feld m heißt aus Kompatibilitätsgründen weiter m, enthält aber den Wert in der Einheit der Kategorie.
    Uhrzeiten werden für Durchschnitte ab 5:00 gezählt (23:30 und 0:30 ergeben 0:00, nicht 12:00).
    Oberfläche: localStorage "ovrview-ui". Kaputte Daten werden nie überschrieben, sondern unter "ovrview-v1-defekt" aufgehoben.
+   Seit v0.12 kann jede Tätigkeit eine eigene Einheit haben (a.u, a.g, a.cu wie bei der Kategorie). Ohne a.u gilt die Einheit der Kategorie.
+     „Halter“ der Einheit = hOf(c, a): die Tätigkeit, wenn sie eine eigene Einheit hat, sonst die Kategorie. IX[a].h zeigt darauf.
+     Auswertungen gruppieren nach Einheit (Bereich); eine gemischte Kategorie taucht in mehreren Bereichen auf, jeweils mit ihren passenden Tätigkeiten.
    Debug: window.OvrView._debug() → { D, U, F, V } */
 (function () {
   "use strict";
 
-  var VERSION = "0.11", KEY = "ovrview-v1", UIKEY = "ovrview-ui", TAG_START = 5;   // Stunde, zu der ein neuer Tag beginnt
+  var VERSION = "0.12", KEY = "ovrview-v1", UIKEY = "ovrview-ui", TAG_START = 5;   // Stunde, zu der ein neuer Tag beginnt
   var lang = "de";
   function L2(de, en) { return { de: de, en: en }; }
   function L(de, en) { return lang === "en" ? en : de; }
@@ -28,9 +31,11 @@
     l: { n: L2("Liter", "Litres"), g: "sum", sym: "l", dec: 2 },
     m: { n: L2("Meter", "Metres"), g: "sum", sym: "m", dec: 0 },
     km: { n: L2("Kilometer", "Kilometres"), g: "sum", sym: "km", dec: 1 },
+    temp: { n: L2("Temperatur (°C)", "Temperature (°C)"), s: L2("Grad (°C)", "Degrees (°C)"), g: "avg", sym: "°C", dec: 1 },
+    pct: { n: L2("Prozent (%)", "Percent (%)"), g: "avg", sym: "%", dec: 0 },
     custom: { n: L2("Eigene Einheit", "Custom unit"), g: "sum", sym: "", dec: 2 }
   };
-  var UORDER = ["time", "clock", "count", "eur", "kg", "l", "m", "km", "custom"];
+  var UORDER = ["time", "clock", "count", "eur", "kg", "l", "m", "km", "temp", "pct", "custom"];
   var IVS = [["day", L2("Täglich", "Daily")], ["week", L2("Wöchentlich", "Weekly")], ["month", L2("Monatlich", "Monthly")], ["n", L2("Eigenes Intervall", "Custom interval")], ["none", L2("Keine Abfrage", "No check-in")]];
   var DEF = [
     [L2("Geldarbeit", "Paid work"), [L2("Job", "Job"), L2("Aufträge", "Gigs"), L2("Büro & Orga", "Admin")]],
@@ -87,7 +92,8 @@
   function ukey(c) { var u = cu(c); return u === "time" ? "time" : u === "custom" ? "x:" + String(c.cu || "").trim().toLowerCase() + ":" + c.g : u + ":" + c.g; }
   function sym(c) { var u = cu(c); return u === "custom" ? String(c.cu || "").trim() : UNITS[u].sym || ""; }
   function unitName(c) { var u = cu(c); return u === "custom" ? (String(c.cu || "").trim() || UNITS.custom.n[lang]) : (UNITS[u].s || UNITS[u].n)[lang]; }
-  function single(c) { return !isTime(c) && c.a.length === 1 && c.a[0].n === c.n; }   // Werte-Kategorie mit genau einer gleichnamigen Tätigkeit
+  function hOf(c, a) { return a && a.u ? a : c; }   // wer die Einheit bestimmt: Tätigkeit mit eigener Einheit, sonst Kategorie
+  function single(c) { return c.a.length === 1 && c.a[0].n === c.n && !isTime(hOf(c, c.a[0])); }   // Werte-Kategorie mit genau einer gleichnamigen Tätigkeit
   function fv(c, v) {   // Wert im Format der Einheit
     var u = cu(c);
     if (u === "time") return fm(v);
@@ -98,17 +104,25 @@
   }
   // In Auswertungen werden Uhrzeiten ab 5:00 gezählt (verschoben), damit Durchschnitte über Mitternacht stimmen
   function shiftIn(c, v) { return cu(c) === "clock" ? (v - TAG_START * 60 + 1440) % 1440 : v; }
-  function catsOf(key) { return D.cats.filter(function (c) { return ukey(c) === key; }); }
-  function fmtKey(key) { var c = catsOf(key)[0]; if (!c) return function (v) { return num(v); }; return cu(c) === "clock" ? function (v) { return m2hm(v + TAG_START * 60); } : function (v) { return fv(c, v); }; }
-  function fmtDiff(key) { var c = catsOf(key)[0]; if (!c || isTime(c) || cu(c) === "clock") return fm; return function (v) { return fv(c, v); }; }
-  function keyLabel(key) { if (key === "time") return L("Zeit", "Time"); var cs = catsOf(key); return cs.length === 1 ? cs[0].n : unitName(cs[0]) + (cs[0].g === "avg" ? " (Ø)" : ""); }
-  function keys() { var o = [], s = {}; D.cats.forEach(function (c) { var k = ukey(c); if (!s[k] && c.a.length) { s[k] = 1; o.push(k); } }); var i = o.indexOf("time"); if (i > 0) { o.splice(i, 1); o.unshift("time"); } return o; }
+  function actsOf(key) { var o = []; D.cats.forEach(function (c) { c.a.forEach(function (a) { if (ukey(hOf(c, a)) === key) o.push({ c: c, a: a, h: hOf(c, a) }); }); }); return o; }
+  function catsOf(key) { return D.cats.filter(function (c) { return c.a.some(function (a) { return ukey(hOf(c, a)) === key; }); }); }
+  function holderOf(key) { var x = actsOf(key)[0]; return x ? x.h : null; }
+  function fmtKey(key) { var c = holderOf(key); if (!c) return function (v) { return num(v); }; return cu(c) === "clock" ? function (v) { return m2hm(v + TAG_START * 60); } : function (v) { return fv(c, v); }; }
+  function fmtDiff(key) { var c = holderOf(key); if (!c || isTime(c) || cu(c) === "clock") return fm; return function (v) { return fv(c, v); }; }
+  function keyLabel(key) {
+    if (key === "time") return L("Zeit", "Time");
+    var xs = actsOf(key), cs = catsOf(key); if (!xs.length) return key;
+    if (cs.length === 1 && xs.length === cs[0].a.length) return cs[0].n;   // ganze Kategorie in dieser Einheit
+    if (xs.length === 1) return xs[0].a.n;
+    return unitName(xs[0].h) + (xs[0].h.g === "avg" ? " (Ø)" : "");
+  }
+  function keys() { var o = [], s = {}; D.cats.forEach(function (c) { c.a.forEach(function (a) { var k = ukey(hOf(c, a)); if (!s[k]) { s[k] = 1; o.push(k); } }); }); var i = o.indexOf("time"); if (i > 0) { o.splice(i, 1); o.unshift("time"); } return o; }
   function validVal(c, v) {
     var u = cu(c);
     if (!isFinite(v)) return false;
     if (u === "time") return v >= 1 && v <= 1440;
     if (u === "clock") return v >= 0 && v < 1440;
-    return v !== 0;
+    return c.g === "avg" ? true : v !== 0;   // Durchschnitts-Werte (z. B. Grad) dürfen 0 oder negativ sein
   }
 
   // ---------- Daten ----------
@@ -123,7 +137,11 @@
       var u = UNITS[c.u] ? c.u : "time", r = { i: c.i, n: String(c.n || "?").slice(0, 60), c: /^#[0-9a-f]{6}$/i.test(c.c) ? c.c : OTHER, u: u,
         g: u === "time" ? "sum" : c.g === "avg" || c.g === "sum" ? c.g : UNITS[u].g, cu: String(c.cu || "").slice(0, 20),
         iv: ["day", "week", "month", "n", "none"].indexOf(c.iv) >= 0 ? c.iv : "none", ivn: Math.max(1, Math.min(366, Math.round(+c.ivn) || 7)), t0: /^\d{4}-\d\d-\d\d$/.test(c.t0) ? c.t0 : td, a: [] };
-      r.a = (Array.isArray(c.a) ? c.a : []).filter(function (a) { return a && typeof a.i === "string" && !ids[a.i]; }).map(function (a) { ids[a.i] = r; return { i: a.i, n: String(a.n || "?").slice(0, 60) }; });
+      r.a = (Array.isArray(c.a) ? c.a : []).filter(function (a) { return a && typeof a.i === "string" && !ids[a.i]; }).map(function (a) {
+        var x = { i: a.i, n: String(a.n || "?").slice(0, 60) };
+        if (UNITS[a.u]) { x.u = a.u; x.g = a.u === "time" ? "sum" : a.g === "avg" || a.g === "sum" ? a.g : UNITS[a.u].g; x.cu = String(a.cu || "").slice(0, 20); normAct(x, r); }
+        ids[a.i] = hOf(r, x); return x;
+      });
       return r;
     });
     var eid = {};
@@ -148,7 +166,9 @@
   }
   function saveUI() { try { var o = Object.assign({}, U); delete o.day; localStorage.setItem(UIKEY, JSON.stringify(o)); } catch (e) {} }
   var IX = {};
-  function reindex() { IX = {}; D.cats.forEach(function (c, ci) { c.a.forEach(function (a, ai) { IX[a.i] = { a: a, c: c, ai: ai, ci: ci }; }); }); }
+  function reindex() { IX = {}; D.cats.forEach(function (c, ci) { c.a.forEach(function (a, ai) { IX[a.i] = { a: a, c: c, ai: ai, ci: ci, h: hOf(c, a) }; }); }); }
+  function sameUnit(a, b) { return cu(a) === cu(b) && (cu(a) === "time" || a.g === b.g) && (cu(a) !== "custom" || String(a.cu || "").trim().toLowerCase() === String(b.cu || "").trim().toLowerCase()); }
+  function normAct(a, c) { if (a.u && sameUnit(a, c)) { delete a.u; delete a.g; delete a.cu; } }   // eigene Einheit = Kategorie-Einheit → weglassen
   function catById(id) { for (var i = 0; i < D.cats.length; i++) if (D.cats[i].i === id) return D.cats[i]; return null; }
   function snap() { undoSnap = JSON.stringify(D); }
   function undo() { if (!undoSnap) return; D = clean(JSON.parse(undoSnap)); undoSnap = null; reindex(); save(); render(); toast(L("Rückgängig gemacht.", "Undone.")); }
@@ -208,17 +228,19 @@
     var G = {}, rec = {}, nrec = 0, avg = key !== "time" && /:avg$/.test(key);
     D.e.forEach(function (x) {
       if (x.d < r.a || x.d > r.b) return;
-      var ix = IX[x.a]; if (!ix || ukey(ix.c) !== key) return;
+      var ix = IX[x.a]; if (!ix || ukey(ix.h) !== key) return;
       if (!rec[x.d]) { rec[x.d] = 1; nrec++; }
       if (off[ix.c.i] || (by === "act" && off[x.a])) return;
       var g = by === "act" ? x.a : ix.c.i, o = G[g] || (G[g] = { id: g, tot: 0, cnt: 0, nd: 0, by: {}, k: {} });
-      var v = shiftIn(ix.c, x.m); o.cnt++; if (o.by[x.d] == null) { o.nd++; o.by[x.d] = 0; o.k[x.d] = 0; } o.by[x.d] += v; o.k[x.d]++;
+      var v = shiftIn(ix.h, x.m); o.cnt++; if (o.by[x.d] == null) { o.nd++; o.by[x.d] = 0; o.k[x.d] = 0; } o.by[x.d] += v; o.k[x.d]++;
     });
     var list = [];
     D.cats.forEach(function (c) {
-      if (ukey(c) !== key) return;
       if (by === "act") c.a.forEach(function (a, k) { if (G[a.i]) list.push(Object.assign(G[a.i], { name: a.n, col: actCol(c, k), cat: single(c) ? "" : c.n })); });
-      else if (G[c.i]) list.push(Object.assign(G[c.i], { name: c.n, col: c.c }));
+      else if (G[c.i]) {   // gemischte Kategorie mit nur einer Tätigkeit in dieser Einheit → nach der Tätigkeit benennen
+        var inK = c.a.filter(function (a) { return ukey(hOf(c, a)) === key; }), nm = inK.length === 1 && inK.length < c.a.length ? inK[0].n : c.n;
+        list.push(Object.assign(G[c.i], { name: nm, col: c.c, cat: nm !== c.n ? c.n : "" }));
+      }
     });
     list.forEach(function (g) {
       var dsx = Object.keys(g.by).sort();
@@ -331,7 +353,7 @@
     }
   }
   function timerStart(a) {
-    if (!IX[a] || !isTime(IX[a].c)) return;
+    if (!IX[a] || !isTime(IX[a].h)) return;
     if (D.tm) timerStop(true);
     D.tm = { a: a, t: Date.now() }; save(); render();
     toast(L("Stoppuhr läuft: ", "Timer running: ") + IX[a].a.n);
@@ -357,10 +379,10 @@
   function openAsk() { V.qopen = true; V.qskip = {}; V.qv = {}; renderAsk(); }
   function closeAsk() { V.qopen = false; V.root.querySelector("#ov-modal").innerHTML = ""; document.documentElement.classList.remove("ov-noscroll"); }
   function qField(c, p, a, label) {
-    var k = c.i + "|" + p.b + "|" + a.i, v = V.qv[k] || {}, u = cu(c), lab = label ? '<span class="ov-ql">' + esc(a.n) + "</span>" : "", f;
+    var h = hOf(c, a), k = c.i + "|" + p.b + "|" + a.i, v = V.qv[k] || {}, u = cu(h), lab = label ? '<span class="ov-ql">' + esc(a.n) + "</span>" : "", f;
     if (u === "time") f = '<span class="ov-qt"><input type="number" min="0" max="24" inputmode="numeric" placeholder="0" data-q="' + k + '" data-qt="h" value="' + esc(v.h || "") + '" aria-label="' + esc(a.n) + " " + L("Stunden", "hours") + '"><span>h</span><input type="number" min="0" max="1440" inputmode="numeric" placeholder="0" data-q="' + k + '" data-qt="m" value="' + esc(v.m || "") + '" aria-label="' + esc(a.n) + " " + L("Minuten", "minutes") + '"><span>min</span></span>';
     else if (u === "clock") f = '<span class="ov-qt"><input type="time" data-q="' + k + '" data-qt="v" value="' + esc(v.v || "") + '" aria-label="' + esc(a.n) + '"></span>';
-    else f = '<span class="ov-qt"><input type="text" inputmode="decimal" placeholder="' + L("Wert", "value") + '" data-q="' + k + '" data-qt="v" value="' + esc(v.v || "") + '" aria-label="' + esc(a.n) + '">' + (sym(c) ? "<span>" + esc(sym(c)) + "</span>" : "") + "</span>";
+    else f = '<span class="ov-qt"><input type="text" inputmode="decimal" placeholder="' + L("Wert", "value") + '" data-q="' + k + '" data-qt="v" value="' + esc(v.v || "") + '" aria-label="' + esc(a.n) + '">' + (sym(h) ? "<span>" + esc(sym(h)) + "</span>" : "") + "</span>";
     return '<label class="ov-qf' + (label ? "" : " ov-qf1") + '">' + lab + f + "</label>";
   }
   function renderAsk() {
@@ -373,7 +395,7 @@
       "<p>" + L("Trag ein, was du weißt. Leere Felder bleiben leer, „Überspringen“ lässt eine Kategorie für diese Zeiträume aus.", "Fill in what you know. Empty fields stay empty, “Skip” leaves a category out for these periods.") + "</p></div><div class=\"ov-dlgb\">" +
       G.map(function (g) {
         var c = g.c, one = single(c);
-        return '<section class="ov-qi" style="--c:' + c.c + '"><div class="ov-qih"><span class="ov-sw"></span><b>' + esc(c.n) + "</b><small>" + (isTime(c) ? "" : esc(unitName(c)) + " · ") + IVS.filter(function (x) { return x[0] === c.iv; })[0][1][lang] + '</small><button type="button" class="ov-ghost ov-sm" data-x="qskip" data-c="' + c.i + '" data-p="' + g.ps.map(function (p) { return p.b; }).join(",") + '">' + L("Überspringen", "Skip") + "</button></div>" +
+        return '<section class="ov-qi" style="--c:' + c.c + '"><div class="ov-qih"><span class="ov-sw"></span><b>' + esc(c.n) + "</b><small>" + (one ? esc(unitName(hOf(c, c.a[0]))) + " · " : "") + IVS.filter(function (x) { return x[0] === c.iv; })[0][1][lang] + '</small><button type="button" class="ov-ghost ov-sm" data-x="qskip" data-c="' + c.i + '" data-p="' + g.ps.map(function (p) { return p.b; }).join(",") + '">' + L("Überspringen", "Skip") + "</button></div>" +
           g.ps.map(function (p) {
             var pl = '<span class="ov-qp">' + esc(periodName(c, p)) + "</span>";
             return one ? '<div class="ov-qrow">' + pl + qField(c, p, c.a[0], false) + "</div>" : '<div class="ov-qblk">' + pl + '<div class="ov-qfs">' + c.a.map(function (a) { return qField(c, p, a, true); }).join("") + "</div></div>";
@@ -387,11 +409,11 @@
     var list = dueAll().filter(function (q) { return !V.qskip[q.c.i + "|" + q.p.b]; }), add = [], bad = "";
     list.forEach(function (q) {
       q.c.a.forEach(function (a) {
-        var o = V.qv[q.c.i + "|" + q.p.b + "|" + a.i]; if (!o) return; var u = cu(q.c), v = null;
+        var o = V.qv[q.c.i + "|" + q.p.b + "|" + a.i]; if (!o) return; var h = hOf(q.c, a), u = cu(h), v = null;
         if (u === "time") { if ((o.h || "") === "" && (o.m || "") === "") return; v = (+pnum(o.h) || 0) * 60 + (+pnum(o.m) || 0); }
         else if (u === "clock") { if (!o.v) return; v = hm2m(o.v); }
         else { if (!String(o.v || "").trim()) return; v = pnum(o.v); }
-        if (v == null || !validVal(q.c, v)) { bad = bad || a.n; return; }
+        if (v == null || !validVal(h, v)) { bad = bad || a.n; return; }
         add.push({ i: uid(), d: q.p.b, a: a.i, m: u === "time" ? Math.round(v) : v });
       });
     });
@@ -409,9 +431,9 @@
   }
   function dayVal(c, list) { if (!list.length) return null; var s = 0; list.forEach(function (x) { s += shiftIn(c, x.m); }); if (isAvg(c)) { s /= list.length; return cu(c) === "clock" ? (s + TAG_START * 60) % 1440 : s; } return s; }
   function logHTML() {
-    var d = U.day, E = dayEntries(d), tot = 0, byCat = {};
-    E.forEach(function (x) { var c = IX[x.a].c; (byCat[c.i] || (byCat[c.i] = [])).push(x); if (isTime(c)) tot += x.m; });
-    var bar = D.cats.filter(function (c) { return isTime(c) && byCat[c.i]; }).map(function (c) { var m = dayVal(c, byCat[c.i]); return '<span style="--c:' + c.c + ";width:" + Math.min(100, m / 14.4) + '%" title="' + esc(c.n) + " · " + fm(m) + '"></span>'; }).join("");
+    var d = U.day, E = dayEntries(d), tot = 0, byCat = {}, byT = {};
+    E.forEach(function (x) { var ix = IX[x.a], c = ix.c; if (ukey(ix.h) === ukey(c)) (byCat[c.i] || (byCat[c.i] = [])).push(x); if (isTime(ix.h)) { tot += x.m; byT[c.i] = (byT[c.i] || 0) + x.m; } });
+    var bar = D.cats.filter(function (c) { return byT[c.i]; }).map(function (c) { var m = byT[c.i]; return '<span style="--c:' + c.c + ";width:" + Math.min(100, m / 14.4) + '%" title="' + esc(c.n) + " · " + fm(m) + '"></span>'; }).join("");
     var warn = "";
     if (D.e.length >= 10 && Date.now() - D.bk > 7 * 864e5) warn = '<div class="ov-warn"><span>' + (D.bk ? L("Dein letztes Backup ist ", "Your last backup was ") + Math.floor((Date.now() - D.bk) / 864e5) + L(" Tage alt.", " days ago.") : L("Du hast noch kein Backup gemacht.", "You haven't made a backup yet.")) + " " + L("Sicher deine Einträge als Datei, falls der Browser mal Daten verliert.", "Save your entries as a file in case the browser ever loses data.") + '</span><button type="button" class="ov-pri" data-x="exp">' + L("Backup speichern", "Save backup") + "</button></div>";
     var left =
@@ -426,18 +448,18 @@
     var singles = D.cats.filter(single);
     var tiles = '<section class="ov-card ov-ctiles"><div class="ov-h"><h3>' + L("Tätigkeiten und Werte", "Activities and values") + '</h3><small>' + L("Antippen = auswählen · ▶ = Stoppuhr", "Tap = select · ▶ = timer") + "</small></div>" +
       (singles.length ? '<div class="ov-tg"><div class="ov-tgh"><b>' + L("Werte", "Values") + '</b></div><div class="ov-tiles">' + singles.map(function (c) {
-        var a = c.a[0], mine = byCat[c.i] || [], at = mine.length ? dayVal(c, mine) : null;
+        var a = c.a[0], h = hOf(c, a), mine = E.filter(function (x) { return x.a === a.i; }), at = mine.length ? dayVal(h, mine) : null;
         return '<div class="ov-tile ov-vt' + (F.a === a.i ? " sel" : "") + '" style="--c:' + c.c + '"><button type="button" class="ov-tb" data-x="pick" data-a="' + a.i + '"><span class="ov-vtn"><span class="ov-sw"></span>' + esc(c.n) + "</span>" +
-          "<small>" + (at != null ? "<b>" + esc(fv(c, at)) + "</b>" : esc(unitName(c))) + (c.iv !== "none" ? " · " + ICO.bell : "") + "</small></button></div>";
+          "<small>" + (at != null ? "<b>" + esc(fv(h, at)) + "</b>" : esc(unitName(h))) + (c.iv !== "none" ? " · " + ICO.bell : "") + "</small></button></div>";
       }).join("") + "</div></div>" : "") +
       D.cats.filter(function (c) { return !single(c); }).map(function (c) {
-        var ct = byCat[c.i] ? dayVal(c, byCat[c.i]) : null, timeC = isTime(c);
+        var ct = byCat[c.i] ? dayVal(c, byCat[c.i]) : null, timeC = isTime(c);   // Summe nur über Tätigkeiten in der Kategorie-Einheit
         return '<div class="ov-tg" style="--c:' + c.c + '"><div class="ov-tgh"><span class="ov-sw"></span><b>' + esc(c.n) + "</b>" + (timeC ? "" : '<span class="ov-ub">' + esc(unitName(c)) + "</span>") + badge(c) + (ct != null ? "<small>" + fv(c, ct) + "</small>" : "") +
           '<button type="button" class="ov-ico ov-sm" data-x="addact" data-c="' + c.i + '" aria-label="' + L("Tätigkeit hinzufügen", "Add activity") + '" title="' + L("Tätigkeit hinzufügen", "Add activity") + '">' + ICO.plus + "</button></div>" +
           '<div class="ov-tiles">' + c.a.map(function (a) {
-            var mine = E.filter(function (x) { return x.a === a.i; }), at = mine.length ? dayVal(c, mine) : null, run = D.tm && D.tm.a === a.i;
-            return '<div class="ov-tile' + (F.a === a.i ? " sel" : "") + (run ? " run" : "") + '"><button type="button" class="ov-tb" data-x="pick" data-a="' + a.i + '">' + esc(a.n) + (at != null ? "<small>" + fv(c, at) + "</small>" : "") + "</button>" +
-              (timeC ? '<button type="button" class="ov-tp" data-x="' + (run ? "tstop" : "tstart") + '" data-a="' + a.i + '" aria-label="' + (run ? L("Stoppuhr stoppen", "Stop timer") : L("Stoppuhr starten", "Start timer")) + '" title="' + (run ? L("Stoppuhr stoppen", "Stop timer") : L("Stoppuhr starten", "Start timer")) + '">' + (run ? ICO.stop : ICO.play) + "</button>" : "") + "</div>";
+            var h = hOf(c, a), mine = E.filter(function (x) { return x.a === a.i; }), at = mine.length ? dayVal(h, mine) : null, run = D.tm && D.tm.a === a.i, own = !sameUnit(h, c);
+            return '<div class="ov-tile' + (F.a === a.i ? " sel" : "") + (run ? " run" : "") + '"><button type="button" class="ov-tb" data-x="pick" data-a="' + a.i + '">' + esc(a.n) + (at != null ? "<small>" + esc(fv(h, at)) + "</small>" : own ? '<small class="ov-tu">' + esc(unitName(h)) + "</small>" : "") + "</button>" +
+              (isTime(h) ? '<button type="button" class="ov-tp" data-x="' + (run ? "tstop" : "tstart") + '" data-a="' + a.i + '" aria-label="' + (run ? L("Stoppuhr stoppen", "Stop timer") : L("Stoppuhr starten", "Start timer")) + '" title="' + (run ? L("Stoppuhr stoppen", "Stop timer") : L("Stoppuhr starten", "Start timer")) + '">' + (run ? ICO.stop : ICO.play) + "</button>" : "") + "</div>";
           }).join("") + (V.addAct === c.i ? '<div class="ov-tile ov-tnew"><input type="text" id="ov-newact" maxlength="60" placeholder="' + L("Neue Tätigkeit …", "New activity …") + '" data-c="' + c.i + '"></div>' : "") + "</div></div>";
       }).join("") + '<p class="ov-note">' + L("Neue Kategorien (auch für Werte wie Schritte oder Geld) legst du unter „Kategorien“ an. 🔔 = wird abgefragt.", "Create new categories (also for values like steps or money) under “Categories”. 🔔 = gets a check-in.").replace("🔔", ICO.bell) + "</p></section>";
     return warn + '<div class="ov-log"><div class="ov-col">' + left + '</div><div class="ov-col">' + tiles + "</div></div>";
@@ -447,7 +469,7 @@
     return o;
   }
   function formHTML() {
-    var ed = F.edit, ix = F.a && IX[F.a], c = ix ? ix.c : null, u = c ? cu(c) : "time", body;
+    var ed = F.edit, ix = F.a && IX[F.a], c = ix ? ix.h : null, u = c ? cu(c) : "time", body;
     if (u === "time") body = '<div class="ov-f2"><label class="ov-f">' + L("Stunden", "Hours") + '<input type="number" id="ov-fh" min="0" max="24" step="1" inputmode="numeric" value="' + esc(F.h) + '" placeholder="0"></label>' +
       '<label class="ov-f">' + L("Minuten", "Minutes") + '<input type="number" id="ov-fm" min="0" max="1440" step="1" inputmode="numeric" value="' + esc(F.m) + '" placeholder="0"></label></div>' +
       '<div class="ov-chips">' + DUR.map(function (m) { return '<button type="button" data-x="dur" data-m="' + m + '">' + (m < 60 ? m + " min" : num(m / 60) + " h") + "</button>"; }).join("") + "</div>" +
@@ -466,11 +488,11 @@
       (ed ? '<button type="button" class="ov-ghost" data-x="fcancel">' + L("Abbrechen", "Cancel") + "</button>" : "") + "</div></form>";
   }
   function entHTML(x) {
-    var ix = IX[x.a], s = hm2m(x.s), meta = [esc(single(ix.c) ? unitName(ix.c) : ix.c.n)];
+    var ix = IX[x.a], s = hm2m(x.s), meta = [esc(single(ix.c) ? unitName(ix.h) : ix.c.n)];
     if (s != null) meta.push(x.s + "–" + m2hm(s + x.m));
     if (x.n) meta.push(esc(x.n));
     return '<li class="ov-ent' + (F.edit === x.i ? " sel" : "") + '" style="--c:' + actCol(ix.c, ix.ai) + '"><span class="ov-et"><b>' + esc(ix.a.n) + (x.z ? ' <span class="ov-demo">' + L("Beispiel", "Sample") + "</span>" : "") + "</b><small>" + meta.join(" · ") + "</small></span>" +
-      '<b class="ov-em">' + esc(fv(ix.c, x.m)) + "</b><span class=\"ov-eb\">" +
+      '<b class="ov-em">' + esc(fv(ix.h, x.m)) + "</b><span class=\"ov-eb\">" +
       '<button type="button" class="ov-ico ov-sm" data-x="eedit" data-e="' + x.i + '" aria-label="' + L("Bearbeiten", "Edit") + '" title="' + L("Bearbeiten", "Edit") + '">' + ICO.edit + "</button>" +
       '<button type="button" class="ov-ico ov-sm" data-x="edup" data-e="' + x.i + '" aria-label="' + L("Noch einmal eintragen", "Log again") + '" title="' + L("Noch einmal eintragen", "Log again") + '">' + ICO.dup + "</button>" +
       '<button type="button" class="ov-ico ov-sm" data-x="edel" data-e="' + x.i + '" aria-label="' + L("Löschen", "Delete") + '" title="' + L("Löschen", "Delete") + '">' + ICO.del + "</button></span></li>";
@@ -490,7 +512,7 @@
   function submitForm() {
     readForm();
     if (!F.a || !IX[F.a]) { formMsg(L("Bitte eine Tätigkeit oder einen Wert wählen.", "Please choose an activity or a value.")); return; }
-    var c = IX[F.a].c, u = cu(c), m = formValue(c);
+    var c = IX[F.a].h, u = cu(c), m = formValue(c);
     if (m == null || !validVal(c, m)) {
       formMsg(u === "time" ? (m > 1440 ? L("Höchstens 24 Stunden pro Eintrag.", "At most 24 hours per entry.") : L("Bitte eine Dauer eingeben (Stunden/Minuten oder Von–Bis).", "Please enter a duration (hours/minutes or from–to).")) : u === "clock" ? L("Bitte eine Uhrzeit eingeben.", "Please enter a time.") : L("Bitte eine Zahl eingeben (z. B. 12,5).", "Please enter a number (e.g. 12.5)."));
       return;
@@ -533,7 +555,7 @@
     if (U.by === "cat") o += cs.map(function (c) { return '<button type="button" class="ov-chip" data-x="off" data-id="' + c.i + '" aria-pressed="' + !U.off[c.i] + '" style="--c:' + c.c + '"><span class="ov-sw"></span>' + esc(c.n) + "</button>"; }).join("");
     else o += cs.map(function (c) {
       return '<span class="ov-fgrp"><button type="button" class="ov-chip ov-chipc" data-x="off" data-id="' + c.i + '" aria-pressed="' + !U.off[c.i] + '" style="--c:' + c.c + '"><span class="ov-sw"></span>' + esc(c.n) + "</button>" +
-        (U.off[c.i] || single(c) ? "" : c.a.map(function (a, k) { return '<button type="button" class="ov-chip ov-chipa" data-x="off" data-id="' + a.i + '" aria-pressed="' + !U.off[a.i] + '" style="--c:' + actCol(c, k) + '"><span class="ov-sw"></span>' + esc(a.n) + "</button>"; }).join("")) + "</span>";
+        (U.off[c.i] || single(c) ? "" : c.a.map(function (a, k) { if (ukey(hOf(c, a)) !== key) return ""; return '<button type="button" class="ov-chip ov-chipa" data-x="off" data-id="' + a.i + '" aria-pressed="' + !U.off[a.i] + '" style="--c:' + actCol(c, k) + '"><span class="ov-sw"></span>' + esc(a.n) + "</button>"; }).join("")) + "</span>";
     }).join("");
     return o + (Object.keys(U.off).some(function (k) { return U.off[k]; }) ? '<button type="button" class="ov-ghost ov-sm" data-x="allon">' + L("Alle zeigen", "Show all") + "</button>" : "") + "</div>";
   }
@@ -635,15 +657,20 @@
   }
 
   // ---------- Tab: Vergleich ----------
-  function itemKey(it) { if (it === "all") return D.cats.some(isTime) ? "time" : null; var id = it.slice(2); if (it[0] === "c") { var c = catById(id); return c && c.a.length ? ukey(c) : null; } return IX[id] ? ukey(IX[id].c) : null; }
+  function itemKey(it) {
+    if (it === "all") return keys().indexOf("time") >= 0 ? "time" : null;
+    var id = it.slice(2);
+    if (it[0] === "c") { var c = catById(id); if (!c || !c.a.length) return null; var ks = c.a.map(function (a) { return ukey(hOf(c, a)); }); return ks.indexOf(ukey(c)) >= 0 ? ukey(c) : ks[0]; }
+    return IX[id] ? ukey(IX[id].h) : null;
+  }
   function itemOptions(sel, key) {
-    var cs = D.cats.filter(function (c) { return c.a.length && (!key || ukey(c) === key); });
+    var cs = key ? catsOf(key) : D.cats.filter(function (c) { return c.a.length; });
     return (!key || key === "time" ? '<option value="all"' + (sel === "all" ? " selected" : "") + ">" + L("Alle Zeit", "All time logged") + "</option>" : "") +
-      '<optgroup label="' + L("Kategorien", "Categories") + '">' + cs.map(function (c) { return '<option value="c:' + c.i + '"' + (sel === "c:" + c.i ? " selected" : "") + ">" + esc(c.n) + (isTime(c) ? "" : " (" + esc(unitName(c)) + ")") + "</option>"; }).join("") + "</optgroup>" +
-      cs.filter(function (c) { return !single(c); }).map(function (c) { return '<optgroup label="' + esc(c.n) + '">' + c.a.map(function (a) { return '<option value="a:' + a.i + '"' + (sel === "a:" + a.i ? " selected" : "") + ">" + esc(a.n) + "</option>"; }).join("") + "</optgroup>"; }).join("");
+      '<optgroup label="' + L("Kategorien", "Categories") + '">' + cs.map(function (c) { return '<option value="c:' + c.i + '"' + (sel === "c:" + c.i ? " selected" : "") + ">" + esc(c.n) + (key || isTime(c) ? "" : " (" + esc(unitName(c)) + ")") + "</option>"; }).join("") + "</optgroup>" +
+      cs.filter(function (c) { return !single(c); }).map(function (c) { return '<optgroup label="' + esc(c.n) + '">' + c.a.map(function (a) { var h = hOf(c, a); if (key && ukey(h) !== key) return ""; return '<option value="a:' + a.i + '"' + (sel === "a:" + a.i ? " selected" : "") + ">" + esc(a.n) + (key || sameUnit(h, c) ? "" : " (" + esc(unitName(h)) + ")") + "</option>"; }).join("") + "</optgroup>"; }).join("");
   }
   function itemName(it) { if (it === "all") return L("Alle Zeit", "All time logged"); var id = it.slice(2); if (it[0] === "c") { var c = catById(id); return c ? c.n : "?"; } return IX[id] ? IX[id].a.n : "?"; }
-  function itemMatch(it, x) { var ix = IX[x.a]; if (!ix) return false; if (it === "all") return isTime(ix.c); return it[0] === "c" ? ix.c.i === it.slice(2) : x.a === it.slice(2); }
+  function itemMatch(it, x) { var ix = IX[x.a]; if (!ix) return false; if (it === "all") return isTime(ix.h); return it[0] === "c" ? ix.c.i === it.slice(2) : x.a === it.slice(2); }
   function cmpHTML() {
     var head = '<section class="ov-card ov-ctl"><div class="ov-ctlrow"><div><span class="ov-fl">' + L("Was vergleichen?", "What to compare?") + "</span>" + seg("ck", [["items", L2("Dinge gegenüberstellen", "Compare things")], ["per", L2("Zeiträume vergleichen", "Compare periods")]], U.ck) + "</div>" +
       "<div><span class=\"ov-fl\">" + L("Durchschnitt über", "Average over") + "</span>" + seg("base", [["all", L2("alle Tage", "all days")], ["rec", L2("nur erfasste Tage", "logged days only")]], U.base) + "</div></div>";
@@ -651,16 +678,16 @@
   }
   function itemsHTML() {
     U.ci = (U.ci || []).filter(function (it) { return itemKey(it); });
-    if (!U.ci.length) { var tc = D.cats.filter(function (c) { return c.a.length; }); U.ci = tc.filter(function (c) { return ukey(c) === ukey(tc[0]); }).slice(0, 2).map(function (c) { return "c:" + c.i; }); }
+    if (!U.ci.length) { var k0 = keys()[0]; U.ci = k0 ? catsOf(k0).slice(0, 2).map(function (c) { return "c:" + c.i; }) : []; }
     if (!U.ci.length) return '</section><section class="ov-card"><p class="ov-empty">' + L("Noch keine Kategorien mit Tätigkeiten.", "No categories with activities yet.") + "</p></section>";
     var key = itemKey(U.ci[0]); U.ci = U.ci.filter(function (it, k) { return k === 0 || itemKey(it) === key; });
-    var level = key !== "time" && /:avg$/.test(key), Fm = fmtKey(key), Fd = fmtDiff(key), c0 = catsOf(key)[0];
+    var level = key !== "time" && /:avg$/.test(key), Fm = fmtKey(key), Fd = fmtDiff(key), c0 = holderOf(key);
     var r = range(U.crng, U.crf, U.crt), BK = buckets(r, U.cstep), recAll = {}, nrec = 0;
     var S = U.ci.map(function (it, k) { return { id: it, name: itemName(it), col: PAL[k % PAL.length], v: BK.B.map(function () { return 0; }), tot: 0, cnt: 0, days: {}, dv: {} }; });
     D.e.forEach(function (x) {
-      if (x.d < r.a || x.d > r.b) return; var ix = IX[x.a]; if (!ix || ukey(ix.c) !== key) return;
+      if (x.d < r.a || x.d > r.b) return; var ix = IX[x.a]; if (!ix || ukey(ix.h) !== key) return;
       if (!recAll[x.d]) { recAll[x.d] = 1; nrec++; }
-      var v = shiftIn(ix.c, x.m);
+      var v = shiftIn(ix.h, x.m);
       S.forEach(function (s) { if (itemMatch(s.id, x)) { s.cnt++; var o = s.dv[x.d] || (s.dv[x.d] = [0, 0]); o[0] += v; o[1]++; } });
     });
     S.forEach(function (s) {   // Tageswerte (Summe oder Mittel) → Eimer
@@ -738,31 +765,43 @@
       '<p class="ov-note">' + (N.u === "time" ? L("Zeit-Kategorien bekommen danach eigene Tätigkeiten (z. B. „Musik“ → „Produzieren“, „Mischen“). ", "Time categories then get their own activities (e.g. “Music” → “Producing”, “Mixing”). ") : L("Werte-Kategorien sind sofort fertig; du kannst später Unterpunkte anlegen (z. B. „Ausgaben“ → „Essen“, „Freizeit“). ", "Value categories are ready right away; you can add sub-items later (e.g. “Spending” → “Food”, “Leisure”). ")) +
       (N.iv !== "none" ? L("Ab morgen fragt OvrView jeden neuen Zeitraum ab (der Tag wechselt um 5:00).", "From tomorrow OvrView asks for each new period (the day changes at 5:00).") : "") + "</p>" +
       '<div class="ov-btns"><button type="button" class="ov-pri" data-x="addcat">' + ICO.plus + L("Kategorie anlegen", "Create category") + "</button></div></section>";
-    return newc + '<section class="ov-card"><div class="ov-h"><h3>' + L("Deine Kategorien", "Your categories") + "</h3></div><p class=\"ov-note\">" + L("Namen, Farben, Einheit und Abfrage änderst du direkt im Feld. Eine Tätigkeit kannst du in eine andere Kategorie mit derselben Einheit verschieben, ihre Einträge wandern mit.", "Change names, colours, unit and check-in right in the field. You can move an activity to another category with the same unit; its entries move with it.") + "</p>" +
+    return newc + '<section class="ov-card"><div class="ov-h"><h3>' + L("Deine Kategorien", "Your categories") + "</h3></div><p class=\"ov-note\">" + L("Namen, Farben, Einheit und Abfrage änderst du direkt im Feld. Die Einheit der Kategorie gilt für alle Tätigkeiten darin – jede Tätigkeit kann aber ihre eigene bekommen (z. B. in „Alltag“: Einkaufen als Zeit, Schritte als Anzahl, Wasser in Litern). Tätigkeiten lassen sich in andere Kategorien verschieben, ihre Einträge und ihre Einheit wandern mit.", "Change names, colours, unit and check-in right in the field. The category's unit applies to all its activities – but each activity can have its own (e.g. in “Everyday”: shopping as time, steps as a count, water in litres). Activities can be moved to other categories; their entries and unit move with them.") + "</p>" +
       '<div class="ov-mgr">' + D.cats.map(function (c, ci) {
-        var cn = 0, cm = 0; c.a.forEach(function (a) { if (C[a.i]) { cn += C[a.i].n; cm += C[a.i].m; } });
-        var same = D.cats.filter(function (o) { return ukey(o) === ukey(c); });
+        var cn = 0, cm = 0; c.a.forEach(function (a) { if (C[a.i]) { cn += C[a.i].n; if (isTime(hOf(c, a))) cm += C[a.i].m; } });
+        var same = D.cats;
         return '<div class="ov-mc" style="--c:' + c.c + '"><div class="ov-mch"><input type="color" value="' + c.c + '" data-mc="col" data-c="' + c.i + '" aria-label="' + L("Farbe", "Colour") + '"><input type="text" class="ov-mn" value="' + esc(c.n) + '" maxlength="60" data-mc="name" data-c="' + c.i + '" aria-label="' + L("Name der Kategorie", "Category name") + '">' +
-          "<small>" + cn + " " + L("Einträge", "entries") + (cm && isTime(c) ? " · " + fm(cm) : "") + "</small>" +
+          "<small>" + cn + " " + L("Einträge", "entries") + (cm ? " · " + fm(cm) : "") + "</small>" +
           '<span class="ov-eb"><button type="button" class="ov-ico ov-sm" data-x="cup" data-c="' + c.i + '"' + (ci ? "" : " disabled") + ' aria-label="' + L("Nach oben", "Move up") + '">' + ICO.up + '</button><button type="button" class="ov-ico ov-sm" data-x="cdown" data-c="' + c.i + '"' + (ci < D.cats.length - 1 ? "" : " disabled") + ' aria-label="' + L("Nach unten", "Move down") + '">' + ICO.down + '</button><button type="button" class="ov-ico ov-sm" data-x="cdel" data-c="' + c.i + '" aria-label="' + L("Kategorie löschen", "Delete category") + '" title="' + L("Kategorie löschen", "Delete category") + '">' + ICO.del + "</button></span></div>" +
-          '<div class="ov-mset"><label class="ov-f">' + L("Einheit", "Unit") + unitSel('data-mc="u"', c.i, cu(c)) + "</label>" +
+          '<div class="ov-mset"><label class="ov-f">' + L("Einheit (Standard)", "Unit (default)") + unitSel('data-mc="u"', c.i, cu(c)) + "</label>" +
           (cu(c) === "custom" ? '<label class="ov-f">' + L("Name der Einheit", "Unit name") + '<input type="text" maxlength="20" data-mc="cu" data-c="' + c.i + '" value="' + esc(c.cu) + '"></label>' : "") +
           (isTime(c) ? "" : '<label class="ov-f">' + L("Auswertung", "Evaluation") + gSel('data-mc="g"', c.i, c.g) + "</label>") +
           '<label class="ov-f">' + L("Abfrage", "Check-in") + ivSel('data-mc="iv"', c.i, c.iv) + "</label>" +
           (c.iv === "n" ? '<label class="ov-f">' + L("Alle … Tage", "Every … days") + '<input type="number" min="1" max="366" data-mc="ivn" data-c="' + c.i + '" value="' + c.ivn + '"></label>' : "") + "</div>" +
           '<ul class="ov-mal">' + c.a.map(function (a, ai) {
-            var k = C[a.i];
+            var k = C[a.i], h = hOf(c, a);
             return '<li><span class="ov-sw" style="--c:' + actCol(c, ai) + '"></span><input type="text" value="' + esc(a.n) + '" maxlength="60" data-ma="name" data-a="' + a.i + '" aria-label="' + L("Name der Tätigkeit", "Activity name") + '">' +
-              "<small>" + (k ? k.n + L(" Einträge", " entries") + (isTime(c) ? " · " + fm(k.m) : "") : L("noch leer", "empty")) + "</small>" +
-              (same.length > 1 ? '<select data-ma="move" data-a="' + a.i + '" aria-label="' + L("In Kategorie verschieben", "Move to category") + '">' + same.map(function (o) { return '<option value="' + o.i + '"' + (o.i === c.i ? " selected" : "") + ">" + esc(o.n) + "</option>"; }).join("") + "</select>" : "") +
+              "<small>" + (k ? k.n + L(" Einträge", " entries") + " · " + (isTime(h) ? fm(k.m) : esc(unitName(h))) : L("noch leer", "empty") + (a.u ? " · " + esc(unitName(h)) : "")) + "</small>" +
+              '<span class="ov-mau">' + (same.length > 1 ? '<select data-ma="move" data-a="' + a.i + '" aria-label="' + L("In Kategorie verschieben", "Move to category") + '">' + same.map(function (o) { return '<option value="' + o.i + '"' + (o.i === c.i ? " selected" : "") + ">" + esc(o.n) + "</option>"; }).join("") + "</select>" : "") + actUnitSel(c, a) + (a.u === "custom" ? '<input type="text" maxlength="20" data-ma="cu" data-a="' + a.i + '" value="' + esc(a.cu) + '" placeholder="' + L("Name der Einheit", "Unit name") + '">' : "") +
+              (a.u && a.u !== "time" ? gSel('data-ma="g" data-a="' + a.i + '"', "", a.g) : "") + "</span>" +
               '<span class="ov-eb"><button type="button" class="ov-ico ov-sm" data-x="aup" data-a="' + a.i + '"' + (ai ? "" : " disabled") + ' aria-label="' + L("Nach oben", "Move up") + '">' + ICO.up + '</button><button type="button" class="ov-ico ov-sm" data-x="adown" data-a="' + a.i + '"' + (ai < c.a.length - 1 ? "" : " disabled") + ' aria-label="' + L("Nach unten", "Move down") + '">' + ICO.down + '</button><button type="button" class="ov-ico ov-sm" data-x="adel" data-a="' + a.i + '" aria-label="' + L("Tätigkeit löschen", "Delete activity") + '">' + ICO.del + "</button></span></li>";
-          }).join("") + '<li class="ov-madd"><input type="text" maxlength="60" placeholder="' + (isTime(c) ? L("Neue Tätigkeit …", "New activity …") : L("Neuer Unterpunkt …", "New sub-item …")) + '" data-newin="' + c.i + '"><button type="button" class="ov-ghost ov-sm" data-x="addact2" data-c="' + c.i + '">' + ICO.plus + L("Hinzufügen", "Add") + "</button></li></ul></div>";
+          }).join("") + '<li class="ov-madd"><input type="text" maxlength="60" placeholder="' + (isTime(c) ? L("Neue Tätigkeit …", "New activity …") : L("Neuer Unterpunkt …", "New sub-item …")) + '" data-newin="' + c.i + '">' + newUnitSel(c) + '<button type="button" class="ov-ghost ov-sm" data-x="addact2" data-c="' + c.i + '">' + ICO.plus + L("Hinzufügen", "Add") + "</button></li></ul></div>";
       }).join("") + "</div></section>";
   }
-  function addAct(cid, name) {
-    var c = catById(cid); name = String(name || "").trim().slice(0, 60); if (!c || !name) return null;
-    var a = { i: uid(), n: name }; c.a.push(a); reindex(); save(); return a;
+  function actUnitSel(c, a) {   // Einheit einer Tätigkeit: leer = wie die Kategorie
+    return '<select data-ma="u" data-a="' + a.i + '" aria-label="' + L("Einheit", "Unit") + '"><option value=""' + (a.u ? "" : " selected") + ">" + L("Einheit wie Kategorie (", "Unit as category (") + esc(unitName(c)) + ")</option>" +
+      UORDER.map(function (k) { return '<option value="' + k + '"' + (a.u === k ? " selected" : "") + ">" + UNITS[k].n[lang] + "</option>"; }).join("") + "</select>";
   }
+  function newUnitSel(c) {
+    return '<select data-newu="' + c.i + '" aria-label="' + L("Einheit", "Unit") + '"><option value="">' + L("wie Kategorie", "as category") + "</option>" +
+      UORDER.map(function (k) { return '<option value="' + k + '">' + UNITS[k].n[lang] + "</option>"; }).join("") + "</select>";
+  }
+  function addAct(cid, name, u) {
+    var c = catById(cid); name = String(name || "").trim().slice(0, 60); if (!c || !name) return null;
+    var a = { i: uid(), n: name };
+    if (u && UNITS[u]) { a.u = u; a.g = UNITS[u].g; a.cu = ""; normAct(a, c); }
+    c.a.push(a); reindex(); save(); return a;
+  }
+  function newUnitOf(cid) { var s = V.root.querySelector('[data-newu="' + cid + '"]'); return s ? s.value : ""; }
   function moveIn(arr, i, d) { var j = i + d; if (j < 0 || j >= arr.length) return; var t = arr[i]; arr[i] = arr[j]; arr[j] = t; }
   function addCat() {
     var N = V.nc, nm = String(N.n || "").trim().slice(0, 60);
@@ -811,8 +850,8 @@
     var dn = function (v) { var s = String(Math.round(v * 1e4) / 1e4); return de ? s.replace(".", ",") : s; };
     var rows = [[L("Datum", "Date"), L("Von", "From"), L("Bis", "To"), L("Wert", "Value"), L("Einheit", "Unit"), L("Stunden", "Hours"), L("Kategorie", "Category"), L("Tätigkeit", "Activity"), L("Notiz", "Note")].join(sep)];
     D.e.slice().sort(function (p, q2) { return p.d < q2.d ? -1 : p.d > q2.d ? 1 : (sortKey(p.s) || 0) - (sortKey(q2.s) || 0); }).forEach(function (x) {
-      var ix = IX[x.a]; if (!ix) return; var c = ix.c, u = cu(c), s = hm2m(x.s);
-      rows.push([x.d, x.s || "", s != null ? m2hm(s + x.m) : "", u === "clock" ? m2hm(x.m) : dn(x.m), q(u === "time" ? "min" : u === "clock" ? L("Uhrzeit", "time of day") : sym(c) || unitName(c)), u === "time" ? dn(Math.round(x.m / 60 * 100) / 100) : "", q(c.n), q(ix.a.n), q(x.n || "")].join(sep));
+      var ix = IX[x.a]; if (!ix) return; var c = ix.h, u = cu(c), s = hm2m(x.s);
+      rows.push([x.d, x.s || "", s != null ? m2hm(s + x.m) : "", u === "clock" ? m2hm(x.m) : dn(x.m), q(u === "time" ? "min" : u === "clock" ? L("Uhrzeit", "time of day") : sym(c) || unitName(c)), u === "time" ? dn(Math.round(x.m / 60 * 100) / 100) : "", q(ix.c.n), q(ix.a.n), q(x.n || "")].join(sep));
     });
     download("OvrView_Eintraege_" + today() + ".csv", "\ufeff" + rows.join("\r\n"), "text/csv");
   }
@@ -826,12 +865,12 @@
       if (mode === "rep") { var bk = D.bk; D = data; D.bk = Math.max(bk, data.bk); reindex(); save(); render(); toast(L("Backup geladen: ", "Backup loaded: ") + D.e.length + L(" Einträge.", " entries."), true, 9000); return; }
       var map = {}, addC = 0, addA = 0, addE = 0;
       data.cats.forEach(function (c) {
-        var mine = catById(c.i) || D.cats.filter(function (x) { return x.n.toLowerCase() === c.n.toLowerCase() && ukey(x) === ukey(c); })[0];
+        var mine = catById(c.i) || D.cats.filter(function (x) { return x.n.toLowerCase() === c.n.toLowerCase(); })[0];
         if (!mine) { mine = Object.assign({}, c, { a: [] }); D.cats.push(mine); addC++; }
         if (data.ask[c.i] && (!D.ask[mine.i] || D.ask[mine.i] < data.ask[c.i])) D.ask[mine.i] = data.ask[c.i];
         c.a.forEach(function (a) {
           var ma = IX[a.i] && IX[a.i].c === mine ? IX[a.i].a : mine.a.filter(function (x) { return x.n.toLowerCase() === a.n.toLowerCase(); })[0];
-          if (!ma) { ma = { i: IX[a.i] ? uid() : a.i, n: a.n }; mine.a.push(ma); addA++; }
+          if (!ma) { ma = { i: IX[a.i] ? uid() : a.i, n: a.n }; var ah = hOf(c, a); if (!sameUnit(ah, mine)) { ma.u = ah.u; ma.g = ah.g; ma.cu = ah.cu; } mine.a.push(ma); addA++; }
           map[a.i] = ma.i;
         });
         reindex();
@@ -865,12 +904,12 @@
       if (!we && rnd() < 0.3) plan.push([0, 2, 30 + rnd() * 40, "16:30"]);
       var sum = 0; plan = plan.filter(function (p) { sum += p[2]; return sum <= 1260; });
       plan.forEach(function (p) { var a = act(p[0], p[1]); if (!a) return; D.e.push({ i: uid() + n, d: d, a: a, m: Math.round(p[2] / 5) * 5, s: p[3], z: 1 }); n++; });
-      D.cats.forEach(function (c) {   // Werte-Kategorien bekommen plausible Beispielwerte
-        if (isTime(c) || !c.a.length || rnd() < 0.12) return; var u = cu(c), v;
+      D.cats.forEach(function (cat) { cat.a.forEach(function (aa) {   // Werte-Tätigkeiten bekommen plausible Beispielwerte
+        var c = hOf(cat, aa); if (isTime(c) || rnd() < 0.12) return; var u = cu(c), v;
         if (u === "clock") v = 390 + Math.round(rnd() * 90 / 5) * 5 + (we ? 60 : 0); else if (u === "count") v = Math.round(4000 + rnd() * 9000 + (we ? 2000 : 0)); else if (u === "eur") v = Math.round((8 + rnd() * 40) * 100) / 100;
-        else if (u === "kg") v = Math.round((76 + Math.sin(k / 9) * 0.8 + rnd() * 0.6) * 10) / 10; else if (u === "l") v = Math.round((1.2 + rnd() * 1.4) * 10) / 10; else if (u === "km") v = Math.round(rnd() * 25 * 10) / 10; else if (u === "m") v = Math.round(rnd() * 3000); else v = Math.round(rnd() * 10 * 10) / 10;
-        if (!validVal(c, v)) return; D.e.push({ i: uid() + n, d: d, a: c.a[Math.floor(rnd() * c.a.length)].i, m: v, z: 1 }); n++;
-      });
+        else if (u === "kg") v = Math.round((76 + Math.sin(k / 9) * 0.8 + rnd() * 0.6) * 10) / 10; else if (u === "l") v = Math.round((1.2 + rnd() * 1.4) * 10) / 10; else if (u === "km") v = Math.round(rnd() * 25 * 10) / 10; else if (u === "m") v = Math.round(rnd() * 3000); else if (u === "temp") v = Math.round((19 + rnd() * 4) * 10) / 10; else if (u === "pct") v = Math.round(40 + rnd() * 50); else v = Math.round(rnd() * 10 * 10) / 10;
+        if (!validVal(c, v)) return; D.e.push({ i: uid() + n, d: d, a: aa.i, m: v, z: 1 }); n++;
+      }); });
     }
     return n;
   }
@@ -962,15 +1001,15 @@
       case "dtoday": readForm(); U.day = today(); render(); break;
       case "dur": { var m = +A("m"); setVal("#ov-fh", Math.floor(m / 60) || ""); setVal("#ov-fm", m % 60 || ""); syncTimes("d"); formMsg(""); break; }
       case "val": setVal("#ov-fv", (+A("v")).toLocaleString(loc(), { maximumFractionDigits: 4, useGrouping: false })); readForm(); formMsg(""); break;
-      case "pick": readForm(); var old = F.a && IX[F.a] ? cu(IX[F.a].c) : "time"; F.a = A("a"); if (cu(IX[F.a].c) !== old) F.v = ""; render(); focusForm(); break;
+      case "pick": readForm(); var old = F.a && IX[F.a] ? cu(IX[F.a].h) : "time"; F.a = A("a"); if (cu(IX[F.a].h) !== old) F.v = ""; render(); focusForm(); break;
       case "tstart": readForm(); timerStart(A("a")); break;
       case "tstop": readForm(); timerStop(); break;
       case "tdrop": if (confirm(L("Stoppuhr verwerfen, ohne einzutragen?", "Discard the timer without logging?"))) { D.tm = null; save(); render(); } break;
       case "fcancel": clearForm(true); render(); break;
-      case "eedit": { var ent = D.e.filter(function (y) { return y.i === A("e"); })[0]; if (!ent) break; var eu = cu(IX[ent.a].c);
+      case "eedit": { var ent = D.e.filter(function (y) { return y.i === A("e"); })[0]; if (!ent) break; var eu = cu(IX[ent.a].h);
         F = { a: ent.a, h: eu === "time" ? String(Math.floor(ent.m / 60) || "") : "", m: eu === "time" ? String(ent.m % 60 || "") : "", s: ent.s || "", e: ent.s ? m2hm(hm2m(ent.s) + ent.m) : "", v: eu === "time" ? "" : eu === "clock" ? m2hm(ent.m) : ent.m.toLocaleString(loc(), { maximumFractionDigits: 4, useGrouping: false }), n: ent.n || "", r: "", edit: ent.i };
         U.day = ent.d; render(); V.root.querySelector("#ov-form").scrollIntoView({ behavior: "smooth", block: "center" }); break; }
-      case "edup": { var en = D.e.filter(function (y) { return y.i === A("e"); })[0]; if (!en) break; var cp = Object.assign({}, en, { i: uid() }); delete cp.z; D.e.push(cp); save(); render(); toast(IX[cp.a].a.n + " · " + fv(IX[cp.a].c, cp.m) + L(" noch einmal eingetragen.", " logged again.")); break; }
+      case "edup": { var en = D.e.filter(function (y) { return y.i === A("e"); })[0]; if (!en) break; var cp = Object.assign({}, en, { i: uid() }); delete cp.z; D.e.push(cp); save(); render(); toast(IX[cp.a].a.n + " · " + fv(IX[cp.a].h, cp.m) + L(" noch einmal eingetragen.", " logged again.")); break; }
       case "edel": snap(); D.e = D.e.filter(function (y) { return y.i !== A("e"); }); if (F.edit === A("e")) clearForm(true); save(); render(); toast(L("Eintrag gelöscht.", "Entry deleted."), true); break;
       case "copyprev": { var pv = dayEntries(addD(U.day, -1)); if (!pv.length) { toast(L("Am Vortag gibt es keine Einträge.", "There are no entries on the day before.")); break; }
         snap(); pv.forEach(function (y) { var c2 = Object.assign({}, y, { i: uid(), d: U.day }); delete c2.z; D.e.push(c2); }); save(); render(); toast(pv.length + L(" Einträge vom Vortag übernommen.", " entries copied from the day before."), true); break; }
@@ -978,8 +1017,8 @@
       case "off": U.off[A("id")] = !U.off[A("id")]; saveUI(); render(); break;
       case "allon": U.off = {}; saveUI(); render(); break;
       case "sort": { var k = A("k"); U.sort = [k, U.sort[0] === k ? -U.sort[1] : (k === "name" ? 1 : -1)]; saveUI(); render(); break; }
-      case "cadd": { var key = itemKey(U.ci[0]), used = {}; U.ci.forEach(function (it) { used[it] = 1; }); var cand = D.cats.filter(function (c) { return c.a.length && ukey(c) === key && !used["c:" + c.i]; })[0];
-        var nxt = cand ? "c:" + cand.i : (function () { for (var id in IX) if (ukey(IX[id].c) === key && !single(IX[id].c) && !used["a:" + id]) return "a:" + id; return null; })();
+      case "cadd": { var key = itemKey(U.ci[0]), used = {}; U.ci.forEach(function (it) { used[it] = 1; }); var cand = catsOf(key).filter(function (c) { return !used["c:" + c.i]; })[0];
+        var nxt = cand ? "c:" + cand.i : (function () { for (var id in IX) if (ukey(IX[id].h) === key && !single(IX[id].c) && !used["a:" + id]) return "a:" + id; return null; })();
         if (nxt) { U.ci.push(nxt); saveUI(); render(); } else toast(L("Keine weiteren Dinge mit dieser Einheit.", "No more things with this unit.")); break; }
       case "crem": U.ci.splice(+A("i"), 1); saveUI(); render(); break;
       case "cup": case "cdown": { var ci = D.cats.indexOf(catById(A("c"))); moveIn(D.cats, ci, x === "cup" ? -1 : 1); reindex(); save(); render(); break; }
@@ -990,7 +1029,7 @@
       case "adel": { var ia = IX[A("a")]; if (!ia) break; var na = D.e.filter(function (y) { return y.a === ia.a.i; }).length;
         if (!confirm(na ? L("„" + ia.a.n + "“ und die " + na + " Einträge löschen?", "Delete “" + ia.a.n + "” and its " + na + " entries?") : L("„" + ia.a.n + "“ löschen?", "Delete “" + ia.a.n + "”?"))) break;
         snap(); ia.c.a.splice(ia.ai, 1); D.e = D.e.filter(function (y) { return y.a !== ia.a.i; }); if (D.tm && D.tm.a === ia.a.i) D.tm = null; reindex(); save(); render(); toast(L("Gelöscht.", "Deleted."), true); break; }
-      case "addact2": { var inp = V.root.querySelector('[data-newin="' + A("c") + '"]'); if (inp && addAct(A("c"), inp.value)) { render(); var again = V.root.querySelector('[data-newin="' + A("c") + '"]'); if (again) again.focus(); } break; }
+      case "addact2": { var inp = V.root.querySelector('[data-newin="' + A("c") + '"]'); if (inp && addAct(A("c"), inp.value, newUnitOf(A("c")))) { render(); var again = V.root.querySelector('[data-newin="' + A("c") + '"]'); if (again) again.focus(); } break; }
       case "addcat": addCat(); break;
       case "askopen": readForm(); openAsk(); break;
       case "qlater": readQ(); V.later = today(); closeAsk(); render(); toast(L("Die Abfrage wartet oben unter „Abfrage“.", "The check-in is waiting at the top under “Check-in”.")); break;
@@ -1016,7 +1055,7 @@
     var t = e.target;
     if (t.id === "ov-day" && t.value) { readForm(); U.day = t.value; render(); return; }
     if (t.id === "ov-fs" || t.id === "ov-fe") { syncTimes("t"); return; }
-    if (t.id === "ov-fa") { var old = F.a && IX[F.a] ? cu(IX[F.a].c) : "time"; readForm(); if (F.a && IX[F.a] && cu(IX[F.a].c) !== old) F.v = ""; render(); focusForm(); return; }
+    if (t.id === "ov-fa") { var old = F.a && IX[F.a] ? cu(IX[F.a].h) : "time"; readForm(); if (F.a && IX[F.a] && cu(IX[F.a].h) !== old) F.v = ""; render(); focusForm(); return; }
     if (t.id === "ov-file") { if (t.files[0]) importFile(t.files[0], V.impMode || "mer"); t.value = ""; return; }
     if (t.hasAttribute("data-nc")) { var k0 = t.getAttribute("data-nc"); V.nc[k0] = t.value; if (k0 === "u") V.nc.g = UNITS[t.value].g; if (k0 === "u" || k0 === "iv") render(); return; }
     if (t.hasAttribute("data-u")) { U[t.getAttribute("data-u")] = t.value; saveUI(); render(); return; }
@@ -1024,23 +1063,41 @@
     if (t.hasAttribute("data-mc")) {
       var c = catById(t.getAttribute("data-c")), f = t.getAttribute("data-mc"); if (!c) return;
       if (f === "col") c.c = t.value;
-      else if (f === "name") { if (t.value.trim()) { var was = c.n; c.n = t.value.trim().slice(0, 60); if (c.a.length === 1 && c.a[0].n === was && !isTime(c)) c.a[0].n = c.n; } }
+      else if (f === "name") { if (t.value.trim()) { var was = c.n, one = single(c); c.n = t.value.trim().slice(0, 60); if (one && c.a[0].n === was) c.a[0].n = c.n; } }
       else if (f === "u") {
-        var ids = {}; c.a.forEach(function (a) { ids[a.i] = 1; }); var ne = D.e.filter(function (y) { return ids[y.a]; }).length;
+        var ids = {}; c.a.forEach(function (a) { if (!a.u) ids[a.i] = 1; }); var ne = D.e.filter(function (y) { return ids[y.a]; }).length;
         if (ne && !confirm(L("„" + c.n + "“ hat schon " + ne + " Einträge. Die Zahlen bleiben gleich, werden aber in der neuen Einheit gelesen (z. B. 30 Minuten → 30 €). Trotzdem ändern?", "“" + c.n + "” already has " + ne + " entries. The numbers stay the same but are read in the new unit (e.g. 30 minutes → €30). Change anyway?"))) { render(); return; }
         snap(); c.u = t.value; c.g = UNITS[c.u].g; if (D.tm && ids[D.tm.a] && !isTime(c)) D.tm = null;
         D.e = D.e.filter(function (y) { if (!ids[y.a]) return true; if (!isTime(c)) delete y.s; if (isTime(c) || cu(c) === "clock") y.m = Math.round(y.m); return validVal(c, y.m); });
+        c.a.forEach(function (a) { normAct(a, c); });
       }
-      else if (f === "cu") c.cu = t.value.trim().slice(0, 20);
-      else if (f === "g") c.g = t.value === "avg" ? "avg" : "sum";
+      else if (f === "cu") { c.cu = t.value.trim().slice(0, 20); c.a.forEach(function (a) { normAct(a, c); }); }
+      else if (f === "g") { c.g = t.value === "avg" ? "avg" : "sum"; c.a.forEach(function (a) { normAct(a, c); }); }
       else if (f === "iv") { c.iv = t.value; c.t0 = today(); toast(c.iv === "none" ? L("Keine Abfrage mehr für ", "No more check-in for ") + c.n + "." : L("Abfrage für „", "Check-in for “") + c.n + L("“ startet ab morgen.", "” starts tomorrow."), false, 4000); }
       else if (f === "ivn") { c.ivn = Math.max(1, Math.min(366, Math.round(+t.value) || 7)); c.t0 = today(); }
       reindex(); save(); render(); return;
     }
     if (t.hasAttribute("data-ma")) {
       var ix = IX[t.getAttribute("data-a")]; if (!ix) return;
-      if (t.getAttribute("data-ma") === "name") { if (t.value.trim()) ix.a.n = t.value.trim().slice(0, 60); }
-      else { var to = catById(t.value); if (to && to !== ix.c && ukey(to) === ukey(ix.c)) { ix.c.a.splice(ix.ai, 1); to.a.push(ix.a); toast(ix.a.n + L(" verschoben nach ", " moved to ") + to.n + "."); } }
+      var fa = t.getAttribute("data-ma"), a = ix.a;
+      if (fa === "name") { if (t.value.trim()) a.n = t.value.trim().slice(0, 60); }
+      else if (fa === "u") {
+        var nu = t.value, test = nu ? { u: nu, g: UNITS[nu].g, cu: "" } : ix.c, ne = D.e.filter(function (y) { return y.a === a.i; }).length;
+        if (ne && !sameUnit(test, ix.h) && !confirm(L("„" + a.n + "“ hat schon " + ne + " Einträge. Die Zahlen bleiben gleich, werden aber in der neuen Einheit gelesen. Trotzdem ändern?", "“" + a.n + "” already has " + ne + " entries. The numbers stay the same but are read in the new unit. Change anyway?"))) { render(); return; }
+        snap();
+        if (nu) { a.u = nu; a.g = UNITS[nu].g; a.cu = ""; normAct(a, ix.c); } else { delete a.u; delete a.g; delete a.cu; }
+        var h = hOf(ix.c, a); if (D.tm && D.tm.a === a.i && !isTime(h)) D.tm = null;
+        D.e = D.e.filter(function (y) { if (y.a !== a.i) return true; if (!isTime(h)) delete y.s; if (isTime(h) || cu(h) === "clock") y.m = Math.round(y.m); return validVal(h, y.m); });
+      }
+      else if (fa === "cu") { a.cu = t.value.trim().slice(0, 20); normAct(a, ix.c); }
+      else if (fa === "g") { a.g = t.value === "avg" ? "avg" : "sum"; normAct(a, ix.c); }
+      else {
+        var to = catById(t.value);
+        if (to && to !== ix.c) {
+          if (!a.u && !sameUnit(ix.c, to)) { a.u = cu(ix.c); a.g = ix.c.g; a.cu = ix.c.cu || ""; }   // Einheit wandert mit
+          normAct(a, to); ix.c.a.splice(ix.ai, 1); to.a.push(a); toast(a.n + L(" verschoben nach ", " moved to ") + to.n + ".");
+        }
+      }
       reindex(); save(); render();
     }
   }
@@ -1049,7 +1106,7 @@
     if (e.key === "Escape" && V.qopen) { var lb = V.root.querySelector('[data-x="qlater"]'); if (lb) lb.click(); return; }
     if (e.key === "Enter" && t.id === "ov-newact") { e.preventDefault(); var a = addAct(t.getAttribute("data-c"), t.value); if (a) { F.a = a.i; V.addAct = null; render(); toast(L("Tätigkeit angelegt und ausgewählt.", "Activity created and selected.")); } return; }
     if (e.key === "Escape" && t.id === "ov-newact") { V.addAct = null; render(); return; }
-    if (e.key === "Enter" && t.hasAttribute && t.hasAttribute("data-newin")) { e.preventDefault(); var c = t.getAttribute("data-newin"); if (addAct(c, t.value)) { render(); var ag = V.root.querySelector('[data-newin="' + c + '"]'); if (ag) ag.focus(); } return; }
+    if (e.key === "Enter" && t.hasAttribute && t.hasAttribute("data-newin")) { e.preventDefault(); var c = t.getAttribute("data-newin"); if (addAct(c, t.value, newUnitOf(c))) { render(); var ag = V.root.querySelector('[data-newin="' + c + '"]'); if (ag) ag.focus(); } return; }
     if (e.key === "Enter" && t.hasAttribute && t.hasAttribute("data-nc") && t.tagName === "INPUT") { e.preventDefault(); V.nc[t.getAttribute("data-nc")] = t.value; addCat(); }
   }
   function onSubmit(e) { if (e.target.id === "ov-form") { e.preventDefault(); submitForm(); } else if (e.target.id === "ov-qform") { e.preventDefault(); saveAsk(); } }
@@ -1180,7 +1237,8 @@
     ".ov-mal li{display:grid;grid-template-columns:12px minmax(0,1fr) auto;gap:4px 8px;align-items:center}.ov-mal li input[type=text]{padding:6px 9px;font-size:.92rem}",
     ".ov-mal li small{color:var(--soft);font-size:.72rem;grid-column:2;grid-row:2}.ov-mal li select{grid-column:2;grid-row:3;padding:5px 8px;font-size:.82rem}.ov-mal li .ov-eb{grid-column:3;grid-row:1/span 2}",
     ".ov-mal li+li{padding-top:8px;border-top:1px solid var(--line)}.ov-mal li.ov-madd{border-top:0}",
-    ".ov-mal li.ov-madd{grid-template-columns:minmax(0,1fr) auto}.ov-madd input{padding:6px 9px!important;font-size:.9rem!important}",
+    ".ov-mau{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:6px}.ov-mau select,.ov-mau input{width:auto!important;min-width:0;flex:1 1 120px;padding:5px 8px!important;font-size:.8rem!important}.ov-tu{font-style:normal;opacity:.85}",
+    ".ov-mal li.ov-madd{grid-template-columns:minmax(0,1fr) auto}.ov-madd input{grid-column:1/-1}.ov-madd select{grid-column:auto!important;grid-row:auto!important;width:auto!important;padding:5px 8px!important;font-size:.8rem!important}.ov-madd input{padding:6px 9px!important;font-size:.9rem!important}",
     ".ov-bk{font-size:.9rem}",
     ".ov-modal{position:fixed;inset:0;z-index:70;display:grid;place-items:center;padding:16px;background:rgba(10,9,8,.45);overflow:auto}",
     ".ov-dlg{width:min(640px,100%);max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);display:flex;flex-direction:column;border-radius:20px;background:#F3EFEA;color:#0A0908;box-shadow:0 20px 60px rgba(10,9,8,.35);overflow:hidden}",
