@@ -15,7 +15,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "0.13", KEY = "ovrview-v1", UIKEY = "ovrview-ui", TAG_START = 5;   // Stunde, zu der ein neuer Tag beginnt
+  var VERSION = "0.14", KEY = "ovrview-v1", UIKEY = "ovrview-ui", TAG_START = 5;   // Stunde, zu der ein neuer Tag beginnt
   var lang = "de";
   function L2(de, en) { return { de: de, en: en }; }
   function L(de, en) { return lang === "en" ? en : de; }
@@ -550,20 +550,23 @@
       (k === "custom" ? '<div class="ov-f2 ov-cust"><label class="ov-f">' + L("Von", "From") + '<input type="date" data-u="' + ff + '" value="' + esc(U[ff] || addD(today(), -29)) + '"></label><label class="ov-f">' + L("Bis", "To") + '<input type="date" data-u="' + tf + '" value="' + esc(U[tf] || today()) + '"></label></div>' : "");
   }
   function filterChips(key) {
-    var cs = catsOf(key); if (U.by === "cat" && cs.length < 2) return "";
+    var by = gBy(), cs = catsOf(key); if (by === "cat" && cs.length < 2) return "";
     var o = '<div class="ov-filt"><span class="ov-fl">' + L("Anzeigen:", "Show:") + "</span>";
-    if (U.by === "cat") o += cs.map(function (c) { return '<button type="button" class="ov-chip" data-x="off" data-id="' + c.i + '" aria-pressed="' + !U.off[c.i] + '" style="--c:' + c.c + '"><span class="ov-sw"></span>' + esc(c.n) + "</button>"; }).join("");
+    if (by === "cat") o += cs.map(function (c) { return '<button type="button" class="ov-chip" data-x="off" data-id="' + c.i + '" aria-pressed="' + !U.off[c.i] + '" style="--c:' + c.c + '"><span class="ov-sw"></span>' + esc(c.n) + "</button>"; }).join("");
     else o += cs.map(function (c) {
       return '<span class="ov-fgrp"><button type="button" class="ov-chip ov-chipc" data-x="off" data-id="' + c.i + '" aria-pressed="' + !U.off[c.i] + '" style="--c:' + c.c + '"><span class="ov-sw"></span>' + esc(c.n) + "</button>" +
         (U.off[c.i] || single(c) ? "" : c.a.map(function (a, k) { if (ukey(hOf(c, a)) !== key) return ""; return '<button type="button" class="ov-chip ov-chipa" data-x="off" data-id="' + a.i + '" aria-pressed="' + !U.off[a.i] + '" style="--c:' + actCol(c, k) + '"><span class="ov-sw"></span>' + esc(a.n) + "</button>"; }).join("")) + "</span>";
     }).join("");
     return o + (Object.keys(U.off).some(function (k) { return U.off[k]; }) ? '<button type="button" class="ov-ghost ov-sm" data-x="allon">' + L("Alle zeigen", "Show all") + "</button>" : "") + "</div>";
   }
+  // Gruppierung und Darstellung werden je Bereich gemerkt (U.byk, U.modek). Werte-Bereiche starten mit „Tätigkeiten“ nebeneinander, Zeit mit „Kategorien“ gestapelt.
+  function gBy() { var k = U.uk; return (U.byk || {})[k] || (k === "time" ? "cat" : "act"); }
+  function gMode() { var k = U.uk, d = k === "time" ? "stack" : /:avg$/.test(k) ? "line" : "group"; return (U.modek || {})[k] || d; }
   function fixKey(f) { var ks = keys(); if (ks.indexOf(U[f]) < 0) U[f] = ks[0] || "time"; return U[f]; }
   function statsHTML() {
-    var key = fixKey("uk"), r = range(U.rng, U.rf, U.rt), A = agg(r, key, U.by, U.off), nb = baseDays(r, A), BK = buckets(r, U.step), Fm = fmtKey(key), isT = key === "time";
+    var key = fixKey("uk"), r = range(U.rng, U.rf, U.rt), A = agg(r, key, gBy(), U.off), nb = baseDays(r, A), BK = buckets(r, U.step), Fm = fmtKey(key), isT = key === "time";
     var head = '<section class="ov-card ov-ctl">' + keyChips("uk") + rangeControls("rng", "rf", "rt", RANGES) +
-      '<div class="ov-ctlrow"><div><span class="ov-fl">' + L("Gruppieren", "Group by") + "</span>" + seg("by", [["cat", L2("Kategorien", "Categories")], ["act", L2("Tätigkeiten", "Activities")]], U.by) + "</div>" +
+      '<div class="ov-ctlrow"><div><span class="ov-fl">' + L("Gruppieren", "Group by") + "</span>" + seg("by", [["cat", L2("Kategorien", "Categories")], ["act", L2("Tätigkeiten", "Activities")]], gBy()) + "</div>" +
       (A.avg ? "" : "<div><span class=\"ov-fl\">" + L("Durchschnitt über", "Average over") + "</span>" + seg("base", [["all", L2("alle Tage", "all days")], ["rec", L2("nur erfasste Tage", "logged days only")]], U.base) + "</div>") + "</div>" + filterChips(key) + "</section>";
     var more = valueCards(r, key);
     if (!A.list.length) return head + '<section class="ov-card"><p class="ov-empty">' + L("In diesem Zeitraum gibt es (mit diesem Filter) noch keine Einträge.", "There are no entries in this period (with this filter) yet.") + "</p></section>" + more;
@@ -574,7 +577,7 @@
     var BK = buckets(r, U.step), cards = [];
     D.cats.forEach(function (c) {
       c.a.forEach(function (a, ai) {
-        var h = hOf(c, a), k = ukey(h); if (isTime(h) || k === key) return;
+        var h = hOf(c, a), k = ukey(h); if (isTime(h) || (k === key && actsOf(key).length < 2)) return;
         var dv = {}, cnt = 0;
         D.e.forEach(function (x) { if (x.a !== a.i || x.d < r.a || x.d > r.b) return; var o = dv[x.d] || (dv[x.d] = [0, 0]); o[0] += shiftIn(h, x.m); o[1]++; cnt++; });
         var days = Object.keys(dv).sort(); if (!days.length) return;
@@ -593,28 +596,28 @@
       });
     });
     if (!cards.length) return "";
-    return '<div class="ov-vh"><h3>' + (key === "time" ? L("Werte", "Values") : L("Weitere Werte", "More values")) + "</h3><small>" + L("Jeder Wert mit eigenem Graphen, gleicher Zeitraum wie oben", "Each value with its own chart, same period as above") + '</small></div><div class="ov-two ov-vcs">' + cards.join("") + "</div>";
+    return '<div class="ov-vh"><h3>' + (key === "time" ? L("Werte", "Values") : L("Alle Werte einzeln", "All values one by one")) + "</h3><small>" + L("Jeder Wert mit eigenem Graphen, gleicher Zeitraum wie oben", "Each value with its own chart, same period as above") + '</small></div><div class="ov-two ov-vcs">' + cards.join("") + "</div>";
   }
   function stepSeg(f) { return seg(f, [["auto", L2("Auto", "Auto")], ["day", L2("Tage", "Days")], ["week", L2("Wochen", "Weeks")], ["month", L2("Monate", "Months")]], U[f]); }
   function statsSum(A, r, nb, BK, key, Fm, isT) {
-    var top = A.list.slice().sort(function (p, q) { return q.tot - p.tot; })[0];
+    var top = A.list.slice().sort(function (p, q) { return Math.abs(q.tot) - Math.abs(p.tot); })[0], neg = A.list.some(function (g) { return g.tot < 0; }), pos = A.list.some(function (g) { return g.tot > 0; }), absT = A.list.reduce(function (t, g) { return t + Math.abs(g.tot); }, 0) || 1;
     var kpi = '<div class="ov-kpis">' +
-      kpiHTML(isT ? L("Erfasst", "Logged") : L("Summe", "Total"), Fm(A.tot), rangeName(U.rng, r)) +
+      kpiHTML(isT ? L("Erfasst", "Logged") : neg && pos ? L("Saldo", "Balance") : L("Summe", "Total"), Fm(A.tot), neg && pos ? A.list.map(function (g) { return esc(g.name) + " " + Fm(g.tot); }).join(" · ") : rangeName(U.rng, r)) +
       kpiHTML(L("Ø pro Tag", "Avg per day"), Fm(A.tot / nb), U.base === "rec" ? L("über ", "over ") + nb + L(" erfasste Tage", " logged days") : L("über ", "over ") + nb + L(" Tage", " days")) +
       kpiHTML(L("Erfasste Tage", "Logged days"), A.nrec + " / " + r.n, num(A.nrec / r.n * 100, 0) + " % " + L("des Zeitraums", "of the period")) +
-      (A.list.length > 1 ? kpiHTML(L("Größter Posten", "Biggest item"), esc(top.name), Fm(top.tot) + " · " + num(top.tot / A.tot * 100, 0) + " %") : kpiHTML(L("Ø pro Woche", "Avg per week"), Fm(A.tot / nb * 7), L("Ø pro Monat ", "Avg per month ") + Fm(A.tot / nb * 30.44))) + "</div>";
-    var S = foldTop(series(A.list, BK, A, U.val), 8), mode = U.mode === "group" ? "stack" : U.mode;
+      (A.list.length > 1 ? kpiHTML(L("Größter Posten", "Biggest item"), esc(top.name), Fm(top.tot) + " · " + num(Math.abs(top.tot) / absT * 100, 0) + " %") : kpiHTML(L("Ø pro Woche", "Avg per week"), Fm(A.tot / nb * 7), L("Ø pro Monat ", "Avg per month ") + Fm(A.tot / nb * 30.44))) + "</div>";
+    var S = foldTop(series(A.list, BK, A, U.val), 8), mode = gMode();
     CH.time = { labels: BK.B.map(function (b) { return b.lab; }), full: BK.B.map(function (b) { return b.full; }), series: S, mode: mode, avg: U.val === "avg", time: isT, fmt: Fm };
     var stepName = { day: L("Tag", "day"), week: L("Woche", "week"), month: L("Monat", "month") }[BK.step];
     var time = '<section class="ov-card ov-wide"><div class="ov-h"><h3>' + L("Verlauf", "Over time") + "</h3>" +
       '<div class="ov-hctl">' + stepSeg("step") + seg("val", [["sum", L2("Summe", "Total")], ["avg", L2("Ø pro Tag", "Avg/day")]], U.val) +
-      seg("mode", [["stack", L2("Gestapelt", "Stacked")], ["line", L2("Linien", "Lines")], ["pct", L2("Anteile", "Shares")]], mode) + "</div></div>" +
+      seg("mode", [["group", L2("Nebeneinander", "Side by side")], ["stack", L2("Gestapelt", "Stacked")], ["line", L2("Linien", "Lines")], ["pct", L2("Anteile", "Shares")]], mode) + "</div></div>" +
       legendHTML(S) + '<div class="ov-chart" data-ch="time"></div><p class="ov-note">' +
       (mode === "pct" ? L("Anteil jeder Gruppe je ", "Share of each group per ") + stepName : U.val === "avg" ? L("Ø pro Tag je ", "Avg per day per ") + stepName : L("Summe je ", "Total per ") + stepName) + ". " + L("Fahr über eine Spalte für die genauen Werte.", "Hover a column for exact values.") + "</p></section>";
-    var sorted = A.list.slice().sort(function (p, q) { return q.tot - p.tot; }), mx = sorted[0].tot || 1;
+    var sorted = A.list.slice().sort(function (p, q) { return Math.abs(q.tot) - Math.abs(p.tot); }), mx = Math.abs(sorted[0].tot) || 1;
     var dist = '<section class="ov-card"><div class="ov-h"><h3>' + L("Verteilung", "Breakdown") + "</h3><small>" + L("Ø pro Tag rechts", "avg per day on the right") + "</small></div>" + '<div class="ov-hb">' + sorted.map(function (g) {
-      return '<div class="ov-hbr"><span class="ov-hbn"><span class="ov-sw" style="--c:' + g.col + '"></span>' + esc(g.name) + (g.cat ? "<small>" + esc(g.cat) + "</small>" : "") + '</span><span class="ov-hbt"><span style="--c:' + g.col + ";width:" + Math.max(0.6, g.tot / mx * 100) + '%"></span></span>' +
-        '<span class="ov-hbv"><b>' + Fm(g.tot) + "</b><small>" + num(g.tot / A.tot * 100, 0) + " % · Ø " + Fm(g.tot / nb) + "</small></span></div>";
+      return '<div class="ov-hbr"><span class="ov-hbn"><span class="ov-sw" style="--c:' + g.col + '"></span>' + esc(g.name) + (g.cat ? "<small>" + esc(g.cat) + "</small>" : "") + '</span><span class="ov-hbt"><span style="--c:' + g.col + ";width:" + Math.max(0.6, Math.abs(g.tot) / mx * 100) + '%"></span></span>' +
+        '<span class="ov-hbv"><b>' + Fm(g.tot) + "</b><small>" + num(Math.abs(g.tot) / absT * 100, 0) + " % · Ø " + Fm(g.tot / nb) + "</small></span></div>";
     }).join("") + "</div></section>";
     var W = weekdays(A, r, false);
     CH.wd = { labels: W.lab, full: W.full, series: foldTop(W.S, 8), mode: "stack", avg: true, time: isT, fmt: Fm };
@@ -637,7 +640,7 @@
       var ch = g.last - g.first;
       return kpiHTML(esc(g.name) + " · Ø", Fm(g.mean), "Min " + Fm(g.min) + " · Max " + Fm(g.max) + (g.nd > 1 ? " · " + L("Veränderung ", "change ") + (ch >= 0 ? "+" : "−") + Fd(Math.abs(ch)) : ""));
     }).join("") + (A.list.length === 1 ? kpiHTML(L("Messtage", "Days measured"), g0.nd + " / " + r.n, g0.cnt + " " + L("Einträge", "entries")) + kpiHTML(L("Letzter Wert", "Latest value"), Fm(g0.last), fd(g0.d1, { day: "numeric", month: "long" })) : "") + "</div>";
-    var S = series(A.list, BK, A, "sum"), lm = U.mode === "group" ? "group" : "line";
+    var S = series(A.list, BK, A, "sum"), lm = gMode() === "group" ? "group" : "line";
     CH.time = { labels: BK.B.map(function (b) { return b.lab; }), full: BK.B.map(function (b) { return b.full; }), series: S, mode: lm, level: true, fmt: Fm, avg: false, mean: true };
     var stepName = { day: L("Tag", "day"), week: L("Woche", "week"), month: L("Monat", "month") }[BK.step];
     var time = '<section class="ov-card ov-wide"><div class="ov-h"><h3>' + L("Verlauf", "Over time") + "</h3>" +
@@ -656,7 +659,7 @@
   function tableSum(A, nb, Fm) {
     var cols = [["name", L2("Name", "Name")], ["tot", L2("Gesamt", "Total")], ["pct", L2("Anteil", "Share")], ["day", L2("Ø pro Tag", "Avg/day")], ["week", L2("Ø pro Woche", "Avg/week")],
       ["cnt", L2("Einträge", "Entries")], ["freq", L2("Häufigkeit", "Frequency")], ["per", L2("Ø je Eintrag", "Avg/entry")], ["nd", L2("Tage aktiv", "Active days")]];
-    var rows = A.list.map(function (g) { return { g: g, name: g.name, tot: g.tot, pct: g.tot / (A.tot || 1), day: g.tot / nb, week: g.tot / nb * 7, cnt: g.cnt, freq: g.cnt / nb * 7, per: g.tot / g.cnt, nd: g.nd }; });
+    var rows = A.list.map(function (g) { return { g: g, name: g.name, tot: g.tot, pct: Math.abs(g.tot) / (A.list.reduce(function (t, x) { return t + Math.abs(x.tot); }, 0) || 1), day: g.tot / nb, week: g.tot / nb * 7, cnt: g.cnt, freq: g.cnt / nb * 7, per: g.tot / g.cnt, nd: g.nd }; });
     var sk = U.sort[0], sd = U.sort[1];
     rows.sort(function (p, q) { var a = p[sk], b = q[sk]; return (typeof a === "string" ? a.localeCompare(b) : a - b) * sd; });
     function cell(rw, k) {
@@ -966,8 +969,9 @@
   }
   function drawCol(el, C, id) {
     var w = Math.max(260, el.clientWidth || 600), h = C.h || (w < 520 ? 220 : 270), ml = 62, mr = 8, mt = 12, mb = 28, pw = w - ml - mr, ph = h - mt - mb, n = C.labels.length, S = C.series;
-    var tot = C.labels.map(function (_, i) { return S.reduce(function (s, x) { return s + (x.v[i] || 0); }, 0); }), vals = [];
-    if (C.mode === "line" || C.mode === "group") S.forEach(function (s) { s.v.forEach(function (v) { vals.push(v); }); }); else vals = tot;
+    var tot = C.labels.map(function (_, i) { return S.reduce(function (s, x) { return s + Math.abs(x.v[i] || 0); }, 0); }), vals = [];
+    if (C.mode === "line" || C.mode === "group") S.forEach(function (s) { s.v.forEach(function (v) { vals.push(v); }); });
+    else C.labels.forEach(function (_, i) { var p = 0, q = 0; S.forEach(function (x) { var v = x.v[i] || 0; if (v > 0) p += v; else q += v; }); vals.push(C.mode === "pct" ? 100 : p, q); });
     var ax = axis(C, vals);
     var y = function (v) { return mt + ph - ((v - ax.min) / (ax.max - ax.min)) * ph; }, bw = pw / n, x0 = function (i) { return ml + i * bw; }, base = y(Math.max(ax.min, 0));
     var o = "";
@@ -982,14 +986,14 @@
         s.v.forEach(function (val, i) { if (val == null) return; var lone = (i === 0 || s.v[i - 1] == null) && (i === n - 1 || s.v[i + 1] == null); if (n <= 45 || lone) o += '<circle class="ov-dt" cx="' + (x0(i) + bw / 2).toFixed(1) + '" cy="' + y(val).toFixed(1) + '" r="4" style="fill:' + s.col + '"/>'; });
       });
     } else if (C.mode === "group") {
-      var k = S.length, gw = Math.min(bw * 0.8, 22 * k + 4), sw = gw / k, yb = C.level ? mt + ph : base;
+      var k = S.length, gw = k === 1 ? bar : Math.min(bw * 0.8, 22 * k + 4), sw = gw / k, yb = C.level ? mt + ph : base;
       C.labels.forEach(function (_, i) { S.forEach(function (s, j) { var val = s.v[i]; if (val == null || (!C.level && !val)) return; var yy = y(val), top = Math.min(yy, yb), hh = Math.abs(yb - yy); o += '<rect x="' + (x0(i) + (bw - gw) / 2 + j * sw + 0.5).toFixed(1) + '" y="' + top.toFixed(1) + '" width="' + Math.max(1, sw - 1).toFixed(1) + '" height="' + Math.max(1, hh).toFixed(1) + '" rx="2" style="fill:' + s.col + '"/>'; }); });
     } else {
       C.labels.forEach(function (_, i) {
-        var acc = 0, bx = x0(i) + (bw - bar) / 2;
+        var accP = 0, accN = 0, bx = x0(i) + (bw - bar) / 2;
         S.forEach(function (s) {
-          var val = C.mode === "pct" ? (tot[i] ? (s.v[i] || 0) / tot[i] * 100 : 0) : (s.v[i] || 0); if (val <= 0) return;
-          var y1 = y(acc + val), y0 = y(acc); acc += val;
+          var val = C.mode === "pct" ? (tot[i] ? Math.abs(s.v[i] || 0) / tot[i] * 100 : 0) : (s.v[i] || 0); if (!val) return;
+          var y1, y0; if (val > 0) { y1 = y(accP + val); y0 = y(accP); accP += val; } else { y1 = y(accN); y0 = y(accN + val); accN += val; }
           o += '<rect x="' + bx.toFixed(1) + '" y="' + y1.toFixed(1) + '" width="' + bar.toFixed(1) + '" height="' + Math.max(0.5, y0 - y1 - gap).toFixed(1) + '" style="fill:' + s.col + '"/>';
         });
       });
@@ -1002,11 +1006,11 @@
   }
   function tipFor(key) {
     var p = key.split(":"), C = CH[p[0]], i = +p[1]; if (!C) return "";
-    var tot = C.series.reduce(function (s, x) { return s + (x.v[i] || 0); }, 0), sum = !C.level;
-    var rows = C.series.map(function (s) { return { s: s, v: s.v[i] }; }).filter(function (r) { return r.v != null && (C.level || r.v > 0); }).sort(function (a, b) { return b.v - a.v; });
+    var tot = C.series.reduce(function (s, x) { return s + Math.abs(x.v[i] || 0); }, 0), sal = C.series.reduce(function (s, x) { return s + (x.v[i] || 0); }, 0), sum = !C.level;
+    var rows = C.series.map(function (s) { return { s: s, v: s.v[i] }; }).filter(function (r) { return r.v != null && (C.level || r.v !== 0); }).sort(function (a, b) { return b.v - a.v; });
     return "<b>" + esc(C.full[i]) + "</b>" + (C.avg ? '<span class="ov-tsub">' + L("Ø pro Tag", "avg per day") + "</span>" : C.mean ? '<span class="ov-tsub">' + L("Durchschnitt", "average") + "</span>" : "") +
-      (rows.length ? rows.map(function (r) { return '<span class="ov-tr"><span class="ov-sw" style="--c:' + r.s.col + '"></span><span>' + esc(r.s.name) + "</span><b>" + esc(C.fmt(r.v)) + (sum && C.series.length > 1 && (C.mode === "pct" || C.mode === "stack") && tot ? " · " + num(r.v / tot * 100, 0) + " %" : "") + "</b></span>"; }).join("") : '<span class="ov-tr">' + L("nichts erfasst", "nothing logged") + "</span>") +
-      (sum && rows.length > 1 && C.mode !== "line" && C.mode !== "group" ? '<span class="ov-tr ov-tt"><span></span><span>' + L("Summe", "Total") + "</span><b>" + esc(C.fmt(tot)) + "</b></span>" : "");
+      (rows.length ? rows.map(function (r) { return '<span class="ov-tr"><span class="ov-sw" style="--c:' + r.s.col + '"></span><span>' + esc(r.s.name) + "</span><b>" + esc(C.fmt(r.v)) + (sum && C.series.length > 1 && (C.mode === "pct" || C.mode === "stack") && tot ? " · " + num(Math.abs(r.v) / tot * 100, 0) + " %" : "") + "</b></span>"; }).join("") : '<span class="ov-tr">' + L("nichts erfasst", "nothing logged") + "</span>") +
+      (sum && rows.length > 1 ? '<span class="ov-tr ov-tt"><span></span><span>' + (sal !== tot ? L("Saldo", "Balance") : L("Summe", "Total")) + "</span><b>" + esc(C.fmt(sal)) + "</b></span>" : "");
   }
 
   // ---------- Hinweise ----------
@@ -1022,7 +1026,7 @@
     var x = b.getAttribute("data-x"), A = function (k) { return b.getAttribute("data-" + k); };
     switch (x) {
       case "tab": readForm(); U.tab = A("k"); V.addAct = null; saveUI(); render(); window.scrollTo({ top: Math.min(window.scrollY, V.root.querySelector(".ov-app").offsetTop - 20) }); break;
-      case "set": readForm(); U[A("f")] = A("v"); saveUI(); render(); break;
+      case "set": readForm(); if (U.tab === "stats" && (A("f") === "by" || A("f") === "mode")) { var fk = A("f") + "k"; U[fk] = Object.assign({}, U[fk]); U[fk][U.uk] = A("v"); } else U[A("f")] = A("v"); saveUI(); render(); break;
       case "dprev": readForm(); U.day = addD(U.day, -1); render(); break;
       case "dnext": readForm(); U.day = addD(U.day, 1); render(); break;
       case "dtoday": readForm(); U.day = today(); render(); break;
@@ -1058,7 +1062,7 @@
         snap(); ia.c.a.splice(ia.ai, 1); D.e = D.e.filter(function (y) { return y.a !== ia.a.i; }); if (D.tm && D.tm.a === ia.a.i) D.tm = null; reindex(); save(); render(); toast(L("Gelöscht.", "Deleted."), true); break; }
       case "addact2": { var inp = V.root.querySelector('[data-newin="' + A("c") + '"]'); if (inp && addAct(A("c"), inp.value, newUnitOf(A("c")))) { render(); var again = V.root.querySelector('[data-newin="' + A("c") + '"]'); if (again) again.focus(); } break; }
       case "addcat": addCat(); break;
-      case "vgo": U.uk = A("k"); U.by = "act"; U.off = {}; saveUI(); render(); window.scrollTo({ top: V.root.querySelector(".ov-app").offsetTop - 10, behavior: "smooth" }); break;
+      case "vgo": U.uk = A("k"); U.byk = Object.assign({}, U.byk); U.byk[U.uk] = "act"; U.off = {}; saveUI(); render(); window.scrollTo({ top: V.root.querySelector(".ov-app").offsetTop - 10, behavior: "smooth" }); break;
       case "askopen": readForm(); openAsk(); break;
       case "qlater": readQ(); V.later = today(); closeAsk(); render(); toast(L("Die Abfrage wartet oben unter „Abfrage“.", "The check-in is waiting at the top under “Check-in”.")); break;
       case "qskip": readQ(); A("p").split(",").forEach(function (p) { V.qskip[A("c") + "|" + p] = 1; }); renderAsk(); break;

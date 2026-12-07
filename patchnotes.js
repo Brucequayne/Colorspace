@@ -391,6 +391,15 @@ window.PATCHNOTES = {
         "Export and import the map as a .json file, the map is also saved automatically in the browser."] }
   ],
   ovrview: [
+    { v: "0.14", t: "2026-12-07T16:50:00+01:00",
+      de: ["Werte-Bereiche (z. B. Finanzen) zeigen ihre Unterpunkte jetzt getrennt: Einnahmen und Ausgaben stehen im Verlauf als eigene Balken nebeneinander, statt zu einer Summe verrechnet zu werden.",
+           "Neue Darstellung „Nebeneinander“. Gruppierung und Darstellung merkt sich OvrView für jeden Bereich einzeln. Werte-Bereiche starten mit „Tätigkeiten“ nebeneinander, Zeit wie bisher mit „Kategorien“ gestapelt.",
+           "Unter „Alle Werte einzeln“ bekommt jeder Unterpunkt zusätzlich einen eigenen Graphen, auch im eigenen Bereich.",
+           "Minus-Werte (z. B. Ausgaben als −50 €) werden richtig gezeichnet: Balken gehen nach unten, die Kennzahl heißt „Saldo“ und der Tooltip zeigt den Saldo je Tag."],
+      en: ["Value areas (e.g. finances) now show their sub-items separately: income and expenses appear as their own bars side by side in the trend instead of being added up into one total.",
+           "New “Side by side” view. OvrView remembers grouping and view for each area separately. Value areas start with “Activities” side by side, time as before with “Categories” stacked.",
+           "Under “All values one by one” every sub-item also gets its own chart, also within its own area.",
+           "Negative values (e.g. expenses as −€50) are drawn correctly: bars go down, the figure is called “Balance” and the tooltip shows the balance per day."] },
     { v: "0.13", t: "2026-12-07T16:35:00+01:00",
       de: ["Übersicht: Jeder Wert (Schritte, Liter, kg, Grad …) bekommt unten einen eigenen Graphen, auch wenn er als Tätigkeit in einer Zeit-Kategorie steckt. Summen-Werte erscheinen als Balken, Durchschnitts-Werte als Linie, mit Summe bzw. Ø, Min und Max.",
            "„Genauer ansehen“ springt zum ausführlichen Bereich dieses Werts mit Wochentagen und Tabelle. Die Auswahl oben heißt jetzt „Was anzeigen?“."],
