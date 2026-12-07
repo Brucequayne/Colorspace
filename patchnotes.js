@@ -391,6 +391,11 @@ window.PATCHNOTES = {
         "Export and import the map as a .json file, the map is also saved automatically in the browser."] }
   ],
   ovrview: [
+    { v: "0.13", t: "2026-12-07T16:35:00+01:00",
+      de: ["Übersicht: Jeder Wert (Schritte, Liter, kg, Grad …) bekommt unten einen eigenen Graphen, auch wenn er als Tätigkeit in einer Zeit-Kategorie steckt. Summen-Werte erscheinen als Balken, Durchschnitts-Werte als Linie, mit Summe bzw. Ø, Min und Max.",
+           "„Genauer ansehen“ springt zum ausführlichen Bereich dieses Werts mit Wochentagen und Tabelle. Die Auswahl oben heißt jetzt „Was anzeigen?“."],
+      en: ["Overview: every value (steps, litres, kg, degrees …) gets its own chart at the bottom, even when it is an activity inside a time category. Totals show as bars, averages as a line, with total or avg, min and max.",
+           "“Look closer” jumps to the detailed area for that value with weekdays and a table. The selector at the top is now called “What to show?”."] },
     { v: "0.12", t: "2026-12-07T16:30:00+01:00",
       de: ["Einheiten gibt es jetzt auch innerhalb einer Kategorie: Jede Tätigkeit kann ihre eigene Einheit haben. In „Alltag“ kann Einkaufen in Zeit laufen, Schritte als Anzahl, Wasser in Litern und Gewicht in kg.",
            "Die Einheit der Kategorie ist der Standard für neue Tätigkeiten. Unter „Kategorien“ wählst du bei jeder Tätigkeit „Einheit wie Kategorie“ oder eine eigene, auch beim Anlegen.",

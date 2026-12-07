@@ -15,7 +15,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "0.12", KEY = "ovrview-v1", UIKEY = "ovrview-ui", TAG_START = 5;   // Stunde, zu der ein neuer Tag beginnt
+  var VERSION = "0.13", KEY = "ovrview-v1", UIKEY = "ovrview-ui", TAG_START = 5;   // Stunde, zu der ein neuer Tag beginnt
   var lang = "de";
   function L2(de, en) { return { de: de, en: en }; }
   function L(de, en) { return lang === "en" ? en : de; }
@@ -325,7 +325,7 @@
   }
   function keyChips(f) {
     var ks = keys(); if (ks.length < 2) return "";
-    return '<div class="ov-kc"><span class="ov-fl">' + L("Bereich", "Area") + '</span><div class="ov-rng">' + ks.map(function (k) { return '<button type="button" data-x="set" data-f="' + f + '" data-v="' + esc(k) + '" aria-pressed="' + (U[f] === k) + '">' + esc(keyLabel(k)) + "</button>"; }).join("") + "</div></div>";
+    return '<div class="ov-kc"><span class="ov-fl">' + L("Was anzeigen?", "What to show?") + '</span><div class="ov-rng">' + ks.map(function (k) { return '<button type="button" data-x="set" data-f="' + f + '" data-v="' + esc(k) + '" aria-pressed="' + (U[f] === k) + '">' + esc(keyLabel(k)) + "</button>"; }).join("") + "</div></div>";
   }
   function actOptions(sel, withEmpty) {
     return (withEmpty ? '<option value="">' + L("– Tätigkeit oder Wert wählen –", "– choose activity or value –") + "</option>" : "") +
@@ -565,8 +565,35 @@
     var head = '<section class="ov-card ov-ctl">' + keyChips("uk") + rangeControls("rng", "rf", "rt", RANGES) +
       '<div class="ov-ctlrow"><div><span class="ov-fl">' + L("Gruppieren", "Group by") + "</span>" + seg("by", [["cat", L2("Kategorien", "Categories")], ["act", L2("Tätigkeiten", "Activities")]], U.by) + "</div>" +
       (A.avg ? "" : "<div><span class=\"ov-fl\">" + L("Durchschnitt über", "Average over") + "</span>" + seg("base", [["all", L2("alle Tage", "all days")], ["rec", L2("nur erfasste Tage", "logged days only")]], U.base) + "</div>") + "</div>" + filterChips(key) + "</section>";
-    if (!A.list.length) return head + '<section class="ov-card"><p class="ov-empty">' + L("In diesem Zeitraum gibt es (mit diesem Filter) noch keine Einträge.", "There are no entries in this period (with this filter) yet.") + "</p></section>";
-    return A.avg ? head + statsLevel(A, r, BK, key, Fm) : head + statsSum(A, r, nb, BK, key, Fm, isT);
+    var more = valueCards(r, key);
+    if (!A.list.length) return head + '<section class="ov-card"><p class="ov-empty">' + L("In diesem Zeitraum gibt es (mit diesem Filter) noch keine Einträge.", "There are no entries in this period (with this filter) yet.") + "</p></section>" + more;
+    return (A.avg ? head + statsLevel(A, r, BK, key, Fm) : head + statsSum(A, r, nb, BK, key, Fm, isT)) + more;
+  }
+  // Jede Werte-Tätigkeit (Schritte, Liter, kg …) bekommt einen eigenen kleinen Graphen – unabhängig vom gewählten Bereich
+  function valueCards(r, key) {
+    var BK = buckets(r, U.step), cards = [];
+    D.cats.forEach(function (c) {
+      c.a.forEach(function (a, ai) {
+        var h = hOf(c, a), k = ukey(h); if (isTime(h) || k === key) return;
+        var dv = {}, cnt = 0;
+        D.e.forEach(function (x) { if (x.a !== a.i || x.d < r.a || x.d > r.b) return; var o = dv[x.d] || (dv[x.d] = [0, 0]); o[0] += shiftIn(h, x.m); o[1]++; cnt++; });
+        var days = Object.keys(dv).sort(); if (!days.length) return;
+        var avg = isAvg(h), Fm = cu(h) === "clock" ? function (v) { return m2hm(v + TAG_START * 60); } : function (v) { return fv(h, v); };
+        var v = BK.B.map(function () { return 0; }), kk = BK.B.map(function () { return 0; }), tot = 0, mn = Infinity, mx = -Infinity;
+        days.forEach(function (d) { var o = dv[d], val = avg ? o[0] / o[1] : o[0], i = BK.idx[d]; v[i] += val; kk[i]++; tot += val; if (val < mn) mn = val; if (val > mx) mx = val; });
+        if (avg) v = v.map(function (x, i) { return kk[i] ? x / kk[i] : null; });
+        var id = "v_" + a.i, name = single(c) ? c.n : a.n;
+        CH[id] = { labels: BK.B.map(function (b) { return b.lab; }), full: BK.B.map(function (b) { return b.full; }), series: [{ id: a.i, name: name, col: actCol(c, ai), v: v, tot: tot }], mode: avg ? "line" : "stack", level: avg, mean: avg, fmt: Fm, h: 190 };
+        var first = dv[days[0]], last = dv[days[days.length - 1]], fv0 = avg ? first[0] / first[1] : first[0], fv1 = avg ? last[0] / last[1] : last[0], Fd = cu(h) === "clock" ? fm : function (x) { return fv(h, x); };
+        var kpi = avg ? "<b>Ø " + esc(Fm(tot / days.length)) + "</b><small>Min " + esc(Fm(mn)) + " · Max " + esc(Fm(mx)) + (days.length > 1 ? " · " + L("Veränderung ", "change ") + (fv1 - fv0 >= 0 ? "+" : "−") + esc(Fd(Math.abs(fv1 - fv0))) : "") + "</small>"
+          : "<b>" + esc(Fm(tot)) + "</b><small>Ø " + esc(Fm(tot / r.n)) + L(" pro Tag", " per day") + " · Ø " + esc(Fm(tot / r.n * 7)) + L(" pro Woche", " per week") + " · " + days.length + L(" Tage mit Wert", " days with a value") + "</small>";
+        cards.push('<section class="ov-card ov-vc"><div class="ov-h"><h3><span class="ov-sw" style="--c:' + actCol(c, ai) + '"></span>' + esc(name) + "</h3><small>" + (single(c) ? "" : esc(c.n) + " · ") + esc(unitName(h)) + (avg ? " · Ø" : "") + "</small>" +
+          '<button type="button" class="ov-ghost ov-sm" data-x="vgo" data-k="' + esc(k) + '" data-a="' + a.i + '">' + L("Genauer ansehen", "Look closer") + "</button></div>" +
+          '<div class="ov-vk">' + kpi + '</div><div class="ov-chart ov-chs" data-ch="' + id + '"></div></section>');
+      });
+    });
+    if (!cards.length) return "";
+    return '<div class="ov-vh"><h3>' + (key === "time" ? L("Werte", "Values") : L("Weitere Werte", "More values")) + "</h3><small>" + L("Jeder Wert mit eigenem Graphen, gleicher Zeitraum wie oben", "Each value with its own chart, same period as above") + '</small></div><div class="ov-two ov-vcs">' + cards.join("") + "</div>";
   }
   function stepSeg(f) { return seg(f, [["auto", L2("Auto", "Auto")], ["day", L2("Tage", "Days")], ["week", L2("Wochen", "Weeks")], ["month", L2("Monate", "Months")]], U[f]); }
   function statsSum(A, r, nb, BK, key, Fm, isT) {
@@ -938,7 +965,7 @@
     V.root.querySelectorAll("[data-ch]").forEach(function (el) { var C = CH[el.getAttribute("data-ch")]; if (C) drawCol(el, C, el.getAttribute("data-ch")); });
   }
   function drawCol(el, C, id) {
-    var w = Math.max(260, el.clientWidth || 600), h = w < 520 ? 220 : 270, ml = 62, mr = 8, mt = 12, mb = 28, pw = w - ml - mr, ph = h - mt - mb, n = C.labels.length, S = C.series;
+    var w = Math.max(260, el.clientWidth || 600), h = C.h || (w < 520 ? 220 : 270), ml = 62, mr = 8, mt = 12, mb = 28, pw = w - ml - mr, ph = h - mt - mb, n = C.labels.length, S = C.series;
     var tot = C.labels.map(function (_, i) { return S.reduce(function (s, x) { return s + (x.v[i] || 0); }, 0); }), vals = [];
     if (C.mode === "line" || C.mode === "group") S.forEach(function (s) { s.v.forEach(function (v) { vals.push(v); }); }); else vals = tot;
     var ax = axis(C, vals);
@@ -949,7 +976,7 @@
     if (C.mode === "line") {
       S.forEach(function (s) {
         var sg = [], segs = [];
-        s.v.forEach(function (val, i) { if (val == null) { if (sg.length) segs.push(sg); sg = []; return; } sg.push((x0(i) + bw / 2).toFixed(1) + "," + y(val).toFixed(1)); });
+        s.v.forEach(function (val, i) { if (val == null) { if (!C.level && sg.length) { segs.push(sg); sg = []; } return; }   /* Durchschnitts-Werte: Lücken überbrücken */ sg.push((x0(i) + bw / 2).toFixed(1) + "," + y(val).toFixed(1)); });
         if (sg.length) segs.push(sg);
         segs.forEach(function (q) { if (q.length > 1) o += '<polyline class="ov-ln" points="' + q.join(" ") + '" style="stroke:' + s.col + '"/>'; });
         s.v.forEach(function (val, i) { if (val == null) return; var lone = (i === 0 || s.v[i - 1] == null) && (i === n - 1 || s.v[i + 1] == null); if (n <= 45 || lone) o += '<circle class="ov-dt" cx="' + (x0(i) + bw / 2).toFixed(1) + '" cy="' + y(val).toFixed(1) + '" r="4" style="fill:' + s.col + '"/>'; });
@@ -978,7 +1005,7 @@
     var tot = C.series.reduce(function (s, x) { return s + (x.v[i] || 0); }, 0), sum = !C.level;
     var rows = C.series.map(function (s) { return { s: s, v: s.v[i] }; }).filter(function (r) { return r.v != null && (C.level || r.v > 0); }).sort(function (a, b) { return b.v - a.v; });
     return "<b>" + esc(C.full[i]) + "</b>" + (C.avg ? '<span class="ov-tsub">' + L("Ø pro Tag", "avg per day") + "</span>" : C.mean ? '<span class="ov-tsub">' + L("Durchschnitt", "average") + "</span>" : "") +
-      (rows.length ? rows.map(function (r) { return '<span class="ov-tr"><span class="ov-sw" style="--c:' + r.s.col + '"></span><span>' + esc(r.s.name) + "</span><b>" + esc(C.fmt(r.v)) + (sum && (C.mode === "pct" || C.mode === "stack") && tot ? " · " + num(r.v / tot * 100, 0) + " %" : "") + "</b></span>"; }).join("") : '<span class="ov-tr">' + L("nichts erfasst", "nothing logged") + "</span>") +
+      (rows.length ? rows.map(function (r) { return '<span class="ov-tr"><span class="ov-sw" style="--c:' + r.s.col + '"></span><span>' + esc(r.s.name) + "</span><b>" + esc(C.fmt(r.v)) + (sum && C.series.length > 1 && (C.mode === "pct" || C.mode === "stack") && tot ? " · " + num(r.v / tot * 100, 0) + " %" : "") + "</b></span>"; }).join("") : '<span class="ov-tr">' + L("nichts erfasst", "nothing logged") + "</span>") +
       (sum && rows.length > 1 && C.mode !== "line" && C.mode !== "group" ? '<span class="ov-tr ov-tt"><span></span><span>' + L("Summe", "Total") + "</span><b>" + esc(C.fmt(tot)) + "</b></span>" : "");
   }
 
@@ -1031,6 +1058,7 @@
         snap(); ia.c.a.splice(ia.ai, 1); D.e = D.e.filter(function (y) { return y.a !== ia.a.i; }); if (D.tm && D.tm.a === ia.a.i) D.tm = null; reindex(); save(); render(); toast(L("Gelöscht.", "Deleted."), true); break; }
       case "addact2": { var inp = V.root.querySelector('[data-newin="' + A("c") + '"]'); if (inp && addAct(A("c"), inp.value, newUnitOf(A("c")))) { render(); var again = V.root.querySelector('[data-newin="' + A("c") + '"]'); if (again) again.focus(); } break; }
       case "addcat": addCat(); break;
+      case "vgo": U.uk = A("k"); U.by = "act"; U.off = {}; saveUI(); render(); window.scrollTo({ top: V.root.querySelector(".ov-app").offsetTop - 10, behavior: "smooth" }); break;
       case "askopen": readForm(); openAsk(); break;
       case "qlater": readQ(); V.later = today(); closeAsk(); render(); toast(L("Die Abfrage wartet oben unter „Abfrage“.", "The check-in is waiting at the top under “Check-in”.")); break;
       case "qskip": readQ(); A("p").split(",").forEach(function (p) { V.qskip[A("c") + "|" + p] = 1; }); renderAsk(); break;
@@ -1194,6 +1222,9 @@
     ".ov-kc .ov-rng button[aria-pressed=true]{background:var(--accent);color:var(--ink)}",
     ".ov-seg{display:inline-flex;flex-wrap:wrap;gap:3px;padding:3px;border-radius:999px;background:var(--card)}.ov-seg button{background:transparent;padding:5px 11px}",
     ".ov-cust{max-width:420px}",
+    ".ov-vh{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 12px;margin-top:10px}.ov-vh h3{font:600 1.3rem var(--f-display);margin:0}.ov-vh small{color:var(--soft);font-size:.82rem}",
+    ".ov-vc h3{display:flex;align-items:center;gap:8px}.ov-vc .ov-h .ov-ghost{margin-left:auto}.ov-vk{display:flex;flex-direction:column;gap:2px;margin-bottom:6px}.ov-vk b{font:600 1.35rem var(--f-display)}.ov-vk small{color:var(--soft);font-size:.8rem}",
+    ".ov-chs{min-height:190px}",
     ".ov-filt{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.ov-fgrp{display:contents}",
     ".ov-chip{display:inline-flex;align-items:center;gap:6px;font:600 .8rem var(--f-body);padding:5px 11px;border-radius:999px;border:1.5px solid color-mix(in srgb,var(--c) 45%,transparent);background:color-mix(in srgb,var(--c) 12%,#fff);color:var(--ink);cursor:pointer}",
     ".ov-chip[aria-pressed=false]{opacity:.45;background:transparent;border-style:dashed}.ov-chip[aria-pressed=false] .ov-sw{background:transparent;box-shadow:inset 0 0 0 2px var(--c)}",
