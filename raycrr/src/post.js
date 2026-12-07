@@ -11,12 +11,12 @@ export const LOOK_NEUTRAL = {
   hsl: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   bloom: 0, bloomS: 70, vig: 0, vigW: 50, korn: 0, kornG: 1.4, split: 0, splitT: "#29647F", splitL: "#C38D74", splitB: 0, kino: 0
 };
-// Standard-Look = Noahs Export aus dem Replay-Editor (v0.19.1, ersetzt in v0.20 durch seinen zweiten Export vom 06.12.2026). In den Einstellungen „Look-Stärke“ 0–100 % blendet zwischen LOOK_NEUTRAL (0 = Spiel ohne Look) und LOOK_STD (100) über.
+// Standard-Look = Noahs Export aus dem Replay-Editor (v0.19.1, ersetzt in v0.20 durch seinen zweiten Export vom 06.12.2026, in v0.21.1 durch den dritten vom 07.12.2026). In den Einstellungen „Look-Stärke“ 0–100 % blendet zwischen LOOK_NEUTRAL (0 = Spiel ohne Look) und LOOK_STD (100) über.
 export const LOOK_STD = {
-  mbArt: "kamera", mb: 0, mbAuto: true, ca: 23,
-  exp: 1.55, con: -14, hi: -17, sh: 5, wh: 5, bl: -8, cla: 4, str: 21, tmp: -11, tint: -5, hue: 7, sat: 8, vib: -1,
-  hsl: [0, 0, 0, 0, 0, 0, -33, 10, -31, -78, 25, 12, 0, 15, -66, -6, 28, 12, 0, 0, 0, 0, 0, 0],
-  bloom: 0, bloomS: 0, vig: 36, vigW: 50, korn: 32, kornG: 0.7, split: 45, splitT: "#507c75", splitL: "#6685ff", splitB: -35, kino: 0
+  mbArt: "radial", mb: 5, mbAuto: true, ca: 14,
+  exp: 0.95, con: 7, hi: 5, sh: -3, wh: 5, bl: 31, cla: 3, str: 9, tmp: -11, tint: -2, hue: 1, sat: 4, vib: 41,
+  hsl: [0, 0, 0, 0, 0, 0, -33, 10, -31, -70, 12, 23, 0, 15, -66, -6, 28, 12, 0, 0, 0, 0, 0, 0],
+  bloom: 0, bloomS: 0, vig: 21, vigW: 70, korn: 32, kornG: 0.7, split: 45, splitT: "#507c75", splitL: "#6685ff", splitB: -35, kino: 0
 };
 export function lookWerte(o) {
   const L = JSON.parse(JSON.stringify(LOOK_STD)); if (!o) return L;

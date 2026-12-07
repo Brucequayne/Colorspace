@@ -452,6 +452,11 @@ window.PATCHNOTES = {
       en: ["WeFX is here: a new video tool for creative effects, built like Frame Painter (large preview, player with I/O range, fullscreen, foldable bar)", "Effect chain: effects work one after another from top to bottom, each gets the result of the one before. Change the order by drag and drop on the handle or with the arrow keys", "Every effect has its own sliders, a mix slider for its strength, and can be switched off, duplicated and reset", "First three effects: wave, RGB split and pixel (blocks or dot grid)", "Export as Full HD MP4 at 24, 25, 30 or 60 frames per second, with sound and only inside the I/O range, plus single frame as PNG", "Each effect lives in its own file, so effects can grow as deep as needed later without making the tool shaky"] }
   ],
   raycrr: [
+    { v: "0.21.1", t: "2026-12-07T04:00:00+01:00",
+      de: ["Neuer Standard-Look: Noahs überarbeiteter Look (radiale Bewegungsunschärfe, mehr Lebendigkeit, weichere Vignette).",
+           "Rennen 1 Valley Run: überarbeitete Strecke mit deutlich mehr Vegetation und angepassten Straßen."],
+      en: ["New default look: Noah's reworked look (radial motion blur, more vibrance, softer vignette).",
+           "Race 1 Valley Run: reworked track with much more vegetation and adjusted roads."] },
     { v: "0.21", t: "2026-12-06T15:05:00+01:00",
       de: ["Lenkglättung steht jetzt standardmäßig auf 10 % und geht höchstens bis 30 %.",
            "Neue Spieler landen nach der Charaktererstellung direkt im Hauptmenü statt im Hub.",

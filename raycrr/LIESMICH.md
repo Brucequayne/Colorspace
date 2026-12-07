@@ -335,3 +335,7 @@ Große Schlüssel (Liste `BIG` in `src/core.js`) liegen in IndexedDB (Datenbank 
 - Einstellungen: `SET_V = 21` in main.js – ältere Stände werden einmal verworfen. Lenkglättung Standard 10 %, Regler bis 30 % (drive.js begrenzt auf 0,3).
 - Erster Start: charedit.js geht nach dem Charakter immer ins Menü. Ohne `settings.preset` zeigt menu.js `presetFrage()` (Low/Mid/High aus `GRAFIK`, `presetSetzen(k)`); Low schaltet Schatten, Look und Menü-Unschärfe (`settings.dof`, neue Einstellung) aus, Auflösung bleibt. High: Schatten hoch/weit, Gras 200 m.
 - Übungsmodus: Knopf „Üben“ (`data-ue`) je Strecke → Drive mit `{ race: false, practice: true }`. R halten = `spulenStart`/`spulen` (2-fach Tempo rückwärts durch `Aufnahme`), Loslassen = `spulenEnde` (Aufnahme ab dort abgeschnitten über `Aufnahme.cut(t)`, Countdown `cd` 2 s, dann weiter mit dem Tempo dieses Augenblicks). Keine Zeitmessung, Tore nur gedimmt.
+
+## Update v0.21.1 (07.12.2026)
+- `LOOK_STD` (post.js) = Noahs dritter Export (Raycrr_Kamera_Look.json vom 07.12.2026). Kamera im Export war identisch mit `KAMERA_STD`, daher unverändert.
+- `strecken/Rennen_1_Valley_Run.txt` durch Noahs überarbeitete Fassung ersetzt (Start, Tore, Objekte gleich; Straßen, Gelände und Vegetation neu).
