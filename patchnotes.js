@@ -391,6 +391,15 @@ window.PATCHNOTES = {
         "Export and import the map as a .json file, the map is also saved automatically in the browser."] }
   ],
   ovrview: [
+    { v: "0.11", t: "2026-12-07T08:30:00+01:00",
+      de: ["Kategorien haben jetzt eine Einheit: Zeit (Dauer), Uhrzeit, Anzahl (z. B. Schritte), Geld (€), Gewicht (kg), Liter, Meter, Kilometer oder eine eigene Einheit. Damit lassen sich auch Dinge erfassen, die nichts mit Zeit zu tun haben.",
+           "Für jede Kategorie wählst du, ob sie als Summe (Schritte, Ausgaben) oder als Durchschnitt (Gewicht, Aufstehzeit) ausgewertet wird. Übersicht, Vergleich und Tabellen rechnen und zeigen passend zur Einheit.",
+           "Abfrage: Jede Kategorie kann täglich, wöchentlich, monatlich oder in einem eigenen Abstand abgefragt werden. Öffnest du OvrView an einem neuen Tag, fragt es alle fälligen Kategorien in einem Fenster ab und trägt die Antworten direkt ein. Verpasste Tage werden nachgeholt (bis zu sieben).",
+           "Der Tag wechselt jetzt um 5:00 Uhr statt um Mitternacht – für die Abfrage, für „Heute“ und für die Stoppuhr. Wer um 1 Uhr nachts noch etwas einträgt, landet beim alten Tag."],
+      en: ["Categories now have a unit: time (duration), time of day, count (e.g. steps), money (€), weight (kg), litres, metres, kilometres or a custom unit. So you can also track things that have nothing to do with time.",
+           "For each category you choose whether it is evaluated as a total (steps, spending) or as an average (weight, wake-up time). Overview, comparison and tables calculate and display to match the unit.",
+           "Check-in: every category can be asked daily, weekly, monthly or at your own interval. When you open OvrView on a new day, it asks all due categories in one window and logs the answers right away. Missed days are caught up (up to seven).",
+           "The day now changes at 5:00 instead of midnight – for check-ins, for “today” and for the timer. Anything you log at 1 am still counts for the previous day."] },
     { v: "0.1", t: "2026-12-07T07:30:00+01:00",
       de: ["Neues Tool OvrView: Zeitübersicht, in der du einträgst, wofür du wie viel Zeit verwendest.",
            "Sieben Grundkategorien mit Tätigkeiten (Geldarbeit, Kreativ, Sozial, Essenzielles, Fortbewegung, Alltag, Erholung). Kategorien, Tätigkeiten, Namen und Farben kannst du frei anlegen, ändern, sortieren und verschieben.",
