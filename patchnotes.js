@@ -390,6 +390,21 @@ window.PATCHNOTES = {
         "Test runner: a low-poly stick figure on a skeleton with standard bone names, so the real model can get the same rig later. Run, sprint, jump, slide, crouch, wallrun, wall jump (also back and forth between two walls), run up walls, pull up on ledges, roll after high drops.",
         "Export and import the map as a .json file, the map is also saved automatically in the browser."] }
   ],
+  ovrview: [
+    { v: "0.1", t: "2026-12-07T07:30:00+01:00",
+      de: ["Neues Tool OvrView: Zeitübersicht, in der du einträgst, wofür du wie viel Zeit verwendest.",
+           "Sieben Grundkategorien mit Tätigkeiten (Geldarbeit, Kreativ, Sozial, Essenzielles, Fortbewegung, Alltag, Erholung). Kategorien, Tätigkeiten, Namen und Farben kannst du frei anlegen, ändern, sortieren und verschieben.",
+           "Eintragen per Dauer, Von–Bis oder Stoppuhr, mit Notiz, Schnell-Knöpfen, täglicher Wiederholung und „Vortag übernehmen“.",
+           "Übersicht mit Zeitverlauf (gestapelt, Linien, Anteile), Verteilung, Wochentagen und einer Tabelle mit Durchschnittswerten pro Tag, pro Woche, je Eintrag und Häufigkeit. Filter nach Kategorien und Tätigkeiten.",
+           "Vergleich: bis zu sechs Kategorien oder Tätigkeiten gegenüberstellen oder zwei Zeiträume vergleichen.",
+           "Backup als Datei speichern und laden (ersetzen oder zusammenführen), Export als CSV-Tabelle."],
+      en: ["New tool OvrView: a time overview where you log what you spend your time on.",
+           "Seven default categories with activities (paid work, creative, social, essentials, getting around, everyday, leisure). You can freely create, change, sort and move categories, activities, names and colours.",
+           "Log by duration, from–to or timer, with a note, quick buttons, daily repeat and “copy previous day”.",
+           "Overview with trend (stacked, lines, shares), breakdown, weekdays and a table with averages per day, per week, per entry and frequency. Filter by categories and activities.",
+           "Compare: put up to six categories or activities side by side or compare two periods.",
+           "Save and load a backup file (replace or merge), export as a CSV spreadsheet."] }
+  ],
   wefx: [
     { v: "0.15", t: "2026-12-06T15:05:00+01:00",
       de: ["Color Blur: Bei der Pipette kannst du die Farbe jetzt auch von Hand über ein Farbfeld einstellen.",
