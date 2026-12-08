@@ -16,6 +16,8 @@ export const PLANE_DEF = {
   burnIdle: 380,      // Verbrauch pro Triebwerk im Leerlauf (l/h)
   tank: 24000,        // Tankgröße (l Kerosin, 0,8 kg/l)
   fuelStart: 50,      // Tankfüllung beim Testflug (%)
+  revThrust: 40,      // Umkehrschub (% vom Höchstschub, seit v0.11)
+  revTime: 1.8,       // Schubumkehr ausfahren (s)
   vr: 255,            // Abhebegeschwindigkeit (km/h) – bei voller Beladung, Klappen eingefahren
   vmax: 870,          // Höchstgeschwindigkeit (km/h, Bodennähe, voller Schub)
   stall: 15,          // Strömungsabriss ab Anstellwinkel (°)
@@ -31,15 +33,16 @@ export const PLANE_DEF = {
   gearTime: 9,        // Fahrwerk ein-/ausfahren (s)
   flapTime: 14,       // Klappen ganz aus (s)
   kMain: 1150,        // Federhärte Hauptfahrwerk (kN/m pro Bein)
-  cMain: 160,         // Dämpfung Hauptfahrwerk (kN·s/m pro Bein)
+  cMain: 110,         // Dämpfung Hauptfahrwerk (kN·s/m pro Bein)
   travelMain: 0.45,   // Federweg Hauptfahrwerk (m)
-  kNose: 140,         // Federhärte Bugfahrwerk (kN/m pro Bein)
-  cNose: 16,          // Dämpfung Bugfahrwerk (kN·s/m pro Bein)
-  travelNose: 0.35,   // Federweg Bugfahrwerk (m)
-  rebound: 2,         // Hydraulik: Dämpfung beim Ausfedern × (1 = wie Einfedern)
+  kNose: 200,         // Federhärte Bugfahrwerk (kN/m pro Bein)
+  cNose: 11,          // Dämpfung Bugfahrwerk (kN·s/m pro Bein)
+  travelNose: 0.55,   // Federweg Bugfahrwerk (m)
+  rebound: 1.6,         // Hydraulik: Dämpfung beim Ausfedern × (1 = wie Einfedern)
   brake: 240,         // Radbremsen gesamt (kN)
   steer: 65,          // Bugradlenkung (° im Stand)
   steerFast: 7,       // Bugradlenkung bei Tempo (° ab 60 km/h, Pedale)
+  snd: null,         // Triebwerk-Sound (jetsound.js), null = Preset Turbofan
   mdl: null
 };
 export const KEROSIN = 0.8;   // kg pro Liter

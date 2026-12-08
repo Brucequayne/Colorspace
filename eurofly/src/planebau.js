@@ -17,7 +17,7 @@ import { RIM_FAN, ENG_X, startRumpf, startFluegel, startTriebwerk, rundeModell, 
 const specAusModell = () => null;   /* Flugzeug: keine Auto-Physikwerte aus dem Modell */
 
 addTexts({
-  cbEdit: L2("Bearbeiten", "Edit"), cbBody: L2("Rumpf", "Fuselage"), cbWing: L2("Flügel", "Wing"), cbEng: L2("Triebwerk", "Engine"), cbTF: L2("Bugrad", "Nose wheel"), cbTR: L2("Hauptrad", "Main wheel"),
+  cbEdit: L2("Bearbeiten", "Edit"), cbBody: L2("Rumpf", "Fuselage"), cbWing: L2("Flügel", "Wing"), cbHT: L2("Höhenleitwerk", "Horizontal tail"), cbVT: L2("Seitenleitwerk", "Vertical tail"), cbEng: L2("Triebwerk", "Engine"), cbTF: L2("Bugrad", "Nose wheel"), cbTR: L2("Hauptrad", "Main wheel"),
   cbSel: L2("Auswahl", "Selection"), cbV: L2("1 Punkte", "1 Vertices"), cbE: L2("2 Kanten", "2 Edges"), cbF: L2("3 Flächen", "3 Faces"), cbN: L2("{n} ausgewählt", "{n} selected"),
   cbTools: L2("Werkzeuge", "Tools"), cbLoop: L2("Loop Cut", "Loop cut"), cbExt: L2("Extrudieren", "Extrude"), cbMove: L2("Verschieben", "Move"), cbScale: L2("Skalieren", "Scale"), cbDel: L2("Löschen", "Delete"),
   cbAll: L2("Alles", "All"), cbFlip: L2("Normalen umdrehen", "Flip normals"),
@@ -78,9 +78,9 @@ export class Bau {
   reset() { this.cancel(); this.sel = new Set(); this.undoS = []; this.redoS = []; this.ziel = "body"; this.engI = 0; this.rebuild(); }
   get m() { return this.d.mdl; }
   get mesh() { return this.m[this.ziel]; }
-  get mirror() { return this.ziel === "body" || this.ziel === "wing"; }
+  get mirror() { return this.ziel === "body" || this.ziel === "wing" || this.ziel === "htail" || this.ziel === "vtail"; }
   off() {
-    if (this.ziel === "body" || this.ziel === "wing") return [0, 0, 0];
+    if (this.mirror) return [0, 0, 0];
     if (this.ziel === "eng") { const e = this.m.engs[clamp(this.engI, 0, this.m.engs.length - 1)]; return e ? e.slice() : [0, 0, 0]; }
     const w = this.ziel === "tf" ? this.m.wf : this.m.wr, R = reifenMass(this.mesh).R; return [this.ziel === "tf" && w[0] <= ENG_X ? 0 : w[0], R, w[1]];
   }
@@ -104,7 +104,7 @@ export class Bau {
   rebuild(schnell) {
     this.clear(this.solid); const m = this.m, rn = this.eng.renderer;
     const add = (G, x, y, z) => { G.mats.forEach((mm) => { mm.side = THREE.DoubleSide; mm.polygonOffset = true; mm.polygonOffsetFactor = 1; mm.polygonOffsetUnits = 1; if (this.xray) { mm.transparent = true; mm.opacity = 0.35; mm.depthWrite = false; } }); const o = new THREE.Mesh(G.geo, G.mats); o.position.set(x, y, z); o.castShadow = !this.xray; o.receiveShadow = true; this.solid.add(o); return o; };
-    add(bodyGeo({ body: m.body, archOn: false }, rn), 0, 0, 0); add(bodyGeo({ body: m.wing, archOn: false }, rn), 0, 0, 0);
+    add(bodyGeo({ body: m.body, archOn: false }, rn), 0, 0, 0); add(bodyGeo({ body: m.wing, archOn: false }, rn), 0, 0, 0); add(bodyGeo({ body: m.htail, archOn: false }, rn), 0, 0, 0); add(bodyGeo({ body: m.vtail, archOn: false }, rn), 0, 0, 0);
     const eg = [null, null]; alleTriebwerke(m).forEach((e) => { const k = e.sx ? 1 : 0; if (!eg[k]) eg[k] = triebwerkGeo(m.eng, rn, e.sx); add(eg[k], e.p[0], e.p[1], e.p[2]); });
     const tg = {}, leg = this.legGeo || (this.legGeo = beinGeo());
     alleBeine(m).forEach((b) => {
@@ -355,7 +355,7 @@ export class Bau {
   neuKarosserie() {
     const z = this.ziel, M = this.m[z], bb = bodyBox(M), col = (M.f.find((f) => !f.t) || {}).c; this.snap();
     if (z === "body") this.m.body = startRumpf(Math.max(4, bb.L), Math.max(0.5, bb.W / 2), (bb.y0 + bb.y1) / 2, col || this.d.color);
-    else if (z === "wing") this.m.wing = startFluegel(Math.max(2, bb.W), Math.max(1, bb.L), Math.max(0.1, bb.H), bb.y0, col);
+    else if (z === "wing" || z === "htail" || z === "vtail") this.m[z] = startFluegel(Math.max(0.1, bb.W), Math.max(0.5, bb.L), Math.max(0.1, bb.H), bb.y0, col, (bb.z0 + bb.z1) / 2);
     else if (z === "eng") this.m.eng = startTriebwerk(Math.max(0.3, reifenMass(gedreht(M)).R), Math.max(1, bb.L), col);
     this.sel = new Set(); this.fertig();
   }
@@ -448,7 +448,7 @@ export class Bau {
     const m = this.m, M = this.mesh, seg = (attr, opts, cur) => '<div class="ef-seg">' + opts.map((o) => '<button data-' + attr + '="' + o[0] + '" aria-pressed="' + (o[0] === cur) + '">' + t(o[1]) + "</button>").join("") + "</div>";
     const sl = (k, lab, mn, mx, st, v, u) => '<label class="ef-row"><span>' + t(lab) + ' <em id="cbv-' + k + '">' + fmt(v, st) + u + '</em></span><input type="range" data-cb="' + k + '" min="' + mn + '" max="' + mx + '" step="' + st + '" value="' + v + '"></label>';
     const btn = (a, lab, key) => '<button data-cba="' + a + '">' + t(lab) + (key ? " <kbd>" + key + "</kbd>" : "") + "</button>";
-    let h = "<h4>" + t("cbEdit") + "</h4>" + seg("cbz", [["body", "cbBody"], ["wing", "cbWing"], ["eng", "cbEng"], ["tf", "cbTF"], ["tr", "cbTR"]], this.ziel);
+    let h = "<h4>" + t("cbEdit") + "</h4>" + seg("cbz", [["body", "cbBody"], ["wing", "cbWing"], ["htail", "cbHT"], ["vtail", "cbVT"], ["eng", "cbEng"], ["tf", "cbTF"], ["tr", "cbTR"]], this.ziel);
     h += "<h4>" + t("cbSel") + ' <small class="ef-dim">' + t("cbN").replace("{n}", this.sel.size) + "</small></h4>" + seg("cbm", [[1, "cbV"], [2, "cbE"], [3, "cbF"]], this.modus);
     h += "<h4>" + t("cbTools") + '</h4><div class="ef-cbtools">' + btn("loop", "cbLoop", "Strg+R") + btn("ext", "cbExt", "E") + btn("move", "cbMove", "G") + btn("scale", "cbScale", "S") + btn("del", "cbDel", "X") + btn("all", "cbAll", "A") + btn("flip", "cbFlip") + "</div>" +
       '<p class="ef-dim ef-cbp">' + t("cbAxis") + "</p>";

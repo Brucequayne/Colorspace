@@ -695,7 +695,7 @@ button.ef-slot2.ef-wot{width:auto;height:auto;min-height:72px;flex-direction:col
 .ef-pfd{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);border:1px solid #2E3035}
 .ef-levers{position:absolute;right:14px;bottom:58px;display:flex;gap:8px;background:rgba(22,23,26,.82);border:1px solid #2E3035;padding:10px 12px}
 .ef-lev{display:flex;flex-direction:column;align-items:center;gap:6px;width:74px;user-select:none;touch-action:none;cursor:ns-resize}
-.ef-lev b{font-size:12px;color:#C6C5B9}.ef-lev em{font-size:11px;color:#fff;font-weight:700;min-height:28px;text-align:center;line-height:1.25}
+.ef-lev b{font-size:12px;color:#C6C5B9}.ef-lev em{white-space:pre-line;font-size:11px;color:#fff;font-weight:700;min-height:28px;text-align:center;line-height:1.25}
 .ef-lslot{position:relative;width:12px;height:150px;background:#0E0F11;border:1px solid #44474D;margin:14px 0 10px}
 .ef-lslot i{position:absolute;left:30px;transform:translateY(50%);font-size:10px;color:#8A8E96;font-weight:700;white-space:nowrap;font-style:normal}
 .ef-lhandle{position:absolute;left:-15px;width:40px;height:18px;background:#C6C5B9;border:1px solid #fff;box-shadow:0 2px 0 #000}
@@ -706,6 +706,7 @@ button.ef-slot2.ef-wot{width:auto;height:auto;min-height:72px;flex-direction:col
 .ef-fwarn{position:absolute;left:50%;top:18px;transform:translateX(-50%);display:flex;gap:10px;pointer-events:none}
 .ef-fwarn b{background:rgba(22,23,26,.85);border:1px solid #C6C5B9;padding:6px 14px;font-size:15px;letter-spacing:.06em}.ef-fwarn .ef-wred{border-color:#ED6A5E;color:#ED6A5E;animation:efblink .6s steps(2) infinite}
 @keyframes efblink{50%{opacity:.35}}
+.ef-fwarn .ef-wamber{border-color:#E8A04A;color:#E8A04A}.ef-fwarn .ef-wgreen{border-color:#5FCB6E;color:#7FE08A}
 .ef-fhelp{position:absolute;left:12px;top:12px;max-width:min(380px,32vw);background:rgba(22,23,26,.7);padding:8px 10px;color:#C6C5B9;font-size:12px;line-height:1.45;pointer-events:none}
 .ef-crash{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(80,20,16,.35);pointer-events:none}
 .ef-crash[hidden],.ef-fpause[hidden]{display:none!important}.ef-crash h2{margin:0;font:800 56px var(--f-display,system-ui,sans-serif);color:#ED6A5E}.ef-crash p{color:#fff;font-weight:700}

@@ -1,6 +1,6 @@
 // ===== planemesh.js · Flugzeug-Baukasten: Grundformen, Triebwerk-Ersteller (gedrehte Felge), fertiges Flugzeug für three.js (seit v0.1) =====
 // Ein Flugzeug-Modell steckt in def.mdl (wird mit dem Flugzeug gespeichert und exportiert):
-//   { v: 1, body: Rumpf, wing: Flügel, eng: Triebwerk, tf: Bugrad, tr: Hauptrad, wf: [x, z], wr: [x, z], gy: Fahrwerks-Anschlag (m), engs: [[x, y, z], …] }
+//   { v: 1, body: Rumpf, wing: Flügel, htail: Höhenleitwerk, vtail: Seitenleitwerk (seit v0.11), eng: Triebwerk, tf: Bugrad, tr: Hauptrad, wf: [x, z], wr: [x, z], gy: Fahrwerks-Anschlag (m), engs: [[x, y, z], …] }
 //   Mesh-Format wie im Auto-Ersteller (carmesh.js): { p: [[x, y, z]], f: [{ v, c, r, m, t, rim? }] }
 // Koordinaten: Boden y = 0 bei ausgefahrenem, ungefedertem Fahrwerk, vorne +z, links +x. Rumpf und Flügel speichern nur die linke Hälfte
 // (x ≥ 0) und werden gespiegelt. Das Triebwerk ist ein ganzes Netz mit der Achse auf z (Mitte im Ursprung); es sitzt an jeder Stelle in engs,
@@ -40,9 +40,9 @@ function lathe(prof, N, yc, half, caps, ringProps) {
 }
 // ---------- Grundformen ----------
 export function startRumpf(L, R, yc, col) { L = L || 36; R = R || 2; return lathe([[-L / 2, R], [L / 2, R]], 16, yc == null ? 3.2 : yc, true, [{ c: col || "#E9EAEC" }, { c: col || "#E9EAEC" }], () => ({ c: col || "#E9EAEC" })); }
-export function startFluegel(span, chord, th, y0, col) {
-  span = span || 34; chord = chord || 4.6; th = th || 0.45; y0 = y0 == null ? 2.0 : y0;
-  const x1 = span / 2, z0 = -chord / 2, z1 = chord / 2, y1 = y0 + th, m = { p: [[0, y0, z0], [x1, y0, z0], [x1, y1, z0], [0, y1, z0], [0, y0, z1], [x1, y0, z1], [x1, y1, z1], [0, y1, z1]], f: [] }, P = { c: col || "#D7D9DC", r: 0.45, m: 0.35 };
+export function startFluegel(span, chord, th, y0, col, zc) {
+  span = span || 34; chord = chord || 4.6; th = th || 0.45; y0 = y0 == null ? 2.0 : y0; zc = zc || 0;
+  const x1 = span / 2, z0 = zc - chord / 2, z1 = zc + chord / 2, y1 = y0 + th, m = { p: [[0, y0, z0], [x1, y0, z0], [x1, y1, z0], [0, y1, z0], [0, y0, z1], [x1, y0, z1], [x1, y1, z1], [0, y1, z1]], f: [] }, P = { c: col || "#D7D9DC", r: 0.45, m: 0.35 };
   face(m, [1, 2, 6, 5], [1, 0, 0], P); face(m, [3, 7, 6, 2], [0, 1, 0], P); face(m, [0, 1, 5, 4], [0, -1, 0], P); face(m, [4, 5, 6, 7], [0, 0, 1], P); face(m, [0, 3, 2, 1], [0, 0, -1], P);
   return m;
 }
@@ -54,18 +54,24 @@ export function startTriebwerk(R, L, col) {
   const m = lathe(prof, 32, 0, false, [dark, Object.assign({ rim: Object.assign({}, RIM_FAN) }, dark)], (i) => (i >= 3 ? lip : nac));
   return m;
 }
+// Leitwerke (seit v0.11): Quader wie der Flügel, am Rumpfende. Höhenleitwerk gespiegelt (Spannweite), Seitenleitwerk = halbe Dicke an der Mitte.
+export const LEITWERK = ["htail", "vtail"];
+export function startHoehenleitwerk(bb, col) { bb = bb || { z0: -18, y0: 1.2, y1: 5.2 }; return startFluegel(12, 3, 0.3, (bb.y0 + bb.y1) / 2 + 0.3, col || "#D7D9DC", bb.z0 + 2.2); }
+export function startSeitenleitwerk(bb, col) { bb = bb || { z0: -18, y0: 1.2, y1: 5.2 }; return startFluegel(0.36, 4, 6, bb.y1 - 0.3, col || "#D7D9DC", bb.z0 + 2.6); }
 export function startModell() {
-  return { v: 1, body: startRumpf(), wing: startFluegel(), eng: startTriebwerk(), tf: cylTire(0.38, 0.26, 32), tr: cylTire(0.58, 0.42, 48), wf: [0.32, 12.5], wr: [3.6, -1.4], gy: 2.1, engs: [[5.8, 1.35, 2.4]] };
+  return { v: 1, body: startRumpf(), wing: startFluegel(), htail: startHoehenleitwerk(), vtail: startSeitenleitwerk(), eng: startTriebwerk(), tf: cylTire(0.38, 0.26, 32), tr: cylTire(0.58, 0.42, 48), wf: [0.32, 12.5], wr: [3.6, -1.4], gy: 2.1, engs: [[5.8, 1.35, 2.4]] };
 }
 export function normModell(m) {
   if (!m || !m.body) return startModell();
   const o = JSON.parse(JSON.stringify(m)), S = startModell(); o.v = 1;
   ["body", "wing", "eng", "tf", "tr"].forEach((k) => { if (!o[k] || !o[k].p || !o[k].f) o[k] = S[k]; });
+  if (!o.htail || !o.htail.p) o.htail = startHoehenleitwerk(bodyBox(o.body));   /* Flugzeuge aus v0.1: Leitwerke am Ende ihres Rumpfs */
+  if (!o.vtail || !o.vtail.p) o.vtail = startSeitenleitwerk(bodyBox(o.body));
   if (!Array.isArray(o.wf)) o.wf = S.wf; if (!Array.isArray(o.wr)) o.wr = S.wr; if (!(o.gy > 0)) o.gy = S.gy;
   if (!Array.isArray(o.engs)) o.engs = S.engs; o.engs = o.engs.filter((e) => Array.isArray(e) && e.length === 3);
   return o;
 }
-export function rundeModell(m) { ["body", "wing", "eng", "tf", "tr"].forEach((k) => { const x = m[k]; x.p = x.p.map((q) => q.map(r3)); x.f.forEach((f) => { f.r = r3(f.r); f.m = r3(f.m); }); }); return m; }
+export function rundeModell(m) { ["body", "wing", "htail", "vtail", "eng", "tf", "tr"].forEach((k) => { const x = m[k]; x.p = x.p.map((q) => q.map(r3)); x.f.forEach((f) => { f.r = r3(f.r); f.m = r3(f.m); }); }); return m; }
 
 // ---------- Triebwerk: gedrehte Felge ----------
 const rot = (p) => [p[2], p[1], -p[0]], back = (q) => [-q[2], q[1], q[0]];
@@ -88,11 +94,11 @@ export function alleBeine(m) {
 }
 // Maße und Schwerpunkt: Schwerpunkt längs knapp vor dem Hauptfahrwerk (Bugrad trägt ≈ 8 %), Höhe = Rumpfmitte
 export function masse(m) {
-  const bb = bodyBox(m.body), wb = bodyBox(m.wing); let ex = 0, ey0 = 1e9, ez0 = 1e9, ez1 = -1e9; const er = reifenMass(gedreht(m.eng));   // Triebwerk-Radius (gedreht: Achse x)
+  const bb = bodyBox(m.body), wb = bodyBox(m.wing), hb = bodyBox(m.htail), vb = bodyBox(m.vtail); let ex = 0, ey0 = 1e9, ez0 = 1e9, ez1 = -1e9; const er = reifenMass(gedreht(m.eng));   // Triebwerk-Radius (gedreht: Achse x)
   const eb = bodyBox({ p: m.eng.p.map((q) => [Math.abs(q[0]), q[1], q[2]]) });
   alleTriebwerke(m).forEach((e) => { ex = Math.max(ex, Math.abs(e.p[0]) + er.R); ey0 = Math.min(ey0, e.p[1] + eb.y0); ez0 = Math.min(ez0, e.p[2] + eb.z0); ez1 = Math.max(ez1, e.p[2] + eb.z1); });
   const zcg = m.wr[1] + 0.08 * (m.wf[1] - m.wr[1]), ycg = (bb.y0 + bb.y1) / 2;
-  return { L: Math.max(bb.z1, wb.z1, ez1) - Math.min(bb.z0, wb.z0, ez0), span: Math.max(bb.W, wb.W, ex * 2), H: Math.max(bb.y1, wb.y1), body: bb, wing: wb, cg: [0, ycg, zcg], engR: er.R, engY0: ey0 === 1e9 ? null : ey0 };
+  return { L: Math.max(bb.z1, wb.z1, ez1, hb.z1, vb.z1) - Math.min(bb.z0, wb.z0, ez0, hb.z0, vb.z0), span: Math.max(bb.W, wb.W, ex * 2, hb.W), H: Math.max(bb.y1, wb.y1, hb.y1, vb.y1), body: bb, wing: wb, htail: hb, vtail: vb, cg: [0, ycg, zcg], engR: er.R, engY0: ey0 === 1e9 ? null : ey0 };
 }
 // Fahrwerksbein als Zylinder (Länge 1, von y = 0 nach unten), skaliert beim Federn
 export function beinGeo() { const g = new THREE.CylinderGeometry(0.11, 0.13, 1, 10); g.translate(0, -0.5, 0); return g; }
@@ -107,12 +113,12 @@ export function flugzeugAusModell(d, renderer) {
   let c = CACHE.get(key);
   if (!c) {
     const tf = feinReifen(m.tf, 32), tr = feinReifen(m.tr, 48);
-    c = { body: bodyGeo({ body: m.body, archOn: false }, renderer), wing: bodyGeo({ body: m.wing, archOn: false }, renderer), eng: [triebwerkGeo(m.eng, renderer, false), triebwerkGeo(m.eng, renderer, true)],
+    c = { body: bodyGeo({ body: m.body, archOn: false }, renderer), wing: bodyGeo({ body: m.wing, archOn: false }, renderer), htail: bodyGeo({ body: m.htail, archOn: false }, renderer), vtail: bodyGeo({ body: m.vtail, archOn: false }, renderer), eng: [triebwerkGeo(m.eng, renderer, false), triebwerkGeo(m.eng, renderer, true)],
       tf: [tireGeo(tf, renderer, false), tireGeo(tf, renderer, true)], tr: [tireGeo(tr, renderer, false), tireGeo(tr, renderer, true)], leg: beinGeo() };
     CACHE.set(key, c); if (CACHE.size > 4) CACHE.delete(CACHE.keys().next().value);
   }
   const g = new THREE.Group(), add = (G, x, y, z, par) => { const o = new THREE.Mesh(G.geo, G.mats); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; (par || g).add(o); return o; };
-  add(c.body, -cg[0], -cg[1], -cg[2]); add(c.wing, -cg[0], -cg[1], -cg[2]);
+  add(c.body, -cg[0], -cg[1], -cg[2]); add(c.wing, -cg[0], -cg[1], -cg[2]); add(c.htail, -cg[0], -cg[1], -cg[2]); add(c.vtail, -cg[0], -cg[1], -cg[2]);
   const engs = alleTriebwerke(m).map((e) => add(c.eng[e.sx ? 1 : 0], e.p[0] - cg[0], e.p[1] - cg[1], e.p[2] - cg[2]));
   const legs = alleBeine(m).map((b) => {
     const node = new THREE.Group(); node.position.set(b.x - cg[0], m.gy - cg[1], b.z - cg[2]); g.add(node);

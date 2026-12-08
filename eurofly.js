@@ -27,6 +27,8 @@
     "carmesh.js",     // Mesh-Baukasten aus Raycrrs Auto-Ersteller (Loop Cut, Extrude, Felgen-Modifier)
     "planemesh.js",   // Flugzeug-Baukasten: Rumpf, Flügel, Triebwerk (gedrehte Felge), Fahrwerk
     "flugzeug.js",    // Flugzeug-Werte (Specs), Liste im Speicher
+    "jetsound.js",    // Triebwerk-Synthesizer (seit v0.11)
+    "jetsoundtab.js", // Flugzeug-Ersteller: Reiter Sound (seit v0.11)
     "planebau.js",    // Flugzeug-Ersteller: Modellieren
     "planeeditor.js", // Flugzeug-Ersteller: Liste, Reiter Modell und Specs
     "flight.js",      // Testflug: Flugmodell, Fahrwerk, Hebel, künstlicher Horizont

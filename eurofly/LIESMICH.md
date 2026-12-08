@@ -14,6 +14,8 @@ Three.js aus `lib/three/`. CSS-Präfix `ef-`, Speicher `eurofly-*`, Debug `windo
 | `planemesh.js` | Flugzeug-Modell: Grundformen (Rumpf = Zylinder, Flügel = Quader, Triebwerk), Triebwerk-Fan als gedrehter Felgen-Modifier, Fahrwerksbeine, fertiges Flugzeug für three.js |
 | `planebau.js` | Modellieren im Flugzeug-Ersteller (Kopie von Raycrrs `carbau.js`: Punkte/Kanten/Flächen, G/S/E, Loop Cut, Proportional Editing, Rückgängig) |
 | `planeeditor.js` | Flugzeug-Ersteller: Liste, Reiter Modell und Specs (Kopie von Raycrrs `careditor.js`) |
+| `jetsound.js` | Triebwerk-Synthesizer (seit v0.11): Schichten mit Tonhöhe Leerlauf → 100 %, Lautstärkekurve über den Schub, Filter, LFO; Umkehrschub, Fahrtwind, Cockpit-Dämpfung; Presets; WAV-Export |
+| `jetsoundtab.js` | Reiter Sound im Flugzeug-Ersteller (nach Raycrrs `carsound.js`) |
 | `flight.js` | Testflug: Flugmodell, Fahrwerk mit Federung, Hebel, PFD (künstlicher Horizont), Kameras |
 | `world.js` | Welt; `testflaeche()` baut die Standardkarte (24 × 24 km, Landebahn 3 km × 45 m in Nord-Süd-Richtung) |
 | `carmesh.js` | Mesh-Baukasten aus Raycrr (unverändert bis auf `export` von `geoAus`) |
@@ -21,10 +23,11 @@ Three.js aus `lib/three/`. CSS-Präfix `ef-`, Speicher `eurofly-*`, Debug `windo
 
 ## Flugzeug-Modell (`def.mdl`)
 
-`{ v: 1, body, wing, eng, tf, tr, wf: [x, z], wr: [x, z], gy, engs: [[x, y, z], …] }`, Mesh-Format wie im Auto-Ersteller.
+`{ v: 1, body, wing, htail, vtail, eng, tf, tr, wf: [x, z], wr: [x, z], gy, engs: [[x, y, z], …] }`, Mesh-Format wie im Auto-Ersteller.
 Koordinaten: Boden y = 0 (Fahrwerk ausgefahren, ungefedert), vorne +z, links +x.
 
-- `body` (Rumpf) und `wing` (Flügel) speichern nur die linke Hälfte und werden gespiegelt.
+- `body` (Rumpf), `wing` (Flügel), `htail` (Höhenleitwerk) und `vtail` (Seitenleitwerk, seit v0.11) speichern nur die linke Hälfte und werden gespiegelt. Das Seitenleitwerk ist ein halb so dicker Quader an der Mitte.
+- Sound: `def.snd` (Format siehe Kopf von `jetsound.js`), fehlt er, gilt das Preset Turbofan.
 - `eng` ist ein ganzes Triebwerk mit der Achse z. Es sitzt an jeder Stelle in `engs`, Stellen mit x > 5 cm werden rechts gespiegelt.
 - Der Fan ist der Felgen-Modifier (`f.rim`) auf der runden Front-Fläche. `felgeTris` erwartet Flächen in der Ebene x = konst.,
   deshalb wird das Triebwerk dafür gedreht (`p' = [z, y, −x]`) und das Ergebnis zurückgedreht (`gedreht`, `triebwerkTris`).
@@ -46,10 +49,22 @@ Koordinaten: Boden y = 0 (Fahrwerk ausgefahren, ungefedert), vorne +z, links +x.
 - **Boden:** Rumpf, Flügelspitzen und Triebwerke schleifen bei leichtem Kontakt (z. B. Heck beim Abheben). Ein harter Aufschlag
   (über 3,5 m/s in den Boden) oder ein durchschlagendes Federbein (über 4,5 m/s) ist ein Absturz.
 
+## Umkehrschub (seit v0.11)
+
+Schubhebel `thr` −1…1 (unter 0 = Umkehrschub, Anzeige: unterste 20 % der Schiene). Leerlauf rastet ein (`idleHold`); unter 0 geht es nur nach
+neuem Ansetzen an der Raste (`revOk`: X neu drücken, neu ziehen, neue Mausrad-Bewegung, LT neu drücken). Die Umkehr (`revDep` 0…1, Zeit `revTime`)
+fährt erst aus, wenn alle Räder Boden haben (`alleRaeder`), danach bleibt sie draußen, bis der Hebel wieder auf Leerlauf steht.
+Schub dann = −`revThrust` % × Schub, die Triebwerke laufen erst bei ganz ausgefahrener Umkehr hoch.
+
+## Kamera (seit v0.11)
+
+Der Blick (rechte Maus) bleibt stehen, Pos1 setzt ihn zurück. J: Verfolger dreht mit dem Flugzeug (`camRef` "flug") oder bleibt starr an den
+Welt-Achsen ("welt", Blick 0 = Richtung +Z). Am Boden nickt die Verfolger-Kamera nicht mit, damit das Einfedern sichtbar ist.
+
 ## Steuerung im Testflug
 
 W/S Nase runter/hoch · A/D rollen · Q/E Seitenruder bzw. Bugrad · Umschalt/X (oder Bild↑/↓) Schub · F/V Klappen · B Luftbremsen ·
-G Fahrwerk · Leertaste Radbremsen · C Kamera (Verfolger/Cockpit) · rechte Maus umschauen · Mausrad Abstand · R Neustart · Esc Pause.
+G Fahrwerk · Leertaste Radbremsen · C Kamera (Verfolger/Cockpit) · J Kamera mitdrehen/starr · Pos1 Blick zurück · rechte Maus umschauen · Mausrad Abstand · M Sound · R Neustart · Esc Pause.
 Die Hebel unten rechts lassen sich auch ziehen oder mit dem Mausrad bewegen. Controller: linker Stick, RT/LT Schub, A Bremsen, X/B Klappen,
 Y Fahrwerk, RB Luftbremsen, LB Kamera.
 

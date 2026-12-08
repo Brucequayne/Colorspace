@@ -6,10 +6,11 @@ import { t, addTexts, L2, tl, el, esc, clamp } from "ef/core.js";
 import { Bau } from "ef/planebau.js";
 import { PLANE_DEF, normPlane, loadPlanes, savePlanes, kennwerte } from "ef/flugzeug.js";
 import { anzahlTriebwerke, masse } from "ef/planemesh.js";
+import { JetSoundTab } from "ef/jetsoundtab.js";   // Triebwerk-Sound-Editor (seit v0.11)
 
 addTexts({
   peTitle: L2("Flugzeug-Ersteller", "Aircraft creator"), peTest: L2("▶ Testflug", "▶ Test flight"), peMap: L2("Map-Editor", "Map editor"), peMenu: L2("Hauptmenü", "Main menu"),
-  peTabM: L2("Modell", "Model"), peTabS: L2("Specs", "Specs"), pePlanes: L2("Flugzeuge", "Aircraft"),
+  peTabM: L2("Modell", "Model"), peTabS: L2("Specs", "Specs"), peTabSn: L2("Sound", "Sound"), pePlanes: L2("Flugzeuge", "Aircraft"),
   peNew: L2("+ Neues Flugzeug", "+ New aircraft"), peDup: L2("Duplizieren", "Duplicate"), peDel: L2("Löschen", "Delete"), peExp: L2("Exportieren", "Export"), peCopy: L2("Kopieren", "Copy"), peImp: L2("Importieren", "Import"),
   peReset: L2("Auf Testflugzeug zurücksetzen", "Reset to test aircraft"), peCopied: L2("Flugzeug-Daten in die Zwischenablage kopiert.", "Aircraft data copied to the clipboard."), peImpOk: L2("{n} importiert.", "{n} imported."), peImpBad: L2("Die Datei ist kein Flugzeug aus dem Flugzeug-Ersteller.", "That file isn't an aircraft from the aircraft creator."),
   peDelQ: L2("{n} wirklich löschen?", "Really delete {n}?"), peActive: L2("fliegt im Testflug", "used in test flight"),
@@ -25,7 +26,8 @@ const GR = [
   [L2("Allgemein", "General"), [["name", L2("Name", "Name"), "text"], ["color", L2("Farbe (Rumpf)", "Colour (fuselage)"), "color"], ["mass", L2("Leergewicht", "Empty weight"), 1000, 400000, 500, " kg"]]],
   [L2("Triebwerke und Kerosin", "Engines and fuel"), [["thrust", L2("Schub pro Triebwerk", "Thrust per engine"), 5, 500, 1, " kN"], ["idle", L2("Leerlauf-Schub", "Idle thrust"), 0, 20, 1, " %"], ["spool", L2("Hochlaufzeit (Leerlauf → voll)", "Spool-up time (idle → full)"), 0.5, 15, 0.1, " s"],
     ["burn", L2("Verbrauch pro Triebwerk (voller Schub)", "Burn per engine (full thrust)"), 50, 12000, 10, " l/h"], ["burnIdle", L2("Verbrauch pro Triebwerk (Leerlauf)", "Burn per engine (idle)"), 5, 2000, 5, " l/h"],
-    ["tank", L2("Tankgröße", "Tank size"), 200, 250000, 100, " l"], ["fuelStart", L2("Tankfüllung beim Testflug", "Fuel load for test flight"), 1, 100, 1, " %"]]],
+    ["tank", L2("Tankgröße", "Tank size"), 200, 250000, 100, " l"], ["fuelStart", L2("Tankfüllung beim Testflug", "Fuel load for test flight"), 1, 100, 1, " %"],
+    ["revThrust", L2("Umkehrschub (vom Höchstschub)", "Reverse thrust (of max. thrust)"), 0, 80, 1, " %"], ["revTime", L2("Schubumkehr ausfahren", "Thrust reverser deploy time"), 0.3, 6, 0.1, " s"]]],
   [L2("Flugleistung", "Performance"), [["vr", L2("Abhebegeschwindigkeit (volle Beladung)", "Rotation speed (max. load)"), 80, 400, 1, " km/h"], ["vmax", L2("Höchstgeschwindigkeit", "Top speed"), 200, 1200, 5, " km/h"], ["stall", L2("Strömungsabriss ab Anstellwinkel", "Stall angle of attack"), 8, 25, 0.5, "°"]]],
   [L2("Steuerung", "Handling"), [["roll", L2("Rollrate", "Roll rate"), 5, 180, 1, "°/s"], ["pitch", L2("Nickrate", "Pitch rate"), 2, 40, 0.5, "°/s"], ["yaw", L2("Gierrate (Seitenruder)", "Yaw rate (rudder)"), 1, 30, 0.5, "°/s"], ["resp", L2("Ruder-Trägheit (größer = schwerer)", "Control inertia (higher = heavier)"), 0.1, 3, 0.05, " s"]]],
   [L2("Klappen und Luftbremsen", "Flaps and airbrakes"), [["flapLift", L2("Klappen: mehr Auftrieb", "Flaps: more lift"), 0, 80, 1, " %"], ["flapDrag", L2("Klappen: mehr Luftwiderstand", "Flaps: more drag"), 0, 400, 5, " %"], ["flapTime", L2("Klappen ganz ausfahren", "Flaps full travel"), 2, 40, 0.5, " s"],
@@ -45,7 +47,7 @@ export class PlaneEditor {
     this.stage = new THREE.Group(); this.eng.scene.add(this.stage);
     const gp = new THREE.Mesh(new THREE.CircleGeometry(160, 64), new THREE.MeshLambertMaterial({ color: 0x4A5254 })); gp.rotation.x = -Math.PI / 2; gp.receiveShadow = true; this.stage.add(gp);
     this.envAlt = Object.assign({}, this.eng.env); this.eng.setEnv({ view: 2500, fog: 10 });
-    this.bau = new Bau(this); this.buildUI();
+    this.bau = new Bau(this); this.snd = new JetSoundTab(this); this.buildUI();
     const c = this.eng.renderer.domElement; this.drag = null;
     this.onDown = (e) => { if (this.tab === "modell") { if (e.button === 1) e.preventDefault(); this.bau.down(e); return; } this.drag = { x: e.clientX, y: e.clientY }; };
     this.onUp = (e) => { if (this.tab === "modell") { this.bau.up(e); return; } this.drag = null; };
@@ -55,17 +57,19 @@ export class PlaneEditor {
     c.addEventListener("pointerdown", this.onDown); window.addEventListener("pointermove", this.onMove); window.addEventListener("pointerup", this.onUp); c.addEventListener("wheel", this.onWheel, { passive: false }); c.addEventListener("contextmenu", this.onCtx);
   }
   get d() { return this.C.list[this.C.cur]; }
+  speichern() { clearTimeout(this.saveT); this.saveT = setTimeout(() => savePlanes(this.C), 300); }
   modellGeaendert(leise) { clearTimeout(this.saveT); this.saveT = setTimeout(() => savePlanes(this.C), 400); this.statsHtml(); if (!leise) this.liste(); }
   status() { const s = this.root && this.root.querySelector("#ef-cestat"); if (s) s.textContent = this.tab === "modell" ? this.bau.statusText() : t("peStatus"); }
   bauInfo() { }
   key(e) {
     if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && e.target.type !== "range" && e.target.type !== "checkbox") return false;
     if (this.tab === "modell") return this.bau.key(e);
+    if (this.tab === "sound") return this.snd.key(e);
     return false;
   }
   dispose() {
     const c = this.eng.renderer.domElement; c.removeEventListener("pointerdown", this.onDown); window.removeEventListener("pointermove", this.onMove); window.removeEventListener("pointerup", this.onUp); c.removeEventListener("wheel", this.onWheel); c.removeEventListener("contextmenu", this.onCtx);
-    clearTimeout(this.saveT); savePlanes(this.C); this.bau.dispose();
+    clearTimeout(this.saveT); savePlanes(this.C); this.bau.dispose(); this.snd.dispose();
     this.stage.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); this.eng.scene.remove(this.stage); this.hid.forEach((h) => { h[0].visible = h[1]; });
     this.eng.setEnv({ view: this.envAlt.view, fog: this.envAlt.fog });
     this.root.remove();
@@ -74,7 +78,7 @@ export class PlaneEditor {
   set(k, v) { this.d[k] = v; savePlanes(this.C); }
   buildUI() {
     const r = this.root = el("div", "ef-ed ef-ce");
-    r.innerHTML = '<div class="ef-top"><b>' + t("peTitle") + '</b><span class="ef-name" id="ef-cename"></span><div class="ef-seg ef-cetabs"><button data-tab="modell">' + t("peTabM") + '</button><button data-tab="specs">' + t("peTabS") + '</button></div><span class="ef-sp"></span>' +
+    r.innerHTML = '<div class="ef-top"><b>' + t("peTitle") + '</b><span class="ef-name" id="ef-cename"></span><div class="ef-seg ef-cetabs"><button data-tab="modell">' + t("peTabM") + '</button><button data-tab="specs">' + t("peTabS") + '</button><button data-tab="sound">' + t("peTabSn") + '</button></div><span class="ef-sp"></span>' +
       '<span class="ef-ceundo" id="ef-ceundo"><button data-c="undo" id="ef-ceun" title="Strg+Z" aria-label="Undo">↶</button><button data-c="redo" id="ef-cere" title="Strg+Y" aria-label="Redo">↷</button></span>' +
       '<button data-c="test" class="ef-pri">' + t("peTest") + '</button><button data-c="map">' + t("peMap") + '</button><button data-c="menu">' + t("peMenu") + "</button></div>" +
       '<div class="ef-hparts ef-celist" id="ef-celist"></div><div class="ef-panel ef-cepanel" id="ef-cepanel"></div>' +
@@ -98,6 +102,7 @@ export class PlaneEditor {
     this.root.querySelectorAll("[data-tab]").forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute("data-tab") === this.tab)));
     P.classList.toggle("ef-cbpanel", this.tab === "modell");
     if (this.tab === "modell") { P.innerHTML = this.bau.panelHtml((v, st) => this.fmt(v, st)); P.scrollTop = sc; return; }
+    if (this.tab === "sound") { P.innerHTML = this.snd.html(); P.scrollTop = sc; this.snd.nachPanel(); return; }
     const row = (q) => {
       const k = q[0], lab = esc(tl(q[1])), v = this.get(k);
       if (q[2] === "text") return '<label class="ef-row"><span>' + lab + '</span><input type="text" data-k="' + k + '" value="' + esc(v || "") + '" maxlength="32"></label>';
@@ -116,11 +121,12 @@ export class PlaneEditor {
       line(t("peRange"), f(k.hours, 0.1) + " h / " + Math.round(k.rangeKm) + " km") + line(t("peSag"), f(k.sagMain * 100, 1) + " cm / " + f(k.sagNose * 100, 1) + " cm") + '<p class="ef-dim">' + t("peHint") + "</p>";
   }
   click(e) {
-    const tb = e.target.closest("[data-tab]"); if (tb) { this.bau.cancel(); this.tab = tb.getAttribute("data-tab"); this.panel(); this.status(); return; }
+    const tb = e.target.closest("[data-tab]"); if (tb) { this.bau.cancel(); this.snd.stop(); this.tab = tb.getAttribute("data-tab"); this.panel(); this.status(); return; }
     if (this.tab === "modell" && e.target.closest("#ef-cepanel") && this.bau.click(e)) return;
+    if (this.tab === "sound" && e.target.closest("#ef-cepanel") && this.snd.click(e)) return;
     const g = e.target.closest("summary"); if (g) { const dd = g.parentNode, i = +dd.getAttribute("data-gr"); setTimeout(() => { this.open[i] = dd.open; }, 0); return; }
-    const cb = e.target.closest("[data-car]"); if (cb) { this.C.cur = +cb.getAttribute("data-car"); savePlanes(this.C); this.bau.reset(); this.liste(); this.panel(); return; }
-    const b = e.target.closest("[data-c]"); if (!b) return; const a = b.getAttribute("data-c"), C = this.C;
+    const cb = e.target.closest("[data-car]"); if (cb) { this.snd.stop(); this.C.cur = +cb.getAttribute("data-car"); savePlanes(this.C); this.bau.reset(); this.liste(); this.panel(); return; }
+    const b = e.target.closest("[data-c]"); if (!b) return; const a = b.getAttribute("data-c"), C = this.C; if (a !== "undo" && a !== "redo") this.snd.stop();
     if (a === "test") { savePlanes(C); this.app.go("flight", { planeDef: JSON.parse(JSON.stringify(this.d)), fromPlanes: true }); return; }
     if (a === "undo") { if (this.tab === "modell") this.bau.undo(); return; } if (a === "redo") { if (this.tab === "modell") this.bau.redo(); return; }
     if (a === "map") { this.app.go("editor"); return; } if (a === "menu") { this.app.go("menu"); return; }
@@ -145,6 +151,7 @@ export class PlaneEditor {
   }
   input(e) {
     if (this.tab === "modell" && this.bau.input(e, (v, st) => this.fmt(v, st))) return;
+    if (this.tab === "sound" && this.snd.input(e)) return;
     const k = e.target.getAttribute("data-k"); if (!k) return;
     const v = e.target.type === "range" ? +e.target.value : e.target.value;
     this.set(k, v);
@@ -155,6 +162,7 @@ export class PlaneEditor {
   // Farbe aus den Specs: alle Lack-Flächen des Rumpfs bekommen sie
   faerben(c) { const m = this.d.mdl; m.body.f.forEach((f) => { if (!f.t) f.c = c; }); savePlanes(this.C); this.bau.rebuild(); }
   update(dt) {
+    this.snd.update(dt);
     { const u = this.root.querySelector("#ef-ceundo"), on = this.tab === "modell"; if (u) { u.hidden = !on; if (on) { const a = this.root.querySelector("#ef-ceun"), b = this.root.querySelector("#ef-cere"), ua = !this.bau.undoS.length || !!this.bau.op, rb = !this.bau.redoS.length || !!this.bau.op; if (a.disabled !== ua) a.disabled = ua; if (b.disabled !== rb) b.disabled = rb; } } }
     if (this.tab === "modell") { this.bau.kamera(); this.eng.focus(new THREE.Vector3(0, 0, 0)); return; }
     if (this.auto > 0) this.auto -= dt; else if (!this.drag) this.yaw += dt * 0.2;
