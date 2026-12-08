@@ -1,0 +1,60 @@
+# Euro Flight Simulator – Aufbau
+
+Seit 08.12.2026 (v0.1). Grundgerüst aus **Raycrr v0.21.2** (Engine, Gelände, Straßen, Vegetation, Map-Editor, Auto-Ersteller).
+Lader `eurofly.js` im Hauptordner (`window.EuroFly`), Module unter `eurofly/src/` mit dem Präfix `ef/` in der gemeinsamen Import-Map,
+Three.js aus `lib/three/`. CSS-Präfix `ef-`, Speicher `eurofly-*`, Debug `window.EFDBG`.
+
+## Dateien
+
+| Datei | Inhalt |
+|---|---|
+| `main.js` | Hülle: Start, Zustände (`menu`, `flight`, `planes`, `editor`), Schleife, ganze Gestaltung (CSS) |
+| `menu.js` | Hauptmenü, aktuelles Flugzeug als Kulisse am Bahnanfang |
+| `flugzeug.js` | Flugzeug-Werte (`PLANE_DEF`), Liste im Speicher (`eurofly-planes-v1`, IndexedDB), Kennwerte |
+| `planemesh.js` | Flugzeug-Modell: Grundformen (Rumpf = Zylinder, Flügel = Quader, Triebwerk), Triebwerk-Fan als gedrehter Felgen-Modifier, Fahrwerksbeine, fertiges Flugzeug für three.js |
+| `planebau.js` | Modellieren im Flugzeug-Ersteller (Kopie von Raycrrs `carbau.js`: Punkte/Kanten/Flächen, G/S/E, Loop Cut, Proportional Editing, Rückgängig) |
+| `planeeditor.js` | Flugzeug-Ersteller: Liste, Reiter Modell und Specs (Kopie von Raycrrs `careditor.js`) |
+| `flight.js` | Testflug: Flugmodell, Fahrwerk mit Federung, Hebel, PFD (künstlicher Horizont), Kameras |
+| `world.js` | Welt; `testflaeche()` baut die Standardkarte (24 × 24 km, Landebahn 3 km × 45 m in Nord-Süd-Richtung) |
+| `carmesh.js` | Mesh-Baukasten aus Raycrr (unverändert bis auf `export` von `geoAus`) |
+| übrige | aus Raycrr übernommen (Gelände, Straßen, Kreuzungen, Vegetation, Objekte, Häuser, Map-Editor …) |
+
+## Flugzeug-Modell (`def.mdl`)
+
+`{ v: 1, body, wing, eng, tf, tr, wf: [x, z], wr: [x, z], gy, engs: [[x, y, z], …] }`, Mesh-Format wie im Auto-Ersteller.
+Koordinaten: Boden y = 0 (Fahrwerk ausgefahren, ungefedert), vorne +z, links +x.
+
+- `body` (Rumpf) und `wing` (Flügel) speichern nur die linke Hälfte und werden gespiegelt.
+- `eng` ist ein ganzes Triebwerk mit der Achse z. Es sitzt an jeder Stelle in `engs`, Stellen mit x > 5 cm werden rechts gespiegelt.
+- Der Fan ist der Felgen-Modifier (`f.rim`) auf der runden Front-Fläche. `felgeTris` erwartet Flächen in der Ebene x = konst.,
+  deshalb wird das Triebwerk dafür gedreht (`p' = [z, y, −x]`) und das Ergebnis zurückgedreht (`gedreht`, `triebwerkTris`).
+- `tf` ist das Bugrad, `tr` das Hauptrad. `wf[0]` ist der halbe Abstand der Bug-Zwillingsräder (0 = ein Rad), `wr[0]` die halbe Spur.
+- `gy` ist die Höhe, an der die Fahrwerksbeine am Rumpf/Flügel sitzen. Beim Einfahren fährt das ganze Bein nach oben und wird dann ausgeblendet.
+- Der Schwerpunkt liegt in der Rumpfmitte (Höhe) und knapp vor dem Hauptfahrwerk (das Bugrad trägt ≈ 8 %).
+
+## Flugmodell (keine Simulation, Werte von Noah)
+
+- **Auftrieb:** `L = K·v²·c(α)`. K ist so gewählt, dass bei `vr`, α = 8° und voller Beladung L = Gewicht ist. `c = (α + 2°) / 10°`, über `stall` fällt c ab.
+  Klappen ×(1 + flapLift), Luftbremsen ×(1 − brakeLift).
+- **Widerstand:** `kD·v²` mit `kD = Gesamtschub / vmax²`, plus Klappen/Luftbremsen/Fahrwerk in %, plus induzierter Widerstand `L·c·0,06`.
+- **Triebwerke:** Schub = Leerlauf + Hebel, Hochlaufzeit `spool`, Verbrauch zwischen `burnIdle` und `burn` (l/h je Triebwerk), Kerosin 0,8 kg/l.
+- **Drehung:** Ruder geben Drehraten vor (`roll`/`pitch`/`yaw` in °/s), `resp` glättet. Die Wirkung wächst mit (v / 0,85·vr)².
+  Lässt man den Knüppel los, hält die Steuerung Bahnwinkel und Querneigung (über 33° zurück auf 33°), dazu ein Schutz vor Strömungsabriss.
+- **Fahrwerk:** je Bein Feder (`kMain`/`kNose` kN/m), Dämpfung (`cMain`/`cNose`, Ausfedern × `rebound`) und Federweg.
+  Kräfte am Rad drehen den Rumpf (Trägheit aus Länge und Spannweite). Reifen haften quer, die Radbremsen arbeiten mit Anti-Skid,
+  die Bugradlenkung geht von `steer` (langsam) zu `steerFast` (ab 60 km/h). Einfahren geht nur ohne Gewicht auf den Rädern.
+- **Boden:** Rumpf, Flügelspitzen und Triebwerke schleifen bei leichtem Kontakt (z. B. Heck beim Abheben). Ein harter Aufschlag
+  (über 3,5 m/s in den Boden) oder ein durchschlagendes Federbein (über 4,5 m/s) ist ein Absturz.
+
+## Steuerung im Testflug
+
+W/S Nase runter/hoch · A/D rollen · Q/E Seitenruder bzw. Bugrad · Umschalt/X (oder Bild↑/↓) Schub · F/V Klappen · B Luftbremsen ·
+G Fahrwerk · Leertaste Radbremsen · C Kamera (Verfolger/Cockpit) · rechte Maus umschauen · Mausrad Abstand · R Neustart · Esc Pause.
+Die Hebel unten rechts lassen sich auch ziehen oder mit dem Mausrad bewegen. Controller: linker Stick, RT/LT Schub, A Bremsen, X/B Klappen,
+Y Fahrwerk, RB Luftbremsen, LB Kamera.
+
+## Später (Noahs Plan)
+
+Hangar als begehbares Menü, Aufträge (Cargo/Passagiere A → B), Geld, Flugzeuge kaufen/upgraden, Hangar-Upgrades, Kerosin kaufen,
+Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als animierte Teile am Modell: Die Hebelwerte
+(`flaps`, `sb`) und Ruderausschläge (`pIn`, `rIn`, `yIn`) liegen im Testflug schon bereit.

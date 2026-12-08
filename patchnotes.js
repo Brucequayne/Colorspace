@@ -500,6 +500,25 @@ window.PATCHNOTES = {
       de: ["WeFX ist da: ein neues Video-Tool für kreative Effekte, mit demselben Aufbau wie Frame Painter (große Vorschau, Player mit I/O-Bereich, Vollbild, einklappbare Leiste)", "Effektkette: Effekte wirken nacheinander von oben nach unten, jeder bekommt das Ergebnis des vorigen. Die Reihenfolge änderst du per Drag & Drop am Griff oder mit den Pfeiltasten", "Jeder Effekt hat eigene Regler, einen Mix-Regler für seine Stärke, lässt sich ausschalten, duplizieren und zurücksetzen", "Drei erste Effekte: Welle, RGB-Split und Pixel (Blöcke oder Punktraster)", "Export als Full-HD-MP4 mit 24, 25, 30 oder 60 Bildern pro Sekunde, mit Ton und nur im I/O-Bereich, dazu Einzelbild als PNG", "Jeder Effekt steckt in einer eigenen Datei, so können Effekte später beliebig tief werden, ohne das Tool wackelig zu machen"],
       en: ["WeFX is here: a new video tool for creative effects, built like Frame Painter (large preview, player with I/O range, fullscreen, foldable bar)", "Effect chain: effects work one after another from top to bottom, each gets the result of the one before. Change the order by drag and drop on the handle or with the arrow keys", "Every effect has its own sliders, a mix slider for its strength, and can be switched off, duplicated and reset", "First three effects: wave, RGB split and pixel (blocks or dot grid)", "Export as Full HD MP4 at 24, 25, 30 or 60 frames per second, with sound and only inside the I/O range, plus single frame as PNG", "Each effect lives in its own file, so effects can grow as deep as needed later without making the tool shaky"] }
   ],
+  eurofly: [
+    { v: "0.1", t: "2026-12-08T17:10:00+01:00",
+      de: ["Neues Spiel: Euro Flight Simulator. Grundgerüst aus Raycrr (Gelände, Map-Editor, Modellier-Werkzeuge), Hub und Autos sind nicht dabei.",
+        "Flugzeug-Ersteller mit den Werkzeugen aus Raycrrs Auto-Ersteller (Punkte, Kanten, Flächen, Verschieben, Skalieren, Extrudieren, Loop Cut, Proportional Editing, Rückgängig). Der Rumpf startet als Zylinder, der Flügel als Quader, beide gespiegelt.",
+        "Triebwerk-Ersteller: Der Felgen-Ersteller ist um 90° gedreht und baut den Fan auf der Front des Triebwerks. Triebwerke lassen sich an mehreren Stellen setzen, Stellen neben der Mitte werden gespiegelt.",
+        "Fahrwerk mit Bugrad und Haupträdern, Beine fahren zum Einfahren in den Rumpf.",
+        "Reiter Specs: Leergewicht, Schub, Leerlauf-Schub, Hochlaufzeit und Verbrauch pro Triebwerk, Tankgröße, Abhebe- und Höchstgeschwindigkeit, Steuerraten, Klappen, Luftbremsen und Federung (Härte, Dämpfung, Federweg je Haupt- und Bugfahrwerk). Oben stehen Kennwerte wie Schub-Gewicht, Abriss-Geschwindigkeit, Reichweite und Einfedern im Stand.",
+        "Testflug mit Schubhebel, Klappenhebel (0 bis Voll), Luftbremsen-Hebel, Fahrwerkshebel mit Anzeige und einem Primary Flight Display mit künstlichem Horizont, Flugbahn-Symbol, Geschwindigkeit, Höhe, Steigrate und Kurs.",
+        "Die Fahrwerksbeine federn einzeln mit hydraulischer Dämpfung, deshalb nickt und wankt das Flugzeug beim Rollen, Bremsen und Aufsetzen.",
+        "Testfläche 24 × 24 km mit 3 km langer Landebahn, Wäldern und Bergen am Rand. Im Map-Editor lassen sich alle Werkzeuge aus Raycrr nutzen."],
+      en: ["New game: Euro Flight Simulator. The groundwork comes from Raycrr (terrain, map editor, modelling tools); the hub and cars are not included.",
+        "Aircraft creator with the tools from Raycrr's car creator (vertices, edges, faces, move, scale, extrude, loop cut, proportional editing, undo). The fuselage starts as a cylinder and the wing as a box, both mirrored.",
+        "Engine creator: the rim creator is turned by 90° and builds the fan on the front of the engine. Engines can be placed at several positions, and positions away from the centre are mirrored.",
+        "Landing gear with nose and main wheels; the legs retract into the fuselage.",
+        "Specs tab: empty weight, thrust, idle thrust, spool-up time and fuel burn per engine, tank size, rotation and top speed, control rates, flaps, airbrakes and suspension (spring rate, damping and travel for main and nose gear). Figures such as thrust-to-weight, stall speed, range and static sag are shown at the top.",
+        "Test flight with thrust lever, flap lever (0 to full), airbrake lever, gear lever with lights and a primary flight display with artificial horizon, flight path marker, speed, altitude, vertical speed and heading.",
+        "Each gear leg is sprung individually with hydraulic damping, so the aircraft pitches and rolls when taxiing, braking and touching down.",
+        "A 24 × 24 km test area with a 3 km runway, forests and mountains at the edge. All Raycrr map editor tools work here too."] }
+  ],
   raycrr: [
     { v: "0.21.2", t: "2026-12-08T11:00:00+01:00",
       de: ["Bestzeiten und Ghost gelten jetzt je Auto. In der Auto-Wahl steht deine Bestzeit mit dem gewählten Auto, in der Streckenliste die schnellste Zeit mit dem Auto dazu. Alte Bestzeiten gehören dem Auto, mit dem sie gefahren wurden.",

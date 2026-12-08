@@ -1,0 +1,374 @@
+// ===== flight.js · Testflug: Flugzeug auf der Testfläche, Steuerung, Hebel, HUD mit künstlichem Horizont (seit v0.1) =====
+// Flugmodell bewusst einfach („gefühlt echt“, keine Strömungssimulation). Alle Werte aus flugzeug.js (Noahs Specs):
+//  · Auftrieb L = K · v² · c(α): K so, dass bei der Abhebegeschwindigkeit vr, α = 8° und voller Beladung L = Gewicht. c(α) = (α + 2°) / 10°,
+//    über dem Abriss-Winkel fällt c ab (Strömungsabriss). Klappen erhöhen c, Luftbremsen senken c.
+//  · Widerstand: parasitär kD · v² (kD = Gesamtschub / vmax², also genau vmax bei vollem Schub), dazu Klappen/Luftbremsen/Fahrwerk in %,
+//    induzierter Widerstand = Auftrieb · c · 0,06 (Gleitzahl ≈ 16 bei c = 1). Seitliches Rutschen wird schnell ausgeglichen.
+//  · Drehung: Ruder geben Drehraten vor (Roll-/Nick-/Gierrate), die Ruder-Trägheit glättet sie; Wirkung wächst mit (v / 0,85 vr)².
+//    Lässt man den Knüppel los, hält das Flugzeug Bahnwinkel und Querneigung (bis 33°) wie ein Fly-by-Wire-Airliner.
+//  · Fahrwerk: jedes Bein ist eine Feder (Härte, Federweg) mit hydraulischer Dämpfung (Ausfedern × rebound), Kräfte am Rad erzeugen
+//    echte Drehmomente am Rumpf (Trägheit aus Länge/Spannweite) – daher das Einfedern, Nicken und Wanken beim Rollen und Aufsetzen.
+//    Reifen haften quer, Bremsen mit Anti-Skid (nie über den Grip), Bugradlenkung je nach Tempo.
+// Koordinaten: Körper x = links, y = oben, z = vorne (wie im Modell). Drehraten w im Körper-System.
+import * as THREE from "three";
+import { t, addTexts, L2, clamp, lerp, el, PR, DEG } from "ef/core.js";
+import { aktuellesFlugzeug, KEROSIN, normPlane } from "ef/flugzeug.js";
+import { flugzeugAusModell, beinStellen, anzahlTriebwerke, alleTriebwerke } from "ef/planemesh.js";
+
+addTexts({
+  fHelp: L2("W/S Nase runter/hoch · A/D rollen · Q/E Seitenruder/Bugrad · Umschalt/X (oder Bild↑/↓) Schub +/− · F/V Klappen aus/ein · B Luftbremsen · G Fahrwerk · Leertaste Radbremsen · C Kamera · Mausrad Abstand · rechte Maus umschauen · R Neustart · Esc Pause",
+    "W/S nose down/up · A/D roll · Q/E rudder/nose wheel · Shift/X (or Page Up/Down) thrust +/− · F/V flaps out/in · B airbrakes · G gear · Space wheel brakes · C camera · Wheel distance · right mouse look around · R restart · Esc pause"),
+  fThr: L2("Schub", "Thrust"), fFlaps: L2("Klappen", "Flaps"), fSb: L2("Luftbr.", "Airbrake"), fGear: L2("Fahrwerk", "Gear"), fUp: L2("UP", "UP"), fDn: L2("DOWN", "DOWN"),
+  fFuel: L2("Kerosin", "Fuel"), fStall: L2("STALL", "STALL"), fBrk: L2("BREMSEN", "BRAKES"), fGearUnsafe: L2("FAHRWERK!", "GEAR!"),
+  fCrash: L2("Absturz", "Crash"), fCrashT: L2("R = neu starten · Esc = Menü", "R = restart · Esc = menu"), fHard: L2("Harte Landung ({v} m/s)", "Hard landing ({v} m/s)"), fLand: L2("Aufgesetzt mit {v} m/s", "Touchdown at {v} m/s"),
+  fEmpty: L2("Tank leer – Triebwerke aus", "Out of fuel – engines off"), fGearWow: L2("Fahrwerk lässt sich am Boden nicht einfahren.", "The gear can't retract on the ground."),
+  fPause: L2("Pause", "Paused"), fGo: L2("Weiterfliegen", "Continue"), fRestart: L2("Neu starten", "Restart"), fPlanes: L2("Flugzeug-Ersteller", "Aircraft creator"), fEditor: L2("Map-Editor", "Map editor"), fMenu: L2("Hauptmenü", "Main menu"),
+  fCamC: L2("Verfolger", "Chase"), fCamK: L2("Cockpit", "Cockpit"), fN1: L2("N1", "N1"), fVs: L2("V/S", "V/S"), fGs: L2("GS", "GS")
+});
+
+const G = 9.81, FLAP_POS = [0, 0.25, 0.5, 0.75, 1], FLAP_TXT = ["0", "1", "2", "3", "F"], SUB = 8;
+const v3 = () => new THREE.Vector3();
+
+export class Flight {
+  constructor(app, opts) {
+    this.app = app; this.world = app.world; this.eng = app.engine; this.opts = opts || {}; this.inp = app.input;
+    this.d = normPlane(this.opts.planeDef || aktuellesFlugzeug());
+    this.nEng = Math.max(1, anzahlTriebwerke(this.d.mdl));
+    const P = flugzeugAusModell(this.d, this.eng.renderer); this.P = P; this.M = P.M; this.eng.scene.add(P.group);
+    // Rest-Szene: weite Sicht für die 24-km-Fläche, Kamera-Nahbereich größer (Tiefenpuffer)
+    this.envAlt = Object.assign({}, this.world.env); this.world.setEnv({ view: Math.max(this.world.env.view || 0, 16000), fog: Math.min(this.world.env.fog == null ? 30 : this.world.env.fog, 18) });
+    this.nearAlt = this.eng.camera.near; this.eng.camera.near = 0.8; this.eng.camera.updateProjectionMatrix();
+    this.world.veg.setDist && this.world.veg.setDist(Math.max(100, app.settings.grass || 100));
+    const L = this.M.L, S = this.M.span, m0 = this.d.mass;
+    this.Iref = [Math.pow(0.28 * L, 2), Math.pow(0.3 * (L + S) / 2, 2), Math.pow(0.22 * S, 2)];   // Trägheit je kg: Nicken (x), Gieren (y), Rollen (z)
+    this.hull = this.huellPunkte();
+    this.camMode = 0; this.camDist = Math.max(25, L * 1.25 + S * 0.25); this.look = { yaw: 0, pitch: 0, drag: null }; this.camQ = new THREE.Quaternion();
+    this.tmp = {}; this.paused = false;
+    this.buildUI(); this.reset();
+    const c = this.eng.renderer.domElement;
+    this.onDown = (e) => { if (e.button === 2 || e.button === 1) { this.look.drag = { x: e.clientX, y: e.clientY }; e.preventDefault(); } };
+    this.onMove = (e) => { const d = this.look.drag; if (!d) return; this.look.yaw -= (e.clientX - d.x) * 0.006; this.look.pitch = clamp(this.look.pitch + (e.clientY - d.y) * 0.004, -1.2, 1.2); d.x = e.clientX; d.y = e.clientY; this.look.t = 0; };
+    this.onUp = () => { if (this.look.drag) { this.look.drag = null; this.look.t = 0; } };
+    this.onWheel = (e) => { e.preventDefault(); this.camDist = clamp(this.camDist * Math.exp(e.deltaY * 0.001), 8, 400); };
+    this.onCtx = (e) => e.preventDefault();
+    c.addEventListener("pointerdown", this.onDown); window.addEventListener("pointermove", this.onMove); window.addEventListener("pointerup", this.onUp); c.addEventListener("wheel", this.onWheel, { passive: false }); c.addEventListener("contextmenu", this.onCtx);
+  }
+  // Punkte des Rumpfs, die den Boden nicht berühren dürfen (Körper-Koordinaten relativ zum Schwerpunkt)
+  huellPunkte() {
+    const M = this.M, cg = M.cg, b = M.body, w = M.wing, out = [];
+    const add = (x, y, z) => out.push(new THREE.Vector3(x - cg[0], y - cg[1], z - cg[2]));
+    const ym = (b.y0 + b.y1) / 2;
+    add(0, ym, b.z1); add(0, ym, b.z0); add(0, b.y0, cg[2]); add(0, b.y0, b.z1 - (b.z1 - b.z0) * 0.2); add(0, b.y0, b.z0 + (b.z1 - b.z0) * 0.15);
+    add(w.W / 2, w.y0, (w.z0 + w.z1) / 2); add(-w.W / 2, w.y0, (w.z0 + w.z1) / 2);
+    alleTriebwerke(this.d.mdl).forEach((e) => add(e.p[0], e.p[1] - M.engR, e.p[2]));
+    return out;
+  }
+  // Startplatz: Anfang der breitesten Straße (Landebahn), sonst Mitte der Map
+  startPlatz() {
+    let best = null; (this.world.roads || []).forEach((r) => { const ps = r.pts || []; if (ps.length < 2) return; const w = ps[0].w || 0; if (!best || w > best.w) best = { w: w, a: ps[0], b: ps[1] }; });
+    if (best && best.w >= 20) { const dx = best.b.x - best.a.x, dz = best.b.z - best.a.z, L = Math.hypot(dx, dz) || 1; return { x: best.a.x + dx / L * 60, z: best.a.z + dz / L * 60, hdg: Math.atan2(dx, dz) }; }
+    return { x: 0, z: 0, hdg: 0 };
+  }
+  reset() {
+    const s = this.startPlatz(), g = this.world.ground(s.x, s.z, {});
+    this.p = new THREE.Vector3(s.x, g.h + this.M.cg[1] - 0.05, s.z); this.v = v3(); this.w = v3();
+    this.q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), s.hdg); this.camQ.copy(this.q);
+    this.thr = 0; this.n = 0; this.flapI = 0; this.flaps = 0; this.sbL = 0; this.sb = 0; this.gearL = 1; this.gear = 1; this.brakes = 0;
+    this.fuel = this.d.tank * clamp(this.d.fuelStart, 1, 100) / 100; this.crashed = false; this.air = false; this.airT = 0; this.hold = null; this.yIn = 0; this.rIn = 0; this.pIn = 0;
+    this.legs = this.P.legs.map(() => ({ c: 0, cd: 0, on: false, spin: 0, steer: 0 }));
+    this.root.querySelector(".ef-crash").hidden = true; this.P.group.visible = true;
+    for (let i = 0; i < 240; i++) this.schritt(1 / 240, { pitch: 0, roll: 0, yaw: 0, brake: 1 });   // einfedern lassen
+    this.v.set(0, 0, 0); this.w.set(0, 0, 0); this.sinkMax = 0; this.hebel();
+  }
+  get masse() { return this.d.mass + this.fuel * KEROSIN; }
+  // ---------- Physik ----------
+  schritt(dt, ctl) {
+    const d = this.d, m = this.masse, q = this.q, p = this.p, v = this.v, w = this.w, T = this.tmp;
+    const f = (T.f || (T.f = v3())).set(0, 0, 1).applyQuaternion(q), u = (T.u || (T.u = v3())).set(0, 1, 0).applyQuaternion(q), l = (T.l || (T.l = v3())).set(1, 0, 0).applyQuaternion(q);
+    const F = (T.F || (T.F = v3())).set(0, -m * G, 0), tq = (T.tq || (T.tq = v3())).set(0, 0, 0);   // Kraft (Welt), Drehmoment (Welt)
+    const V = v.length(), vr = d.vr / 3.6, vmax = d.vmax / 3.6;
+    // Triebwerke
+    const idle = d.idle / 100, thrMax = d.thrust * 1000 * this.nEng;
+    const want = this.fuel > 0 && !this.crashed ? this.thr : 0;
+    this.n += clamp(want - this.n, -dt / (d.spool * 0.7), dt / d.spool);
+    const thrust = this.fuel > 0 && !this.crashed ? thrMax * (idle + (1 - idle) * this.n) : 0;
+    if (this.fuel > 0) this.fuel = Math.max(0, this.fuel - (d.burnIdle + (d.burn - d.burnIdle) * this.n) / 3600 * this.nEng * dt);
+    F.addScaledVector(f, thrust);
+    // Klappen, Luftbremsen, Fahrwerk (bewegen sich mit ihrer Zeit)
+    this.flaps += clamp(FLAP_POS[this.flapI] - this.flaps, -dt / d.flapTime, dt / d.flapTime);
+    this.sb += clamp(this.sbL - this.sb, -dt / 1.2, dt / 1.2);
+    this.gear += clamp(this.gearL - this.gear, -dt / d.gearTime, dt / d.gearTime);
+    // Luft
+    const vf = v.dot(f), vu = v.dot(u), vl = v.dot(l);
+    const alpha = V > 2 ? Math.atan2(-vu, Math.max(0.5, vf)) / DEG : 0, beta = V > 2 ? Math.atan2(vl, Math.max(0.5, Math.abs(vf))) : 0;
+    const st = d.stall - this.flaps * 1.5;
+    let c = (alpha + 2) / 10;
+    if (alpha > st) c = (st + 2) / 10 * Math.max(0.4, 1 - (alpha - st) / 14); else if (alpha < -st) c = (-st + 2) / 10 * Math.max(0.4, 1 - (-st - alpha) / 14);
+    c *= (1 + this.flaps * d.flapLift / 100) * (1 - this.sb * d.brakeLift / 100);
+    this.alpha = alpha; this.cl = c;
+    if (V > 1) {
+      const mFull = d.mass + d.tank * KEROSIN, K = mFull * G / (vr * vr), Lm = K * V * V * c;
+      const vh = (T.vh || (T.vh = v3())).copy(v).multiplyScalar(1 / V), ld = (T.ld || (T.ld = v3())).crossVectors(vh, l); if (ld.lengthSq() > 1e-6) ld.normalize();
+      F.addScaledVector(ld, Lm);
+      const kD = thrMax / (vmax * vmax), Dp = kD * V * V * (1 + this.flaps * d.flapDrag / 100 + this.sb * d.brakeDrag / 100 + this.gear * d.gearDrag / 100 + 0.0035 * alpha * alpha), Di = Math.abs(Lm * c) * 0.06;
+      F.addScaledVector(vh, -(Dp + Di));
+      F.addScaledVector(l, -vl * m * 0.8 * clamp(V / vr, 0, 1));   // seitliches Rutschen ausgleichen
+    }
+    // Lage
+    const bank = Math.atan2(l.y, u.y), pitchA = Math.asin(clamp(f.y, -1, 1)), gamma = V > 5 ? Math.asin(clamp(v.y / V, -1, 1)) : pitchA;
+    this.bank = bank; this.pitchA = pitchA; this.gamma = gamma;
+    // Fahrwerk und Boden
+    let onG = 0; const kStop = d.kMain * 1000 * 30;
+    this.P.legs.forEach((Lg, i) => {
+      const S = this.legs[i]; S.on = false;
+      const nose = Lg.nose, k = (nose ? d.kNose : d.kMain) * 1000, cD = (nose ? d.cNose : d.cMain) * 1000, trav = nose ? d.travelNose : d.travelMain;
+      if (this.gear < 0.98) { S.c = 0; S.cd = 0; return; }
+      const A = (T["A" + i] || (T["A" + i] = v3())).set(Lg.A[0], Lg.A[1], Lg.A[2]).applyQuaternion(q).add(p);
+      const gr = this.world.ground(A.x, A.z, T.g || (T.g = {}), A.y), n = (T.n || (T.n = v3())).set(gr.n ? gr.n.x : 0, gr.n ? gr.n.y : 1, gr.n ? gr.n.z : 0);
+      const dn = u.dot(n); if (dn < 0.25) { S.c = 0; S.cd = 0; return; }
+      const sG = (A.y - gr.h) * n.y / dn, Lt = sG - Lg.R / dn, cc = Lg.Lr - Lt;
+      if (cc <= 0) { S.cd = 0; S.c = 0; return; }
+      const cd = (cc - S.c) / dt; S.c = cc; S.cd = cd; S.on = true; onG++;
+      const cl2 = Math.min(cc, trav); let Fs = k * cl2 + (cd > 0 ? cD * cd : cD * d.rebound * cd);
+      if (cc > trav) { Fs += kStop * (cc - trav) + cD * 4 * Math.max(0, cd); if (cd > 4.5 && !this.crashed) this.absturz(); }
+      Fs = Math.max(0, Fs);
+      const Pc = (T["P" + i] || (T["P" + i] = v3())).copy(A).addScaledVector(u, -(Lg.Lr - cc)), r = (T.r || (T.r = v3())).copy(Pc).sub(p);
+      const wW = (T.wW || (T.wW = v3())).copy(w).applyQuaternion(q), vp = (T.vp || (T.vp = v3())).crossVectors(wW, r).add(v);
+      // Rad-Richtung (Bugrad gelenkt) in der Bodenebene
+      const fw = (T.fw || (T.fw = v3())).copy(f); if (nose && S.steer) fw.applyAxisAngle(u, S.steer);
+      fw.addScaledVector(n, -fw.dot(n)).normalize(); const lat = (T.lat || (T.lat = v3())).crossVectors(n, fw).normalize();
+      const N = Fs, mu = (gr.mu || 1) * 0.62, vlong = vp.dot(fw), vlat = vp.dot(lat);
+      let Fl = -N * 0.012 * clamp(vlong / 0.3, -1, 1);
+      if (!nose && ctl.brake > 0) Fl += -clamp(ctl.brake * d.brake * 1000 / 2, 0, N * mu) * clamp(vlong / 0.25, -1, 1);
+      const Fq = -N * mu * clamp(vlat / 0.35, -1, 1);
+      const Ft = (T.Ft || (T.Ft = v3())).copy(u).multiplyScalar(Fs).addScaledVector(fw, Fl).addScaledVector(lat, Fq);
+      F.add(Ft); tq.add((T.cr || (T.cr = v3())).crossVectors(r, Ft));
+      S.spin += vlong / Lg.R * dt;
+    });
+    // Rumpf, Flügelspitzen, Triebwerke am Boden: zu schnell = Absturz, sonst rutschen
+    this.hull.forEach((h) => {
+      const Pw = (T.hw || (T.hw = v3())).copy(h).applyQuaternion(q).add(p), gh = this.world.ground(Pw.x, Pw.z, T.g2 || (T.g2 = {}), Pw.y + 3).h, pen = gh - Pw.y;
+      if (pen <= 0) return;
+      const r = (T.r2 || (T.r2 = v3())).copy(Pw).sub(p), wW = (T.wW2 || (T.wW2 = v3())).copy(w).applyQuaternion(q), vp = (T.vp2 || (T.vp2 = v3())).crossVectors(wW, r).add(v);
+      if (!this.crashed && (vp.y < -3.5 || pen > 1.2)) { this.absturz(); return; }   /* hart aufgeschlagen; leichtes Aufsetzen (z. B. Heck beim Abheben) = nur schleifen */
+      if (!this.scrapeT || this.scrapeT < 0) { this.scrapeT = 2; this.scraped = true; }
+      const Fn = Math.max(0, m * 40 * pen - m * 4 * vp.y), Ft = (T.Fh || (T.Fh = v3())).set(-vp.x, 0, -vp.z); const sp = Ft.length(); if (sp > 1e-3) Ft.multiplyScalar(Fn * 0.6 * Math.min(1, sp / 0.5) / sp);
+      Ft.y = Fn; F.add(Ft); tq.add((T.cr2 || (T.cr2 = v3())).crossVectors(r, Ft)); onG++;
+    });
+    const wasAir = this.air; this.air = onG === 0; if (this.air) this.airT += dt; else { if (wasAir && this.airT > 2 && this.landed) this.landed(-v.y); this.airT = 0; }
+    // Lineare Bewegung
+    v.addScaledVector(F, dt / m); p.addScaledVector(v, dt);
+    // Drehung: Drehmoment aus dem Boden → Körper, dazu die Ruder (Drehraten-Regler)
+    const qi = (T.qi || (T.qi = new THREE.Quaternion())).copy(q).invert(), tb = (T.tb || (T.tb = v3())).copy(tq).applyQuaternion(qi);
+    w.x += tb.x / (m * this.Iref[0]) * dt; w.y += tb.y / (m * this.Iref[1]) * dt; w.z += tb.z / (m * this.Iref[2]) * dt;
+    const e = Math.pow(clamp(V / (0.85 * vr), 0, 1), 2) * (this.crashed ? 0 : 1);
+    let pIn = ctl.pitch, rIn = ctl.roll; const yIn = ctl.yaw;
+    // Fly-by-Wire: Knüppel los = Bahnwinkel und Querneigung halten (nur in der Luft, schnell genug)
+    let tx, tz;
+    if (this.air && this.airT > 1 && V > vr * 0.6) {
+      if (Math.abs(pIn) < 0.04) { if (this.hold == null || this.hold.g == null) this.hold = Object.assign(this.hold || {}, { g: gamma }); let qd = (this.hold.g - gamma) * 0.9 + G / Math.max(30, V) * (1 / Math.max(0.3, Math.cos(bank)) - 1) * 0.9; if (alpha > st - 3) qd = Math.min(qd, -(alpha - st + 3) * 0.05); tx = -clamp(qd, -d.pitch * DEG, d.pitch * DEG); }
+      else if (this.hold) this.hold.g = null;
+      if (Math.abs(rIn) < 0.04) { if (this.hold == null || this.hold.b == null) this.hold = Object.assign(this.hold || {}, { b: clamp(bank, -33 * DEG, 33 * DEG) }); tz = clamp((this.hold.b - bank) * 1.4, -d.roll * DEG, d.roll * DEG); }
+      else if (this.hold) this.hold.b = null;
+    } else this.hold = null;
+    if (tx == null) tx = -pIn * d.pitch * DEG; if (tz == null) tz = rIn * d.roll * DEG;
+    let ty = -yIn * d.yaw * DEG + beta * 1.6;
+    if (this.air) ty -= G * Math.sin(bank) / Math.max(30, V) * Math.cos(pitchA);   // koordinierte Kurve: Nase folgt der Querneigung
+    const kr = clamp(dt / Math.max(0.05, d.resp) * 3, 0, 1) * e;
+    w.x += (tx - w.x) * kr; w.y += (ty - w.y) * kr * 0.8; w.z += (tz - w.z) * kr;
+    if (!this.air) { w.multiplyScalar(1 - Math.min(1, dt * 0.6)); }   // etwas Reibung am Boden gegen Zittern
+    const ang = w.length() * dt; if (ang > 1e-9) { const dq = (T.dq || (T.dq = new THREE.Quaternion())).setFromAxisAngle((T.ax || (T.ax = v3())).copy(w).normalize(), ang); q.multiply(dq).normalize(); }
+  }
+  absturz() { this.crashed = true; this.thr = 0; this.root.querySelector(".ef-crash").hidden = false; this.v.multiplyScalar(0.25); this.w.multiplyScalar(0.2); }
+  landed(sink) { if (this.crashed) return; this.toast((sink > 3 ? t("fHard") : t("fLand")).replace("{v}", sink.toFixed(1).replace(".", PR.lang === "en" ? "." : ","))); }
+  toast(s) { this.app.toast(s, 2200); }
+  // ---------- Eingaben ----------
+  steuer(dt) {
+    const I = this.inp, pad = I.poll(), k = (...c) => I.k(...c), ease = (cur, tgt, r) => cur + clamp(tgt - cur, -r * dt, r * dt);
+    let pT = (k("KeyS", "ArrowDown") ? 1 : 0) - (k("KeyW", "ArrowUp") ? 1 : 0), rT = (k("KeyD", "ArrowRight") ? 1 : 0) - (k("KeyA", "ArrowLeft") ? 1 : 0), yT = (k("KeyE") ? 1 : 0) - (k("KeyQ") ? 1 : 0);
+    this.pIn = ease(this.pIn, pT, pT ? 2.2 : 4); this.rIn = ease(this.rIn, rT, rT ? 3 : 5); this.yIn = ease(this.yIn, yT, yT ? 2.5 : 4);
+    let pi = this.pIn, ri = this.rIn, yi = this.yIn, br = k("Space") ? 1 : 0;
+    if (k("ShiftLeft", "ShiftRight", "NumpadAdd", "PageUp")) this.thr = clamp(this.thr + dt * 0.45, 0, 1);
+    if (k("KeyX", "NumpadSubtract", "PageDown")) this.thr = clamp(this.thr - dt * 0.45, 0, 1);
+    if (pad) {
+      const dz = (a) => (Math.abs(a) < 0.1 ? 0 : (a - Math.sign(a) * 0.1) / 0.9), b = (i) => !!(pad.buttons[i] && pad.buttons[i].pressed), was = this.padPrev || {};
+      const ax = dz(pad.axes[0] || 0), ay = dz(pad.axes[1] || 0), rx = dz(pad.axes[2] || 0);
+      if (ax) ri = ax; if (ay) pi = ay; if (rx) yi = rx;
+      const rt = pad.buttons[7] ? pad.buttons[7].value : 0, lt = pad.buttons[6] ? pad.buttons[6].value : 0; this.thr = clamp(this.thr + (rt - lt) * dt * 0.5, 0, 1);
+      if (b(0)) br = 1;
+      const tap = (i, fn) => { if (b(i) && !was[i]) fn(); };
+      tap(2, () => this.klappen(1)); tap(1, () => this.klappen(-1)); tap(3, () => this.fahrwerk()); tap(5, () => this.luftbremse()); tap(4, () => this.kamera()); tap(9, () => this.pause(!this.paused));
+      this.padPrev = {}; [1, 2, 3, 4, 5, 9].forEach((i) => { this.padPrev[i] = b(i); });
+    }
+    return { pitch: pi, roll: ri, yaw: yi, brake: br };
+  }
+  klappen(dir) { this.flapI = clamp(this.flapI + dir, 0, FLAP_POS.length - 1); this.hebel(); }
+  luftbremse(v) { this.sbL = v != null ? v : this.sbL < 0.25 ? 0.5 : this.sbL < 0.75 ? 1 : 0; this.hebel(); }
+  fahrwerk(v) {
+    const up = v != null ? !v : this.gearL > 0.5;
+    if (up && this.legs.some((s) => s.on)) { this.toast(t("fGearWow")); return; }   // Sperre: nicht mit Gewicht auf den Rädern
+    this.gearL = up ? 0 : 1; this.hebel();
+  }
+  kamera() { this.camMode = (this.camMode + 1) % 2; this.look.yaw = 0; this.look.pitch = 0; }
+  key(e) {
+    if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && e.target.type !== "range") return false;
+    const c = e.code;
+    if (c === "Escape") { this.pause(!this.paused); return true; }
+    if (this.paused) return false;
+    if (c === "KeyR") { this.reset(); return true; }
+    if (c === "KeyF") { this.klappen(1); return true; } if (c === "KeyV") { this.klappen(-1); return true; }
+    if (c === "KeyB") { this.luftbremse(); return true; } if (c === "KeyG") { this.fahrwerk(); return true; } if (c === "KeyC") { this.kamera(); return true; }
+    return /^(Space|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|KeyW|KeyS|KeyA|KeyD|KeyQ|KeyE|KeyX|PageUp|PageDown)$/.test(c);
+  }
+  pause(on) { this.paused = on; this.root.querySelector(".ef-fpause").hidden = !on; }
+  // ---------- Oberfläche: Hebel und HUD ----------
+  buildUI() {
+    const r = this.root = el("div", "ef-flight");
+    const lever = (id, lab, marks) => '<div class="ef-lev" data-lev="' + id + '"><b>' + lab + '</b><div class="ef-lslot">' + (marks || []).map((mk) => '<i style="bottom:' + mk[0] * 100 + '%">' + mk[1] + "</i>").join("") + '<span class="ef-lhandle"></span></div><em></em></div>';
+    r.innerHTML = '<canvas class="ef-pfd"></canvas>' +
+      '<div class="ef-levers">' + lever("thr", t("fThr"), [[0, "IDLE"], [0.5, "50"], [1, "MAX"]]) + lever("flaps", t("fFlaps"), FLAP_POS.map((v, i) => [1 - v, FLAP_TXT[i]])) + lever("sb", t("fSb"), [[1, "RET"], [0.5, "½"], [0, "FULL"]]) +
+      '<div class="ef-lev ef-lgear" data-lev="gear"><b>' + t("fGear") + '</b><div class="ef-lslot"><i style="bottom:100%">' + t("fUp") + '</i><i style="bottom:0%">' + t("fDn") + '</i><span class="ef-lhandle ef-gwheel"></span></div><div class="ef-glights"><span></span><span></span><span></span></div></div></div>' +
+      '<div class="ef-fwarn"></div><div class="ef-fhelp">' + t("fHelp") + "</div>" +
+      '<div class="ef-crash" hidden><h2>' + t("fCrash") + "</h2><p>" + t("fCrashT") + "</p></div>" +
+      '<div class="ef-fpause" hidden><div><h2>' + t("fPause") + '</h2><button data-fp="go" class="ef-pri">' + t("fGo") + '</button><button data-fp="restart">' + t("fRestart") + '</button><button data-fp="planes">' + t("fPlanes") + '</button><button data-fp="editor">' + t("fEditor") + '</button><button data-fp="menu">' + t("fMenu") + "</button></div></div>";
+    this.app.ui.appendChild(r);
+    this.cv = r.querySelector(".ef-pfd"); this.cx = this.cv.getContext("2d");
+    r.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-fp]"); if (!b) return; const a = b.getAttribute("data-fp");
+      if (a === "go") this.pause(false); else if (a === "restart") { this.pause(false); this.reset(); } else if (a === "planes") this.app.go("planes"); else if (a === "editor") this.app.go("editor"); else if (a === "menu") this.app.go("menu");
+    });
+    // Hebel ziehen (Klick auf die Schiene setzt, Ziehen bewegt); Fahrwerk: Klick schaltet
+    r.querySelectorAll(".ef-lev").forEach((L) => {
+      const id = L.getAttribute("data-lev"), slot = L.querySelector(".ef-lslot");
+      const val = (e) => { const b = slot.getBoundingClientRect(); return clamp(1 - (e.clientY - b.top) / b.height, 0, 1); };
+      const setv = (x) => {
+        if (id === "thr") this.thr = x; else if (id === "flaps") { this.flapI = Math.round((1 - x) * (FLAP_POS.length - 1)); } else if (id === "sb") this.sbL = Math.round((1 - x) * 4) / 4; else if (id === "gear") this.fahrwerk(x < 0.5);
+        this.hebel();
+      };
+      L.addEventListener("pointerdown", (e) => { e.preventDefault(); if (id === "gear") { this.fahrwerk(); return; } L.setPointerCapture(e.pointerId); this.levDrag = { id: id, f: (ev) => setv(val(ev)) }; setv(val(e)); });
+      L.addEventListener("pointermove", (e) => { if (this.levDrag && this.levDrag.id === id) this.levDrag.f(e); });
+      L.addEventListener("pointerup", () => { this.levDrag = null; });
+      L.addEventListener("wheel", (e) => { e.preventDefault(); e.stopPropagation(); const s = e.deltaY < 0 ? 1 : -1; if (id === "thr") this.thr = clamp(this.thr + s * 0.05, 0, 1); else if (id === "flaps") this.klappen(-s); else if (id === "sb") this.luftbremse(clamp(this.sbL - s * 0.25, 0, 1)); else this.fahrwerk(s < 0); this.hebel(); }, { passive: false });
+    });
+    this.hebel();
+  }
+  hebel() {
+    const R = this.root; if (!R) return;
+    const set = (id, x, txt) => { const L = R.querySelector('[data-lev="' + id + '"]'); L.querySelector(".ef-lhandle").style.bottom = "calc(" + x * 100 + "% - 9px)"; if (txt != null) L.querySelector("em").textContent = txt; };
+    set("thr", this.thr, Math.round(this.thr * 100) + " %"); set("flaps", 1 - FLAP_POS[this.flapI], FLAP_TXT[this.flapI]); set("sb", 1 - this.sbL, this.sbL ? Math.round(this.sbL * 100) + " %" : "RET");
+    set("gear", this.gearL > 0.5 ? 0 : 1);
+  }
+  anzeigen() {
+    const R = this.root, gl = R.querySelectorAll(".ef-glights span"), moving = Math.abs(this.gear - this.gearL) > 0.01;
+    gl.forEach((s) => { s.className = this.gear > 0.98 && !moving ? "ef-gok" : moving ? "ef-gmov" : ""; });
+    R.querySelector('[data-lev="thr"] em').textContent = Math.round(this.thr * 100) + " % · N1 " + Math.round((this.d.idle / 100 + (1 - this.d.idle / 100) * this.n) * 100) + " %";
+    const W = [], low = this.air && this.alpha > this.d.stall - this.flaps * 1.5 - 1.5;
+    if (low) W.push("<b class='ef-wred'>" + t("fStall") + "</b>");
+    if (this.fuel <= 0) W.push("<b class='ef-wred'>" + t("fEmpty") + "</b>");
+    if (this.air && this.gearL < 0.5 && this.hoehe < 250 && this.v.y < -2 && this.thr < 0.3) W.push("<b class='ef-wred'>" + t("fGearUnsafe") + "</b>");
+    if (this.brakes) W.push("<b>" + t("fBrk") + "</b>");
+    const w = R.querySelector(".ef-fwarn"), h = W.join(""); if (w.innerHTML !== h) w.innerHTML = h;
+    this.pfd();
+  }
+  // PFD: künstlicher Horizont mit Nick-Leiter, Querneigungs-Skala, Flugbahn-Symbol; Bänder für Geschwindigkeit und Höhe, Kurs unten
+  pfd() {
+    const cv = this.cv, dpr = Math.min(2, window.devicePixelRatio || 1), W = 460, H = 322;
+    if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + "px"; cv.style.height = H + "px"; }
+    const c = this.cx; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+    c.fillStyle = "rgba(22,23,26,.82)"; c.fillRect(0, 0, W, H);
+    const cx = W / 2, cy = 152, AR = 108, ppd = 5.2, th = this.pitchA / DEG, ph = this.bank;
+    // Horizont
+    c.save(); c.beginPath(); c.rect(cx - AR, cy - AR, AR * 2, AR * 2); c.clip();
+    c.translate(cx, cy); c.rotate(-ph); c.translate(0, th * ppd);
+    c.fillStyle = "#62929E"; c.fillRect(-400, -800, 800, 800); c.fillStyle = "#7A6248"; c.fillRect(-400, 0, 800, 800);
+    c.strokeStyle = "#F2F0EA"; c.lineWidth = 2; c.beginPath(); c.moveTo(-400, 0); c.lineTo(400, 0); c.stroke();
+    c.font = "600 11px system-ui,sans-serif"; c.fillStyle = "#F2F0EA"; c.textAlign = "center"; c.textBaseline = "middle"; c.lineWidth = 1.5;
+    for (let a = -60; a <= 60; a += 5) { if (!a) continue; const y = -a * ppd, big = a % 10 === 0, hw = big ? 34 : 16; if (Math.abs(a - th) > 22) continue; c.beginPath(); c.moveTo(-hw, y); c.lineTo(hw, y); c.stroke(); if (big) { c.fillText(Math.abs(a), -hw - 13, y); c.fillText(Math.abs(a), hw + 13, y); } }
+    c.restore();
+    // Querneigungs-Skala
+    c.save(); c.translate(cx, cy); c.strokeStyle = "#F2F0EA"; c.lineWidth = 1.5;
+    [-60, -45, -30, -20, -10, 0, 10, 20, 30, 45, 60].forEach((a) => { const r = -Math.PI / 2 + a * DEG, L = a % 30 === 0 ? 12 : 7; c.beginPath(); c.moveTo(Math.cos(r) * (AR - 4), Math.sin(r) * (AR - 4)); c.lineTo(Math.cos(r) * (AR - 4 - L), Math.sin(r) * (AR - 4 - L)); c.stroke(); });
+    c.rotate(-ph); c.fillStyle = "#F2F0EA"; c.beginPath(); c.moveTo(0, -AR + 18); c.lineTo(-6, -AR + 28); c.lineTo(6, -AR + 28); c.closePath(); c.fill(); c.restore();
+    // Flugbahn-Symbol (wohin das Flugzeug wirklich fliegt)
+    if (this.v.length() > 15) {   /* Flugbahn-Symbol aus der Geschwindigkeit im Körper-System: oben/unten = Anstellwinkel, seitlich = Schieben */
+      const q = this.q, V = this.v, f = V.dot(new THREE.Vector3(0, 0, 1).applyQuaternion(q)), up = V.dot(new THREE.Vector3(0, 1, 0).applyQuaternion(q)), lf = V.dot(new THREE.Vector3(1, 0, 0).applyQuaternion(q));
+      const gx = clamp(-Math.atan2(lf, Math.max(1, f)) / DEG * ppd, -AR + 14, AR - 14), gy = clamp(-Math.atan2(up, Math.max(1, f)) / DEG * ppd, -AR + 14, AR - 14);
+      c.save(); c.translate(cx + gx, cy + gy); c.strokeStyle = "#7FE08A"; c.lineWidth = 2; c.beginPath(); c.arc(0, 0, 6, 0, Math.PI * 2); c.moveTo(-16, 0); c.lineTo(-6, 0); c.moveTo(6, 0); c.lineTo(16, 0); c.moveTo(0, -6); c.lineTo(0, -12); c.stroke(); c.restore();
+    }
+    // Flugzeug-Symbol
+    c.strokeStyle = "#ED6A5E"; c.fillStyle = "#ED6A5E"; c.lineWidth = 4; c.beginPath(); c.moveTo(cx - 62, cy); c.lineTo(cx - 24, cy); c.lineTo(cx - 24, cy + 9); c.moveTo(cx + 62, cy); c.lineTo(cx + 24, cy); c.lineTo(cx + 24, cy + 9); c.stroke(); c.fillRect(cx - 3, cy - 3, 6, 6);
+    // Bänder
+    const tape = (x, val, step, lab, unit, w, left) => {
+      c.save(); c.beginPath(); c.rect(x, cy - AR, w, AR * 2); c.clip(); c.fillStyle = "rgba(14,15,17,.75)"; c.fillRect(x, cy - AR, w, AR * 2);
+      const px = 2 * AR / (step * 8); c.strokeStyle = "#C6C5B9"; c.fillStyle = "#C6C5B9"; c.font = "600 11px system-ui,sans-serif"; c.textBaseline = "middle"; c.textAlign = left ? "right" : "left"; c.lineWidth = 1;
+      const v0 = Math.floor((val - step * 5) / step) * step;
+      for (let s = Math.max(0, v0); s <= val + step * 5; s += step) { const y = cy - (s - val) * px; c.beginPath(); c.moveTo(left ? x + w : x, y); c.lineTo(left ? x + w - 8 : x + 8, y); c.stroke(); c.fillText(String(Math.round(s)), left ? x + w - 11 : x + 11, y); }
+      c.restore();
+      c.fillStyle = "#16171A"; c.strokeStyle = "#ED6A5E"; c.lineWidth = 1.5; c.fillRect(x - 2, cy - 12, w + 4, 24); c.strokeRect(x - 2, cy - 12, w + 4, 24);
+      c.fillStyle = "#fff"; c.font = "700 14px system-ui,sans-serif"; c.textAlign = "center"; c.fillText(lab, x + w / 2, cy + 1);
+      c.fillStyle = "#A9ACB2"; c.font = "600 10px system-ui,sans-serif"; c.fillText(unit, x + w / 2, cy - AR - 9);
+    };
+    const kmh = this.v.length() * 3.6, alt = this.hoehe;
+    tape(10, kmh, 20, String(Math.round(kmh)), "km/h", 62, true); tape(W - 72, alt, 20, String(Math.round(alt)), "m", 62, false);
+    // Steigen/Sinken
+    c.fillStyle = this.v.y < -4 ? "#ED6A5E" : "#C6C5B9"; c.font = "600 11px system-ui,sans-serif"; c.textAlign = "center";
+    c.fillText(t("fVs") + " " + (this.v.y >= 0 ? "+" : "") + this.v.y.toFixed(1) + " m/s", W - 41, cy + AR + 12);
+    c.fillStyle = "#C6C5B9"; c.fillText(Math.round(kmh / 1.852) + " kt · " + Math.round(alt * 3.281) + " ft", W / 2, H - 9);
+    c.fillText(t("fGs") + " " + Math.round(Math.hypot(this.v.x, this.v.z) * 3.6), 41, cy + AR + 12);
+    // Kurs
+    const hdg = ((Math.atan2(this.fwdFlat.x, this.fwdFlat.z) / DEG) % 360 + 360) % 360, hy = H - 34;
+    c.save(); c.beginPath(); c.rect(cx - AR, hy - 12, AR * 2, 24); c.clip(); c.fillStyle = "rgba(14,15,17,.75)"; c.fillRect(cx - AR, hy - 12, AR * 2, 24);
+    c.strokeStyle = "#C6C5B9"; c.fillStyle = "#C6C5B9"; c.font = "600 10px system-ui,sans-serif"; c.lineWidth = 1;
+    for (let a = Math.floor((hdg - 40) / 5) * 5; a <= hdg + 40; a += 5) { const x = cx + (a - hdg) * 2.6, A = ((a % 360) + 360) % 360; c.beginPath(); c.moveTo(x, hy - 12); c.lineTo(x, hy - (A % 10 === 0 ? 4 : 8)); c.stroke(); if (A % 10 === 0) c.fillText(A === 0 ? "N" : A === 90 ? "O" : A === 180 ? "S" : A === 270 ? (PR.lang === "en" ? "W" : "W") : String(A / 10).padStart(2, "0"), x, hy + 5); }
+    c.restore(); c.fillStyle = "#ED6A5E"; c.beginPath(); c.moveTo(cx, hy - 12); c.lineTo(cx - 5, hy - 19); c.lineTo(cx + 5, hy - 19); c.closePath(); c.fill();
+    // Kerosin und Klappen
+    c.fillStyle = "#C6C5B9"; c.font = "600 11px system-ui,sans-serif"; c.textAlign = "left";
+    c.fillText(t("fFuel") + " " + Math.round(this.fuel).toLocaleString(PR.lang === "en" ? "en" : "de") + " l (" + Math.round(this.fuel / this.d.tank * 100) + " %)", 12, 12);
+    c.textAlign = "right"; c.fillText(t("fFlaps") + " " + FLAP_TXT[this.flapI] + (Math.abs(this.flaps - FLAP_POS[this.flapI]) > 0.01 ? " …" : "") + " · α " + this.alpha.toFixed(1) + "°", W - 12, 12);
+  }
+  // ---------- Schleife ----------
+  update(dt) {
+    if (!this.paused) {
+      const ctl = this.steuer(dt); this.brakes = ctl.brake;
+      if (!this.crashed) { const h = dt / SUB; for (let i = 0; i < SUB; i++) this.schritt(h, ctl); }
+      // Lenkwinkel Bugrad (Tempo-abhängig: Lenkrad im Stand, Pedale bei Tempo)
+      const kmh = this.v.length() * 3.6, sMax = lerp(this.d.steer, this.d.steerFast, clamp((kmh - 10) / 50, 0, 1)) * DEG;
+      this.legs.forEach((S, i) => { if (this.P.legs[i].nose) S.steer = -ctl.yaw * sMax; });
+    }
+    // Darstellung
+    const P = this.P, q = this.q;
+    P.group.position.copy(this.p); P.group.quaternion.copy(q);
+    P.legs.forEach((L, i) => { const S = this.legs[i]; if (!S.on) S.c = Math.max(0, S.c - dt * 0.6); beinStellen(L, Math.min(S.c, L.nose ? this.d.travelNose : this.d.travelMain), 1 - this.gear, S.steer, S.spin); });
+    this.fwdFlat = (this.fwdFlat || v3()).set(0, 0, 1).applyQuaternion(q); this.fwdFlat.y = 0; if (this.fwdFlat.lengthSq() < 1e-6) this.fwdFlat.set(0, 0, 1); this.fwdFlat.normalize();
+    this.hoehe = Math.max(0, this.p.y - this.M.cg[1] - this.world.ground(this.p.x, this.p.z, this.tmp.gh || (this.tmp.gh = {})).h);
+    this.kameraStellen(dt);
+    this.anzeigen();
+  }
+  kameraStellen(dt) {
+    const cam = this.eng.camera, q = this.q, L = this.look;
+    if (!L.drag) { L.t = (L.t || 0) + dt; if (L.t > 1.5) { const k = Math.min(1, dt * 1.5); L.yaw -= L.yaw * k; L.pitch -= L.pitch * k; } }
+    if (this.camMode === 1) {   // Cockpit: vorne oben im Rumpf, Blick in Flugrichtung
+      const b = this.M.body, cg = this.M.cg, off = new THREE.Vector3(0, b.y1 - cg[1] - 0.9, b.z1 - cg[2] - Math.min(4, (b.z1 - b.z0) * 0.1));
+      cam.position.copy(off.applyQuaternion(q).add(this.p));
+      const lq = new THREE.Quaternion().setFromEuler(new THREE.Euler(-L.pitch, Math.PI + L.yaw, 0, "YXZ"));
+      cam.quaternion.copy(q).multiply(lq);
+      if (cam.fov !== 62) { cam.fov = 62; cam.updateProjectionMatrix(); }
+    } else {   // Verfolger: folgt der Lage weich, hinten oben
+      this.camQ.slerp(q, Math.min(1, dt * 2.2));
+      const e = new THREE.Euler().setFromQuaternion(this.camQ, "YXZ"); e.z = 0; e.x *= 0.6;   // Rollen nicht mitmachen, Nicken halb
+      const cq = new THREE.Quaternion().setFromEuler(new THREE.Euler(e.x - 0.16 - L.pitch, e.y + L.yaw, 0, "YXZ"));
+      const off = new THREE.Vector3(0, 0, -this.camDist).applyQuaternion(cq), tgt = this.p.clone().addScaledVector(new THREE.Vector3(0, 1, 0), this.M.H * 0.35);
+      cam.position.copy(tgt).add(off);
+      const gh = this.world.ground(cam.position.x, cam.position.z, this.tmp.gc || (this.tmp.gc = {})).h + 1.5; if (cam.position.y < gh) cam.position.y = gh;
+      cam.lookAt(tgt);
+      if (cam.fov !== 55) { cam.fov = 55; cam.updateProjectionMatrix(); }
+    }
+    this.eng.focus(this.p);
+  }
+  dispose() {
+    const c = this.eng.renderer.domElement; c.removeEventListener("pointerdown", this.onDown); window.removeEventListener("pointermove", this.onMove); window.removeEventListener("pointerup", this.onUp); c.removeEventListener("wheel", this.onWheel); c.removeEventListener("contextmenu", this.onCtx);
+    this.eng.scene.remove(this.P.group); this.world.setEnv({ view: this.envAlt.view, fog: this.envAlt.fog });
+    this.eng.camera.near = this.nearAlt; this.eng.camera.updateProjectionMatrix();
+    this.root.remove();
+  }
+}

@@ -1,0 +1,62 @@
+/* Euro Flight Simulator – Lader (seit 08.12.2026, Grundgerüst aus Raycrr v0.21.2).
+   Flugzeug-Ersteller (Rumpf aus Zylinder, Flügel aus Quader, Triebwerk-Ersteller) und Testflug auf einer 24-km-Testfläche.
+   Die Startseite lädt nur diese Datei. Das Spiel liegt im Ordner eurofly/ als ES-Module; Three.js kommt aus lib/three/.
+   Import-Map gemeinsam mit den anderen 3D-Apps (window.CSImport): jedes Modul ("ef/…") bekommt den Cache-Stempel der Startseite.
+   Aufbau: eurofly/LIESMICH.md */
+(function () {
+  var MODULES = [
+    "core.js",        // Namensraum, Texte (L2), Speicher (IndexedDB für große Daten), Mathe, Zufall, Rauschen
+    "engine.js",      // Renderer, Kamera, Himmel, Sonne/Licht, Nebel, Schatten
+    "post.js",        // Look / Nachbearbeitung
+    "terrain.js",     // Gelände (bis 24 × 24 km)
+    "road.js",        // Straßen = Landebahnen und Rollwege
+    "junction.js",    // Kreuzungen und Einmündungen
+    "models.js",      // Low-Poly-Modelle: Bäume, Steine, Gras
+    "vegetation.js",  // Vegetation
+    "race.js",        // (aus Raycrr, vom Map-Editor gebraucht)
+    "strecken.js",    // (aus Raycrr, vom Map-Editor gebraucht)
+    "fbxdaten.js",    // Noahs Blender-Modelle (Objekte im Map-Editor)
+    "save.js", "items.js", "kleidung.js",   // (aus Raycrr, von Häusern/Objekten gebraucht)
+    "car.js", "spielautos.js",              // (aus Raycrr, von Objekten im Map-Editor gebraucht)
+    "objekte.js",     // Objekte auf der Map
+    "houses.js",      // Haus-Bauteile
+    "haeuser.js",     // fertige Häuser für den Map-Editor
+    "world.js",       // Welt = Gelände + Straßen + Vegetation + Häuser; Testfläche 24 km
+    "sceneio.js",     // Map als .txt exportieren/importieren, automatisch speichern
+    "input.js",       // Tastatur und Controller
+    "carmesh.js",     // Mesh-Baukasten aus Raycrrs Auto-Ersteller (Loop Cut, Extrude, Felgen-Modifier)
+    "planemesh.js",   // Flugzeug-Baukasten: Rumpf, Flügel, Triebwerk (gedrehte Felge), Fahrwerk
+    "flugzeug.js",    // Flugzeug-Werte (Specs), Liste im Speicher
+    "planebau.js",    // Flugzeug-Ersteller: Modellieren
+    "planeeditor.js", // Flugzeug-Ersteller: Liste, Reiter Modell und Specs
+    "flight.js",      // Testflug: Flugmodell, Fahrwerk, Hebel, künstlicher Horizont
+    "editor.js",      // Map-Editor
+    "menu.js",        // Hauptmenü
+    "main.js"         // Hülle: Start, Zustände, Schleife, Gestaltung
+  ];
+
+  var stamp = "";
+  try { var m = /[?&]v=([^&]+)/.exec(document.currentScript.src); if (m) stamp = m[1]; } catch (e) {}
+  var q = stamp ? "?v=" + stamp : "", host = null, mod = null, token = 0;
+  var CS = window.CSImport || (window.CSImport = { map: {}, done: false,
+    add: function (o) { for (var k in o) if (!(k in this.map)) this.map[k] = o[k]; },
+    ensure: function () { if (this.done) return; this.done = true; var s = document.createElement("script"); s.type = "importmap"; s.textContent = JSON.stringify({ imports: this.map }); document.head.appendChild(s); } });
+  (function () {
+    var imp = { "three": "./lib/three/three.module.min.js" + q, "three/addons/": "./lib/three/addons/" };
+    MODULES.forEach(function (f) { imp["ef/" + f] = "./eurofly/src/" + f + q; });
+    CS.add(imp);
+  })();
+  function fail(el, e) {
+    el.innerHTML = '<div style="position:fixed;inset:0;z-index:30;background:#111214;color:#bbb;display:flex;align-items:center;justify-content:center;font:600 15px system-ui;padding:24px;text-align:center">' +
+      "Euro Flight Simulator konnte nicht geladen werden. / Euro Flight Simulator could not be loaded.<br>" + String((e && e.message) || e) + "</div>";
+  }
+  window.EuroFly = {
+    mount: function (el, lang) {
+      host = el; var my = ++token;
+      el.innerHTML = '<div style="position:fixed;inset:0;z-index:30;background:#111214"></div>';
+      CS.ensure();
+      import("ef/main.js").then(function (m) { mod = m; if (host === el && my === token) m.mount(el, lang, stamp); }).catch(function (e) { if (host === el) fail(el, e); });
+    },
+    unmount: function () { token++; if (mod) mod.unmount(); host = null; }
+  };
+})();
