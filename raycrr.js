@@ -33,7 +33,8 @@
     "carmesh.js",     // Auto-Baukasten: Mesh, Loop Cut, Extrude, Radhaus-Boolean (seit v0.30)
     "carbau.js",      // Auto-Baukasten: Modellier-Oberfläche (seit v0.30)
     "motorsound.js",
-    "curbsound.js",   // Curb-Rattern beim Überfahren (seit v0.16)  // Motorsound-Synthesizer, läuft beim Fahren live (seit v0.31)
+    "curbsound.js",   // Curb-Rattern beim Überfahren (seit v0.16)
+    "reifensound.js", // Reifen-Quietschen beim Blockieren (seit v0.21.2)  // Motorsound-Synthesizer, läuft beim Fahren live (seit v0.31)
     "carsound.js",    // Auto-Ersteller: Reiter Sound (seit v0.31)
     "spielautos.js",  // Autos im Spiel: Preis, Lackfarben, Fahrwerte + Modell + Sound (seit v0.31.2)
     "autohaus.js",    // Auto kaufen im Spiel (seit v0.31.2)

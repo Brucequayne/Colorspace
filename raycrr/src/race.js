@@ -4,7 +4,7 @@
 //   Tor = { x, z, y, a (Fahrtrichtung in rad, vorwärts = (sin a, cos a)), w (Breite in m) }
 // Runden-Modus: Start ist zugleich Ziel, eine Runde = alle Checkpoints in Reihenfolge, dann wieder durchs Start-Tor.
 // One-Way: Start → Checkpoints → Ziel. Ein Tor zählt nur, wenn man es in Fahrtrichtung durchfährt und es das nächste ist.
-// Bestzeiten je Strecke in raycrr-best-v2: { [Schlüssel]: { lap: Beste Runde, run: Bester Lauf (One-Way), race: { [Runden]: Gesamtzeit } } },
+// Bestzeiten je Strecke (seit v0.21.2 je Strecke UND Auto: Schlüssel + "#" + Auto) in raycrr-best-v2: { [Schlüssel]: { lap: Beste Runde, run: Bester Lauf (One-Way), race: { [Runden]: Gesamtzeit } } },
 // lap/run = { t, splits: [Zeit je Checkpoint], car: Name, g: Ghost-Spur }. Ghost-Spur = flache Liste [ms, x, y, z (cm), qx, qy, qz, qw (×10000)] alle 50 ms.
 import * as THREE from "three";
 import { store, clamp, L2, tl } from "rc/core.js";
@@ -34,6 +34,15 @@ export function raceKey(r, prefix) {
   return (prefix || "map") + "|" + r.mode + "|" + (h >>> 0).toString(36);
 }
 export function bestOf(key) { return store.get(BEST_KEY, {})[key] || {}; }
+// Seit v0.21.2 gelten Bestzeiten je Auto: Schlüssel = Strecke + "#" + Auto. Alte Einträge ohne Auto werden beim ersten Fahren
+// dem Auto zugeordnet, mit dem sie gefahren wurden (Feld car), damit keine Zeit verloren geht.
+export function bestOfCar(key, carKey, carName) {
+  const all = store.get(BEST_KEY, {}), k = key + "#" + carKey;
+  if (all[k]) return all[k];
+  const alt = all[key], e = {};
+  if (alt) { if (alt.lap && alt.lap.car === carName) e.lap = alt.lap; if (alt.run && alt.run.car === carName) e.run = alt.run; }
+  return e;
+}
 function saveBest(key, e) { const all = store.get(BEST_KEY, {}); all[key] = e; store.set(BEST_KEY, all); }
 
 // Tor an der Straße unter (x, z): Mitte der Fahrbahn, Richtung der Straße, Breite = Fahrbahn + Gehwege + Rand. null = keine Straße in der Nähe
@@ -110,7 +119,7 @@ export class GateMarkers {
 
 // ---------- Ein Rennen ----------
 export class RaceRun {
-  constructor(race, key, carName) { this.r = race; this.key = key; this.car = carName || ""; this.best = bestOf(key); this.reset(); }
+  constructor(race, key, carName, carKey) { this.r = race; this.car = carName || ""; this.key = carKey ? key + "#" + carKey : key; this.best = carKey ? bestOfCar(key, carKey, this.car) : bestOf(key); this.reset(); }
   get lapMode() { return this.r.mode === "lap"; }
   gateAt(i) { return i < this.r.cps.length ? this.r.cps[i] : this.lapMode ? this.r.start : this.r.finish; }
   nextId() { if (this.state === "ready") return "start"; if (this.state !== "run") return null; return this.next < this.r.cps.length ? this.next : this.lapMode ? "start" : "finish"; }

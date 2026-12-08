@@ -123,6 +123,8 @@ export class Car {
     const maxA = d.steer * DEG / (1 + Math.max(0, Math.abs(vf) - 8) / 22 * d.steerSens), tgt = -ctl.steer * maxA;
     this.steerA += clamp(tgt - this.steerA, -d.steerRate * dt, d.steerRate * dt);
     this.thrS = lerp(this.thrS, ctl.throttle, 1 - Math.exp(-dt * 2.5));   // geglättetes Gas für die Schaltpunkte
+    // Handbremse (seit v0.21.2): Stärke hbK zieht schnell an und lässt nach dem Lösen langsam nach, damit der Drift weiterläuft
+    this.hbK = (this.hbK || 0) + ((ctl.hand ? 1 : 0) - (this.hbK || 0)) * (1 - Math.exp(-dt * (ctl.hand ? 30 : 5)));
     // Gangwahl und Rückwärts
     this.autoShift(dt, vf, ctl);
     const rev = this.gear === -1, sw = rev && !this.manual, brk = sw ? ctl.throttle : ctl.brake; let thr = sw ? ctl.brake : ctl.throttle;   // manuell: auch im R ist W Gas
@@ -165,6 +167,7 @@ export class Car {
       // Antriebs- und Bremsmoment für dieses Rad
       let tq = 0;
       if (drv.indexOf(w) >= 0) tq = wheelTq * (d.drive === "awd" ? (w.front ? d.awdFront : 1 - d.awdFront) : 1) / 2;
+      if (ctl.hand && !w.front) tq = 0;   // Handbremse: hinten ausgekuppelt wie beim echten Handbremsen-Drift
       let bt = brk * d.brake * (w.front ? d.bias : 1 - d.bias) * 2; if (d.abs && w.sr < -0.14 && Math.abs(this.v.dot(fwd)) > 2) bt *= 0.3; if (ctl.hand && !w.front) bt += d.hand;   // ABS lässt blockierende Räder kurz los
       w.steer = w.front ? this.steerA : 0;
       if (comp <= 0) {   // Rad in der Luft: dreht frei weiter
@@ -192,7 +195,8 @@ export class Car {
       let fx = mu * Fz * Math.sin(d.tire.Cx * Math.atan(d.tire.Bx * sr));
       const sa = Math.atan2(vy, Math.max(Math.abs(vl), 2.5));
       let fy = -mu * Fz * Math.sin(d.tire.C * Math.atan(d.tire.B * sa));
-      const lim = mu * Fz, tot = Math.hypot(fx, fy);
+      if (!w.front && this.hbK > 0.01) { fy *= 1 - 0.55 * this.hbK; fx *= 1 - 0.35 * this.hbK; }   // Handbremse: Heck verliert Seitenhalt und bremst weniger stark → dreht ein statt nur zu bremsen
+      const lim = mu * Fz * (w.front ? 1 : 1 - 0.25 * this.hbK), tot = Math.hypot(fx, fy);
       if (tot > lim) { fx *= lim / tot; fy *= lim / tot; }
       // Rollwiderstand
       fx -= Math.sign(vl) * Math.min(1, Math.abs(vl) / 0.5) * g.rr * Fz;

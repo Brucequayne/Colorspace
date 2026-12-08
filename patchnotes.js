@@ -501,6 +501,17 @@ window.PATCHNOTES = {
       en: ["WeFX is here: a new video tool for creative effects, built like Frame Painter (large preview, player with I/O range, fullscreen, foldable bar)", "Effect chain: effects work one after another from top to bottom, each gets the result of the one before. Change the order by drag and drop on the handle or with the arrow keys", "Every effect has its own sliders, a mix slider for its strength, and can be switched off, duplicated and reset", "First three effects: wave, RGB split and pixel (blocks or dot grid)", "Export as Full HD MP4 at 24, 25, 30 or 60 frames per second, with sound and only inside the I/O range, plus single frame as PNG", "Each effect lives in its own file, so effects can grow as deep as needed later without making the tool shaky"] }
   ],
   raycrr: [
+    { v: "0.21.2", t: "2026-12-08T11:00:00+01:00",
+      de: ["Bestzeiten und Ghost gelten jetzt je Auto. In der Auto-Wahl steht deine Bestzeit mit dem gewählten Auto, in der Streckenliste die schnellste Zeit mit dem Auto dazu. Alte Bestzeiten gehören dem Auto, mit dem sie gefahren wurden.",
+           "Neue Einstellung Lenkdämpfung (Standard 30 %): Bei hohem Tempo wird der größte Lenkeinschlag kleiner, die Lenkung selbst bleibt gleich schnell. Gilt auch für den Controller.",
+           "Controller: LB (Xbox) bzw. L1 (PlayStation) wechselt die Kamera.",
+           "Handbremse wie in echt: Die Hinterräder blockieren, verlieren Seitenhalt und sind ausgekuppelt, das Heck kommt herum. Nach dem Lösen kehrt der Grip kurz verzögert zurück, so lässt sich der Drift mit Gas und Gegenlenken halten.",
+           "Reifen quietschen, wenn sie blockieren (Noahs Sounds): erst nach 0,3 s Vollbremsung, nie bei Bremsdruck bis 90 % und nie mit ABS. Kurz vor dem Stillstand einer Vollbremsung geradeaus spielt der eigene Stopp-Sound. Die Handbremse quietscht ebenfalls."],
+      en: ["Best times and ghost now count per car. The car selection shows your best time with the chosen car, the track list shows the fastest time together with the car. Old best times belong to the car they were set with.",
+           "New setting steering damping (default 30 %): at high speed the maximum steering angle gets smaller while steering stays just as quick. Also applies to controllers.",
+           "Controller: LB (Xbox) or L1 (PlayStation) switches the camera.",
+           "Handbrake like the real thing: the rear wheels lock, lose side grip and are declutched, so the rear comes round. After release grip returns with a short delay, so you can hold the drift with throttle and countersteer.",
+           "Tyres squeal when they lock (Noah's sounds): only after 0.3 s of full braking, never with brake pressure up to 90 % and never with ABS. Just before stopping from full braking in a straight line the dedicated stop sound plays. The handbrake squeals too."] },
     { v: "0.21.1", t: "2026-12-07T04:00:00+01:00",
       de: ["Neuer Standard-Look: Noahs überarbeiteter Look (radiale Bewegungsunschärfe, mehr Lebendigkeit, weichere Vignette).",
            "Rennen 1 Valley Run: überarbeitete Strecke mit deutlich mehr Vegetation und angepassten Straßen."],

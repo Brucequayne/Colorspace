@@ -34,6 +34,7 @@ const CSS = `
 .rc-root .rc-pkloc,.rc-root .rc-pkcars button.rc-pkloc{color:#FF5A4C!important}
 .rc-pkr{position:absolute;right:4vw;top:22px;width:340px;max-height:calc(100vh - 120px);overflow-y:auto;background:rgba(22,23,26,.9);border-right:4px solid #ED6A5E;padding:14px 16px}
 .rc-pkr h3{margin:0 0 6px;font-size:22px;color:#fff}.rc-pkr h4{margin:6px 0 2px;color:#C6C5B9;font-size:13px}
+.rc-pkbest{margin:10px 0 2px;font-size:13px;color:#C6C5B9}.rc-pkbest b{color:#fff;font-size:15px}.rc-menu .rc-pkbest{color:var(--rc-dim)}
 .rc-pkstats{display:flex;flex-direction:column;gap:5px;margin-top:6px}.rc-pkstats>div{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:13px;color:#C6C5B9}.rc-pkstats b{color:#fff;font-variant-numeric:tabular-nums;text-align:right}
 .rc-pkbar{grid-column:1/3;display:block;height:4px;background:#34383C}.rc-pkbar b{display:block;height:100%;background:#62929E}
 .rc-pkgo{position:absolute;left:50%;bottom:34px;transform:translateX(-50%);font-size:20px!important;padding:14px 42px!important}
@@ -705,7 +706,7 @@ export function mount(host, lang, stamp) {
   const engine = new Engine(root), ui = el("div", "rc-ui"); root.appendChild(ui);
   // seit v0.21: alle Einstellungen einmal zurück auf Standard (Version SET_V); die Grafik-Voreinstellung (preset) wird danach im Hauptmenü gefragt
   const SET_V = 21; let gesp = store.get(KEYS.settings, {}); if (!gesp || gesp.v !== SET_V) { gesp = { v: SET_V }; store.set(KEYS.settings, gesp); }
-  const settings = Object.assign({ shadows: "low", scale: 1, drive: "rwd", grass: 100, steerSmooth: 10, manual: false, fov: 53.5, look: 100, shadowDist: "near", dof: true, fov191: true }, gesp);
+  const settings = Object.assign({ shadows: "low", scale: 1, drive: "rwd", grass: 100, steerSmooth: 10, steerDamp: 30, manual: false, fov: 53.5, look: 100, shadowDist: "near", dof: true, fov191: true }, gesp);
   if (!settings.fov191) { if (settings.fov === 55) settings.fov = 53.5; settings.fov191 = true; store.set(KEYS.settings, settings); }   // v0.19.1: neue Standard-Kamera (Noah) mit 53,5° – wer nie etwas verstellt hatte, bekommt sie   // steerSmooth: Lenkglättung in % (seit Raycrr v0.13)
   if (settings.shadows === true) settings.shadows = "low"; else if (settings.shadows !== false && !["low", "mid", "high"].includes(settings.shadows)) settings.shadows = "low";   // seit v0.17.2: Stufen statt An/Aus (An = Niedrig)
   engine.quality({ shadows: settings.shadows, scale: settings.scale, shadowDist: settings.shadowDist || "near" });

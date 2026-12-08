@@ -2,6 +2,7 @@
 // Fahren: W/↑ Gas, S/↓ Bremse (im Stand: rückwärts), A/D bzw. ←/→ lenken, Leertaste Handbremse.
 // Controller (Standard-Belegung): rechter Trigger Gas, linker Trigger Bremse, linker Stick lenken, A (oder X) Handbremse, Start Pause.
 // Manuelle Schaltung (seit v0.15): B hoch, A runter, Handbremse dann nur X.
+// Seit v0.21.2: LB (Xbox) / L1 (PlayStation) wechselt die Kamera wie C.
 import { clamp } from "rc/core.js";
 
 export class Input {
@@ -17,7 +18,7 @@ export class Input {
   poll() { const ps = navigator.getGamepads ? navigator.getGamepads() : []; this.pad = null; for (const p of ps) if (p && p.connected) { this.pad = p; break; } return this.pad; }
   // Fahrbefehle (0 … 1, Lenkung -1 … 1, + = rechts)
   drive(dt, manual) {
-    const p = this.poll(), o = { throttle: 0, brake: 0, steer: 0, hand: false, pause: false, up: false, down: false };
+    const p = this.poll(), o = { throttle: 0, brake: 0, steer: 0, hand: false, pause: false, up: false, down: false, cam: false };
     let ks = (this.k("KeyD", "ArrowRight") ? 1 : 0) - (this.k("KeyA", "ArrowLeft") ? 1 : 0);
     // Tastatur-Lenkung weich ein- und ausblenden (zurück zur Mitte schneller)
     const rate = ks === 0 || Math.sign(ks) !== Math.sign(this.steer) ? 5 : 2.6;
@@ -33,6 +34,7 @@ export class Input {
       if (manual) { if (bB && !this.prevB) o.up = true; if (bA && !this.prevA) o.down = true; }
       this.prevA = bA; this.prevB = bB;
       const st = !!(p.buttons[9] && p.buttons[9].pressed); if (st && !this.prevStart) o.pause = true; this.prevStart = st;
+      const lb = !!(p.buttons[4] && p.buttons[4].pressed); if (lb && !this.prevLB) o.cam = true; this.prevLB = lb;
     }
     return o;
   }

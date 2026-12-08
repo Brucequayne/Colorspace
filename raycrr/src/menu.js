@@ -51,6 +51,8 @@ addTexts({
   sShDistH: L2("Wie weit Schatten zu sehen sind. Weiter = Schatten auch weit vorne, dafür etwas gröber und mehr Grafikleistung.", "How far shadows are visible. Farther = shadows far ahead too, but a bit coarser and more graphics load."),
   sGear: L2("Schaltung", "Gearbox"), sAuto: L2("Automatik", "Automatic"), sMan: L2("Manuell", "Manual"),
   sGearH: L2("Manuell: Umschalt hoch, F runter (über N bis R), Tanken dann mit G. Controller: B hoch, A runter, Handbremse X.", "Manual: Shift up, F down (via N to R), refuel with G then. Controller: B up, A down, handbrake X."),
+  sDamp: L2("Lenkdämpfung", "Steering damping"), sDampH: L2("Begrenzt den größten Lenkeinschlag bei hohem Tempo (lenkt nicht langsamer). Wirkt ab 30 km/h, bei 180 km/h voll – auch mit dem Controller. 0 % = aus.", "Limits the maximum steering angle at high speed (does not steer slower). Starts at 30 km/h, full at 180 km/h – also with a controller. 0 % = off."),
+  pkBest: L2("Deine Bestzeit mit diesem Auto", "Your best time with this car"), trBestCar: L2("{t} mit {c}", "{t} with {c}"),
   sSteer: L2("Lenkglättung", "Steering smoothing"), sSteerH: L2("Glättet die Tastatur-Lenkung ab 60 km/h, je schneller desto stärker. 0 % = aus, 100 % = Standard, 200 % = sehr weich.", "Smooths keyboard steering from 60 km/h, stronger the faster you go. 0 % = off, 100 % = default, 200 % = very soft."),
   sShadow: L2("Schatten", "Shadows"), sScale: L2("Auflösung", "Resolution"), sOn: L2("An", "On"), sOff: L2("Aus", "Off"), sLow: L2("Niedrig", "Low"), sMid: L2("Mittel", "Medium"), sHigh: L2("Hoch", "High"),
   sShadowH: L2("Niedrig = wie bisher (weich, großer Bereich). Mittel und Hoch: schärfere, genauere Schatten nahe am Auto, kosten mehr Grafikleistung.", "Low = as before (soft, large area). Medium and High: sharper, more precise shadows near the car, cost more graphics performance."),
@@ -79,6 +81,7 @@ export class Menu {
       '<label>' + t("sFov") + ' <b id="rc-sfv">' + String(s.fov == null ? KAMERA_STD.fov : s.fov).replace(".", PR.lang === "en" ? "." : ",") + '°</b></label><input type="range" class="rc-srange" data-sset="fov" min="40" max="100" step="0.5" value="' + (s.fov == null ? KAMERA_STD.fov : s.fov) + '"><p class="rc-dim rc-shint2">' + t("sFovH") + "</p>" +
       '<label>' + t("sLook") + ' <b id="rc-slk">' + (s.look == null ? 100 : s.look) + ' %</b></label><input type="range" class="rc-srange" data-sset="look" min="0" max="100" step="1" value="' + (s.look == null ? 100 : s.look) + '"><p class="rc-dim rc-shint2">' + t("sLookH") + "</p>" +
       '<label>' + t("sSteer") + ' <b id="rc-ssv">' + s.steerSmooth + ' %</b></label><input type="range" class="rc-srange" data-sset="steerSmooth" min="0" max="30" step="1" value="' + s.steerSmooth + '"><p class="rc-dim rc-shint2">' + t("sSteerH") + "</p>" +
+      '<label>' + t("sDamp") + ' <b id="rc-sdv">' + (s.steerDamp == null ? 30 : s.steerDamp) + ' %</b></label><input type="range" class="rc-srange" data-sset="steerDamp" min="0" max="100" step="5" value="' + (s.steerDamp == null ? 30 : s.steerDamp) + '"><p class="rc-dim rc-shint2">' + t("sDampH") + "</p>" +
       "</details>" +
       '<a class="rc-mlink" href="#">← ' + t("mBack") + "</a></div>" +
       '<button class="rc-reset" data-m="reset">' + t("mReset") + "</button>" +
@@ -87,7 +90,7 @@ export class Menu {
       '<div class="rc-mfoot"><span>' + t("mFoot").replace("{v}", PR.VERSION) + "</span></div>");
     app.ui.appendChild(this.root);
     this.root.addEventListener("click", (e) => this.click(e));
-    this.root.addEventListener("input", (e) => { const k = e.target.getAttribute && e.target.getAttribute("data-sset"); if (!k) return; const S = this.app.settings; S[k] = +e.target.value; store.set(KEYS.settings, S); const em = this.root.querySelector(k === "fov" ? "#rc-sfv" : k === "look" ? "#rc-slk" : "#rc-ssv"); if (em) em.textContent = String(S[k]).replace(".", PR.lang === "en" ? "." : ",") + (k === "fov" ? "°" : " %"); });
+    this.root.addEventListener("input", (e) => { const k = e.target.getAttribute && e.target.getAttribute("data-sset"); if (!k) return; const S = this.app.settings; S[k] = +e.target.value; store.set(KEYS.settings, S); const em = this.root.querySelector(k === "fov" ? "#rc-sfv" : k === "look" ? "#rc-slk" : k === "steerDamp" ? "#rc-sdv" : "#rc-ssv"); if (em) em.textContent = String(S[k]).replace(".", PR.lang === "en" ? "." : ",") + (k === "fov" ? "°" : " %"); });
     this.root.addEventListener("change", (e) => { const id = e.target.getAttribute && e.target.getAttribute("data-laps"); if (id) { const R = store.get(RUNDEN_KEY, {}); R[id] = +e.target.value; store.set(RUNDEN_KEY, R); } });
     // Auto-Vorschau drehen: Ziehen auf freier Fläche (nicht in den Feldern)
     this.onPD = (e) => { if (!this.pk || e.target.closest(".rc-pkl,.rc-pkr,.rc-pkhead,.rc-pkgo")) return; this.pk.drag = e.clientX; this.pk.spin = 0; };
@@ -122,10 +125,12 @@ export class Menu {
   }
   // Rennstrecken (seit Raycrr v0.12): eingebaute Strecken + eigene Editor-Map, Bestzeit je Strecke, Auto-Wahl
   tracks() {
-    const all = store.get(BEST_KEY, {}), best = (pre) => { let lap = null, run = null; Object.keys(all).forEach((k) => { if (k.indexOf(pre + "|") !== 0) return; const e = all[k]; if (e.lap && (lap == null || e.lap.t < lap)) lap = e.lap.t; if (e.run && (run == null || e.run.t < run)) run = e.run.t; }); return { lap: lap, run: run }; };
+    // Liste: schnellste Zeit über alle Autos (seit v0.21.2 mit Automodell); die Zeit des gewählten Autos steht in der Auto-Wahl
+    const all = store.get(BEST_KEY, {}), best = (pre) => { let lap = null, run = null; Object.keys(all).forEach((k) => { if (k.indexOf(pre + "|") !== 0) return; const e = all[k]; if (e.lap && (lap == null || e.lap.t < lap.t)) lap = e.lap; if (e.run && (run == null || e.run.t < run.t)) run = e.run; }); return { lap: lap, run: run }; };
+    const mitAuto = (x) => x.car ? t("trBestCar").replace("{t}", fmtTime(x.t)).replace("{c}", x.car) : fmtTime(x.t);
     const RN = store.get(RUNDEN_KEY, {});
     const row = (id, name, info, mode, laps, pre) => {
-      const b = best(pre), bt = mode === "one" ? (b.run != null ? t("trBestRun").replace("{t}", fmtTime(b.run)) : t("trNone")) : (b.lap != null ? t("trBestLap").replace("{t}", fmtTime(b.lap)) : t("trNone"));
+      const b = best(pre), bt = mode === "one" ? (b.run != null ? t("trBestRun").replace("{t}", mitAuto(b.run)) : t("trNone")) : (b.lap != null ? t("trBestLap").replace("{t}", mitAuto(b.lap)) : t("trNone"));
       // Rundkurs (seit v0.17): Rundenzahl 1–20 selbst wählen, gemerkt je Strecke
       const n = Math.max(1, Math.min(20, RN[id] || laps || 1));
       const m = mode === "one" ? "<i>" + t("trOne") + "</i>" : '<label class="rc-trlaps"><select data-laps="' + esc(id) + '">' + Array.from({ length: 20 }, (_, k) => '<option value="' + (k + 1) + '"' + (k + 1 === n ? " selected" : "") + ">" + (k + 1) + "</option>").join("") + "</select>" + t("trLaps") + "</label>";
@@ -188,11 +193,23 @@ export class Menu {
     h += '<div class="rc-pkl"><div class="rc-pkcars">' + sp.map(item).join("") + "</div>" + (lo.length ? "<h4>" + t("pkLocal") + '</h4><div class="rc-pkcars">' + lo.map(item).join("") + "</div>" : "") + "</div>";
     h += '<div class="rc-pkr"><h3' + (c.spiel ? "" : ' class="rc-pkloc"') + ">" + esc(c.name) + "</h3>" +
       "<h4>" + t("pkLack") + ": " + esc(c.spiel ? farbName(A, P.l) : t("pkOwn")) + '</h4><div class="rc-lack">' + A.farben.map((f, i) => '<button data-pkl="' + i + '" title="' + esc(tl(f[0])) + '" aria-pressed="' + (i === P.l) + '" style="background:' + f[1] + '"></button>').join("") + "</div>" +
-      '<div class="rc-pkstats" id="rc-pkstats">' + this.statsHTML(A.def, c.k) + "</div></div>";
+      this.bestHTML(S, c) + '<div class="rc-pkstats" id="rc-pkstats">' + this.statsHTML(A.def, c.k) + "</div></div>";
     h += '<button class="rc-pri rc-pkgo" data-m="pkgo">' + t("pkGo") + ' →</button><p class="rc-pkdrag">' + t("pkDrag") + "</p>";
     let box = this.root.querySelector(".rc-pick"); if (!box) { box = el("div", "rc-pick", ""); this.root.appendChild(box); }
     box.innerHTML = h;
     if (!KENN.has(c.k)) { clearTimeout(this.kT); this.kT = setTimeout(() => { let k = null; try { k = kennwerte(A.def); } catch (e) { k = {}; } KENN.set(c.k, k); if (this.pk && this.pk.c === c) { const s = this.root.querySelector("#rc-pkstats"); if (s) s.innerHTML = this.statsHTML(A.def, c.k); } }, 60); }
+  }
+  // Bestzeit des gewählten Autos auf dieser Strecke (seit v0.21.2 gelten Bestzeiten je Auto)
+  carKey(c) { return c.spiel ? c.k : "l:" + (c.a.def.name || c.name); }
+  bestHTML(S, c) {
+    if (this.uebung) return "";
+    const pre = S.id === "editor" ? "e:" + ((this.eigeneMap() || {}).name || "map") : "b:" + S.id, ck = "#" + this.carKey(c), one = this.lapMode(S) === "one", all = store.get(BEST_KEY, {}), nm = c.a.def.name || c.name;
+    let b = null;
+    Object.keys(all).forEach((k) => {
+      if (k.indexOf(pre + "|") !== 0) return; const e = all[k], own = k.slice(-ck.length) === ck, alt = k.indexOf("#") < 0;
+      [one ? e.run : e.lap].forEach((x) => { if (x && (own || (alt && x.car === nm)) && (!b || x.t < b.t)) b = x; });
+    });
+    return '<p class="rc-pkbest">' + t("pkBest") + ": <b>" + (b ? fmtTime(b.t) : t("trNone")) + "</b></p>";
   }
   // die wichtigsten Fahrzeugwerte; Balken mit festen Skalen (vergleichbar zwischen allen Autos)
   statsHTML(d0, key) {
@@ -222,7 +239,7 @@ export class Menu {
     const P = this.pk; if (!P) return; const c = P.c, S = P.S;
     store.set(WAHL_KEY, { k: c.k, l: P.l });
     const def = c.spiel ? lackiert(c.a, P.l) : JSON.parse(JSON.stringify(loadCars().list[+c.k.slice(2)]));
-    const ex = { carDef: def }; if (this.uebung) { ex.race = false; ex.practice = true; } else if (this.lapMode(S) === "lap") ex.laps = this.laps(S);
+    const ex = { carDef: def, carKey: this.carKey(c) }; if (this.uebung) { ex.race = false; ex.practice = true; } else if (this.lapMode(S) === "lap") ex.laps = this.laps(S);
     this.app.raceTrack(S, ex);
   }
   click(e) {

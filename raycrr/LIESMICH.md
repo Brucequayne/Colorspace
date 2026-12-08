@@ -339,3 +339,10 @@ Große Schlüssel (Liste `BIG` in `src/core.js`) liegen in IndexedDB (Datenbank 
 ## Update v0.21.1 (07.12.2026)
 - `LOOK_STD` (post.js) = Noahs dritter Export (Raycrr_Kamera_Look.json vom 07.12.2026). Kamera im Export war identisch mit `KAMERA_STD`, daher unverändert.
 - `strecken/Rennen_1_Valley_Run.txt` durch Noahs überarbeitete Fassung ersetzt (Start, Tore, Objekte gleich; Straßen, Gelände und Vegetation neu).
+
+## Update v0.21.2 (08.12.2026)
+- Bestzeiten je Auto: Schlüssel in `raycrr-best-v2` = Streckenschlüssel + `#` + Auto (`opts.carKey` aus der Auto-Wahl: Spielauto `c.k`, eigenes Auto `l:<Name>`). `bestOfCar()` (race.js) übernimmt alte Einträge ohne Auto für das Auto, das im Feld `car` steht. Menü: Liste zeigt die schnellste Zeit mit Auto, Auto-Wahl `bestHTML()` die Zeit des gewählten Autos.
+- Lenkdämpfung `settings.steerDamp` (0–100 %, Standard 30): `Drive.daempfung(kmh)` multipliziert den Lenkbefehl (Tastatur und Controller, nicht Maussteuerung) mit `1 − s · 0,65 · (kmh − 30)/150` → begrenzt den Einschlag, nicht die Lenkgeschwindigkeit.
+- Controller LB / L1 (`buttons[4]`) = Kamera wie C (`inp.cam` in input.js).
+- Handbremse (car.js): `hbK` (schnell an, langsam aus), Hinterräder ohne Antrieb, Seitenkraft −55 %, Längskraft −35 %, Haftgrenze −25 % (jeweils mal hbK).
+- `reifensound.js`: Noahs `sounds/reifenbremsen.wav` (Schleife 0,6–2,8 s mit vorberechneter Überblendung) und `reifenbremsen_2.wav` (einmal, wenn das Auto in ≈ 1,55 s steht, Vollbremsung geradeaus). „Blockiert“ = Schlupf < −0,2 (über dem Haftpunkt des Reifenmodells). Bremse nur > 90 %, nach 0,3 s, ohne ABS; Handbremse nach 0,3 s (auch mit ABS). Lautstärke der Dateien unverändert, nur bei wenig Tempo leiser.

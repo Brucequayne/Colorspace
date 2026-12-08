@@ -1,6 +1,7 @@
 // ===== drive.js · Testfahrt: Auto auf der Strecke, Verfolgerkamera (3rd Person), Anzeige =====
 import { MotorSound, audioCtx, sndOf } from "rc/motorsound.js";
 import { CurbSound } from "rc/curbsound.js";
+import { ReifenSound } from "rc/reifensound.js";   // Reifen-Quietschen (seit v0.21.2)
 import * as THREE from "three";
 import { Verfolger, kameraWerte } from "rc/kamera.js";
 import { ladeLook, lookWerte, lookNeutral, Aufnahme } from "rc/replay.js";
@@ -31,7 +32,7 @@ import { capOf } from "rc/car.js";
 import { save, persist } from "rc/save.js";
 
 addTexts({
-  dHelp: L2("W/↑ Gas · S/↓ Bremse, im Stand rückwärts · A/D lenken · J Maussteuerung · Leertaste Handbremse · T Tempomat (Q/E −/+ 5 km/h) · F tanken · C Kamera (Mausrad: Abstand) · M Motorsound · Alt halten: umschauen · R zurück zum Start · Esc Pause", "W/↑ throttle · S/↓ brake, reverse when stopped · A/D steer · J mouse steering · Space handbrake · T cruise control (Q/E −/+ 5 km/h) · F refuel · C camera (wheel: distance) · M engine sound · hold Alt: look around · R back to start · Esc pause"),
+  dHelp: L2("W/↑ Gas · S/↓ Bremse, im Stand rückwärts · A/D lenken · J Maussteuerung · Leertaste Handbremse · T Tempomat (Q/E −/+ 5 km/h) · F tanken · C Kamera (Mausrad: Abstand, Controller LB/L1) · M Motorsound · Alt halten: umschauen · R zurück zum Start · Esc Pause", "W/↑ throttle · S/↓ brake, reverse when stopped · A/D steer · J mouse steering · Space handbrake · T cruise control (Q/E −/+ 5 km/h) · F refuel · C camera (wheel: distance, controller LB/L1) · M engine sound · hold Alt: look around · R back to start · Esc pause"),
   dTank: L2("Tank", "Fuel"), dAkku: L2("Akku", "Battery"), dEvF: L2("E-Auto: auf einer Ladeplatte anhalten, dann lädt der Akku.", "Electric car: stop on a charging pad to charge the battery."),
   dLaedt: L2("⚡ Lädt · {p} %", "⚡ Charging · {p} %"), dEmptyE: L2("Akku leer! Zu einer Ladeplatte schieben lassen (R = zurück zum Start).", "Battery empty! R = back to start."), dConsE: L2("{n} kWh/100 km · Ø {a} · Reichweite {r} km", "{n} kWh/100 km · avg {a} · range {r} km"), dCruise: L2("Tempomat {v} km/h", "Cruise {v} km/h"), dCruiseOff: L2("Tempomat aus", "Cruise off"), dCruiseMin: L2("Tempomat ab 20 km/h", "Cruise control from 20 km/h"),
   dHelpM: L2("Manuelle Schaltung: Umschalt hoch · F runter (über N in R) · G tanken · Controller: B hoch, A runter, X Handbremse", "Manual gearbox: Shift up · F down (via N to R) · G refuel · controller: B up, A down, X handbrake"),
@@ -59,7 +60,7 @@ export class Drive {
     // seit v0.26: Auto aus dem Auto-Ersteller (gewähltes Auto, oder das übergebene bei der Probefahrt)
     const ak = aktuellesAuto(), def = this.opts.carDef || ak.def;
     this.car = new Car(this.world, def); this.car.fuelX = ak.fuelX; this.consS = 0;
-    { const ac = audioCtx(); this.msnd = ac ? new MotorSound(sndOf(this.car.def), ac) : null; if (this.msnd) this.msnd.red = this.car.def.engine.red; this.csnd = new CurbSound(ac, PR.stamp); }   /* Curb-Rattern (seit v0.16) */   /* Motorsound live (seit v0.31), M = stumm */
+    { const ac = audioCtx(); this.msnd = ac ? new MotorSound(sndOf(this.car.def), ac) : null; if (this.msnd) this.msnd.red = this.car.def.engine.red; this.csnd = new CurbSound(ac, PR.stamp); this.rsnd = new ReifenSound(ac, PR.stamp); }   /* Curb-Rattern (seit v0.16) */   /* Motorsound live (seit v0.31), M = stumm */
     this.zoom = 7.4; this.onWh = (e) => { if (this.paused) return; e.preventDefault(); this.zoom = clamp(this.zoom * Math.exp(e.deltaY * 0.0012), 3.2, 26); };   /* seit v0.31.3: eine Außenansicht, Mausrad = Abstand */
     this.app.engine.renderer.domElement.addEventListener("wheel", this.onWh, { passive: false });
     this.camMode = 0; this.paused = false;
@@ -82,7 +83,7 @@ export class Drive {
     if (this.uebung) this.gates.build(this.world.race, { next: -1, done: 0, dim: true });
     if (this.raceOn) {
       const pre = this.opts.track && this.opts.track.id !== "editor" ? "b:" + this.opts.track.id : "e:" + (this.world.name || "map");
-      this.run = new RaceRun(RC, raceKey(RC, pre), this.car.def.name); this.ghost = new Ghost(this.world, this.car.def);
+      this.run = new RaceRun(RC, raceKey(RC, pre), this.car.def.name, this.opts.carKey || this.car.def.name);   /* Bestzeit je Auto (seit v0.21.2) */ this.ghost = new Ghost(this.world, this.car.def);
     }
     this.prevP = new THREE.Vector3(); this.stS = 0; this.stM = 0;
     // Maussteuerung (seit v0.12, Taste J): Zielrichtung aimYaw folgt der Maus, das Auto lenkt, bis es in diese Richtung zeigt
@@ -148,10 +149,14 @@ export class Drive {
       const f = clamp((kmh - 60) / 100, 0, 1) * sm;   // ab 60 km/h glätten, bei 160 km/h voll
       if (f > 0 && !this.app.input.pad) { const tau = 0.04 + 0.32 * f, target = inp.steer * (1 - Math.min(0.6, 0.3 * f)); this.stS += (target - this.stS) * (1 - Math.exp(-dt / tau)); inp.steer = this.stS; }
       else this.stS = inp.steer;
+      inp.steer *= this.daempfung(kmh);   // Lenkdämpfung (seit v0.21.2): kleinerer Lenkeinschlag bei Tempo, gilt auch für den Controller
       this.stM = inp.steer;
     }
     this.prevHd = this.heading();
   }
+  // Lenkdämpfung (seit v0.21.2): lenkt nicht langsamer, sondern begrenzt den größten Lenkeinschlag – ab 30 km/h zunehmend, ab 180 km/h voll.
+  // 100 % = bei hohem Tempo höchstens 35 % Einschlag, 0 % = aus
+  daempfung(kmh) { const s = this.app.settings.steerDamp == null ? 30 : this.app.settings.steerDamp; return 1 - clamp(s / 100, 0, 1) * 0.65 * clamp((kmh - 30) / 150, 0, 1); }
   besitz() { const i = this.opts.besitz; if (i == null) return null; const c = (save().autos || [])[i]; return c && c.pos ? c : null; }
   aussteigen() {
     const B = this.besitz(), c = this.car; if (!B) return;
@@ -241,6 +246,7 @@ export class Drive {
     const inp = this.app.input.drive(dt, man);
     if (man && !this.paused && !this.done) { if (inp.up) this.schalten(1); if (inp.down) this.schalten(-1); }
     if (inp.pause) this.pause(!this.paused);
+    if (inp.cam && !this.paused) this.camMode = this.camMode === 2 ? 0 : 2;   // Controller LB / L1 = Kamera (seit v0.21.2)
     if (this.done) { inp.throttle = 0; inp.brake = 1; inp.steer = 0; }
     if (this.rw && !this.paused) this.spulen(dt);
     else if (this.cd > 0 && !this.paused) this.countdown(dt);
@@ -271,6 +277,7 @@ export class Drive {
     this.app.engine.focus(c.p);
     if (this.msnd) this.msnd.set(c.rpm, c.load || 0, !this.paused && !STUMM && c.fuel > 0);
     if (this.csnd) this.csnd.update(this.paused ? 0 : dt, c, this.world, !this.paused);
+    if (this.rsnd) this.rsnd.update(this.paused || this.rw || this.cd > 0 ? 0 : dt, c, inp, !this.paused && !STUMM && !this.done);
     this.raceHud(dt); this.fuelHud(dt);
     // Anzeige
     const kmh = Math.round(Math.abs(c.fwdSpeed()) * 3.6);
@@ -354,5 +361,5 @@ export class Drive {
     return false;
   }
   set(id, v) { const e = document.getElementById(id); if (e && e.textContent !== String(v)) e.textContent = v; }
-  dispose() { this.app.engine.look = null; this.app.engine.lookCtx = null; this.app.engine.renderer.domElement.removeEventListener("wheel", this.onWh); if (this.msnd) this.msnd.stop(); if (this.csnd) this.csnd.stop(); window.removeEventListener("pointermove", this.onMP); window.removeEventListener("keyup", this.onKU); window.removeEventListener("blur", this.onBl); this.gates.dispose(); if (this.ghost) this.ghost.dispose(); if (this.res) this.res.remove(); window.removeEventListener("mousemove", this.onMM); document.removeEventListener("pointerlockchange", this.onPL); this.cv.removeEventListener("pointerdown", this.onCvDown); if (document.pointerLockElement === this.cv) document.exitPointerLock(); this.car.dispose(); this.hud.remove(); if (this.pm) this.pm.remove(); }
+  dispose() { this.app.engine.look = null; this.app.engine.lookCtx = null; this.app.engine.renderer.domElement.removeEventListener("wheel", this.onWh); if (this.msnd) this.msnd.stop(); if (this.csnd) this.csnd.stop(); if (this.rsnd) this.rsnd.stop(); window.removeEventListener("pointermove", this.onMP); window.removeEventListener("keyup", this.onKU); window.removeEventListener("blur", this.onBl); this.gates.dispose(); if (this.ghost) this.ghost.dispose(); if (this.res) this.res.remove(); window.removeEventListener("mousemove", this.onMM); document.removeEventListener("pointerlockchange", this.onPL); this.cv.removeEventListener("pointerdown", this.onCvDown); if (document.pointerLockElement === this.cv) document.exitPointerLock(); this.car.dispose(); this.hud.remove(); if (this.pm) this.pm.remove(); }
 }
