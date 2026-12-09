@@ -396,6 +396,20 @@ export function felgeTris(m, f) {
   }
   // Nabe: Scheibe auf Nabentiefe, Kante, Radmuttern, Kappe
   const xh = xs(rh) + s * 0.006;
+  // Euro Flight Simulator v0.13: Spinner (p.sp > 0) = runde, spitze Nabe wie bei Triebwerken; Länge = sp × Nabenradius. Ersetzt Scheibe, Muttern und Kappe.
+  if (p.sp > 0) {
+    const Lsp = rh * p.sp, K = 14, rr = (u) => rh * Math.pow(Math.max(0, 1 - u * u), 0.5) * Math.pow(1 - u, 0.35), xx = (u) => xh + s * Lsp * u;
+    for (let k = 0; k < N; k++) {
+      const a = k / N * TAU, b = (k + 1) / N * TAU, am = (a + b) / 2;
+      quad(pt(xh, rh, a), pt(xh, rh, b), pt(xh - s * th, rh, b), pt(xh - s * th, rh, a), [0, Math.cos(am), Math.sin(am)], MAT);
+      for (let j = 0; j < K; j++) {
+        const u0 = j / K, u1 = (j + 1) / K, want = [s * 0.6, Math.cos(am), Math.sin(am)];
+        if (j === K - 1) tri(pt(xx(u0), rr(u0), a), pt(xx(u0), rr(u0), b), [xx(1), cy, cz], want, MAT);
+        else quad(pt(xx(u0), rr(u0), a), pt(xx(u0), rr(u0), b), pt(xx(u1), rr(u1), b), pt(xx(u1), rr(u1), a), want, MAT);
+      }
+    }
+    return out;
+  }
   for (let k = 0; k < 40; k++) {
     const a = k / 40 * TAU, b = (k + 1) / 40 * TAU, am = (a + b) / 2;
     tri(pt(xh, 0, 0), pt(xh, rh, a), pt(xh, rh, b), OUT, MAT);

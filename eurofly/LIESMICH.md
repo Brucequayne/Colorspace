@@ -84,3 +84,9 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **Einfahren:** `mdl.rf` (Bug) / `mdl.rm` (Haupt) = `{ rx, ry, rz, dx, dy, dz, hide }` (°/m), `beinLage` dreht am Anschlag, rechte Seite gespiegelt.
 - **Ersteller:** Strg+Klick = Bereich (alle Elemente auf kürzesten Wegen A → B über Nachbarn), Taste K = auf der Oberfläche gleiten (nächster Punkt auf der Form vor dem Verschieben).
 - **Aufsetzen:** `eurofly/sounds/reifen_aufsetzen.wav` (0,8 s aus Raycrrs `reifenbremsen.wav`), je Rad 0,2 s mit zufälligem Startpunkt.
+
+## Seit v0.13
+
+- **Glatt schattieren:** `glatt(G, grad)` (planemesh.js) mittelt Normalen über Kanten flacher als 35° (`GLATT_GRAD`), für Rumpf, Flügel, Leitwerke, Triebwerk.
+- **Spinner:** Felgen-Parameter `sp` (carmesh.js `felgeTris`, Länge × Nabenradius, 0 = flach). Fans ohne `sp` bekommen `RIM_FAN.sp` (2,4). Autos (Raycrr) unberührt.
+- **Gewicht:** `mass` = Leergewicht, `payload` = Zuladung (Testflug), `maxPayload`, `mtow`. `gewicht(d, liter)` in flugzeug.js. Flugzeuge bis v0.12 (ohne `payload`) bekommen Zuladung 0, weil ihr Leergewicht sie schon enthielt.

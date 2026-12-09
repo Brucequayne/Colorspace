@@ -8,7 +8,10 @@ import { startModell, normModell } from "ef/planemesh.js";
 
 export const PLANE_DEF = {
   name: "Testflugzeug", color: "#E9EAEC",
-  mass: 55000,        // Leergewicht (kg, vorerst mit Zuladung)
+  mass: 42000,        // Leergewicht (kg, betriebsbereit ohne Kerosin und Zuladung; bis v0.12 mit Zuladung)
+  payload: 13000,     // Zuladung beim Testflug (kg, Fracht/Passagiere, seit v0.13)
+  maxPayload: 20000,  // Höchste Zuladung (kg)
+  mtow: 78000,        // Höchstes Abfluggewicht (kg, MTOW): Leergewicht + Kerosin + Zuladung
   thrust: 120,        // Schub pro Triebwerk (kN)
   idle: 6,            // Leerlauf-Schub (% vom Höchstschub)
   spool: 4.5,         // Hochlaufzeit Triebwerk (s, Leerlauf → voll)
@@ -47,8 +50,17 @@ export const PLANE_DEF = {
   mdl: null
 };
 export const KEROSIN = 0.8;   // kg pro Liter
+// Gewicht (seit v0.13): Abfluggewicht = Leergewicht + Kerosin + Zuladung, höchstens MTOW. Je mehr Kerosin, desto weniger Zuladung passt rein.
+export function gewicht(d, fuelL) {
+  const oew = d.mass, pay = Math.max(0, d.payload || 0), fuel = Math.max(0, fuelL) * KEROSIN, gross = oew + pay + fuel, mtow = d.mtow || gross;
+  return { oew: oew, pay: pay, fuel: fuel, gross: gross, mtow: mtow, ueber: Math.max(0, gross - mtow), frei: Math.max(0, Math.min(mtow - oew - fuel, d.maxPayload || 1e9)), tankMax: Math.max(0, Math.min(d.tank, (mtow - oew - pay) / KEROSIN)) };
+}
+export const startTank = (d) => d.tank * clampP(d.fuelStart) / 100;
+const clampP = (v) => Math.max(0, Math.min(100, v == null ? 50 : v));
 export function normPlane(d) {
+  const alt = d && d.mass != null && d.payload == null;   /* Flugzeuge bis v0.12: Leergewicht enthielt die Zuladung schon */
   const o = Object.assign({}, JSON.parse(JSON.stringify(PLANE_DEF)), JSON.parse(JSON.stringify(d || {})));
+  if (alt) { o.payload = 0; o.mtow = Math.max(o.mtow, Math.ceil((o.mass + o.tank * KEROSIN) / 1000) * 1000); }
   o.mdl = normModell(o.mdl || startModell());
   return o;
 }
@@ -94,9 +106,9 @@ export function reise(d, nEng, S, thr, h, tankL) {
     }
     return best;
   };
-  const mFull = d.mass + tankL * KEROSIN; let fuel = tankL, t = 0, x = 0, first = null;
+  const m0 = d.mass + Math.max(0, d.payload || 0), mFull = m0 + tankL * KEROSIN; let fuel = tankL, t = 0, x = 0, first = null;
   for (let i = 0; i < 400 && fuel > 0; i++) {
-    const z = zustand(d.mass + fuel * KEROSIN); if (!z) break; if (!first) first = z;
+    const z = zustand(m0 + fuel * KEROSIN); if (!z) break; if (!first) first = z;
     const lps = lpH(d, thr, nEng) / 3600 * verbrauchFaktor(A.sigma, z.M), dt = Math.max(60, tankL / 400 / Math.max(1e-4, lps));
     const use = Math.min(fuel, lps * dt), dtt = use / Math.max(1e-6, lps); fuel -= use; t += dtt; x += z.V * dtt;
   }
@@ -105,9 +117,9 @@ export function reise(d, nEng, S, thr, h, tankL) {
 }
 // Kennwerte zum Anzeigen (keine Simulation, einfache Rechnung mit denselben Formeln wie flight.js)
 export function kennwerte(d, nEng, S) {
-  const g = 9.81, mFull = d.mass + d.tank * KEROSIN, mStart = d.mass + d.tank * KEROSIN * d.fuelStart / 100, T = d.thrust * 1000 * nEng, K = auftriebK(d, S, RHO0);
+  const g = 9.81, G0 = gewicht(d, startTank(d)), mFull = d.mass + (d.payload || 0) + d.tank * KEROSIN, mStart = G0.gross, T = d.thrust * 1000 * nEng, K = auftriebK(d, S, RHO0);
   const vs = (m, fl) => Math.sqrt(m * g / (K * auftrieb(d.stall - fl * 1.5) * (1 + fl * d.flapLift / 100))) * 3.6;
   const vr = Math.sqrt(mStart * g / (K * auftrieb(10) * (1 + 0.25 * d.flapLift / 100))) * 3.6;   // Abheben: Klappen 1, Anstellwinkel 10°
   const sag = (k, m) => m / Math.max(1, k * 1000);
-  return { mFull: mFull, mStart: mStart, tw: T / (mStart * g), S: S, last: mStart / Math.max(1, S), vr: vr, vsClean: vs(mStart, 0), vsFull: vs(mStart, 1), lpsMax: lpH(d, 1, nEng) / 3600, lpsIdle: lpH(d, 0, nEng) / 3600, sagMain: sag(d.kMain, mStart * g * 0.46), sagNose: sag(d.kNose, mStart * g * 0.08 / 2) };
+  return { G: G0, Gvoll: gewicht(d, d.tank), mFull: mFull, mStart: mStart, tw: T / (mStart * g), S: S, last: mStart / Math.max(1, S), vr: vr, vsClean: vs(mStart, 0), vsFull: vs(mStart, 1), lpsMax: lpH(d, 1, nEng) / 3600, lpsIdle: lpH(d, 0, nEng) / 3600, sagMain: sag(d.kMain, mStart * g * 0.46), sagNose: sag(d.kNose, mStart * g * 0.08 / 2) };
 }

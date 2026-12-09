@@ -13,7 +13,7 @@
 import * as THREE from "three";
 import { t, L2, addTexts, esc, clamp, store, KEYS } from "ef/core.js";
 import { RIM_STILE, RIM_DEF, istFelgenFlaeche, flMitte, ekey, EPS_X, kantenMap, kantenRing, loopCut, extrude, loescheFlaechen, dreiecke, flNormal, reifenMass, bodyBox, bodyGeo, tireGeo, cloneMesh } from "ef/carmesh.js";
-import { RIM_FAN, ENG_X, fanFlaecheGedreht, beinLage, einfahrLage, EIN_BUG, EIN_HAUPT, startRumpf, startFluegel, startTriebwerk, rundeModell, gedreht, istFanFlaeche, triebwerkGeo, alleTriebwerke, alleBeine, masse, beinGeo, BEIN_MAT, anzahlTriebwerke } from "ef/planemesh.js";
+import { glatt, RIM_FAN, ENG_X, fanFlaecheGedreht, beinLage, einfahrLage, EIN_BUG, EIN_HAUPT, startRumpf, startFluegel, startTriebwerk, rundeModell, gedreht, istFanFlaeche, triebwerkGeo, alleTriebwerke, alleBeine, masse, beinGeo, BEIN_MAT, anzahlTriebwerke } from "ef/planemesh.js";
 const specAusModell = () => null;   /* Flugzeug: keine Auto-Physikwerte aus dem Modell */
 
 addTexts({
@@ -59,6 +59,7 @@ addTexts({
   cbRimNone: L2("Kein runde Mittelfläche gefunden. Tipp: die Seitenfläche des Rads mit E nach innen extrudieren und mit S verkleinern.", "No round centre face found. Tip: extrude the wheel's side face inwards with E and shrink it with S."),
   rs_speichen: L2("Speichen", "Spokes"), rs_doppel: L2("Doppelspeichen", "Split spokes"), rs_turbine: L2("Turbine", "Turbine"), rs_kreuz: L2("Kreuzspeichen", "Mesh"), rs_scheibe: L2("Scheibe", "Dish"),
   rn: L2("Anzahl", "Count"), rbw: L2("Breite", "Width"), rtp: L2("Verjüngung (außen)", "Taper (outer)"), rtw: L2("Schwung", "Twist"), rdp: L2("Schüssel-Tiefe", "Dish depth"), rth: L2("Speichendicke", "Spoke thickness"),
+  rsp: L2("Spinner (Länge × Nabe)", "Spinner (length × hub)"), rspHint: L2("Runde, spitze Nabe wie bei Airliner-Triebwerken. 0 % = flach.", "Round, pointed hub like on airliner engines. 0 % = flat."),
   rhub: L2("Nabe", "Hub"), rlip: L2("Felgenhorn", "Lip"), rnuts: L2("Radmuttern", "Lug nuts"), rcap: L2("Nabenkappe", "Centre cap"), rbk: L2("Bremsscheibe", "Brake disc"),
   rc: L2("Felgenfarbe", "Rim colour"), rbg: L2("Felgenbett", "Rim barrel"), rrg: L2("Rauheit", "Roughness"), rmt: L2("Metall", "Metal"),
   cbNeedF: L2("Erst im Flächen-Modus (3) Flächen auswählen.", "Select faces in face mode (3) first."), cbNeedSel: L2("Erst etwas auswählen.", "Select something first.")
@@ -122,8 +123,9 @@ export class Bau {
   rebuild(schnell) {
     this.clear(this.solid); const m = this.m, rn = this.eng.renderer;
     const add = (G, x, y, z) => { G.mats.forEach((mm) => { mm.side = THREE.DoubleSide; mm.polygonOffset = true; mm.polygonOffsetFactor = 1; mm.polygonOffsetUnits = 1; if (this.xray) { mm.transparent = true; mm.opacity = 0.35; mm.depthWrite = false; } }); const o = new THREE.Mesh(G.geo, G.mats); o.position.set(x, y, z); o.castShadow = !this.xray; o.receiveShadow = true; this.solid.add(o); return o; };
-    add(bodyGeo({ body: m.body, archOn: false }, rn), 0, 0, 0); add(bodyGeo({ body: m.wing, archOn: false }, rn), 0, 0, 0); add(bodyGeo({ body: m.htail, archOn: false }, rn), 0, 0, 0); add(bodyGeo({ body: m.vtail, archOn: false }, rn), 0, 0, 0);
-    const eg = [null, null]; alleTriebwerke(m).forEach((e) => { const k = e.sx ? 1 : 0; if (!eg[k]) eg[k] = triebwerkGeo(m.eng, rn, e.sx); add(eg[k], e.p[0], e.p[1], e.p[2]); });
+    /* seit v0.13 glatt schattiert wie im Spiel (runde Teile glatt, Kanten über 35° scharf) */
+    ["body", "wing", "htail", "vtail"].forEach((k) => add(glatt(bodyGeo({ body: m[k], archOn: false }, rn)), 0, 0, 0));
+    const eg = [null, null]; alleTriebwerke(m).forEach((e) => { const k = e.sx ? 1 : 0; if (!eg[k]) eg[k] = glatt(triebwerkGeo(m.eng, rn, e.sx)); add(eg[k], e.p[0], e.p[1], e.p[2]); });
     const tg = {}, leg = this.legGeo || (this.legGeo = beinGeo());
     alleBeine(m).forEach((b) => {   /* Bein als Gruppe am Anschlag: so zeigt die Vorschau die eingestellte eingefahrene Lage */
       const key = b.k + (b.sx ? 1 : 0); if (!tg[key]) tg[key] = tireGeo(m[b.k], rn, b.sx);
@@ -555,7 +557,7 @@ export class Bau {
     let h = "<h4>" + T("cbRim", "cbFan") + "</h4>";
     if (!ok) return h + '<p class="ef-dim ef-cbp">' + T("cbRimHint", "cbFanHint") + '</p><button class="ef-cbwide" data-cba="rimpick">' + T("cbRimPick", "cbFanPick") + "</button>";
     if (!f0.rim) return h + '<p class="ef-dim ef-cbp">' + T("cbRimInfo", "cbFanInfo") + '</p><button class="ef-cbwide" data-cba="rimon">' + T("cbRimMake", "cbFanMake") + "</button>";
-    const p = Object.assign({}, RIM_DEF, f0.rim), pc = (v) => Math.round(v * 100);
+    const p = Object.assign({}, RIM_DEF, E ? { sp: RIM_FAN.sp } : {}, f0.rim), pc = (v) => Math.round(v * 100);
     const chk = (k, lab) => '<label class="ef-row ef-cechk"><input type="checkbox" data-cb="rim.' + k + '"' + (p[k] ? " checked" : "") + "> <span>" + t(lab) + "</span></label>";
     const col = (k, lab) => '<label class="ef-row ef-cecol"><span>' + t(lab) + '</span><input type="color" data-cb="rim.' + k + '" value="' + esc(p[k]) + '"></label>';
     h += '<div class="ef-cbtools ef-cbrim">' + RIM_STILE.map((k) => '<button data-cbrs="' + k + '" aria-pressed="' + (p.st === k) + '">' + t("rs_" + k) + "</button>").join("") + "</div>";
@@ -563,8 +565,9 @@ export class Bau {
       (p.st !== "scheibe" ? sl("rim.tp", "rtp", 20, 250, 5, pc(p.tp), " %") : "") + sl("rim.tw", "rtw", -100, 100, 1, pc(p.tw), " %") +
       sl("rim.dp", "rdp", 0, 120, 1, Math.round(p.dp * 1000), " mm") + sl("rim.th", "rth", 4, 60, 1, Math.round(p.th * 1000), " mm") +
       sl("rim.hub", "rhub", 10, 50, 1, pc(p.hub), " %") + sl("rim.lip", "rlip", 0, 30, 1, pc(p.lip), " %") +
+      (E ? sl("rim.sp", "rsp", 0, 500, 5, pc(p.sp), " %") + '<p class="ef-dim ef-cbp">' + t("rspHint") + "</p>" :   /* Triebwerk (v0.13): Spinner statt Muttern/Kappe/Bremse */
       '<label class="ef-row"><span>' + t("rnuts") + '</span></label><div class="ef-seg ef-cbnuts">' + [0, 4, 5, 6, 8].map((v) => '<button data-cbrn="' + v + '" aria-pressed="' + (p.nuts === v) + '">' + v + "</button>").join("") + "</div>" +
-      chk("cap", "rcap") + chk("bk", "rbk") + col("c", "rc") + sl("rim.rg", "rrg", 0, 100, 1, pc(p.rg), " %") + sl("rim.mt", "rmt", 0, 100, 1, pc(p.mt), " %") + col("bg", "rbg") +
+      chk("cap", "rcap") + chk("bk", "rbk")) + col("c", "rc") + sl("rim.rg", "rrg", 0, 100, 1, pc(p.rg), " %") + sl("rim.mt", "rmt", 0, 100, 1, pc(p.mt), " %") + col("bg", "rbg") +
       '<button class="ef-cbwide ef-dangerl" data-cba="rimoff">' + T("cbRimDel", "cbFanDel") + "</button>";
     return h;
   }
@@ -615,7 +618,7 @@ export class Bau {
     if (!this.inputUndo) { this.snap(); this.inputUndo = true; clearTimeout(this.inT); }
     clearTimeout(this.inT); this.inT = setTimeout(() => { this.inputUndo = false; }, 600);
     if (k.indexOf("rim.") === 0) {
-      const rk = k.slice(4), pct = { bw: 1, tp: 1, tw: 1, hub: 1, lip: 1, rg: 1, mt: 1 }, mm = { dp: 1, th: 1 };
+      const rk = k.slice(4), pct = { bw: 1, tp: 1, tw: 1, hub: 1, lip: 1, rg: 1, mt: 1 , sp: 1}, mm = { dp: 1, th: 1 };
       const val = e.target.type === "checkbox" ? v : e.target.type === "color" ? v : pct[rk] ? v / 100 : mm[rk] ? v / 1000 : v;
       this.rimSet((r) => { r[rk] = val; });
       const em2 = this.ed.root.querySelector("#cbv-" + k.replace(".", "\\.")) || this.ed.root.querySelector('[id="cbv-' + k + '"]');

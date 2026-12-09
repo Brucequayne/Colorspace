@@ -16,7 +16,7 @@ import { flNormal, meshTris, bodyGeo, tireGeo, geoAus, cylTire, reifenMass, body
 
 const r3 = (v) => Math.round(v * 1000) / 1000;
 export const ENG_X = 0.05;   // Triebwerk / Bugrad mit |x| darüber wird gespiegelt
-export const RIM_FAN = { st: "turbine", n: 18, bw: 0.62, tp: 1.0, tw: 0.55, dp: 0.12, th: 0.03, hub: 0.3, lip: 0.03, nuts: 0, cap: true, bk: false, c: "#B5B8BC", rg: 0.32, mt: 0.85, bg: "#121315" };
+export const RIM_FAN = { st: "turbine", n: 18, bw: 0.62, tp: 1.0, tw: 0.55, dp: 0.12, th: 0.03, hub: 0.3, lip: 0.03, nuts: 0, cap: true, bk: false, c: "#B5B8BC", rg: 0.32, mt: 0.85, bg: "#121315", sp: 2.4 };   /* sp (seit v0.13): Spinner-Länge × Nabenradius */
 
 // Fläche mit gewünschter Normalen-Richtung anlegen (Reihenfolge wird bei Bedarf umgedreht)
 function face(m, v, want, props) {
@@ -107,7 +107,7 @@ export function fanFlaecheGedreht(M, f) { return fanCheck(M, f); }
 export function triebwerkTris(m) {
   const M = gedreht(m), fan = new Set(); M.f.forEach((f, i) => { if (f.rim && fanCheck(M, f)) fan.add(i); });
   const rest = meshTris({ p: M.p, f: M.f.filter((_, i) => !fan.has(i)).map((f) => (f.rim ? Object.assign({}, f, { rim: null }) : f)) }, false);
-  fan.forEach((i) => felgeTris(M, M.f[i]).forEach((t) => rest.push(t)));
+  fan.forEach((i) => { const f = M.f[i]; felgeTris(M, Object.assign({}, f, { rim: Object.assign({ sp: RIM_FAN.sp }, f.rim) })).forEach((t) => rest.push(t)); });   /* ältere Fans bekommen den Spinner auch */
   return rest.map((t) => ({ q: t.q.map(back), f: t.f }));
 }
 const spiegelTris = (tris) => tris.map((t) => { const q = t.q.map((v) => [-v[0], v[1], v[2]]); return { q: [q[0], q[2], q[1]], f: t.f }; });
@@ -132,6 +132,20 @@ export function masse(m) {
   const zcg = m.wr[1] + 0.08 * (m.wf[1] - m.wr[1]), ycg = (bb.y0 + bb.y1) / 2;
   return { L: Math.max(bb.z1, wb.z1, ez1, hb.z1, vb.z1) - Math.min(bb.z0, wb.z0, ez0, hb.z0, vb.z0), span: Math.max(bb.W, wb.W, ex * 2, hb.W), H: Math.max(bb.y1, wb.y1, hb.y1, vb.y1), body: bb, wing: wb, htail: hb, vtail: vb, cg: [0, ycg, zcg], engR: er.R, engY0: ey0 === 1e9 ? null : ey0 };
 }
+// Glatt schattieren (seit v0.13): Normalen je Punkt aus den angrenzenden Dreiecken mitteln, aber nur über Kanten flacher als „grad“ –
+// runde Teile (Rumpf, Triebwerk, Spinner) wirken glatt, echte Kanten (Flügelkante, Deckel, Fenster-Ränder) bleiben scharf.
+export const GLATT_GRAD = 35;
+export function glatt(G, grad) {
+  const g = G.geo, P = g.attributes.position.array, nT = P.length / 9, cosG = Math.cos((grad || GLATT_GRAD) * Math.PI / 180), fn = new Float32Array(nT * 3), fa = new Float32Array(nT);
+  for (let t = 0; t < nT; t++) { const o = t * 9, ux = P[o + 3] - P[o], uy = P[o + 4] - P[o + 1], uz = P[o + 5] - P[o + 2], vx = P[o + 6] - P[o], vy = P[o + 7] - P[o + 1], vz = P[o + 8] - P[o + 2]; let x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; const l = Math.hypot(x, y, z) || 1; fn[t * 3] = x / l; fn[t * 3 + 1] = y / l; fn[t * 3 + 2] = z / l; fa[t] = l; }
+  const key = (i) => Math.round(P[i] * 2000) + "," + Math.round(P[i + 1] * 2000) + "," + Math.round(P[i + 2] * 2000), M = new Map();
+  for (let v = 0; v < nT * 3; v++) { const k = key(v * 3); let l = M.get(k); if (!l) M.set(k, (l = [])); l.push(v); }
+  const N = new Float32Array(P.length);
+  M.forEach((l) => l.forEach((v) => { const t = (v / 3) | 0; let x = 0, y = 0, z = 0; l.forEach((w) => { const u = (w / 3) | 0, d = fn[t * 3] * fn[u * 3] + fn[t * 3 + 1] * fn[u * 3 + 1] + fn[t * 3 + 2] * fn[u * 3 + 2]; if (d >= cosG) { x += fn[u * 3] * fa[u]; y += fn[u * 3 + 1] * fa[u]; z += fn[u * 3 + 2] * fa[u]; } }); const n = Math.hypot(x, y, z) || 1; N[v * 3] = x / n; N[v * 3 + 1] = y / n; N[v * 3 + 2] = z / n; }));
+  g.setAttribute("normal", new THREE.BufferAttribute(N, 3));
+  G.mats.forEach((m) => { m.flatShading = false; m.needsUpdate = true; });
+  return G;
+}
 // Fahrwerksbein als Zylinder (Länge 1, von y = 0 nach unten), skaliert beim Federn
 export function beinGeo() { const g = new THREE.CylinderGeometry(0.11, 0.13, 1, 10); g.translate(0, -0.5, 0); return g; }
 export const BEIN_MAT = new THREE.MeshStandardMaterial({ color: 0x9C9FA4, roughness: 0.35, metalness: 0.85, flatShading: true });
@@ -145,7 +159,7 @@ export function flugzeugAusModell(d, renderer) {
   let c = CACHE.get(key);
   if (!c) {
     const tf = feinReifen(m.tf, 32), tr = feinReifen(m.tr, 48);
-    c = { body: bodyGeo({ body: m.body, archOn: false }, renderer), wing: bodyGeo({ body: m.wing, archOn: false }, renderer), htail: bodyGeo({ body: m.htail, archOn: false }, renderer), vtail: bodyGeo({ body: m.vtail, archOn: false }, renderer), eng: [triebwerkGeo(m.eng, renderer, false), triebwerkGeo(m.eng, renderer, true)],
+    c = { body: glatt(bodyGeo({ body: m.body, archOn: false }, renderer)), wing: glatt(bodyGeo({ body: m.wing, archOn: false }, renderer)), htail: glatt(bodyGeo({ body: m.htail, archOn: false }, renderer)), vtail: glatt(bodyGeo({ body: m.vtail, archOn: false }, renderer)), eng: [glatt(triebwerkGeo(m.eng, renderer, false)), glatt(triebwerkGeo(m.eng, renderer, true))],
       tf: [tireGeo(tf, renderer, false), tireGeo(tf, renderer, true)], tr: [tireGeo(tr, renderer, false), tireGeo(tr, renderer, true)], leg: beinGeo() };
     CACHE.set(key, c); if (CACHE.size > 4) CACHE.delete(CACHE.keys().next().value);
   }

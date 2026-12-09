@@ -26,7 +26,7 @@ addTexts({
   fPause: L2("Pause", "Paused"), fGo: L2("Weiterfliegen", "Continue"), fRestart: L2("Neu starten", "Restart"), fPlanes: L2("Flugzeug-Ersteller", "Aircraft creator"), fEditor: L2("Map-Editor", "Map editor"), fMenu: L2("Hauptmenü", "Main menu"),
   fRevArm: L2("REV ARMED", "REV ARMED"), fRev: L2("REV", "REV"), fCamPlane: L2("Kamera: dreht mit dem Flugzeug (J)", "Camera: turns with the aircraft (J)"), fCamWorld: L2("Kamera: bleibt starr an den Welt-Achsen (J)", "Camera: fixed to the world axes (J)"),
   fCamCockpit: L2("Im Cockpit schaut die Kamera immer mit dem Flugzeug. J gilt für die Verfolger-Kamera.", "In the cockpit the camera always turns with the aircraft. J applies to the chase camera."), fSndOn: L2("Triebwerk-Sound an (M)", "Engine sound on (M)"), fSndOff: L2("Triebwerk-Sound aus (M)", "Engine sound off (M)"),
-  fRange: L2("Reichweite", "Range"), fCamC: L2("Verfolger", "Chase"), fCamK: L2("Cockpit", "Cockpit"), fN1: L2("N1", "N1"), fVs: L2("V/S", "V/S"), fGs: L2("GS", "GS")
+  fRange: L2("Reichweite", "Range"), fUeber: L2("ÜBER MTOW", "OVER MTOW"), fCamC: L2("Verfolger", "Chase"), fCamK: L2("Cockpit", "Cockpit"), fN1: L2("N1", "N1"), fVs: L2("V/S", "V/S"), fGs: L2("GS", "GS")
 });
 
 const REV_Z = 0.2;   // Schubhebel: unterste 20 % der Schiene = Umkehrschub
@@ -47,7 +47,7 @@ export class Flight {
     this.Iref = [Math.pow(0.28 * L, 2), Math.pow(0.3 * (L + S) / 2, 2), Math.pow(0.22 * S, 2)];   // Trägheit je kg: Nicken (x), Gieren (y), Rollen (z)
     this.hull = this.huellPunkte();
     // Seit v0.12: Auftrieb aus der Flügelfläche (Grundriss); Bezugs-Geschwindigkeit = Tempo, bei dem voll beladen c = 1 (α 8°) trägt
-    this.S = fluegelFlaeche(this.d.mdl); this.vrRef = Math.sqrt((this.d.mass + this.d.tank * KEROSIN) * G / auftriebK(this.d, this.S, RHO0));
+    this.S = fluegelFlaeche(this.d.mdl); this.vrRef = Math.sqrt((this.d.mtow || this.d.mass + this.d.tank * KEROSIN) * G / auftriebK(this.d, this.S, RHO0));
     this.kD0 = widerstandK(this.d, this.nEng); this.atm = atmo(0); this.mach = 0; this.lps = 0; this.quiet = [];
     this.camRef = (app.settings.camRef === "welt") ? "welt" : "flug"; this.camPF = 0;   /* J (seit v0.11): Kamera dreht mit dem Flugzeug („flug“) oder bleibt an den Welt-Achsen („welt“) */
     this.camMode = 0; this.camDist = Math.max(25, L * 1.25 + S * 0.25); this.look = { yaw: 0, pitch: 0, drag: null }; this.camQ = new THREE.Quaternion();
@@ -90,7 +90,7 @@ export class Flight {
     for (let i = 0; i < 240; i++) this.schritt(1 / 240, { pitch: 0, roll: 0, yaw: 0, brake: 1 });   // einfedern lassen
     this.v.set(0, 0, 0); this.w.set(0, 0, 0); this.sinkMax = 0; this.hebel();
   }
-  get masse() { return this.d.mass + this.fuel * KEROSIN; }
+  get masse() { return this.d.mass + Math.max(0, this.d.payload || 0) + this.fuel * KEROSIN; }   /* Leergewicht + Zuladung + Kerosin (wird beim Verbrennen leichter) */
   // ---------- Physik ----------
   schritt(dt, ctl) {
     const d = this.d, m = this.masse, q = this.q, p = this.p, v = this.v, w = this.w, T = this.tmp;
@@ -321,6 +321,7 @@ export class Flight {
     const W = [], low = this.air && this.alpha > this.d.stall - this.flaps * 1.5 - 1.5;
     if (low) W.push("<b class='ef-wred'>" + t("fStall") + "</b>");
     if (this.fuel <= 0) W.push("<b class='ef-wred'>" + t("fEmpty") + "</b>");
+    if (!this.air && this.d.mtow && this.masse > this.d.mtow + 1) W.push("<b class='ef-wamber'>" + t("fUeber") + "</b>");
     if (this.air && this.gearL < 0.5 && this.hoehe < 250 && this.v.y < -2 && this.thr < 0.3) W.push("<b class='ef-wred'>" + t("fGearUnsafe") + "</b>");
     if (this.thr < 0) W.push(this.revDep > 0.02 ? "<b class='ef-wgreen'>" + t("fRev") + "</b>" : "<b class='ef-wamber'>" + t("fRevArm") + "</b>");
     if (this.brakes) W.push("<b>" + t("fBrk") + "</b>");
@@ -385,7 +386,8 @@ export class Flight {
     c.fillText(t("fFuel") + " " + Math.round(this.fuel).toLocaleString(PR.lang === "en" ? "en" : "de") + " l (" + Math.round(this.fuel / this.d.tank * 100) + " %)", 12, 12);
     const gs = Math.hypot(this.v.x, this.v.z), rw = this.lps > 0 && gs > 20 ? this.fuel / this.lps * gs / 1000 : null, nf = (v, d) => v.toLocaleString(PR.lang === "en" ? "en" : "de", { maximumFractionDigits: d, minimumFractionDigits: d });
     c.fillText(nf(this.lps, 2) + " l/s" + (rw != null ? " · " + t("fRange") + " ≈ " + nf(Math.round(rw), 0) + " km" : ""), 12, 27);
-    c.textAlign = "right"; c.fillText(t("fFlaps") + " " + FLAP_TXT[this.flapI] + (Math.abs(this.flaps - FLAP_POS[this.flapI]) > 0.01 ? " …" : "") + " · α " + this.alpha.toFixed(1) + "°", W - 12, 12);
+    c.textAlign = "right"; c.fillText("GW " + nf(this.masse / 1000, 1) + " t", W - 12, 27);   /* Gesamtgewicht, sinkt mit dem Kerosin */
+    c.fillText(t("fFlaps") + " " + FLAP_TXT[this.flapI] + (Math.abs(this.flaps - FLAP_POS[this.flapI]) > 0.01 ? " …" : "") + " · α " + this.alpha.toFixed(1) + "°", W - 12, 12);
   }
   // ---------- Schleife ----------
   update(dt) {
