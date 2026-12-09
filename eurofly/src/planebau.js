@@ -14,7 +14,7 @@ import * as THREE from "three";
 import { t, L2, addTexts, esc, clamp, store, KEYS } from "ef/core.js";
 import { RIM_STILE, RIM_DEF, istFelgenFlaeche, flMitte, ekey, EPS_X, kantenMap, kantenRing, loopCut, extrude, loescheFlaechen, dreiecke, flNormal, reifenMass, bodyBox, bodyGeo, tireGeo, cloneMesh } from "ef/carmesh.js";
 import { jetPreset } from "ef/jetsound.js";
-import { istProp, propParams, propOffset, propGeo, propNode, setzeAnzahl, PROP_DEF, glatt, RIM_FAN, ENG_X, fanFlaecheGedreht, beinLage, einfahrLage, EIN_BUG, EIN_HAUPT, startRumpf, startFluegel, startTriebwerk, rundeModell, gedreht, istFanFlaeche, triebwerkGeo, alleTriebwerke, alleBeine, masse, beinGeo, BEIN_MAT, anzahlTriebwerke } from "ef/planemesh.js";
+import { reifenGruppen, istProp, propParams, propOffset, propGeo, propNode, setzeAnzahl, PROP_DEF, glatt, RIM_FAN, ENG_X, fanFlaecheGedreht, beinLage, einfahrLage, EIN_BUG, EIN_HAUPT, startRumpf, startFluegel, startTriebwerk, rundeModell, gedreht, istFanFlaeche, triebwerkGeo, alleTriebwerke, alleBeine, masse, beinGeo, BEIN_MAT, anzahlTriebwerke } from "ef/planemesh.js";
 const specAusModell = () => null;   /* Flugzeug: keine Auto-Physikwerte aus dem Modell */
 
 addTexts({
@@ -50,6 +50,7 @@ addTexts({
   cbFanHint: L2("Für den Fan die runde Front-Fläche des Triebwerks wählen (Flächen-Modus 3), z. B. mit „Front-Fläche wählen“. Er schaut immer nach vorne (+z).", "For the fan, select the round front face of the engine (face mode 3), e.g. with “Select front face”. It always faces forward (+z)."),
   cbFanInfo: L2("Der Fan ist der Felgen-Modifier aus dem Auto-Ersteller, um 90° gedreht: Die Fläche bleibt, Schaufeln, Nabe und Spinner kommen aus den Reglern.", "The fan is the rim modifier from the car creator, turned by 90°: the face stays, blades, hub and spinner come from the sliders."),
   cbFanNone: L2("Keine runde Front-Fläche gefunden. Tipp: die Vorderseite mit E nach innen extrudieren und mit S verkleinern.", "No round front face found. Tip: extrude the front face inwards with E and shrink it with S."),
+  cbTdup: L2("Reifen duplizieren", "Duplicate tyre"), cbTdupOk: L2("Reifen kopiert. Die Kopie ist gewählt: mit Verschieben an die gewünschte Stelle setzen.", "Tyre copied. The copy is selected: move it into place."),
   cbPlace: L2("Reifen setzen (Klick auf den Boden)", "Place tyre (click the ground)"), cbF2R: L2("Vorne → hinten übernehmen", "Copy front → rear"), cbR2F: L2("Hinten → vorne übernehmen", "Copy rear → front"),
   cbArch: L2("Radhaus ausschneiden", "Cut wheel arches"), cbArchL: L2("Luft im Radhaus", "Wheel arch clearance"),
   cbView: L2("Ansicht", "View"), cbFront: L2("Vorne", "Front"), cbSide: L2("Seite", "Side"), cbTop: L2("Oben", "Top"), cbXray: L2("Röntgen", "X-ray"), cbRoad: L2("Landebahn", "Runway"),
@@ -428,6 +429,19 @@ export class Bau {
     this.snap(); const w = front ? this.m.wf : this.m.wr; w[0] = Math.round(clamp(Math.abs(p.x), front ? 0 : 0.3, front ? 1.5 : 12) * 100) / 100; w[1] = Math.round(clamp(p.z, -40, 40) * 100) / 100;
     this.op = null; this.fertig(); this.ed.status(); this.ed.panel();
   }
+  /* Reifen duplizieren (seit v0.15.4): kopiert das gewählte Rad (ohne Auswahl das erste) neben das Original, die Kopie ist danach gewählt und lässt sich verschieben (Zwillingsreifen, Bogie). */
+  reifenDuplizieren() {
+    const M = this.mesh; if (!M || !M.f.length) return; this.snap();
+    const G = reifenGruppen(M), want = new Set(), vs = this.selVerts(); G.forEach((g, gi) => { if (g.v.some((i) => vs.has(i))) want.add(gi); });
+    if (!want.size) want.add(0); const neuF = new Set(), neuV = new Set(), neuE = new Set();
+    want.forEach((gi) => {
+      const g = G[gi]; let x0 = 1e9, x1 = -1e9; g.v.forEach((i) => { x0 = Math.min(x0, M.p[i][0]); x1 = Math.max(x1, M.p[i][0]); });
+      const dx = (x1 - x0) * 1.06 + 0.03, map = new Map();
+      g.v.forEach((i) => { map.set(i, M.p.length); M.p.push([M.p[i][0] + dx, M.p[i][1], M.p[i][2]]); });
+      g.f.forEach((fi) => { const f = M.f[fi], h = Object.assign({}, f, { v: f.v.map((i) => map.get(i)) }); if (f.rim) h.rim = Object.assign({}, f.rim); M.f.push(h); neuF.add(M.f.length - 1); h.v.forEach((a, k) => { neuV.add(a); neuE.add(ekey(a, h.v[(k + 1) % h.v.length])); }); });
+    });
+    this.sel = this.modus === 1 ? neuV : this.modus === 2 ? neuE : neuF; this.fertig(); this.ed.panel(); this.ed.app.toast(t("cbTdupOk"));
+  }
   uebernehmen(von, nach) { this.snap(); this.m[nach] = cloneMesh(this.m[von]); if (this.ziel === nach) this.sel = new Set(); this.fertig(); }
   neuKarosserie() {
     const z = this.ziel, M = this.m[z], bb = bodyBox(M), col = (M.f.find((f) => !f.t) || {}).c; this.snap();
@@ -550,7 +564,7 @@ export class Bau {
       h += '<div class="ef-cbtools">' + btn("eadd", "cbEAdd") + (E.length > 1 ? btn("edel", "cbEDel") : "") + btn("eplace", "cbEPlace") + "</div>";
     }
     h += "<h4>" + t("cbWheels") + "</h4>" + sl("xf", "cbXF", 0, 1.5, 0.01, m.wf[0], " m") + sl("zf", "cbZF", -40, 40, 0.05, m.wf[1], " m") + sl("xr", "cbXR", 0.3, 12, 0.01, m.wr[0], " m") + sl("zr", "cbZR", -40, 40, 0.05, m.wr[1], " m") + sl("gy", "cbGY", 0.8, 8, 0.05, m.gy, " m") +
-      '<div class="ef-cbtools">' + btn("place", "cbPlace") + btn("f2r", "cbF2R") + btn("r2f", "cbR2F") + "</div>";
+      '<div class="ef-cbtools">' + btn("place", "cbPlace") + btn("tdup", "cbTdup") + btn("f2r", "cbF2R") + btn("r2f", "cbR2F") + "</div>";
     if (this.ziel === "tf" || this.ziel === "tr") {   /* seit v0.12: eingefahrene Lage je Fahrwerk */
       const E = einfahrLage(m, this.ziel === "tf");
       h += "<h4>" + t("cbEin").replace("{n}", t(this.ziel === "tf" ? "cbEinB" : "cbEinH")) + "</h4>" + sl("evor", "cbEVor", 0, 100, 1, Math.round(this.einVor * 100), " %") +
@@ -637,6 +651,7 @@ export class Bau {
     else if (a === "eadd") { this.snap(); const e = this.m.engs[this.engI] || [5, 1.4, 2]; this.m.engs.push([Math.round((e[0] + 4) * 100) / 100, e[1], e[2] - 1]); this.engI = this.m.engs.length - 1; this.fertig(); this.ed.panel(); }
     else if (a === "edel") { if (this.m.engs.length > 1) { this.snap(); this.m.engs.splice(this.engI, 1); this.engI = Math.max(0, this.engI - 1); this.sel = new Set(); this.fertig(); this.ed.panel(); } }
     else if (a === "eplace") { this.cancel(); this.op = { type: "place", eng: true }; this.ed.status(); }
+    else if (a === "tdup") this.reifenDuplizieren();
     else if (a === "place") this.setzeStart(); else if (a === "f2r") this.uebernehmen("tf", "tr"); else if (a === "r2f") this.uebernehmen("tr", "tf");
     else if (a === "vfront") this.ansicht("front"); else if (a === "vside") this.ansicht("side"); else if (a === "vtop") this.ansicht("top");
     else if (a === "xray") { this.xray = !this.xray; this.rebuild(); this.ed.panel(); }

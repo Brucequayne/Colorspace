@@ -12,6 +12,8 @@ export const SCHATTEN = {
   high: { map: 4096, half: 42, bias: -0.00012, nb: 0.045, fwd: 0.45, pcf: true }     // ≈ 2 cm, scharf
 };
 export const SCHATTEN_DIST = { near: 1, mid: 1.7, far: 2.6 };
+/* seit v0.15.4: Schattenweite für die Flugzeug-Maßstäbe, je nach Grafikstufe ×5 / ×10 / ×20 (niedrig 450 m, mittel 700 m, hoch 840 m Halbbreite) */
+export const SCHATTEN_WEITE = { low: 5, mid: 10, high: 20 };
 export const schattenStufe = (v) => (v === false || v === "off" ? null : v === true || !SCHATTEN[v] ? "low" : v);
 // weicher Lichtschein und Ring für Sonne und Linsenreflex (Canvas-Texturen, seit v0.21.1)
 function glowTexture() {
@@ -93,7 +95,7 @@ export class Engine {
     this.sunDisc.visible = !night && up > -0.05; this.sunCore.material.color.copy(warm).lerp(new THREE.Color(0xFFFFFF), 0.4); this.sunGlow.material.color.copy(warm).lerp(new THREE.Color(0xFFE7B0), 0.5); this.night = night || up < -0.02;
     const dens = this.env.fog / 100, far = this.env.view;
     this.scene.fog.color.copy(hor); this.scene.fog.near = lerp(far * 0.9, 40, dens); this.scene.fog.far = lerp(far * 1.2, far * 0.35 + 150, dens);
-    this.camera.far = Math.max(600, far * 1.3); this.camera.updateProjectionMatrix();
+    this.camera.far = Math.max(600, far * 1.3); this.camera.near = clamp(this.camera.far / 40000, 0.3, 1.2); this.camera.updateProjectionMatrix();   /* Sichtweite bis 40 km (seit v0.15.4) */
   }
   // Schatten folgen dem Blickpunkt (Kamera-Ziel bzw. Auto)
   focus(v) {
@@ -106,7 +108,7 @@ export class Engine {
     x.set(0, 1, 0).cross(z); if (x.lengthSq() < 1e-6) x.set(1, 0, 0); x.normalize(); y.copy(z).cross(x);
     const tex = 2 * S.half / S.map, px = p.dot(x), py = p.dot(y);
     p.addScaledVector(x, Math.round(px / tex) * tex - px).addScaledVector(y, Math.round(py / tex) * tex - py);
-    s.target.position.copy(p); s.position.copy(p).addScaledVector(this.sunDir, 300);
+    s.target.position.copy(p); s.position.copy(p).addScaledVector(this.sunDir, S.sunD || 300);
     this.place();
   }
   // Himmel und Sonnenscheibe immer knapp innerhalb der Sichtweite um die Kamera
@@ -137,9 +139,9 @@ export class Engine {
     r.shadowMap.enabled = !!st; s.castShadow = !!st;
     if (st) {
       // Schattendistanz (seit v0.20): near = wie bisher, mid ×1,7, far ×2,6 Bereich; Karte wächst mit (höchstens 4096), Versatz mit der Punktgröße
-      const f = SCHATTEN_DIST[this.q.shadowDist] || 1, S0 = SCHATTEN[st], S = this.sh = Object.assign({}, S0, { half: S0.half * f, map: Math.min(4096, Math.round(S0.map * Math.sqrt(f) / 256) * 256), nb: S0.nb * Math.sqrt(f) }), sc = s.shadow.camera;
+      const f = (SCHATTEN_WEITE[st] || 1) * (SCHATTEN_DIST[this.q.shadowDist] || 1), S0 = SCHATTEN[st], S = this.sh = Object.assign({}, S0, { half: S0.half * f, map: S0.map, nb: S0.nb * Math.sqrt(f), sunD: 300 + S0.half * f * 1.5 }), sc = s.shadow.camera;
       if (s.shadow.mapSize.x !== S.map) { s.shadow.mapSize.set(S.map, S.map); if (s.shadow.map) { s.shadow.map.dispose(); s.shadow.map = null; } }
-      sc.left = -S.half; sc.right = S.half; sc.top = S.half; sc.bottom = -S.half; sc.updateProjectionMatrix();
+      sc.left = -S.half; sc.right = S.half; sc.top = S.half; sc.bottom = -S.half; sc.near = 1; sc.far = S.sunD + S.half * 1.5 + 400; sc.updateProjectionMatrix();
       s.shadow.bias = S.bias; s.shadow.normalBias = S.nb; s.shadow.radius = S.pcf ? 1.4 : 1;
       r.shadowMap.type = S.pcf ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap; r.shadowMap.needsUpdate = true;
     }

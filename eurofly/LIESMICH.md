@@ -120,3 +120,11 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 ## Editor-Werkzeuge (seit v0.15.3)
 
 - `TOOLS` in editor.js: Gelände, Boden, Straße, Vegetation, Gebäude, Objekte, Umgebung, Datei (Tasten 1–8). Die alten Reiter „Häuser“ und „Rennen“ sind nur aus der Liste genommen; ihr Code und das Map-Feld `race` liegen noch im Quelltext, sind aber nicht erreichbar.
+
+## v0.15.4: Sicht, Schatten, Fans, Räder
+
+- Sichtweite `env.view` 4000–40000 m (Standard 16000); `camera.near` wächst mit `far` (0,3–1,2). Alte Karten mit `view` < 4000 werden beim Laden auf 16000 gesetzt.
+- Schatten: `SCHATTEN_WEITE` in engine.js (low ×5, mid ×10, high ×20 auf `half`), Sonnenabstand `sunD` und Schatten-`far` wachsen mit.
+- Fans: `triebwerkFans` (planemesh.js) trennt die Fan-Flächen vom Triebwerksnetz; `P.fans[{node, dir, a}]`, Drehung in flight.js (`fanW`, 1,5 + 13·n rad/s, gedeckelt gegen Bildtempo-Effekte).
+- Räder: `reifenGruppen`/`reifenTeile` teilen ein Reifen-Netz in zusammenhängende Räder, jedes mit eigener Mitte (y, z) und Drehachse; `L.tyres[{m, R}]`. `b.R` = größte Tiefe unter der Achse. Editor-Knopf „Reifen duplizieren“ (`reifenDuplizieren` in planebau.js).
+- Reifenquietschen: Sound beim Start geladen (`Flight.ladeReifen`), Bedingung `airT > 0.2` und 0,35 s Pause je Rad.

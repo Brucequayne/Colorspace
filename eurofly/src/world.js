@@ -23,7 +23,7 @@ export class World {
     this.junctions = []; [this.jmesh, this.jwmesh] = junctionMeshes(); this.roadGroup.add(this.jmesh); this.roadGroup.add(this.jwmesh);   // Kreuzungen (seit v0.19.8)
     this.veg = new Vegetation(this);
     this.bauten = new Bauten(this);
-    this.env = { time: 14, fog: 30, view: 1400, wind: 35, windDir: 40 };
+    this.env = { time: 14, fog: 20, view: 16000, wind: 35, windDir: 40 };   /* Sichtweite für den Flugzeug-Maßstab (seit v0.15.4, vorher 1400 m) */
     this.name = "Hub";
     this.houses = []; this.houseGroup = new THREE.Group();
     this.objs = new Objekte(this);   // Objekte (seit v0.19): Straßenlaternen …
@@ -148,7 +148,7 @@ export class World {
     // Map-Größe aus der Datei (seit v0.17.1). Alte Maps mit 4-m-Raster (auch kleinere aus v0.1) kommen wie bisher in die 1440-m-Fläche.
     { const g = o.terrain, cell = g.size / g.res; if (g.size > 0 && g.res > 0) { const alt = Math.abs(cell - 4) < 1e-6; this.setTerrain(alt ? MAP_STD : g.size, alt ? MAP_STD / 4 : g.res); } }
     if (!this.terrain.fromJSON(o.terrain)) return false;
-    this.name = o.name || "Map"; this.std = o.std || null; Object.assign(this.env, o.env || {});   // std (seit v0.20): Kennung der Standardkarte
+    this.name = o.name || "Map"; this.std = o.std || null; Object.assign(this.env, o.env || {}); if (!(this.env.view >= 4000)) this.env.view = 16000;   /* alte Karten (Regler bis 3000 m, Auto-Maßstab) auf den Flugzeug-Maßstab (v0.15.4) */   // std (seit v0.20): Kennung der Standardkarte
     this.setHouses(o.houses || []);
     this.setRoads(o.roads && o.roads.length ? o.roads : [o.road || { pts: [] }]);
     this.race = normRace(o.race);

@@ -147,7 +147,7 @@ export class Flight {
       const sG = (A.y - gr.h) * n.y / dn, Lt = sG - Lg.R / dn, cc = Lg.Lr - Lt;
       if (cc <= 0) { S.cd = 0; S.c = 0; return; }
       const cd = (cc - S.c) / dt; S.c = cc; S.cd = cd; S.on = true; onG++;
-      if (!was) { if (S.airT > 0.8 && V > 12 && this.quiet) this.quiet.push({ i: i, v: V, sink: Math.max(0, cd) }); S.airT = 0; }   /* Aufsetzen: Reifen quietschen (seit v0.12) */
+      if (!was) { const nowS = performance.now(); if (S.airT > 0.2 && V > 12 && this.quiet && !(nowS - (S.sqT || 0) < 350)) { this.quiet.push({ i: i, v: V, sink: Math.max(0, cd) }); S.sqT = nowS; } S.airT = 0; }   /* v0.15.4: auch nach kurzem Abheben/Springen quietschen (vorher mind. 0,8 s Luft), je Rad höchstens alle 0,35 s */   /* Aufsetzen: Reifen quietschen (seit v0.12) */
       const cl2 = Math.min(cc, trav); let Fs = k * cl2 + (cd > 0 ? cD * cd : cD * d.rebound * cd);
       if (cc > trav) { Fs += kStop * (cc - trav) + cD * 4 * Math.max(0, cd); if (cd > 4.5 && !this.crashed) this.absturz(); }
       Fs = Math.max(0, Fs);
@@ -248,14 +248,18 @@ export class Flight {
     if (this.camRef === "flug") { this.camRef = "welt"; this.look.yaw += base; } else { this.camRef = "flug"; this.look.yaw -= base; }
     const S = this.app.settings; S.camRef = this.camRef; store.set(KEYS.settings, S); this.toast(t(this.camRef === "welt" ? "fCamWorld" : "fCamPlane"));
   }
-  tonStart() { const c = this.sndAn ? audioCtx() : null; if (c && !this.js) { try { this.js = new JetSound(jetOf(this.d), c); } catch (e) { this.js = null; } } }
+  tonStart() { const c = this.sndAn ? audioCtx() : null; if (c) Flight.ladeReifen(c); if (c && !this.js) { try { this.js = new JetSound(jetOf(this.d), c); } catch (e) { this.js = null; } } }
   tonStop() { if (this.js) { this.js.stop(); this.js = null; } }
   // Reifen-Quietschen beim Aufsetzen (seit v0.12): 0,2 s aus Raycrrs Bremsgeräusch, lauter bei mehr Tempo und härterem Aufsetzen, links/rechts nach Rad
+  /* Der Sound wird schon beim Start geladen (seit v0.15.4): vorher ging das erste Aufsetzen verloren, weil er erst dann geholt wurde. */
+  static ladeReifen(c) {
+    if (Flight.reifen) return; Flight.reifen = "laedt";
+    fetch("eurofly/sounds/reifen_aufsetzen.wav" + (PR.stamp ? "?v=" + PR.stamp : "")).then((r) => r.arrayBuffer()).then((b) => c.decodeAudioData(b)).then((buf) => { Flight.reifen = buf; }, () => { Flight.reifen = null; });
+  }
   quietschen() {
     const Q = this.quiet; if (!Q.length) return; this.quiet = [];
     if (!this.sndAn) return; const c = audioCtx(); if (!c) return;
-    if (!Flight.reifen) { Flight.reifen = "laedt"; fetch("eurofly/sounds/reifen_aufsetzen.wav" + (PR.stamp ? "?v=" + PR.stamp : "")).then((r) => r.arrayBuffer()).then((b) => c.decodeAudioData(b)).then((buf) => { Flight.reifen = buf; }, () => { Flight.reifen = null; }); return; }
-    if (Flight.reifen === "laedt") return;
+    Flight.ladeReifen(c); if (!Flight.reifen || Flight.reifen === "laedt") return;
     const now = c.currentTime;
     Q.slice(0, 4).forEach((q, k) => {
       const L = this.P.legs[q.i], src = c.createBufferSource(), g = c.createGain(), pan = c.createStereoPanner ? c.createStereoPanner() : null, dur = 0.2;
@@ -431,6 +435,10 @@ export class Flight {
     // Darstellung
     const P = this.P, q = this.q;
     P.group.position.copy(this.p); P.group.quaternion.copy(q);
+    if (P.fans && P.fans.length) {   /* Turbinen-Fans drehen (seit v0.15.4): Drehzahl folgt dem Triebwerk; bei hoher Drehzahl gedeckelt, sonst „rückwärts“ durch das Bildtempo */
+      const wf = this.fuel > 0 && !this.crashed ? 1.5 + 13 * this.n : 0; this.fanW = (this.fanW || 0) + (wf - (this.fanW || 0)) * Math.min(1, dt * (wf > this.fanW ? 0.7 : 0.35));
+      P.fans.forEach((F) => { F.a += F.dir * this.fanW * dt; F.node.rotation.z = F.a; });
+    }
     if (P.props && P.props.length) {   /* Propeller drehen (seit v0.14): Drehzahl folgt dem Triebwerk, schnell = Scheibe statt einzelner Blätter */
       const wz = this.fuel > 0 && !this.crashed ? 5 + 60 * this.n : 0; this.propW = (this.propW || 0) + (wz - (this.propW || 0)) * Math.min(1, dt * 0.8);
       P.props.forEach((pp) => { pp.a += pp.dir * this.propW * dt; pp.rotor.rotation.z = pp.a; pp.disc.material.opacity = clamp((this.propW - 18) / 30, 0, 1) * 0.3; });

@@ -262,7 +262,7 @@ export class Editor {
       h += "<p>" + t("hsHelp") + "</p>";
     } else if (s.tool === "env") {
       const E = w.env;
-      h = "<h3>" + t("tEnv") + "</h3>" + sl("etime", t("envTime"), 0, 24, 0.25, E.time, " h") + sl("efog", t("envFog"), 0, 100, 1, E.fog, " %") + sl("eview", t("envView"), 400, 3000, 50, E.view, " m") +
+      h = "<h3>" + t("tEnv") + "</h3>" + sl("etime", t("envTime"), 0, 24, 0.25, E.time, " h") + sl("efog", t("envFog"), 0, 100, 1, E.fog, " %") + sl("eview", t("envView"), 4000, 40000, 500, E.view, " m") +
         sl("ewind", t("envWind"), 0, 100, 1, E.wind, " %") + sl("ewdir", t("envWindDir"), 0, 359, 1, E.windDir, "°") + '<p class="ef-dim">' + t("envNote") + "</p>";
     } else if (s.tool === "race") {   // Rennstrecke (seit Raycrr v0.12)
       const R = w.race || { mode: "lap", laps: 3, start: null, finish: null, cps: [] }, lap = R.mode === "lap", gs = this.gsel;

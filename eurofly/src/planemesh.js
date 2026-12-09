@@ -112,6 +112,18 @@ export function triebwerkTris(m, ohneFan) {
 }
 const spiegelTris = (tris) => tris.map((t) => { const q = t.q.map((v) => [-v[0], v[1], v[2]]); return { q: [q[0], q[2], q[1]], f: t.f }; });
 const versetzt = (tris, o) => tris.map((t) => ({ q: t.q.map((v) => [v[0] + o[0], v[1] + o[1], v[2] + o[2]]), f: t.f }));
+/* Fans als eigene drehbare Teile (seit v0.15.4): je Fan-Fläche { c: Mittelpunkt im Triebwerks-Netz, g: Geometrie um den Mittelpunkt }. Achse = z des Triebwerks. */
+export function triebwerkFans(m, renderer, sx) {
+  const M = gedreht(m), out = [];
+  M.f.forEach((f) => {
+    if (!f.rim || !fanCheck(M, f)) return;
+    const T = felgeTris(M, Object.assign({}, f, { rim: Object.assign({ sp: RIM_FAN.sp }, f.rim) })).map((t) => ({ q: t.q.map(back), f: t.f }));
+    const P = f.v.map((i) => m.p[i]), c = [0, 0, 0]; P.forEach((q) => { c[0] += q[0] / P.length; c[1] += q[1] / P.length; c[2] += q[2] / P.length; });
+    const V = versetzt(T, [-c[0], -c[1], -c[2]]);
+    out.push({ c: sx ? [-c[0], c[1], c[2]] : c, g: glatt(geoAus(sx ? spiegelTris(V) : V, renderer)) });
+  });
+  return out;
+}
 export function triebwerkGeo(m, renderer, sx, ohneFan) { const T = triebwerkTris(m, ohneFan); return geoAus(sx ? spiegelTris(T) : T, renderer); }
 // Alle Triebwerks-Stellen (gespiegelt)
 export function alleTriebwerke(m) { const out = []; (m.engs || []).forEach((e, i) => { out.push({ p: e, i: i, sx: false }); if (e[0] > ENG_X) out.push({ p: [-e[0], e[1], e[2]], i: i, sx: true }); }); return out; }
@@ -168,7 +180,8 @@ export function alleBeine(m) {
   const out = [], nf = m.wf[0] > ENG_X;
   out.push({ x: nf ? m.wf[0] : 0, z: m.wf[1], k: "tf", nose: true, sx: false }); if (nf) out.push({ x: -m.wf[0], z: m.wf[1], k: "tf", nose: true, sx: true });
   out.push({ x: m.wr[0], z: m.wr[1], k: "tr", nose: false, sx: false }); out.push({ x: -m.wr[0], z: m.wr[1], k: "tr", nose: false, sx: true });
-  out.forEach((b) => { const rm = reifenMass(m[b.k]); b.R = rm.R; b.hw = rm.hw; });
+  out.forEach((b) => { const rm = reifenMass(m[b.k]); b.R = rm.R; if (m[b.k].p.length) { let Rt = 0; reifenTeile(m[b.k]).forEach((w) => { Rt = Math.max(Rt, w.R - w.c[1]); }); if (Rt > 0.05) b.R = Rt; }   /* Aufstandstiefe unter der Achse: bei verschobenen Rädern nicht der Abstand zum Ursprung (v0.15.4) */
+    const g0 = reifenGruppen(m[b.k])[0]; let hw = 0; if (g0) g0.v.forEach((i) => { hw = Math.max(hw, Math.abs(m[b.k].p[i][0])); }); b.hw = hw || rm.hw; });   /* Beinabstand nach dem ersten Rad (v0.15.4) */
   return out;
 }
 // Maße und Schwerpunkt: Schwerpunkt längs knapp vor dem Hauptfahrwerk (Bugrad trägt ≈ 8 %), Höhe = Rumpfmitte
@@ -198,6 +211,26 @@ export function glatt(G, grad) {
 export function beinGeo() { const g = new THREE.CylinderGeometry(0.11, 0.13, 1, 10); g.translate(0, -0.5, 0); return g; }
 export const BEIN_MAT = new THREE.MeshStandardMaterial({ color: 0x9C9FA4, roughness: 0.35, metalness: 0.85, flatShading: true });
 
+// ---------- Reifen in einzelne Räder teilen (seit v0.15.4) ----------
+// Ein Reifen-Netz kann mehrere getrennte Räder enthalten (Zwillingsreifen, Bogie: „Reifen duplizieren“). Jedes Rad bekommt seine eigene Drehachse
+// durch seine eigene Mitte (y, z), auch wenn es im Editor verschoben wurde – sonst eiert es. Rückgabe: [{ c: [0, cy, cz], t: Netz um die Mitte, R }]
+export function reifenGruppen(mesh) {
+  const par = mesh.p.map((_, i) => i), find = (i) => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
+  mesh.f.forEach((f) => { for (let k = 1; k < f.v.length; k++) par[find(f.v[k])] = find(f.v[0]); });
+  const groups = new Map(); mesh.f.forEach((f, fi) => { const r = find(f.v[0]); let g = groups.get(r); if (!g) groups.set(r, (g = { f: [], v: new Set() })); g.f.push(fi); f.v.forEach((i) => g.v.add(i)); });
+  return Array.from(groups.values()).map((g) => ({ f: g.f, v: Array.from(g.v) }));
+}
+export function reifenTeile(mesh) {
+  const out = [];
+  reifenGruppen(mesh).forEach((g) => {
+    const idx = g.v, map = new Map(); idx.forEach((i, k) => map.set(i, k));
+    let cy = 0, cz = 0; idx.forEach((i) => { cy += mesh.p[i][1] / idx.length; cz += mesh.p[i][2] / idx.length; });
+    const t = { p: idx.map((i) => [mesh.p[i][0], mesh.p[i][1] - cy, mesh.p[i][2] - cz]), f: g.f.map((fi) => { const f = mesh.f[fi], h = Object.assign({}, f, { v: f.v.map((i) => map.get(i)) }); if (f.rim) h.rim = Object.assign({}, f.rim); return h; }) };
+    let R = 0; t.p.forEach((q) => { R = Math.max(R, Math.hypot(q[1], q[2])); });
+    out.push({ c: [0, cy, cz], t: t, R: R || 0.3 });
+  });
+  return out;
+}
 // ---------- Fertiges Flugzeug fürs Spiel ----------
 // group liegt im Schwerpunkt (Modell-Koordinaten minus cg). legs[i]: { node (oben am Anschlag), strut, wheel (Gruppe mit Reifen), A: Anschlag
 // relativ zum Schwerpunkt, R, nose, Lr: Beinlänge ungefedert (Anschlag → Radmitte) }.
@@ -206,27 +239,30 @@ export function flugzeugAusModell(d, renderer) {
   const m = d.mdl, key = JSON.stringify(m), M = masse(m), cg = M.cg;
   let c = CACHE.get(key);
   if (!c) {
-    const tf = feinReifen(m.tf, 32), tr = feinReifen(m.tr, 48);
-    c = { prop: istProp(m) ? [propGeo(propParams(m), renderer, false), propGeo(propParams(m), renderer, true)] : null, body: glatt(bodyGeo({ body: m.body, archOn: false }, renderer)), wing: glatt(bodyGeo({ body: m.wing, archOn: false }, renderer)), htail: glatt(bodyGeo({ body: m.htail, archOn: false }, renderer)), vtail: glatt(bodyGeo({ body: m.vtail, archOn: false }, renderer)), eng: [glatt(triebwerkGeo(m.eng, renderer, false, istProp(m))), glatt(triebwerkGeo(m.eng, renderer, true, istProp(m)))],
-      tf: [tireGeo(tf, renderer, false), tireGeo(tf, renderer, true)], tr: [tireGeo(tr, renderer, false), tireGeo(tr, renderer, true)], leg: beinGeo() };
+    const rad = (t, N) => reifenTeile(t).map((w) => ({ c: w.c, R: w.R, g: [tireGeo(feinReifen(w.t, N), renderer, false), tireGeo(feinReifen(w.t, N), renderer, true)] })), tf = rad(m.tf, 32), tr = rad(m.tr, 48);
+    c = { prop: istProp(m) ? [propGeo(propParams(m), renderer, false), propGeo(propParams(m), renderer, true)] : null, body: glatt(bodyGeo({ body: m.body, archOn: false }, renderer)), wing: glatt(bodyGeo({ body: m.wing, archOn: false }, renderer)), htail: glatt(bodyGeo({ body: m.htail, archOn: false }, renderer)), vtail: glatt(bodyGeo({ body: m.vtail, archOn: false }, renderer)), eng: [glatt(triebwerkGeo(m.eng, renderer, false, true)), glatt(triebwerkGeo(m.eng, renderer, true, true))], fans: istProp(m) ? [[], []] : [triebwerkFans(m.eng, renderer, false), triebwerkFans(m.eng, renderer, true)],
+      tf: tf, tr: tr, leg: beinGeo() };
     CACHE.set(key, c); if (CACHE.size > 4) CACHE.delete(CACHE.keys().next().value);
   }
   const g = new THREE.Group(), add = (G, x, y, z, par) => { const o = new THREE.Mesh(G.geo, G.mats); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; (par || g).add(o); return o; };
   add(c.body, -cg[0], -cg[1], -cg[2]); add(c.wing, -cg[0], -cg[1], -cg[2]); add(c.htail, -cg[0], -cg[1], -cg[2]); add(c.vtail, -cg[0], -cg[1], -cg[2]);
-  const engs = [], props = [], pr = propParams(m), po = propOffset(m);
+  const engs = [], props = [], fans = [], pr = propParams(m), po = propOffset(m);
   alleTriebwerke(m).forEach((e) => {
-    if (!istProp(m) || pr.gondel) engs.push(add(c.eng[e.sx ? 1 : 0], e.p[0] - cg[0], e.p[1] - cg[1], e.p[2] - cg[2]));
+    if (!istProp(m) || pr.gondel) {
+      const eo = add(c.eng[e.sx ? 1 : 0], e.p[0] - cg[0], e.p[1] - cg[1], e.p[2] - cg[2]); engs.push(eo);
+      c.fans[e.sx ? 1 : 0].forEach((F, k) => { const n = new THREE.Group(); n.position.set(F.c[0], F.c[1], F.c[2]); eo.add(n); add(F.g, 0, 0, 0, n); fans.push({ node: n, dir: (e.i + k) % 2 ? -1 : 1, a: Math.random() * 6 }); });   /* Fan dreht um die Triebwerksachse (z) */
+    }
     if (istProp(m)) props.push(propNode(c.prop[e.sx ? 1 : 0], pr, e.sx, [e.p[0] - cg[0] + po[0], e.p[1] - cg[1] + po[1], e.p[2] - cg[2] + po[2]], g));
   });
   const legs = alleBeine(m).map((b) => {
     const node = new THREE.Group(); node.position.set(b.x - cg[0], m.gy - cg[1], b.z - cg[2]); g.add(node);
     const steer = new THREE.Group(); node.add(steer);
     const strut = new THREE.Mesh(c.leg, BEIN_MAT); strut.castShadow = true; strut.position.x = b.sx ? b.hw * 0.9 : -b.hw * 0.9; if (b.nose && Math.abs(b.x) < ENG_X) strut.position.x = 0; steer.add(strut);
-    const wheel = new THREE.Group(), G = c[b.k][b.sx ? 1 : 0], tm = new THREE.Mesh(G.geo, G.mats); tm.castShadow = true; wheel.add(tm); steer.add(wheel);
+    const wheel = new THREE.Group(), tyres = c[b.k].map((W) => { const G = W.g[b.sx ? 1 : 0], o = new THREE.Mesh(G.geo, G.mats); o.position.set(W.c[0], W.c[1], W.c[2]); o.castShadow = true; wheel.add(o); return { m: o, R: W.R }; }), tm = tyres[0].m; steer.add(wheel);
     const Lr = Math.max(0.2, m.gy - b.R);
-    return { node: node, steer: steer, strut: strut, wheel: wheel, tyre: tm, A: [b.x - cg[0], m.gy - cg[1], b.z - cg[2]], R: b.R, nose: b.nose, Lr: Lr, spin: 0, ein: einfahrLage(m, b.nose), sx: b.sx && !(b.nose && Math.abs(b.x) < ENG_X), x: b.x };
+    return { node: node, steer: steer, strut: strut, wheel: wheel, tyre: tm, tyres: tyres, A: [b.x - cg[0], m.gy - cg[1], b.z - cg[2]], R: b.R, nose: b.nose, Lr: Lr, spin: 0, ein: einfahrLage(m, b.nose), sx: b.sx && !(b.nose && Math.abs(b.x) < ENG_X), x: b.x };
   });
-  return { group: g, legs: legs, engs: engs, props: props, M: M };
+  return { group: g, legs: legs, engs: engs, props: props, fans: fans, M: M };
 }
 // Propeller-Knoten: drehender Rotor + halbdurchsichtige Scheibe (Bewegungsunschärfe bei hoher Drehzahl)
 export function propNode(G, pr, sx, pos, par) {
@@ -243,6 +279,6 @@ export function beinStellen(L, c, e, steer, spin) {
   L.node.visible = !P.hide;
   L.node.position.set(L.A[0] + P.d[0], L.A[1] + P.d[1], L.A[2] + P.d[2]);
   L.steer.rotation.y = steer || 0;
-  L.strut.scale.y = len; L.wheel.position.y = -len; L.tyre.rotation.x = spin || 0;
+  L.strut.scale.y = len; L.wheel.position.y = -len; if (L.tyres) L.tyres.forEach((W) => { W.m.rotation.x = (spin || 0) * L.R / W.R; }); else L.tyre.rotation.x = spin || 0;   /* jedes Rad dreht um seine eigene Achse (v0.15.4) */
 }
 export { cloneMesh };
