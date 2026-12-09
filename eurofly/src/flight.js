@@ -52,7 +52,7 @@ export class Flight {
     this.S = fluegelFlaeche(this.d.mdl); this.vrRef = Math.sqrt((this.d.mtow || this.d.mass + this.d.tank * KEROSIN) * G / auftriebK(this.d, this.S, RHO0));
     this.kD0 = widerstandK(this.d, this.nEng); this.atm = atmo(0); this.mach = 0; this.lps = 0; this.quiet = [];
     this.camRef = (app.settings.camRef === "welt") ? "welt" : "flug"; this.camPF = 0;   /* J (seit v0.11): Kamera dreht mit dem Flugzeug („flug“) oder bleibt an den Welt-Achsen („welt“) */
-    this.camMode = 0; this.camDist = Math.max(25, L * 1.25 + S * 0.25); this.look = { yaw: 0, pitch: 0, drag: null }; this.camQ = new THREE.Quaternion();
+    this.camMode = 0; this.camDist = this.camDist0 = Math.max(25, L * 1.25 + S * 0.25); this.look = { yaw: 0, pitch: 0, drag: null }; this.camQ = new THREE.Quaternion();
     this.tmp = {}; this.paused = false;
     this.sndAn = app.settings.efSnd !== false; this.tonStart();
     this.buildUI(); this.reset();
@@ -259,7 +259,7 @@ export class Flight {
     const now = c.currentTime;
     Q.slice(0, 4).forEach((q, k) => {
       const L = this.P.legs[q.i], src = c.createBufferSource(), g = c.createGain(), pan = c.createStereoPanner ? c.createStereoPanner() : null, dur = 0.2;
-      const vol = clamp(0.25 + q.v / 90 * 0.35 + q.sink / 3 * 0.4, 0.2, 1) * (L.nose ? 0.6 : 1) * (this.camMode === 1 ? 0.5 : 1), t0 = now + k * 0.012;
+      const vol = clamp(0.25 + q.v / 90 * 0.35 + q.sink / 3 * 0.4, 0.2, 1) * (L.nose ? 0.6 : 1) * (this.camMode === 1 ? 0.5 : Math.min(1.2, this.abstand().k)), t0 = now + k * 0.012;
       src.buffer = Flight.reifen; src.playbackRate.value = 0.92 + Math.random() * 0.16;
       g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(vol, t0 + 0.015); g.gain.setValueAtTime(vol, t0 + dur - 0.06); g.gain.linearRampToValueAtTime(0, t0 + dur);
       src.connect(g); if (pan) { pan.pan.value = clamp(-L.x / 6, -0.8, 0.8); g.connect(pan); pan.connect(c.destination); } else g.connect(c.destination);
@@ -465,9 +465,16 @@ export class Flight {
     this.eng.focus(this.p);
   }
   // Triebwerk-Sound: Fan-Drehzahl (n), Umkehrschub, Fahrtwind, Cockpit gedämpft
+  /* Abstand Kamera ↔ Flugzeug (seit v0.15.2): Sound sitzt am Flugzeug. Beim Standard-Abstand wie bisher, weiter weg leiser (1/Abstand)
+     und dumpfer (Höhen verschwinden mit der Entfernung), näher dran etwas lauter. Cockpit = 1. */
+  abstand() {
+    if (this.camMode === 1) return { k: 1, lp: 20000 };
+    const d = Math.max(1, this.eng.camera.position.distanceTo(this.p)), k = clamp(this.camDist0 / d, 0.04, 1.4);
+    return { k: k, lp: clamp(20000 * Math.pow(Math.min(1, k), 0.8), 1800, 20000) };
+  }
   ton() {
-    if (!this.js) return;
-    this.js.set(this.fuel > 0 && !this.crashed ? this.n : 0, this.sndAn && !this.paused && !this.crashed, { rev: this.revDep, wind: 0, kabine: this.camMode === 1 });
+    if (!this.js) return; const A = this.abstand();
+    this.js.set(this.fuel > 0 && !this.crashed ? this.n : 0, this.sndAn && !this.paused && !this.crashed, { rev: this.revDep, wind: 0, kabine: this.camMode === 1, pegel: A.k, lp: A.lp });
   }
   dispose() {
     const c = this.eng.renderer.domElement; c.removeEventListener("pointerdown", this.onDown); window.removeEventListener("pointermove", this.onMove); window.removeEventListener("pointerup", this.onUp); c.removeEventListener("wheel", this.onWheel); c.removeEventListener("contextmenu", this.onCtx);

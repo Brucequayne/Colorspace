@@ -112,3 +112,7 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 
 - Pinsel-Radius bis 2400 m, Stärke 0,05–10. Höhe begrenzt auf ±`HMAX` (3000 m, terrain.js).
 - Export: Höhen als Int16; bis ±327 m in cm wie bisher, darüber mit `hq: 0.1` (dm). Fehlt `hq`, gilt 0,01.
+
+## Sound und Kamera (seit v0.15.2)
+
+- `flight.js` `abstand()`: Pegel k = Standard-Kamera-Abstand `camDist0` / echter Abstand (0,04…1,4), Tiefpass `lp` 20 kHz → min. 1,8 kHz. An `JetSound.set` als `pegel` und `lp`; Cockpit = 1.

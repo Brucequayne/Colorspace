@@ -501,6 +501,11 @@ window.PATCHNOTES = {
       en: ["WeFX is here: a new video tool for creative effects, built like Frame Painter (large preview, player with I/O range, fullscreen, foldable bar)", "Effect chain: effects work one after another from top to bottom, each gets the result of the one before. Change the order by drag and drop on the handle or with the arrow keys", "Every effect has its own sliders, a mix slider for its strength, and can be switched off, duplicated and reset", "First three effects: wave, RGB split and pixel (blocks or dot grid)", "Export as Full HD MP4 at 24, 25, 30 or 60 frames per second, with sound and only inside the I/O range, plus single frame as PNG", "Each effect lives in its own file, so effects can grow as deep as needed later without making the tool shaky"] }
   ],
   eurofly: [
+    { v: "0.15.2", t: "2026-12-09T12:40:00+01:00",
+      de: ["Der Triebwerk-Sound sitzt jetzt am Flugzeug: Wer mit der Kamera herauszoomt, hört es leiser und dumpfer (die Höhen gehen mit der Entfernung verloren), ganz nah dran etwas lauter. Beim normalen Kamera-Abstand klingt es wie bisher, im Cockpit unverändert.",
+        "Das Reifenquietschen beim Aufsetzen wird mit der Entfernung ebenfalls leiser."],
+      en: ["The engine sound now sits at the aircraft: zooming the camera out makes it quieter and duller (high frequencies fade with distance), very close it gets a bit louder. At the normal camera distance it sounds as before, the cockpit is unchanged.",
+        "The tyre squeal on touchdown also gets quieter with distance."] },
     { v: "0.15.1", t: "2026-12-09T12:25:00+01:00",
       de: ["Gelände-Pinsel: Größe jetzt bis 2400 m (vorher 120 m).",
         "Gelände-Pinsel: Stärke bis 10 (vorher 1), also bis zu zehnmal so stark. Kleine Werte bleiben für feines Arbeiten.",

@@ -104,7 +104,7 @@ export class JetSound {
     const rev = Math.max(0, Math.min(1, o.rev || 0)), wind = Math.max(0, Math.min(1.2, o.wind || 0));
     go(this.rg.gain, an ? s.rev * rev * (0.4 + 0.9 * x) : 0); go(this.rlp.frequency, 500 + 1400 * x);
     go(this.wg.gain, 0);   /* Fahrtwind seit v0.14 aus (war viel zu laut bei Tempo), kommt später überarbeitet wieder */
-    go(this.kab.frequency, o.kabine ? 900 + 3000 * (1 - s.kabine) : 20000);
+    go(this.kab.frequency, o.kabine ? 900 + 3000 * (1 - s.kabine) : o.lp || 20000);   /* lp = Entfernung (seit v0.15.2) */
     const lvl = an ? s.vol * (o.pegel == null ? 1 : o.pegel) * 0.6 * (0.45 + 0.55 * x) * (o.kabine ? 1 - s.kabine * 0.5 : 1) / Math.max(1, Math.sqrt(sum)) : 0;
     go(this.out.gain, lvl);
   }
