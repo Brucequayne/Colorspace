@@ -3,13 +3,14 @@
 import * as THREE from "three";
 import { fbm, rng, clamp, lerp } from "ef/core.js";
 import { Terrain, MAP_STD, rasterFuer } from "ef/terrain.js";
-import { Road } from "ef/road.js";
+import { Road, ledTick } from "ef/road.js";
 import { Vegetation, TYPES } from "ef/vegetation.js";
 import { HouseInst } from "ef/houses.js";
 import { houseDef } from "ef/haeuser.js";
 import { Objekte } from "ef/objekte.js";
 import { normRace, raceOut } from "ef/race.js";   // Rennstrecke (seit Raycrr v0.12)
 import { Bauten } from "ef/bauten.js";   // Gebäude-Pinsel (seit v0.15)
+import { analyse, normAirport, airportOut } from "ef/airport.js";   // Flughäfen (seit v0.16)
 import { buildJunctions, junctionMeshes, jQuery, jCarve, jDist } from "ef/junction.js";
 
 // Haftung (mu) und Rollwiderstand je Untergrund. Reihenfolge wie LAYERS in terrain.js
@@ -20,6 +21,7 @@ export class World {
     this.engine = engine;
     this.terrain = new Terrain();
     this.roads = []; this.roadGroup = new THREE.Group();
+    this.airports = []; this.apInfo = []; this.apGroup = new THREE.Group(); this.roadGroup.add(this.apGroup);   // Flughafen-Zonen, Auswertung, aufgemalte Nummern (v0.16)
     this.junctions = []; [this.jmesh, this.jwmesh] = junctionMeshes(); this.roadGroup.add(this.jmesh); this.roadGroup.add(this.jwmesh);   // Kreuzungen (seit v0.19.8)
     this.veg = new Vegetation(this);
     this.bauten = new Bauten(this);
@@ -59,11 +61,11 @@ export class World {
   addRoad(o) {
     const r = new Road(); r.world = this; r.base = (x, z) => this.terrain.heightAt(x, z, true);
     if (o) r.fromJSON(o); else { r.closed = false; }
-    this.roads.push(r); this.roadGroup.add(r.mesh); this.roadGroup.add(r.bmesh); this.roadGroup.add(r.wmesh); return r;
+    this.roads.push(r); this.roadGroup.add(r.mesh); this.roadGroup.add(r.bmesh); this.roadGroup.add(r.wmesh); this.roadGroup.add(r.ledGroup); return r;
   }
   removeRoad(r) {
     const i = this.roads.indexOf(r); if (i < 0) return;
-    this.roads.splice(i, 1); this.roadGroup.remove(r.mesh); this.roadGroup.remove(r.bmesh); this.roadGroup.remove(r.wmesh); r.mesh.geometry.dispose(); r.bmesh.geometry.dispose(); r.wmesh.geometry.dispose();
+    this.roads.splice(i, 1); this.roadGroup.remove(r.mesh); this.roadGroup.remove(r.bmesh); this.roadGroup.remove(r.wmesh); this.roadGroup.remove(r.ledGroup); r.mesh.geometry.dispose(); r.bmesh.geometry.dispose(); r.wmesh.geometry.dispose();
   }
   setRoads(list) { this.roads.slice().forEach((r) => this.removeRoad(r)); (list && list.length ? list : [{ pts: [], closed: false }]).forEach((o) => this.addRoad(o)); }
   // Hauptstrecke (Start der Testfahrt): erster Rundkurs, sonst die längste Straße
@@ -90,7 +92,9 @@ export class World {
     const main = this.road; this.roads.forEach((r) => { r.main = r === main; r.markBridges(); });
     this.junctions = buildJunctions(this.roads, this.jmesh, this.jwmesh);   // Kreuzungen zuerst: sie legen fest, wo die Straßen ausgespart werden
     this.roads.forEach((r) => r.buildMesh());
+    analyse(this);   /* Flughäfen: Pisten und Parkplätze erkennen und benennen (v0.16) */
   }
+  airportsChanged() { analyse(this); }
   // Gelände unter allen Straßen: Aufschütten/Abtragen der Straße mit dem größten Einfluss, danach alles Abtragen (Brücken, ohne Anpassung)
   carve(x, z, b) {
     let best = null, lo = Infinity;
@@ -140,9 +144,9 @@ export class World {
     this.bauten.dirty = true;   /* Häuser auf die neue Geländehöhe */
   }
   rebuildAll() { this.buildRoads(); this.terrain.recalc(); this.terrain.rebuild(); this.veg.rebuildGrid(); this.veg.refresh(true); this.setEnv(); this.bauten.dirty = true; }
-  update(dt) { this.veg.update(dt, this.env.wind / 100, this.env.windDir); this.veg.cull(this.engine.camera.position); this.houses.forEach((h) => h.update(dt, this.sensor)); this.bauten.update(); }
+  update(dt) { this.ledT = (this.ledT || 0) + dt; ledTick(this.ledT); this.veg.update(dt, this.env.wind / 100, this.env.windDir); this.veg.cull(this.engine.camera.position); this.houses.forEach((h) => h.update(dt, this.sensor)); this.bauten.update(); }
   // road = Hauptstrecke (für ältere Versionen), roads = alle Straßen
-  toJSON() { const rs = this.roads.filter((r) => r.pts.length > 1); return { v: 1, std: this.std || undefined, name: this.name, env: this.env, terrain: this.terrain.toJSON(), road: this.road.toJSON(), roads: rs.map((r) => r.toJSON()), veg: this.veg.toJSON(), objs: this.objs.toJSON(), houses: this.houses.map((h) => houseOut(h.e)), bauten: this.bauten.count() ? this.bauten.toJSON() : undefined, race: raceOut(this.race) }; }
+  toJSON() { const rs = this.roads.filter((r) => r.pts.length > 1); return { v: 1, std: this.std || undefined, name: this.name, env: this.env, terrain: this.terrain.toJSON(), road: this.road.toJSON(), roads: rs.map((r) => r.toJSON()), veg: this.veg.toJSON(), objs: this.objs.toJSON(), houses: this.houses.map((h) => houseOut(h.e)), bauten: this.bauten.count() ? this.bauten.toJSON() : undefined, airports: this.airports.length ? this.airports.map(airportOut) : undefined, race: raceOut(this.race) }; }
   fromJSON(o) {
     if (!o || !o.terrain) return false;
     // Map-Größe aus der Datei (seit v0.17.1). Alte Maps mit 4-m-Raster (auch kleinere aus v0.1) kommen wie bisher in die 1440-m-Fläche.
@@ -151,7 +155,7 @@ export class World {
     this.name = o.name || "Map"; this.std = o.std || null; Object.assign(this.env, o.env || {}); if (!(this.env.view >= 4000)) this.env.view = 16000;   /* alte Karten (Regler bis 3000 m, Auto-Maßstab) auf den Flugzeug-Maßstab (v0.15.4) */   // std (seit v0.20): Kennung der Standardkarte
     this.setHouses(o.houses || []);
     this.setRoads(o.roads && o.roads.length ? o.roads : [o.road || { pts: [] }]);
-    this.race = normRace(o.race);
+    this.race = normRace(o.race); this.airports = (o.airports || []).map(normAirport);
     this.bauten.fromJSON(o.bauten); this.veg.fromJSON(o.veg); this.objs.fromJSON(o.objs); this.rebuildAll(); return true;
   }
   // Gelände neu anlegen, wenn sich die Map-Größe ändert (seit v0.17.1). Alles andere greift immer über world.terrain zu.
@@ -164,7 +168,7 @@ export class World {
   // Leere Fläche (size in Metern, seit v0.17.1; ohne Angabe die bisherige Größe)
   blank(size) {
     if (size) { const R = rasterFuer(size); this.setTerrain(R.size, R.res); }
-    this.terrain.h.fill(0); this.terrain.paint.fill(0); this.setRoads([]); this.setHouses([]); this.bauten.fromJSON(null); this.objs.clear(); this.veg.fromJSON({}); this.name = "Neue Map"; this.race = null; this.rebuildAll();
+    this.terrain.h.fill(0); this.terrain.paint.fill(0); this.setRoads([]); this.setHouses([]); this.bauten.fromJSON(null); this.objs.clear(); this.veg.fromJSON({}); this.name = "Neue Map"; this.race = null; this.airports = []; this.rebuildAll();
   }
   // Testfläche (Euro Flight Simulator v0.1): 24 × 24 km, in der Mitte eben, Landebahn 3 km × 45 m (Nord–Süd), außen Hügel und Berge,
   // Wälder und Wiesen als Orientierung. Alles prozedural, keine Datei nötig.
@@ -179,7 +183,8 @@ export class World {
       T.paint[j * n + i] = h > 520 ? 6 : f > 0.62 ? 2 : f < 0.34 ? 1 : 0;
     }
     const L = 1500, rw = [{ x: 0, z: -L, y: 0.12, w: 45, bank: 0, cl: false, cr: false }, { x: 0, z: L, y: 0.12, w: 45, bank: 0, cl: false, cr: false }];
-    this.setRoads([{ pts: rw, closed: false, fall: 30 }]);
+    this.setRoads([{ pts: rw, closed: false, fall: 30, typ: "strecke", tw: 45 }]);   /* Piste (v0.16) */
+    this.airports = [normAirport({ id: "ap1", name: "Testflughafen", kind: "reg", poly: [[-160, -1680], [160, -1680], [160, 1680], [-160, 1680]] }, 0)];
     this.name = "Testfläche 24 km"; this.env = { time: 13, fog: 18, view: 16000, wind: 20, windDir: 40 };
     this.buildRoads(); this.terrain.recalc(); this.veg.fromJSON({});
     const V = this.veg, G = V.groups, gw = G.find((g) => g.id === "g1"), gl = G.find((g) => g.id === "g2");

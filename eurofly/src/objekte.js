@@ -77,7 +77,7 @@ export const OBJEKTE = {
       const key = [e.x, e.z, e.y, e.a || 0].map((v) => Math.round(v * 100)).join(",");
       if (R && R.boxKey === key) return false;
       if (!R) { R = world.addRoad(); e.rid = R.uid; }
-      R.typ = "strecke"; R.tw = BX.lane; R.kmode = "aus"; R.closed = false; R.pts = boxRoadPts(e); R.boxKey = key;
+      R.typ = "rollweg"; R.tw = BX.lane; R.closed = false; R.pts = boxRoadPts(e); R.boxKey = key;
       R.pit = { n: BX.n, a: BX.ein, b: BX.ein + BX.L, side: -1, depth: BX.depth };
       R.sample(); R.markBridges(); R.buildMesh(); return true;
     },

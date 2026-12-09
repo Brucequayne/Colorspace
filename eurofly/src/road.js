@@ -13,7 +13,7 @@
 import * as THREE from "three";
 import { clamp, lerp, smooth, DEG, hash2 } from "ef/core.js";
 
-const COL = { asphalt: new THREE.Color("#3D3E41"), line: new THREE.Color("#E9E7E1"), red: new THREE.Color("#C42F26"), white: new THREE.Color("#EDEDEA"), skirt: new THREE.Color("#55524D"), dark: new THREE.Color("#1C1C1E") };
+const COL = { asphalt: new THREE.Color("#3D3E41"), line: new THREE.Color("#E9E7E1"), red: new THREE.Color("#C42F26"), white: new THREE.Color("#EDEDEA"), yellow: new THREE.Color("#E6B422"), skirt: new THREE.Color("#55524D"), dark: new THREE.Color("#1C1C1E") };
 const STEP = 2;    // Abstand der Querschnitte in Metern
 export const CW = 1.3;    // Kerb-Breite
 const GRID = 16;   // Raster für die Abfrage
@@ -26,16 +26,26 @@ export const TYPEN = {
   zwei: { w: 5.8, lanes: 2, gw: false }, "zwei-gw": { w: 5.8, lanes: 2, gw: true },
   ein: { w: 3.4, lanes: 1, one: true, gw: false }, "ein-gw": { w: 3.4, lanes: 1, one: true, gw: true },
   rad: { w: 1.8, bike: true, gw: false },
-  // Rennstrecke (seit Raycrr v0.13): saubere Fahrbahn ohne Mittellinie, Breite (tw) und Curbs (kmode, kw) je Straße einstellbar
-  strecke: { w: 12, lanes: 0, track: true, gw: false }
+  // Flughafen-Typen (seit v0.16): Breite (tw) je Straße einstellbar, eigene Markierungen (mark). „strecke“ heißt im Spiel „Piste“ (Name bleibt wegen gespeicherter Karten)
+  strecke: { w: 45, lanes: 0, track: true, gw: false, mark: "piste" },
+  rollweg: { w: 23, lanes: 0, track: true, gw: false, mark: "rollweg" },
+  parkspot: { w: 30, lanes: 0, track: true, gw: false, mark: "parkspot" }
 };
-export const KMODES = ["aus", "innen", "kurven", "immer"];   // Curbs: keine · Kurven-Innenseite · Kurven beidseitig · überall
-const KR = 160;   // Curbs in Kurven: ab diesem Radius (m) enger
+export const BREITE = [4, 120];   // erlaubte Breite der einstellbaren Typen (m)
 const BIKE = new THREE.Color("#8E4C44");
 const CURB = new THREE.Color("#9C9A93"), CURB2 = new THREE.Color("#B4B2AB");
 // Farben für die Kreuzungen (junction.js, seit v0.19.8)
-export const RCOL = { asphalt: COL.asphalt, line: COL.line, skirt: COL.skirt, curb: CURB, curb2: CURB2 };
+export const RCOL = { asphalt: COL.asphalt, line: COL.line, yellow: COL.yellow, skirt: COL.skirt, curb: CURB, curb2: CURB2 };
 const CON = { a: new THREE.Color("#A3A19B"), b: new THREE.Color("#8A8882"), c: new THREE.Color("#B9B7B0"), d: new THREE.Color("#74726D") };
+
+// Rot blinkende LEDs an den Ecken der Pisten (seit v0.16): ein gemeinsames Material, ledTick schaltet es im Takt (Welt.update)
+export const LED = { mat: new THREE.MeshBasicMaterial({ color: 0xFF3322 }), glowMat: null, geo: new THREE.BoxGeometry(0.5, 0.35, 0.5), on: true };
+if (typeof document !== "undefined") {
+  const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, "rgba(255,90,70,1)"); gr.addColorStop(0.25, "rgba(255,40,25,0.55)"); gr.addColorStop(1, "rgba(255,30,20,0)"); g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  LED.glowMat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
+}
+export function ledTick(t) { const on = (t % 1.3) < 0.6; if (on === LED.on) return; LED.on = on; LED.mat.color.setHex(on ? 0xFF3322 : 0x2A0806); if (LED.glowMat) LED.glowMat.opacity = on ? 1 : 0; }
 
 // Gehweg-Texturen (seit v0.16), im Browser gezeichnet: europäisch = kleine Backsteine im Läuferverband (1 m Kachel),
 // amerikanisch = Betonplatte 1,5 m mit Fugen (eine Platte über die ganze Gehwegbreite)
@@ -66,8 +76,8 @@ function cr(p0, p1, p2, p3, t) { const t2 = t * t, t3 = t2 * t; return 0.5 * (2 
 
 export class Road {
   constructor() {
-    this.pts = []; this.closed = true; this.fall = 10; this.uid = Math.random().toString(36).slice(2, 9); this.pit = null; this.tw = 12; this.kmode = "innen"; this.kw = CW;   // tw/kmode/kw nur für Typ „strecke“
-    this.S = []; this.grid = new Map(); this.len = 0;
+    this.pts = []; this.closed = true; this.fall = 10; this.uid = Math.random().toString(36).slice(2, 9); this.pit = null; this.tw = 12;   // tw nur für Piste/Rollweg/Parkspot
+    this.S = []; this.grid = new Map(); this.len = 0; this.ledGroup = new THREE.Group();   // LEDs (Pisten-Enden)
     this.mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.mat); this.mesh.receiveShadow = true; this.mesh.userData.road = true;
     this.bmat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: new THREE.Color(0x26282A) });   // Beton: Unterseite im Schatten nicht schwarz
@@ -119,7 +129,7 @@ export class Road {
   sample() {
     const S = this.S = [], n = this.pts.length; this.len = 0;
     if (n < 2) return;
-    const segs = this.closed ? n : n - 1, up = new THREE.Vector3(0, 1, 0), TY = this.typ ? TYPEN[this.typ] : null, TW = this.tyW(), KWs = TY && TY.track ? this.kw : CW;
+    const segs = this.closed ? n : n - 1, up = new THREE.Vector3(0, 1, 0), TY = this.typ ? TYPEN[this.typ] : null, TW = this.tyW(), KWs = CW;
     for (let i = 0; i < segs; i++) {
       const a = this.P(i - 1), b = this.P(i), c = this.P(i + 1), d = this.P(i + 2);
       const L = Math.hypot(c.x - b.x, c.z - b.z, c.y - b.y), steps = Math.max(2, Math.ceil(L / STEP));
@@ -141,7 +151,6 @@ export class Road {
       S[i].d = this.len; if (i > 0) this.len += S[i].p.distanceTo(S[i - 1].p), S[i].d = this.len;
     }
     if (this.closed && m > 1) this.len += S[m - 1].p.distanceTo(S[0].p);
-    if (TY && TY.track) this.kerbs();
     this.buildGrid();
   }
   // Höchste Stelle dieser Straße unter (x, z), die mindestens 3 m tiefer als y liegt (für Überführungen).
@@ -186,7 +195,7 @@ export class Road {
   side(q, sd) { return ((sd < 0 ? q.cl : q.cr) ? (q.kw || CW) : 0) + ((sd < 0 ? q.sl : q.sr) ? GW : 0); }
   segCount() { return this.closed ? this.S.length : this.S.length - 1; }
   buildGrid() {
-    const g = this.grid = new Map(), S = this.S, m = S.length, ext = this.maxHalf() + Math.max(CW, this.kw) + 2.5 + Math.max(this.fall, 7) + 2;
+    const g = this.grid = new Map(), S = this.S, m = S.length, ext = this.maxHalf() + CW + 2.5 + Math.max(this.fall, 7) + 2;
     for (let i = 0; i < this.segCount(); i++) {
       const a = S[i].p, b = S[(i + 1) % m].p;
       const x0 = Math.floor((Math.min(a.x, b.x) - ext) / GRID), x1 = Math.floor((Math.max(a.x, b.x) + ext) / GRID), z0 = Math.floor((Math.min(a.z, b.z) - ext) / GRID), z1 = Math.floor((Math.max(a.z, b.z) + ext) / GRID);
@@ -195,20 +204,7 @@ export class Road {
   }
   // Breite eines Straßentyps (Strecke: einstellbar)
   tyW() { const TY = this.typ && TYPEN[this.typ]; return TY ? (TY.track ? this.tw : TY.w) : 12; }
-  // Curbs der Rennstrecke (seit Raycrr v0.13): aus der Krümmung (Richtungsänderung je Meter) – Innenseite = Seite, zu der die Kurve dreht
-  kerbs() {
-    const S = this.S, m = S.length, md = this.kmode; if (m < 3) return;
-    if (md === "aus" || md === "immer") { S.forEach((s) => { s.cl = s.cr = md === "immer"; }); return; }
-    const hd = S.map((s) => Math.atan2(s.t.x, s.t.z)), kap = S.map((s, i) => {
-      const a = this.closed ? (i - 2 + m) % m : Math.max(0, i - 2), b = this.closed ? (i + 2) % m : Math.min(m - 1, i + 2); if (a === b) return 0;
-      let dh = hd[b] - hd[a]; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); const ds = S[a].p.distanceTo(S[i].p) + S[i].p.distanceTo(S[b].p); return ds > 0.01 ? dh / ds : 0;
-    });
-    const L = S.map((s, i) => kap[i] > 1 / KR), R = S.map((s, i) => kap[i] < -1 / KR);   // Richtung wächst = Kurve nach links
-    const grow = (A) => A.map((v, i) => { for (let k = -3; k <= 3; k++) { const j = this.closed ? (i + k + m) % m : i + k; if (j >= 0 && j < m && A[j]) return true; } return false; });
-    const GL = grow(L), GR = grow(R);
-    S.forEach((s, i) => { if (md === "kurven") s.cl = s.cr = GL[i] || GR[i]; else { s.cl = GL[i]; s.cr = GR[i]; } });
-  }
-  maxHalf() { const TY = this.typ && TYPEN[this.typ]; if (TY) return Math.max(3, this.tyW() / 2 + (TY.gw ? GW : 0) + (TY.track && this.kmode !== "aus" ? this.kw : 0)); let w = 3; this.pts.forEach((p) => { w = Math.max(w, p.w / 2 + (p.sl || p.sr ? GW : 0)); }); return w; }
+  maxHalf() { const TY = this.typ && TYPEN[this.typ]; if (TY) return Math.max(3, this.tyW() / 2 + (TY.gw ? GW : 0)); let w = 3; this.pts.forEach((p) => { w = Math.max(w, p.w / 2 + (p.sl || p.sr ? GW : 0)); }); return w; }
   // Vorrang an Kreuzungen: breitere Straße (mit Gehweg) gewinnt, bei Gleichstand die ältere. Die andere lässt dort ihren Belag weg (kein Flackern)
   prio() { const TY = this.typ && TYPEN[this.typ], w = TY ? this.tyW() + (TY.gw ? 1 : 0) : this.maxHalf() * 2; return w * 1000 - (this.world ? this.world.roads.indexOf(this) : 0); }
   // Nächster Straßenabschnitt zu (x, z): Lage entlang (i, u), seitlicher Abstand d (+ = rechts), Höhe der Mittellinie usw.
@@ -289,7 +285,7 @@ export class Road {
   buildMesh() {
     const S = this.S, m = S.length, P = [], Co = [], WP = [[], []], WU = [[], []];
     const g = this.mesh.geometry; this.cov = this.others().length > 0;
-    if (m < 2) { g.setAttribute("position", new THREE.Float32BufferAttribute([], 3)); g.setAttribute("color", new THREE.Float32BufferAttribute([], 3)); this.anyBridge = false; this.buildWalk(WP, WU); this.buildBridges(); return; }
+    if (m < 2) { g.setAttribute("position", new THREE.Float32BufferAttribute([], 3)); g.setAttribute("color", new THREE.Float32BufferAttribute([], 3)); this.anyBridge = false; this.buildWalk(WP, WU); this.buildBridges(); this.buildLeds(); return; }
     const pushTri = (a, b, c, col) => { P.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z); for (let k = 0; k < 3; k++) Co.push(col.r, col.g, col.b); };
     const quad = (a, b, c, d, col) => { pushTri(a, b, d, col); pushTri(b, c, d, col); };
     const lift = (v, y) => new THREE.Vector3(v.x, v.y + y, v.z);
@@ -314,6 +310,31 @@ export class Road {
       if (!TY) {   // alte Straßen: weiße Randlinien (0,35 m vom Rand, 0,25 m breit)
         if (!cvL) quad(at(a, -ha + 0.35, 0.015), at(a, -ha + 0.6, 0.015), at(b, -hb + 0.6, 0.015), at(b, -hb + 0.35, 0.015), COL.line);
         if (!cvR) quad(at(a, ha - 0.6, 0.015), at(a, ha - 0.35, 0.015), at(b, hb - 0.35, 0.015), at(b, hb - 0.6, 0.015), COL.line);
+      } else if (TY.mark) {
+        /* Flughafen-Markierungen (seit v0.16): band = Streifen zwischen den Querabständen o1…o2 und den Streckenlängen d0…d1 */
+        const L0 = db0 - a.d, YL = 0.015, ec = TY.mark === "piste" ? COL.line : COL.yellow, len = this.len;
+        const band = (o1, o2, d0, d1, c, y) => { d0 = Math.max(d0, a.d); d1 = Math.min(d1, db0); if (d1 - d0 < 0.004 || L0 < 1e-6) return; const f0 = (d0 - a.d) / L0, f1 = (d1 - a.d) / L0, P = (o, f) => at(a, o, y).lerp(at(b, o, y), f); quad(P(o1, f0), P(o2, f0), P(o2, f1), P(o1, f1), c); };
+        if (!cvL && mid(-ha + 0.26)) band(-ha + 0.2, -ha + 0.32, a.d, db0, ec, YL);
+        if (!cvR && mid(ha - 0.26)) band(ha - 0.32, ha - 0.2, a.d, db0, ec, YL);
+        if (TY.mark === "piste" && !this.closed && mid(0)) {
+          /* dicke weiße Mittellinie gestrichelt (30 m Strich, 20 m Lücke, 90 m vor den Enden aus), Schwellenbalken 6–36 m hinter jedem Ende */
+          const D0 = 90, wd = clamp(a.w * 0.02, 0.45, 1.1) / 2;
+          for (let k = Math.max(0, Math.floor((a.d - D0 - 30) / 50)); ; k++) { const s0 = D0 + k * 50; if (s0 > db0 || s0 + 30 > len - D0) break; band(-wd, wd, s0, s0 + 30, COL.line, YL + 0.001); }
+          [0, 1].forEach((k) => {
+            if (this.jEnd[k]) return; const e0 = k ? len - 36 : 6, e1 = k ? len - 6 : 36; if (e1 < a.d || e0 > db0) return;
+            const n = Math.floor((a.w - 3) / 3.6); for (let q = 0; q < n; q++) { const o = (q - (n - 1) / 2) * 3.6; if (Math.abs(o) < 1.3) continue; band(o - 0.9, o + 0.9, e0, e1, COL.line, YL); }
+          });
+        } else if (TY.mark === "rollweg") {
+          if (mid(0)) band(-0.1, 0.1, a.d, db0, COL.yellow, YL + 0.001);   // gelbe Leitlinie
+        } else if (TY.mark === "parkspot") {
+          /* gelbe Leitlinie bis 3 m vor einem freien Ende; dort Haltebalken (T) und Abschlusslinie quer über die Breite */
+          const fr = [!this.closed && !this.jEnd[0], !this.closed && !this.jEnd[1]];
+          if (mid(0)) band(-0.1, 0.1, fr[0] ? 3 : 0, len - (fr[1] ? 3 : 0), COL.yellow, YL + 0.001);
+          [0, 1].forEach((k) => {
+            if (!fr[k]) return; const bw = Math.min(ha - 1, 6), e = k ? len - 3 : 3;
+            band(-bw, bw, e - 0.2, e + 0.2, COL.yellow, YL + 0.001); band(-ha + 0.2, ha - 0.2, k ? len - 0.55 : 0.25, k ? len - 0.25 : 0.55, COL.yellow, YL);
+          });
+        }
       } else if (!TY.bike) {
         // Randlinien (12 cm, 20 cm vom Rand), Mittellinie gestrichelt (2-spurig), Pfeile (Einbahnstraße, alle 30 m in Fahrtrichtung)
         if (!cvL && mid(-ha + 0.26)) quad(at(a, -ha + 0.2, 0.015), at(a, -ha + 0.32, 0.015), at(b, -hb + 0.32, 0.015), at(b, -hb + 0.2, 0.015), COL.line);
@@ -372,7 +393,7 @@ export class Road {
     // Sackgasse (seit v0.19.8): offenes Ende, das nicht in einer Kreuzung liegt, bekommt eine Stirnwand nach unten
     if (!this.closed) [0, 1].forEach((k) => { if (this.jEnd[k]) return; const s = k ? S[m - 1] : S[0]; if (s.br) return; const l = s.cl ? at(s, -s.w / 2 - (s.kw || CW), 0.06) : s.L, r = s.cr ? at(s, s.w / 2 + (s.kw || CW), 0.06) : s.R; quad(l, r, lift(r, -1.2), lift(l, -1.2), COL.skirt); });
     // Start/Ziel: Schachbrett am ersten Querschnitt (nur Hauptstrecke)
-    const s0 = S[0], s1 = S[1], cols = 10, rows = this.main ? 2 : 0;
+    const s0 = S[0], s1 = S[1], cols = 10, rows = this.main && !(TY && TY.mark) ? 2 : 0;
     for (let rr = 0; rr < rows; rr++) for (let c = 0; c < cols; c++) {
       const o0 = -s0.w / 2 + (c / cols) * s0.w, o1 = -s0.w / 2 + ((c + 1) / cols) * s0.w, f0 = rr / rows, f1 = (rr + 1) / rows;
       const A = at(s0, o0, 0.02).lerp(at(s1, o0, 0.02), f0), B = at(s0, o1, 0.02).lerp(at(s1, o1, 0.02), f0), Cc = at(s0, o1, 0.02).lerp(at(s1, o1, 0.02), f1), D = at(s0, o0, 0.02).lerp(at(s1, o0, 0.02), f1);
@@ -381,7 +402,20 @@ export class Road {
     g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(Co, 3));
     g.deleteAttribute("normal"); g.computeVertexNormals(); g.computeBoundingSphere();   // altes Normalen-Feld nicht wiederverwenden (andere Länge)
     this.buildWalk(WP, WU);
-    this.buildBridges(at);
+    this.buildBridges(at); this.buildLeds();
+  }
+  // Rot blinkende LEDs an den vier Ecken einer Piste (Anfang und Ende, außer ein Ende liegt in einer Kreuzung)
+  buildLeds() {
+    const G = this.ledGroup; while (G.children.length) G.remove(G.children[0]);
+    const TY = this.typ && TYPEN[this.typ], S = this.S; if (!TY || TY.mark !== "piste" || this.closed || S.length < 2) return;
+    [0, 1].forEach((k) => {
+      if (this.jEnd[k]) return; const s = k ? S[S.length - 1] : S[0];
+      [-1, 1].forEach((sd) => {
+        const p = this.at(s, sd * (s.w / 2 - 0.8), 0.2); p.x += s.t.x * (k ? -0.8 : 0.8); p.z += s.t.z * (k ? -0.8 : 0.8);
+        const m = new THREE.Mesh(LED.geo, LED.mat); m.position.copy(p); G.add(m);
+        if (LED.glowMat) { const sp = new THREE.Sprite(LED.glowMat); sp.position.copy(p); sp.position.y += 0.3; sp.scale.setScalar(10); sp.renderOrder = 5; G.add(sp); }
+      });
+    });
   }
   // Gehweg-Pflaster: ein Netz mit zwei Materialien (europäisch / amerikanisch)
   buildWalk(WP, WU) {
@@ -447,6 +481,6 @@ export class Road {
   }
   // Steuerpunkt-Abschnitt, der (x, z) am nächsten liegt (zum Einfügen)
   segAt(x, z) { const q = this.nearest(x, z); return q ? { seg: q.a.seg, d: Math.abs(q.d) } : null; }
-  toJSON() { return { pts: this.pts.map((p) => ({ x: +p.x.toFixed(2), z: +p.z.toFixed(2), y: +p.y.toFixed(2), w: +p.w.toFixed(2), bank: +p.bank.toFixed(1), cl: p.cl ? 1 : 0, cr: p.cr ? 1 : 0, sl: p.sl ? 1 : 0, sr: p.sr ? 1 : 0, gs: p.gs ? 1 : 0, t: p.t === 0 ? 0 : 1, a: p.a ? 1 : 0, j: p.j ? 1 : 0, b: p.b ? 1 : 0, cp: p.cp ? 1 : 0 })), closed: this.closed, fall: this.fall, uid: this.uid, pit: this.pit || undefined, box: this.boxKey || undefined, tw: this.typ === "strecke" ? this.tw : undefined, kmode: this.typ === "strecke" ? this.kmode : undefined, kw: this.typ === "strecke" ? this.kw : undefined, typ: this.typ || undefined }; }
-  fromJSON(o) { this.pts = (o && o.pts || []).map((p) => ({ x: p.x, z: p.z, y: p.y, w: p.w || 12, bank: p.bank || 0, cl: !!p.cl, cr: !!p.cr, sl: !!p.sl, sr: !!p.sr, gs: p.gs ? 1 : 0, t: p.t === 0 ? 0 : 1, a: p.a ? 1 : 0, j: p.j ? 1 : 0, b: p.b ? 1 : 0, cp: p.cp ? 1 : 0 })); this.closed = o ? o.closed !== false : true; this.fall = o && o.fall != null ? o.fall : 10; if (o && o.uid) this.uid = String(o.uid); this.pit = o && o.pit ? o.pit : null; this.boxKey = o && o.box ? o.box : undefined; this.tw = clamp(+(o && o.tw) || 12, 4, 40); this.kmode = o && KMODES.includes(o.kmode) ? o.kmode : "innen"; this.kw = clamp(+(o && o.kw) || CW, 0.4, 3); this.typ = o && TYPEN[o.typ] ? o.typ : null; }
+  toJSON() { return { pts: this.pts.map((p) => ({ x: +p.x.toFixed(2), z: +p.z.toFixed(2), y: +p.y.toFixed(2), w: +p.w.toFixed(2), bank: +p.bank.toFixed(1), cl: p.cl ? 1 : 0, cr: p.cr ? 1 : 0, sl: p.sl ? 1 : 0, sr: p.sr ? 1 : 0, gs: p.gs ? 1 : 0, t: p.t === 0 ? 0 : 1, a: p.a ? 1 : 0, j: p.j ? 1 : 0, b: p.b ? 1 : 0, cp: p.cp ? 1 : 0 })), closed: this.closed, fall: this.fall, uid: this.uid, pit: this.pit || undefined, box: this.boxKey || undefined, tw: this.typ && TYPEN[this.typ] && TYPEN[this.typ].track ? this.tw : undefined, typ: this.typ || undefined }; }
+  fromJSON(o) { this.pts = (o && o.pts || []).map((p) => ({ x: p.x, z: p.z, y: p.y, w: p.w || 12, bank: p.bank || 0, cl: !!p.cl, cr: !!p.cr, sl: !!p.sl, sr: !!p.sr, gs: p.gs ? 1 : 0, t: p.t === 0 ? 0 : 1, a: p.a ? 1 : 0, j: p.j ? 1 : 0, b: p.b ? 1 : 0, cp: p.cp ? 1 : 0 })); this.closed = o ? o.closed !== false : true; this.fall = o && o.fall != null ? o.fall : 10; if (o && o.uid) this.uid = String(o.uid); this.pit = o && o.pit ? o.pit : null; this.boxKey = o && o.box ? o.box : undefined; this.tw = clamp(+(o && o.tw) || 12, BREITE[0], BREITE[1]); this.typ = o && TYPEN[o.typ] ? o.typ : null; }
 }

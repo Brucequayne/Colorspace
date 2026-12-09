@@ -82,7 +82,7 @@ function buildOne(node, G) {
   for (const e of ents) for (const sg of [1, -1]) {
     const r = e.r, avail = r.closed ? 1e9 : sg > 0 ? r.len - e.pos : e.pos; if (avail < 1.5) continue;
     const s = r.secAt(e.pos), u = nrm(s.t.x * sg, s.t.z * sg), TY = r.typ ? TYPEN[r.typ] : null;
-    arms.push({ r: r, pos: e.pos, sg: sg, avail: avail, u: u, bike: !!(TY && TY.bike), lines: !!(TY && !TY.bike), cut: 1.0 });
+    arms.push({ r: r, pos: e.pos, sg: sg, avail: avail, u: u, bike: !!(TY && TY.bike), lines: !!(TY && !TY.bike), mark: TY && TY.mark || null, cut: 1.0 });
   }
   if (arms.length < 2) return null;
   if (arms.length === 2) arms.forEach((A) => { A.cut = 3.0; });   // Übergang zwischen zwei Straßen: 6 m lang, damit Breitenwechsel sanft wirken
@@ -183,8 +183,9 @@ function buildOne(node, G) {
   CS.forEach((c, k) => {
     const last = c.last, sk = 1.3;
     if (c.A.lines && c.B.lines) {   // Randlinie 0,2–0,32 m innen, läuft um die Ecke; Höhe genau auf der gezeichneten Asphaltfläche
+      const ec = c.A.mark && c.A.mark !== "piste" && c.B.mark && c.B.mark !== "piste" ? RCOL.yellow : RCOL.line;   /* Rollweg/Parkspot: gelbe Randlinien */
       const pa = c.path(-0.2), pb = c.path(-0.32), on = (v) => { if (v.x === undefined) return v; const h = fanH(J, v.x, v.z); if (h != null) v.y = h + 0.015; return v; };
-      for (let i = 0; i < last; i++) quad(on(c.pt(pa, i, -0.2, 0.015)), on(c.pt(pb, i, -0.32, 0.015)), on(c.pt(pb, i + 1, -0.32, 0.015)), on(c.pt(pa, i + 1, -0.2, 0.015)), RCOL.line);
+      for (let i = 0; i < last; i++) quad(on(c.pt(pa, i, -0.2, 0.015)), on(c.pt(pb, i, -0.32, 0.015)), on(c.pt(pb, i + 1, -0.32, 0.015)), on(c.pt(pa, i + 1, -0.2, 0.015)), ec);
     }
     let i0 = 0, i1 = last; const both = c.swA && c.swB;
     if (c.any && !both) { if (c.swA) i1 = c.iT2; else i0 = c.iT1; }
@@ -217,6 +218,23 @@ function buildOne(node, G) {
     else if (c.swA) { edge(i1, last); outer = o0.concat(eo(i1, last)); }
     else { edge(0, i0); outer = eo(0, i0).concat(o0); }
     J.outer.push(outer);
+  });
+  // Gelbe Leitlinien (seit v0.16): von jedem Rollweg-Arm als Kurve durch die Kreuzung zu den anderen Armen (Rollweg, Parkspot, Piste)
+  arms.forEach((A, ia) => {
+    if (A.mark !== "rollweg") return;
+    arms.forEach((B, ib) => {
+      if (B === A || !B.mark || (B.mark === "rollweg" && ib < ia)) return;
+      const pA = A.sec.p, pB = B.sec.p, k = Math.hypot(pA.x - pB.x, pA.z - pB.z) * 0.4, n = 14, pts = [];
+      for (let i = 0; i <= n; i++) {
+        const t = i / n, m = 1 - t, c1x = pA.x - A.u.x * k, c1z = pA.z - A.u.z * k, c2x = pB.x - B.u.x * k, c2z = pB.z - B.u.z * k;
+        const x = m * m * m * pA.x + 3 * m * m * t * c1x + 3 * m * t * t * c2x + t * t * t * pB.x, z = m * m * m * pA.z + 3 * m * m * t * c1z + 3 * m * t * t * c2z + t * t * t * pB.z;
+        const h = fanH(J, x, z); pts.push({ x: x, z: z, y: (h != null ? h : lerp(pA.y, pB.y, t)) + 0.02 });
+      }
+      for (let i = 0; i < n; i++) {
+        const p = pts[i], q = pts[i + 1], dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz) || 1, nx = -dz / l * 0.1, nz = dx / l * 0.1;
+        quad(V(p.x - nx, p.y, p.z - nz), V(p.x + nx, p.y, p.z + nz), V(q.x + nx, q.y, q.z + nz), V(q.x - nx, q.y, q.z - nz), RCOL.yellow);
+      }
+    });
   });
   // Außenrand als Polygon (für innen/außen) und Kantenliste ohne die Schnittlinien zu den Armen
   J.poly = []; J.segs = [];

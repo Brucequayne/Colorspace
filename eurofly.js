@@ -10,6 +10,8 @@
     "post.js",        // Look / Nachbearbeitung
     "terrain.js",     // Gelände (bis 24 × 24 km)
     "road.js",        // Straßen = Landebahnen und Rollwege
+    "airport.js",     // Flughäfen: Zonen, Pisten- und Parkplatz-Namen (seit v0.16)
+    "atc.js",         // Flughafen im Flug: Punkte, Info-Fenster, Landeerlaubnis (seit v0.16)
     "junction.js",    // Kreuzungen und Einmündungen
     "veglod.js",      // Low-Detail-Modelle für Bäume und Steine (seit v0.15.5)
     "bauten.js",      // Gebäude-Pinsel: Häuser aus .glb (Stile, Instancing, Kollision)

@@ -4,12 +4,13 @@ import * as THREE from "three";
 import { t, addTexts, L2, tl, clamp, lerp, el, esc, fmt, store, KEYS, PR } from "ef/core.js";
 import { LAYERS, rasterFuer, MAP_STD } from "ef/terrain.js";
 import { TYPES } from "ef/vegetation.js";
-import { Road, TYPEN, KMODES } from "ef/road.js";
+import { Road, TYPEN, BREITE } from "ef/road.js";
 import { OBJEKTE, objName, istAuto, einrasten, KAM_DEF, kameraPose, kameraFokus } from "ef/objekte.js";
 import { spielAuto, farbName, SPIELAUTOS } from "ef/spielautos.js";
 import { GateMarkers, gateAt, normRace, raceOk } from "ef/race.js";   // Rennstrecke (seit Raycrr v0.12)
 import { download, loadText, autosave, loadStandard, STD_MAP } from "ef/sceneio.js";
 import { STRECKEN } from "ef/strecken.js";
+import { inPoly, KINDS, textSprite } from "ef/airport.js";   // Flughäfen (seit v0.16)
 import { HOUSES } from "ef/haeuser.js";
 import { HouseInst, MAT } from "ef/houses.js";
 import { STILE, bautenPinseln, stilLaden, typInfo } from "ef/bauten.js";   /* Gebäude-Pinsel (seit v0.15) */
@@ -43,11 +44,10 @@ addTexts({
   rbTitle: L2("Straße neigen", "Bank road"), rbNone: L2("Klick auf eine Straße: Der nächste Punkt (alle ca. 11 m) wird gewählt.", "Click a road: the nearest point (about every 11 m) is picked."),
   rbHelp: L2("Der Pfeil zeigt die Richtung der Straße. + = linke Seite höher, − = rechte Seite höher. Härte 100 % neigt nur diesen Punkt, weniger nimmt die Nachbarpunkte weich mit (bis ca. 120 m) – so entsteht eine gleichmäßige Steilkurve. Pfeiltasten ← → neigen um 1°, mit Umschalt um 5°. Komma/Punkt wählt den vorigen/nächsten Punkt.", "The arrow shows the road direction. + = left side higher, − = right side higher. Hardness 100 % banks only this point, less takes the neighbours along softly (up to about 120 m) – for an even banked curve. Arrow keys ← → bank by 1°, with Shift by 5°. comma/period picks the previous/next point."),
   rbFlat: L2("Ganze Straße gerade (0°)", "Whole road flat (0°)"), rStraight: L2("Gerade", "Straight"), rCurve: L2("Kurve", "Curve"),
-  rTyp: L2("Straßentyp", "Road type"), ty_zwei: L2("2-spurig", "Two-lane"), "ty_zwei-gw": L2("2-spurig + Gehweg", "Two-lane + sidewalk"), ty_ein: L2("Einbahnstraße", "One-way"), "ty_ein-gw": L2("Einbahnstraße + Gehweg", "One-way + sidewalk"), ty_rad: L2("Radweg", "Bike path"), ty_strecke: L2("Strecke", "Race track"),
-  stTitle: L2("Strecke", "Race track"), stSel: L2("gilt für die gewählte Strecke", "applies to the selected track"), stNew: L2("gilt für neue Strecken", "applies to new tracks"),
-  stW: L2("Streckenbreite", "Track width"), stK: L2("Curbs", "Kerbs"), stKw: L2("Curb-Breite", "Kerb width"),
-  km_aus: L2("Aus", "Off"), km_innen: L2("Kurven innen", "Inside of curves"), km_kurven: L2("Kurven beidseitig", "Curves, both sides"), km_immer: L2("Überall", "Everywhere"),
-  stHint: L2("Curbs in Kurven kommen automatisch, wo die Kurve enger als ca. 160 m Radius ist.", "Kerbs in curves appear automatically where the curve is tighter than about 160 m radius."), ty_alt: L2("Alte Straße (frei eingestellt)", "Old road (custom)"),
+  rTyp: L2("Straßentyp", "Road type"), ty_zwei: L2("2-spurig", "Two-lane"), "ty_zwei-gw": L2("2-spurig + Gehweg", "Two-lane + sidewalk"), ty_ein: L2("Einbahnstraße", "One-way"), "ty_ein-gw": L2("Einbahnstraße + Gehweg", "One-way + sidewalk"), ty_rad: L2("Radweg", "Bike path"), ty_strecke: L2("Piste", "Runway"), ty_rollweg: L2("Rollweg", "Taxiway"), ty_parkspot: L2("Parkspot", "Parking stand"),
+  stSel: L2("gilt für die gewählte Straße", "applies to the selected road"), stNew: L2("gilt für neue Straßen dieses Typs", "applies to new roads of this type"),
+  stW: L2("Breite", "Width"), stHintP: L2("Piste: weiße Randlinien, dicke gestrichelte Mittellinie, Schwellenbalken und rote LEDs an den Ecken der Enden.", "Runway: white edge lines, thick dashed centre line, threshold bars and red LEDs at the corners of both ends."), stHintR: L2("Rollweg: gelbe Leitlinie, gelbe Randlinien. An Kreuzungen läuft die Leitlinie in Kurven auf Parkspots und Pisten.", "Taxiway: yellow centre line and edge lines. At junctions the line curves onto parking stands and runways."), stHintK: L2("Parkspot: endet im Nichts. Am freien Ende entstehen Haltebalken und Abschlusslinie automatisch. Für die Nummerierung setzt man ihn in eine Flughafen-Zone.", "Parking stand: a dead end. Stop bar and end line appear at the free end. Place it inside an airport zone to get a number."),
+  ty_alt: L2("Alte Straße (frei eingestellt)", "Old road (custom)"),
   rSelRoad: L2("Gewählte Straße", "Selected road"), rSetTyp: L2("Gewählten Typ übernehmen", "Apply selected type"), rFlip: L2("Fahrtrichtung umdrehen", "Reverse direction"),
   rsCont: L2("Klick: diese Straße weiterbauen", "Click: continue this road"), rsMerge: L2("verbindet die beiden Straßen", "connects both roads"), rsEndAt: L2("endet am Straßenende", "ends at the road end"),
   rsSel: L2("Klick auf eine Straße wählt sie aus · Entf löscht sie", "Click a road to select it · Del deletes it"), rsX: L2("Kreuzung – die Höhe wird angeglichen", "Crossing – height will be matched"),
@@ -110,7 +110,16 @@ addTexts({
 // Vorschau-Farben (Palette): Stein = auf dem Gelände, Stahlblau = aufgeschüttet/schwebt, Koralle = im Boden, Petrol = Brücke, Gelb = kreuzt zu niedrig
 const GC = { on: "#C6C5B9", up: "#4A6D7C", down: "#ED6A5E", br: "#62929E", x: "#F2C14E" };
 const GCc = {}; Object.keys(GC).forEach((k) => { GCc[k] = new THREE.Color(GC[k]); });
-const TOOLS = [["terrain", "tTerrain"], ["paint", "tPaint"], ["road", "tRoad"], ["veg", "tVeg"], ["bau", "tBau"], ["obj", "tObj"], ["env", "tEnv"], ["file", "tFile"]]   /* Häuser und Rennen entfernt (v0.15.3) */;
+addTexts({
+  tAirport: L2("FLUGHAFEN", "AIRPORT"), apNew: L2("+ Neue Zone", "+ New zone"), apNewOn: L2("Zone zeichnen … (Esc bricht ab)", "Drawing zone … (Esc cancels)"),
+  apHelp: L2("Markiert Gelände als Flughafen. „Neue Zone“ wählen, Punkte setzen; Klick auf den ersten Punkt, Enter oder Rechtsklick schließt die Zone. Sonst wählt ein Klick in eine Zone sie aus, ihre Punkte lassen sich ziehen. Pisten (Mitte in der Zone) und Parkspots (freies Ende in der Zone) darin werden automatisch benannt und nummeriert.", "Marks terrain as an airport. Choose “New zone” and place points; clicking the first point, Enter or right click closes the zone. Otherwise a click inside a zone selects it and its points can be dragged. Runways (centre inside the zone) and parking stands (free end inside the zone) are named and numbered automatically."),
+  apDrawHint: L2("{n} Punkte. Klick auf den ersten Punkt, Enter oder Rechtsklick schließt die Zone, Rücktaste löscht den letzten Punkt.", "{n} points. Click the first point, Enter or right click to close the zone, Backspace removes the last point."),
+  apList: L2("Flughäfen", "Airports"), apName: L2("Flughafen-Name", "Airport name"), apKind: L2("Art", "Type"), apk_intl: L2("International", "International"), apk_reg: L2("Regional", "Regional"), apk_field: L2("Flugplatz", "Airfield"),
+  apRw: L2("Pisten (automatisch benannt)", "Runways (named automatically)"), apNoRw: L2("Keine Piste in der Zone (Straßentyp Piste, Mitte in der Zone).", "No runway in the zone (road type Runway, centre inside the zone)."),
+  apPk: L2("Parkplätze (Reihenfolge des Setzens)", "Parking stands (order of placement)"), apNoPk: L2("Keine Parkplätze (Parkspot, freies Ende in der Zone).", "No parking stands (Parking stand, free end inside the zone)."),
+  apDel: L2("Zone löschen", "Delete zone"), apNone: L2("Noch keine Flughafen-Zone. „Neue Zone“ wählen.", "No airport zone yet. Choose “New zone”.")
+});
+const TOOLS = [["terrain", "tTerrain"], ["paint", "tPaint"], ["road", "tRoad"], ["veg", "tVeg"], ["bau", "tBau"], ["obj", "tObj"], ["env", "tEnv"], ["file", "tFile"], ["airport", "tAirport"]]   /* Häuser und Rennen entfernt (v0.15.3) */;
 
 // Kamera (seit v0.17.1): Blendenreihe und Schärfebereich (Zerstreuungskreis 0,03 mm, Vollformat)
 const FSTOPS = [1.2, 1.4, 1.8, 2, 2.8, 4, 5.6, 8, 11, 16, 22];
@@ -119,8 +128,10 @@ export class Editor {
   constructor(app) {
     this.app = app; this.world = app.world; this.eng = app.engine;
     const u = store.get(KEYS.ui, {});
-    this.s = Object.assign({ tool: "terrain", tmode: "raise", tr: 22, ts: 0.5, layer: 0, pr: 12, psmin: 0, psmax: 90, vg: 0, vmode: "paint", vr: 18, vonly: false, rmode: "straight", rtyp: "zwei-gw", ok: "laterne", oa: 0, oauto: true, rterr: 1, rh: 0, bstil: "europa", bmode: "paint", br: 60, bgap: 4, bdens: 20, brot: 0, bsmin: 90, bsmax: 115, bonly: false, bw: {}, rhard: 60, stw: 12, skm: "innen", skw: 1.3, hk: "starter", ha: 0, gk: "start" }, u.ed || {});
+    this.s = Object.assign({ tool: "terrain", tmode: "raise", tr: 22, ts: 0.5, layer: 0, pr: 12, psmin: 0, psmax: 90, vg: 0, vmode: "paint", vr: 18, vonly: false, rmode: "straight", rtyp: "zwei-gw", ok: "laterne", oa: 0, oauto: true, rterr: 1, rh: 0, bstil: "europa", bmode: "paint", br: 60, bgap: 4, bdens: 20, brot: 0, bsmin: 90, bsmax: 115, bonly: false, bw: {}, rhard: 60, stw: 45, hk: "starter", ha: 0, gk: "start" }, u.ed || {});
     if (!TOOLS.some((x) => x[0] === this.s.tool)) this.s.tool = "terrain";   /* gespeicherte Werkzeuge, die es nicht mehr gibt */
+    this.apSel = -1; this.apNew = false; this.apDraw = null; this.apDrag = null; this.apG = new THREE.Group(); this.eng.scene.add(this.apG);   /* Flughafen-Zonen (v0.16) */
+    this.apPv = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xFFD34A, depthTest: false, transparent: true })); this.apPv.renderOrder = 15; this.apPv.frustumCulled = false; this.apPv.visible = false; this.eng.scene.add(this.apPv);
     this.gsel = null; this.gdrag = null;   // Rennen: gewähltes Tor ("start" | "finish" | Index)
     this.hsel = null; this.hghost = null; this.hgk = "";
     this.cam = Object.assign({ x: 0, y: 0, z: 0, dist: 420, yaw: 0.6, pitch: 0.85 }, u.cam || {});
@@ -158,6 +169,7 @@ export class Editor {
     this.eng.dof = null; this.world.objs.zeigeHelfer(false, true);   // Szenen-Helfer nur im Editor (seit v0.17.1)
     this.world.veg.limit = true; if (this.selM) { this.eng.scene.remove(this.selM); this.selM.geometry.dispose(); }
     if (this.cutM) { this.eng.scene.remove(this.cutM); this.cutM.geometry.dispose(); }
+    this.apClear(); this.eng.scene.remove(this.apG); this.eng.scene.remove(this.apPv); this.apPv.geometry.dispose();
     this.eng.scene.remove(this.ring); this.eng.scene.remove(this.handles); this.eng.scene.remove(this.pv); this.eng.scene.remove(this.gm); this.eng.scene.remove(this.gl); this.eng.scene.remove(this.mk); this.gates.dispose(); this.root.remove(); this.saveUI();
   }
   saveUI() { const u = store.get(KEYS.ui, {}); u.ed = this.s; u.cam = this.cam; store.set(KEYS.ui, u); }
@@ -196,12 +208,8 @@ export class Editor {
         sl("rh", t("rH"), -30, 80, 0.5, s.rh, " m") +
         '<div class="ef-row"><span>' + t("rTerr") + "</span></div>" + seg("rterr", [[1, t("rOn")], [0, t("rOff")]], s.rterr) +
         '<div class="ef-legend">' + lg(GC.on, "lgOn") + lg(GC.up, "lgUp") + lg(GC.down, "lgDown") + lg(GC.br, "lgBr") + lg(GC.x, "lgX") + "</div>";
-      if (s.rtyp === "strecke" || (R && R.typ === "strecke")) {   // Rennstrecke (seit Raycrr v0.13): Breite und Curbs
-        const T = R && R.typ === "strecke" ? R : null, tw = T ? T.tw : s.stw, km = T ? T.kmode : s.skm, kw = T ? T.kw : s.skw;
-        h += '<div class="ef-box"><b>' + t("stTitle") + '</b> <span class="ef-dim">' + t(T ? "stSel" : "stNew") + "</span>" + sl("stw", t("stW"), 4, 40, 0.5, tw, " m") +
-          '<div class="ef-row"><span>' + t("stK") + '</span></div><div class="ef-groups">' + KMODES.map((k) => '<button data-seg="skm" data-v="' + k + '" aria-pressed="' + (km === k) + '">' + t("km_" + k) + "</button>").join("") + "</div>" +
-          (km !== "aus" ? sl("skw", t("stKw"), 0.4, 3, 0.1, kw, " m") : "") + '<p class="ef-dim">' + t("stHint") + "</p></div>";
-      }
+      { const TT = R && R.typ && TYPEN[R.typ] && TYPEN[R.typ].track ? R : null, ty = TT ? TT.typ : s.rtyp;   // Piste / Rollweg / Parkspot: Breite einstellbar (v0.16)
+        if (TYPEN[ty] && TYPEN[ty].track) h += '<div class="ef-box"><b>' + t("ty_" + ty) + '</b> <span class="ef-dim">' + t(TT ? "stSel" : "stNew") + "</span>" + sl("stw", t("stW"), BREITE[0], BREITE[1], 0.5, TT ? TT.tw : s.stw, " m") + '<p class="ef-dim">' + t(ty === "strecke" ? "stHintP" : ty === "rollweg" ? "stHintR" : "stHintK") + "</p></div>"; }
       if (s.rmode === "cut") h += '<div class="ef-box"><b>' + t("rCut") + '</b><p class="ef-dim">' + t("rsCut") + " " + t("rCutHelp") + "</p></div>";
       if (s.rmode === "bank") {   // Straßen neigen (Raycrr v0.1)
         const P = this.pt();
@@ -277,11 +285,13 @@ export class Editor {
       if (G) h += '<div class="ef-box">' + sl("gw", t("raWidth"), 4, 60, 0.5, G.w, " m") + '<div class="ef-btns"><button data-e="gflip">' + t("raFlip") + '</button><button data-e="gdel">' + t("raDel") + "</button>" + (typeof gs === "number" ? '<button data-e="gup">' + t("raEarlier") + '</button><button data-e="gdown">' + t("raLater") + "</button>" : "") + "</div></div>";
       h += (miss.length ? '<p class="ef-dim">' + fmt(t("raNotReady"), { m: miss.join(", ") }) + "</p>" : "") + '<div class="ef-btns ef-col"><button data-e="gtest" class="ef-pri"' + (raceOk(w.race) ? "" : " disabled") + ">" + t("raTest") + '</button><button data-e="gclear">' + t("raClear") + "</button></div><p>" + t("raHelp") + "</p>";
       this.status(fmt(t("rsRace"), { k: t(s.gk === "cp" ? "raCp" : s.gk === "finish" ? "raFin" : lap ? "raSF" : "raStart") }));
+    } else if (s.tool === "airport") {
+      h = this.apPanel();
     } else if (s.tool === "file") {
       h = "<h3>" + t("tFile") + '</h3><label class="ef-row"><span>' + t("fName") + '</span><input type="text" data-k="fname" value="' + esc(w.name) + '"></label>' +
         '<div class="ef-btns ef-col"><button data-e="export" class="ef-pri">' + t("fExport") + '</button><button data-e="import">' + t("fImport") + '</button><button data-e="std">' + t("fStd") + '</button>' + "</div>" + this.spielMaps() + this.sizeUI() + "<p>" + t("fNote") + "</p>";
     }
-    P.innerHTML = h;
+    P.innerHTML = h; this.apShow();
     this.ring.visible = s.tool === "terrain" || s.tool === "paint" || s.tool === "veg" || s.tool === "bau";
     this.handles.visible = s.tool === "road"; if (this.cutM && (s.tool !== "road" || s.rmode !== "cut")) this.cutM.visible = false;
     this.gateShow();
@@ -342,6 +352,7 @@ export class Editor {
   }
   hdreh(d) { const H = this.hsel; if (!H) return; this.push(); H.e.a = +((((H.e.a || 0) + d) % 360 + 360) % 360).toFixed(1); H.place(); this.world.housesChanged(); autosave(this.world); this.panel(); }
   click(e) {
+    const ap = e.target.closest("[data-ap]"); if (ap) { this.apAction(ap.getAttribute("data-ap"), ap); return; }
     const oc = e.target.closest("[data-ocar]"); if (oc && this.osel) { this.push(); const v = oc.getAttribute("data-ocar"); this.osel.e.car = v || undefined; this.osel.e.l = undefined; this.world.objs.neu(this.osel); this.panel(); autosave(this.world); return; }
     const lk = e.target.closest("[data-olack]"); if (lk && this.osel) { this.push(); this.osel.e.l = +lk.getAttribute("data-olack") || undefined; this.world.objs.neu(this.osel); this.panel(); autosave(this.world); return; }
     const tb = e.target.closest("[data-tool]"); if (tb) { this.setTool(tb.getAttribute("data-tool")); return; }
@@ -351,10 +362,10 @@ export class Editor {
     const hk = e.target.closest("[data-hk]"); if (hk) { this.s.hk = hk.getAttribute("data-hk"); this.hgk = ""; this.panel(); this.saveUI(); return; }
     const gb = e.target.closest("[data-gsel]"); if (gb) { const v = gb.getAttribute("data-gsel"), id = /^\d+$/.test(v) ? +v : v, G = this.gateGet(id); this.gsel = id; if (G) { this.cam.x = G.x; this.cam.z = G.z; this.cam.dist = Math.min(this.cam.dist, 120); } this.gateChanged(false); this.panel(); return; }
     const sg0 = e.target.closest('[data-seg="gmode"]'); if (sg0) { this.push(); const R = this.raceObj(); R.mode = sg0.getAttribute("data-v"); if (R.mode === "lap" && this.gsel === "finish") this.gsel = null; this.gateChanged(); return; }
-    const skm = e.target.closest('[data-seg="skm"]'); if (skm) { const v = skm.getAttribute("data-v"), R0 = this.rd(); this.s.skm = v; if (R0 && R0.typ === "strecke") { this.push(); R0.kmode = v; this.roadEdit(true); } else this.panel(); this.saveUI(); return; }
     const sg = e.target.closest("[data-seg]");
     if (sg) { const k = sg.getAttribute("data-seg"), v = sg.getAttribute("data-v"); this.s[k] = /^(layer|vg|rterr)$/.test(k) ? +v : v;
       if (k === "rmode") { this.place = null; this.sel = -1; this.rebuildHandles(); }
+      if (k === "rtyp" && TYPEN[v] && TYPEN[v].track) this.s.stw = TYPEN[v].w;   /* Standardbreite des Typs (v0.16) */
       if (k === "rtyp" && this.pt() && this.rd() && this.rd().typ !== v) { this.selNone(); this.rebuildHandles(); }   // anderer Typ: nächster Klick beginnt eine neue Straße
       this.panel(); this.preview(); this.saveUI(); return; }
     const b = e.target.closest("[data-e]"); if (!b) return;
@@ -381,7 +392,7 @@ export class Editor {
     else if (a === "walkall" && R && p) { this.push(); R.pts.forEach((q) => { q.sl = !!p.sl; q.sr = !!p.sr; q.gs = p.gs ? 1 : 0; }); this.roadEdit(true); this.panel(); }
     else if (a === "snapall" && R) { this.push(); R.pts.forEach((q) => { q.y = w.terrain.heightAt(q.x, q.z, true) + 0.15; }); this.roadEdit(true); }
     else if (a === "smoothh" && R) { this.push(); const n = R.pts.length, y = R.pts.map((q) => q.y); R.pts.forEach((q, i) => { const pa = R.closed ? y[(i - 1 + n) % n] : y[Math.max(0, i - 1)], pb = R.closed ? y[(i + 1) % n] : y[Math.min(n - 1, i + 1)]; q.y = (y[i] * 2 + pa + pb) / 4; }); this.roadEdit(true); }
-    else if (a === "rtypset" && R) { this.push(); R.typ = this.s.rtyp; if (R.typ === "strecke") { R.tw = this.s.stw; R.kmode = this.s.skm; R.kw = this.s.skw; } R.pts.forEach((q) => { q.w = TYPEN[R.typ].w; q.cl = q.cr = false; q.a = 0; }); this.roadEdit(true); this.selShow(); }
+    else if (a === "rtypset" && R) { this.push(); R.typ = this.s.rtyp; if (TYPEN[R.typ].track) R.tw = this.s.stw; R.pts.forEach((q) => { q.w = TYPEN[R.typ].w; q.cl = q.cr = false; q.a = 0; }); this.roadEdit(true); this.selShow(); }
     else if (a === "bflat" && R) { this.push(); R.pts.forEach((q) => { q.bank = 0; }); this.roadEdit(true); }
     else if (a === "rflip" && R) { this.push(); R.pts.reverse(); this.roadEdit(true); this.selShow(); }
     else if (a === "rdel" && R) { this.push(); w.removeRoad(R); if (!w.roads.length) w.addRoad(); this.selNone(); this.roadEdit(true); }
@@ -410,8 +421,9 @@ export class Editor {
     const k = e.target.getAttribute("data-k"); if (!k) return;
     const w = this.world, R = this.rd(), p = this.pt(), v = e.target.type === "checkbox" ? e.target.checked : e.target.type === "range" ? +e.target.value : e.target.value, g = w.veg.groups[this.s.vg];
     const lab = this.root.querySelector("#pv-" + k); if (lab && e.target.type === "range") lab.textContent = (e.target.step < 1 ? (+v).toFixed(e.target.step < 0.1 ? 2 : 1) : v) + (e.target.getAttribute("data-u") || "");
-    if (k === "stw" || k === "skw") {   // Strecke: Breite / Curb-Breite
-      this.s[k] = v; const R0 = this.rd(); if (R0 && R0.typ === "strecke") { if (!this.sliding) { this.push(); this.sliding = true; } if (k === "stw") R0.tw = v; else R0.kw = v; this.roadEdit(false); }
+    if (k === "apname") { const a = this.world.airports[this.apSel]; if (a) { if (!this.apTyping) { this.push(); this.apTyping = true; } a.name = String(v).slice(0, 60); } return; }
+    if (k === "stw") {   // Piste / Rollweg / Parkspot: Breite
+      this.s[k] = v; const R0 = this.rd(); if (R0 && R0.typ && TYPEN[R0.typ] && TYPEN[R0.typ].track) { if (!this.sliding) { this.push(); this.sliding = true; } R0.tw = v; this.roadEdit(false); }
       return;
     }
     if (/^o_/.test(k) && this.osel) {   // Szenen-Helfer (seit v0.17.1)
@@ -442,6 +454,7 @@ export class Editor {
   }
   change(e) {
     const w = this.world, k = e.target.getAttribute("data-k");
+    if (k === "apname") { this.apTyping = false; autosave(w); this.apShow(); const bn = this.root.querySelector('[data-ap="sel"][data-i="' + this.apSel + '"]'); if (bn && w.airports[this.apSel]) bn.textContent = w.airports[this.apSel].name; return; }   /* Panel nicht neu zeichnen: sonst geht der Klick auf den nächsten Knopf verloren */
     if (e.target.id === "ef-file" && e.target.files[0]) {
       const f = e.target.files[0]; e.target.value = "";
       f.text().then((txt) => { this.push(); if (loadText(w, txt)) { this.selNone(); this.rebuildHandles(); this.panel(); autosave(w); this.app.toast(fmt(t("fLoaded"), { n: w.name })); } else { this.undo.pop(); this.app.toast(t("fBad")); } });
@@ -457,11 +470,11 @@ export class Editor {
     if (k === "hhome" && this.hsel) { this.push(); w.houses.forEach((h) => { delete h.e.home; }); if (e.target.checked) this.hsel.e.home = true; autosave(w); return; }
     if (/^o_/.test(k || "") && this.sliding) { this.sliding = false; autosave(w); this.panel(); return; }
     if (k === "msize") { const R = rasterFuer(String(this.s.msize).replace(",", ".")); this.s.msize = R.size; this.panel(); return; }
-    if (this.sliding) { this.sliding = false; if (k === "stw" || k === "skw") this.roadEdit(true); if (k === "glaps" || k === "gw") autosave(w); if (k === "py" || k === "pw" || k === "pb" || k === "fall") this.roadEdit(true); if (k === "hrot" || k === "hy") { w.housesChanged(); autosave(w); } }
+    if (this.sliding) { this.sliding = false; if (k === "stw") this.roadEdit(true); if (k === "glaps" || k === "gw") autosave(w); if (k === "py" || k === "pw" || k === "pb" || k === "fall") this.roadEdit(true); if (k === "hrot" || k === "hy") { w.housesChanged(); autosave(w); } }
     if (k === "fname" || /^g/.test(k || "") || /^e/.test(k || "")) autosave(w);
     this.saveUI();
   }
-  setTool(tool) { this.s.tool = tool; this.panel(); this.saveUI(); }
+  setTool(tool) { if (tool !== "airport") { this.apNew = false; this.apDraw = null; } this.s.tool = tool; this.panel(); this.saveUI(); }
   // Box (v0.13): hat sich die verknüpfte Boxengasse geändert → Straßen, Kreuzungen und Gelände neu
   boxCheck() { const w = this.world; if (!w.boxDirty) return; w.boxDirty = false; w.roadChanged(); this.rebuildHandles(); }
   // ---------- Rennstrecke (seit Raycrr v0.12) ----------
@@ -506,11 +519,92 @@ export class Editor {
     if (e.code === "Escape" && id != null) { this.gsel = null; this.gateChanged(); return true; }
     return false;
   }
+  // ---------- Flughafen-Zonen (seit v0.16) ----------
+  apPanel() {
+    const w = this.world, A = w.airports, I = w.apInfo || [], i = this.apSel, a = A[i], f = I[i];
+    let h = "<h3>" + t("tAirport") + '</h3><p class="ef-dim">' + t("apHelp") + '</p><div class="ef-btns"><button data-ap="new"' + (this.apNew ? ' class="ef-pri"' : "") + ">" + t(this.apNew ? "apNewOn" : "apNew") + "</button></div>";
+    if (this.apNew) h += '<p class="ef-dim">' + fmt(t("apDrawHint"), { n: (this.apDraw || []).length }) + "</p>";
+    if (!A.length && !this.apNew) h += '<p class="ef-dim">' + t("apNone") + "</p>";
+    if (A.length) h += '<div class="ef-row"><span>' + t("apList") + '</span></div><div class="ef-groups">' + A.map((x, k) => '<button data-ap="sel" data-i="' + k + '" aria-pressed="' + (k === i) + '">' + esc(x.name) + "</button>").join("") + "</div>";
+    if (a && f) {
+      h += '<div class="ef-box"><label class="ef-row"><span>' + t("apName") + '</span><input type="text" data-k="apname" value="' + esc(a.name) + '"></label>' +
+        '<div class="ef-row"><span>' + t("apKind") + '</span></div><div class="ef-groups">' + KINDS.map((k) => '<button data-ap="kind" data-v="' + k + '" aria-pressed="' + (a.kind === k) + '">' + t("apk_" + k) + "</button>").join("") + "</div>" +
+        '<div class="ef-row"><span><b>' + t("apRw") + "</b></span></div>" + (f.rwys.length ? f.rwys.map((q) => "<div>" + q.name + ' <span class="ef-dim">' + Math.round(q.len) + " m × " + Math.round(q.w) + " m</span></div>").join("") : '<p class="ef-dim">' + t("apNoRw") + "</p>") +
+        '<div class="ef-row"><span><b>' + t("apPk") + "</b></span></div>" + (f.park.length ? "<div>" + f.park.map((p) => "P" + p.nr).join(" · ") + "</div>" : '<p class="ef-dim">' + t("apNoPk") + "</p>") +
+        '<div class="ef-btns"><button data-ap="del">' + t("apDel") + "</button></div></div>";
+    }
+    return h;
+  }
+  apAction(a, b) {
+    const w = this.world;
+    if (a === "new") { this.apNew = !this.apNew; this.apDraw = this.apNew ? [] : null; this.panel(); return; }
+    if (a === "sel") { this.apSel = +b.getAttribute("data-i"); const f = (w.apInfo || [])[this.apSel]; if (f) { this.cam.x = f.cx; this.cam.z = f.cz; } this.panel(); return; }
+    const A = w.airports[this.apSel]; if (!A) return;
+    if (a === "kind") { this.push(); A.kind = b.getAttribute("data-v"); autosave(w); this.panel(); return; }
+    if (a === "del") { this.push(); w.airports.splice(this.apSel, 1); this.apSel = Math.min(this.apSel, w.airports.length - 1); w.airportsChanged(); autosave(w); this.panel(); }
+  }
+  apClose() {
+    const D = this.apDraw; if (!this.apNew || !D || D.length < 3) return;
+    this.push(); const w = this.world, n = w.airports.length + 1; w.airports.push({ id: "ap" + Date.now().toString(36), name: PR.lang === "en" ? "Airport " + n : "Flughafen " + n, kind: "reg", poly: D.map((p) => [p[0], p[1]]) });
+    this.apSel = w.airports.length - 1; this.apNew = false; this.apDraw = null; this.apPv.visible = false; w.airportsChanged(); autosave(w); this.panel();
+  }
+  apDown(e) {
+    const g = this.groundHit(e.clientX, e.clientY); if (!g) return; const w = this.world, tol = Math.max(6, this.cam.dist * 0.025);
+    if (this.apNew) {
+      const D = this.apDraw || (this.apDraw = []);
+      if (D.length >= 3 && Math.hypot(g.x - D[0][0], g.z - D[0][1]) < tol) { this.apClose(); return; }
+      D.push([g.x, g.z]); this.apHover(e); this.panel(); return;
+    }
+    const a = w.airports[this.apSel];
+    if (a) { let bi = -1, bd = tol; a.poly.forEach((p, i) => { const d = Math.hypot(p[0] - g.x, p[1] - g.z); if (d < bd) { bd = d; bi = i; } }); if (bi >= 0) { this.push(); this.apDrag = { i: bi, moved: false }; return; } }
+    let hit = -1; for (let i = w.airports.length - 1; i >= 0; i--) if (w.airports[i].poly.length >= 3 && inPoly(w.airports[i].poly, g.x, g.z)) { hit = i; break; }
+    this.apSel = hit; this.panel();
+  }
+  apDragMove(e) { const g = this.groundHit(e.clientX, e.clientY), a = this.world.airports[this.apSel]; if (!g || !a) return; a.poly[this.apDrag.i] = [g.x, g.z]; this.apDrag.moved = true; this.world.airportsChanged(); this.apShow(); }
+  apHover(e) {
+    const g = this.groundHit(e.clientX, e.clientY), D = this.apDraw; if (!g || !D || !D.length) { this.apPv.visible = false; return; }
+    const T = this.world.terrain, P = D.concat([[g.x, g.z]]), pos = []; P.forEach((p) => pos.push(p[0], T.heightAt(p[0], p[1]) + 3, p[1]));
+    this.apPv.geometry.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); this.apPv.geometry.computeBoundingSphere(); this.apPv.visible = true;
+  }
+  apKey(e) {
+    if (this.apNew) {
+      if (e.code === "Enter" || e.code === "NumpadEnter") { this.apClose(); return true; }
+      if (e.code === "Escape") { this.apNew = false; this.apDraw = null; this.apPv.visible = false; this.panel(); return true; }
+      if (e.code === "Backspace") { if (this.apDraw && this.apDraw.length) { this.apDraw.pop(); this.apPv.visible = false; this.panel(); } return true; }
+      return false;
+    }
+    if ((e.code === "Delete" || e.code === "Backspace") && this.world.airports[this.apSel]) { this.apAction("del"); return true; }
+    if (e.code === "Escape" && this.apSel >= 0) { this.apSel = -1; this.panel(); return true; }
+    return false;
+  }
+  apClear() { const G = this.apG; while (G.children.length) { const o = G.children.pop(); if (o.userData.shared) continue; if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } } }
+  // Zonen als Linie auf dem Gelände, Punkte der gewählten Zone, Namen der Pisten und Parkplätze
+  apShow() {
+    const G = this.apG, w = this.world, T = w.terrain; this.apClear(); G.visible = this.s.tool === "airport"; this.apPv.visible = G.visible && this.apPv.visible; if (!G.visible) return;
+    const ring = (P, color, closed) => {
+      const pos = [], n = P.length, last = closed ? n : n - 1;
+      for (let i = 0; i < last; i++) { const a = P[i], b = P[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]), k = Math.max(1, Math.ceil(L / 25)); for (let j = 0; j < k; j++) { const f = j / k, x = a[0] + (b[0] - a[0]) * f, z = a[1] + (b[1] - a[1]) * f; pos.push(x, T.heightAt(x, z) + 3, z); } }
+      if (closed) pos.push(P[0][0], T.heightAt(P[0][0], P[0][1]) + 3, P[0][1]); else if (n) pos.push(P[n - 1][0], T.heightAt(P[n - 1][0], P[n - 1][1]) + 3, P[n - 1][1]);
+      const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); const m = new THREE.Line(g, new THREE.LineBasicMaterial({ color: color, depthTest: false, transparent: true, opacity: 0.95 })); m.renderOrder = 14; m.frustumCulled = false; G.add(m);
+    };
+    const vh = (x, z, mat) => { const m = new THREE.Mesh(this.hGeo, mat); m.position.set(x, T.heightAt(x, z) + 3, z); m.renderOrder = 16; m.userData.vh = true; m.userData.shared = true; G.add(m); };
+    const lab = (txt, col, x, y, z) => { const s = textSprite(txt, col); s.position.set(x, y, z); G.add(s); };
+    w.airports.forEach((a, i) => {
+      if (a.poly.length < 3) return; const sel = i === this.apSel; ring(a.poly, sel ? 0xED6A5E : 0x62929E, true);
+      if (sel) a.poly.forEach((p) => vh(p[0], p[1], this.hSel));
+      const f = (w.apInfo || [])[i]; if (f) lab(a.name, "#FFFFFF", f.cx, T.heightAt(f.cx, f.cz) + 40, f.cz);
+    });
+    (w.apInfo || []).forEach((f) => {
+      f.rwys.forEach((q) => q.ends.forEach((e) => lab(e.name, "#9FF6FF", e.T.x + e.u.x * 30, e.T.y + 12, e.T.z + e.u.z * 30)));
+      f.park.forEach((p) => lab("P" + p.nr, "#FFD66B", p.end.x, p.end.y + 10, p.end.z));
+    });
+    if (this.apDraw && this.apDraw.length) { this.apDraw.forEach((p) => vh(p[0], p[1], this.hMat)); }
+  }
   // ---------- Rückgängig ----------
   push() { this.undo.push(JSON.stringify(this.world.toJSON())); if (this.undo.length > 25) this.undo.shift(); this.redo = []; }
   doUndo() { if (!this.undo.length) return; this.redo.push(JSON.stringify(this.world.toJSON())); this.world.fromJSON(JSON.parse(this.undo.pop())); this.after(); }
   doRedo() { if (!this.redo.length) return; this.undo.push(JSON.stringify(this.world.toJSON())); this.world.fromJSON(JSON.parse(this.redo.pop())); this.after(); }
-  after() { this.gsel = null; this.hsel = null; this.hdrag = null; this.hmove = null; this.osel = null; this.odrag = null; if (!this.rd()) this.selNone(); else if (this.sel >= this.rd().pts.length) this.sel = -1; this.rebuildHandles(); this.panel(); autosave(this.world); }
+  after() { this.apNew = false; this.apDraw = null; this.apDrag = null; this.apSel = Math.min(this.apSel, this.world.airports.length - 1); this.gsel = null; this.hsel = null; this.hdrag = null; this.hmove = null; this.osel = null; this.odrag = null; if (!this.rd()) this.selNone(); else if (this.sel >= this.rd().pts.length) this.sel = -1; this.rebuildHandles(); this.panel(); autosave(this.world); }
   // ---------- Straße ----------
   // Auswahl: Straße sr, Punkt sel. Im Platzier-Modus ist der gewählte Punkt der Anker, von dem aus gebaut wird.
   rd() { return this.world.roads[this.sr] || null; }
@@ -697,7 +791,7 @@ export class Editor {
   isEnd(R, i) { return !R.closed && (i === 0 || i === R.pts.length - 1); }
   closing(h) { const R = this.rd(), n = R ? R.pts.length : 0; return !!R && h.r === this.sr && h.i === 0 && !R.closed && n >= 3 && this.sel === n - 1; }
   curTyp() { const R = this.rd(); return R && this.pt() ? R.typ || null : this.s.rtyp; }
-  newRoad(p0) { const w = this.world, nr = w.addRoad(); nr.typ = this.s.rtyp; nr.closed = false; nr.tw = this.s.stw; nr.kmode = this.s.skm; nr.kw = this.s.skw; nr.pts.push(Object.assign({ w: TYPEN[nr.typ].w, bank: 0, cl: false, cr: false, t: this.s.rterr, a: 0 }, p0)); return nr; }
+  newRoad(p0) { const w = this.world, nr = w.addRoad(); nr.typ = this.s.rtyp; nr.closed = false; nr.tw = this.s.stw; nr.pts.push(Object.assign({ w: TYPEN[nr.typ].w, bank: 0, cl: false, cr: false, t: this.s.rterr, a: 0 }, p0)); return nr; }
   // Platzieren (seit v0.19): Start (frei, am Straßenende = weiterbauen, auf einer Straße = Abzweigung), Stück anhängen, Ende einrasten,
   // gleicher Typ am fremden Ende = beide Straßen werden eine. Kreuzungen auf gleicher Höhe werden in der Höhe angeglichen.
   commitPlace(E, close) {
@@ -757,7 +851,7 @@ export class Editor {
     const hgt = (v) => (v > 0 ? "+" : "") + v.toFixed(1);
     if (!A) { this.status(t("ty_" + s.rtyp) + " · " + (E.end ? (E.end.r.typ === s.rtyp ? t("rsCont") : t("rsBranch")) : E.j ? t("rsBranch") : t("rsStart"))); return; }
     const pp = this.placePlan(A, E, C), P = [Object.assign({}, A, { y: pp.ay })].concat(pp.pts), G = this.ghost;
-    G.pts = P.map((q) => Object.assign({}, q)); G.closed = false; G.typ = this.curTyp(); { const R0 = this.rd(), T = R0 && this.pt() && R0.typ === "strecke" ? R0 : null; G.tw = T ? T.tw : this.s.stw; G.kmode = T ? T.kmode : this.s.skm; G.kw = T ? T.kw : this.s.skw; } G.sample(); G.markBridges();
+    G.pts = P.map((q) => Object.assign({}, q)); G.closed = false; G.typ = this.curTyp(); { const R0 = this.rd(), T = R0 && this.pt() && R0.typ && TYPEN[R0.typ] && TYPEN[R0.typ].track ? R0 : null; G.tw = T ? T.tw : this.s.stw; } G.sample(); G.markBridges();
     const S = G.S, T = w.terrain, pos = [], col = [], lp = [], lc = []; let cross = false, mBr = 0, mDown = 0;
     const cst = S.map((q, i) => {
       const gy = T.heightAt(q.p.x, q.p.z), dy = q.p.y - gy;
@@ -819,6 +913,7 @@ export class Editor {
       if (s.rmode === "curve" && this.pt() && !this.place) { this.place = { ctrl: { x: g.x, z: g.z } }; this.preview(); return; }
       this.commitPlace(this.endAt(g), false); return;
     }
+    if (s.tool === "airport") { this.apDown(e); return; }
     if (s.tool === "race") { this.raceDown(e); return; }
     if (s.tool === "obj") {   // Objekte (seit v0.19): wählen/ziehen oder neu setzen
       const g = this.groundHit(e.clientX, e.clientY); if (!g) return;
@@ -849,6 +944,8 @@ export class Editor {
   }
   move(e) {
     this.cx = e.clientX; this.cy = e.clientY;
+    if (this.apDrag && this.btn === 0) { this.apDragMove(e); return; }
+    if (this.s.tool === "airport" && this.apNew && this.apDraw && this.apDraw.length && this.btn < 0) this.apHover(e);
     if (this.btn === 2 || this.btn === 1) {
       const dx = e.clientX - this.last[0], dy = e.clientY - this.last[1]; this.last = [e.clientX, e.clientY]; const c = this.cam;
       if (this.btn === 1 || e.shiftKey) { const k = c.dist * 0.0016, co = Math.cos(c.yaw), si = Math.sin(c.yaw); c.x += (-co * dx - si * dy) * k; c.z += (si * dx - co * dy) * k; }
@@ -879,6 +976,8 @@ export class Editor {
   }
   panelPoint() { const p = this.pt(), i = this.root.querySelector('[data-k="py"]'), v = this.root.querySelector("#pv-py"); if (p && i) { i.value = p.y; v.textContent = p.y.toFixed(1) + " m"; } }
   up(e) {
+    if (this.apDrag) { if (this.apDrag.moved) { this.world.airportsChanged(); autosave(this.world); this.panel(); } else this.undo.pop(); this.apDrag = null; }
+    if (this.btn === 2 && this.s.tool === "airport" && this.apNew && this.d0 && Math.hypot(e.clientX - this.d0[0], e.clientY - this.d0[1]) < 5) this.apClose();
     if (this.gdrag) { if (this.gdrag.moved) this.gateChanged(); else this.undo.pop(); this.gdrag = null; }
     if (this.odrag) { if (this.odrag.moved) { this.boxCheck(); autosave(this.world); } else this.undo.pop(); this.odrag = null; }
     if (this.hdrag) { if (this.hdrag.moved) { this.world.housesChanged(); autosave(this.world); } else this.undo.pop(); this.hdrag = null; this.panel(); }
@@ -896,6 +995,7 @@ export class Editor {
     if ((e.ctrlKey || e.metaKey) && e.code === "KeyZ") { e.shiftKey ? this.doRedo() : this.doUndo(); return true; }
     if ((e.ctrlKey || e.metaKey) && e.code === "KeyY") { this.doRedo(); return true; }
     const n0 = parseInt(e.key, 10), n = n0 === 0 ? 10 : n0; if (n >= 1 && n <= TOOLS.length && !e.ctrlKey) { this.setTool(TOOLS[n - 1][0]); return true; }
+    if (this.s.tool === "airport" && this.apKey(e)) return true;
     if (this.s.tool === "road" && this.s.rmode === "bank" && this.bankKey(e)) return true;
     if (this.s.tool === "race" && this.raceKey(e)) return true;   // Straßen neigen (Raycrr v0.1)
     if ((e.code === "KeyQ" || e.code === "KeyE") && !e.ctrlKey && !e.metaKey) return true;   // Kamera drehen (gehalten, siehe update)
@@ -956,6 +1056,7 @@ export class Editor {
     const gy = T.heightAt(cam.position.x, cam.position.z) + (c.dist < 30 ? 0.3 : 2); if (cam.position.y < gy) cam.position.y = gy;
     cam.lookAt(c.x, c.y, c.z); if (cam.fov !== 55) { cam.fov = 55; cam.updateProjectionMatrix(); }
     this.eng.focus(new THREE.Vector3(c.x, c.y, c.z));
+    if (this.apG.visible) this.apG.traverse((o) => { const d = o.position.distanceTo(cam.position); if (o.userData.lab) o.scale.set(d * 0.1, d * 0.05, 1); else if (o.userData.vh) o.scale.setScalar(clamp(d * 0.011, 0.5, 30)); });
     if (this.handles.visible && this.hm) for (const h of this.hm) { const m = h.m, k = clamp(m.position.distanceTo(cam.position) * 0.011, 0.5, 30) * m.userData.k; m.scale.setScalar(k); }
     if (!(s0.tool === "road" && (s0.rmode === "straight" || s0.rmode === "curve"))) this.gm.visible = this.gl.visible = this.mk.visible = this.pv.visible = false;
     if (s0.tool === "house") this.houseGhost();

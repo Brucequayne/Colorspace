@@ -136,3 +136,13 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - vegetation.js: Typen mit `_l` (`lodOnly`) = immer LOD; `buildLod` baut Kacheln (400 m) mit Voll- und LOD-Mesh (gleiche Matrizen); Shader schaltet je Pflanze nach Kameraabstand (`uLodD`); `lodCull` blendet Kacheln aus. `setLod(low|mid|high)` = 0 / 1000 / 4000 m. Einstellung `objDetail` im Hauptmenü.
 - Pinsel-Gruppen g7/g8 „(low detail)“. Typen ohne LOD (Gras, Boulder, Mittlerer Stein, Felsplatte …) bleiben immer normal.
 - Fans: `triebwerkTris(m, "weg")` lässt die Fan-Fläche ganz weg (Fan = eigenes drehendes Teil).
+
+## v0.16: Flughäfen, Piste / Rollweg / Parkspot
+
+- **Straßentypen** (`road.js`, `TYPEN`): `strecke` (heißt im Spiel **Piste**, Name bleibt wegen gespeicherter Karten), `rollweg`, `parkspot` – alle mit `track: true` (Breite `road.tw` je Straße, 4–120 m) und `mark` für die Markierungen. Curbs sind entfernt (`kerbs()`, `kmode`, `kw` gibt es nicht mehr, alte Karten werden still gelesen).
+  - Piste: weiße Randlinien, dicke gestrichelte Mittellinie (30/20 m, 90 m vor den Enden aus), Schwellenbalken 6–36 m hinter jedem Ende, rote LEDs (`LED`, `ledTick(t)` in `World.update`) an den Ecken beider Enden (nicht, wenn ein Ende in einer Kreuzung liegt).
+  - Rollweg: gelbe Leitlinie + gelbe Randlinien. In Kreuzungen (`junction.js`) zeichnet jeder Rollweg-Arm eine gelbe Bézier-Kurve zu den anderen Armen (Rollweg, Parkspot, Piste).
+  - Parkspot: Leitlinie endet 3 m vor einem freien Ende, dort Haltebalken (T) und Abschlusslinie.
+- **`airport.js`**: Zonen `world.airports = [{ id, name, kind: intl|reg|field, poly: [[x, z], …] }]` (gespeichert im Szenencode als `airports`). `analyse(world)` läuft am Ende von `World.buildRoads` und schreibt `world.apInfo`: je Zone `rwys` (Pisten mit Mitte in der Zone, Enden mit Nummer aus Kurs/10, L/C/R bei Parallelbahnen) und `park` (Parkspots mit freiem Ende in der Zone, `nr` in der Reihenfolge von `world.roads`). Kompass wie im PFD: 0° = +z, 90° = +x. Nummern werden als Decals auf die Piste/den Parkspot gemalt (`apDecals`, `world.apGroup`).
+- **`atc.js`** (im Flug, `Flight.atc`): Punkte im Himmel (DOM), Info-Fenster, „Landeerlaubnis“ (Piste/Ende mit kleinstem Abstand + Anflugseite), 10 s Bodenkontakt auf der Piste → nächster Parkplatz, Ankunft = Nase im Stand (< 0,7 m/s, 1,5 s) im Bereich 45 m vor bis 8 m hinter dem Ende. Taste H = `zeige()` (5 s). Browser-Event `ef-atc` mit `detail.type` = `clearance` | `landed` | `arrived`.
+- **Editor**: Reiter 9 „FLUGHAFEN“ (`editor.js`, Methoden `ap…`): Zone zeichnen, wählen, Punkte ziehen, Name/Art, löschen. Rückgängig geht über `world.toJSON()` (enthält `airports`).
