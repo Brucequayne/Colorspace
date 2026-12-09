@@ -279,7 +279,7 @@ export class Road {
   // Netz bauen (Fahrbahn, weiße Randlinien, rot-weiße Kerbs, Seitenwände, Start/Ziel)
   build() { this.sample(); this.markBridges(); this.buildMesh(); }
   // Liegt (x, z) auf der Fahrbahn einer anderen Straße auf etwa Höhe y? (Abzweigungen: dort keine Randlinien/Kerbs)
-  covered(x, z, y) { for (const o of this.others()) { const q = o.query(x, z); if (q && Math.abs(q.h - y) < 0.8) return true; } return false; }
+  covered(x, z, y) { for (const o of this.others()) { const q = o.query(x, z); if (q && Math.abs(q.h - y) < 0.8) return true; } return !!(this.world && this.world.onJunction && this.world.onJunction(x, z, y)); }   // seit v0.16.1 auch Kreuzungsflächen (Randlinien nicht über eine Kreuzung ziehen)
   // liegt (x, z) auf der Fahrbahn (nicht dem Gehweg) einer anderen Straße? hi = nur Straßen mit Vorrang
   onRoad(x, z, y, hi) { const me = hi ? this.prio() : 0; for (const o of this.others()) { if (hi && o.prio() <= me) continue; const q = o.query(x, z); if (q && q.kind !== "walk" && Math.abs(q.h - y) < 0.9) return true; } return false; }
   buildMesh() {

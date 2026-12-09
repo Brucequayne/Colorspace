@@ -117,7 +117,9 @@ addTexts({
   apList: L2("Flughäfen", "Airports"), apName: L2("Flughafen-Name", "Airport name"), apKind: L2("Art", "Type"), apk_intl: L2("International", "International"), apk_reg: L2("Regional", "Regional"), apk_field: L2("Flugplatz", "Airfield"),
   apRw: L2("Pisten (automatisch benannt)", "Runways (named automatically)"), apNoRw: L2("Keine Piste in der Zone (Straßentyp Piste, Mitte in der Zone).", "No runway in the zone (road type Runway, centre inside the zone)."),
   apPk: L2("Parkplätze (Reihenfolge des Setzens)", "Parking stands (order of placement)"), apNoPk: L2("Keine Parkplätze (Parkspot, freies Ende in der Zone).", "No parking stands (Parking stand, free end inside the zone)."),
-  apDel: L2("Zone löschen", "Delete zone"), apNone: L2("Noch keine Flughafen-Zone. „Neue Zone“ wählen.", "No airport zone yet. Choose “New zone”.")
+  apDel: L2("Zone löschen", "Delete zone"), apLev: L2("Zone einebnen", "Level zone"), apLevY: L2("Höhe (m)", "Height (m)"), apLevGo: L2("Zone einebnen", "Level zone"),
+  apLevH: L2("Setzt das Gelände in der Zone auf diese Höhe (weicher Übergang 150 m nach außen) und legt alle Pisten, Rollwege und Parkspots der Zone flach darauf. Vorschlag: mittlere Pistenhöhe. Rückgängig mit Strg+Z.", "Sets the terrain inside the zone to this height (soft 150 m transition outside) and lays all runways, taxiways and parking stands of the zone flat on it. Suggested: mean runway height. Undo with Ctrl+Z."),
+  apLevDone: L2("Zone auf {h} m eingeebnet", "Zone levelled to {h} m"), apNone: L2("Noch keine Flughafen-Zone. „Neue Zone“ wählen.", "No airport zone yet. Choose “New zone”.")
 });
 const TOOLS = [["terrain", "tTerrain"], ["paint", "tPaint"], ["road", "tRoad"], ["veg", "tVeg"], ["bau", "tBau"], ["obj", "tObj"], ["env", "tEnv"], ["file", "tFile"], ["airport", "tAirport"]]   /* Häuser und Rennen entfernt (v0.15.3) */;
 
@@ -421,6 +423,7 @@ export class Editor {
     const k = e.target.getAttribute("data-k"); if (!k) return;
     const w = this.world, R = this.rd(), p = this.pt(), v = e.target.type === "checkbox" ? e.target.checked : e.target.type === "range" ? +e.target.value : e.target.value, g = w.veg.groups[this.s.vg];
     const lab = this.root.querySelector("#pv-" + k); if (lab && e.target.type === "range") lab.textContent = (e.target.step < 1 ? (+v).toFixed(e.target.step < 0.1 ? 2 : 1) : v) + (e.target.getAttribute("data-u") || "");
+    if (k === "aplev") { this.apLev = v; this.apLevI = this.apSel; return; }
     if (k === "apname") { const a = this.world.airports[this.apSel]; if (a) { if (!this.apTyping) { this.push(); this.apTyping = true; } a.name = String(v).slice(0, 60); } return; }
     if (k === "stw") {   // Piste / Rollweg / Parkspot: Breite
       this.s[k] = v; const R0 = this.rd(); if (R0 && R0.typ && TYPEN[R0.typ] && TYPEN[R0.typ].track) { if (!this.sliding) { this.push(); this.sliding = true; } R0.tw = v; this.roadEdit(false); }
@@ -531,7 +534,8 @@ export class Editor {
         '<div class="ef-row"><span>' + t("apKind") + '</span></div><div class="ef-groups">' + KINDS.map((k) => '<button data-ap="kind" data-v="' + k + '" aria-pressed="' + (a.kind === k) + '">' + t("apk_" + k) + "</button>").join("") + "</div>" +
         '<div class="ef-row"><span><b>' + t("apRw") + "</b></span></div>" + (f.rwys.length ? f.rwys.map((q) => "<div>" + q.name + ' <span class="ef-dim">' + Math.round(q.len) + " m × " + Math.round(q.w) + " m</span></div>").join("") : '<p class="ef-dim">' + t("apNoRw") + "</p>") +
         '<div class="ef-row"><span><b>' + t("apPk") + "</b></span></div>" + (f.park.length ? "<div>" + f.park.map((p) => "P" + p.nr).join(" · ") + "</div>" : '<p class="ef-dim">' + t("apNoPk") + "</p>") +
-        '<div class="ef-btns"><button data-ap="del">' + t("apDel") + "</button></div></div>";
+        '<div class="ef-row"><span><b>' + t("apLev") + '</b></span></div><p class="ef-dim">' + t("apLevH") + '</p><label class="ef-row"><span>' + t("apLevY") + '</span><input type="number" step="0.1" data-k="aplev" value="' + (this.apLev != null && this.apLevI === i ? this.apLev : Math.round(w.zoneHeight(a) * 10) / 10) + '"></label>' +
+        '<div class="ef-btns"><button data-ap="level">' + t("apLevGo") + '</button><button data-ap="del">' + t("apDel") + "</button></div></div>";
     }
     return h;
   }
@@ -541,12 +545,13 @@ export class Editor {
     if (a === "sel") { this.apSel = +b.getAttribute("data-i"); const f = (w.apInfo || [])[this.apSel]; if (f) { this.cam.x = f.cx; this.cam.z = f.cz; } this.panel(); return; }
     const A = w.airports[this.apSel]; if (!A) return;
     if (a === "kind") { this.push(); A.kind = b.getAttribute("data-v"); autosave(w); this.panel(); return; }
-    if (a === "del") { this.push(); w.airports.splice(this.apSel, 1); this.apSel = Math.min(this.apSel, w.airports.length - 1); w.airportsChanged(); autosave(w); this.panel(); }
+    if (a === "level") { const H = this.apLev != null && this.apLevI === this.apSel ? +this.apLev : w.zoneHeight(A); if (!isFinite(H)) return; this.push(); w.levelZone(A, H); this.apLev = null; autosave(w); this.panel(); this.app.toast(fmt(t("apLevDone"), { h: (Math.round(H * 10) / 10).toString().replace(".", PR.lang === "en" ? "." : ",") })); return; }
+    if (a === "del") { this.push(); w.airports.splice(this.apSel, 1); this.apSel = Math.min(this.apSel, w.airports.length - 1); w.zonesChanged(); autosave(w); this.panel(); }
   }
   apClose() {
     const D = this.apDraw; if (!this.apNew || !D || D.length < 3) return;
     this.push(); const w = this.world, n = w.airports.length + 1; w.airports.push({ id: "ap" + Date.now().toString(36), name: PR.lang === "en" ? "Airport " + n : "Flughafen " + n, kind: "reg", poly: D.map((p) => [p[0], p[1]]) });
-    this.apSel = w.airports.length - 1; this.apNew = false; this.apDraw = null; this.apPv.visible = false; w.airportsChanged(); autosave(w); this.panel();
+    this.apSel = w.airports.length - 1; this.apNew = false; this.apDraw = null; this.apPv.visible = false; w.zonesChanged(); autosave(w); this.panel();
   }
   apDown(e) {
     const g = this.groundHit(e.clientX, e.clientY); if (!g) return; const w = this.world, tol = Math.max(6, this.cam.dist * 0.025);
@@ -976,7 +981,7 @@ export class Editor {
   }
   panelPoint() { const p = this.pt(), i = this.root.querySelector('[data-k="py"]'), v = this.root.querySelector("#pv-py"); if (p && i) { i.value = p.y; v.textContent = p.y.toFixed(1) + " m"; } }
   up(e) {
-    if (this.apDrag) { if (this.apDrag.moved) { this.world.airportsChanged(); autosave(this.world); this.panel(); } else this.undo.pop(); this.apDrag = null; }
+    if (this.apDrag) { if (this.apDrag.moved) { this.world.zonesChanged(); autosave(this.world); this.panel(); } else this.undo.pop(); this.apDrag = null; }
     if (this.btn === 2 && this.s.tool === "airport" && this.apNew && this.d0 && Math.hypot(e.clientX - this.d0[0], e.clientY - this.d0[1]) < 5) this.apClose();
     if (this.gdrag) { if (this.gdrag.moved) this.gateChanged(); else this.undo.pop(); this.gdrag = null; }
     if (this.odrag) { if (this.odrag.moved) { this.boxCheck(); autosave(this.world); } else this.undo.pop(); this.odrag = null; }

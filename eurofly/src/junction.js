@@ -60,6 +60,7 @@ export function findNodes(roads) {
 }
 // Knoten n in m übernehmen: gleiche Straße innerhalb tol Meter = ein Eintrag (Enden haben Vorrang, sonst Mitte)
 function mergeNode(m, n, tol) {
+  m.cap = (m.cap || []).concat(n.cap || []);
   const k = n.k || 1; m.x = (m.x * m.k + n.x * k) / (m.k + k); m.z = (m.z * m.k + n.z * k) / (m.k + k); m.k += k;
   n.ents.forEach((e) => {
     const f = m.ents.find((g) => { if (g.r !== e.r) return false; let d = Math.abs(g.pos - e.pos); if (e.r.closed) d = Math.min(d, e.r.len - d); return d < tol; });
@@ -80,7 +81,7 @@ function buildOne(node, G) {
   // Arme
   let arms = [];
   for (const e of ents) for (const sg of [1, -1]) {
-    const r = e.r, avail = r.closed ? 1e9 : sg > 0 ? r.len - e.pos : e.pos; if (avail < 1.5) continue;
+    const r = e.r; let avail = r.closed ? 1e9 : sg > 0 ? r.len - e.pos : e.pos; (node.cap || []).forEach((c) => { if (c.r === r && c.sg === sg) avail = Math.min(avail, c.lim + 0.3); }); if (avail < 1.5) continue;   /* Deckel (v0.16.1): kurzes Verbindungsstück zwischen zwei Kreuzungen */
     const s = r.secAt(e.pos), u = nrm(s.t.x * sg, s.t.z * sg), TY = r.typ ? TYPEN[r.typ] : null;
     arms.push({ r: r, pos: e.pos, sg: sg, avail: avail, u: u, bike: !!(TY && TY.bike), lines: !!(TY && !TY.bike), mark: TY && TY.mark || null, cut: 1.0 });
   }
@@ -112,6 +113,14 @@ function buildOne(node, G) {
       c.path = (o) => secs.map((sc, i) => { const e = lerp(A.eC, B.eW, i / n), v = A.r.at(sc, A.sg * (e + o), 0); return { x: v.x, z: v.z }; });
       return c;
     }
+    // Gedeckelter Arm (v0.16.1, kurzes Verbindungsstück): liegt die Ecke am Schnitt noch auf der Fahrbahn des Nachbar-Arms (spitzer Winkel),
+    // läuft der Rand vom Schnitt quer zur Kante des Nachbarn und dann an ihr entlang – sonst entstünden Löcher im Asphalt
+    const capA = A.cut >= A.avail - 0.31, capB = B.cut >= B.avail - 0.31;
+    if (capA || capB) {
+      const inside = (r, p) => { const q = r.nearest(p.x, p.z); return !!q && q.over <= 0.01 && Math.abs(q.d) < q.w / 2 - 0.05; };
+      if (capA && inside(B.r, P1(0))) { c.kind = "capped"; c.path = (o) => { const p1 = P1(o), p2 = P2(o), X = lineX(p1, uA, p2, uB); return [p1, X && X.s > 0 ? X : proj(p1, p2, uB), p2]; }; c.iT1 = 0; c.iT2 = 1; c.skipLine = 0; return c; }
+      if (capB && inside(A.r, P2(0))) { c.kind = "capped"; c.path = (o) => { const p1 = P1(o), p2 = P2(o), X = lineX(p2, uB, p1, uA); return [p1, X && X.s > 0 ? X : proj(p2, p1, uA), p2]; }; c.iT1 = 1; c.iT2 = 2; c.skipLine = 1; return c; }
+    }
     if (Math.abs(phi - Math.PI) < 0.03) { c.kind = "straight"; c.path = (o) => [P1(o), P2(o)]; c.iT1 = 0; c.iT2 = 1; return c; }
     if (phi > Math.PI) {   // stumpfe Außenseite (Knick): scharfe Ecke, wo sich die Ränder treffen
       const X = lineX(P1(0), uA, P2(0), uB);
@@ -121,6 +130,11 @@ function buildOne(node, G) {
     // Innenecke: Bordstein als Bogen mit Radius R (mit Gehweg 4 m, ohne 3 m, Radweg 1,2 m), bei spitzen Winkeln kleiner
     let R = any ? GW + 1.8 : (A.bike || B.bike) ? 1.2 : 3.0; const t2 = Math.tan(phi / 2); if (R / t2 > 14) R = 14 * t2;
     const X = lineX(P1(0), uA, P2(0), uB); if (!X) { c.kind = "straight"; c.path = (o) => [P1(o), P2(o)]; c.iT1 = 0; c.iT2 = 1; return c; }
+    if (capA || capB) {   /* gedeckelter Arm (v0.16.1): Bogen nur so groß, dass er vor dem Schnitt endet; reicht der Platz nicht, spitze Ecke */
+      const sA = A.r.secAt(A.pos).p, sB = B.r.secAt(B.pos).p, room = Math.min(capA ? A.cut - ((X.x - sA.x) * uA.x + (X.z - sA.z) * uA.z) - 0.3 : 1e9, capB ? B.cut - ((X.x - sB.x) * uB.x + (X.z - sB.z) * uB.z) - 0.3 : 1e9);
+      R = Math.min(R, Math.max(0, room) * t2);
+      if (R < 0.3) { c.kind = "reflex"; c.path = (o) => { const p1 = P1(o), p2 = P2(o), Xo = lineX(p1, uA, p2, uB) || p1; return [p1, Xo, p2]; }; c.iT1 = 1; c.iT2 = 1; return c; }
+    }
     const bis = nrm(uA.x + uB.x, uA.z + uB.z), Oc = { x: X.x + bis.x * R / Math.sin(phi / 2), z: X.z + bis.z * R / Math.sin(phi / 2) };
     const T1 = proj(Oc, P1(0), uA), T2 = proj(Oc, P2(0), uB), a1 = Math.atan2(T1.z - Oc.z, T1.x - Oc.x);
     let da = Math.atan2(T2.z - Oc.z, T2.x - Oc.x) - a1; while (da > Math.PI) da -= TAU; while (da < -Math.PI) da += TAU;
@@ -141,6 +155,10 @@ function buildOne(node, G) {
     let grow = false;
     for (let k = 0; k < N; k++) {
       const c = corner(k); if (c.kind === "straight" || c.kind === "along") continue;
+      if (c.kind === "capped") {   /* der nicht gedeckelte Nachbar-Arm muss bis zum Lotfußpunkt reichen, sonst faltet sich der Rand */
+        const t = c.path(0)[1], X = c.skipLine === 0 ? c.B : c.A, u = c.skipLine === 0 ? c.uB : c.uA, s0 = X.r.secAt(X.pos).p, nX = (t.x - s0.x) * u.x + (t.z - s0.z) * u.z + 0.6;
+        if (nX > X.cut + 0.05) { X.cut = nX; grow = true; } continue;
+      }
       for (const o of (c.any ? [0, GW] : [0])) {
         const p = c.path(o), tA = p[c.iT1], tB = p[c.iT2], s0A = c.A.r.secAt(c.A.pos).p, s0B = c.B.r.secAt(c.B.pos).p;
         const nA = (tA.x - s0A.x) * c.uA.x + (tA.z - s0A.z) * c.uA.z + 0.6, nB = (tB.x - s0B.x) * c.uB.x + (tB.z - s0B.z) * c.uB.z + 0.6;
@@ -185,7 +203,7 @@ function buildOne(node, G) {
     if (c.A.lines && c.B.lines) {   // Randlinie 0,2–0,32 m innen, läuft um die Ecke; Höhe genau auf der gezeichneten Asphaltfläche
       const ec = c.A.mark && c.A.mark !== "piste" && c.B.mark && c.B.mark !== "piste" ? RCOL.yellow : RCOL.line;   /* Rollweg/Parkspot: gelbe Randlinien */
       const pa = c.path(-0.2), pb = c.path(-0.32), on = (v) => { if (v.x === undefined) return v; const h = fanH(J, v.x, v.z); if (h != null) v.y = h + 0.015; return v; };
-      for (let i = 0; i < last; i++) quad(on(c.pt(pa, i, -0.2, 0.015)), on(c.pt(pb, i, -0.32, 0.015)), on(c.pt(pb, i + 1, -0.32, 0.015)), on(c.pt(pa, i + 1, -0.2, 0.015)), ec);
+      for (let i = 0; i < last; i++) if (i !== c.skipLine) quad(on(c.pt(pa, i, -0.2, 0.015)), on(c.pt(pb, i, -0.32, 0.015)), on(c.pt(pb, i + 1, -0.32, 0.015)), on(c.pt(pa, i + 1, -0.2, 0.015)), ec);
     }
     let i0 = 0, i1 = last; const both = c.swA && c.swB;
     if (c.any && !both) { if (c.swA) i1 = c.iT2; else i0 = c.iT1; }
@@ -290,12 +308,20 @@ export function buildJunctions(roads, mesh, wmesh) {
   // Kreuzungen, deren Bereiche sich auf einer Straße überschneiden (z. B. versetzte Einmündungen), werden eine Kreuzung
   let nodes = findNodes(roads);
   const zones = (J) => J.arms.map((A) => [A.r, Math.min(A.pos, A.dc), Math.max(A.pos, A.dc)]);
-  for (let it = 0; it < 4; it++) {
+  // Seit v0.16.1: Liegt die Überschneidung auf einem kurzen Verbindungsstück (die Straße endet in mindestens einer der beiden Kreuzungen,
+  // z. B. Rollweg zwischen Piste und Parallel-Rollweg), werden die Kreuzungen nicht verschmolzen, sondern jede darf auf diesem Stück
+  // höchstens bis zur Mitte schneiden. Verschmelzen hatte hier zu einer ungültigen Kreuzung geführt – es wurde gar keine gebaut.
+  for (let it = 0; it < 12; it++) {
     const T = nodes.map((n) => { const J = buildOne(n, { P: [], Co: [], WP: [], WU: [] }); return J ? zones(J) : null; });
     let hit = false;
     for (let a = 0; a < nodes.length && !hit; a++) for (let b = a + 1; b < nodes.length && !hit; b++) {
       if (!T[a] || !T[b]) continue;
-      if (T[a].some((x) => T[b].some((y) => x[0] === y[0] && x[1] < y[2] + 0.5 && y[1] < x[2] + 0.5))) { mergeNode(nodes[a], nodes[b], 30); nodes.splice(b, 1); hit = true; }
+      const x = T[a].find((x) => T[b].some((y) => x[0] === y[0] && x[1] < y[2] + 0.5 && y[1] < x[2] + 0.5)); if (!x) continue;
+      const r = x[0], ea = nodes[a].ents.find((e) => e.r === r), eb = nodes[b].ents.find((e) => e.r === r);
+      if (ea && eb && !r.closed && Math.abs(ea.pos - eb.pos) > 3 && (isEnd(r, ea.pos) || isEnd(r, eb.pos)) && !(nodes[a].cap || []).some((c) => c.r === r)) {
+        const lim = Math.abs(ea.pos - eb.pos) / 2 - 0.3, sa = eb.pos > ea.pos ? 1 : -1;
+        (nodes[a].cap = nodes[a].cap || []).push({ r: r, sg: sa, lim: lim }); (nodes[b].cap = nodes[b].cap || []).push({ r: r, sg: -sa, lim: lim }); hit = true;
+      } else { mergeNode(nodes[a], nodes[b], 30); nodes.splice(b, 1); hit = true; }
     }
     if (!hit) break;
   }

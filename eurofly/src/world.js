@@ -1,16 +1,16 @@
 // ===== world.js · Welt = Gelände + Straßen + Vegetation + Häuser + Umgebung (aus Poly Racer, Häuser seit Leaarn v0.1) =====
 // Seit v0.13 mehrere Straßen (roads). Die Hauptstrecke (road) ist der erste Rundkurs, sonst die längste Straße.
 import * as THREE from "three";
-import { fbm, rng, clamp, lerp } from "ef/core.js";
+import { fbm, rng, clamp, lerp, smooth } from "ef/core.js";
 import { Terrain, MAP_STD, rasterFuer } from "ef/terrain.js";
-import { Road, ledTick } from "ef/road.js";
+import { Road, ledTick, TYPEN } from "ef/road.js";
 import { Vegetation, TYPES } from "ef/vegetation.js";
 import { HouseInst } from "ef/houses.js";
 import { houseDef } from "ef/haeuser.js";
 import { Objekte } from "ef/objekte.js";
 import { normRace, raceOut } from "ef/race.js";   // Rennstrecke (seit Raycrr v0.12)
 import { Bauten } from "ef/bauten.js";   // Gebäude-Pinsel (seit v0.15)
-import { analyse, normAirport, airportOut } from "ef/airport.js";   // Flughäfen (seit v0.16)
+import { analyse, normAirport, airportOut, inPoly } from "ef/airport.js";   // Flughäfen (seit v0.16)
 import { buildJunctions, junctionMeshes, jQuery, jCarve, jDist } from "ef/junction.js";
 
 // Haftung (mu) und Rollwiderstand je Untergrund. Reihenfolge wie LAYERS in terrain.js
@@ -29,7 +29,7 @@ export class World {
     this.name = "Hub";
     this.houses = []; this.houseGroup = new THREE.Group();
     this.objs = new Objekte(this);   // Objekte (seit v0.19): Straßenlaternen …
-    this.terrain.carve = (x, z, b) => this.carve(x, z, b);
+    this.terrain.carve = (x, z, b, c) => this.carve(x, z, b, c);
     this.addRoad();
     engine.scene.add(this.terrain.group); engine.scene.add(this.roadGroup); engine.scene.add(this.veg.group); engine.scene.add(this.houseGroup); engine.scene.add(this.objs.group);
     this.n = new THREE.Vector3();
@@ -95,11 +95,12 @@ export class World {
     analyse(this);   /* Flughäfen: Pisten und Parkplätze erkennen und benennen (v0.16) */
   }
   airportsChanged() { analyse(this); }
+  onJunction(x, z, y) { for (const J of this.junctions) { const q = jQuery(J, x, z); if (q && Math.abs(q.h - y) < 0.8) return true; } return false; }
   // Gelände unter allen Straßen: Aufschütten/Abtragen der Straße mit dem größten Einfluss, danach alles Abtragen (Brücken, ohne Anpassung)
-  carve(x, z, b) {
+  carve(x, z, b, cell) {
     let best = null, lo = Infinity;
     for (const r of this.roads) {
-      if (r.S.length < 2) continue; const c = r.carve(x, z, this.terrain.cell); if (!c) continue;
+      if (r.S.length < 2) continue; const c = r.carve(x, z, cell || this.terrain.cell); if (!c) continue;
       if (c.lo) { if (c.h < lo) lo = c.h; } else if (!best || (c.under && !best.under) || (c.under && best.under ? c.h < best.h : !best.under && (c.w > best.w || (c.w === best.w && c.h > best.h)))) best = c;   // unter einer Fahrbahn wird immer abgesenkt (seit v0.19.8), sonst stärkster Einfluss
     }
     let h = b; if (best) h = best.w >= 1 ? best.h : lerp(b, best.h, best.w);
@@ -143,7 +144,26 @@ export class World {
     else { this.terrain.recalc(); this.terrain.rebuild(); }
     this.bauten.dirty = true;   /* Häuser auf die neue Geländehöhe */
   }
-  rebuildAll() { this.buildRoads(); this.terrain.recalc(); this.terrain.rebuild(); this.veg.rebuildGrid(); this.veg.refresh(true); this.setEnv(); this.bauten.dirty = true; }
+  // Detail-Flächen für die Flughafen-Zonen (seit v0.16.1): Umriss + 150 m (mindestens 2 grobe Zellen) Rand
+  zonePatches() { const T = this.terrain, pad = Math.max(150, T.cell * 2); T.setPatches((this.airports || []).filter((a) => a.poly.length >= 3).map((a) => { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; a.poly.forEach((p) => { x0 = Math.min(x0, p[0]); z0 = Math.min(z0, p[1]); x1 = Math.max(x1, p[0]); z1 = Math.max(z1, p[1]); }); return [x0 - pad, z0 - pad, x1 + pad, z1 + pad]; })); }
+  // Zonen geändert (Editor): Detail-Flächen neu, Gelände und Pflanzen neu
+  zonesChanged() { this.zonePatches(); analyse(this); this.terrain.recalc(); this.terrain.rebuild(); this.veg.refresh(true); this.bauten.dirty = true; }
+  // Zone einebnen (seit v0.16.1): Gelände in der Zone auf Höhe H (weicher Übergang über M Meter nach außen),
+  // alle Pisten/Rollwege/Parkspots mit Punkten in der Zone (oder bis 40 m davor) auf H + 0,15 m
+  zoneHeight(a) {
+    let s = 0, n = 0; this.roads.forEach((r) => { const TY = r.typ && TYPEN[r.typ]; if (!TY || TY.mark !== "piste") return; r.pts.forEach((p) => { if (inPoly(a.poly, p.x, p.z)) { s += p.y - 0.15; n++; } }); });
+    if (n) return s / n; a.poly.forEach((p) => { s += this.terrain.heightAt(p[0], p[1], true); n++; }); return n ? s / n : 0;
+  }
+  levelZone(a, H, M) {
+    const T = this.terrain, P = a.poly; M = M || 150; if (P.length < 3) return;
+    const dist = (x, z) => { let d = 1e9; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const ax = P[j][0], az = P[j][1], ex = P[i][0] - ax, ez = P[i][1] - az, L2 = ex * ex + ez * ez || 1, u = clamp(((x - ax) * ex + (z - az) * ez) / L2, 0, 1); d = Math.min(d, Math.hypot(x - ax - ex * u, z - az - ez * u)); } return inPoly(P, x, z) ? -d : d; };
+    let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; P.forEach((p) => { x0 = Math.min(x0, p[0]); z0 = Math.min(z0, p[1]); x1 = Math.max(x1, p[0]); z1 = Math.max(z1, p[1]); });
+    const c = T.cell, i0 = Math.max(0, Math.floor((x0 - M - T.org) / c)), i1 = Math.min(T.res, Math.ceil((x1 + M - T.org) / c)), j0 = Math.max(0, Math.floor((z0 - M - T.org) / c)), j1 = Math.min(T.res, Math.ceil((z1 + M - T.org) / c));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const d = dist(T.org + i * c, T.org + j * c), w = d <= 0 ? 1 : d >= M ? 0 : 1 - smooth(d / M); if (w > 0) T.h[j * T.n + i] = lerp(T.h[j * T.n + i], H, w); }
+    this.roads.forEach((r) => { const TY = r.typ && TYPEN[r.typ]; if (!TY || !TY.mark) return; r.pts.forEach((p) => { if (dist(p.x, p.z) < 40) p.y = H + 0.15; }); });
+    this.roadChanged(); this.bauten.dirty = true;
+  }
+  rebuildAll() { this.zonePatches(); this.buildRoads(); this.terrain.recalc(); this.terrain.rebuild(); this.veg.rebuildGrid(); this.veg.refresh(true); this.setEnv(); this.bauten.dirty = true; }
   update(dt) { this.ledT = (this.ledT || 0) + dt; ledTick(this.ledT); this.veg.update(dt, this.env.wind / 100, this.env.windDir); this.veg.cull(this.engine.camera.position); this.houses.forEach((h) => h.update(dt, this.sensor)); this.bauten.update(); }
   // road = Hauptstrecke (für ältere Versionen), roads = alle Straßen
   toJSON() { const rs = this.roads.filter((r) => r.pts.length > 1); return { v: 1, std: this.std || undefined, name: this.name, env: this.env, terrain: this.terrain.toJSON(), road: this.road.toJSON(), roads: rs.map((r) => r.toJSON()), veg: this.veg.toJSON(), objs: this.objs.toJSON(), houses: this.houses.map((h) => houseOut(h.e)), bauten: this.bauten.count() ? this.bauten.toJSON() : undefined, airports: this.airports.length ? this.airports.map(airportOut) : undefined, race: raceOut(this.race) }; }
@@ -162,7 +182,7 @@ export class World {
   setTerrain(size, res) {
     const T0 = this.terrain; if (T0.size === size && T0.res === res) return false;
     const vis = T0.group.visible; this.engine.scene.remove(T0.group); T0.chunks.forEach((c) => c.m.geometry.dispose()); T0.mat.dispose();
-    const T = this.terrain = new Terrain(size, res); T.carve = (x, z, b) => this.carve(x, z, b); T.group.visible = vis; this.engine.scene.add(T.group);
+    const T = this.terrain = new Terrain(size, res); T.carve = (x, z, b, c) => this.carve(x, z, b, c); T.group.visible = vis; this.engine.scene.add(T.group);
     return true;
   }
   // Leere Fläche (size in Metern, seit v0.17.1; ohne Angabe die bisherige Größe)

@@ -34,7 +34,8 @@ export class Terrain {
     this.CH = res % 36 === 0 ? 36 : [40, 32, 30, 24, 20, 16, 12, 10, 8, 5, 4].find((c) => res % c === 0) || res; this.nch = res / this.CH;   // Kachelgröße muss im Raster aufgehen (kleine Maps seit v0.17.1)
     this.group = new THREE.Group(); this.chunks = [];
     this.mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-    this.carve = null;   // (x, z, grundhöhe) => gezeichnete Höhe (von der Welt, alle Straßen)
+    this.carve = null;   // (x, z, grundhöhe, zellgröße) => gezeichnete Höhe (von der Welt, alle Straßen)
+    this.patches = [];   // Detail-Flächen (seit v0.16.1): feineres Raster in Flughafen-Zonen
     for (let cz = 0; cz < this.nch; cz++) for (let cx = 0; cx < this.nch; cx++) {
       const g = new THREE.BufferGeometry(), nv = this.CH * this.CH * 6;
       g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
@@ -50,8 +51,9 @@ export class Terrain {
     i0 = clamp(i0, 0, this.res); j0 = clamp(j0, 0, this.res); i1 = clamp(i1, 0, this.res); j1 = clamp(j1, 0, this.res);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const k = this.idx(i, j), b = this.h[k];
-      this.hr[k] = this.carve ? this.carve(this.org + i * this.cell, this.org + j * this.cell, b) : b;   // seit v0.13 rechnet die Welt alle Straßen zusammen
+      this.hr[k] = this.carve ? this.carve(this.org + i * this.cell, this.org + j * this.cell, b, this.cell) : b;   // seit v0.13 rechnet die Welt alle Straßen zusammen
     }
+    this.patches.forEach((P) => this.pRecalc(P, i0, j0, i1, j1));
   }
   // Kacheln neu bauen (alle oder Bereich in Zellen)
   rebuild(i0 = 0, j0 = 0, i1 = this.res, j1 = this.res) {
@@ -61,7 +63,68 @@ export class Terrain {
       if (a0 > i1 || a0 + CH < i0 || b0 > j1 || b0 + CH < j0) return;
       this.buildChunk(ch);
     });
+    this.patches.forEach((P) => P.tiles.forEach((T) => { const ci0 = P.i0 + T.a0 / P.k, cj0 = P.j0 + T.b0 / P.k, ci1 = P.i0 + (T.a0 + T.w) / P.k, cj1 = P.j0 + (T.b0 + T.h) / P.k; if (ci0 > i1 + 1 || ci1 < i0 - 1 || cj0 > j1 + 1 || cj1 < j0 - 1) return; this.pBuild(P, T); }));
   }
+  // ---------- Detail-Flächen (seit v0.16.1) ----------
+  // Rechtecke (Welt-Koordinaten) werden aufs grobe Raster erweitert, Überlappungen zusammengelegt. Darin wird das grobe Netz ausgelassen und
+  // ein k-mal feineres Netz gezeichnet: Grundhöhe = grobe Fläche (gleiche Dreiecke), darauf die Straßen-Einbettung im feinen Raster.
+  // Der Rand liegt genau auf den groben Kanten, deshalb keine Spalten. heightAt liefert dort die feine Höhe (Physik, Pflanzen, Editor).
+  setPatches(rects) {
+    this.patches.forEach((P) => P.tiles.forEach((T) => { this.group.remove(T.m); T.m.geometry.dispose(); })); this.patches = [];
+    let R = (rects || []).map((r) => [clamp(Math.floor((r[0] - this.org) / this.cell), 0, this.res), clamp(Math.floor((r[1] - this.org) / this.cell), 0, this.res), clamp(Math.ceil((r[2] - this.org) / this.cell), 0, this.res), clamp(Math.ceil((r[3] - this.org) / this.cell), 0, this.res)]).filter((r) => r[2] > r[0] && r[3] > r[1]);
+    for (let it = 0; it < 20; it++) { let hit = false; for (let a = 0; a < R.length && !hit; a++) for (let b = a + 1; b < R.length && !hit; b++) { const A = R[a], B = R[b]; if (A[0] <= B[2] && B[0] <= A[2] && A[1] <= B[3] && B[1] <= A[3]) { R[a] = [Math.min(A[0], B[0]), Math.min(A[1], B[1]), Math.max(A[2], B[2]), Math.max(A[3], B[3])]; R.splice(b, 1); hit = true; } } if (!hit) break; }
+    this.skip = R.length ? new Uint8Array(this.res * this.res) : null;
+    R.forEach((r) => {
+      const cw = r[2] - r[0], chh = r[3] - r[1]; let k = this.cell >= 40 ? 8 : this.cell >= 8 ? 4 : this.cell >= 2 ? 4 : 2;   // Noahs Wunsch: 4–8 × feiner
+      while (k > 2 && cw * k * chh * k > 700000) k--;   // Obergrenze ~1,4 Mio. Dreiecke je Fläche
+      const nx = cw * k, nz = chh * k, P = { i0: r[0], j0: r[1], i1: r[2], j1: r[3], k: k, c: this.cell / k, nx: nx, nz: nz, n1: nx + 1, x0: this.org + r[0] * this.cell, z0: this.org + r[1] * this.cell, hr: new Float32Array((nx + 1) * (nz + 1)), tiles: [] };
+      const TS = 48; for (let b = 0; b < nz; b += TS) for (let a = 0; a < nx; a += TS) {
+        const w = Math.min(TS, nx - a), h = Math.min(TS, nz - b), g = new THREE.BufferGeometry(), nv = w * h * 6;
+        g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(nv * 3), 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(nv * 3), 3)); g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
+        const m = new THREE.Mesh(g, this.mat); m.receiveShadow = true; m.castShadow = true; m.userData.terrain = true; this.group.add(m); P.tiles.push({ m: m, a0: a, b0: b, w: w, h: h });
+      }
+      for (let j = r[1]; j < r[3]; j++) for (let i = r[0]; i < r[2]; i++) this.skip[j * this.res + i] = 1;
+      this.patches.push(P);
+    });
+  }
+  // Höhe auf dem groben Netz (H = h oder hr), wie heightAt ohne Detail-Flächen
+  coarseAt(H, x, z) {
+    const gx = clamp((x - this.org) / this.cell, 0, this.res - 1e-4), gz = clamp((z - this.org) / this.cell, 0, this.res - 1e-4);
+    const i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, n = this.n;
+    const a = H[j * n + i], b = H[j * n + i + 1], c = H[(j + 1) * n + i], d = H[(j + 1) * n + i + 1];
+    if ((i + j) & 1) return fx + fz <= 1 ? a + (b - a) * fx + (c - a) * fz : d + (c - d) * (1 - fx) + (b - d) * (1 - fz);
+    return fx >= fz ? a + (b - a) * fx + (d - b) * fz : a + (c - a) * fz + (d - c) * fx;
+  }
+  pRecalc(P, i0, j0, i1, j1) {
+    const k = P.k, a0 = clamp((i0 - P.i0) * k - k, 0, P.nx), a1 = clamp((i1 - P.i0) * k + k, 0, P.nx), b0 = clamp((j0 - P.j0) * k - k, 0, P.nz), b1 = clamp((j1 - P.j0) * k + k, 0, P.nz);
+    if (a0 > a1 || b0 > b1) return;
+    for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) {
+      const x = P.x0 + a * P.c, z = P.z0 + b * P.c, edge = a === 0 || b === 0 || a === P.nx || b === P.nz;
+      if (edge) { P.hr[b * P.n1 + a] = this.coarseAt(this.hr, x, z); continue; }   // Rand = grobe Kante (keine Spalten)
+      const base = this.coarseAt(this.h, x, z); P.hr[b * P.n1 + a] = this.carve ? this.carve(x, z, base, P.c) : base;
+    }
+  }
+  pBuild(P, T) {
+    const g = T.m.geometry, Pa = g.attributes.position.array, N = g.attributes.normal.array, Co = g.attributes.color.array, hr = P.hr, n1 = P.n1, c = P.c, k = P.k;
+    let v = 0; const va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), nn = new THREE.Vector3(), col = new THREE.Color();
+    const lay = (a, b) => this.paint[(P.j0 + Math.round(b / k)) * this.n + P.i0 + Math.round(a / k)];
+    const tri = (i, j, A, B, C, ti) => {
+      const pts = [A, B, C];
+      for (let q = 0; q < 3; q++) { const pi = pts[q][0], pj = pts[q][1]; Pa[v * 3 + q * 3] = P.x0 + pi * c; Pa[v * 3 + q * 3 + 1] = hr[pj * n1 + pi]; Pa[v * 3 + q * 3 + 2] = P.z0 + pj * c; }
+      va.fromArray(Pa, v * 3); vb.fromArray(Pa, v * 3 + 3); vc.fromArray(Pa, v * 3 + 6); nn.crossVectors(e1.subVectors(vb, va), e2.subVectors(vc, va)).normalize();
+      const L0 = lay(A[0], A[1]), L1 = lay(B[0], B[1]), L2_ = lay(C[0], C[1]), L = L1 === L2_ ? L1 : L0;
+      col.copy(LAYER_COL[L]); if (L !== 7 && nn.y < 0.82) col.lerp(ROCK, clamp((0.82 - nn.y) / 0.22, 0, 1));
+      col.multiplyScalar(0.9 + hash2(i * 2 + ti, j, 9) * 0.14);
+      for (let q = 0; q < 3; q++) { N[v * 3 + q * 3] = nn.x; N[v * 3 + q * 3 + 1] = nn.y; N[v * 3 + q * 3 + 2] = nn.z; Co[v * 3 + q * 3] = col.r; Co[v * 3 + q * 3 + 1] = col.g; Co[v * 3 + q * 3 + 2] = col.b; }
+      v += 3;
+    };
+    for (let jj = 0; jj < T.h; jj++) for (let ii = 0; ii < T.w; ii++) {
+      const i = T.a0 + ii, j = T.b0 + jj, A = [i, j], B = [i + 1, j], Cc = [i, j + 1], D = [i + 1, j + 1];
+      if ((i + j) & 1) { tri(i, j, A, Cc, B, 0); tri(i, j, B, Cc, D, 1); } else { tri(i, j, A, Cc, D, 0); tri(i, j, A, D, B, 1); }
+    }
+    g.attributes.position.needsUpdate = true; g.attributes.normal.needsUpdate = true; g.attributes.color.needsUpdate = true; g.computeBoundingSphere(); g.computeBoundingBox();
+  }
+  patchAt(x, z) { for (const P of this.patches) if (x >= P.x0 && z >= P.z0 && x <= P.x0 + P.nx * P.c && z <= P.z0 + P.nz * P.c) return P; return null; }
   buildChunk(ch) {
     const CH = this.CH, g = ch.m.geometry, P = g.attributes.position.array, N = g.attributes.normal.array, Co = g.attributes.color.array;
     const hr = this.hr, cell = this.cell, org = this.org, n = this.n;
@@ -83,6 +146,7 @@ export class Terrain {
     };
     for (let jj = 0; jj < CH; jj++) for (let ii = 0; ii < CH; ii++) {
       const i = ch.cx * CH + ii, j = ch.cz * CH + jj, A = [i, j], B = [i + 1, j], Cc = [i, j + 1], D = [i + 1, j + 1];
+      if (this.skip && this.skip[j * this.res + i]) { tri(i, j, A, A, A, 0); tri(i, j, A, A, A, 1); continue; }   // Detail-Fläche zeichnet hier (leere Dreiecke)
       if ((i + j) & 1) { tri(i, j, A, Cc, B, 0); tri(i, j, B, Cc, D, 1); } else { tri(i, j, A, Cc, D, 0); tri(i, j, A, D, B, 1); }
     }
     g.attributes.position.needsUpdate = true; g.attributes.normal.needsUpdate = true; g.attributes.color.needsUpdate = true;
@@ -90,6 +154,12 @@ export class Terrain {
   }
   // Höhe genau auf dem Dreiecksnetz (wie gezeichnet). base = true: Grundhöhe ohne Straße
   heightAt(x, z, base) {
+    if (!base && this.patches.length) { const P = this.patchAt(x, z); if (P) {
+      const gx = clamp((x - P.x0) / P.c, 0, P.nx - 1e-4), gz = clamp((z - P.z0) / P.c, 0, P.nz - 1e-4), i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, n = P.n1, H = P.hr;
+      const a = H[j * n + i], b = H[j * n + i + 1], c = H[(j + 1) * n + i], d = H[(j + 1) * n + i + 1];
+      if ((i + j) & 1) return fx + fz <= 1 ? a + (b - a) * fx + (c - a) * fz : d + (c - d) * (1 - fx) + (b - d) * (1 - fz);
+      return fx >= fz ? a + (b - a) * fx + (d - b) * fz : a + (c - a) * fz + (d - c) * fx;
+    } }
     const H = base ? this.h : this.hr, gx = clamp((x - this.org) / this.cell, 0, this.res - 1e-4), gz = clamp((z - this.org) / this.cell, 0, this.res - 1e-4);
     const i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, n = this.n;
     const a = H[j * n + i], b = H[j * n + i + 1], c = H[(j + 1) * n + i], d = H[(j + 1) * n + i + 1];
