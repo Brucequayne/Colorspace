@@ -98,12 +98,13 @@ export class Bauten {
     this.dirty = false; const per = {}; this.l.forEach((e) => { (per[e[0]] || (per[e[0]] = [])).push(e); });
     const fehlt = Object.keys(per).filter((id) => !GEO[id] && TYPEN[id]);
     if (fehlt.length) Promise.all(fehlt.map((id) => typLaden(id))).then(() => { this.rasterNeu(); this.neu(); });
-    Object.keys(this.meshes).forEach((id) => { const m = this.meshes[id]; this.group.remove(m); m.dispose(); }); this.meshes = {};
+    /* Meshes wiederverwenden, solange Platz ist (Gelände-Pinsel ruft das jedes Bild auf) */
+    Object.keys(this.meshes).forEach((id) => { const m = this.meshes[id]; if (!per[id] || per[id].length > m.instanceMatrix.count) { this.group.remove(m); m.dispose(); delete this.meshes[id]; } });
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
     Object.keys(per).forEach((id) => {
-      const G = GEO[id]; if (!G) return; const L = per[id], m = new THREE.InstancedMesh(G.geo, MAT, L.length);
+      const G = GEO[id]; if (!G) return; const L = per[id], m = this.meshes[id] || new THREE.InstancedMesh(G.geo, MAT, Math.ceil(L.length * 1.5) + 8); m.count = L.length;
       L.forEach((e, i) => { const s = e[4] || 1; Q.setFromAxisAngle(Y, (e[3] || 0) * DEG); V.set(e[1], this.hoehe(e) - 0.05, e[2]); S.set(s, s, s); m.setMatrixAt(i, M.compose(V, Q, S)); });
-      m.castShadow = true; m.receiveShadow = true; m.computeBoundingSphere(); this.meshes[id] = m; this.group.add(m);
+      m.castShadow = true; m.receiveShadow = true; m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); if (!this.meshes[id]) { this.meshes[id] = m; this.group.add(m); }
     });
   }
   toJSON() { return { v: 1, l: this.l.map((e) => [e[0], Math.round(e[1] * 10) / 10, Math.round(e[2] * 10) / 10, Math.round(e[3] * 10) / 10, Math.round((e[4] || 1) * 1000) / 1000]) }; }

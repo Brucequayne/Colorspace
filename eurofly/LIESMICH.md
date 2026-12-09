@@ -107,3 +107,8 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - Map-Feld `bauten: { v: 1, l: [[typ, x, z, drehung°, maßstab], …] }`. Höhe = tiefste Ecke des Grundrisses im Gelände (wird bei Geländeänderung nachgeführt).
 - Kollision: Grundriss als gedrehtes Rechteck + Mindestabstand (Trennachsen-Test), Raster 50 m. Nicht auf Straßen (`roadDist`). `belegt(x, z, rand, y)` für Vegetation und Testflug (Absturz).
 - Editor-Werkzeug `bau`: `bstil`, `bmode`, `br` Radius, `bdens` Versuche/s, `bgap`, `brot` (Drehung = brot + k·90°), `bsmin`/`bsmax` in %, `bw` Gewichte je Typ (0–100, Standard 50).
+
+## Gelände (seit v0.15.1)
+
+- Pinsel-Radius bis 2400 m, Stärke 0,05–10. Höhe begrenzt auf ±`HMAX` (3000 m, terrain.js).
+- Export: Höhen als Int16; bis ±327 m in cm wie bisher, darüber mit `hq: 0.1` (dm). Fehlt `hq`, gilt 0,01.

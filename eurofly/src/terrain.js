@@ -20,6 +20,7 @@ const ROCK = new THREE.Color("#7D7A73");
 
 // Map-Größe (seit Raycrr v0.17.1): Seitenlänge in Metern → Rastergröße. Kleine Maps bekommen ein feineres Raster.
 export const MAP_STD = 1440, MAP_MAX = 24000;   // Euro Flight Simulator: bis 24 × 24 km (Testgelände)
+export const HMAX = 3000;   /* höchste/tiefste Geländehöhe in m (seit v0.15.1) */
 export function rasterFuer(size) {
   size = Math.max(10, Math.min(MAP_MAX, +size || MAP_STD));
   // über 1440 m wächst die Zelle mit, damit das Raster höchstens 300 × 300 Zellen hat (24 km → 80-m-Zellen; Flugplatz-Flächen sind eben)
@@ -132,7 +133,7 @@ export class Terrain {
         for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const ii = i + a, jj = j + b; if (ii < 0 || jj < 0 || ii > this.res || jj > this.res) continue; s += src[jj * n + ii]; q++; }
         H[k] = lerp(H[k], s / q, clamp(str * 10 * dt * w, 0, 1));
       } else if (mode === "noise") H[k] += (hash2(i, j, Math.floor(performance.now() / 120)) - 0.5) * str * 30 * dt * w;
-      H[k] = clamp(H[k], -300, 300);
+      H[k] = clamp(H[k], -HMAX, HMAX);   /* seit v0.15.1 bis ±3000 m (vorher ±300 m) */
     }
     return [i0 - 1, j0 - 1, i1 + 1, j1 + 1];
   }
@@ -195,14 +196,16 @@ export class Terrain {
   }
   // Speichern: Höhen in Zentimetern als Int16, Bodenarten als Bytes
   toJSON() {
-    const q = new Int16Array(this.h.length); for (let i = 0; i < q.length; i++) q[i] = Math.round(clamp(this.h[i], -327, 327) * 100);
-    return { size: this.size, res: this.res, h: b64(new Uint8Array(q.buffer)), p: b64(this.paint) };
+    /* Höhen als 16-Bit-Zahlen: bis ±327 m in cm wie bisher, höheres Gelände (seit v0.15.1) in dm (hq = 0,1 m, bis ±3276 m) */
+    let mx = 0; for (let i = 0; i < this.h.length; i++) mx = Math.max(mx, Math.abs(this.h[i]));
+    const hq = mx > 327 ? 0.1 : 0.01, q = new Int16Array(this.h.length); for (let i = 0; i < q.length; i++) q[i] = Math.round(clamp(this.h[i], -3270, 3270) / hq);
+    return { size: this.size, res: this.res, h: b64(new Uint8Array(q.buffer)), p: b64(this.paint), hq: hq === 0.01 ? undefined : hq };
   }
   fromJSON(o) {
     if (!o || !o.res || !o.size) return false;
-    const u = unb64(o.h), q = new Int16Array(u.buffer, u.byteOffset, u.byteLength >> 1), pp = unb64(o.p);
+    const u = unb64(o.h), q = new Int16Array(u.buffer, u.byteOffset, u.byteLength >> 1), pp = unb64(o.p), hq = o.hq || 0.01;
     if (o.res === this.res && o.size === this.size) {
-      for (let i = 0; i < this.h.length; i++) this.h[i] = (q[i] || 0) / 100;
+      for (let i = 0; i < this.h.length; i++) this.h[i] = (q[i] || 0) * hq;
       this.paint.set(pp.subarray(0, this.paint.length)); return true;
     }
     // Ältere, kleinere Szene (z. B. 1024 m aus v0.1): gleiche Zellgröße → mittig einsetzen, Rand nach außen fortsetzen
@@ -210,7 +213,7 @@ export class Terrain {
     if (Math.abs(o.size / o.res - this.cell) > 1e-6 || off < 0 || off !== Math.floor(off)) return false;
     for (let j = 0; j < this.n; j++) for (let i = 0; i < this.n; i++) {
       const si = clamp(i - off, 0, o.res), sj = clamp(j - off, 0, o.res), k = sj * sn + si;
-      this.h[j * this.n + i] = (q[k] || 0) / 100; this.paint[j * this.n + i] = pp[k] || 0;
+      this.h[j * this.n + i] = (q[k] || 0) * hq; this.paint[j * this.n + i] = pp[k] || 0;
     }
     return true;
   }

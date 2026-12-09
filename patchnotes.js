@@ -501,6 +501,13 @@ window.PATCHNOTES = {
       en: ["WeFX is here: a new video tool for creative effects, built like Frame Painter (large preview, player with I/O range, fullscreen, foldable bar)", "Effect chain: effects work one after another from top to bottom, each gets the result of the one before. Change the order by drag and drop on the handle or with the arrow keys", "Every effect has its own sliders, a mix slider for its strength, and can be switched off, duplicated and reset", "First three effects: wave, RGB split and pixel (blocks or dot grid)", "Export as Full HD MP4 at 24, 25, 30 or 60 frames per second, with sound and only inside the I/O range, plus single frame as PNG", "Each effect lives in its own file, so effects can grow as deep as needed later without making the tool shaky"] }
   ],
   eurofly: [
+    { v: "0.15.1", t: "2026-12-09T12:25:00+01:00",
+      de: ["Gelände-Pinsel: Größe jetzt bis 2400 m (vorher 120 m).",
+        "Gelände-Pinsel: Stärke bis 10 (vorher 1), also bis zu zehnmal so stark. Kleine Werte bleiben für feines Arbeiten.",
+        "Gelände darf jetzt bis 3000 m hoch und tief werden (vorher 300 m). Maps mit Gelände über 327 m werden in 10-cm-Schritten gespeichert, damit hohe Berge beim Speichern und Exportieren nicht mehr abgeschnitten werden."],
+      en: ["Terrain brush: size now up to 2400 m (was 120 m).",
+        "Terrain brush: strength up to 10 (was 1), so up to ten times as strong. Small values stay for fine work.",
+        "Terrain can now go up to 3000 m high and deep (was 300 m). Maps with terrain above 327 m are saved in 10 cm steps so high mountains are no longer cut off when saving or exporting."] },
     { v: "0.15", t: "2026-12-09T12:05:00+01:00",
       de: ["Neues Werkzeug „Gebäude“ im Map-Editor (Taste 5): Häuser per Pinsel setzen. Erster Stil: „Häuser Europäisch“ mit Noahs 9 Häusern. Weitere Stile kommen später als eigene Knöpfe dazu.",
         "Beim Pinseln clippen keine Häuser ineinander: Jeder Grundriss wird als gedrehtes Rechteck geprüft, der Mindestabstand ist einstellbar (Standard 4 m). Straßen und Landebahn bleiben frei, Bäume im Grundriss verschwinden, Vegetation wächst nicht mehr in Häuser.",
