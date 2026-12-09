@@ -30,6 +30,7 @@
     "input.js",       // Tastatur und Controller
     "carmesh.js",     // Mesh-Baukasten aus Raycrrs Auto-Ersteller (Loop Cut, Extrude, Felgen-Modifier)
     "planemesh.js",   // Flugzeug-Baukasten: Rumpf, Flügel, Triebwerk (gedrehte Felge), Fahrwerk
+    "standardflugzeuge.js",   // Mitgelieferte Flugzeuge (JSON-Exporte aus dem Flugzeug-Ersteller)
     "flugzeug.js",    // Flugzeug-Werte (Specs), Liste im Speicher
     "jetsound.js",    // Triebwerk-Synthesizer (seit v0.11)
     "jetsoundtab.js", // Flugzeug-Ersteller: Reiter Sound (seit v0.11)

@@ -5,6 +5,7 @@
 // Fahrwerk: jedes Bein ist eine Feder mit hydraulischer Dämpfung (beim Ausfedern doppelt so stark wie beim Einfedern, wie ein Öl-Federbein).
 import { store, KEYS } from "ef/core.js";
 import { startModell, normModell } from "ef/planemesh.js";
+import { STD_PLANES } from "ef/standardflugzeuge.js";
 
 export const PLANE_DEF = {
   name: "Testflugzeug", color: "#E9EAEC",
@@ -73,8 +74,16 @@ export function normPlane(d) {
 // Liste: { list: [def …], cur }
 export function loadPlanes() {
   const o = store.get(KEYS.planes, null);
-  const C = o && Array.isArray(o.list) && o.list.length ? o : { list: [normPlane(PLANE_DEF)], cur: 0 };
+  const C = o && Array.isArray(o.list) ? o : { list: [], cur: 0 };
   C.list = C.list.map(normPlane); C.cur = Math.max(0, Math.min(C.list.length - 1, C.cur | 0));
+  /* Mitgelieferte Flugzeuge (seit v0.16.2): neue Kennung → einmal in die Liste, gleichnamige eigene Flugzeuge bleiben unverändert */
+  const seen = Array.isArray(C.std) ? C.std : (C.std = []); let neu = false;
+  STD_PLANES.forEach((sp) => {
+    if (seen.indexOf(sp.id) >= 0) return; seen.push(sp.id); neu = true;
+    if (!C.list.some((d) => d.name === sp.def.name)) { C.list.push(normPlane(sp.def)); C.cur = C.list.length - 1; }
+  });
+  if (!C.list.length) C.list = [normPlane(PLANE_DEF)];
+  if (neu) store.set(KEYS.planes, C);
   return C;
 }
 export function savePlanes(C) { return store.set(KEYS.planes, C); }

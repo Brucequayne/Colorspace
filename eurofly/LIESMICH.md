@@ -153,3 +153,8 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **Kreuzungen** (`junction.js`): Überschneiden sich zwei Kreuzungen auf einer Straße, die in mindestens einer davon endet (kurzes Verbindungsstück), werden sie nicht mehr verschmolzen, sondern bekommen einen Deckel (`node.cap`: Schnitt höchstens bis zur Mitte). Ecken an gedeckelten Armen: Bogen passt sich an, sonst spitz; liegt der Schnitt noch auf dem Nachbarn, Rand-Art `capped` (Schnittpunkt der Kanten, Linie dort ausgelassen, Nachbar-Arm wächst mit). `Road.covered` prüft auch Kreuzungsflächen (`World.onJunction`).
 - **Zone einebnen** (`World.levelZone(a, H)`, `zoneHeight(a)`): grobe Grundhöhe in der Zone auf H (150 m weicher Rand), Punkte aller Flughafen-Straßentypen in der Zone (bis 40 m davor) auf H + 0,15.
 
+
+## v0.16.2: Standardkarte und erstes Flugzeug
+- **Standardkarte** = `eurofly/maps/Testflaeche_24_km.txt` (`STD_FILE` in `sceneio.js`, Kennung `STD_MAP` = `efs-test-2`). `loadStandard(world, stamp)` lädt die Datei, Rückfall bei Fehler ist die eingebaute `world.testflaeche()`. Neue Standardkarte von Noah: Datei ersetzen, `STD_MAP` hochzählen (dann ersetzt sie einmal die gespeicherte Szene jedes Besuchers).
+- **Mitgelieferte Flugzeuge**: `standardflugzeuge.js` (`STD_PLANES`, je `{ id, def }`, `def` = JSON-Export aus dem Flugzeug-Ersteller). `loadPlanes()` hängt ein Flugzeug mit neuer `id` einmal an die Liste und wählt es (`C.std` merkt sich die gesehenen ids); gleichnamige eigene Flugzeuge bleiben unberührt. Neues Flugzeug: Eintrag mit neuer id ergänzen.
+- Triebwerk-WAV aus dem Sound-Reiter ist nur ein Export, der Klang steckt in `def.snd` (`jetsound.js`).

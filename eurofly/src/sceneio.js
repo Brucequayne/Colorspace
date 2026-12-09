@@ -25,9 +25,14 @@ export function autosave(world, now) {
 export function loadSaved(world) { const s = store.raw(KEYS.scene); return s ? loadText(world, s) : false; }
 // Standardkarte (seit v0.20): eurofly/maps/hub.txt, von Noah im Map-Editor gebaut. Eine gespeicherte Szene mit einer anderen (älteren)
 // Kennung wird beim nächsten Start einmal durch die neue Standardkarte ersetzt; wer danach im Editor weiterbaut, behält seine Änderungen.
-export const STD_MAP = "efs-test-1", STD_FILE = "";   /* Euro Flight Simulator: Standardkarte = Testfläche 24 km (prozedural, world.testflaeche) */   /* hub-3 seit v0.32 (aktualisierte Karte von Noah), hub-2 seit v0.29 */
+export const STD_MAP = "efs-test-2", STD_FILE = "Testflaeche_24_km.txt";   /* Standardkarte seit v0.16.2: eurofly/maps/Testflaeche_24_km.txt (Noahs Testfläche mit Flughafen); efs-test-1 = prozedurale Testfläche bis v0.16.1 */
 export function savedIsCurrent() { const s = store.raw(KEYS.scene); if (!s) return null; try { const o = JSON.parse(s); return o && o.std === STD_MAP ? o : null; } catch (e) { return null; } }
-export function loadStandard(world) { world.testflaeche(); world.std = STD_MAP; return Promise.resolve(true); }
+export function loadStandard(world, stamp) {
+  if (!STD_FILE) { world.testflaeche(); world.std = STD_MAP; return Promise.resolve(true); }
+  return fetch("eurofly/maps/" + STD_FILE + (stamp ? "?v=" + stamp : "")).then((r) => { if (!r.ok) throw new Error(r.status); return r.text(); }).then((t) => {
+    if (!loadText(world, t)) throw new Error("bad"); world.std = STD_MAP; return true;
+  }).catch(() => { world.testflaeche(); world.std = STD_MAP; return true; });   /* Rückfall: eingebaute Testfläche */
+}
 // Map aus dem Repo laden (eurofly/maps/<datei>)
 export function fetchTrack(world, file, stamp) {
   return fetch("eurofly/maps/" + file + (stamp ? "?v=" + stamp : "")).then((r) => { if (!r.ok) throw new Error(r.status); return r.text(); }).then((t) => loadText(world, t));
