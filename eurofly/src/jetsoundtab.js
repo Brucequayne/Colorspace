@@ -10,7 +10,7 @@ addTexts({
   jsHold: L2("W oder Leertaste halten = Schub geben (mit der Hochlaufzeit aus den Specs)", "Hold W or Space = add thrust (with the spool-up time from the specs)"),
   jsX: L2("Schub (0 = Leerlauf)", "Thrust (0 = idle)"), jsPre: L2("Presets", "Presets"), jsGen: L2("Allgemein", "General"),
   jsVol: L2("Lautstärke", "Volume"), jsCut: L2("Helligkeit im Leerlauf", "Brightness at idle"), jsCutMax: L2("Helligkeit bei 100 %", "Brightness at 100 %"), jsQ: L2("Resonanz", "Resonance"), jsVerz: L2("Rauheit (Sättigung)", "Grit (saturation)"),
-  jsExtra: L2("Umkehrschub, Fahrtwind, Cockpit", "Reverse thrust, airflow, cockpit"), jsRevV: L2("Umkehrschub: zusätzliches Fauchen", "Reverse thrust: extra roar"), jsWind: L2("Fahrtwind (wächst mit dem Tempo)", "Airflow noise (grows with speed)"), jsKab: L2("Cockpit: Dämpfung", "Cockpit: muffling"),
+  jsExtra: L2("Umkehrschub, Cockpit", "Reverse thrust, cockpit"), jsRevV: L2("Umkehrschub: zusätzliches Fauchen", "Reverse thrust: extra roar"), jsWind: L2("Fahrtwind (wächst mit dem Tempo)", "Airflow noise (grows with speed)"), jsKab: L2("Cockpit: Dämpfung", "Cockpit: muffling"),
   jsOscs: L2("Schichten", "Layers"), jsAdd: L2("+ Schicht", "+ Layer"), jsDel: L2("Entfernen", "Remove"),
   jsOVol: L2("Lautstärke", "Volume"), jsFI: L2("Tonhöhe im Leerlauf", "Pitch at idle"), jsFM: L2("Tonhöhe bei 100 %", "Pitch at 100 %"), jsKurve: L2("Tonhöhen-Verlauf (klein = steigt früh)", "Pitch curve (small = rises early)"),
   jsPeak: L2("Am lautesten bei", "Loudest at"), jsBreite: L2("Breite (±)", "Width (±)"), jsDet: L2("Verstimmung", "Detune"),
@@ -27,7 +27,7 @@ const LTYP = [["aus", L2("Aus", "Off")], ["sine", L2("Sinus", "Sine")], ["triang
 const LZIEL = [["vol", L2("Lautstärke", "Volume")], ["ton", L2("Tonhöhe", "Pitch")], ["filter", L2("Filter", "Filter")]];
 const FARB = ["#ED6A5E", "#62929E", "#C6C5B9", "#E8A04A", "#7FC8D4", "#B58BD6", "#8FC27A", "#E07BA8"];
 const GEN = [["vol", "jsVol", 0, 1.5, 0.01, ""], ["cut", "jsCut", 200, 12000, 50, " Hz"], ["cutMax", "jsCutMax", 500, 18000, 50, " Hz"], ["q", "jsQ", 0.3, 8, 0.1, ""], ["verz", "jsVerz", 0, 1, 0.01, ""]];
-const EXTRA = [["rev", "jsRevV", 0, 1.5, 0.01, ""], ["wind", "jsWind", 0, 1.5, 0.01, ""], ["kabine", "jsKab", 0, 1, 0.01, ""]];
+const EXTRA = [["rev", "jsRevV", 0, 1.5, 0.01, ""], ["kabine", "jsKab", 0, 1, 0.01, ""]];
 const BAU = { typ: 1, det: 1, verz: 1, fTyp: 1, lTyp: 1, lZiel: 1 };   // Änderungen, bei denen der Klang-Graph neu gebaut wird
 
 export class JetSoundTab {

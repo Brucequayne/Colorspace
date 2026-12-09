@@ -13,7 +13,8 @@
 import * as THREE from "three";
 import { t, L2, addTexts, esc, clamp, store, KEYS } from "ef/core.js";
 import { RIM_STILE, RIM_DEF, istFelgenFlaeche, flMitte, ekey, EPS_X, kantenMap, kantenRing, loopCut, extrude, loescheFlaechen, dreiecke, flNormal, reifenMass, bodyBox, bodyGeo, tireGeo, cloneMesh } from "ef/carmesh.js";
-import { glatt, RIM_FAN, ENG_X, fanFlaecheGedreht, beinLage, einfahrLage, EIN_BUG, EIN_HAUPT, startRumpf, startFluegel, startTriebwerk, rundeModell, gedreht, istFanFlaeche, triebwerkGeo, alleTriebwerke, alleBeine, masse, beinGeo, BEIN_MAT, anzahlTriebwerke } from "ef/planemesh.js";
+import { jetPreset } from "ef/jetsound.js";
+import { istProp, propParams, propOffset, propGeo, propNode, setzeAnzahl, PROP_DEF, glatt, RIM_FAN, ENG_X, fanFlaecheGedreht, beinLage, einfahrLage, EIN_BUG, EIN_HAUPT, startRumpf, startFluegel, startTriebwerk, rundeModell, gedreht, istFanFlaeche, triebwerkGeo, alleTriebwerke, alleBeine, masse, beinGeo, BEIN_MAT, anzahlTriebwerke } from "ef/planemesh.js";
 const specAusModell = () => null;   /* Flugzeug: keine Auto-Physikwerte aus dem Modell */
 
 addTexts({
@@ -35,6 +36,14 @@ addTexts({
   cbEDX: L2("Verschieben zur Mitte", "Shift inwards"), cbEDY: L2("Verschieben nach oben", "Shift up"), cbEDZ: L2("Verschieben nach vorne", "Shift forwards"),
   cbEHide: L2("Ganz eingefahren ausblenden", "Hide when fully retracted"), cbEVor: L2("Vorschau: eingefahren", "Preview: retracted"),
   cbEHint: L2("Gedreht wird oben am Anschlag des Beins. Im Testflug klappt das Fahrwerk weich (mit der Einfahrzeit aus den Specs) in diese Lage. Die rechte Seite wird gespiegelt.", "The leg pivots at its top mount. In the test flight the gear folds smoothly into this pose (using the retract time from the specs). The right side is mirrored."),
+  cbArt: L2("Antrieb", "Propulsion"), cbTurbine: L2("Turbine", "Turbofan"), cbProp2: L2("Propeller", "Propeller"), cbAnz: L2("Anzahl", "Count"),
+  cbAnzHint: L2("Die Triebwerke werden neu an den Flügel gesetzt (Stellen mit x > 0 gespiegelt). Danach frei verschiebbar.", "Engines are re-placed on the wing (positions with x > 0 mirrored). Freely movable afterwards."),
+  cbAnzHintP: L2("1 = vorne an der Nase, 2 oder 4 = an den Flügeln. Danach frei verschiebbar.", "1 = at the nose, 2 or 4 = on the wings. Freely movable afterwards."),
+  cbPropBl: L2("Propeller", "Propeller"), cbPN: L2("Blätter", "Blades"), cbPD: L2("Durchmesser", "Diameter"), cbPBW: L2("Blatttiefe (× Radius)", "Blade chord (× radius)"), cbPTW: L2("Blatt-Anstellwinkel", "Blade pitch"),
+  cbPSW: L2("Pfeilung der Spitze", "Tip sweep"), cbPSR: L2("Spinner-Radius (× Radius)", "Spinner radius (× radius)"), cbPSP: L2("Spinner-Länge", "Spinner length"), cbPDZ: L2("Abstand nach vorne", "Distance forward"),
+  cbPC: L2("Farbe Blätter", "Blade colour"), cbPCS: L2("Farbe Spinner", "Spinner colour"), cbPGon: L2("Gondel anzeigen", "Show nacelle"), cbPTip: L2("Gelbe Spitzen", "Yellow tips"),
+  cbPHint: L2("Die Gondel ist das Triebwerks-Netz (ohne Fan) und lässt sich hier modellieren. Ohne Gondel steht nur der Propeller frei an der Stelle.", "The nacelle is the engine mesh (without fan) and can be modelled here. Without nacelle only the propeller stands at the position."),
+  cbSndProp: L2("Sound auf Preset Turboprop umgestellt.", "Sound switched to the turboprop preset."), cbSndFan: L2("Sound auf Preset Turbofan umgestellt.", "Sound switched to the turbofan preset."),
   cbEngs: L2("Triebwerke", "Engines"), cbEngN: L2("{n} Stück (Stellen mit x > 0 gespiegelt)", "{n} total (positions with x > 0 mirrored)"), cbEX: L2("Seitlich (x)", "Sideways (x)"), cbEY: L2("Höhe (y)", "Height (y)"), cbEZ: L2("Vor/zurück (z)", "Fore/aft (z)"),
   cbEAdd: L2("+ Triebwerk-Stelle", "+ Engine position"), cbEDel: L2("Stelle entfernen", "Remove position"), cbEPlace: L2("Triebwerk setzen (Klick auf den Boden)", "Place engine (click the ground)"),
   cbFan: L2("Fan (Triebwerk-Front)", "Fan (engine front)"), cbFanMake: L2("Fan erstellen", "Create fan"), cbFanDel: L2("Fan entfernen", "Remove fan"), cbFanPick: L2("Front-Fläche wählen", "Select front face"),
@@ -125,7 +134,12 @@ export class Bau {
     const add = (G, x, y, z) => { G.mats.forEach((mm) => { mm.side = THREE.DoubleSide; mm.polygonOffset = true; mm.polygonOffsetFactor = 1; mm.polygonOffsetUnits = 1; if (this.xray) { mm.transparent = true; mm.opacity = 0.35; mm.depthWrite = false; } }); const o = new THREE.Mesh(G.geo, G.mats); o.position.set(x, y, z); o.castShadow = !this.xray; o.receiveShadow = true; this.solid.add(o); return o; };
     /* seit v0.13 glatt schattiert wie im Spiel (runde Teile glatt, Kanten über 35° scharf) */
     ["body", "wing", "htail", "vtail"].forEach((k) => add(glatt(bodyGeo({ body: m[k], archOn: false }, rn)), 0, 0, 0));
-    const eg = [null, null]; alleTriebwerke(m).forEach((e) => { const k = e.sx ? 1 : 0; if (!eg[k]) eg[k] = glatt(triebwerkGeo(m.eng, rn, e.sx)); add(eg[k], e.p[0], e.p[1], e.p[2]); });
+    const eg = [null, null], pg = [null, null], prop = istProp(m), pr = propParams(m), po = propOffset(m);
+    alleTriebwerke(m).forEach((e) => {
+      const k = e.sx ? 1 : 0;
+      if (!prop || pr.gondel || this.ziel === "eng") { if (!eg[k]) eg[k] = glatt(triebwerkGeo(m.eng, rn, e.sx, prop)); const o = add(eg[k], e.p[0], e.p[1], e.p[2]); if (prop && !pr.gondel) o.visible = false; }
+      if (prop) { if (!pg[k]) pg[k] = propGeo(pr, rn, e.sx); const pn = propNode(pg[k], pr, e.sx, [e.p[0] + po[0], e.p[1] + po[1], e.p[2] + po[2]], this.solid); pn.rotor.rotation.z = 0.3; }   /* Propeller (seit v0.14) */
+    });
     const tg = {}, leg = this.legGeo || (this.legGeo = beinGeo());
     alleBeine(m).forEach((b) => {   /* Bein als Gruppe am Anschlag: so zeigt die Vorschau die eingestellte eingefahrene Lage */
       const key = b.k + (b.sx ? 1 : 0); if (!tg[key]) tg[key] = tireGeo(m[b.k], rn, b.sx);
@@ -527,7 +541,8 @@ export class Bau {
         '<div class="ef-cbtools ef-cbmat">' + ["", "win", "fl", "rl"].map((k, i) => '<button data-cbt="' + k + '" aria-pressed="' + (fs.every((f) => (f.t || "") === k)) + '">' + t(["cbLack", "cbWin", "cbFL", "cbRL"][i]) + "</button>").join("") + "</div>" +
         (this.mirror ? '<button class="ef-cbwide" data-cba="allcol">' + t("cbAllCol") + "</button>" : "");
     } else h += '<p class="ef-dim ef-cbp">' + t("cbFaceHint") + "</p>";
-    if (!this.mirror) h += this.felgenHtml(fs, sl, fmt);
+    if (this.ziel === "eng") h += this.antriebHtml(sl, fmt, btn);   /* seit v0.14: Art (Turbine/Propeller), Anzahl, Propeller-Blätter */
+    if (!this.mirror && !(this.ziel === "eng" && istProp(m))) h += this.felgenHtml(fs, sl, fmt);
     if (this.ziel === "eng") {
       const E = m.engs, i = clamp(this.engI, 0, E.length - 1), e = E[i];
       h += "<h4>" + t("cbEngs") + ' <small class="ef-dim">' + t("cbEngN").replace("{n}", anzahlTriebwerke(m)) + "</small></h4>" + '<div class="ef-seg">' + E.map((_, k) => '<button data-cbei="' + k + '" aria-pressed="' + (k === i) + '">' + (k + 1) + "</button>").join("") + "</div>";
@@ -571,6 +586,19 @@ export class Bau {
       '<button class="ef-cbwide ef-dangerl" data-cba="rimoff">' + T("cbRimDel", "cbFanDel") + "</button>";
     return h;
   }
+  antriebHtml(sl, fmt, btn) {
+    const m = this.m, prop = istProp(m), pr = propParams(m), n = anzahlTriebwerke(m), seg = (items, cur) => '<div class="ef-seg">' + items.map((q) => '<button data-cba="' + q[0] + '" aria-pressed="' + (q[2] === cur) + '">' + t(q[1]) + "</button>").join("") + "</div>";
+    let h = "<h4>" + t("cbArt") + "</h4>" + seg([["art_turbine", "cbTurbine", false], ["art_prop", "cbProp2", true]], prop) +
+      "<h4>" + t("cbAnz") + "</h4>" + '<div class="ef-seg">' + (prop ? [1, 2, 4] : [2, 4]).map((k) => '<button data-cba="anz_' + k + '" aria-pressed="' + (n === k) + '">' + k + "</button>").join("") + "</div>" + '<p class="ef-dim ef-cbp">' + t(prop ? "cbAnzHintP" : "cbAnzHint") + "</p>";
+    if (prop) {
+      const col = (k, lab) => '<label class="ef-row ef-cecol"><span>' + t(lab) + '</span><input type="color" data-cb="pr.' + k + '" value="' + esc(pr[k]) + '"></label>';
+      h += "<h4>" + t("cbPropBl") + "</h4>" + sl("pr.n", "cbPN", 2, 8, 1, pr.n, "") + sl("pr.d", "cbPD", 0.5, 7, 0.05, pr.d, " m") + sl("pr.bw", "cbPBW", 5, 45, 1, Math.round(pr.bw * 100), " %") +
+        sl("pr.tw", "cbPTW", 5, 60, 1, pr.tw, "°") + sl("pr.sw", "cbPSW", 0, 100, 1, Math.round(pr.sw * 100), " %") + sl("pr.sr", "cbPSR", 5, 35, 1, Math.round(pr.sr * 100), " %") + sl("pr.sp", "cbPSP", 0, 400, 5, Math.round(pr.sp * 100), " %") +
+        sl("pr.dz", "cbPDZ", -2, 4, 0.05, pr.dz, " m") + col("c", "cbPC") + col("cs", "cbPCS") +
+        '<div class="ef-seg"><button data-cba="prgondel" aria-pressed="' + !!pr.gondel + '">' + t("cbPGon") + '</button><button data-cba="prtip" aria-pressed="' + !!pr.tip + '">' + t("cbPTip") + "</button></div>" + '<p class="ef-dim ef-cbp">' + t("cbPHint") + "</p>";
+    }
+    return h;
+  }
   // Rund-Fläche des Rads automatisch wählen: die runde Fläche mit dem größten |x| auf der Außenseite (bei gleichem Rad die kleinste = innerste)
   felgePick() {
     const M = this.ziel === "eng" ? gedreht(this.mesh) : this.mesh; let best = -1, bx = -1e9, br = 1e9;
@@ -594,6 +622,14 @@ export class Bau {
     if (a === "loop") this.loopStart(); else if (a === "ext") this.extrudieren(); else if (a === "move") { this.mouse = { x: this.rect().left + this.rect().width / 2, y: this.rect().top + this.rect().height / 2 }; this.start("G"); }
     else if (a === "scale") { this.mouse = { x: this.rect().left + this.rect().width * 0.65, y: this.rect().top + this.rect().height / 2 }; this.start("S"); }
     else if (a === "del") this.loeschen(); else if (a === "all") this.alles(); else if (a === "flip") this.umdrehen(); else if (a === "undo") this.undo(); else if (a === "redo") this.redo();
+    else if (a === "art_turbine" || a === "art_prop") {
+      const prop = a === "art_prop"; if (prop === istProp(this.m)) return true; this.snap(); const n = anzahlTriebwerke(this.m);
+      this.m.art = prop ? "prop" : "turbine"; setzeAnzahl(this.m, prop ? (n === 1 ? 1 : n) : n === 1 ? 2 : n); this.engI = 0;
+      if (!this.d.snd || (prop ? this.d.snd.preset !== "prop" : this.d.snd.preset === "prop")) { this.d.snd = jetPreset(prop ? "prop" : "fan"); this.ed.app.toast(t(prop ? "cbSndProp" : "cbSndFan")); }   /* Sound passend umstellen */
+      this.sel = new Set(); this.fertig(); this.ed.panel();
+    }
+    else if (/^anz_\d$/.test(a)) { this.snap(); setzeAnzahl(this.m, +a.slice(4)); this.engI = 0; this.sel = new Set(); this.fertig(); this.ed.panel(); }
+    else if (a === "prgondel" || a === "prtip") { this.snap(); const pr = this.m.pr || (this.m.pr = {}), k = a === "prgondel" ? "gondel" : "tip"; pr[k] = !propParams(this.m)[k]; this.fertig(); this.ed.panel(); }
     else if (a === "ehide") { const k = this.ziel === "tf" ? "rf" : "rm"; this.snap(); this.m[k] = einfahrLage(this.m, this.ziel === "tf"); this.m[k].hide = !this.m[k].hide; this.fertig(); this.ed.panel(); }
     else if (a === "glon" || a === "gloff") { this.gleitenSetzen(a === "glon"); }
     else if (a === "propon" || a === "propoff") { if ((a === "propon") !== this.prop) this.propToggle(); }
@@ -614,6 +650,12 @@ export class Bau {
   input(e, fmt) {
     const k = e.target.getAttribute("data-cb"); if (!k) return false; const v = e.target.type === "checkbox" ? e.target.checked : e.target.type === "range" ? +e.target.value : e.target.value, m = this.m;
     if (k === "propR" || k === "propH") { if (k === "propR") this.propR = v; else this.propH = v / 100; this.propSave(); const em0 = this.ed.root.querySelector("#cbv-" + k); if (em0) em0.textContent = k === "propR" ? fmt(v, 0.1) + " m" : Math.round(v) + " %"; this.kaefig(); return true; }
+    if (k.indexOf("pr.") === 0) {   /* Propeller-Werte */
+      if (!this.inputUndo) { this.snap(); this.inputUndo = true; } clearTimeout(this.inT); this.inT = setTimeout(() => { this.inputUndo = false; }, 600);
+      const pk = k.slice(3), pr = m.pr || (m.pr = {}); pr[pk] = /^(bw|sw|sr|sp)$/.test(pk) ? v / 100 : v;
+      const em3 = this.ed.root.querySelector('[id="cbv-' + k + '"]'); if (em3) em3.textContent = /^(bw|sw|sr|sp)$/.test(pk) ? Math.round(v) + " %" : pk === "tw" ? Math.round(v) + "°" : pk === "n" ? v : fmt(v, 0.01) + " m";
+      this.rebuild(true); this.ed.modellGeaendert(true); return true;
+    }
     if (k === "evor") { this.einVor = v / 100; this.rebuild(true); const em1 = this.ed.root.querySelector("#cbv-evor"); if (em1) em1.textContent = Math.round(v) + " %"; return true; }   /* nur Vorschau, kein Rückgängig-Schritt */
     if (!this.inputUndo) { this.snap(); this.inputUndo = true; clearTimeout(this.inT); }
     clearTimeout(this.inT); this.inT = setTimeout(() => { this.inputUndo = false; }, 600);

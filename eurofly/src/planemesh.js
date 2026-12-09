@@ -104,18 +104,65 @@ function fanCheck(M, f) {
 }
 export function istFanFlaeche(m, f) { return fanCheck(gedreht(m), f); }
 export function fanFlaecheGedreht(M, f) { return fanCheck(M, f); }
-export function triebwerkTris(m) {
-  const M = gedreht(m), fan = new Set(); M.f.forEach((f, i) => { if (f.rim && fanCheck(M, f)) fan.add(i); });
+export function triebwerkTris(m, ohneFan) {
+  const M = gedreht(m), fan = new Set(); M.f.forEach((f, i) => { if (f.rim && fanCheck(M, f) && !ohneFan) fan.add(i); });
   const rest = meshTris({ p: M.p, f: M.f.filter((_, i) => !fan.has(i)).map((f) => (f.rim ? Object.assign({}, f, { rim: null }) : f)) }, false);
   fan.forEach((i) => { const f = M.f[i]; felgeTris(M, Object.assign({}, f, { rim: Object.assign({ sp: RIM_FAN.sp }, f.rim) })).forEach((t) => rest.push(t)); });   /* ältere Fans bekommen den Spinner auch */
   return rest.map((t) => ({ q: t.q.map(back), f: t.f }));
 }
 const spiegelTris = (tris) => tris.map((t) => { const q = t.q.map((v) => [-v[0], v[1], v[2]]); return { q: [q[0], q[2], q[1]], f: t.f }; });
 const versetzt = (tris, o) => tris.map((t) => ({ q: t.q.map((v) => [v[0] + o[0], v[1] + o[1], v[2] + o[2]]), f: t.f }));
-export function triebwerkGeo(m, renderer, sx) { const T = triebwerkTris(m); return geoAus(sx ? spiegelTris(T) : T, renderer); }
+export function triebwerkGeo(m, renderer, sx, ohneFan) { const T = triebwerkTris(m, ohneFan); return geoAus(sx ? spiegelTris(T) : T, renderer); }
 // Alle Triebwerks-Stellen (gespiegelt)
 export function alleTriebwerke(m) { const out = []; (m.engs || []).forEach((e, i) => { out.push({ p: e, i: i, sx: false }); if (e[0] > ENG_X) out.push({ p: [-e[0], e[1], e[2]], i: i, sx: true }); }); return out; }
 export function anzahlTriebwerke(m) { return alleTriebwerke(m).length; }
+
+// ---------- Propeller (seit v0.14) ----------
+// m.art = "turbine" (Standard) oder "prop". Propeller stehen frei vor der Gondel (das Triebwerks-Netz ohne Fan; mit pr.gondel = false ganz ohne),
+// Blätter prozedural aus m.pr: n Blätter, d Durchmesser (m), bw größte Blatttiefe (× Radius), tw Anstellwinkel bei 75 % (°), sw Pfeilung der Spitze,
+// sr Spinner-Radius (× Radius), sp Spinner-Länge (× Spinner-Radius), dz Abstand vor der Gondel (m), Farben c (Blätter), cs (Spinner), tip = gelbe Spitzen.
+export const PROP_DEF = { n: 4, d: 3.4, bw: 0.2, tw: 28, sw: 0.25, sr: 0.13, sp: 1.7, dz: 0.12, gondel: true, c: "#2B2D31", cs: "#E9EAEC", tip: true };
+export const istProp = (m) => m.art === "prop";
+export function propParams(m) { return Object.assign({}, PROP_DEF, m.pr || {}); }
+export function propellerTris(pr) {
+  const out = [], R = Math.max(0.2, pr.d / 2), n = Math.max(1, Math.min(8, Math.round(pr.n))), rs = Math.max(0.03, R * pr.sr), K = 12, TAU = Math.PI * 2;
+  const BL = { c: pr.c, r: 0.45, m: 0.35, t: "" }, TIP = { c: "#E8C547", r: 0.5, m: 0.1, t: "" }, SP = { c: pr.cs, r: 0.3, m: 0.6, t: "" };
+  const tri = (a, b, c, want, fp) => { const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], nn = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; out.push({ q: nn[0] * want[0] + nn[1] * want[1] + nn[2] * want[2] >= 0 ? [a, b, c] : [a, c, b], f: fp }); };
+  const quad = (a, b, c, d, want, fp) => { tri(a, b, c, want, fp); tri(a, c, d, want, fp); };
+  for (let k = 0; k < n; k++) {
+    const ph = k / n * TAU, er = [Math.cos(ph), Math.sin(ph), 0], et = [-Math.sin(ph), Math.cos(ph), 0], secs = [];
+    for (let j = 0; j <= K; j++) {
+      const u = j / K, r = rs * 0.85 + (R - rs * 0.85) * u, ch = Math.max(0.02, pr.bw * R * (0.55 + 1.5 * u - 1.75 * u * u) * (j === K ? 0.45 : 1)), th = ch * (0.12 - 0.07 * u);
+      const be = (pr.tw + 24 * (0.75 - u)) * Math.PI / 180, cd = [et[0] * Math.cos(be), et[1] * Math.cos(be), Math.sin(be)], nd = [-et[0] * Math.sin(be), -et[1] * Math.sin(be), Math.cos(be)];
+      const sw = -pr.sw * R * 0.3 * u * u, c0 = [er[0] * r + et[0] * sw, er[1] * r + et[1] * sw, 0], P = (a, b) => [c0[0] + cd[0] * a + nd[0] * b, c0[1] + cd[1] * a + nd[1] * b, c0[2] + cd[2] * a + nd[2] * b];
+      secs.push({ p: [P(0.4 * ch, 0), P(0.02 * ch, th / 2), P(-0.6 * ch, 0), P(0.02 * ch, -th / 2)], c: c0, u: u });
+    }
+    for (let j = 0; j < K; j++) { const A = secs[j], B = secs[j + 1], fp = pr.tip && A.u >= 0.9 ? TIP : BL; for (let i = 0; i < 4; i++) { const i2 = (i + 1) % 4, mid = [(A.p[i][0] + A.p[i2][0]) / 2 - A.c[0], (A.p[i][1] + A.p[i2][1]) / 2 - A.c[1], (A.p[i][2] + A.p[i2][2]) / 2 - A.c[2]]; quad(A.p[i], A.p[i2], B.p[i2], B.p[i], mid, fp); } }
+    const T = secs[K]; tri(T.p[0], T.p[1], T.p[2], er, pr.tip ? TIP : BL); tri(T.p[0], T.p[2], T.p[3], er, pr.tip ? TIP : BL);
+  }
+  // Spinner: von etwas hinter der Blattebene bis zur Spitze nach vorne (+z)
+  const L = rs * pr.sp, z0 = -rs * 0.6, M = 32, J = 10, rr = (u) => rs * Math.pow(Math.max(0, 1 - u * u), 0.5) * Math.pow(1 - u, 0.3), zz = (u) => u * L, pt = (z, r, a) => [r * Math.cos(a), r * Math.sin(a), z];
+  for (let k = 0; k < M; k++) {
+    const a = k / M * TAU, b = (k + 1) / M * TAU, am = (a + b) / 2, out2 = [Math.cos(am), Math.sin(am), 0];
+    quad(pt(z0, rs, a), pt(z0, rs, b), pt(0, rs, b), pt(0, rs, a), out2, SP); tri([0, 0, z0], pt(z0, rs, a), pt(z0, rs, b), [0, 0, -1], SP);
+    for (let j = 0; j < J; j++) { const u0 = j / J, u1 = (j + 1) / J, w = [Math.cos(am), Math.sin(am), 0.6]; if (j === J - 1) tri(pt(zz(u0), rr(u0), a), pt(zz(u0), rr(u0), b), [0, 0, zz(1)], w, SP); else quad(pt(zz(u0), rr(u0), a), pt(zz(u0), rr(u0), b), pt(zz(u1), rr(u1), b), pt(zz(u1), rr(u1), a), w, SP); }
+  }
+  return out;
+}
+export function propGeo(pr, renderer, sx) { const T = propellerTris(pr); return glatt(geoAus(sx ? spiegelTris(T) : T, renderer), 30); }
+// Lage des Propellers relativ zur Triebwerks-Stelle: vor der Gondel (Gondel-Front + Abstand) oder direkt an der Stelle
+export function propOffset(m) { const pr = propParams(m); return [0, 0, (pr.gondel ? bodyBox(m.eng).z1 : 0) + pr.dz]; }
+// Anzahl der Antriebe setzen (seit v0.14): Turbine 2 oder 4, Propeller 1 (vorne an der Nase), 2 oder 4. Stellen grob am Flügel.
+export function setzeAnzahl(m, n) {
+  const wb = bodyBox(m.wing), bb = bodyBox(m.body), eb = bodyBox(m.eng), R = reifenMass(gedreht(m.eng)).R, half = wb.W / 2, prop = istProp(m);
+  if (!m.pr) m.pr = {};
+  if (n === 1) { m.engs = [[0, Math.round((bb.y0 + bb.y1) / 2 * 100) / 100, Math.round((bb.z1 + 0.05) * 100) / 100]]; m.pr.gondel = false; return; }
+  if (prop) m.pr.gondel = true;
+  const y = prop ? wb.y0 + R * 0.3 : wb.y0 - R * 0.95, z = prop ? wb.z1 - eb.L * 0.15 : wb.z1 + eb.L * 0.15, r2 = (v) => Math.round(v * 100) / 100;
+  const x1 = (m.engs[0] && m.engs[0][0] > ENG_X) ? m.engs[0][0] : Math.max(bb.W / 2 + R + 1, half * 0.34);
+  m.engs = [[r2(x1), r2(y), r2(z)]];
+  if (n === 4) m.engs.push([r2(Math.max(x1 + 2 * R + 1.5, half * 0.62)), r2(y + (prop ? 0 : 0.25)), r2(z - (prop ? 0.4 : 1.2))]);
+}
 // Fahrwerksbeine: [x, z, Reifen, Bug?] (Modell-Koordinaten, x mit Vorzeichen)
 export function alleBeine(m) {
   const out = [], nf = m.wf[0] > ENG_X;
@@ -128,7 +175,8 @@ export function alleBeine(m) {
 export function masse(m) {
   const bb = bodyBox(m.body), wb = bodyBox(m.wing), hb = bodyBox(m.htail), vb = bodyBox(m.vtail); let ex = 0, ey0 = 1e9, ez0 = 1e9, ez1 = -1e9; const er = reifenMass(gedreht(m.eng));   // Triebwerk-Radius (gedreht: Achse x)
   const eb = bodyBox({ p: m.eng.p.map((q) => [Math.abs(q[0]), q[1], q[2]]) });
-  alleTriebwerke(m).forEach((e) => { ex = Math.max(ex, Math.abs(e.p[0]) + er.R); ey0 = Math.min(ey0, e.p[1] + eb.y0); ez0 = Math.min(ez0, e.p[2] + eb.z0); ez1 = Math.max(ez1, e.p[2] + eb.z1); });
+  const pR = istProp(m) ? propParams(m).d / 2 : 0;
+  alleTriebwerke(m).forEach((e) => { ex = Math.max(ex, Math.abs(e.p[0]) + Math.max(er.R, pR)); ey0 = Math.min(ey0, e.p[1] + eb.y0); ez0 = Math.min(ez0, e.p[2] + eb.z0); ez1 = Math.max(ez1, e.p[2] + eb.z1); });
   const zcg = m.wr[1] + 0.08 * (m.wf[1] - m.wr[1]), ycg = (bb.y0 + bb.y1) / 2;
   return { L: Math.max(bb.z1, wb.z1, ez1, hb.z1, vb.z1) - Math.min(bb.z0, wb.z0, ez0, hb.z0, vb.z0), span: Math.max(bb.W, wb.W, ex * 2, hb.W), H: Math.max(bb.y1, wb.y1, hb.y1, vb.y1), body: bb, wing: wb, htail: hb, vtail: vb, cg: [0, ycg, zcg], engR: er.R, engY0: ey0 === 1e9 ? null : ey0 };
 }
@@ -159,13 +207,17 @@ export function flugzeugAusModell(d, renderer) {
   let c = CACHE.get(key);
   if (!c) {
     const tf = feinReifen(m.tf, 32), tr = feinReifen(m.tr, 48);
-    c = { body: glatt(bodyGeo({ body: m.body, archOn: false }, renderer)), wing: glatt(bodyGeo({ body: m.wing, archOn: false }, renderer)), htail: glatt(bodyGeo({ body: m.htail, archOn: false }, renderer)), vtail: glatt(bodyGeo({ body: m.vtail, archOn: false }, renderer)), eng: [glatt(triebwerkGeo(m.eng, renderer, false)), glatt(triebwerkGeo(m.eng, renderer, true))],
+    c = { prop: istProp(m) ? [propGeo(propParams(m), renderer, false), propGeo(propParams(m), renderer, true)] : null, body: glatt(bodyGeo({ body: m.body, archOn: false }, renderer)), wing: glatt(bodyGeo({ body: m.wing, archOn: false }, renderer)), htail: glatt(bodyGeo({ body: m.htail, archOn: false }, renderer)), vtail: glatt(bodyGeo({ body: m.vtail, archOn: false }, renderer)), eng: [glatt(triebwerkGeo(m.eng, renderer, false, istProp(m))), glatt(triebwerkGeo(m.eng, renderer, true, istProp(m)))],
       tf: [tireGeo(tf, renderer, false), tireGeo(tf, renderer, true)], tr: [tireGeo(tr, renderer, false), tireGeo(tr, renderer, true)], leg: beinGeo() };
     CACHE.set(key, c); if (CACHE.size > 4) CACHE.delete(CACHE.keys().next().value);
   }
   const g = new THREE.Group(), add = (G, x, y, z, par) => { const o = new THREE.Mesh(G.geo, G.mats); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; (par || g).add(o); return o; };
   add(c.body, -cg[0], -cg[1], -cg[2]); add(c.wing, -cg[0], -cg[1], -cg[2]); add(c.htail, -cg[0], -cg[1], -cg[2]); add(c.vtail, -cg[0], -cg[1], -cg[2]);
-  const engs = alleTriebwerke(m).map((e) => add(c.eng[e.sx ? 1 : 0], e.p[0] - cg[0], e.p[1] - cg[1], e.p[2] - cg[2]));
+  const engs = [], props = [], pr = propParams(m), po = propOffset(m);
+  alleTriebwerke(m).forEach((e) => {
+    if (!istProp(m) || pr.gondel) engs.push(add(c.eng[e.sx ? 1 : 0], e.p[0] - cg[0], e.p[1] - cg[1], e.p[2] - cg[2]));
+    if (istProp(m)) props.push(propNode(c.prop[e.sx ? 1 : 0], pr, e.sx, [e.p[0] - cg[0] + po[0], e.p[1] - cg[1] + po[1], e.p[2] - cg[2] + po[2]], g));
+  });
   const legs = alleBeine(m).map((b) => {
     const node = new THREE.Group(); node.position.set(b.x - cg[0], m.gy - cg[1], b.z - cg[2]); g.add(node);
     const steer = new THREE.Group(); node.add(steer);
@@ -174,7 +226,15 @@ export function flugzeugAusModell(d, renderer) {
     const Lr = Math.max(0.2, m.gy - b.R);
     return { node: node, steer: steer, strut: strut, wheel: wheel, tyre: tm, A: [b.x - cg[0], m.gy - cg[1], b.z - cg[2]], R: b.R, nose: b.nose, Lr: Lr, spin: 0, ein: einfahrLage(m, b.nose), sx: b.sx && !(b.nose && Math.abs(b.x) < ENG_X), x: b.x };
   });
-  return { group: g, legs: legs, engs: engs, M: M };
+  return { group: g, legs: legs, engs: engs, props: props, M: M };
+}
+// Propeller-Knoten: drehender Rotor + halbdurchsichtige Scheibe (Bewegungsunschärfe bei hoher Drehzahl)
+export function propNode(G, pr, sx, pos, par) {
+  const node = new THREE.Group(); node.position.set(pos[0], pos[1], pos[2]); par.add(node);
+  const rotor = new THREE.Mesh(G.geo, G.mats); rotor.castShadow = true; node.add(rotor);
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(pr.d / 2, 48), new THREE.MeshBasicMaterial({ color: new THREE.Color(pr.c).lerp(new THREE.Color("#9AA0A6"), 0.4), transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
+  disc.position.z = 0.01; node.add(disc);
+  return { node: node, rotor: rotor, disc: disc, dir: sx ? -1 : 1, a: Math.random() * 6 };
 }
 // Bein zeichnen: Federweg c (m, eingefedert), Einfahren e (0 = draußen … 1 = drinnen), Lenkwinkel, Raddrehung
 export function beinStellen(L, c, e, steer, spin) {

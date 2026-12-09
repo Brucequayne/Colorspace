@@ -29,6 +29,7 @@
     "flugzeug.js",    // Flugzeug-Werte (Specs), Liste im Speicher
     "jetsound.js",    // Triebwerk-Synthesizer (seit v0.11)
     "jetsoundtab.js", // Flugzeug-Ersteller: Reiter Sound (seit v0.11)
+    "gewichtui.js",   // Gewichts-Übersicht mit MTOW-Linie (seit v0.14)
     "planebau.js",    // Flugzeug-Ersteller: Modellieren
     "planeeditor.js", // Flugzeug-Ersteller: Liste, Reiter Modell und Specs
     "flight.js",      // Testflug: Flugmodell, Fahrwerk, Hebel, künstlicher Horizont

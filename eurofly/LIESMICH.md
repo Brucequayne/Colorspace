@@ -90,3 +90,12 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **Glatt schattieren:** `glatt(G, grad)` (planemesh.js) mittelt Normalen über Kanten flacher als 35° (`GLATT_GRAD`), für Rumpf, Flügel, Leitwerke, Triebwerk.
 - **Spinner:** Felgen-Parameter `sp` (carmesh.js `felgeTris`, Länge × Nabenradius, 0 = flach). Fans ohne `sp` bekommen `RIM_FAN.sp` (2,4). Autos (Raycrr) unberührt.
 - **Gewicht:** `mass` = Leergewicht, `payload` = Zuladung (Testflug), `maxPayload`, `mtow`. `gewicht(d, liter)` in flugzeug.js. Flugzeuge bis v0.12 (ohne `payload`) bekommen Zuladung 0, weil ihr Leergewicht sie schon enthielt.
+
+## Seit v0.14
+
+- **Fahrtwind-Sound** aus (`jetsound.js`: Wind-Gain immer 0, Regler im Sound-Reiter entfernt).
+- **Zuladung** = `pax` × `PAX_KG` (100 kg) + `cargo`; `seats` Sitzplätze. `zuladung(d)` in flugzeug.js. Aus v0.13 wird `payload` zu Fracht.
+- **Gewichts-Übersicht** `gewichtui.js` (`gewichtHtml`), im Testflug Knopf unten links (`gwPanel`, laden nur im Stand), in den Specs. Höchstens `UEBER_MAX` = 115 % MTOW.
+  `startStrecke(d, nEng, S, masse)` schätzt den Startlauf (Messung im Flugmodell: 64,6 t ≈ 1.010 m, 81,2 t ≈ 1.570 m, 92,1 t ≈ 2.030 m).
+- **Antrieb:** `mdl.art` = "turbine" | "prop", `mdl.pr` = Propeller-Werte (`PROP_DEF`), `setzeAnzahl(m, n)` (Turbine 2/4, Propeller 1/2/4; 1 = Nase).
+  Propeller prozedural (`propellerTris`), drehen im Flug (`P.props`, Scheibe ab hoher Drehzahl); Gondel = Triebwerks-Netz ohne Fan (`pr.gondel`).

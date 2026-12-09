@@ -4,7 +4,8 @@
 import * as THREE from "three";
 import { t, addTexts, L2, tl, el, esc, clamp } from "ef/core.js";
 import { Bau } from "ef/planebau.js";
-import { PLANE_DEF, normPlane, loadPlanes, savePlanes, kennwerte, reise, gewicht } from "ef/flugzeug.js";
+import { PLANE_DEF, normPlane, loadPlanes, savePlanes, kennwerte, reise, gewicht, startTank, startStrecke, zuladung } from "ef/flugzeug.js";
+import { gewichtHtml, UEBER_MAX } from "ef/gewichtui.js";
 import { anzahlTriebwerke, masse, fluegelFlaeche } from "ef/planemesh.js";
 import { JetSoundTab } from "ef/jetsoundtab.js";   // Triebwerk-Sound-Editor (seit v0.11)
 
@@ -17,9 +18,9 @@ addTexts({
   peModelHint: L2("Das Modell gehört zum Flugzeug: Speichern, Exportieren und Kopieren nehmen es mit.", "The model belongs to the aircraft: saving, export and copy include it."),
   peStatus: L2("Maus ziehen: Flugzeug drehen · Rad: Zoom · Werte werden automatisch gespeichert", "Drag: turn aircraft · Wheel: zoom · Values are saved automatically"),
   peStats: L2("Kennwerte", "Figures"), peMass: L2("Gewicht leer / Start / voll", "Weight empty / take-off / full"),
-  peGw: L2("Abfluggewicht (Testflug)", "Take-off weight (test flight)"), peGwT: L2("Leer {a} + Kerosin {b} + Zuladung {c}", "Empty {a} + fuel {b} + payload {c}"), peFrei: L2("Freie Zuladung bei dieser Tankfüllung", "Payload room at this fuel load"),
-  peFreiV: L2("Freie Zuladung mit vollem Tank", "Payload room with full tank"), peTankMax: L2("Kerosin, das mit dieser Zuladung passt", "Fuel that fits with this payload"),
-  peUeber: L2("{x} über dem MTOW – weniger Kerosin oder Zuladung (im Testflug erscheint ÜBER MTOW).", "{x} over MTOW – less fuel or payload (the test flight shows OVER MTOW)."), pePayMax: L2("Zuladung über der höchsten Zuladung.", "Payload above the max. payload."), peTW: L2("Schub-Gewicht beim Start", "Thrust-to-weight at take-off"), peThr: L2("Schub gesamt", "Total thrust"),
+  peGw: L2("Abfluggewicht (Testflug)", "Take-off weight (test flight)"), peGwT: L2("Leer {a} + Kerosin {b} + Zuladung {c}", "Empty {a} + fuel {b} + payload {c}"), peFrei: L2("Mögliche Zuladung bei dieser Tankfüllung", "Possible payload at this fuel load"),
+  peFreiV: L2("Mögliche Zuladung mit vollem Tank", "Possible payload with full tank"), peTankMax: L2("Kerosin, das mit dieser Zuladung passt", "Fuel that fits with this payload"),
+  peUeber: L2("{x} über dem MTOW – weniger Kerosin oder Zuladung (im Testflug erscheint ÜBER MTOW).", "{x} over MTOW – less fuel or payload (the test flight shows OVER MTOW)."), pePayMax: L2("Zuladung über der höchsten Zuladung.", "Payload above the max. payload."), peSeats: L2("Mehr Passagiere als Sitzplätze.", "More passengers than seats."), peTW: L2("Schub-Gewicht beim Start", "Thrust-to-weight at take-off"), peThr: L2("Schub gesamt", "Total thrust"),
   peVs: L2("Abriss-Geschw. (Start) clean / Klappen", "Stall speed (take-off) clean / flaps"), peArea: L2("Flügelfläche / Flächenbelastung", "Wing area / wing loading"), peVr: L2("Abhebegeschwindigkeit (berechnet, Klappen 1)", "Rotation speed (calculated, flaps 1)"),
   peLps: L2("Verbrauch gesamt Leerlauf / voll (am Boden)", "Total burn idle / full (sea level)"),
   peRc: L2("Reichweiten-Rechner", "Range calculator"), peRcThr: L2("Schub im Reiseflug", "Cruise thrust"), peRcH: L2("Flughöhe", "Altitude"), peRcTank: L2("Mit der Zuladung aus „Allgemein“ und so viel Kerosin, wie bis zum MTOW passt ({l} l). Waagrechtflug, ohne Steigen und Reserve.", "With the payload from “General” and as much fuel as fits up to MTOW ({l} l). Level flight, no climb, no reserve."),
@@ -33,7 +34,8 @@ addTexts({
 const GR = [
   [L2("Allgemein", "General"), [["name", L2("Name", "Name"), "text"], ["color", L2("Farbe (Rumpf)", "Colour (fuselage)"), "color"], ["mass", L2("Leergewicht (ohne Kerosin und Zuladung)", "Empty weight (no fuel, no payload)"), 1000, 400000, 500, " kg"],
     ["mtow", L2("Höchstes Abfluggewicht (MTOW)", "Max. take-off weight (MTOW)"), 2000, 600000, 500, " kg"], ["maxPayload", L2("Höchste Zuladung", "Max. payload"), 0, 150000, 100, " kg"],
-    ["payload", L2("Zuladung beim Testflug (Fracht/Passagiere)", "Payload for test flight (cargo/passengers)"), 0, 150000, 100, " kg"]]],
+    ["seats", L2("Sitzplätze (0 = reiner Frachter)", "Seats (0 = pure freighter)"), 0, 800, 1, ""], ["pax", L2("Passagiere beim Testflug (je 100 kg mit Gepäck)", "Passengers for test flight (100 kg each incl. bags)"), 0, 800, 1, ""],
+    ["cargo", L2("Fracht beim Testflug", "Cargo for test flight"), 0, 150000, 100, " kg"]]],
   [L2("Triebwerke und Kerosin", "Engines and fuel"), [["thrust", L2("Schub pro Triebwerk", "Thrust per engine"), 5, 500, 1, " kN"], ["idle", L2("Leerlauf-Schub", "Idle thrust"), 0, 20, 1, " %"], ["spool", L2("Hochlaufzeit (Leerlauf → voll)", "Spool-up time (idle → full)"), 0.5, 15, 0.1, " s"],
     ["burn", L2("Verbrauch pro Triebwerk (voller Schub, am Boden)", "Burn per engine (full thrust, sea level)"), 36, 18000, 3.6, " l/s", 1 / 3600], ["burnIdle", L2("Verbrauch pro Triebwerk (Leerlauf, am Boden)", "Burn per engine (idle, sea level)"), 3.6, 3600, 0.36, " l/s", 1 / 3600],
     ["tank", L2("Tankgröße", "Tank size"), 200, 250000, 100, " l"], ["fuelStart", L2("Tankfüllung beim Testflug", "Fuel load for test flight"), 1, 100, 1, " %"],
@@ -127,8 +129,8 @@ export class PlaneEditor {
     const d = this.d, n = anzahlTriebwerke(d.mdl), k = kennwerte(d, n, fluegelFlaeche(d.mdl)), ms = masse(d.mdl), f = (v, st) => this.fmt(v, st), tn = (v) => f(v / 1000, 0.1) + " t";
     const line = (a, b) => "<div><span>" + a + "</span><b>" + b + "</b></div>";
     box.innerHTML = "<h4>" + t("peStats") + "</h4>" + line(t("peDims"), f(ms.L, 0.1) + " m / " + f(ms.span, 0.1) + " m") + line(t("peArea"), f(k.S, 0.1) + " m² / " + Math.round(k.last) + " kg/m²") + line(t("peThr"), n + " × " + f(d.thrust, 1) + " kN = " + f(d.thrust * n, 1) + " kN") +
-      line(t("peGw"), tn(k.G.gross) + " / MTOW " + tn(k.G.mtow)) + '<p class="ef-dim">' + t("peGwT").replace("{a}", tn(k.G.oew)).replace("{b}", tn(k.G.fuel)).replace("{c}", tn(k.G.pay)) + "</p>" +
-      (k.G.ueber > 0 ? '<p class="ef-cewarn">' + t("peUeber").replace("{x}", tn(k.G.ueber)) + "</p>" : "") + ((d.payload || 0) > (d.maxPayload || 1e9) ? '<p class="ef-cewarn">' + t("pePayMax") + "</p>" : "") +
+      "<h4>" + t("peGw") + "</h4>" + gewichtHtml(d, startTank(d), this.app.lang, { s: startStrecke(d, n, k.S, k.G.gross), m: startStrecke(d, n, k.S, k.G.mtow) }) +   /* v0.14: Balken mit MTOW-Linie */
+      (k.G.gross > k.G.mtow * UEBER_MAX ? '<p class="ef-cewarn">' + t("gwMax") + "</p>" : "") + (zuladung(d) > (d.maxPayload || 1e9) ? '<p class="ef-cewarn">' + t("pePayMax") + "</p>" : "") + ((d.pax || 0) > (d.seats || 0) ? '<p class="ef-cewarn">' + t("peSeats") + "</p>" : "") +
       line(t("peFrei"), tn(k.G.frei)) + line(t("peFreiV"), tn(k.Gvoll.frei)) + line(t("peTankMax"), Math.round(k.G.tankMax).toLocaleString(this.app.lang === "en" ? "en" : "de") + " l") + line(t("peTW"), f(k.tw, 0.01)) + line(t("peVr"), Math.round(k.vr) + " km/h") + line(t("peVs"), Math.round(k.vsClean) + " / " + Math.round(k.vsFull) + " km/h") +
       line(t("peLps"), f(k.lpsIdle, 0.01) + " / " + f(k.lpsMax, 0.01) + " l/s") + line(t("peSag"), f(k.sagMain * 100, 1) + " cm / " + f(k.sagNose * 100, 1) + " cm") + '<p class="ef-dim">' + t("peHint") + "</p>";
     const rb = this.root.querySelector("#ef-cerc"); if (rb) rb.innerHTML = this.rechnerHtml();

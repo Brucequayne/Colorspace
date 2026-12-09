@@ -12,9 +12,10 @@
 // Koordinaten: Körper x = links, y = oben, z = vorne (wie im Modell). Drehraten w im Körper-System.
 import * as THREE from "three";
 import { t, addTexts, L2, clamp, lerp, el, PR, DEG, store, KEYS } from "ef/core.js";
-import { aktuellesFlugzeug, KEROSIN, normPlane, widerstandK, atmo, schubFaktor, verbrauchFaktor, wellenWiderstand, auftriebK, RHO0 } from "ef/flugzeug.js";
+import { gewichtHtml, UEBER_MAX } from "ef/gewichtui.js";   // Gewichts-Übersicht (seit v0.14)
+import { gewicht, zuladung, startStrecke, PAX_KG, aktuellesFlugzeug, KEROSIN, normPlane, widerstandK, atmo, schubFaktor, verbrauchFaktor, wellenWiderstand, auftriebK, RHO0 } from "ef/flugzeug.js";
 import { JetSound, audioCtx, jetOf } from "ef/jetsound.js";   // Triebwerk-Sound (seit v0.11)
-import { flugzeugAusModell, beinStellen, anzahlTriebwerke, alleTriebwerke, fluegelFlaeche } from "ef/planemesh.js";
+import { istProp, propParams, propOffset, flugzeugAusModell, beinStellen, anzahlTriebwerke, alleTriebwerke, fluegelFlaeche } from "ef/planemesh.js";
 
 addTexts({
   fHelp: L2("W/S Nase runter/hoch · A/D rollen · Q/E Seitenruder/Bugrad · Umschalt/X (oder Bild↑/↓) Schub +/−, bei Leerlauf X neu drücken = Umkehrschub · F/V Klappen aus/ein · B Luftbremsen · G Fahrwerk · Leertaste Radbremsen · C Kamera · J Kamera mitdrehen/starr · Pos1 Blick zurück · rechte Maus umschauen · Mausrad Abstand · M Sound · R Neustart · Esc Pause",
@@ -26,7 +27,8 @@ addTexts({
   fPause: L2("Pause", "Paused"), fGo: L2("Weiterfliegen", "Continue"), fRestart: L2("Neu starten", "Restart"), fPlanes: L2("Flugzeug-Ersteller", "Aircraft creator"), fEditor: L2("Map-Editor", "Map editor"), fMenu: L2("Hauptmenü", "Main menu"),
   fRevArm: L2("REV ARMED", "REV ARMED"), fRev: L2("REV", "REV"), fCamPlane: L2("Kamera: dreht mit dem Flugzeug (J)", "Camera: turns with the aircraft (J)"), fCamWorld: L2("Kamera: bleibt starr an den Welt-Achsen (J)", "Camera: fixed to the world axes (J)"),
   fCamCockpit: L2("Im Cockpit schaut die Kamera immer mit dem Flugzeug. J gilt für die Verfolger-Kamera.", "In the cockpit the camera always turns with the aircraft. J applies to the chase camera."), fSndOn: L2("Triebwerk-Sound an (M)", "Engine sound on (M)"), fSndOff: L2("Triebwerk-Sound aus (M)", "Engine sound off (M)"),
-  fRange: L2("Reichweite", "Range"), fUeber: L2("ÜBER MTOW", "OVER MTOW"), fCamC: L2("Verfolger", "Chase"), fCamK: L2("Cockpit", "Cockpit"), fN1: L2("N1", "N1"), fVs: L2("V/S", "V/S"), fGs: L2("GS", "GS")
+  fRange: L2("Reichweite", "Range"), fUeber: L2("ÜBER MTOW · LANGER STARTLAUF", "OVER MTOW · LONG TAKE-OFF RUN"), fGw: L2("⚖ Gewicht", "⚖ Weight"), fGwFuel: L2("Kerosin", "Fuel"), fGwPax: L2("Passagiere", "Passengers"), fGwCargo: L2("Fracht", "Cargo"),
+  fGwLock: L2("Laden und Tanken nur im Stand am Boden.", "Loading and fuelling only when stopped on the ground."), fGwTitle: L2("Gewicht", "Weight"), fCamC: L2("Verfolger", "Chase"), fCamK: L2("Cockpit", "Cockpit"), fN1: L2("N1", "N1"), fVs: L2("V/S", "V/S"), fGs: L2("GS", "GS")
 });
 
 const REV_Z = 0.2;   // Schubhebel: unterste 20 % der Schiene = Umkehrschub
@@ -70,7 +72,8 @@ export class Flight {
     add(0, ym, b.z1); add(0, ym, b.z0); add(0, b.y0, cg[2]); add(0, b.y0, b.z1 - (b.z1 - b.z0) * 0.2); add(0, b.y0, b.z0 + (b.z1 - b.z0) * 0.15);
     add(w.W / 2, w.y0, (w.z0 + w.z1) / 2); add(-w.W / 2, w.y0, (w.z0 + w.z1) / 2);
     const h = M.htail; if (h) { add(h.W / 2, h.y0, (h.z0 + h.z1) / 2); add(-h.W / 2, h.y0, (h.z0 + h.z1) / 2); add(0, Math.min(h.y0, b.y0 + 1), h.z0); }
-    alleTriebwerke(this.d.mdl).forEach((e) => add(e.p[0], e.p[1] - M.engR, e.p[2]));
+    const md = this.d.mdl, prop = istProp(md), pr = propParams(md), po = propOffset(md);
+    alleTriebwerke(md).forEach((e) => { if (!prop || pr.gondel) add(e.p[0], e.p[1] - M.engR, e.p[2]); if (prop) add(e.p[0], e.p[1] - pr.d / 2, e.p[2] + po[2]); });   /* Propeller-Spitze unten: Bodenberührung */
     return out;
   }
   // Startplatz: Anfang der breitesten Straße (Landebahn), sonst Mitte der Map
@@ -84,13 +87,13 @@ export class Flight {
     this.p = new THREE.Vector3(s.x, g.h + this.M.cg[1] - 0.05, s.z); this.v = v3(); this.w = v3();
     this.q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), s.hdg); this.camQ.copy(this.q);
     this.thr = 0; this.revOk = false; this.revDep = 0; this.alleRaeder = true; this.n = 0; this.flapI = 0; this.flaps = 0; this.sbL = 0; this.sb = 0; this.gearL = 1; this.gear = 1; this.brakes = 0;
-    this.fuel = this.d.tank * clamp(this.d.fuelStart, 1, 100) / 100; this.crashed = false; this.air = false; this.airT = 0; this.hold = null; this.yIn = 0; this.rIn = 0; this.pIn = 0;
+    this.fuel = this.fuelSet != null ? this.fuelSet : this.d.tank * clamp(this.d.fuelStart, 1, 100) / 100; this.crashed = false; this.air = false; this.airT = 0; this.hold = null; this.yIn = 0; this.rIn = 0; this.pIn = 0;
     this.legs = this.P.legs.map(() => ({ c: 0, cd: 0, on: false, spin: 0, steer: 0 }));
     this.root.querySelector(".ef-crash").hidden = true; this.P.group.visible = true;
     for (let i = 0; i < 240; i++) this.schritt(1 / 240, { pitch: 0, roll: 0, yaw: 0, brake: 1 });   // einfedern lassen
     this.v.set(0, 0, 0); this.w.set(0, 0, 0); this.sinkMax = 0; this.hebel();
   }
-  get masse() { return this.d.mass + Math.max(0, this.d.payload || 0) + this.fuel * KEROSIN; }   /* Leergewicht + Zuladung + Kerosin (wird beim Verbrennen leichter) */
+  get masse() { return this.d.mass + zuladung(this.d) + this.fuel * KEROSIN; }   /* Leergewicht + Zuladung + Kerosin (wird beim Verbrennen leichter) */
   // ---------- Physik ----------
   schritt(dt, ctl) {
     const d = this.d, m = this.masse, q = this.q, p = this.p, v = this.v, w = this.w, T = this.tmp;
@@ -284,12 +287,14 @@ export class Flight {
       '<div class="ef-levers">' + lever("thr", t("fThr"), [[REV_Z, "IDLE"], [REV_Z + (1 - REV_Z) / 2, "50"], [1, "MAX"], [0, "REV"]]) + lever("flaps", t("fFlaps"), FLAP_POS.map((v, i) => [1 - v, FLAP_TXT[i]])) + lever("sb", t("fSb"), [[1, "RET"], [0.5, "½"], [0, "FULL"]]) +
       '<div class="ef-lev ef-lgear" data-lev="gear"><b>' + t("fGear") + '</b><div class="ef-lslot"><i style="bottom:100%">' + t("fUp") + '</i><i style="bottom:0%">' + t("fDn") + '</i><span class="ef-lhandle ef-gwheel"></span></div><div class="ef-glights"><span></span><span></span><span></span></div></div></div>' +
       '<div class="ef-fwarn"></div><div class="ef-fhelp">' + t("fHelp") + "</div>" +
+      '<button class="ef-gwbtn" data-fp="gw">' + t("fGw") + '</button><div class="ef-gwpan" hidden></div>' +
       '<div class="ef-crash" hidden><h2>' + t("fCrash") + "</h2><p>" + t("fCrashT") + "</p></div>" +
       '<div class="ef-fpause" hidden><div><h2>' + t("fPause") + '</h2><button data-fp="go" class="ef-pri">' + t("fGo") + '</button><button data-fp="restart">' + t("fRestart") + '</button><button data-fp="planes">' + t("fPlanes") + '</button><button data-fp="editor">' + t("fEditor") + '</button><button data-fp="menu">' + t("fMenu") + "</button></div></div>";
     this.app.ui.appendChild(r);
     this.cv = r.querySelector(".ef-pfd"); this.cx = this.cv.getContext("2d");
     r.addEventListener("click", (e) => {
       const b = e.target.closest("[data-fp]"); if (!b) return; const a = b.getAttribute("data-fp");
+      if (a === "gw") { this.gwAuf = !this.gwAuf; const P = r.querySelector(".ef-gwpan"); P.hidden = !this.gwAuf; if (this.gwAuf) this.gwPanel(true); return; }
       if (a === "go") this.pause(false); else if (a === "restart") { this.pause(false); this.reset(); } else if (a === "planes") this.app.go("planes"); else if (a === "editor") this.app.go("editor"); else if (a === "menu") this.app.go("menu");
     });
     // Hebel ziehen (Klick auf die Schiene setzt, Ziehen bewegt); Fahrwerk: Klick schaltet
@@ -313,6 +318,30 @@ export class Flight {
     const set = (id, x, txt) => { const L = R.querySelector('[data-lev="' + id + '"]'); L.querySelector(".ef-lhandle").style.bottom = "calc(" + x * 100 + "% - 9px)"; if (txt != null) L.querySelector("em").textContent = txt; };
     set("thr", this.thr >= 0 ? REV_Z + (1 - REV_Z) * this.thr : REV_Z * (1 + this.thr), this.thr >= 0 ? Math.round(this.thr * 100) + " %" : "REV " + Math.round(-this.thr * 100) + " %"); set("flaps", 1 - FLAP_POS[this.flapI], FLAP_TXT[this.flapI]); set("sb", 1 - this.sbL, this.sbL ? Math.round(this.sbL * 100) + " %" : "RET");
     set("gear", this.gearL > 0.5 ? 0 : 1);
+  }
+  // Gewichts-Übersicht (seit v0.14): Balken mit MTOW-Linie; im Stand am Boden lassen sich Kerosin, Passagiere und Fracht ändern (nur für diesen Testflug)
+  gwPanel(neu) {
+    const P = this.root.querySelector(".ef-gwpan"); if (!P || P.hidden) return;
+    const d = this.d, frei = !this.air && this.v.length() < 1 && !this.crashed, lang = this.app.lang, n = this.nEng, G = gewicht(d, this.fuel);
+    const info = gewichtHtml(d, this.fuel, lang, { s: startStrecke(d, n, this.S, G.gross), m: startStrecke(d, n, this.S, G.mtow) });
+    if (neu || this.gwFrei !== frei || !P.querySelector(".ef-gwinfo")) {
+      this.gwFrei = frei;
+      const sl = (k, lab, mx, st, v, u) => '<label class="ef-row"><span>' + t(lab) + ' <em data-gwv="' + k + '"></em></span><input type="range" data-gw="' + k + '" min="0" max="' + mx + '" step="' + st + '" value="' + v + '"' + (frei ? "" : " disabled") + "></label>";
+      P.innerHTML = "<h4>" + t("fGwTitle") + '</h4><div class="ef-gwinfo"></div>' + sl("fuel", "fGwFuel", d.tank, 10, Math.round(this.fuel), " l") + (d.seats > 0 ? sl("pax", "fGwPax", d.seats, 1, d.pax || 0, "") : "") + sl("cargo", "fGwCargo", Math.max(0, d.maxPayload || 0), 50, d.cargo || 0, " kg") + (frei ? "" : '<p class="ef-dim">' + t("fGwLock") + "</p>");
+      P.oninput = (e) => this.gwSetzen(e.target.getAttribute("data-gw"), +e.target.value);
+    }
+    P.querySelector(".ef-gwinfo").innerHTML = info;
+    const nf = (v) => Math.round(v).toLocaleString(lang === "en" ? "en" : "de"), put = (k, v) => { const em = P.querySelector('[data-gwv="' + k + '"]'); if (em) em.textContent = v; };
+    put("fuel", nf(this.fuel) + " l"); put("pax", nf(d.pax || 0)); put("cargo", nf(d.cargo || 0) + " kg");
+    if (!neu) P.querySelectorAll("[data-gw]").forEach((i) => { const k = i.getAttribute("data-gw"); if (document.activeElement !== i) i.value = k === "fuel" ? this.fuel : d[k] || 0; });
+  }
+  gwSetzen(k, v) {
+    if (!k || this.air || this.v.length() >= 1) return; const d = this.d, alt = k === "fuel" ? this.fuel : d[k] || 0;
+    if (k === "fuel") this.fuel = this.fuelSet = v; else if (k === "pax") d.pax = Math.min(v, d.seats || 0); else d.cargo = v;
+    if (zuladung(d) > (d.maxPayload || 1e9)) { if (k === "pax") d.pax = Math.max(0, Math.floor(((d.maxPayload || 0) - (d.cargo || 0)) / PAX_KG)); else if (k === "cargo") d.cargo = Math.max(0, (d.maxPayload || 0) - (d.pax || 0) * PAX_KG); }
+    const G = gewicht(d, this.fuel), lim = G.mtow * UEBER_MAX;
+    if (G.gross > lim) { const zu = G.gross - lim; if (k === "fuel") this.fuel = this.fuelSet = Math.max(0, this.fuel - zu / KEROSIN); else if (k === "pax") d.pax = Math.max(0, d.pax - Math.ceil(zu / PAX_KG)); else d.cargo = Math.max(0, d.cargo - zu); this.toast(t("gwMax")); }
+    this.gwPanel(false); const i = this.root.querySelector('[data-gw="' + k + '"]'); if (i) i.value = k === "fuel" ? this.fuel : d[k] || 0;
   }
   anzeigen() {
     const R = this.root, gl = R.querySelectorAll(".ef-glights span"), moving = Math.abs(this.gear - this.gearL) > 0.01;
@@ -401,11 +430,16 @@ export class Flight {
     // Darstellung
     const P = this.P, q = this.q;
     P.group.position.copy(this.p); P.group.quaternion.copy(q);
+    if (P.props && P.props.length) {   /* Propeller drehen (seit v0.14): Drehzahl folgt dem Triebwerk, schnell = Scheibe statt einzelner Blätter */
+      const wz = this.fuel > 0 && !this.crashed ? 5 + 60 * this.n : 0; this.propW = (this.propW || 0) + (wz - (this.propW || 0)) * Math.min(1, dt * 0.8);
+      P.props.forEach((pp) => { pp.a += pp.dir * this.propW * dt; pp.rotor.rotation.z = pp.a; pp.disc.material.opacity = clamp((this.propW - 18) / 30, 0, 1) * 0.3; });
+    }
     P.legs.forEach((L, i) => { const S = this.legs[i]; if (!S.on) S.c = Math.max(0, S.c - dt * 0.6); beinStellen(L, Math.min(S.c, L.nose ? this.d.travelNose : this.d.travelMain), 1 - this.gear, S.steer, S.spin); });
     this.fwdFlat = (this.fwdFlat || v3()).set(0, 0, 1).applyQuaternion(q); this.fwdFlat.y = 0; if (this.fwdFlat.lengthSq() < 1e-6) this.fwdFlat.set(0, 0, 1); this.fwdFlat.normalize();
     this.hoehe = Math.max(0, this.p.y - this.M.cg[1] - this.world.ground(this.p.x, this.p.z, this.tmp.gh || (this.tmp.gh = {})).h);
     this.kameraStellen(dt); this.ton(); this.quietschen();
     this.anzeigen();
+    if (this.gwAuf && (this.gwT = (this.gwT || 0) + dt) > 0.5) { this.gwT = 0; this.gwPanel(false); }
   }
   kameraStellen(dt) {
     const cam = this.eng.camera, q = this.q, L = this.look;   /* seit v0.11: der eingestellte Blick bleibt, kein automatisches Zurückdrehen (Pos1 = zurück) */
@@ -432,7 +466,7 @@ export class Flight {
   // Triebwerk-Sound: Fan-Drehzahl (n), Umkehrschub, Fahrtwind, Cockpit gedämpft
   ton() {
     if (!this.js) return;
-    this.js.set(this.fuel > 0 && !this.crashed ? this.n : 0, this.sndAn && !this.paused && !this.crashed, { rev: this.revDep, wind: this.v.length() / (this.d.vmax / 3.6), kabine: this.camMode === 1 });
+    this.js.set(this.fuel > 0 && !this.crashed ? this.n : 0, this.sndAn && !this.paused && !this.crashed, { rev: this.revDep, wind: 0, kabine: this.camMode === 1 });
   }
   dispose() {
     const c = this.eng.renderer.domElement; c.removeEventListener("pointerdown", this.onDown); window.removeEventListener("pointermove", this.onMove); window.removeEventListener("pointerup", this.onUp); c.removeEventListener("wheel", this.onWheel); c.removeEventListener("contextmenu", this.onCtx);

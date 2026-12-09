@@ -9,7 +9,9 @@ import { startModell, normModell } from "ef/planemesh.js";
 export const PLANE_DEF = {
   name: "Testflugzeug", color: "#E9EAEC",
   mass: 42000,        // Leergewicht (kg, betriebsbereit ohne Kerosin und Zuladung; bis v0.12 mit Zuladung)
-  payload: 13000,     // Zuladung beim Testflug (kg, Fracht/Passagiere, seit v0.13)
+  seats: 150,         // Sitzplätze (0 = reiner Frachter, seit v0.14)
+  pax: 110,           // Passagiere beim Testflug (je 100 kg mit Gepäck)
+  cargo: 2000,        // Fracht beim Testflug (kg) – Zuladung = Passagiere + Fracht (bis v0.13 ein Wert „payload“)
   maxPayload: 20000,  // Höchste Zuladung (kg)
   mtow: 78000,        // Höchstes Abfluggewicht (kg, MTOW): Leergewicht + Kerosin + Zuladung
   thrust: 120,        // Schub pro Triebwerk (kN)
@@ -51,16 +53,20 @@ export const PLANE_DEF = {
 };
 export const KEROSIN = 0.8;   // kg pro Liter
 // Gewicht (seit v0.13): Abfluggewicht = Leergewicht + Kerosin + Zuladung, höchstens MTOW. Je mehr Kerosin, desto weniger Zuladung passt rein.
+export const PAX_KG = 100;   // Passagier mit Gepäck
+export const zuladung = (d) => Math.max(0, (d.pax || 0) * PAX_KG + (d.cargo || 0));
 export function gewicht(d, fuelL) {
-  const oew = d.mass, pay = Math.max(0, d.payload || 0), fuel = Math.max(0, fuelL) * KEROSIN, gross = oew + pay + fuel, mtow = d.mtow || gross;
+  const oew = d.mass, pay = zuladung(d), fuel = Math.max(0, fuelL) * KEROSIN, gross = oew + pay + fuel, mtow = d.mtow || gross;
   return { oew: oew, pay: pay, fuel: fuel, gross: gross, mtow: mtow, ueber: Math.max(0, gross - mtow), frei: Math.max(0, Math.min(mtow - oew - fuel, d.maxPayload || 1e9)), tankMax: Math.max(0, Math.min(d.tank, (mtow - oew - pay) / KEROSIN)) };
 }
 export const startTank = (d) => d.tank * clampP(d.fuelStart) / 100;
 const clampP = (v) => Math.max(0, Math.min(100, v == null ? 50 : v));
 export function normPlane(d) {
-  const alt = d && d.mass != null && d.payload == null;   /* Flugzeuge bis v0.12: Leergewicht enthielt die Zuladung schon */
+  const alt = d && d.mass != null && d.payload == null && d.pax == null && d.cargo == null;   /* Flugzeuge bis v0.12: Leergewicht enthielt die Zuladung schon */
   const o = Object.assign({}, JSON.parse(JSON.stringify(PLANE_DEF)), JSON.parse(JSON.stringify(d || {})));
-  if (alt) { o.payload = 0; o.mtow = Math.max(o.mtow, Math.ceil((o.mass + o.tank * KEROSIN) / 1000) * 1000); }
+  if (d && d.mass != null && d.pax == null && d.cargo == null) { o.pax = 0; o.cargo = Math.max(0, alt ? 0 : d.payload == null ? 0 : d.payload); }   /* v0.13 „payload“ → Fracht */
+  delete o.payload;
+  if (alt) { o.mtow = Math.max(o.mtow, Math.ceil((o.mass + o.tank * KEROSIN) / 1000) * 1000); }
   o.mdl = normModell(o.mdl || startModell());
   return o;
 }
@@ -106,7 +112,7 @@ export function reise(d, nEng, S, thr, h, tankL) {
     }
     return best;
   };
-  const m0 = d.mass + Math.max(0, d.payload || 0), mFull = m0 + tankL * KEROSIN; let fuel = tankL, t = 0, x = 0, first = null;
+  const m0 = d.mass + zuladung(d), mFull = m0 + tankL * KEROSIN; let fuel = tankL, t = 0, x = 0, first = null;
   for (let i = 0; i < 400 && fuel > 0; i++) {
     const z = zustand(m0 + fuel * KEROSIN); if (!z) break; if (!first) first = z;
     const lps = lpH(d, thr, nEng) / 3600 * verbrauchFaktor(A.sigma, z.M), dt = Math.max(60, tankL / 400 / Math.max(1e-4, lps));
@@ -115,9 +121,17 @@ export function reise(d, nEng, S, thr, h, tankL) {
   if (!first) return { ok: false, mach: 0 };
   return { ok: true, kmh: first.V * 3.6, mach: first.M, alpha: first.alpha, lps: lpH(d, thr, nEng) / 3600 * verbrauchFaktor(A.sigma, first.M), hours: t / 3600, km: x / 1000, ias: first.V * Math.sqrt(A.sigma) * 3.6, mFull: mFull };
 }
+// Startstrecke (seit v0.14, grobe Schätzung mit den Formeln des Flugmodells): voller Schub, Klappen 1, Rollreibung, bis zur
+// Abhebegeschwindigkeit bei diesem Gewicht, dazu 15 % fürs Abheben. Schwerer = schneller abheben müssen und langsamer beschleunigen.
+export function startStrecke(d, nEng, S, m) {
+  const g = 9.81, K = auftriebK(d, S, RHO0), cr = auftrieb(10) * (1 + 0.25 * d.flapLift / 100), vr = Math.sqrt(m * g / (K * cr)), kD0 = widerstandK(d, nEng), T0 = d.thrust * 1000 * nEng, c0 = auftrieb(1) * (1 + 0.25 * d.flapLift / 100);
+  let V = 0, x = 0; const dt = 0.05;
+  for (let i = 0; i < 6000 && V < vr; i++) { const M = V / 340, T = T0 * schubFaktor(1, M), L = K * V * V * c0, D = kD0 * V * V * (1 + 0.25 * d.flapDrag / 100 + d.gearDrag / 100), a = (T - D - 0.02 * Math.max(0, m * g - L)) / m; if (a <= 0.02) return Infinity; V += a * dt; x += V * dt; }
+  return x * 1.15;
+}
 // Kennwerte zum Anzeigen (keine Simulation, einfache Rechnung mit denselben Formeln wie flight.js)
 export function kennwerte(d, nEng, S) {
-  const g = 9.81, G0 = gewicht(d, startTank(d)), mFull = d.mass + (d.payload || 0) + d.tank * KEROSIN, mStart = G0.gross, T = d.thrust * 1000 * nEng, K = auftriebK(d, S, RHO0);
+  const g = 9.81, G0 = gewicht(d, startTank(d)), mFull = d.mass + zuladung(d) + d.tank * KEROSIN, mStart = G0.gross, T = d.thrust * 1000 * nEng, K = auftriebK(d, S, RHO0);
   const vs = (m, fl) => Math.sqrt(m * g / (K * auftrieb(d.stall - fl * 1.5) * (1 + fl * d.flapLift / 100))) * 3.6;
   const vr = Math.sqrt(mStart * g / (K * auftrieb(10) * (1 + 0.25 * d.flapLift / 100))) * 3.6;   // Abheben: Klappen 1, Anstellwinkel 10°
   const sag = (k, m) => m / Math.max(1, k * 1000);
