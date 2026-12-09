@@ -501,6 +501,11 @@ window.PATCHNOTES = {
       en: ["WeFX is here: a new video tool for creative effects, built like Frame Painter (large preview, player with I/O range, fullscreen, foldable bar)", "Effect chain: effects work one after another from top to bottom, each gets the result of the one before. Change the order by drag and drop on the handle or with the arrow keys", "Every effect has its own sliders, a mix slider for its strength, and can be switched off, duplicated and reset", "First three effects: wave, RGB split and pixel (blocks or dot grid)", "Export as Full HD MP4 at 24, 25, 30 or 60 frames per second, with sound and only inside the I/O range, plus single frame as PNG", "Each effect lives in its own file, so effects can grow as deep as needed later without making the tool shaky"] }
   ],
   eurofly: [
+    { v: "0.15.3", t: "2026-12-09T15:55:00+01:00",
+      de: ["Aufgeräumt: Die Reiter „Häuser“ (alt, aus einem anderen Spiel) und „Rennen“ sind aus dem Map-Editor entfernt. Die Werkzeuge heißen jetzt 1 Gelände, 2 Boden malen, 3 Straße, 4 Vegetation, 5 Gebäude, 6 Objekte, 7 Umgebung, 8 Datei.",
+        "Ein zuletzt gewähltes, nicht mehr vorhandenes Werkzeug springt automatisch auf Gelände."],
+      en: ["Clean-up: the \"Houses\" (old, from another game) and \"Race\" tabs are removed from the map editor. The tools are now 1 Terrain, 2 Paint ground, 3 Road, 4 Vegetation, 5 Buildings, 6 Objects, 7 Environment, 8 File.",
+        "A last-used tool that no longer exists falls back to Terrain automatically."] },
     { v: "0.15.2", t: "2026-12-09T12:40:00+01:00",
       de: ["Der Triebwerk-Sound sitzt jetzt am Flugzeug: Wer mit der Kamera herauszoomt, hört es leiser und dumpfer (die Höhen gehen mit der Entfernung verloren), ganz nah dran etwas lauter. Beim normalen Kamera-Abstand klingt es wie bisher, im Cockpit unverändert.",
         "Das Reifenquietschen beim Aufsetzen wird mit der Entfernung ebenfalls leiser."],

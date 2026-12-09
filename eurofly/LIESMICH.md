@@ -116,3 +116,7 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 ## Sound und Kamera (seit v0.15.2)
 
 - `flight.js` `abstand()`: Pegel k = Standard-Kamera-Abstand `camDist0` / echter Abstand (0,04…1,4), Tiefpass `lp` 20 kHz → min. 1,8 kHz. An `JetSound.set` als `pegel` und `lp`; Cockpit = 1.
+
+## Editor-Werkzeuge (seit v0.15.3)
+
+- `TOOLS` in editor.js: Gelände, Boden, Straße, Vegetation, Gebäude, Objekte, Umgebung, Datei (Tasten 1–8). Die alten Reiter „Häuser“ und „Rennen“ sind nur aus der Liste genommen; ihr Code und das Map-Feld `race` liegen noch im Quelltext, sind aber nicht erreichbar.
