@@ -13,7 +13,7 @@
 import * as THREE from "three";
 import { t, L2, addTexts, esc, clamp, store, KEYS } from "ef/core.js";
 import { RIM_STILE, RIM_DEF, istFelgenFlaeche, flMitte, ekey, EPS_X, kantenMap, kantenRing, loopCut, extrude, loescheFlaechen, dreiecke, flNormal, reifenMass, bodyBox, bodyGeo, tireGeo, cloneMesh } from "ef/carmesh.js";
-import { RIM_FAN, ENG_X, startRumpf, startFluegel, startTriebwerk, rundeModell, gedreht, istFanFlaeche, triebwerkGeo, alleTriebwerke, alleBeine, masse, beinGeo, BEIN_MAT, anzahlTriebwerke } from "ef/planemesh.js";
+import { RIM_FAN, ENG_X, fanFlaecheGedreht, beinLage, einfahrLage, EIN_BUG, EIN_HAUPT, startRumpf, startFluegel, startTriebwerk, rundeModell, gedreht, istFanFlaeche, triebwerkGeo, alleTriebwerke, alleBeine, masse, beinGeo, BEIN_MAT, anzahlTriebwerke } from "ef/planemesh.js";
 const specAusModell = () => null;   /* Flugzeug: keine Auto-Physikwerte aus dem Modell */
 
 addTexts({
@@ -29,6 +29,12 @@ addTexts({
   cbCol: L2("Farbe", "Colour"), cbRough: L2("Rauheit", "Roughness"), cbMetal: L2("Metallic", "Metallic"), cbLack: L2("Normal (Lack)", "Normal (paint)"), cbWin: L2("Als Fenster verwenden", "Use as window"),
   cbFL: L2("Als Scheinwerfer verwenden", "Use as headlight"), cbRL: L2("Als Rücklicht verwenden", "Use as tail light"), cbAllCol: L2("Farbe auf alle Lack-Flächen", "Colour all paint faces"),
   cbWheels: L2("Fahrwerk", "Landing gear"), cbXF: L2("Bugrad: halber Abstand (0 = ein Rad)", "Nose: half spacing (0 = single wheel)"), cbZF: L2("Bugrad: vor/zurück", "Nose: fore/aft"), cbXR: L2("Hauptfahrwerk: halbe Spur", "Main gear: half track"), cbZR: L2("Hauptfahrwerk: vor/zurück", "Main gear: fore/aft"), cbGY: L2("Höhe der Fahrwerksbeine (Anschlag)", "Gear leg height (mount)"),
+  cbGlide: L2("Auf der Oberfläche gleiten", "Slide along the surface"), cbGlideHint: L2("An: Beim Verschieben (G) bleiben die Punkte auf der bisherigen Form, das Netz verformt sich nicht – gut, um Kanten und Schnitte zu verlegen. Taste K schaltet um.", "On: when moving (G), points stay on the existing shape and the mesh doesn't deform – handy for moving edges and cuts. Key K toggles."),
+  cbEin: L2("Einfahren: {n}", "Retracting: {n}"), cbEinB: L2("Bugfahrwerk", "nose gear"), cbEinH: L2("Hauptfahrwerk", "main gear"),
+  cbERX: L2("Klappen nach hinten (+) / vorne (−)", "Fold backwards (+) / forwards (−)"), cbERZ: L2("Klappen zur Mitte (+) / nach außen (−)", "Fold inwards (+) / outwards (−)"), cbERY: L2("Um die Bein-Achse drehen", "Twist around the leg"),
+  cbEDX: L2("Verschieben zur Mitte", "Shift inwards"), cbEDY: L2("Verschieben nach oben", "Shift up"), cbEDZ: L2("Verschieben nach vorne", "Shift forwards"),
+  cbEHide: L2("Ganz eingefahren ausblenden", "Hide when fully retracted"), cbEVor: L2("Vorschau: eingefahren", "Preview: retracted"),
+  cbEHint: L2("Gedreht wird oben am Anschlag des Beins. Im Testflug klappt das Fahrwerk weich (mit der Einfahrzeit aus den Specs) in diese Lage. Die rechte Seite wird gespiegelt.", "The leg pivots at its top mount. In the test flight the gear folds smoothly into this pose (using the retract time from the specs). The right side is mirrored."),
   cbEngs: L2("Triebwerke", "Engines"), cbEngN: L2("{n} Stück (Stellen mit x > 0 gespiegelt)", "{n} total (positions with x > 0 mirrored)"), cbEX: L2("Seitlich (x)", "Sideways (x)"), cbEY: L2("Höhe (y)", "Height (y)"), cbEZ: L2("Vor/zurück (z)", "Fore/aft (z)"),
   cbEAdd: L2("+ Triebwerk-Stelle", "+ Engine position"), cbEDel: L2("Stelle entfernen", "Remove position"), cbEPlace: L2("Triebwerk setzen (Klick auf den Boden)", "Place engine (click the ground)"),
   cbFan: L2("Fan (Triebwerk-Front)", "Fan (engine front)"), cbFanMake: L2("Fan erstellen", "Create fan"), cbFanDel: L2("Fan entfernen", "Remove fan"), cbFanPick: L2("Front-Fläche wählen", "Select front face"),
@@ -59,12 +65,24 @@ addTexts({
 });
 
 const AX = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)], AXC = [0xE8503A, 0x7FB04A, 0x4A86D8], AXN = ["X", "Y", "Z"];
+// Nächster Punkt auf einem Dreieck (Ericson, Real-Time Collision Detection)
+function naechsterPunkt(p, a, b, c) {
+  const sub = (u, v) => [u[0] - v[0], u[1] - v[1], u[2] - v[2]], dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2], at = (u, v, w, s0, t0) => [u[0] + v[0] * s0 + w[0] * t0, u[1] + v[1] * s0 + w[1] * t0, u[2] + v[2] * s0 + w[2] * t0];
+  const ab = sub(b, a), ac = sub(c, a), ap = sub(p, a), d1 = dot(ab, ap), d2 = dot(ac, ap); if (d1 <= 0 && d2 <= 0) return a.slice();
+  const bp = sub(p, b), d3 = dot(ab, bp), d4 = dot(ac, bp); if (d3 >= 0 && d4 <= d3) return b.slice();
+  const vc = d1 * d4 - d3 * d2; if (vc <= 0 && d1 >= 0 && d3 <= 0) return at(a, ab, ac, d1 / (d1 - d3), 0);
+  const cp = sub(p, c), d5 = dot(ab, cp), d6 = dot(ac, cp); if (d6 >= 0 && d5 <= d6) return c.slice();
+  const vb = d5 * d2 - d1 * d6; if (vb <= 0 && d2 >= 0 && d6 <= 0) return at(a, ab, ac, 0, d2 / (d2 - d6));
+  const va = d3 * d6 - d5 * d4; if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) { const w = (d4 - d3) / ((d4 - d3) + (d5 - d6)); return [b[0] + (c[0] - b[0]) * w, b[1] + (c[1] - b[1]) * w, b[2] + (c[2] - b[2]) * w]; }
+  const dn = 1 / (va + vb + vc); return at(a, ab, ac, vb * dn, vc * dn);
+}
 const BAHN = { w: 45, L: 120 };   // Landebahn-Ausschnitt als Hilfslinien (45 m breit)
 
 export class Bau {
   constructor(ed) {
     this.ed = ed; this.eng = ed.eng; this.g = new THREE.Group(); ed.stage.add(this.g);
     this.ziel = "body"; this.engI = 0; this.modus = 3; this.sel = new Set(); this.op = null; this.undoS = []; this.redoS = []; this.xray = false; this.road = true;
+    this.gleiten = !!(store.get(KEYS.ui, {}).gleiten); this.einVor = 0;   /* v0.12: auf der Oberfläche gleiten, Vorschau Einfahren */
     { const u = store.get(KEYS.ui, {}).prop || {}; this.prop = !!u.on; this.propR = clamp(+u.r || 3, 0.05, 30); this.propH = clamp(u.h == null ? 0.2 : +u.h, 0, 1); }   // Proportional Editing (v0.11)
     this.propRing = null;
     this.cam = { yaw: 0.85, pitch: 0.32, dist: 62, t: new THREE.Vector3(0, 3, 0) };
@@ -107,9 +125,12 @@ export class Bau {
     add(bodyGeo({ body: m.body, archOn: false }, rn), 0, 0, 0); add(bodyGeo({ body: m.wing, archOn: false }, rn), 0, 0, 0); add(bodyGeo({ body: m.htail, archOn: false }, rn), 0, 0, 0); add(bodyGeo({ body: m.vtail, archOn: false }, rn), 0, 0, 0);
     const eg = [null, null]; alleTriebwerke(m).forEach((e) => { const k = e.sx ? 1 : 0; if (!eg[k]) eg[k] = triebwerkGeo(m.eng, rn, e.sx); add(eg[k], e.p[0], e.p[1], e.p[2]); });
     const tg = {}, leg = this.legGeo || (this.legGeo = beinGeo());
-    alleBeine(m).forEach((b) => {
-      const key = b.k + (b.sx ? 1 : 0); if (!tg[key]) tg[key] = tireGeo(m[b.k], rn, b.sx); add(tg[key], b.x, b.R, b.z);
-      const s = new THREE.Mesh(leg, BEIN_MAT); s.position.set(b.x + (b.nose && Math.abs(b.x) < ENG_X ? 0 : b.sx ? b.hw * 0.9 : -b.hw * 0.9), m.gy, b.z); s.scale.y = Math.max(0.05, m.gy - b.R); s.castShadow = !this.xray; this.solid.add(s);
+    alleBeine(m).forEach((b) => {   /* Bein als Gruppe am Anschlag: so zeigt die Vorschau die eingestellte eingefahrene Lage */
+      const key = b.k + (b.sx ? 1 : 0); if (!tg[key]) tg[key] = tireGeo(m[b.k], rn, b.sx);
+      const sx = b.sx && !(b.nose && Math.abs(b.x) < ENG_X), P = beinLage(einfahrLage(m, b.nose), sx, this.einVor);
+      const node = new THREE.Group(); node.position.set(b.x + P.d[0], m.gy + P.d[1], b.z + P.d[2]); node.quaternion.copy(P.q); node.visible = !P.hide || this.einVor < 0.999; this.solid.add(node);
+      const len = Math.max(0.05, m.gy - b.R), s = new THREE.Mesh(leg, BEIN_MAT); s.position.x = b.nose && Math.abs(b.x) < ENG_X ? 0 : b.sx ? b.hw * 0.9 : -b.hw * 0.9; s.scale.y = len; s.castShadow = !this.xray; node.add(s);
+      const w = add(tg[key], 0, -len, 0); this.solid.remove(w); node.add(w);
     });
     this.cross.position.z = masse(m).cg[2];
     this.camMark(); this.kaefig();
@@ -183,8 +204,42 @@ export class Bau {
     else { const f = this.hitFace(x, y); hit = f ? f.fi : null; }
     if (loop && this.modus !== 3) { const e = this.nearEdge(x, y); if (e) { const L = this.kantenSchleife(e.a, e.b); if (!add) this.sel = new Set(); L.forEach((k) => { if (this.modus === 2) this.sel.add(k); else k.split("_").forEach((v) => this.sel.add(+v)); }); this.kaefig(); this.ed.panel(); return; } }
     if (!add) this.sel = new Set();
-    if (hit != null) { if (add && this.sel.has(hit)) this.sel.delete(hit); else this.sel.add(hit); }
+    if (hit != null) { if (add && this.sel.has(hit)) this.sel.delete(hit); else { this.sel.add(hit); this.anker = { m: this.modus, z: this.ziel, h: hit }; } }
     this.kaefig(); this.ed.panel();
+  }
+  // Strg+Klick (seit v0.12): alles zwischen dem zuletzt geklickten Element (A) und dem neuen (B) dazu wählen. „Zwischen“ = alle Elemente,
+  // die auf einem der kürzesten Wege über das Netz von A nach B liegen (Schritte über Nachbarn) – auf einem Raster ergibt das das Rechteck A…B,
+  // auf einer Reihe die Reihe. Bei Flächen zählen Vielecke mit mehr als 4 Ecken (z. B. Deckel) nicht als Abkürzung.
+  bereich(x, y) {
+    let hit = null; const M = this.mesh;
+    if (this.modus === 1) hit = this.nearVert(x, y); else if (this.modus === 2) { const e = this.nearEdge(x, y); hit = e ? e.k : null; } else { const f = this.hitFace(x, y); hit = f ? f.fi : null; }
+    const A = this.anker; if (hit == null) return;
+    if (!A || A.m !== this.modus || A.z !== this.ziel || A.h === hit) { this.klick(x, y, true, false); return; }
+    let nb, start, ziel;   // Nachbarn je Knoten, Start- und Zielknoten
+    if (this.modus === 3) {
+      const E = kantenMap(M); nb = M.f.map(() => []);
+      E.forEach((e) => { const f = e.f; for (let i = 0; i < f.length; i++) for (let j = 0; j < f.length; j++) if (i !== j) nb[f[i]].push(f[j]); });
+      const gross = (fi) => M.f[fi].v.length > 4 && fi !== A.h && fi !== hit; nb = nb.map((l, fi) => (gross(fi) ? [] : l.filter((g) => !gross(g))));
+      start = [A.h]; ziel = [hit];
+    } else {
+      nb = M.p.map(() => []); kantenMap(M).forEach((e) => { if (e.f.length && e.f.every((fi) => M.f[fi].v.length > 4)) return; nb[e.a].push(e.b); nb[e.b].push(e.a); });   /* Kanten nur an Deckeln (z. B. Spiegelnaht) sind keine Abkürzung */
+      if (this.modus === 1) { start = [A.h]; ziel = [hit]; } else { start = A.h.split("_").map(Number); ziel = hit.split("_").map(Number); }
+    }
+    const bfs = (src) => { const d = new Map(); let q = src.slice(); src.forEach((s0) => d.set(s0, 0)); while (q.length) { const nq = []; q.forEach((a) => nb[a].forEach((b) => { if (!d.has(b)) { d.set(b, d.get(a) + 1); nq.push(b); } })); q = nq; } return d; };
+    const dA = bfs(start), dB = bfs(ziel); let best = Infinity; ziel.forEach((z) => { if (dA.has(z)) best = Math.min(best, dA.get(z)); });
+    if (best === Infinity) { this.klick(x, y, true, false); return; }
+    const drin = new Set(); dA.forEach((a, k) => { if (dB.has(k) && a + dB.get(k) <= best) drin.add(k); });
+    if (this.modus === 2) { kantenMap(M).forEach((e, k) => { if (drin.has(e.a) && drin.has(e.b)) this.sel.add(k); }); this.sel.add(A.h); this.sel.add(hit); }
+    else drin.forEach((k) => this.sel.add(k));
+    this.anker = { m: this.modus, z: this.ziel, h: hit };
+    this.kaefig(); this.ed.panel();
+  }
+  // Auf der Oberfläche gleiten (seit v0.12): Punkte beim Verschieben (G) auf die Form vor dem Verschieben zurücklegen – die Form bleibt gleich
+  flaechenTris(M0) { const T = []; M0.f.forEach((f) => dreiecke(M0, f).forEach((tr) => T.push(tr.map((i) => M0.p[i])))); if (this.mirror) T.slice().forEach((tr) => T.push(tr.map((q) => [-q[0], q[1], q[2]]))); return T; }
+  aufFlaeche(p, T) {
+    let best = null, bd = Infinity;
+    for (const tr of T) { const c = naechsterPunkt(p, tr[0], tr[1], tr[2]), d = (c[0] - p[0]) ** 2 + (c[1] - p[1]) ** 2 + (c[2] - p[2]) ** 2; if (d < bd) { bd = d; best = c; } }
+    return best || p;
   }
   rahmen(x0, y0, x1, y1, add) {
     const l = Math.min(x0, x1), r = Math.max(x0, x1), tp = Math.min(y0, y1), bt = Math.max(y0, y1), inR = (s) => s.z < 1 && s.x >= l && s.x <= r && s.y >= tp && s.y <= bt, o = this.off(), M = this.mesh;
@@ -211,6 +266,7 @@ export class Bau {
   alles() { const M = this.mesh, n = this.modus === 1 ? M.p.length : this.modus === 2 ? kantenMap(M).size : M.f.length; if (this.sel.size >= n) this.sel = new Set(); else { this.sel = new Set(); if (this.modus === 1) M.p.forEach((_, i) => this.sel.add(i)); else if (this.modus === 2) kantenMap(M).forEach((e, k) => this.sel.add(k)); else M.f.forEach((_, i) => this.sel.add(i)); } this.kaefig(); this.ed.panel(); }
   // ---------- Proportional Editing (v0.11) ----------
   propSave() { const u = store.get(KEYS.ui, {}); u.prop = { on: this.prop, r: this.propR, h: this.propH }; store.set(KEYS.ui, u); }
+  gleitenSetzen(on) { this.gleiten = on; const u = store.get(KEYS.ui, {}); u.gleiten = on; store.set(KEYS.ui, u); if (this.op && this.op.type === "G") this.bewegen(this.mouse.x, this.mouse.y, false); this.ed.panel(); this.ed.status(); }
   propToggle() { this.prop = !this.prop; this.propSave(); this.kaefig(); this.ed.panel(); this.ed.status(); }
   propFall(d) { const R = this.propR, r0 = this.propH * 0.95 * R; if (d <= r0) return 1; if (d >= R) return 0; const x = 1 - (d - r0) / (R - r0); return x * x * (3 - 2 * x); }
   // Gewichte der nicht gewählten Punkte: Abstand zum nächsten gewählten Punkt (Positionen pos, Standard = aktuelles Netz)
@@ -267,6 +323,11 @@ export class Bau {
       op.dlt = dlt;
       op.vs.forEach((i, j) => { const q = op.orig[j], p = [q[0] + dlt.x, q[1] + dlt.y, q[2] + dlt.z]; if (mir) p[0] = Math.abs(q[0]) < EPS_X ? 0 : Math.max(0, p[0]); M.p[i] = p; });
       if (op.pv) op.pv.forEach((v) => { const q = v.orig, p = [q[0] + dlt.x * v.w, q[1] + dlt.y * v.w, q[2] + dlt.z * v.w]; if (mir) p[0] = Math.abs(q[0]) < EPS_X ? 0 : Math.max(0, p[0]); M.p[v.i] = p; });
+      if (op.type === "G" && this.gleiten) {
+        if (!op.tris) op.tris = this.flaechenTris(JSON.parse(op.undo)[this.ziel]);
+        const glei = (i, q) => { const p = this.aufFlaeche(M.p[i], op.tris); if (mir) p[0] = Math.abs(q[0]) < EPS_X ? 0 : Math.max(0, p[0]); M.p[i] = p; };
+        op.vs.forEach((i, j) => glei(i, op.orig[j])); if (op.pv) op.pv.forEach((v) => glei(v.i, v.orig));
+      }
     } else {
       const d0 = Math.hypot(op.m0.x - op.ps.x, op.m0.y - op.ps.y) || 1; let f = Math.hypot(x - op.ps.x, y - op.ps.y) / d0; if (ctrl) f = Math.round(f * 10) / 10; op.val = f;
       const o = this.off(), c = [op.piv.x - o[0], op.piv.y - o[1], op.piv.z - o[2]];
@@ -381,7 +442,7 @@ export class Bau {
       this.bestaetigen(); return;
     }
     if (e.button === 1 || e.button === 2) { this.orbit = { x: e.clientX, y: e.clientY, pan: e.shiftKey }; return; }
-    if (e.button === 0) this.lmb = { x: e.clientX, y: e.clientY, add: e.shiftKey, alt: e.altKey, moved: false };
+    if (e.button === 0) this.lmb = { x: e.clientX, y: e.clientY, add: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey, moved: false };
   }
   move(e) {
     this.mouse = { x: e.clientX, y: e.clientY };
@@ -405,7 +466,7 @@ export class Bau {
     if (this.orbit) { this.orbit = null; return; }
     const L = this.lmb; this.lmb = null; if (!L) return; this.box(null);
     if (L.moved && L.alt) return;
-    if (L.moved) this.rahmen(L.x, L.y, e.clientX, e.clientY, L.add); else this.klick(e.clientX, e.clientY, L.add, L.alt);
+    if (L.moved) this.rahmen(L.x, L.y, e.clientX, e.clientY, L.add); else if (L.ctrl) this.bereich(e.clientX, e.clientY); else this.klick(e.clientX, e.clientY, L.add, L.alt);
   }
   box(x0, y0, x1, y1) {
     let b = this.ed.root.querySelector(".ef-cbbox"); if (x0 == null) { if (b) b.remove(); return; }
@@ -426,6 +487,7 @@ export class Bau {
     if (c === "Enter" || c === "NumpadEnter") { if (this.op && this.op.type !== "loop" && this.op.type !== "place") this.bestaetigen(); return true; }
     if (c === "Numpad1") { this.ansicht("front"); return true; } if (c === "Numpad3") { this.ansicht("side"); return true; } if (c === "Numpad7") { this.ansicht("top"); return true; }
     if (this.op && this.op.pv && (c === "PageUp" || c === "PageDown")) { this.propR = clamp(this.propR * (c === "PageUp" ? 1.12 : 1 / 1.12), 0.05, 30); this.propSave(); this.propNeu(); this.ed.status(); return true; }
+    if (c === "KeyK" && !ctrl) { this.gleitenSetzen(!this.gleiten); return true; }
     if (c === "KeyO" && !ctrl && (!this.op || this.op.type === "G" || this.op.type === "S")) { this.propToggle(); if (this.op && (this.op.type === "G" || this.op.type === "S")) { if (this.prop) { this.op.pv = []; this.propNeu(); } else { const M = this.mesh; (this.op.pv || []).forEach((q) => { M.p[q.i] = q.orig; }); this.op.pv = null; this.bewegen(this.mouse.x, this.mouse.y, false); } } return true; }
     if (this.op && (this.op.type === "G" || this.op.type === "S" || this.op.type === "E")) { const k = { KeyX: 0, KeyY: 1, KeyZ: 2 }[c]; if (k != null) { this.achse(k); return true; } if (c === "KeyG" || c === "KeyS") return true; }
     if (this.op) return c === "Space";
@@ -452,6 +514,7 @@ export class Bau {
     h += "<h4>" + t("cbSel") + ' <small class="ef-dim">' + t("cbN").replace("{n}", this.sel.size) + "</small></h4>" + seg("cbm", [[1, "cbV"], [2, "cbE"], [3, "cbF"]], this.modus);
     h += "<h4>" + t("cbTools") + '</h4><div class="ef-cbtools">' + btn("loop", "cbLoop", "Strg+R") + btn("ext", "cbExt", "E") + btn("move", "cbMove", "G") + btn("scale", "cbScale", "S") + btn("del", "cbDel", "X") + btn("all", "cbAll", "A") + btn("flip", "cbFlip") + "</div>" +
       '<p class="ef-dim ef-cbp">' + t("cbAxis") + "</p>";
+    h += "<h4>" + t("cbGlide") + ' <small class="ef-dim">K</small></h4><div class="ef-seg"><button data-cba="glon" aria-pressed="' + this.gleiten + '">' + t("cbPropOn") + '</button><button data-cba="gloff" aria-pressed="' + !this.gleiten + '">' + t("cbPropOff") + '</button></div><p class="ef-dim ef-cbp">' + t("cbGlideHint") + "</p>";
     h += "<h4>" + t("cbProp") + ' <small class="ef-dim">' + t("cbPropKey") + "</small></h4>" + '<div class="ef-seg"><button data-cba="propon" aria-pressed="' + this.prop + '">' + t("cbPropOn") + '</button><button data-cba="propoff" aria-pressed="' + !this.prop + '">' + t("cbPropOff") + "</button></div>" +
       (this.prop ? sl("propR", "cbPropR", 0.1, 30, 0.1, this.propR, " m") + sl("propH", "cbPropH", 0, 100, 5, Math.round(this.propH * 100), " %") : "") + '<p class="ef-dim ef-cbp">' + t("cbPropHint") + "</p>";
     const fs = this.modus === 3 ? Array.from(this.sel).map((i) => M.f[i]).filter(Boolean) : [], f0 = fs[0];
@@ -471,6 +534,13 @@ export class Bau {
     }
     h += "<h4>" + t("cbWheels") + "</h4>" + sl("xf", "cbXF", 0, 1.5, 0.01, m.wf[0], " m") + sl("zf", "cbZF", -40, 40, 0.05, m.wf[1], " m") + sl("xr", "cbXR", 0.3, 12, 0.01, m.wr[0], " m") + sl("zr", "cbZR", -40, 40, 0.05, m.wr[1], " m") + sl("gy", "cbGY", 0.8, 8, 0.05, m.gy, " m") +
       '<div class="ef-cbtools">' + btn("place", "cbPlace") + btn("f2r", "cbF2R") + btn("r2f", "cbR2F") + "</div>";
+    if (this.ziel === "tf" || this.ziel === "tr") {   /* seit v0.12: eingefahrene Lage je Fahrwerk */
+      const E = einfahrLage(m, this.ziel === "tf");
+      h += "<h4>" + t("cbEin").replace("{n}", t(this.ziel === "tf" ? "cbEinB" : "cbEinH")) + "</h4>" + sl("evor", "cbEVor", 0, 100, 1, Math.round(this.einVor * 100), " %") +
+        sl("erx", "cbERX", -180, 180, 1, E.rx, "°") + sl("erz", "cbERZ", -180, 180, 1, E.rz, "°") + sl("ery", "cbERY", -180, 180, 1, E.ry, "°") +
+        sl("edx", "cbEDX", -6, 6, 0.05, E.dx, " m") + sl("edy", "cbEDY", -2, 6, 0.05, E.dy, " m") + sl("edz", "cbEDZ", -8, 8, 0.05, E.dz, " m") +
+        '<div class="ef-seg"><button data-cba="ehide" aria-pressed="' + !!E.hide + '">' + t("cbEHide") + "</button></div>" + '<p class="ef-dim ef-cbp">' + t("cbEHint") + "</p>";
+    }
     h += "<h4>" + t("cbView") + '</h4><div class="ef-cbtools">' + btn("vfront", "cbFront", "Num1") + btn("vside", "cbSide", "Num3") + btn("vtop", "cbTop", "Num7") +
       '<button data-cba="xray" aria-pressed="' + this.xray + '">' + t("cbXray") + '</button><button data-cba="road" aria-pressed="' + this.road + '">' + t("cbRoad") + "</button></div>" +
       '<p class="ef-dim ef-cbp">' + t("cbRoadHint") + "</p>";
@@ -502,7 +572,7 @@ export class Bau {
   felgePick() {
     const M = this.ziel === "eng" ? gedreht(this.mesh) : this.mesh; let best = -1, bx = -1e9, br = 1e9;
     M.f.forEach((f, i) => {
-      if (!istFelgenFlaeche(M, f)) return; const c = flMitte(M, f), r = f.v.reduce((q, k) => q + Math.hypot(M.p[k][1] - c[1], M.p[k][2] - c[2]), 0) / f.v.length;
+      if (!(this.ziel === "eng" ? fanFlaecheGedreht(M, f) : istFelgenFlaeche(M, f))) return; const c = flMitte(M, f), r = f.v.reduce((q, k) => q + Math.hypot(M.p[k][1] - c[1], M.p[k][2] - c[2]), 0) / f.v.length;
       if (c[0] > bx + 0.003 || (Math.abs(c[0] - bx) <= 0.003 && r < br)) { best = i; bx = c[0]; br = r; }
     });
     if (best < 0) { this.ed.app.toast(t(this.ziel === "eng" ? "cbFanNone" : "cbRimNone")); return; }
@@ -521,6 +591,8 @@ export class Bau {
     if (a === "loop") this.loopStart(); else if (a === "ext") this.extrudieren(); else if (a === "move") { this.mouse = { x: this.rect().left + this.rect().width / 2, y: this.rect().top + this.rect().height / 2 }; this.start("G"); }
     else if (a === "scale") { this.mouse = { x: this.rect().left + this.rect().width * 0.65, y: this.rect().top + this.rect().height / 2 }; this.start("S"); }
     else if (a === "del") this.loeschen(); else if (a === "all") this.alles(); else if (a === "flip") this.umdrehen(); else if (a === "undo") this.undo(); else if (a === "redo") this.redo();
+    else if (a === "ehide") { const k = this.ziel === "tf" ? "rf" : "rm"; this.snap(); this.m[k] = einfahrLage(this.m, this.ziel === "tf"); this.m[k].hide = !this.m[k].hide; this.fertig(); this.ed.panel(); }
+    else if (a === "glon" || a === "gloff") { this.gleitenSetzen(a === "glon"); }
     else if (a === "propon" || a === "propoff") { if ((a === "propon") !== this.prop) this.propToggle(); }
     else if (a === "allcol") { const c = (this.mesh.f[Array.from(this.sel)[0]] || {}).c; if (c) { this.snap(); this.mesh.f.forEach((f) => { if (!f.t) f.c = c; }); if (this.ziel === "body") this.d.color = c; this.fertig(); this.ed.liste(); } }
     else if (a === "eadd") { this.snap(); const e = this.m.engs[this.engI] || [5, 1.4, 2]; this.m.engs.push([Math.round((e[0] + 4) * 100) / 100, e[1], e[2] - 1]); this.engI = this.m.engs.length - 1; this.fertig(); this.ed.panel(); }
@@ -539,6 +611,7 @@ export class Bau {
   input(e, fmt) {
     const k = e.target.getAttribute("data-cb"); if (!k) return false; const v = e.target.type === "checkbox" ? e.target.checked : e.target.type === "range" ? +e.target.value : e.target.value, m = this.m;
     if (k === "propR" || k === "propH") { if (k === "propR") this.propR = v; else this.propH = v / 100; this.propSave(); const em0 = this.ed.root.querySelector("#cbv-" + k); if (em0) em0.textContent = k === "propR" ? fmt(v, 0.1) + " m" : Math.round(v) + " %"; this.kaefig(); return true; }
+    if (k === "evor") { this.einVor = v / 100; this.rebuild(true); const em1 = this.ed.root.querySelector("#cbv-evor"); if (em1) em1.textContent = Math.round(v) + " %"; return true; }   /* nur Vorschau, kein Rückgängig-Schritt */
     if (!this.inputUndo) { this.snap(); this.inputUndo = true; clearTimeout(this.inT); }
     clearTimeout(this.inT); this.inT = setTimeout(() => { this.inputUndo = false; }, 600);
     if (k.indexOf("rim.") === 0) {
@@ -552,8 +625,9 @@ export class Bau {
     }
     if (k === "col" || k === "rough" || k === "metal") { this.sel.forEach((fi) => { const f = this.mesh.f[fi]; if (!f) return; if (k === "col") { f.c = v; if (f.t) f.t = ""; } else if (k === "rough") f.r = v; else f.m = v; }); }
     else if (k === "xf") m.wf[0] = v; else if (k === "zf") m.wf[1] = v; else if (k === "xr") m.wr[0] = v; else if (k === "zr") m.wr[1] = v; else if (k === "gy") m.gy = v;
+    else if (/^e[dr][xyz]$/.test(k)) { const kk = this.ziel === "tf" ? "rf" : "rm"; if (!this.m[kk]) this.m[kk] = einfahrLage(this.m, this.ziel === "tf"); this.m[kk][k.slice(1)] = v; if (this.einVor < 0.05) { this.einVor = 1; const ev = this.ed.root.querySelector('[data-cb="evor"]'), em1 = this.ed.root.querySelector("#cbv-evor"); if (ev) ev.value = 100; if (em1) em1.textContent = "100 %"; } }
     else if (k === "ex" || k === "ey" || k === "ez") { const en = m.engs[this.engI]; if (en) en["xyz".indexOf(k[1])] = v; }
-    const em = this.ed.root.querySelector("#cbv-" + k); if (em) em.textContent = fmt(v, +e.target.step || 0.01) + (/^[xz][fr]$|^gy$|^e[xyz]$/.test(k) ? " m" : "");
+    const em = this.ed.root.querySelector("#cbv-" + k); if (em) em.textContent = fmt(v, +e.target.step || 0.01) + (/^[xz][fr]$|^gy$|^e[xyz]$|^ed[xyz]$/.test(k) ? " m" : /^er[xyz]$/.test(k) ? "°" : "");
     specAusModell(this.d); this.rebuild(e.type === "input" && e.target.type === "range"); this.ed.modellGeaendert(true);
     if (k === "col" && this.ziel === "body") { this.d.color = v; this.ed.liste(); }
     return true;

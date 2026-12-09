@@ -18,10 +18,11 @@ export const PLANE_DEF = {
   fuelStart: 50,      // Tankfüllung beim Testflug (%)
   revThrust: 40,      // Umkehrschub (% vom Höchstschub, seit v0.11)
   revTime: 1.8,       // Schubumkehr ausfahren (s)
-  vr: 255,            // Abhebegeschwindigkeit (km/h) – bei voller Beladung, Klappen eingefahren
+  vr: 255,            // (bis v0.11) Abhebegeschwindigkeit – seit v0.12 aus der Flügelfläche berechnet, nicht mehr benutzt
+  liftK: 100,         // Auftrieb-Faktor (%, seit v0.12): Feinabstimmung zur Flügelfläche
   vmax: 870,          // Höchstgeschwindigkeit (km/h, Bodennähe, voller Schub)
   stall: 15,          // Strömungsabriss ab Anstellwinkel (°)
-  flapLift: 30,       // Mehr Auftrieb mit vollen Klappen (%)
+  flapLift: 60,       // Mehr Auftrieb mit vollen Klappen (%)
   flapDrag: 120,      // Mehr Luftwiderstand mit vollen Klappen (%)
   brakeDrag: 160,     // Luftbremsen: mehr Luftwiderstand (%)
   brakeLift: 35,      // Luftbremsen: weniger Auftrieb (%)
@@ -60,11 +61,53 @@ export function loadPlanes() {
 }
 export function savePlanes(C) { return store.set(KEYS.planes, C); }
 export function aktuellesFlugzeug() { const C = loadPlanes(); return C.list[C.cur]; }
+// ---------- Atmosphäre (seit v0.12, Normatmosphäre ISA) ----------
+// Dichte sinkt mit der Höhe: weniger Luftwiderstand und Auftrieb (man muss schneller fliegen), aber auch weniger Triebwerks-Schub.
+// Schub ≈ σ^0,8 · (1 − 0,25 · Mach), Verbrauch ≈ σ^0,8 · (1 + 0,45 · Mach) bei gleicher Hebelstellung (σ = Dichte / Dichte am Boden).
+// Ab Mach 0,78 steigt der Widerstand stark an (Wellenwiderstand). Werte grob nach echten Turbofans (A320: Reiseflug ≈ 30 % des Startschubs).
+export const RHO0 = 1.225;
+export function atmo(h) {
+  h = Math.max(0, h); let T, rho;
+  if (h < 11000) { T = 288.15 - 0.0065 * h; rho = RHO0 * Math.pow(T / 288.15, 4.2559); } else { T = 216.65; rho = 0.36391 * Math.exp(-(h - 11000) / 6341.6); }
+  return { rho: rho, sigma: rho / RHO0, a: 20.05 * Math.sqrt(T) };
+}
+export const schubFaktor = (sig, M) => Math.pow(sig, 0.8) * (1 - 0.25 * Math.min(1, M));
+export const verbrauchFaktor = (sig, M) => Math.pow(sig, 0.8) * (1 + 0.45 * Math.min(1, M));
+export const wellenWiderstand = (M) => (M > 0.78 ? 1 + 30 * (M - 0.78) * (M - 0.78) : 1);
+export const auftrieb = (alpha) => (alpha + 2) / 10;   // Auftriebsbeiwert c(α): 0 bei −2°, 1 bei 8° (wie echte Flügel, ≈ 0,1 pro Grad)
+// Auftrieb L = ½ · ρ · v² · Flügelfläche · c(α) · Auftrieb-Faktor
+export function auftriebK(d, S, rho) { return 0.5 * rho * Math.max(1, S) * (d.liftK == null ? 100 : d.liftK) / 100; }
+// Luftwiderstand (seit v0.12): kD0 · σ · v² · Wellenwiderstand. kD0 so, dass das Flugzeug mit vollem Schub in 11 km Höhe genau vmax fliegt
+// (vorher am Boden – damit war es in Reiseflughöhe viel zu bremsig). Am Boden ergibt sich mit vollem Schub ein ähnliches Tempo wie vorher.
+export const H_REF = 11000;
+export function widerstandK(d, nEng) { const A = atmo(H_REF), V = d.vmax / 3.6, M = V / A.a; return d.thrust * 1000 * nEng * schubFaktor(A.sigma, M) / (A.sigma * V * V * wellenWiderstand(M)); }
+export const lpH = (d, n, nEng) => (d.burnIdle + (d.burn - d.burnIdle) * n) * nEng;   // l/h am Boden bei Fan-Stellung n
+// Reiseflug-Rechner: Waagrechtflug bei Schub thr (0…1) in Höhe h: Geschwindigkeit, Verbrauch, Flugzeit, Reichweite (Tank tankL Liter)
+export function reise(d, nEng, S, thr, h, tankL) {
+  const A = atmo(h), g = 9.81, T0 = d.thrust * 1000 * nEng, idle = d.idle / 100, kD0 = widerstandK(d, nEng), K = auftriebK(d, S, A.rho), cmax = auftrieb(d.stall);
+  const zustand = (m) => {   // schnellste Geschwindigkeit, bei der Schub ≥ Widerstand
+    let best = null;
+    for (let V = 30; V < 420; V += 1) {
+      const M = V / A.a, c = m * g / (K * V * V); if (c > cmax) continue;
+      const al = c * 10 - 2, D = kD0 * A.sigma * V * V * (1 + 0.0035 * al * al) * wellenWiderstand(M) + m * g * c * 0.06, T = T0 * schubFaktor(A.sigma, M) * (idle + (1 - idle) * thr);
+      if (T >= D) best = { V: V, M: M, alpha: al, T: T, D: D };
+    }
+    return best;
+  };
+  const mFull = d.mass + tankL * KEROSIN; let fuel = tankL, t = 0, x = 0, first = null;
+  for (let i = 0; i < 400 && fuel > 0; i++) {
+    const z = zustand(d.mass + fuel * KEROSIN); if (!z) break; if (!first) first = z;
+    const lps = lpH(d, thr, nEng) / 3600 * verbrauchFaktor(A.sigma, z.M), dt = Math.max(60, tankL / 400 / Math.max(1e-4, lps));
+    const use = Math.min(fuel, lps * dt), dtt = use / Math.max(1e-6, lps); fuel -= use; t += dtt; x += z.V * dtt;
+  }
+  if (!first) return { ok: false, mach: 0 };
+  return { ok: true, kmh: first.V * 3.6, mach: first.M, alpha: first.alpha, lps: lpH(d, thr, nEng) / 3600 * verbrauchFaktor(A.sigma, first.M), hours: t / 3600, km: x / 1000, ias: first.V * Math.sqrt(A.sigma) * 3.6, mFull: mFull };
+}
 // Kennwerte zum Anzeigen (keine Simulation, einfache Rechnung mit denselben Formeln wie flight.js)
-export function kennwerte(d, nEng) {
-  const g = 9.81, mFull = d.mass + d.tank * KEROSIN, mStart = d.mass + d.tank * KEROSIN * d.fuelStart / 100, T = d.thrust * 1000 * nEng;
-  const vr = d.vr / 3.6, vs = (m, fl) => vr * Math.sqrt(m / mFull / ((d.stall + 2) / 10) / (1 + fl * d.flapLift / 100)) * 3.6;   // Auftrieb ∝ v² · (α + 2°) / 10°
-  const burnCruise = (0.15 + 0.85 * 0.7) * d.burn * nEng, rangeH = d.tank / Math.max(1, burnCruise);
+export function kennwerte(d, nEng, S) {
+  const g = 9.81, mFull = d.mass + d.tank * KEROSIN, mStart = d.mass + d.tank * KEROSIN * d.fuelStart / 100, T = d.thrust * 1000 * nEng, K = auftriebK(d, S, RHO0);
+  const vs = (m, fl) => Math.sqrt(m * g / (K * auftrieb(d.stall - fl * 1.5) * (1 + fl * d.flapLift / 100))) * 3.6;
+  const vr = Math.sqrt(mStart * g / (K * auftrieb(10) * (1 + 0.25 * d.flapLift / 100))) * 3.6;   // Abheben: Klappen 1, Anstellwinkel 10°
   const sag = (k, m) => m / Math.max(1, k * 1000);
-  return { mFull: mFull, mStart: mStart, tw: T / (mStart * g), vsClean: vs(mStart, 0), vsFull: vs(mStart, 1), hours: rangeH, rangeKm: rangeH * d.vmax * 0.85, sagMain: sag(d.kMain, mStart * g * 0.46), sagNose: sag(d.kNose, mStart * g * 0.08 / 2) };
+  return { mFull: mFull, mStart: mStart, tw: T / (mStart * g), S: S, last: mStart / Math.max(1, S), vr: vr, vsClean: vs(mStart, 0), vsFull: vs(mStart, 1), lpsMax: lpH(d, 1, nEng) / 3600, lpsIdle: lpH(d, 0, nEng) / 3600, sagMain: sag(d.kMain, mStart * g * 0.46), sagNose: sag(d.kNose, mStart * g * 0.08 / 2) };
 }

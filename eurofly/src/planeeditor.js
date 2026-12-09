@@ -4,8 +4,8 @@
 import * as THREE from "three";
 import { t, addTexts, L2, tl, el, esc, clamp } from "ef/core.js";
 import { Bau } from "ef/planebau.js";
-import { PLANE_DEF, normPlane, loadPlanes, savePlanes, kennwerte } from "ef/flugzeug.js";
-import { anzahlTriebwerke, masse } from "ef/planemesh.js";
+import { PLANE_DEF, normPlane, loadPlanes, savePlanes, kennwerte, reise } from "ef/flugzeug.js";
+import { anzahlTriebwerke, masse, fluegelFlaeche } from "ef/planemesh.js";
 import { JetSoundTab } from "ef/jetsoundtab.js";   // Triebwerk-Sound-Editor (seit v0.11)
 
 addTexts({
@@ -17,7 +17,12 @@ addTexts({
   peModelHint: L2("Das Modell gehört zum Flugzeug: Speichern, Exportieren und Kopieren nehmen es mit.", "The model belongs to the aircraft: saving, export and copy include it."),
   peStatus: L2("Maus ziehen: Flugzeug drehen · Rad: Zoom · Werte werden automatisch gespeichert", "Drag: turn aircraft · Wheel: zoom · Values are saved automatically"),
   peStats: L2("Kennwerte", "Figures"), peMass: L2("Gewicht leer / Start / voll", "Weight empty / take-off / full"), peTW: L2("Schub-Gewicht beim Start", "Thrust-to-weight at take-off"), peThr: L2("Schub gesamt", "Total thrust"),
-  peVs: L2("Abriss-Geschw. (Start) clean / Klappen", "Stall speed (take-off) clean / flaps"), peRange: L2("Flugzeit / Reichweite (70 % Schub)", "Endurance / range (70 % thrust)"), peSag: L2("Einfedern im Stand Haupt / Bug", "Static sag main / nose"),
+  peVs: L2("Abriss-Geschw. (Start) clean / Klappen", "Stall speed (take-off) clean / flaps"), peArea: L2("Flügelfläche / Flächenbelastung", "Wing area / wing loading"), peVr: L2("Abhebegeschwindigkeit (berechnet, Klappen 1)", "Rotation speed (calculated, flaps 1)"),
+  peLps: L2("Verbrauch gesamt Leerlauf / voll (am Boden)", "Total burn idle / full (sea level)"),
+  peRc: L2("Reichweiten-Rechner", "Range calculator"), peRcThr: L2("Schub im Reiseflug", "Cruise thrust"), peRcH: L2("Flughöhe", "Altitude"), peRcTank: L2("Mit vollem Tank, Waagrechtflug, ohne Steigen und Reserve.", "With a full tank, level flight, no climb and no reserve."),
+  peRcV: L2("Reisegeschwindigkeit", "Cruise speed"), peRcL: L2("Verbrauch", "Fuel burn"), peRcT: L2("Flugzeit", "Endurance"), peRcR: L2("Reichweite", "Range"),
+  peRcNo: L2("Mit diesem Schub kann das Flugzeug in dieser Höhe nicht waagrecht fliegen.", "At this thrust the aircraft can't hold level flight at this altitude."), peRcTab: L2("Gleicher Schub in anderen Höhen", "Same thrust at other altitudes"),
+  peRange: L2("Flugzeit / Reichweite (70 % Schub)", "Endurance / range (70 % thrust)"), peSag: L2("Einfedern im Stand Haupt / Bug", "Static sag main / nose"),
   peDims: L2("Länge / Spannweite", "Length / span"), peHint: L2("Keine echte Simulation: Die Werte bestimmen direkt, wie sich das Flugzeug anfühlt. Kerosin wiegt 0,8 kg/l.", "No real simulation: the values directly set how the aircraft feels. Kerosene weighs 0.8 kg/l.")
 });
 
@@ -25,10 +30,10 @@ addTexts({
 const GR = [
   [L2("Allgemein", "General"), [["name", L2("Name", "Name"), "text"], ["color", L2("Farbe (Rumpf)", "Colour (fuselage)"), "color"], ["mass", L2("Leergewicht", "Empty weight"), 1000, 400000, 500, " kg"]]],
   [L2("Triebwerke und Kerosin", "Engines and fuel"), [["thrust", L2("Schub pro Triebwerk", "Thrust per engine"), 5, 500, 1, " kN"], ["idle", L2("Leerlauf-Schub", "Idle thrust"), 0, 20, 1, " %"], ["spool", L2("Hochlaufzeit (Leerlauf → voll)", "Spool-up time (idle → full)"), 0.5, 15, 0.1, " s"],
-    ["burn", L2("Verbrauch pro Triebwerk (voller Schub)", "Burn per engine (full thrust)"), 50, 12000, 10, " l/h"], ["burnIdle", L2("Verbrauch pro Triebwerk (Leerlauf)", "Burn per engine (idle)"), 5, 2000, 5, " l/h"],
+    ["burn", L2("Verbrauch pro Triebwerk (voller Schub, am Boden)", "Burn per engine (full thrust, sea level)"), 36, 18000, 3.6, " l/s", 1 / 3600], ["burnIdle", L2("Verbrauch pro Triebwerk (Leerlauf, am Boden)", "Burn per engine (idle, sea level)"), 3.6, 3600, 0.36, " l/s", 1 / 3600],
     ["tank", L2("Tankgröße", "Tank size"), 200, 250000, 100, " l"], ["fuelStart", L2("Tankfüllung beim Testflug", "Fuel load for test flight"), 1, 100, 1, " %"],
     ["revThrust", L2("Umkehrschub (vom Höchstschub)", "Reverse thrust (of max. thrust)"), 0, 80, 1, " %"], ["revTime", L2("Schubumkehr ausfahren", "Thrust reverser deploy time"), 0.3, 6, 0.1, " s"]]],
-  [L2("Flugleistung", "Performance"), [["vr", L2("Abhebegeschwindigkeit (volle Beladung)", "Rotation speed (max. load)"), 80, 400, 1, " km/h"], ["vmax", L2("Höchstgeschwindigkeit", "Top speed"), 200, 1200, 5, " km/h"], ["stall", L2("Strömungsabriss ab Anstellwinkel", "Stall angle of attack"), 8, 25, 0.5, "°"]]],
+  [L2("Flugleistung", "Performance"), [["liftK", L2("Auftrieb-Faktor (zur Flügelfläche)", "Lift factor (on top of wing area)"), 50, 200, 1, " %"], ["vmax", L2("Höchstgeschwindigkeit (in 11 km Höhe, voller Schub)", "Top speed (at 11 km, full thrust)"), 200, 1200, 5, " km/h"], ["stall", L2("Strömungsabriss ab Anstellwinkel", "Stall angle of attack"), 8, 25, 0.5, "°"]]],
   [L2("Steuerung", "Handling"), [["roll", L2("Rollrate", "Roll rate"), 5, 180, 1, "°/s"], ["pitch", L2("Nickrate", "Pitch rate"), 2, 40, 0.5, "°/s"], ["yaw", L2("Gierrate (Seitenruder)", "Yaw rate (rudder)"), 1, 30, 0.5, "°/s"], ["resp", L2("Ruder-Trägheit (größer = schwerer)", "Control inertia (higher = heavier)"), 0.1, 3, 0.05, " s"]]],
   [L2("Klappen und Luftbremsen", "Flaps and airbrakes"), [["flapLift", L2("Klappen: mehr Auftrieb", "Flaps: more lift"), 0, 80, 1, " %"], ["flapDrag", L2("Klappen: mehr Luftwiderstand", "Flaps: more drag"), 0, 400, 5, " %"], ["flapTime", L2("Klappen ganz ausfahren", "Flaps full travel"), 2, 40, 0.5, " s"],
     ["brakeDrag", L2("Luftbremsen: mehr Luftwiderstand", "Airbrakes: more drag"), 0, 500, 5, " %"], ["brakeLift", L2("Luftbremsen: weniger Auftrieb", "Airbrakes: less lift"), 0, 90, 1, " %"]]],
@@ -96,7 +101,7 @@ export class PlaneEditor {
       '<p class="ef-dim">' + t("peModelHint") + "</p>";
     const n = this.root.querySelector("#ef-cename"); if (n) n.textContent = this.d.name || "";
   }
-  fmt(v, st, f) { const x = v * (f || 1), dec = st * (f || 1) >= 1 ? 0 : st * (f || 1) >= 0.1 ? 1 : 2; return (+x).toFixed(dec).replace(".", this.app.lang === "en" ? "." : ","); }
+  fmt(v, st, f) { const x = v * (f || 1), sf = st * (f || 1), dec = sf >= 1 ? 0 : sf >= 0.1 ? 1 : sf >= 0.01 ? 2 : 3; return (+x).toFixed(dec).replace(".", this.app.lang === "en" ? "." : ","); }
   panel() {
     const P = this.root.querySelector("#ef-cepanel"), sc = P.scrollTop;
     this.root.querySelectorAll("[data-tab]").forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute("data-tab") === this.tab)));
@@ -109,16 +114,29 @@ export class PlaneEditor {
       if (q[2] === "color") return '<label class="ef-row ef-cecol"><span>' + lab + '</span><input type="color" data-k="' + k + '" value="' + esc(v) + '"></label>';
       return '<label class="ef-row"><span>' + lab + ' <em id="cv-' + k + '">' + this.fmt(v, q[4], q[6]) + q[5] + '</em></span><input type="range" data-k="' + k + '" min="' + q[2] + '" max="' + q[3] + '" step="' + q[4] + '" value="' + v + '"></label>';
     };
-    P.innerHTML = '<div class="ef-cestats" id="ef-cestats"></div>' + GR.map((g, i) => '<details class="ef-cegr"' + (this.open[i] ? " open" : "") + ' data-gr="' + i + '"><summary>' + esc(tl(g[0])) + "</summary>" + g[1].map(row).join("") + "</details>").join("");
+    P.innerHTML = '<div class="ef-cestats" id="ef-cestats"></div><div class="ef-cestats ef-cerc" id="ef-cerc"></div>' + GR.map((g, i) => '<details class="ef-cegr"' + (this.open[i] ? " open" : "") + ' data-gr="' + i + '"><summary>' + esc(tl(g[0])) + "</summary>" + g[1].map(row).join("") + "</details>").join("");
     P.scrollTop = sc; this.statsHtml();
   }
   statsHtml() {
     const box = this.root && this.root.querySelector("#ef-cestats"); if (!box) return;
-    const d = this.d, n = anzahlTriebwerke(d.mdl), k = kennwerte(d, n), ms = masse(d.mdl), f = (v, st) => this.fmt(v, st), tn = (v) => f(v / 1000, 0.1) + " t";
+    const d = this.d, n = anzahlTriebwerke(d.mdl), k = kennwerte(d, n, fluegelFlaeche(d.mdl)), ms = masse(d.mdl), f = (v, st) => this.fmt(v, st), tn = (v) => f(v / 1000, 0.1) + " t";
     const line = (a, b) => "<div><span>" + a + "</span><b>" + b + "</b></div>";
-    box.innerHTML = "<h4>" + t("peStats") + "</h4>" + line(t("peDims"), f(ms.L, 0.1) + " m / " + f(ms.span, 0.1) + " m") + line(t("peThr"), n + " × " + f(d.thrust, 1) + " kN = " + f(d.thrust * n, 1) + " kN") +
-      line(t("peMass"), tn(d.mass) + " / " + tn(k.mStart) + " / " + tn(k.mFull)) + line(t("peTW"), f(k.tw, 0.01)) + line(t("peVs"), Math.round(k.vsClean) + " / " + Math.round(k.vsFull) + " km/h") +
-      line(t("peRange"), f(k.hours, 0.1) + " h / " + Math.round(k.rangeKm) + " km") + line(t("peSag"), f(k.sagMain * 100, 1) + " cm / " + f(k.sagNose * 100, 1) + " cm") + '<p class="ef-dim">' + t("peHint") + "</p>";
+    box.innerHTML = "<h4>" + t("peStats") + "</h4>" + line(t("peDims"), f(ms.L, 0.1) + " m / " + f(ms.span, 0.1) + " m") + line(t("peArea"), f(k.S, 0.1) + " m² / " + Math.round(k.last) + " kg/m²") + line(t("peThr"), n + " × " + f(d.thrust, 1) + " kN = " + f(d.thrust * n, 1) + " kN") +
+      line(t("peMass"), tn(d.mass) + " / " + tn(k.mStart) + " / " + tn(k.mFull)) + line(t("peTW"), f(k.tw, 0.01)) + line(t("peVr"), Math.round(k.vr) + " km/h") + line(t("peVs"), Math.round(k.vsClean) + " / " + Math.round(k.vsFull) + " km/h") +
+      line(t("peLps"), f(k.lpsIdle, 0.01) + " / " + f(k.lpsMax, 0.01) + " l/s") + line(t("peSag"), f(k.sagMain * 100, 1) + " cm / " + f(k.sagNose * 100, 1) + " cm") + '<p class="ef-dim">' + t("peHint") + "</p>";
+    const rb = this.root.querySelector("#ef-cerc"); if (rb) rb.innerHTML = this.rechnerHtml();
+  }
+  // Reichweiten-Rechner (seit v0.12): gleiche Formeln wie im Testflug (Flügelfläche, Luftdichte, Schub und Verbrauch je Höhe)
+  rechnerHtml() {
+    const d = this.d, n = anzahlTriebwerke(d.mdl), S = fluegelFlaeche(d.mdl), rc = this.rc || (this.rc = { thr: 90, h: 9000 }), f = (v, st) => this.fmt(v, st), nf = (v) => Math.round(v).toLocaleString(this.app.lang === "en" ? "en" : "de");
+    const r = reise(d, n, S, rc.thr / 100, rc.h, d.tank), line = (a, b) => "<div><span>" + a + "</span><b>" + b + "</b></div>";
+    const sl = (k, lab, mn, mx, st, v, u) => '<label class="ef-row"><span>' + t(lab) + ' <em id="rc-' + k + '">' + nf(v) + u + '</em></span><input type="range" data-rc="' + k + '" min="' + mn + '" max="' + mx + '" step="' + st + '" value="' + v + '"></label>';
+    let h = "<h4>" + t("peRc") + "</h4>" + sl("thr", "peRcThr", 5, 100, 1, rc.thr, " %") + sl("h", "peRcH", 0, 14000, 100, rc.h, " m");
+    if (!r.ok) h += '<p class="ef-cewarn">' + t("peRcNo") + "</p>";
+    else h += line(t("peRcV"), nf(r.kmh) + " km/h · Mach " + f(r.mach, 0.01)) + line(t("peRcL"), f(r.lps, 0.01) + " l/s (" + f(r.lps / n, 0.01) + " l/s " + (this.app.lang === "en" ? "per engine" : "je Triebwerk") + ")") + line(t("peRcT"), f(r.hours, 0.1) + " h") + line(t("peRcR"), nf(r.km) + " km");
+    h += '<p class="ef-dim">' + t("peRcTank") + '</p><h4>' + t("peRcTab") + '</h4><table class="ef-cetab"><tr><th>m</th><th>km/h</th><th>l/s</th><th>km</th></tr>' +
+      [0, 3000, 6000, 9000, 11000, 13000].map((hh) => { const q = reise(d, n, S, rc.thr / 100, hh, d.tank); return "<tr" + (hh === rc.h ? ' class="on"' : "") + "><td>" + nf(hh) + "</td>" + (q.ok ? "<td>" + nf(q.kmh) + "</td><td>" + f(q.lps, 0.01) + "</td><td>" + nf(q.km) + "</td>" : '<td colspan="3">–</td>') + "</tr>"; }).join("") + "</table>";
+    return h;
   }
   click(e) {
     const tb = e.target.closest("[data-tab]"); if (tb) { this.bau.cancel(); this.snd.stop(); this.tab = tb.getAttribute("data-tab"); this.panel(); this.status(); return; }
@@ -152,6 +170,7 @@ export class PlaneEditor {
   input(e) {
     if (this.tab === "modell" && this.bau.input(e, (v, st) => this.fmt(v, st))) return;
     if (this.tab === "sound" && this.snd.input(e)) return;
+    const rk = e.target.getAttribute("data-rc"); if (rk) { this.rc[rk] = +e.target.value; clearTimeout(this.rcT); this.rcT = setTimeout(() => { const y = this.root.querySelector("#ef-cepanel").scrollTop; this.statsHtml(); this.root.querySelector("#ef-cepanel").scrollTop = y; }, 60); const em = this.root.querySelector("#rc-" + rk); if (em) em.textContent = Math.round(+e.target.value).toLocaleString("de") + (rk === "thr" ? " %" : " m"); return; }
     const k = e.target.getAttribute("data-k"); if (!k) return;
     const v = e.target.type === "range" ? +e.target.value : e.target.value;
     this.set(k, v);

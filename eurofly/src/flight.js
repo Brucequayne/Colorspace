@@ -1,8 +1,8 @@
 // ===== flight.js · Testflug: Flugzeug auf der Testfläche, Steuerung, Hebel, HUD mit künstlichem Horizont (seit v0.1) =====
 // Flugmodell bewusst einfach („gefühlt echt“, keine Strömungssimulation). Alle Werte aus flugzeug.js (Noahs Specs):
-//  · Auftrieb L = K · v² · c(α): K so, dass bei der Abhebegeschwindigkeit vr, α = 8° und voller Beladung L = Gewicht. c(α) = (α + 2°) / 10°,
+//  · Auftrieb L = ½ · ρ · v² · Flügelfläche · c(α) (seit v0.12; ρ = Luftdichte der Höhe, siehe flugzeug.js atmo). c(α) = (α + 2°) / 10°,
 //    über dem Abriss-Winkel fällt c ab (Strömungsabriss). Klappen erhöhen c, Luftbremsen senken c.
-//  · Widerstand: parasitär kD · v² (kD = Gesamtschub / vmax², also genau vmax bei vollem Schub), dazu Klappen/Luftbremsen/Fahrwerk in %,
+//  · Widerstand: parasitär kD · σ · v² (seit v0.12: vmax gilt mit vollem Schub in 11 km Höhe), dazu Klappen/Luftbremsen/Fahrwerk in %,
 //    induzierter Widerstand = Auftrieb · c · 0,06 (Gleitzahl ≈ 16 bei c = 1). Seitliches Rutschen wird schnell ausgeglichen.
 //  · Drehung: Ruder geben Drehraten vor (Roll-/Nick-/Gierrate), die Ruder-Trägheit glättet sie; Wirkung wächst mit (v / 0,85 vr)².
 //    Lässt man den Knüppel los, hält das Flugzeug Bahnwinkel und Querneigung (bis 33°) wie ein Fly-by-Wire-Airliner.
@@ -12,9 +12,9 @@
 // Koordinaten: Körper x = links, y = oben, z = vorne (wie im Modell). Drehraten w im Körper-System.
 import * as THREE from "three";
 import { t, addTexts, L2, clamp, lerp, el, PR, DEG, store, KEYS } from "ef/core.js";
-import { aktuellesFlugzeug, KEROSIN, normPlane } from "ef/flugzeug.js";
+import { aktuellesFlugzeug, KEROSIN, normPlane, widerstandK, atmo, schubFaktor, verbrauchFaktor, wellenWiderstand, auftriebK, RHO0 } from "ef/flugzeug.js";
 import { JetSound, audioCtx, jetOf } from "ef/jetsound.js";   // Triebwerk-Sound (seit v0.11)
-import { flugzeugAusModell, beinStellen, anzahlTriebwerke, alleTriebwerke } from "ef/planemesh.js";
+import { flugzeugAusModell, beinStellen, anzahlTriebwerke, alleTriebwerke, fluegelFlaeche } from "ef/planemesh.js";
 
 addTexts({
   fHelp: L2("W/S Nase runter/hoch · A/D rollen · Q/E Seitenruder/Bugrad · Umschalt/X (oder Bild↑/↓) Schub +/−, bei Leerlauf X neu drücken = Umkehrschub · F/V Klappen aus/ein · B Luftbremsen · G Fahrwerk · Leertaste Radbremsen · C Kamera · J Kamera mitdrehen/starr · Pos1 Blick zurück · rechte Maus umschauen · Mausrad Abstand · M Sound · R Neustart · Esc Pause",
@@ -26,7 +26,7 @@ addTexts({
   fPause: L2("Pause", "Paused"), fGo: L2("Weiterfliegen", "Continue"), fRestart: L2("Neu starten", "Restart"), fPlanes: L2("Flugzeug-Ersteller", "Aircraft creator"), fEditor: L2("Map-Editor", "Map editor"), fMenu: L2("Hauptmenü", "Main menu"),
   fRevArm: L2("REV ARMED", "REV ARMED"), fRev: L2("REV", "REV"), fCamPlane: L2("Kamera: dreht mit dem Flugzeug (J)", "Camera: turns with the aircraft (J)"), fCamWorld: L2("Kamera: bleibt starr an den Welt-Achsen (J)", "Camera: fixed to the world axes (J)"),
   fCamCockpit: L2("Im Cockpit schaut die Kamera immer mit dem Flugzeug. J gilt für die Verfolger-Kamera.", "In the cockpit the camera always turns with the aircraft. J applies to the chase camera."), fSndOn: L2("Triebwerk-Sound an (M)", "Engine sound on (M)"), fSndOff: L2("Triebwerk-Sound aus (M)", "Engine sound off (M)"),
-  fCamC: L2("Verfolger", "Chase"), fCamK: L2("Cockpit", "Cockpit"), fN1: L2("N1", "N1"), fVs: L2("V/S", "V/S"), fGs: L2("GS", "GS")
+  fRange: L2("Reichweite", "Range"), fCamC: L2("Verfolger", "Chase"), fCamK: L2("Cockpit", "Cockpit"), fN1: L2("N1", "N1"), fVs: L2("V/S", "V/S"), fGs: L2("GS", "GS")
 });
 
 const REV_Z = 0.2;   // Schubhebel: unterste 20 % der Schiene = Umkehrschub
@@ -46,6 +46,9 @@ export class Flight {
     const L = this.M.L, S = this.M.span, m0 = this.d.mass;
     this.Iref = [Math.pow(0.28 * L, 2), Math.pow(0.3 * (L + S) / 2, 2), Math.pow(0.22 * S, 2)];   // Trägheit je kg: Nicken (x), Gieren (y), Rollen (z)
     this.hull = this.huellPunkte();
+    // Seit v0.12: Auftrieb aus der Flügelfläche (Grundriss); Bezugs-Geschwindigkeit = Tempo, bei dem voll beladen c = 1 (α 8°) trägt
+    this.S = fluegelFlaeche(this.d.mdl); this.vrRef = Math.sqrt((this.d.mass + this.d.tank * KEROSIN) * G / auftriebK(this.d, this.S, RHO0));
+    this.kD0 = widerstandK(this.d, this.nEng); this.atm = atmo(0); this.mach = 0; this.lps = 0; this.quiet = [];
     this.camRef = (app.settings.camRef === "welt") ? "welt" : "flug"; this.camPF = 0;   /* J (seit v0.11): Kamera dreht mit dem Flugzeug („flug“) oder bleibt an den Welt-Achsen („welt“) */
     this.camMode = 0; this.camDist = Math.max(25, L * 1.25 + S * 0.25); this.look = { yaw: 0, pitch: 0, drag: null }; this.camQ = new THREE.Quaternion();
     this.tmp = {}; this.paused = false;
@@ -93,7 +96,7 @@ export class Flight {
     const d = this.d, m = this.masse, q = this.q, p = this.p, v = this.v, w = this.w, T = this.tmp;
     const f = (T.f || (T.f = v3())).set(0, 0, 1).applyQuaternion(q), u = (T.u || (T.u = v3())).set(0, 1, 0).applyQuaternion(q), l = (T.l || (T.l = v3())).set(1, 0, 0).applyQuaternion(q);
     const F = (T.F || (T.F = v3())).set(0, -m * G, 0), tq = (T.tq || (T.tq = v3())).set(0, 0, 0);   // Kraft (Welt), Drehmoment (Welt)
-    const V = v.length(), vr = d.vr / 3.6, vmax = d.vmax / 3.6;
+    const V = v.length(), vmax = d.vmax / 3.6, A = this.atm = atmo(p.y), M = this.mach = V / A.a, Veq = V * Math.sqrt(A.sigma), vr = this.vrRef;   /* Höhe über 0 m = Meereshöhe der Map */
     // Triebwerke
     const idle = d.idle / 100, thrMax = d.thrust * 1000 * this.nEng;
     // Umkehrschub (seit v0.11): Hebel unter Leerlauf = scharf („REV ARMED“); die Klappen fahren erst aus, wenn alle Räder Boden haben.
@@ -102,8 +105,9 @@ export class Flight {
     if (this.thr < 0 && (this.revDep > 0 || this.alleRaeder)) this.revDep = Math.min(1, this.revDep + dt / revT); else if (this.thr >= 0) this.revDep = Math.max(0, this.revDep - dt / revT);
     const want = this.fuel > 0 && !this.crashed ? (this.thr >= 0 ? this.thr * (this.revDep > 0.02 ? 0 : 1) : this.revDep > 0.97 ? -this.thr : 0) : 0;
     this.n += clamp(want - this.n, -dt / (d.spool * 0.7), dt / d.spool);
-    const thrust = this.fuel > 0 && !this.crashed ? thrMax * (idle + (1 - idle) * this.n) : 0;
-    if (this.fuel > 0) this.fuel = Math.max(0, this.fuel - (d.burnIdle + (d.burn - d.burnIdle) * this.n) / 3600 * this.nEng * dt);
+    const thrust = this.fuel > 0 && !this.crashed ? thrMax * (idle + (1 - idle) * this.n) * schubFaktor(A.sigma, M) : 0;   /* dünnere Luft = weniger Schub */
+    this.lps = this.fuel > 0 && !this.crashed ? (d.burnIdle + (d.burn - d.burnIdle) * this.n) / 3600 * this.nEng * verbrauchFaktor(A.sigma, M) : 0;
+    if (this.fuel > 0) this.fuel = Math.max(0, this.fuel - this.lps * dt);
     F.addScaledVector(f, thrust * (1 - this.revDep * (1 + (d.revThrust == null ? 40 : d.revThrust) / 100)));
     // Klappen, Luftbremsen, Fahrwerk (bewegen sich mit ihrer Zeit)
     this.flaps += clamp(FLAP_POS[this.flapI] - this.flaps, -dt / d.flapTime, dt / d.flapTime);
@@ -118,12 +122,12 @@ export class Flight {
     c *= (1 + this.flaps * d.flapLift / 100) * (1 - this.sb * d.brakeLift / 100);
     this.alpha = alpha; this.cl = c;
     if (V > 1) {
-      const mFull = d.mass + d.tank * KEROSIN, K = mFull * G / (vr * vr), Lm = K * V * V * c;
+      const K = auftriebK(d, this.S, A.rho), Lm = K * V * V * c;
       const vh = (T.vh || (T.vh = v3())).copy(v).multiplyScalar(1 / V), ld = (T.ld || (T.ld = v3())).crossVectors(vh, l); if (ld.lengthSq() > 1e-6) ld.normalize();
       F.addScaledVector(ld, Lm);
-      const kD = thrMax / (vmax * vmax), Dp = kD * V * V * (1 + this.flaps * d.flapDrag / 100 + this.sb * d.brakeDrag / 100 + this.gear * d.gearDrag / 100 + 0.0035 * alpha * alpha), Di = Math.abs(Lm * c) * 0.06;
+      const kD = this.kD0 * A.sigma * wellenWiderstand(M), Dp = kD * V * V * (1 + this.flaps * d.flapDrag / 100 + this.sb * d.brakeDrag / 100 + this.gear * d.gearDrag / 100 + 0.0035 * alpha * alpha), Di = Math.abs(Lm * c) * 0.06;
       F.addScaledVector(vh, -(Dp + Di));
-      F.addScaledVector(l, -vl * m * 0.8 * clamp(V / vr, 0, 1));   // seitliches Rutschen ausgleichen
+      F.addScaledVector(l, -vl * m * 0.8 * clamp(Veq / vr, 0, 1));   // seitliches Rutschen ausgleichen
     }
     // Lage
     const bank = Math.atan2(l.y, u.y), pitchA = Math.asin(clamp(f.y, -1, 1)), gamma = V > 5 ? Math.asin(clamp(v.y / V, -1, 1)) : pitchA;
@@ -131,7 +135,7 @@ export class Flight {
     // Fahrwerk und Boden
     let onG = 0; const kStop = d.kMain * 1000 * 30;
     this.P.legs.forEach((Lg, i) => {
-      const S = this.legs[i]; S.on = false;
+      const S = this.legs[i], was = S.on; S.on = false; if (!was) S.airT = (S.airT || 0) + dt;
       const nose = Lg.nose, k = (nose ? d.kNose : d.kMain) * 1000, cD = (nose ? d.cNose : d.cMain) * 1000, trav = nose ? d.travelNose : d.travelMain;
       if (this.gear < 0.98) { S.c = 0; S.cd = 0; return; }
       const A = (T["A" + i] || (T["A" + i] = v3())).set(Lg.A[0], Lg.A[1], Lg.A[2]).applyQuaternion(q).add(p);
@@ -140,6 +144,7 @@ export class Flight {
       const sG = (A.y - gr.h) * n.y / dn, Lt = sG - Lg.R / dn, cc = Lg.Lr - Lt;
       if (cc <= 0) { S.cd = 0; S.c = 0; return; }
       const cd = (cc - S.c) / dt; S.c = cc; S.cd = cd; S.on = true; onG++;
+      if (!was) { if (S.airT > 0.8 && V > 12 && this.quiet) this.quiet.push({ i: i, v: V, sink: Math.max(0, cd) }); S.airT = 0; }   /* Aufsetzen: Reifen quietschen (seit v0.12) */
       const cl2 = Math.min(cc, trav); let Fs = k * cl2 + (cd > 0 ? cD * cd : cD * d.rebound * cd);
       if (cc > trav) { Fs += kStop * (cc - trav) + cD * 4 * Math.max(0, cd); if (cd > 4.5 && !this.crashed) this.absturz(); }
       Fs = Math.max(0, Fs);
@@ -173,11 +178,11 @@ export class Flight {
     // Drehung: Drehmoment aus dem Boden → Körper, dazu die Ruder (Drehraten-Regler)
     const qi = (T.qi || (T.qi = new THREE.Quaternion())).copy(q).invert(), tb = (T.tb || (T.tb = v3())).copy(tq).applyQuaternion(qi);
     w.x += tb.x / (m * this.Iref[0]) * dt; w.y += tb.y / (m * this.Iref[1]) * dt; w.z += tb.z / (m * this.Iref[2]) * dt;
-    const e = Math.pow(clamp(V / (0.85 * vr), 0, 1), 2) * (this.crashed ? 0 : 1);
+    const e = Math.pow(clamp(Veq / (0.85 * vr), 0, 1), 2) * (this.crashed ? 0 : 1);   /* Ruderwirkung nach Staudruck (angezeigte Geschwindigkeit) */
     let pIn = ctl.pitch, rIn = ctl.roll; const yIn = ctl.yaw;
     // Fly-by-Wire: Knüppel los = Bahnwinkel und Querneigung halten (nur in der Luft, schnell genug)
     let tx, tz;
-    if (this.air && this.airT > 1 && V > vr * 0.6) {
+    if (this.air && this.airT > 1 && Veq > vr * 0.6) {
       if (Math.abs(pIn) < 0.04) { if (this.hold == null || this.hold.g == null) this.hold = Object.assign(this.hold || {}, { g: gamma }); let qd = (this.hold.g - gamma) * 0.9 + G / Math.max(30, V) * (1 / Math.max(0.3, Math.cos(bank)) - 1) * 0.9; if (alpha > st - 3) qd = Math.min(qd, -(alpha - st + 3) * 0.05); tx = -clamp(qd, -d.pitch * DEG, d.pitch * DEG); }
       else if (this.hold) this.hold.g = null;
       if (Math.abs(rIn) < 0.04) { if (this.hold == null || this.hold.b == null) this.hold = Object.assign(this.hold || {}, { b: clamp(bank, -33 * DEG, 33 * DEG) }); tz = clamp((this.hold.b - bank) * 1.4, -d.roll * DEG, d.roll * DEG); }
@@ -241,6 +246,22 @@ export class Flight {
   }
   tonStart() { const c = this.sndAn ? audioCtx() : null; if (c && !this.js) { try { this.js = new JetSound(jetOf(this.d), c); } catch (e) { this.js = null; } } }
   tonStop() { if (this.js) { this.js.stop(); this.js = null; } }
+  // Reifen-Quietschen beim Aufsetzen (seit v0.12): 0,2 s aus Raycrrs Bremsgeräusch, lauter bei mehr Tempo und härterem Aufsetzen, links/rechts nach Rad
+  quietschen() {
+    const Q = this.quiet; if (!Q.length) return; this.quiet = [];
+    if (!this.sndAn) return; const c = audioCtx(); if (!c) return;
+    if (!Flight.reifen) { Flight.reifen = "laedt"; fetch("eurofly/sounds/reifen_aufsetzen.wav" + (PR.stamp ? "?v=" + PR.stamp : "")).then((r) => r.arrayBuffer()).then((b) => c.decodeAudioData(b)).then((buf) => { Flight.reifen = buf; }, () => { Flight.reifen = null; }); return; }
+    if (Flight.reifen === "laedt") return;
+    const now = c.currentTime;
+    Q.slice(0, 4).forEach((q, k) => {
+      const L = this.P.legs[q.i], src = c.createBufferSource(), g = c.createGain(), pan = c.createStereoPanner ? c.createStereoPanner() : null, dur = 0.2;
+      const vol = clamp(0.25 + q.v / 90 * 0.35 + q.sink / 3 * 0.4, 0.2, 1) * (L.nose ? 0.6 : 1) * (this.camMode === 1 ? 0.5 : 1), t0 = now + k * 0.012;
+      src.buffer = Flight.reifen; src.playbackRate.value = 0.92 + Math.random() * 0.16;
+      g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(vol, t0 + 0.015); g.gain.setValueAtTime(vol, t0 + dur - 0.06); g.gain.linearRampToValueAtTime(0, t0 + dur);
+      src.connect(g); if (pan) { pan.pan.value = clamp(-L.x / 6, -0.8, 0.8); g.connect(pan); pan.connect(c.destination); } else g.connect(c.destination);
+      src.start(t0, Math.random() * 0.5, dur + 0.02);
+    });
+  }
   key(e) {
     if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && e.target.type !== "range") return false;
     const c = e.code;
@@ -308,11 +329,11 @@ export class Flight {
   }
   // PFD: künstlicher Horizont mit Nick-Leiter, Querneigungs-Skala, Flugbahn-Symbol; Bänder für Geschwindigkeit und Höhe, Kurs unten
   pfd() {
-    const cv = this.cv, dpr = Math.min(2, window.devicePixelRatio || 1), W = 460, H = 322;
+    const cv = this.cv, dpr = Math.min(2, window.devicePixelRatio || 1), W = 460, H = 334;
     if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + "px"; cv.style.height = H + "px"; }
     const c = this.cx; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
     c.fillStyle = "rgba(22,23,26,.82)"; c.fillRect(0, 0, W, H);
-    const cx = W / 2, cy = 152, AR = 108, ppd = 5.2, th = this.pitchA / DEG, ph = this.bank;
+    const cx = W / 2, cy = 164, AR = 108, ppd = 5.2, th = this.pitchA / DEG, ph = this.bank;
     // Horizont
     c.save(); c.beginPath(); c.rect(cx - AR, cy - AR, AR * 2, AR * 2); c.clip();
     c.translate(cx, cy); c.rotate(-ph); c.translate(0, th * ppd);
@@ -342,15 +363,17 @@ export class Flight {
       c.restore();
       c.fillStyle = "#16171A"; c.strokeStyle = "#ED6A5E"; c.lineWidth = 1.5; c.fillRect(x - 2, cy - 12, w + 4, 24); c.strokeRect(x - 2, cy - 12, w + 4, 24);
       c.fillStyle = "#fff"; c.font = "700 14px system-ui,sans-serif"; c.textAlign = "center"; c.fillText(lab, x + w / 2, cy + 1);
-      c.fillStyle = "#A9ACB2"; c.font = "600 10px system-ui,sans-serif"; c.fillText(unit, x + w / 2, cy - AR - 9);
+      c.fillStyle = "#A9ACB2"; c.font = "600 10px system-ui,sans-serif"; c.fillText(unit, x + w / 2, cy - AR - 8);
     };
-    const kmh = this.v.length() * 3.6, alt = this.hoehe;
-    tape(10, kmh, 20, String(Math.round(kmh)), "km/h", 62, true); tape(W - 72, alt, 20, String(Math.round(alt)), "m", 62, false);
+    /* seit v0.12: Geschwindigkeits-Band = angezeigte Geschwindigkeit (IAS, wie im echten Cockpit: in der Höhe kleiner als das wahre Tempo), Höhe über Meer */
+    const kmh = this.v.length() * 3.6, ias = kmh * Math.sqrt(this.atm.sigma), alt = Math.max(0, this.p.y - this.M.cg[1]);
+    tape(10, ias, 20, String(Math.round(ias)), "km/h IAS", 62, true); tape(W - 72, alt, alt > 1500 ? 100 : 20, String(Math.round(alt)), "m", 62, false);
     // Steigen/Sinken
     c.fillStyle = this.v.y < -4 ? "#ED6A5E" : "#C6C5B9"; c.font = "600 11px system-ui,sans-serif"; c.textAlign = "center";
     c.fillText(t("fVs") + " " + (this.v.y >= 0 ? "+" : "") + this.v.y.toFixed(1) + " m/s", W - 41, cy + AR + 12);
-    c.fillStyle = "#C6C5B9"; c.fillText(Math.round(kmh / 1.852) + " kt · " + Math.round(alt * 3.281) + " ft", W / 2, H - 9);
+    c.fillStyle = "#C6C5B9"; c.fillText(Math.round(ias / 1.852) + " kt · " + Math.round(alt * 3.281) + " ft · TAS " + Math.round(kmh) + " km/h" + (this.hoehe < 750 && alt > 1 ? " · RA " + Math.round(this.hoehe) + " m" : ""), W / 2, H - 9);
     c.fillText(t("fGs") + " " + Math.round(Math.hypot(this.v.x, this.v.z) * 3.6), 41, cy + AR + 12);
+    if (this.mach > 0.2) c.fillText("M " + this.mach.toFixed(2).replace(/^0/, ""), 41, cy + AR + 26);
     // Kurs
     const hdg = ((Math.atan2(this.fwdFlat.x, this.fwdFlat.z) / DEG) % 360 + 360) % 360, hy = H - 34;
     c.save(); c.beginPath(); c.rect(cx - AR, hy - 12, AR * 2, 24); c.clip(); c.fillStyle = "rgba(14,15,17,.75)"; c.fillRect(cx - AR, hy - 12, AR * 2, 24);
@@ -360,6 +383,8 @@ export class Flight {
     // Kerosin und Klappen
     c.fillStyle = "#C6C5B9"; c.font = "600 11px system-ui,sans-serif"; c.textAlign = "left";
     c.fillText(t("fFuel") + " " + Math.round(this.fuel).toLocaleString(PR.lang === "en" ? "en" : "de") + " l (" + Math.round(this.fuel / this.d.tank * 100) + " %)", 12, 12);
+    const gs = Math.hypot(this.v.x, this.v.z), rw = this.lps > 0 && gs > 20 ? this.fuel / this.lps * gs / 1000 : null, nf = (v, d) => v.toLocaleString(PR.lang === "en" ? "en" : "de", { maximumFractionDigits: d, minimumFractionDigits: d });
+    c.fillText(nf(this.lps, 2) + " l/s" + (rw != null ? " · " + t("fRange") + " ≈ " + nf(Math.round(rw), 0) + " km" : ""), 12, 27);
     c.textAlign = "right"; c.fillText(t("fFlaps") + " " + FLAP_TXT[this.flapI] + (Math.abs(this.flaps - FLAP_POS[this.flapI]) > 0.01 ? " …" : "") + " · α " + this.alpha.toFixed(1) + "°", W - 12, 12);
   }
   // ---------- Schleife ----------
@@ -377,7 +402,7 @@ export class Flight {
     P.legs.forEach((L, i) => { const S = this.legs[i]; if (!S.on) S.c = Math.max(0, S.c - dt * 0.6); beinStellen(L, Math.min(S.c, L.nose ? this.d.travelNose : this.d.travelMain), 1 - this.gear, S.steer, S.spin); });
     this.fwdFlat = (this.fwdFlat || v3()).set(0, 0, 1).applyQuaternion(q); this.fwdFlat.y = 0; if (this.fwdFlat.lengthSq() < 1e-6) this.fwdFlat.set(0, 0, 1); this.fwdFlat.normalize();
     this.hoehe = Math.max(0, this.p.y - this.M.cg[1] - this.world.ground(this.p.x, this.p.z, this.tmp.gh || (this.tmp.gh = {})).h);
-    this.kameraStellen(dt); this.ton();
+    this.kameraStellen(dt); this.ton(); this.quietschen();
     this.anzeigen();
   }
   kameraStellen(dt) {

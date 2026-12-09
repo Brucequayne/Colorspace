@@ -706,6 +706,7 @@ button.ef-slot2.ef-wot{width:auto;height:auto;min-height:72px;flex-direction:col
 .ef-fwarn{position:absolute;left:50%;top:18px;transform:translateX(-50%);display:flex;gap:10px;pointer-events:none}
 .ef-fwarn b{background:rgba(22,23,26,.85);border:1px solid #C6C5B9;padding:6px 14px;font-size:15px;letter-spacing:.06em}.ef-fwarn .ef-wred{border-color:#ED6A5E;color:#ED6A5E;animation:efblink .6s steps(2) infinite}
 @keyframes efblink{50%{opacity:.35}}
+.ef-cerc{border-left-color:#62929E!important}.ef-cerc label.ef-row{margin:4px 0}.ef-cewarn{color:#ED6A5E;font-weight:700}.ef-cetab{width:100%;border-collapse:collapse;font-size:12px}.ef-cetab th,.ef-cetab td{text-align:right;padding:3px 6px;border-bottom:1px solid #2A2C30}.ef-cetab th{color:#8A8E96}.ef-cetab tr.on td{color:#ED6A5E;font-weight:700}
 .ef-fwarn .ef-wamber{border-color:#E8A04A;color:#E8A04A}.ef-fwarn .ef-wgreen{border-color:#5FCB6E;color:#7FE08A}
 .ef-fhelp{position:absolute;left:12px;top:12px;max-width:min(380px,32vw);background:rgba(22,23,26,.7);padding:8px 10px;color:#C6C5B9;font-size:12px;line-height:1.45;pointer-events:none}
 .ef-crash{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(80,20,16,.35);pointer-events:none}

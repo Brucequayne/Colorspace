@@ -12,7 +12,7 @@
 // (carmesh.js felgeTris) erwartet Flächen in der Ebene x = konstant – deshalb wird das Triebwerk für die Felge um 90° gedreht
 // (p' = [z, y, −x]), die Felge dort gebaut und das Ergebnis zurückgedreht. So schaut der „Fan“ nach vorne.
 import * as THREE from "three";
-import { flNormal, meshTris, bodyGeo, tireGeo, geoAus, cylTire, reifenMass, bodyBox, istFelgenFlaeche, feinReifen, cloneMesh } from "ef/carmesh.js";
+import { flNormal, meshTris, bodyGeo, tireGeo, geoAus, cylTire, reifenMass, bodyBox, istFelgenFlaeche, feinReifen, cloneMesh, felgeTris } from "ef/carmesh.js";
 
 const r3 = (v) => Math.round(v * 1000) / 1000;
 export const ENG_X = 0.05;   // Triebwerk / Bugrad mit |x| darüber wird gespiegelt
@@ -39,7 +39,7 @@ function lathe(prof, N, yc, half, caps, ringProps) {
   return m;
 }
 // ---------- Grundformen ----------
-export function startRumpf(L, R, yc, col) { L = L || 36; R = R || 2; return lathe([[-L / 2, R], [L / 2, R]], 16, yc == null ? 3.2 : yc, true, [{ c: col || "#E9EAEC" }, { c: col || "#E9EAEC" }], () => ({ c: col || "#E9EAEC" })); }
+export function startRumpf(L, R, yc, col) { L = L || 36; R = R || 2; return lathe([[-L / 2, R], [L / 2, R]], 32, yc == null ? 3.2 : yc, true, [{ c: col || "#E9EAEC" }, { c: col || "#E9EAEC" }], () => ({ c: col || "#E9EAEC" })); }
 export function startFluegel(span, chord, th, y0, col, zc) {
   span = span || 34; chord = chord || 4.6; th = th || 0.45; y0 = y0 == null ? 2.0 : y0; zc = zc || 0;
   const x1 = span / 2, z0 = zc - chord / 2, z1 = zc + chord / 2, y1 = y0 + th, m = { p: [[0, y0, z0], [x1, y0, z0], [x1, y1, z0], [0, y1, z0], [0, y0, z1], [x1, y0, z1], [x1, y1, z1], [0, y1, z1]], f: [] }, P = { c: col || "#D7D9DC", r: 0.45, m: 0.35 };
@@ -58,6 +58,25 @@ export function startTriebwerk(R, L, col) {
 export const LEITWERK = ["htail", "vtail"];
 export function startHoehenleitwerk(bb, col) { bb = bb || { z0: -18, y0: 1.2, y1: 5.2 }; return startFluegel(12, 3, 0.3, (bb.y0 + bb.y1) / 2 + 0.3, col || "#D7D9DC", bb.z0 + 2.2); }
 export function startSeitenleitwerk(bb, col) { bb = bb || { z0: -18, y0: 1.2, y1: 5.2 }; return startFluegel(0.36, 4, 6, bb.y1 - 0.3, col || "#D7D9DC", bb.z0 + 2.6); }
+// Einfahren (seit v0.12): je Fahrwerk eine eingefahrene Lage, um den Anschlag oben am Bein gedreht und verschoben.
+//   rx = nach hinten klappen (+) / nach vorne (−), rz = zur Mitte klappen (+) / nach außen (−), ry = um die Bein-Achse drehen (°),
+//   dx = zur Mitte (+), dy = hoch, dz = nach vorne (m), hide = ganz eingefahren ausblenden. Rechte Seite wird gespiegelt.
+export const EIN_BUG = { rx: -90, ry: 0, rz: 0, dx: 0, dy: 0.2, dz: 0, hide: true }, EIN_HAUPT = { rx: 0, ry: 0, rz: 88, dx: 0, dy: 0.15, dz: 0, hide: true };
+export function einfahrLage(m, nose) { return Object.assign({}, nose ? EIN_BUG : EIN_HAUPT, (nose ? m.rf : m.rm) || {}); }
+const DEGR = Math.PI / 180, ease = (e) => e * e * (3 - 2 * e);
+// Lage eines Beins bei Einfahr-Stand e (0 = draußen … 1 = drinnen): Verschiebung [x, y, z] und Drehung (Quaternion) am Anschlag
+export function beinLage(E, sx, e, outQ) {
+  const k = ease(Math.max(0, Math.min(1, e))), s = sx ? 1 : -1;   /* linkes Bein (x > 0): zur Mitte = −x */
+  const qT = new THREE.Quaternion().setFromEuler(new THREE.Euler(E.rx * DEGR, s * E.ry * DEGR, s * E.rz * DEGR, "XYZ"));
+  (outQ || (outQ = new THREE.Quaternion())).identity().slerp(qT, k);
+  return { d: [s * E.dx * k, E.dy * k, E.dz * k], q: outQ, hide: E.hide && e > 0.985 };
+}
+// Flügelfläche (seit v0.12): Grundriss von oben, beide Hälften (Flügel bis zur Mitte, also auch der Teil im Rumpf – wie die echte Bezugsfläche)
+export function fluegelFlaeche(m) {
+  const W = m.wing; let A = 0;
+  W.f.forEach((f) => { let y = 0; const v = f.v; for (let i = 0; i < v.length; i++) { const a = W.p[v[i]], b = W.p[v[(i + 1) % v.length]]; y += (a[2] - b[2]) * (a[0] + b[0]); } if (y > 0) A += y / 2; });
+  return A * 2;
+}
 export function startModell() {
   return { v: 1, body: startRumpf(), wing: startFluegel(), htail: startHoehenleitwerk(), vtail: startSeitenleitwerk(), eng: startTriebwerk(), tf: cylTire(0.38, 0.26, 32), tr: cylTire(0.58, 0.42, 48), wf: [0.32, 12.5], wr: [3.6, -1.4], gy: 2.1, engs: [[5.8, 1.35, 2.4]] };
 }
@@ -76,8 +95,21 @@ export function rundeModell(m) { ["body", "wing", "htail", "vtail", "eng", "tf",
 // ---------- Triebwerk: gedrehte Felge ----------
 const rot = (p) => [p[2], p[1], -p[0]], back = (q) => [-q[2], q[1], q[0]];
 export function gedreht(m) { return { p: m.p.map(rot), f: m.f }; }
-export function istFanFlaeche(m, f) { return istFelgenFlaeche(gedreht(m), f); }
-export function triebwerkTris(m) { return meshTris(gedreht(m), false).map((t) => ({ q: t.q.map(back), f: t.f })); }
+// Seit v0.12: Die Fan-Fläche muss nicht auf der Triebwerks-Achse liegen (verschobene Triebwerks-Netze behalten ihren Fan).
+function fanCheck(M, f) {
+  if (!f || f.v.length < 8) return false;
+  const P = f.v.map((i) => M.p[i]); let x0 = 0, cy = 0, cz = 0; P.forEach((q) => { x0 += q[0]; cy += q[1]; cz += q[2]; }); x0 /= P.length; cy /= P.length; cz /= P.length;
+  let rmin = 1e9, rmax = 0; for (const q of P) { if (Math.abs(q[0] - x0) > 0.012 * Math.max(1, Math.hypot(q[1] - cy, q[2] - cz))) return false; const r = Math.hypot(q[1] - cy, q[2] - cz); rmin = Math.min(rmin, r); rmax = Math.max(rmax, r); }
+  return rmax > 0.04 && rmin / rmax > 0.85;
+}
+export function istFanFlaeche(m, f) { return fanCheck(gedreht(m), f); }
+export function fanFlaecheGedreht(M, f) { return fanCheck(M, f); }
+export function triebwerkTris(m) {
+  const M = gedreht(m), fan = new Set(); M.f.forEach((f, i) => { if (f.rim && fanCheck(M, f)) fan.add(i); });
+  const rest = meshTris({ p: M.p, f: M.f.filter((_, i) => !fan.has(i)).map((f) => (f.rim ? Object.assign({}, f, { rim: null }) : f)) }, false);
+  fan.forEach((i) => felgeTris(M, M.f[i]).forEach((t) => rest.push(t)));
+  return rest.map((t) => ({ q: t.q.map(back), f: t.f }));
+}
 const spiegelTris = (tris) => tris.map((t) => { const q = t.q.map((v) => [-v[0], v[1], v[2]]); return { q: [q[0], q[2], q[1]], f: t.f }; });
 const versetzt = (tris, o) => tris.map((t) => ({ q: t.q.map((v) => [v[0] + o[0], v[1] + o[1], v[2] + o[2]]), f: t.f }));
 export function triebwerkGeo(m, renderer, sx) { const T = triebwerkTris(m); return geoAus(sx ? spiegelTris(T) : T, renderer); }
@@ -126,15 +158,16 @@ export function flugzeugAusModell(d, renderer) {
     const strut = new THREE.Mesh(c.leg, BEIN_MAT); strut.castShadow = true; strut.position.x = b.sx ? b.hw * 0.9 : -b.hw * 0.9; if (b.nose && Math.abs(b.x) < ENG_X) strut.position.x = 0; steer.add(strut);
     const wheel = new THREE.Group(), G = c[b.k][b.sx ? 1 : 0], tm = new THREE.Mesh(G.geo, G.mats); tm.castShadow = true; wheel.add(tm); steer.add(wheel);
     const Lr = Math.max(0.2, m.gy - b.R);
-    return { node: node, steer: steer, strut: strut, wheel: wheel, tyre: tm, A: [b.x - cg[0], m.gy - cg[1], b.z - cg[2]], R: b.R, nose: b.nose, Lr: Lr, spin: 0 };
+    return { node: node, steer: steer, strut: strut, wheel: wheel, tyre: tm, A: [b.x - cg[0], m.gy - cg[1], b.z - cg[2]], R: b.R, nose: b.nose, Lr: Lr, spin: 0, ein: einfahrLage(m, b.nose), sx: b.sx && !(b.nose && Math.abs(b.x) < ENG_X), x: b.x };
   });
   return { group: g, legs: legs, engs: engs, M: M };
 }
 // Bein zeichnen: Federweg c (m, eingefedert), Einfahren e (0 = draußen … 1 = drinnen), Lenkwinkel, Raddrehung
 export function beinStellen(L, c, e, steer, spin) {
   const len = Math.max(0.05, L.Lr - c);
-  L.node.visible = e < 0.985;
-  L.node.position.y = L.A[1] + e * (L.Lr + L.R * 0.9);
+  const P = beinLage(L.ein, L.sx, e, L.node.quaternion);   /* seit v0.12: weich in die eingestellte Lage klappen */
+  L.node.visible = !P.hide;
+  L.node.position.set(L.A[0] + P.d[0], L.A[1] + P.d[1], L.A[2] + P.d[2]);
   L.steer.rotation.y = steer || 0;
   L.strut.scale.y = len; L.wheel.position.y = -len; L.tyre.rotation.x = spin || 0;
 }

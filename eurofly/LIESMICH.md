@@ -73,3 +73,14 @@ Y Fahrwerk, RB Luftbremsen, LB Kamera.
 Hangar als begehbares Menü, Aufträge (Cargo/Passagiere A → B), Geld, Flugzeuge kaufen/upgraden, Hangar-Upgrades, Kerosin kaufen,
 Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als animierte Teile am Modell: Die Hebelwerte
 (`flaps`, `sb`) und Ruderausschläge (`pIn`, `rIn`, `yIn`) liegen im Testflug schon bereit.
+
+## Seit v0.12
+
+- **Auftrieb aus der Flügelfläche:** `fluegelFlaeche(m)` (planemesh.js) = Grundriss des Flügels von oben, beide Hälften. L = ½ · ρ · v² · Fläche · c(α) · `liftK` %.
+  `vr` wird nicht mehr benutzt; die Kennwerte rechnen die Abhebegeschwindigkeit aus (Klappen 1, α 10°).
+- **Atmosphäre** (`atmo`, flugzeug.js): ISA-Dichte, Schall-Geschwindigkeit. Schub × σ^0,8 · (1 − 0,25 · Mach), Verbrauch × σ^0,8 · (1 + 0,45 · Mach),
+  Widerstand × σ und Wellenwiderstand ab Mach 0,78. `widerstandK`: vmax gilt bei vollem Schub in 11 km Höhe. Höhe = y über 0 der Map.
+- **Reichweiten-Rechner** `reise(d, nEng, S, schub, höhe, tank)`: gleiche Formeln, Waagrechtflug, Masse sinkt mit dem Kerosin.
+- **Einfahren:** `mdl.rf` (Bug) / `mdl.rm` (Haupt) = `{ rx, ry, rz, dx, dy, dz, hide }` (°/m), `beinLage` dreht am Anschlag, rechte Seite gespiegelt.
+- **Ersteller:** Strg+Klick = Bereich (alle Elemente auf kürzesten Wegen A → B über Nachbarn), Taste K = auf der Oberfläche gleiten (nächster Punkt auf der Form vor dem Verschieben).
+- **Aufsetzen:** `eurofly/sounds/reifen_aufsetzen.wav` (0,8 s aus Raycrrs `reifenbremsen.wav`), je Rad 0,2 s mit zufälligem Startpunkt.
