@@ -1,0 +1,127 @@
+// ===== bauten.js · Gebäude aus Noahs Blender-Assets (.glb) zum Pinseln (seit v0.15) =====
+// Stile = Häuser-Pakete (bisher „Häuser Europäisch“). Neue Stile: Dateien nach eurofly/assets/haeuser/<stil>/ legen und unten in STILE eintragen.
+// Jedes Haus wird beim Laden zu EINER Geometrie mit Farben je Punkt (aus den Material-Farben) zusammengefasst und dann mit Instancing
+// gezeichnet: alle Kopien eines Haus-Typs = ein Zeichenaufruf. So gehen tausende Häuser.
+// In der Map: world.bauten.l = [[typ, x, z, drehung°, maßstab], …] (Export als Feld „bauten“). Höhe = tiefste Ecke des Grundrisses im Gelände
+// (Haus steckt am Hang etwas im Boden statt zu schweben). Kollision: Grundriss als gedrehtes Rechteck (+ Abstand), Raster-Suche je 50 m.
+import * as THREE from "three";
+import { L2, PR } from "ef/core.js";
+
+const BASIS = "eurofly/assets/haeuser/";
+export const STILE = [
+  { id: "europa", n: L2("Häuser Europäisch", "European houses"), dir: "europa/", typen: [1, 2, 3, 4, 5, 6, 7, 8, 10].map((k) => ({ id: "eu" + k, n: L2("Haus " + k, "House " + k), file: "EuroFly_Haus_Europe_" + k + ".glb" })) }
+];
+export const TYPEN = {}; STILE.forEach((S) => S.typen.forEach((T) => { T.stil = S.id; T.url = BASIS + S.dir + T.file; TYPEN[T.id] = T; }));
+
+// ---------- .glb lesen (ohne Zusatz-Bibliothek): Knoten mit Drehung/Verschiebung/Maßstab, Dreiecke, Normalen, Material-Grundfarbe ----------
+function glbLesen(buf) {
+  const dv = new DataView(buf); if (dv.getUint32(0, true) !== 0x46546C67) throw new Error("keine glb-Datei");
+  let off = 12, json = null, bin = null;
+  while (off < buf.byteLength) { const len = dv.getUint32(off, true), typ = dv.getUint32(off + 4, true); if (typ === 0x4E4F534A) json = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, off + 8, len))); else if (typ === 0x004E4942) bin = buf.slice(off + 8, off + 8 + len); off += 8 + len; }
+  const J = json, acc = (i) => {
+    const a = J.accessors[i], bv = J.bufferViews[a.bufferView], n = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[a.type], C = { 5126: Float32Array, 5125: Uint32Array, 5123: Uint16Array, 5121: Uint8Array }[a.componentType];
+    const stride = bv.byteStride ? bv.byteStride / C.BYTES_PER_ELEMENT : n, src = new C(bin, (bv.byteOffset || 0) + (a.byteOffset || 0), (a.count - 1) * stride + n), out = new Float32Array(a.count * n);
+    for (let k = 0; k < a.count; k++) for (let j = 0; j < n; j++) out[k * n + j] = src[k * stride + j];
+    return out;
+  };
+  const pos = [], nor = [], col = [], P = new THREE.Vector3(), N = new THREE.Vector3(), nm = new THREE.Matrix3();
+  const knoten = (ni, parent) => {
+    const nd = J.nodes[ni], M = new THREE.Matrix4();
+    if (nd.matrix) M.fromArray(nd.matrix); else M.compose(new THREE.Vector3().fromArray(nd.translation || [0, 0, 0]), new THREE.Quaternion().fromArray(nd.rotation || [0, 0, 0, 1]), new THREE.Vector3().fromArray(nd.scale || [1, 1, 1]));
+    M.premultiply(parent); nm.getNormalMatrix(M);
+    if (nd.mesh != null) J.meshes[nd.mesh].primitives.forEach((pr) => {
+      if (pr.mode != null && pr.mode !== 4) return;
+      const p = acc(pr.attributes.POSITION), n = pr.attributes.NORMAL != null ? acc(pr.attributes.NORMAL) : null, idx = pr.indices != null ? acc(pr.indices) : null;
+      const mat = J.materials && pr.material != null ? J.materials[pr.material] : null, bc = (mat && mat.pbrMetallicRoughness && mat.pbrMetallicRoughness.baseColorFactor) || [0.8, 0.8, 0.8, 1];
+      const cnt = idx ? idx.length : p.length / 3;
+      for (let k = 0; k < cnt; k++) {
+        const v = idx ? idx[k] : k; P.set(p[v * 3], p[v * 3 + 1], p[v * 3 + 2]).applyMatrix4(M); pos.push(P.x, P.y, P.z);
+        if (n) { N.set(n[v * 3], n[v * 3 + 1], n[v * 3 + 2]).applyMatrix3(nm).normalize(); nor.push(N.x, N.y, N.z); }
+        col.push(bc[0], bc[1], bc[2]);   /* glTF-Farben sind linear, wie three.js sie für Punkt-Farben erwartet */
+      }
+    });
+    (nd.children || []).forEach((c) => knoten(c, M));
+  };
+  const sc = J.scenes ? J.scenes[J.scene || 0] : { nodes: J.nodes.map((_, i) => i) };
+  sc.nodes.forEach((ni) => knoten(ni, new THREE.Matrix4()));
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  if (nor.length === pos.length) g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); else g.computeVertexNormals();
+  g.computeBoundingBox(); return g;
+}
+const GEO = {}, LADEN = {};
+export function typLaden(id) {
+  if (LADEN[id]) return LADEN[id]; const T = TYPEN[id]; if (!T) return Promise.resolve(null);
+  return (LADEN[id] = fetch(T.url + (PR.stamp ? "?v=" + PR.stamp : "")).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((b) => {
+    const g = glbLesen(b), bb = g.boundingBox; GEO[id] = { geo: g, hx: (bb.max.x - bb.min.x) / 2, hz: (bb.max.z - bb.min.z) / 2, cx: (bb.max.x + bb.min.x) / 2, cz: (bb.max.z + bb.min.z) / 2, h: bb.max.y }; return GEO[id];
+  }).catch((e) => { console.warn("Haus " + id + " nicht geladen", e); return null; }));
+}
+export const typInfo = (id) => GEO[id] || null;
+
+const MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0 });
+const ZELLE = 50, DEG = Math.PI / 180;
+export class Bauten {
+  constructor(world) { this.world = world; this.l = []; this.group = new THREE.Group(); world.engine.scene.add(this.group); this.meshes = {}; this.grid = new Map(); }
+  // Grundriss eines Eintrags: Mitte, halbe Seiten (mit Maßstab), Richtung
+  box(e, gap) {
+    const G = GEO[e[0]] || { hx: 5, hz: 5, cx: 0, cz: 0 }, s = e[4] || 1, a = (e[3] || 0) * DEG, c = Math.cos(a), si = Math.sin(a), g = (gap || 0) / 2;
+    return { x: e[1] + (G.cx * c + G.cz * si) * s, z: e[2] + (-G.cx * si + G.cz * c) * s, hx: G.hx * s + g, hz: G.hz * s + g, c: c, s: si };
+  }
+  zellen(b, fn) { const r = Math.hypot(b.hx, b.hz), x0 = Math.floor((b.x - r) / ZELLE), x1 = Math.floor((b.x + r) / ZELLE), z0 = Math.floor((b.z - r) / ZELLE), z1 = Math.floor((b.z + r) / ZELLE); for (let i = x0; i <= x1; i++) for (let j = z0; j <= z1; j++) fn(i + "," + j); }
+  rasterNeu() { this.grid = new Map(); this.l.forEach((e, i) => this.zellen(this.box(e), (k) => { let a = this.grid.get(k); if (!a) this.grid.set(k, (a = [])); a.push(i); })); }
+  // Zwei gedrehte Rechtecke überlappen? (Trennachsen-Test)
+  static ueber(A, B) {
+    const ax = [[A.c, -A.s], [A.s, A.c], [B.c, -B.s], [B.s, B.c]], dx = B.x - A.x, dz = B.z - A.z;
+    const proj = (R, u) => R.hx * Math.abs(u[0] * R.c - u[1] * R.s) + R.hz * Math.abs(u[0] * R.s + u[1] * R.c);
+    for (const u of ax) if (Math.abs(dx * u[0] + dz * u[1]) > proj(A, u) + proj(B, u)) return false;
+    return true;
+  }
+  frei(e, gap) {
+    const b = this.box(e, gap); let ok = true;
+    this.zellen(b, (k) => { if (!ok) return; const a = this.grid.get(k); if (a) for (const i of a) { if (Bauten.ueber(b, this.box(this.l[i], gap))) { ok = false; return; } } });
+    if (!ok) return false;
+    const W = this.world, ec = [[1, 1], [1, -1], [-1, 1], [-1, -1], [0, 0]];   /* nicht auf Straßen/Landebahn */
+    for (const q of ec) { const x = b.x + q[0] * b.hx * b.c + q[1] * b.hz * b.s, z = b.z - q[0] * b.hx * b.s + q[1] * b.hz * b.c; if (W.roadDist(x, z) < gap * 0.5 + 1) return false; }
+    return true;
+  }
+  // Steht (x, z) in einem Haus? (Vegetation, Flugzeug)
+  belegt(x, z, rand, y) {
+    const a = this.grid.get(Math.floor(x / ZELLE) + "," + Math.floor(z / ZELLE)); if (!a) return false;
+    for (const i of a) { const e = this.l[i], b = this.box(e, (rand || 0) * 2), dx = x - b.x, dz = z - b.z, u = dx * b.c - dz * b.s, v = dx * b.s + dz * b.c; if (Math.abs(u) <= b.hx && Math.abs(v) <= b.hz) { if (y == null) return true; const G = GEO[e[0]]; if (G && y < this.hoehe(e) + G.h * (e[4] || 1)) return true; } }
+    return false;
+  }
+  hoehe(e) { const b = this.box(e), T = this.world.terrain; let h = Infinity; [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach((q) => { const x = b.x + q[0] * b.hx * b.c + q[1] * b.hz * b.s, z = b.z - q[0] * b.hx * b.s + q[1] * b.hz * b.c; h = Math.min(h, T.heightAt(x, z)); }); return h; }
+  dazu(e) { this.l.push(e); const i = this.l.length - 1; this.zellen(this.box(e), (k) => { let a = this.grid.get(k); if (!a) this.grid.set(k, (a = [])); a.push(i); }); this.dirty = true; }
+  weg(x, z, r, nurStil) { const n0 = this.l.length; this.l = this.l.filter((e) => Math.hypot(e[1] - x, e[2] - z) > r || (nurStil && TYPEN[e[0]] && TYPEN[e[0]].stil !== nurStil)); if (this.l.length !== n0) { this.rasterNeu(); this.dirty = true; } return n0 - this.l.length; }
+  count() { return this.l.length; }
+  // Zeichnen: je Typ ein InstancedMesh (Typen laden bei Bedarf nach)
+  neu() {
+    this.dirty = false; const per = {}; this.l.forEach((e) => { (per[e[0]] || (per[e[0]] = [])).push(e); });
+    const fehlt = Object.keys(per).filter((id) => !GEO[id] && TYPEN[id]);
+    if (fehlt.length) Promise.all(fehlt.map((id) => typLaden(id))).then(() => { this.rasterNeu(); this.neu(); });
+    Object.keys(this.meshes).forEach((id) => { const m = this.meshes[id]; this.group.remove(m); m.dispose(); }); this.meshes = {};
+    const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
+    Object.keys(per).forEach((id) => {
+      const G = GEO[id]; if (!G) return; const L = per[id], m = new THREE.InstancedMesh(G.geo, MAT, L.length);
+      L.forEach((e, i) => { const s = e[4] || 1; Q.setFromAxisAngle(Y, (e[3] || 0) * DEG); V.set(e[1], this.hoehe(e) - 0.05, e[2]); S.set(s, s, s); m.setMatrixAt(i, M.compose(V, Q, S)); });
+      m.castShadow = true; m.receiveShadow = true; m.computeBoundingSphere(); this.meshes[id] = m; this.group.add(m);
+    });
+  }
+  toJSON() { return { v: 1, l: this.l.map((e) => [e[0], Math.round(e[1] * 10) / 10, Math.round(e[2] * 10) / 10, Math.round(e[3] * 10) / 10, Math.round((e[4] || 1) * 1000) / 1000]) }; }
+  fromJSON(o) { this.l = o && Array.isArray(o.l) ? o.l.filter((e) => Array.isArray(e) && e.length >= 4) : []; this.rasterNeu(); this.neu(); }
+  update() { if (this.dirty) this.neu(); }
+}
+// Pinsel: pro Aufruf „versuche“ Plätze im Kreis. Drehung = Grundwinkel + zufällig 0/90/180/270°, Typ nach Gewichten, Größe zufällig min…max.
+export function bautenPinseln(B, s, x, z, versuche, rnd) {
+  const S = STILE.find((q) => q.id === s.bstil) || STILE[0], gew = S.typen.map((T) => Math.max(0, (s.bw || {})[T.id] == null ? 50 : s.bw[T.id])), sum = gew.reduce((a, b) => a + b, 0);
+  if (sum <= 0) return 0; let n = 0;
+  for (let k = 0; k < versuche; k++) {
+    const r = s.br * Math.sqrt(rnd()), a = rnd() * Math.PI * 2, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+    let w = rnd() * sum, ti = 0; while (ti < gew.length - 1 && w > gew[ti]) { w -= gew[ti]; ti++; }
+    const T = S.typen[ti]; if (!GEO[T.id]) { typLaden(T.id); continue; }
+    const smin = Math.min(s.bsmin, s.bsmax) / 100, smax = Math.max(s.bsmin, s.bsmax) / 100, e = [T.id, px, pz, ((s.brot || 0) + 90 * Math.floor(rnd() * 4)) % 360, smin + (smax - smin) * rnd()];
+    if (B.frei(e, s.bgap)) { B.dazu(e); n++; }
+  }
+  if (n) B.world.veg.eraseWhere(x, z, s.br + 40, (vx, vz) => B.belegt(vx, vz, 0.8));   /* Bäume im Grundriss weg */
+  return n;
+}
+export function stilLaden(stil) { const S = STILE.find((q) => q.id === stil); return Promise.all(S ? S.typen.map((T) => typLaden(T.id)) : []); }

@@ -12,6 +12,7 @@ import { download, loadText, autosave, loadStandard, STD_MAP } from "ef/sceneio.
 import { STRECKEN } from "ef/strecken.js";
 import { HOUSES } from "ef/haeuser.js";
 import { HouseInst, MAT } from "ef/houses.js";
+import { STILE, bautenPinseln, stilLaden, typInfo } from "ef/bauten.js";   /* Gebäude-Pinsel (seit v0.15) */
 
 const euro0 = (n) => n.toLocaleString("de-DE") + " €";
 addTexts({
@@ -23,7 +24,11 @@ addTexts({
   raHelp: L2("Tore rasten auf der nächsten Straße ein (Mitte, Richtung und Breite der Fahrbahn). Klick auf ein Tor wählt es aus, Ziehen verschiebt es. Der Pfeil zeigt die Fahrtrichtung – R dreht sie um. Checkpoints werden in der Reihenfolge gefahren, in der sie gesetzt wurden (Komma/Punkt ändert sie). Im Runden-Modus ist der Start zugleich das Ziel. Die Strecke wird mit der Map gespeichert und exportiert; im Hauptmenü unter „Rennstrecken“ erscheint sie als „Deine Editor-Map“.", "Gates snap to the nearest road (centre, direction and width of the carriageway). Click a gate to select it, drag to move it. The arrow shows the driving direction – R flips it. Checkpoints are driven in the order they were placed (comma/period changes it). In lap mode the start is also the finish. The track is saved and exported with the map; in the main menu under “Race tracks” it appears as “Your editor map”."),
   rsRace: L2("Rennen: Klick auf die Straße setzt {k} · Klick auf ein Tor wählt es · R dreht die Richtung · Entf löscht", "Race: click the road to place {k} · click a gate to select it · R flips · Del deletes"),
   eTitle: L2("Map-Editor", "Map editor"), eDrive: L2("Auto-Test", "Car test"), eCars: L2("Auto-Ersteller", "Car creator"), ePlay: L2("Spielen", "Play"), eHouseEd: L2("Haus-Editor", "House editor"), eMenu: L2("Hauptmenü", "Main menu"),
-  tTerrain: L2("Gelände", "Terrain"), tPaint: L2("Boden malen", "Paint ground"), tRoad: L2("Straße", "Road"), tVeg: L2("Vegetation", "Vegetation"), tHouse: L2("Häuser", "Houses"), tEnv: L2("Umgebung", "Environment"), tFile: L2("Datei", "File"),
+  tTerrain: L2("Gelände", "Terrain"), tPaint: L2("Boden malen", "Paint ground"), tRoad: L2("Straße", "Road"), tVeg: L2("Vegetation", "Vegetation"), tBau: L2("Gebäude", "Buildings"),
+  bStil: L2("Stil", "Style"), bPaint: L2("Pinseln", "Paint"), bErase: L2("Löschen", "Erase"), bGap: L2("Mindestabstand", "Minimum gap"), bDens: L2("Versuche je Sekunde", "Attempts per second"), bRot: L2("Grundausrichtung", "Base orientation"),
+  bRotH: L2("Häuser stehen zufällig in einer von 4 Richtungen: {a}°", "Houses face one of 4 random directions: {a}°"), bSmin: L2("Größe min", "Size min"), bSmax: L2("Größe max", "Size max"), bMix: L2("Mischung (Anteil je Haus)", "Mix (share per house)"),
+  bAll: L2("Alle gleich", "All equal"), bNone: L2("Alle aus", "All off"), bCount: L2("{n} Gebäude in der Map", "{n} buildings in the map"), bOnly: L2("Nur diesen Stil löschen", "Erase only this style"),
+  bHelp: L2("Linke Maus gedrückt halten und über die Karte ziehen. Häuser berühren sich nie und halten den Mindestabstand ein, Straßen und Landebahn bleiben frei, Bäume im Grundriss verschwinden. Umschalt + Maus löscht im Kreis. Neue Stile (weitere Häuser-Pakete) kommen als eigene Knöpfe dazu.", "Hold the left mouse button and drag over the map. Houses never touch and keep the minimum gap, roads and runways stay clear, trees inside a footprint are removed. Shift + mouse erases in the circle. New styles (more house packs) appear as their own buttons."), tHouse: L2("Häuser", "Houses"), tEnv: L2("Umgebung", "Environment"), tFile: L2("Datei", "File"),
   mRaise: L2("Anheben", "Raise"), mLower: L2("Absenken", "Lower"), mSmooth: L2("Glätten", "Smooth"), mFlatten: L2("Ebnen", "Flatten"), mNoise: L2("Aufrauen", "Roughen"), mErode: L2("Erosion", "Erosion"),
   hErode: L2("Erosion: Regen läuft an Hängen ab etwa 18° bergab, gräbt Rinnen und lagert das Material unten wieder ab. Flache Stellen bleiben unverändert. Länger halten = tiefere Rinnen, Stärke regelt das Tempo.", "Erosion: rain runs down slopes from about 18°, carves gullies and deposits the material further down. Flat ground stays as it is. Hold longer for deeper gullies, strength sets the speed."),
   radius: L2("Pinselgröße", "Brush size"), strength: L2("Stärke", "Strength"),
@@ -61,7 +66,7 @@ addTexts({
   rsStart: L2("Klick setzt den Startpunkt einer neuen Straße", "Click sets the start of a new road"), rsBranch: L2("Abzweigung von dieser Straße", "Branch from this road"), rsJoin: L2("mündet in die Straße", "joins the road"),
   rsEnd: L2("Ende {h} m über Gelände", "End {h} m above terrain"), rsCross: L2("Kreuzung – die Höhe wird angeglichen (für eine Brücke mit V höher bauen)", "Crossing – height will be matched (build higher with V for a bridge)"), vSp: L2("Abstand (klein = dichter)", "Spacing (small = denser)"),
   hVeg: L2("Linke Maus pinselt die gewählte Gruppe, Umschalt + linke Maus pinselt Vegetation weg. Jede Pflanze wird nach den Wahrscheinlichkeiten gewählt. Die maximale Hangneigung gilt je Gruppe, sonst kannst du überall malen, auch auf Straßen und Grundstücken. Steine liegen zufällig gedreht.", "Left mouse paints the selected group, Shift + left mouse brushes vegetation away. Each plant is picked by the probabilities. The maximum slope applies per group, otherwise you can paint anywhere, even on roads and plots. Rocks lie in random orientations."),
-  hCam: L2("Kamera: rechte Maus oder Q/E halten drehen · mittlere Maus oder Umschalt+rechte verschieben · Rad zoomen · WASD bewegen · 1–6 Werkzeuge · Strg+Z/Y", "Camera: right mouse or hold Q/E rotate · middle mouse or Shift+right pan · wheel zoom · WASD move · 1–6 tools · Ctrl+Z/Y"),
+  hCam: L2("Kamera: rechte Maus oder Q/E halten drehen · mittlere Maus oder Umschalt+rechte verschieben · Rad zoomen · WASD bewegen · 1–0 Werkzeuge · Strg+Z/Y", "Camera: right mouse or hold Q/E rotate · middle mouse or Shift+right pan · wheel zoom · WASD move · 1–0 tools · Ctrl+Z/Y"),
   pPoint: L2("Punkt {i} von {n}", "Point {i} of {n}"), pNone: L2("Kein Punkt gewählt", "No point selected"), height: L2("Höhe", "Height"), width: L2("Breite", "Width"), bank: L2("Neigung (+ links höher)", "Banking (+ left higher)"),
   curbL: L2("Kerbs links", "Curbs left"), curbR: L2("Kerbs rechts", "Curbs right"),
   walkL: L2("Gehweg links", "Sidewalk left"), walkR: L2("Gehweg rechts", "Sidewalk right"), walkSt: L2("Gehweg-Stil", "Sidewalk style"),
@@ -105,7 +110,7 @@ addTexts({
 // Vorschau-Farben (Palette): Stein = auf dem Gelände, Stahlblau = aufgeschüttet/schwebt, Koralle = im Boden, Petrol = Brücke, Gelb = kreuzt zu niedrig
 const GC = { on: "#C6C5B9", up: "#4A6D7C", down: "#ED6A5E", br: "#62929E", x: "#F2C14E" };
 const GCc = {}; Object.keys(GC).forEach((k) => { GCc[k] = new THREE.Color(GC[k]); });
-const TOOLS = [["terrain", "tTerrain"], ["paint", "tPaint"], ["road", "tRoad"], ["veg", "tVeg"], ["house", "tHouse"], ["obj", "tObj"], ["env", "tEnv"], ["race", "tRace"], ["file", "tFile"]];
+const TOOLS = [["terrain", "tTerrain"], ["paint", "tPaint"], ["road", "tRoad"], ["veg", "tVeg"], ["bau", "tBau"], ["house", "tHouse"], ["obj", "tObj"], ["env", "tEnv"], ["race", "tRace"], ["file", "tFile"]];
 
 // Kamera (seit v0.17.1): Blendenreihe und Schärfebereich (Zerstreuungskreis 0,03 mm, Vollformat)
 const FSTOPS = [1.2, 1.4, 1.8, 2, 2.8, 4, 5.6, 8, 11, 16, 22];
@@ -114,7 +119,7 @@ export class Editor {
   constructor(app) {
     this.app = app; this.world = app.world; this.eng = app.engine;
     const u = store.get(KEYS.ui, {});
-    this.s = Object.assign({ tool: "terrain", tmode: "raise", tr: 22, ts: 0.5, layer: 0, pr: 12, psmin: 0, psmax: 90, vg: 0, vmode: "paint", vr: 18, vonly: false, rmode: "straight", rtyp: "zwei-gw", ok: "laterne", oa: 0, oauto: true, rterr: 1, rh: 0, rhard: 60, stw: 12, skm: "innen", skw: 1.3, hk: "starter", ha: 0, gk: "start" }, u.ed || {});
+    this.s = Object.assign({ tool: "terrain", tmode: "raise", tr: 22, ts: 0.5, layer: 0, pr: 12, psmin: 0, psmax: 90, vg: 0, vmode: "paint", vr: 18, vonly: false, rmode: "straight", rtyp: "zwei-gw", ok: "laterne", oa: 0, oauto: true, rterr: 1, rh: 0, bstil: "europa", bmode: "paint", br: 60, bgap: 4, bdens: 20, brot: 0, bsmin: 90, bsmax: 115, bonly: false, bw: {}, rhard: 60, stw: 12, skm: "innen", skw: 1.3, hk: "starter", ha: 0, gk: "start" }, u.ed || {});
     this.gsel = null; this.gdrag = null;   // Rennen: gewähltes Tor ("start" | "finish" | Index)
     this.hsel = null; this.hghost = null; this.hgk = "";
     this.cam = Object.assign({ x: 0, y: 0, z: 0, dist: 420, yaw: 0.6, pitch: 0.85 }, u.cam || {});
@@ -160,7 +165,7 @@ export class Editor {
     const r = this.root = el("div", "ef-ed");
     r.innerHTML = '<div class="ef-top"><b>' + t("eTitle") + '</b><span class="ef-name" id="ef-ename"></span><span class="ef-sp"></span>' +
       '<button data-e="undo" title="Strg+Z">↶</button><button data-e="redo" title="Strg+Y">↷</button><button data-e="flight" class="ef-pri">✈ ' + (PR.lang === "en" ? "Test flight" : "Testflug") + '</button><button data-e="planes">' + (PR.lang === "en" ? "Aircraft creator" : "Flugzeug-Ersteller") + '</button><button data-e="menu">' + t("eMenu") + "</button></div>" +
-      '<div class="ef-tools">' + TOOLS.map((x, i) => '<button data-tool="' + x[0] + '"><i>' + (i + 1) + "</i>" + t(x[1]) + "</button>").join("") + "</div>" +
+      '<div class="ef-tools">' + TOOLS.map((x, i) => '<button data-tool="' + x[0] + '"><i>' + ((i + 1) % 10) + "</i>" + t(x[1]) + "</button>").join("") + "</div>" +
       '<div class="ef-panel" id="ef-panel"></div><div class="ef-status"><span id="ef-st"></span><span>' + t("hCam") + "</span></div>" +
       '<input type="file" id="ef-file" accept=".txt,.json,text/plain" hidden>';
     this.app.ui.appendChild(r);
@@ -229,6 +234,16 @@ export class Editor {
           '<div class="ef-btns"><button data-e="gdel">' + t("vDelG") + "</button></div></div>";
       }
       h += '<p class="ef-dim">' + fmt(t("vCount"), { n: V.count() }) + "</p><p>" + t("hVeg") + "</p>";
+    } else if (s.tool === "bau") {   /* Gebäude-Pinsel (seit v0.15) */
+      const S = STILE.find((q) => q.id === s.bstil) || STILE[0], bw = s.bw || {}, rr = [0, 90, 180, 270].map((a) => (a + s.brot) % 360).join("°, ");
+      if (S.typen.some((T) => !typInfo(T.id))) stilLaden(S.id).then(() => { if (this.s.tool === "bau" && this.root && this.root.isConnected) this.panel(); });
+      h = "<h3>" + t("tBau") + "</h3><h4>" + t("bStil") + '</h4><div class="ef-groups">' + STILE.map((q) => '<button data-seg="bstil" data-v="' + q.id + '" aria-pressed="' + (q.id === S.id) + '">' + esc(tl(q.n)) + "</button>").join("") + "</div>" +
+        seg("bmode", [["paint", t("bPaint")], ["erase", t("bErase")]], s.bmode) + sl("br", t("radius"), 10, 400, 5, s.br, " m") + sl("bdens", t("bDens"), 1, 60, 1, s.bdens) + sl("bgap", t("bGap"), 0, 30, 0.5, s.bgap, " m") +
+        sl("brot", t("bRot"), 0, 89, 1, s.brot, "°") + '<p class="ef-dim" id="ef-brot">' + fmt(t("bRotH"), { a: rr }) + "</p>" +
+        sl("bsmin", t("bSmin"), 50, 150, 1, s.bsmin, " %") + sl("bsmax", t("bSmax"), 50, 150, 1, s.bsmax, " %") + chk("bonly", t("bOnly"), s.bonly) +
+        "<h4>" + t("bMix") + '</h4><div class="ef-box">' + S.typen.map((T) => { const v = bw[T.id] == null ? 50 : bw[T.id], G = typInfo(T.id); return '<label class="ef-row"><span>' + esc(tl(T.n)) + (G ? ' <i class="ef-dim">' + Math.round(G.hx * 2) + "×" + Math.round(G.hz * 2) + " m</i>" : "") + ' <em id="pv-bw_' + T.id + '">' + v + ' %</em></span><input type="range" data-k="bw_' + T.id + '" min="0" max="100" step="1" value="' + v + '" data-u=" %"></label>'; }).join("") +
+        '<div class="ef-btns"><button data-e="bwall">' + t("bAll") + '</button><button data-e="bwnone">' + t("bNone") + "</button></div></div>" +
+        '<p class="ef-dim" id="ef-bcount">' + fmt(t("bCount"), { n: w.bauten.count() }) + "</p><p>" + t("bHelp") + "</p>";
     } else if (s.tool === "house") {
       const loc = store.get(KEYS.houses, []), hb = (k, n) => '<button data-hk="' + esc(k) + '" aria-pressed="' + (s.hk === k) + '">' + esc(n) + "</button>";
       h = "<h3>" + t("tHouse") + '</h3><p class="ef-dim">' + fmt(t("hsCount"), { n: w.houses.length }) + "</p><h4>" + t("hsFix") + '</h4><div class="ef-groups">' + Object.keys(HOUSES).filter((k) => !HOUSES[k].laden).map((k) => hb(k, tl(HOUSES[k].n))).join("") + "</div>" +
@@ -266,7 +281,7 @@ export class Editor {
         '<div class="ef-btns ef-col"><button data-e="export" class="ef-pri">' + t("fExport") + '</button><button data-e="import">' + t("fImport") + '</button><button data-e="std">' + t("fStd") + '</button>' + "</div>" + this.spielMaps() + this.sizeUI() + "<p>" + t("fNote") + "</p>";
     }
     P.innerHTML = h;
-    this.ring.visible = s.tool === "terrain" || s.tool === "paint" || s.tool === "veg";
+    this.ring.visible = s.tool === "terrain" || s.tool === "paint" || s.tool === "veg" || s.tool === "bau";
     this.handles.visible = s.tool === "road"; if (this.cutM && (s.tool !== "road" || s.rmode !== "cut")) this.cutM.visible = false;
     this.gateShow();
     if (s.tool !== "house") this.setGhost(null);
@@ -369,6 +384,7 @@ export class Editor {
     else if (a === "bflat" && R) { this.push(); R.pts.forEach((q) => { q.bank = 0; }); this.roadEdit(true); }
     else if (a === "rflip" && R) { this.push(); R.pts.reverse(); this.roadEdit(true); this.selShow(); }
     else if (a === "rdel" && R) { this.push(); w.removeRoad(R); if (!w.roads.length) w.addRoad(); this.selNone(); this.roadEdit(true); }
+    else if (a === "bwall" || a === "bwnone") { const S = STILE.find((q) => q.id === this.s.bstil) || STILE[0], bw = this.s.bw || (this.s.bw = {}); S.typen.forEach((T) => { bw[T.id] = a === "bwall" ? 50 : 0; }); this.panel(); }
     else if (a === "gnew") { const G = w.veg.groups; G.push({ id: "g" + Date.now(), n: t("vNew") + " " + (G.length + 1), items: [{ t: "bush", p: 100 }], dens: 3, smin: 0.8, smax: 1.2, slope: 35, road: 2 }); this.s.vg = G.length - 1; this.panel(); autosave(w); }
     else if (a === "gdel") { const G = w.veg.groups; if (G.length > 1) { G.splice(this.s.vg, 1); this.s.vg = 0; this.panel(); autosave(w); } }
     else if (/^gix\d+$/.test(a)) { const g = w.veg.groups[this.s.vg]; g.items.splice(+a.slice(3), 1); this.panel(); autosave(w); }
@@ -405,6 +421,8 @@ export class Editor {
       w.objs.neu(O); if (E.k === "autoplatz") this.kamerasNeu(); return;
     }
     if (k === "msize") { this.s.msize = v; return; }
+    if (/^bw_/.test(k)) { (this.s.bw || (this.s.bw = {}))[k.slice(3)] = +v; return; }
+    if (k === "brot") { const q = this.root.querySelector("#ef-brot"); if (q) q.textContent = fmt(t("bRotH"), { a: [0, 90, 180, 270].map((a) => (a + +v) % 360).join("°, ") }); }
     if (k in this.s) { this.s[k] = v; if (k === "rh") this.preview(); if (k === "ha") this.hgk = ""; return; }
     if ((k === "hrot" || k === "hy") && this.hsel) { if (!this.sliding) { this.push(); this.sliding = true; } if (k === "hrot") this.hsel.e.a = v; else this.hsel.e.y = v; this.hsel.place(); const nf = this.root.querySelector('[data-n="' + k + '"]'); if (nf) nf.value = (+v).toFixed(k === "hy" ? 2 : 1).replace(".", ","); return; }
     if (k === "py" || k === "pw" || k === "pb") {
@@ -823,8 +841,8 @@ export class Editor {
       if (!w.houses.some((h) => h.e.home)) en.home = true;
       this.hsel = w.addHouse(en); w.housesChanged(); this.panel(); autosave(w); return;
     }
-    if (s.tool === "terrain" || s.tool === "paint" || s.tool === "veg") {
-      this.push(); this.painting = true; this.hit = this.groundHit(e.clientX, e.clientY);
+    if (s.tool === "terrain" || s.tool === "paint" || s.tool === "veg" || s.tool === "bau") {
+      this.push(); this.painting = true; this.bacc = 1; this.hit = this.groundHit(e.clientX, e.clientY);
       if (this.hit && s.tool === "terrain") this.flatY = w.terrain.heightAt(this.hit.x, this.hit.z, true);
     }
   }
@@ -876,7 +894,7 @@ export class Editor {
     if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return false;
     if ((e.ctrlKey || e.metaKey) && e.code === "KeyZ") { e.shiftKey ? this.doRedo() : this.doUndo(); return true; }
     if ((e.ctrlKey || e.metaKey) && e.code === "KeyY") { this.doRedo(); return true; }
-    const n = parseInt(e.key, 10); if (n >= 1 && n <= TOOLS.length && !e.ctrlKey) { this.setTool(TOOLS[n - 1][0]); return true; }
+    const n0 = parseInt(e.key, 10), n = n0 === 0 ? 10 : n0; if (n >= 1 && n <= TOOLS.length && !e.ctrlKey) { this.setTool(TOOLS[n - 1][0]); return true; }
     if (this.s.tool === "road" && this.s.rmode === "bank" && this.bankKey(e)) return true;
     if (this.s.tool === "race" && this.raceKey(e)) return true;   // Straßen neigen (Raycrr v0.1)
     if ((e.code === "KeyQ" || e.code === "KeyE") && !e.ctrlKey && !e.metaKey) return true;   // Kamera drehen (gehalten, siehe update)
@@ -941,7 +959,7 @@ export class Editor {
     if (!(s0.tool === "road" && (s0.rmode === "straight" || s0.rmode === "curve"))) this.gm.visible = this.gl.visible = this.mk.visible = this.pv.visible = false;
     if (s0.tool === "house") this.houseGhost();
     // Pinsel-Kreis
-    const s = this.s, rad = s.tool === "terrain" ? s.tr : s.tool === "paint" ? s.pr : s.vr, h = this.btn < 0 || this.btn === 0 ? this.groundHit(this.cx || 0, this.cy || 0) : null;
+    const s = this.s, rad = s.tool === "terrain" ? s.tr : s.tool === "paint" ? s.pr : s.tool === "bau" ? s.br : s.vr, h = this.btn < 0 || this.btn === 0 ? this.groundHit(this.cx || 0, this.cy || 0) : null;
     if (this.ring.visible && h) {
       const a = this.ring.geometry.attributes.position;
       for (let i = 0; i <= 64; i++) { const an = i / 64 * Math.PI * 2, x = h.x + Math.cos(an) * rad, z = h.z + Math.sin(an) * rad; a.setXYZ(i, x, T.heightAt(x, z) + 0.4, z); }
@@ -960,6 +978,10 @@ export class Editor {
         if (s.vmode === "erase" || inp.k("ShiftLeft", "ShiftRight")) w.veg.erase(hp.x, hp.z, s.vr, s.vonly ? g.items.map((it) => it.t) : null);
         else w.veg.paint(g, hp.x, hp.z, s.vr, Math.min(dt, 0.05), Math.random);
         this.status(fmt(t("vCount"), { n: w.veg.count() }));
+      } else if (s.tool === "bau") {   /* Gebäude pinseln: Versuche je Sekunde × Fläche (bezogen auf 60 m Radius) */
+        if (s.bmode === "erase" || inp.k("ShiftLeft", "ShiftRight")) w.bauten.weg(hp.x, hp.z, s.br, s.bonly ? s.bstil : null);
+        else { this.bacc += s.bdens * Math.min(dt, 0.05) * Math.max(1, (s.br * s.br) / 3600) * 3; const n = Math.min(400, Math.floor(this.bacc)); this.bacc -= n; if (n) bautenPinseln(w.bauten, s, hp.x, hp.z, n, Math.random); }
+        const c = this.root.querySelector("#ef-bcount"); if (c) c.textContent = fmt(t("bCount"), { n: w.bauten.count() }); this.status(fmt(t("bCount"), { n: w.bauten.count() }));
       }
     }
   }

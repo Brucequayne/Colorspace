@@ -11,6 +11,7 @@
     "terrain.js",     // Gelände (bis 24 × 24 km)
     "road.js",        // Straßen = Landebahnen und Rollwege
     "junction.js",    // Kreuzungen und Einmündungen
+    "bauten.js",      // Gebäude-Pinsel: Häuser aus .glb (Stile, Instancing, Kollision)
     "models.js",      // Low-Poly-Modelle: Bäume, Steine, Gras
     "vegetation.js",  // Vegetation
     "race.js",        // (aus Raycrr, vom Map-Editor gebraucht)

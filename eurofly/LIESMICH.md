@@ -99,3 +99,11 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
   `startStrecke(d, nEng, S, masse)` schätzt den Startlauf (Messung im Flugmodell: 64,6 t ≈ 1.010 m, 81,2 t ≈ 1.570 m, 92,1 t ≈ 2.030 m).
 - **Antrieb:** `mdl.art` = "turbine" | "prop", `mdl.pr` = Propeller-Werte (`PROP_DEF`), `setzeAnzahl(m, n)` (Turbine 2/4, Propeller 1/2/4; 1 = Nase).
   Propeller prozedural (`propellerTris`), drehen im Flug (`P.props`, Scheibe ab hoher Drehzahl); Gondel = Triebwerks-Netz ohne Fan (`pr.gondel`).
+
+## Gebäude-Pinsel (seit v0.15, `bauten.js`)
+
+- Stile in `STILE` (bisher `europa` = „Häuser Europäisch“). Neuer Stil: Ordner `eurofly/assets/haeuser/<stil>/` mit den .glb-Dateien und ein Eintrag in `STILE` (id, Name, Ordner, Typen mit Datei). Typ-Kennung z. B. `eu4`.
+- .glb wird ohne Zusatz-Bibliothek gelesen (Knoten-Drehung/-Maßstab angewendet), je Haus eine Geometrie mit Farben je Punkt aus `baseColorFactor` – nur Materialfarben, keine Texturen. Gezeichnet als `InstancedMesh` je Typ.
+- Map-Feld `bauten: { v: 1, l: [[typ, x, z, drehung°, maßstab], …] }`. Höhe = tiefste Ecke des Grundrisses im Gelände (wird bei Geländeänderung nachgeführt).
+- Kollision: Grundriss als gedrehtes Rechteck + Mindestabstand (Trennachsen-Test), Raster 50 m. Nicht auf Straßen (`roadDist`). `belegt(x, z, rand, y)` für Vegetation und Testflug (Absturz).
+- Editor-Werkzeug `bau`: `bstil`, `bmode`, `br` Radius, `bdens` Versuche/s, `bgap`, `brot` (Drehung = brot + k·90°), `bsmin`/`bsmax` in %, `bw` Gewichte je Typ (0–100, Standard 50).

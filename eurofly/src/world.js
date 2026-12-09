@@ -9,6 +9,7 @@ import { HouseInst } from "ef/houses.js";
 import { houseDef } from "ef/haeuser.js";
 import { Objekte } from "ef/objekte.js";
 import { normRace, raceOut } from "ef/race.js";   // Rennstrecke (seit Raycrr v0.12)
+import { Bauten } from "ef/bauten.js";   // Gebäude-Pinsel (seit v0.15)
 import { buildJunctions, junctionMeshes, jQuery, jCarve, jDist } from "ef/junction.js";
 
 // Haftung (mu) und Rollwiderstand je Untergrund. Reihenfolge wie LAYERS in terrain.js
@@ -21,6 +22,7 @@ export class World {
     this.roads = []; this.roadGroup = new THREE.Group();
     this.junctions = []; [this.jmesh, this.jwmesh] = junctionMeshes(); this.roadGroup.add(this.jmesh); this.roadGroup.add(this.jwmesh);   // Kreuzungen (seit v0.19.8)
     this.veg = new Vegetation(this);
+    this.bauten = new Bauten(this);
     this.env = { time: 14, fog: 30, view: 1400, wind: 35, windDir: 40 };
     this.name = "Hub";
     this.houses = []; this.houseGroup = new THREE.Group();
@@ -135,11 +137,12 @@ export class World {
   terrainChanged(box) {
     if (box) { this.terrain.recalc(box[0], box[1], box[2], box[3]); this.terrain.rebuild(box[0], box[1], box[2], box[3]); }
     else { this.terrain.recalc(); this.terrain.rebuild(); }
+    this.bauten.dirty = true;   /* Häuser auf die neue Geländehöhe */
   }
-  rebuildAll() { this.buildRoads(); this.terrain.recalc(); this.terrain.rebuild(); this.veg.rebuildGrid(); this.veg.refresh(true); this.setEnv(); }
-  update(dt) { this.veg.update(dt, this.env.wind / 100, this.env.windDir); this.veg.cull(this.engine.camera.position); this.houses.forEach((h) => h.update(dt, this.sensor)); }
+  rebuildAll() { this.buildRoads(); this.terrain.recalc(); this.terrain.rebuild(); this.veg.rebuildGrid(); this.veg.refresh(true); this.setEnv(); this.bauten.dirty = true; }
+  update(dt) { this.veg.update(dt, this.env.wind / 100, this.env.windDir); this.veg.cull(this.engine.camera.position); this.houses.forEach((h) => h.update(dt, this.sensor)); this.bauten.update(); }
   // road = Hauptstrecke (für ältere Versionen), roads = alle Straßen
-  toJSON() { const rs = this.roads.filter((r) => r.pts.length > 1); return { v: 1, std: this.std || undefined, name: this.name, env: this.env, terrain: this.terrain.toJSON(), road: this.road.toJSON(), roads: rs.map((r) => r.toJSON()), veg: this.veg.toJSON(), objs: this.objs.toJSON(), houses: this.houses.map((h) => houseOut(h.e)), race: raceOut(this.race) }; }
+  toJSON() { const rs = this.roads.filter((r) => r.pts.length > 1); return { v: 1, std: this.std || undefined, name: this.name, env: this.env, terrain: this.terrain.toJSON(), road: this.road.toJSON(), roads: rs.map((r) => r.toJSON()), veg: this.veg.toJSON(), objs: this.objs.toJSON(), houses: this.houses.map((h) => houseOut(h.e)), bauten: this.bauten.count() ? this.bauten.toJSON() : undefined, race: raceOut(this.race) }; }
   fromJSON(o) {
     if (!o || !o.terrain) return false;
     // Map-Größe aus der Datei (seit v0.17.1). Alte Maps mit 4-m-Raster (auch kleinere aus v0.1) kommen wie bisher in die 1440-m-Fläche.
@@ -149,7 +152,7 @@ export class World {
     this.setHouses(o.houses || []);
     this.setRoads(o.roads && o.roads.length ? o.roads : [o.road || { pts: [] }]);
     this.race = normRace(o.race);
-    this.veg.fromJSON(o.veg); this.objs.fromJSON(o.objs); this.rebuildAll(); return true;
+    this.bauten.fromJSON(o.bauten); this.veg.fromJSON(o.veg); this.objs.fromJSON(o.objs); this.rebuildAll(); return true;
   }
   // Gelände neu anlegen, wenn sich die Map-Größe ändert (seit v0.17.1). Alles andere greift immer über world.terrain zu.
   setTerrain(size, res) {
@@ -161,7 +164,7 @@ export class World {
   // Leere Fläche (size in Metern, seit v0.17.1; ohne Angabe die bisherige Größe)
   blank(size) {
     if (size) { const R = rasterFuer(size); this.setTerrain(R.size, R.res); }
-    this.terrain.h.fill(0); this.terrain.paint.fill(0); this.setRoads([]); this.setHouses([]); this.objs.clear(); this.veg.fromJSON({}); this.name = "Neue Map"; this.race = null; this.rebuildAll();
+    this.terrain.h.fill(0); this.terrain.paint.fill(0); this.setRoads([]); this.setHouses([]); this.bauten.fromJSON(null); this.objs.clear(); this.veg.fromJSON({}); this.name = "Neue Map"; this.race = null; this.rebuildAll();
   }
   // Testfläche (Euro Flight Simulator v0.1): 24 × 24 km, in der Mitte eben, Landebahn 3 km × 45 m (Nord–Süd), außen Hügel und Berge,
   // Wälder und Wiesen als Orientierung. Alles prozedural, keine Datei nötig.

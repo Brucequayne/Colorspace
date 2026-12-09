@@ -501,6 +501,17 @@ window.PATCHNOTES = {
       en: ["WeFX is here: a new video tool for creative effects, built like Frame Painter (large preview, player with I/O range, fullscreen, foldable bar)", "Effect chain: effects work one after another from top to bottom, each gets the result of the one before. Change the order by drag and drop on the handle or with the arrow keys", "Every effect has its own sliders, a mix slider for its strength, and can be switched off, duplicated and reset", "First three effects: wave, RGB split and pixel (blocks or dot grid)", "Export as Full HD MP4 at 24, 25, 30 or 60 frames per second, with sound and only inside the I/O range, plus single frame as PNG", "Each effect lives in its own file, so effects can grow as deep as needed later without making the tool shaky"] }
   ],
   eurofly: [
+    { v: "0.15", t: "2026-12-09T12:05:00+01:00",
+      de: ["Neues Werkzeug „Gebäude“ im Map-Editor (Taste 5): Häuser per Pinsel setzen. Erster Stil: „Häuser Europäisch“ mit Noahs 9 Häusern. Weitere Stile kommen später als eigene Knöpfe dazu.",
+        "Beim Pinseln clippen keine Häuser ineinander: Jeder Grundriss wird als gedrehtes Rechteck geprüft, der Mindestabstand ist einstellbar (Standard 4 m). Straßen und Landebahn bleiben frei, Bäume im Grundriss verschwinden, Vegetation wächst nicht mehr in Häuser.",
+        "Grundausrichtung 0–89°: Die Häuser stehen zufällig in einer der 4 Richtungen dazu (z. B. 45° → 45°, 135°, 225°, 315°).",
+        "Größe min/max für leichte Größenunterschiede und ein Regler je Haus für die Mischung (Alle gleich / Alle aus). Umschalt oder „Löschen“ entfernt Häuser im Kreis.",
+        "Alle Häuser eines Typs werden in einem Rutsch gezeichnet, so gehen auch tausende. Ins Haus fliegen = Absturz."],
+      en: ["New \"Buildings\" tool in the map editor (key 5): paint houses with a brush. First style: \"European houses\" with Noah's 9 houses. More styles will be added later as their own buttons.",
+        "Painted houses never clip into each other: every footprint is checked as a rotated rectangle, the minimum gap is adjustable (default 4 m). Roads and runways stay clear, trees inside a footprint are removed, vegetation no longer grows into houses.",
+        "Base orientation 0–89°: houses face one of the 4 directions based on it at random (e.g. 45° → 45°, 135°, 225°, 315°).",
+        "Size min/max for slight size variation and one slider per house for the mix (all equal / all off). Shift or \"Erase\" removes houses in the circle.",
+        "All houses of one type are drawn in one go, so thousands are fine. Flying into a house = crash."] },
     { v: "0.14", t: "2026-12-09T11:15:00+01:00",
       de: ["Der Fahrtwind-Sound ist vorerst ganz entfernt (war bei Tempo viel zu laut).",
         "Gewichts-Übersicht: Im Testflug öffnet der Knopf „Gewicht“ unten links einen Balken aus Leergewicht, Kerosin, Passagieren und Fracht, das MTOW ist eine rote Linie. Im Stand am Boden lassen sich Kerosin, Passagiere und Fracht dort direkt ändern. Der gleiche Balken steht in den Specs.",

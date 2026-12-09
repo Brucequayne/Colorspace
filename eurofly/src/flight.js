@@ -167,6 +167,7 @@ export class Flight {
     // Rumpf, Flügelspitzen, Triebwerke am Boden: zu schnell = Absturz, sonst rutschen
     this.hull.forEach((h) => {
       const Pw = (T.hw || (T.hw = v3())).copy(h).applyQuaternion(q).add(p), gh = this.world.ground(Pw.x, Pw.z, T.g2 || (T.g2 = {}), Pw.y + 3).h, pen = gh - Pw.y;
+      if (!this.crashed && this.world.bauten.belegt(Pw.x, Pw.z, 0, Pw.y)) { this.absturz(); return; }   /* in ein Gebäude geflogen (seit v0.15) */
       if (pen <= 0) return;
       const r = (T.r2 || (T.r2 = v3())).copy(Pw).sub(p), wW = (T.wW2 || (T.wW2 = v3())).copy(w).applyQuaternion(q), vp = (T.vp2 || (T.vp2 = v3())).crossVectors(wW, r).add(v);
       if (!this.crashed && (vp.y < -3.5 || pen > 1.2)) { this.absturz(); return; }   /* hart aufgeschlagen; leichtes Aufsetzen (z. B. Heck beim Abheben) = nur schleifen */

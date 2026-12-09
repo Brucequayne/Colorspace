@@ -129,7 +129,7 @@ export class Vegetation {
     return true;
   }
   // Liegt der Punkt dort, wo früher nicht gepflanzt werden durfte (Straße mit Abstand, Grundstück)? Solche Pflanzen sind „frei“ und bleiben beim Straßenbau stehen
-  blocked(g, x, z) { const w = this.world; return w.roadDist(x, z) < 1.3 + g.road || !!(w.onPlot && w.onPlot(x, z, 1)); }
+  blocked(g, x, z) { const w = this.world; return w.roadDist(x, z) < 1.3 + g.road || !!(w.onPlot && w.onPlot(x, z, 1)) || !!(w.bauten && w.bauten.belegt(x, z, 0.8)); }
   // Pinseln: Anzahl aus Dichte (je 100 m²) × Fläche × Zeit
   paint(g, x, z, r, dt, R) {
     this.acc = (this.acc || 0) + g.dens / 100 * Math.PI * r * r * dt * 1.4;
@@ -137,6 +137,7 @@ export class Vegetation {
     for (let i = 0; i < n; i++) {
       const a = R() * Math.PI * 2, d = Math.sqrt(R()) * r, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, t = this.pick(g, R);
       if (!t || !this.ok(g, px, pz, true) || !this.free(px, pz, TYPES[t].sp, g.sp == null ? 1 : g.sp)) continue;
+      if (this.world.bauten && this.world.bauten.belegt(px, pz, 0.8)) continue;   /* nicht in Gebäude (seit v0.15) */
       const fre = this.blocked(g, px, pz) ? 1 : 0, seed = ROTMAX[t] ? 1 + Math.floor(R() * 900) : 0;   // Steine: zufällige Raumdrehung bzw. Kippung (seit v0.20.1)
       this.add(t, px, pz, R() * 6.2 + TAU * (fre + 2 * seed), g.smin + R() * (g.smax - g.smin));
     }
@@ -147,6 +148,15 @@ export class Vegetation {
     Object.keys(this.inst).forEach((t) => {
       if (only && only.indexOf(t) < 0) return;
       const a = this.inst[t], o = []; for (let k = 0; k < a.length; k += 4) { const dx = a[k] - x, dz = a[k + 1] - z; if (dx * dx + dz * dz > r * r) o.push(a[k], a[k + 1], a[k + 2], a[k + 3]); }
+      if (o.length !== a.length) { this.inst[t] = o; this.dirty[t] = true; hit = true; }
+    });
+    if (hit) this.rebuildGrid();
+  }
+  // Pflanzen im Kreis entfernen, für die fn(x, z) zutrifft (Gebäude-Pinsel, seit v0.15)
+  eraseWhere(x, z, r, fn) {
+    let hit = false;
+    Object.keys(this.inst).forEach((t) => {
+      const a = this.inst[t], o = []; for (let k = 0; k < a.length; k += 4) { const dx = a[k] - x, dz = a[k + 1] - z; if (dx * dx + dz * dz > r * r || !fn(a[k], a[k + 1])) o.push(a[k], a[k + 1], a[k + 2], a[k + 3]); }
       if (o.length !== a.length) { this.inst[t] = o; this.dirty[t] = true; hit = true; }
     });
     if (hit) this.rebuildGrid();
