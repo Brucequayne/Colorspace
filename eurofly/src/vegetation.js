@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { L2, tl, clamp, DEG } from "ef/core.js";
 import { MODELS } from "ef/models.js";
+import { LODG, LOD_DATEI, lodLaden } from "ef/veglod.js";
 
 // sp = Mindestabstand, col = Kollisionsradius bei Größe 1 (0 = keine Kollision; bei Bäumen nur der Stamm), blades = Gras aus Halmen
 export const TYPES = {
@@ -26,6 +27,12 @@ export const TYPES = {
   boulder: { n: L2("Großer Felsbrocken", "Boulder"), sp: 3.2, shadow: true, sway: 0, col: 1.55 },
   cliff: { n: L2("Fels (größer als ein Auto)", "Rock (larger than a car)"), sp: 5.5, shadow: true, sway: 0, col: 2.9 }
 };
+// Nur-Low-Detail-Varianten (seit v0.15.5): gleiche Werte wie das normale Modell, aber immer als LOD gezeichnet (für die Pinsel „… (low detail)“)
+Object.keys(LOD_DATEI).forEach((b) => { const B = TYPES[b]; TYPES[b + "_l"] = Object.assign({}, B, { n: L2(B.n.de + " (low detail)", B.n.en + " (low detail)"), lodOnly: b }); });
+const LODT = {};   /* normale Typen, die ein LOD haben */
+Object.keys(LOD_DATEI).forEach((b) => { LODT[b] = true; });
+const LOD_TILE = 400;   /* Kachelgröße für Bäume/Steine mit LOD (m) */
+const LOD_ENTF = { low: 0, mid: 1000, high: 4000 };   /* ab dieser Entfernung zur Kamera wird das LOD gezeigt (low: überall nur LOD) */
 // rot-Feld (seit v0.20.1, Format bleibt gleich): rot = Drehung (0–6,2) + 2π · code; code = frei (Bit 0) + 2 · Zufallszahl der Steinlage (0 = keine Kippung)
 // frei = mit dem Pinsel auf Straße oder Grundstück gemalt: wird beim Umbauen der Straße nicht mehr entfernt
 const TAU = Math.PI * 2, ROTMAX = { rock: 9, stonem: 9, stones: 9, pebbles: 9, boulder: 0.5, cliff: 0.45, slab: 0.2 };   // 9 = beliebig im Raum gedreht, sonst maximale Kippung (rad)
@@ -46,7 +53,9 @@ export const DEFAULT_GROUPS = [
   { id: "g3", n: "Wiese", items: [{ t: "grass", p: 40 }, { t: "grassshort", p: 25 }, { t: "grasslong", p: 15 }, { t: "grassdry", p: 8 }, { t: "flowers", p: 12 }], dens: 55, smin: 0.8, smax: 1.3, slopeMin: 0, slope: 35, road: 0.5 },
   { id: "g5", n: "Wildes Gras", items: [{ t: "grasslong", p: 45 }, { t: "grass", p: 25 }, { t: "grassdark", p: 15 }, { t: "grassdry", p: 15 }], dens: 75, smin: 0.85, smax: 1.4, slopeMin: 0, slope: 40, road: 0.5 },
   { id: "g6", n: "Steine gemischt", items: [{ t: "pebbles", p: 40 }, { t: "stones", p: 25 }, { t: "stonem", p: 18 }, { t: "boulder", p: 12 }, { t: "cliff", p: 5 }], dens: 4, smin: 0.7, smax: 1.4, slopeMin: 0, slope: 70, road: 2 },
-  { id: "g4", n: "Felsen", items: [{ t: "boulder", p: 50 }, { t: "cliff", p: 30 }, { t: "slab", p: 20 }], dens: 1, smin: 0.7, smax: 1.5, slopeMin: 0, slope: 80, road: 3 }
+  { id: "g4", n: "Felsen", items: [{ t: "boulder", p: 50 }, { t: "cliff", p: 30 }, { t: "slab", p: 20 }], dens: 1, smin: 0.7, smax: 1.5, slopeMin: 0, slope: 80, road: 3 },
+  { id: "g7", n: "Nadelwald (low detail)", items: [{ t: "pine_l", p: 55 }, { t: "fir_l", p: 30 }, { t: "bush_l", p: 10 }, { t: "rock_l", p: 5 }], dens: 3, smin: 0.85, smax: 1.25, slopeMin: 0, slope: 38, road: 3 },
+  { id: "g8", n: "Laubwald (low detail)", items: [{ t: "oak_l", p: 50 }, { t: "birch_l", p: 25 }, { t: "bush_l", p: 25 }], dens: 2.5, smin: 0.85, smax: 1.2, slopeMin: 0, slope: 32, road: 3 }
 ];
 
 export class Vegetation {
@@ -60,20 +69,33 @@ export class Vegetation {
     // davor schrumpfen die Halme weich weg. limit = false (Map-Editor): alles sichtbar
     this.dist = { value: 200 }; this.limit = true;
     Object.keys(TYPES).forEach((t) => { this.inst[t] = []; });
+    /* LOD (seit v0.15.5): Modus und Modelle; die Dateien laden im Hintergrund, danach werden betroffene Typen neu gebaut */
+    this.lodMode = "mid"; this.lodD = { value: LOD_ENTF.mid }; this.lodReady = false; this.lodKey = null;
+    lodLaden().then((n) => { this.lodReady = n > 0; Object.keys(TYPES).forEach((t) => { if ((LODT[t] || TYPES[t].lodOnly) && this.inst[t].length) this.dirty[t] = true; }); });
+  }
+  /* Objekt-Detail der Grafikeinstellung: low = nur LOD, mid = LOD ab 1 km, high = LOD ab 4 km */
+  setLod(m) {
+    if (!(m in LOD_ENTF)) m = "mid"; if (m === this.lodMode) return; this.lodMode = m; this.lodD.value = LOD_ENTF[m]; this.lodKey = null; this.culled = null;
+    Object.keys(TYPES).forEach((t) => { if ((LODT[t] || TYPES[t].lodOnly) && this.inst[t].length) this.dirty[t] = true; });
   }
   name(t) { return tl(TYPES[t].n); }
-  geoOf(t) { if (!this.geo[t]) this.geo[t] = MODELS[t](); return this.geo[t]; }
-  matOf(t) {
-    if (this.mat[t]) return this.mat[t];
+  geoOf(t) { if (!this.geo[t]) this.geo[t] = TYPES[t].lodOnly ? (LODG[TYPES[t].lodOnly] || MODELS[TYPES[t].lodOnly]()) : MODELS[t](); return this.geo[t]; }
+  lodGeo(t) { return LODG[t] || null; }
+  matOf(t, kind) {
+    const mk = kind ? t + ":" + kind : t; if (this.mat[mk]) return this.mat[mk];
     const bl = TYPES[t].blades, m = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: !bl, side: bl ? THREE.DoubleSide : THREE.FrontSide }), sway = TYPES[t].sway, U = this;
     if (bl) m.emissive = new THREE.Color(0x10180A);   // Gras etwas Eigenleuchten, damit es im Schatten nicht schwarz wird
     const small = TYPES[t].sp < BIG;
-    if (sway || small) m.onBeforeCompile = (sh) => {
+    if (sway || small || kind) m.onBeforeCompile = (sh) => {
       // Gras: Rückseiten der Halme nicht abdunkeln (sonst kehrt sich die Normale nach unten um → schwarze Flecken)
       if (bl) sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_begin>", THREE.ShaderChunk.normal_fragment_begin.replace(/gl_FrontFacing \? 1\.0 : - 1\.0/, "1.0"));   // Wind: Höhe × Windstärke × Typ in Windrichtung, Böen mit Phase je Pflanze aus ihrer Lage
       sh.uniforms.uTime = U.time; sh.uniforms.uWind = U.wind; sh.uniforms.uWindDir = U.windDir; sh.uniforms.uDist = U.dist;
       // Kleinkram: ab 80 % der Sichtweite weich wegschrumpfen
       if (small) sh.vertexShader = "uniform float uDist;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n#ifdef USE_INSTANCING\n{ float gd = distance(cameraPosition.xz, (modelMatrix * instanceMatrix[3]).xz); transformed *= 1.0 - smoothstep(uDist * 0.8, uDist, gd); }\n#endif");
+      if (kind) {   /* LOD-Umschaltung je Pflanze nach Entfernung zur Kamera: full verschwindet jenseits, lod diesseits der Grenze (seit v0.15.5) */
+        sh.uniforms.uLodD = U.lodD;
+        sh.vertexShader = "uniform float uLodD;\n" + sh.vertexShader.replace("#include <project_vertex>", "#ifdef USE_INSTANCING\n{ float lgd = distance(cameraPosition.xz, (modelMatrix * instanceMatrix[3]).xz); " + (kind === "full" ? "if (lgd > uLodD) transformed *= 0.0;" : kind === "lod" ? "if (lgd < uLodD) transformed *= 0.0;" : "") + " }\n#endif\n#include <project_vertex>");
+      }
       if (!sway) return;
       sh.vertexShader = "uniform float uTime;uniform float uWind;uniform vec2 uWindDir;\n" + sh.vertexShader.replace("#include <begin_vertex>",
         "#include <begin_vertex>\n#ifdef USE_INSTANCING\nfloat wph = instanceMatrix[3].x * 0.17 + instanceMatrix[3].z * 0.13;\nfloat wy = max(0.0, position.y);\nfloat wk = wy * uWind * " + sway.toFixed(2) + ";\n" +
@@ -81,8 +103,8 @@ export class Vegetation {
         "vec2 wo = uWindDir * (0.035 + sin(uTime * 1.9 + wph) * 0.03) * gust + vec2(-uWindDir.y, uWindDir.x) * sin(uTime * 3.1 + wph * 1.7) * 0.012;\n" +
         "vec3 wl = (inverse(mat3(instanceMatrix)) * vec3(wo.x, 0.0, wo.y)) * wk;\ntransformed += wl;\n#endif");
     };
-    m.customProgramCacheKey = () => "veg-" + t;   // je Typ eigenes Programm (Wind-Stärke steht im Shader)
-    return (this.mat[t] = m);
+    m.customProgramCacheKey = () => "veg-" + mk;   // je Typ eigenes Programm (Wind-Stärke steht im Shader)
+    return (this.mat[mk] = m);
   }
   key(x, z) { return Math.floor(x / 2) + "," + Math.floor(z / 2); }
   addGrid(t, k) { const a = this.inst[t], gk = this.key(a[k], a[k + 1]); let l = this.grid.get(gk); if (!l) this.grid.set(gk, (l = [])); l.push(t, a[k], a[k + 1], a[k + 3]); }
@@ -138,7 +160,7 @@ export class Vegetation {
       const a = R() * Math.PI * 2, d = Math.sqrt(R()) * r, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, t = this.pick(g, R);
       if (!t || !this.ok(g, px, pz, true) || !this.free(px, pz, TYPES[t].sp, g.sp == null ? 1 : g.sp)) continue;
       if (this.world.bauten && this.world.bauten.belegt(px, pz, 0.8)) continue;   /* nicht in Gebäude (seit v0.15) */
-      const fre = this.blocked(g, px, pz) ? 1 : 0, seed = ROTMAX[t] ? 1 + Math.floor(R() * 900) : 0;   // Steine: zufällige Raumdrehung bzw. Kippung (seit v0.20.1)
+      const fre = this.blocked(g, px, pz) ? 1 : 0, seed = ROTMAX[TYPES[t].lodOnly || t] ? 1 + Math.floor(R() * 900) : 0;   // Steine: zufällige Raumdrehung bzw. Kippung (seit v0.20.1)
       this.add(t, px, pz, R() * 6.2 + TAU * (fre + 2 * seed), g.smin + R() * (g.smax - g.smin));
     }
   }
@@ -176,9 +198,10 @@ export class Vegetation {
   build(t) {
     this.dirty[t] = false;
     const a = this.inst[t], n = a.length / 4, old = this.meshes[t];
-    if (old) { [].concat(old).forEach((o) => { this.group.remove(o); o.dispose(); }); }
+    if (old) { (old.list || [].concat(old)).forEach((o) => { this.group.remove(o); o.dispose(); }); }
     if (!n) { this.meshes[t] = null; return; }
     if (TYPES[t].sp < BIG) { this.buildTiles(t); return; }
+    if ((LODT[t] || TYPES[t].lodOnly) && (this.lodReady || TYPES[t].lodOnly)) { this.buildLod(t); return; }
     const m = new THREE.InstancedMesh(this.geoOf(t), this.matOf(t), n), T = this.world.terrain, mx = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), sc = new THREE.Vector3(), p = new THREE.Vector3();
     for (let i = 0; i < n; i++) {
       const k = i * 4; orient(q, t, a[k + 2]); sc.setScalar(a[k + 3]);
@@ -186,6 +209,25 @@ export class Vegetation {
     }
     m.castShadow = TYPES[t].shadow; m.receiveShadow = true; m.computeBoundingSphere();
     this.group.add(m); this.meshes[t] = m;
+  }
+  // Bäume und Steine mit LOD (seit v0.15.5): Kacheln von 400 m, je Kachel ein Mesh mit dem normalen Modell und eines mit dem LOD (gleiche Matrizen!).
+  // Nur-LOD-Typen („_l“) und die Einstellung „niedrig“ bauen nur das LOD. Welches gezeigt wird, entscheidet cull() nach Kamera-Entfernung.
+  buildLod(t) {
+    const a = this.inst[t], T = this.world.terrain, B = new Map(), list = [], base = TYPES[t].lodOnly || t, nurLod = !!TYPES[t].lodOnly || this.lodMode === "low";
+    for (let k = 0; k < a.length; k += 4) { const key = Math.floor(a[k] / LOD_TILE) + "," + Math.floor(a[k + 1] / LOD_TILE); let l = B.get(key); if (!l) B.set(key, (l = [])); l.push(k); }
+    const mx = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3(), lg = LODG[base];
+    B.forEach((l, key) => {
+      const kk = key.split(",").map(Number), cx = (kk[0] + 0.5) * LOD_TILE, cz = (kk[1] + 0.5) * LOD_TILE;
+      const mk = (geo, mat, lod) => {
+        const m = new THREE.InstancedMesh(geo, mat, l.length);
+        l.forEach((k, i) => { orient(q, base, a[k + 2]); sc.setScalar(a[k + 3]); p.set(a[k], T.heightAt(a[k], a[k + 1]) - 0.08 * a[k + 3], a[k + 1]); mx.compose(p, q, sc); m.setMatrixAt(i, mx); });
+        m.castShadow = lod ? (nurLod && TYPES[t].shadow) : TYPES[t].shadow; m.receiveShadow = true; m.computeBoundingSphere(); m.userData = { cx: cx, cz: cz, lod: lod, nurLod: nurLod }; this.group.add(m); list.push(m);
+      };
+      if (!nurLod) mk(this.geoOf(t), this.matOf(t, "full"), false);
+      if (lg) mk(lg, this.matOf(base, nurLod ? "lodlow" : "lod"), true);
+      else if (nurLod) mk(this.geoOf(t), this.matOf(t), true);
+    });
+    this.meshes[t] = { list: list }; this.culled = null; this.lodKey = null;
   }
   // Kleinkram in Kacheln (TILE × TILE m) bauen
   buildTiles(t) {
@@ -202,7 +244,19 @@ export class Vegetation {
   }
   setDist(d) { this.dist.value = d > 0 ? d : 1e6; this.culled = null; }
   // Kacheln außerhalb der Sichtweite ausblenden (jedes Bild, nur wenn sich die Kamera eine Kachel weit bewegt hat)
+  lodCull(cam) {
+    const thr = this.lodD.value, H = LOD_TILE / 2;
+    Object.keys(this.meshes).forEach((t) => {
+      const M2 = this.meshes[t]; if (!M2 || !M2.list) return;
+      M2.list.forEach((m) => {
+        const u = m.userData; if (u.nurLod) { m.visible = true; return; }
+        const dx = Math.abs(u.cx - cam.x), dz = Math.abs(u.cz - cam.z), dmin = Math.hypot(Math.max(0, dx - H), Math.max(0, dz - H)), dmax = Math.hypot(dx + H, dz + H);
+        m.visible = u.lod ? dmax >= thr : dmin < thr;
+      });
+    });
+  }
   cull(cam) {
+    const k2 = Math.round(cam.x / 40) + "," + Math.round(cam.z / 40) + "," + this.lodD.value + "," + this.lodMode; if (k2 !== this.lodKey) { this.lodKey = k2; this.lodCull(cam); }
     const lim = this.limit ? this.dist.value : 1e6, key = Math.round(cam.x / 8) + "," + Math.round(cam.z / 8) + "," + lim;
     if (key === this.culled) return; this.culled = key;
     const r = lim + TILE * 0.75;

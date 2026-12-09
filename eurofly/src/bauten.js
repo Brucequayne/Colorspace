@@ -14,7 +14,7 @@ export const STILE = [
 export const TYPEN = {}; STILE.forEach((S) => S.typen.forEach((T) => { T.stil = S.id; T.url = BASIS + S.dir + T.file; TYPEN[T.id] = T; }));
 
 // ---------- .glb lesen (ohne Zusatz-Bibliothek): Knoten mit Drehung/Verschiebung/Maßstab, Dreiecke, Normalen, Material-Grundfarbe ----------
-function glbLesen(buf) {
+export function glbLesen(buf) {
   const dv = new DataView(buf); if (dv.getUint32(0, true) !== 0x46546C67) throw new Error("keine glb-Datei");
   let off = 12, json = null, bin = null;
   while (off < buf.byteLength) { const len = dv.getUint32(off, true), typ = dv.getUint32(off + 4, true); if (typ === 0x4E4F534A) json = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, off + 8, len))); else if (typ === 0x004E4942) bin = buf.slice(off + 8, off + 8 + len); off += 8 + len; }

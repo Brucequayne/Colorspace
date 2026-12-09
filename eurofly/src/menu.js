@@ -10,7 +10,7 @@ addTexts({
   mSub: L2("Pre-Alpha · Flugzeug-Ersteller und Testflug", "Pre-alpha · aircraft creator and test flight"),
   mFly: L2("Testflug", "Test flight"), mPlanes: L2("Flugzeug-Ersteller", "Aircraft creator"), mEditor: L2("Map-Editor", "Map editor"), mSet: L2("Einstellungen", "Settings"),
   mHangar: L2("Hangar (kommt später)", "Hangar (coming later)"),
-  sShadow: L2("Schatten", "Shadows"), sOff: L2("Aus", "Off"), sLow: L2("Niedrig", "Low"), sMid: L2("Mittel", "Medium"), sHigh: L2("Hoch", "High"), sScale: L2("Auflösung", "Resolution"),
+  sShadow: L2("Schatten", "Shadows"), sOff: L2("Aus", "Off"), sLow: L2("Niedrig", "Low"), sMid: L2("Mittel", "Medium"), sHigh: L2("Hoch", "High"), sScale: L2("Auflösung", "Resolution"), sObj: L2("Objekt-Detail", "Object detail"), sObjH: L2("Niedrig: nur Low-Detail-Modelle · Mittel: Low Detail ab 1 km · Hoch: Low Detail ab 4 km (Bäume und Steine)", "Low: low-detail models only · Medium: low detail from 1 km · High: low detail from 4 km (trees and rocks)"),
   mBack: L2("Zurück zu Color Space", "Back to Color Space"), mFoot: L2("Euro Flight Simulator v{v} · Testfläche 24 × 24 km", "Euro Flight Simulator v{v} · test area 24 × 24 km"),
   mPlane: L2("Aktuelles Flugzeug: {n}", "Current aircraft: {n}")
 });
@@ -28,7 +28,7 @@ export class Menu {
       '<button class="ef-mb" disabled>' + t("mHangar") + "</button>" +
       '<details class="ef-set"><summary>' + t("mSet") + "</summary>" +
       "<label>" + t("sShadow") + "</label>" + seg("shadows", [[false, "sOff"], ["low", "sLow"], ["mid", "sMid"], ["high", "sHigh"]]) +
-      "<label>" + t("sScale") + "</label>" + seg("scale", [[0.6, "60 %"], [0.8, "80 %"], [1, "100 %"]]) + "</details>" +
+      "<label>" + t("sScale") + "</label>" + seg("scale", [[0.6, "60 %"], [0.8, "80 %"], [1, "100 %"]]) + "<label>" + t("sObj") + "</label>" + seg("objDetail", [["low", "sLow"], ["mid", "sMid"], ["high", "sHigh"]]) + '<p class="ef-dim">' + t("sObjH") + "</p></details>" +
       '<a class="ef-mlink" href="#">← ' + t("mBack") + "</a></div>" +
       '<div class="ef-mfoot"><span>' + t("mFoot").replace("{v}", PR.VERSION) + "</span></div>");
     app.ui.appendChild(this.root);
@@ -41,7 +41,7 @@ export class Menu {
   }
   click(e) {
     const sb = e.target.closest("[data-set]");
-    if (sb) { const k = sb.getAttribute("data-set"), raw = sb.getAttribute("data-v"), v = raw === "false" ? false : raw === "true" ? true : isNaN(+raw) ? raw : +raw; const S = this.app.settings; S[k] = v; store.set(KEYS.settings, S); this.app.engine.quality({ shadows: S.shadows, scale: S.scale, shadowDist: S.shadowDist || "near" }); sb.parentNode.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === sb))); return; }
+    if (sb) { const k = sb.getAttribute("data-set"), raw = sb.getAttribute("data-v"), v = raw === "false" ? false : raw === "true" ? true : isNaN(+raw) ? raw : +raw; const S = this.app.settings; S[k] = v; store.set(KEYS.settings, S); this.app.engine.quality({ shadows: S.shadows, scale: S.scale, shadowDist: S.shadowDist || "near" }); if (this.app.world) this.app.world.veg.setLod(S.objDetail); sb.parentNode.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === sb))); return; }
     if (e.target.closest(".ef-mlink")) { e.preventDefault(); location.hash = ""; return; }
     const b = e.target.closest("[data-m]"); if (!b) return; const m = b.getAttribute("data-m");
     if (m === "flight") this.app.go("flight"); else if (m === "planes") this.app.go("planes"); else if (m === "editor") this.app.go("editor");

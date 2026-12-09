@@ -736,12 +736,12 @@ export function mount(host, lang, stamp) {
   host.innerHTML = "";
   const root = el("div", "ef-root"); host.appendChild(root);
   const engine = new Engine(root), ui = el("div", "ef-ui"); root.appendChild(ui);
-  const settings = Object.assign({ shadows: "low", scale: 1, grass: 100, shadowDist: "near" }, store.get(KEYS.settings, {}));
+  const settings = Object.assign({ shadows: "low", scale: 1, grass: 100, shadowDist: "near", objDetail: "mid" }, store.get(KEYS.settings, {}));
   engine.quality({ shadows: settings.shadows, scale: settings.scale, shadowDist: settings.shadowDist || "near" });
   const world = new World(engine);
   const cur = savedIsCurrent(), ok = !!(cur && world.fromJSON(cur));
   const app = A = { engine: engine, world: world, ui: ui, root: root, input: new Input(), settings: settings, lang: PR.lang, mode: null, modeName: "", raf: 0, last: performance.now() };
-  world.veg.setDist(settings.grass);
+  world.veg.setDist(settings.grass); world.veg.setLod(settings.objDetail);
   app.go = (name, opts) => {
     if (app.mode) app.mode.dispose();
     app.modeName = name; ui.setAttribute("data-mode", name);

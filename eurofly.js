@@ -11,6 +11,7 @@
     "terrain.js",     // Gelände (bis 24 × 24 km)
     "road.js",        // Straßen = Landebahnen und Rollwege
     "junction.js",    // Kreuzungen und Einmündungen
+    "veglod.js",      // Low-Detail-Modelle für Bäume und Steine (seit v0.15.5)
     "bauten.js",      // Gebäude-Pinsel: Häuser aus .glb (Stile, Instancing, Kollision)
     "models.js",      // Low-Poly-Modelle: Bäume, Steine, Gras
     "vegetation.js",  // Vegetation

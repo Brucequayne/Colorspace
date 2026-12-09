@@ -128,3 +128,11 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - Fans: `triebwerkFans` (planemesh.js) trennt die Fan-Flächen vom Triebwerksnetz; `P.fans[{node, dir, a}]`, Drehung in flight.js (`fanW`, 1,5 + 13·n rad/s, gedeckelt gegen Bildtempo-Effekte).
 - Räder: `reifenGruppen`/`reifenTeile` teilen ein Reifen-Netz in zusammenhängende Räder, jedes mit eigener Mitte (y, z) und Drehachse; `L.tyres[{m, R}]`. `b.R` = größte Tiefe unter der Achse. Editor-Knopf „Reifen duplizieren“ (`reifenDuplizieren` in planebau.js).
 - Reifenquietschen: Sound beim Start geladen (`Flight.ladeReifen`), Bedingung `airT > 0.2` und 0,35 s Pause je Rad.
+
+## v0.15.5: LOD-Vegetation (`veglod.js`)
+
+- Dateien `eurofly/assets/vegetation/lod/<Name>_LOD.glb`; Zuordnung `LOD_DATEI` (Kiefer→pine, Tanne→fir, Laubbaum→oak, Birke→birch, Busch→bush, Stein→rock, Felsen→cliff). Neue LODs: Datei dorthin legen und in `LOD_DATEI` eintragen (Art `baum` oder `fels`).
+- `anpassen()` skaliert das LOD auf die Maße des normalen Modells (Bäume: Höhe und Breite getrennt, Unterkante/Mitte; Fels: gleichmäßig auf mittlere Kantenlänge). Faktoren zur Kontrolle in `LOD_MASS`.
+- vegetation.js: Typen mit `_l` (`lodOnly`) = immer LOD; `buildLod` baut Kacheln (400 m) mit Voll- und LOD-Mesh (gleiche Matrizen); Shader schaltet je Pflanze nach Kameraabstand (`uLodD`); `lodCull` blendet Kacheln aus. `setLod(low|mid|high)` = 0 / 1000 / 4000 m. Einstellung `objDetail` im Hauptmenü.
+- Pinsel-Gruppen g7/g8 „(low detail)“. Typen ohne LOD (Gras, Boulder, Mittlerer Stein, Felsplatte …) bleiben immer normal.
+- Fans: `triebwerkTris(m, "weg")` lässt die Fan-Fläche ganz weg (Fan = eigenes drehendes Teil).

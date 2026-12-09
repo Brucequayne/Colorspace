@@ -105,9 +105,9 @@ function fanCheck(M, f) {
 export function istFanFlaeche(m, f) { return fanCheck(gedreht(m), f); }
 export function fanFlaecheGedreht(M, f) { return fanCheck(M, f); }
 export function triebwerkTris(m, ohneFan) {
-  const M = gedreht(m), fan = new Set(); M.f.forEach((f, i) => { if (f.rim && fanCheck(M, f) && !ohneFan) fan.add(i); });
+  const M = gedreht(m), fan = new Set(), weg = ohneFan === "weg"; M.f.forEach((f, i) => { if (f.rim && fanCheck(M, f) && (!ohneFan || weg)) fan.add(i); });   /* "weg" (v0.15.5): Fan-Fläche ganz weglassen, weil der Fan als eigenes drehendes Teil kommt (vorher blieb eine Scheibe stehen und verdeckte ihn) */
   const rest = meshTris({ p: M.p, f: M.f.filter((_, i) => !fan.has(i)).map((f) => (f.rim ? Object.assign({}, f, { rim: null }) : f)) }, false);
-  fan.forEach((i) => { const f = M.f[i]; felgeTris(M, Object.assign({}, f, { rim: Object.assign({ sp: RIM_FAN.sp }, f.rim) })).forEach((t) => rest.push(t)); });   /* ältere Fans bekommen den Spinner auch */
+  if (!weg) fan.forEach((i) => { const f = M.f[i]; felgeTris(M, Object.assign({}, f, { rim: Object.assign({ sp: RIM_FAN.sp }, f.rim) })).forEach((t) => rest.push(t)); });   /* ältere Fans bekommen den Spinner auch */
   return rest.map((t) => ({ q: t.q.map(back), f: t.f }));
 }
 const spiegelTris = (tris) => tris.map((t) => { const q = t.q.map((v) => [-v[0], v[1], v[2]]); return { q: [q[0], q[2], q[1]], f: t.f }; });
@@ -240,7 +240,7 @@ export function flugzeugAusModell(d, renderer) {
   let c = CACHE.get(key);
   if (!c) {
     const rad = (t, N) => reifenTeile(t).map((w) => ({ c: w.c, R: w.R, g: [tireGeo(feinReifen(w.t, N), renderer, false), tireGeo(feinReifen(w.t, N), renderer, true)] })), tf = rad(m.tf, 32), tr = rad(m.tr, 48);
-    c = { prop: istProp(m) ? [propGeo(propParams(m), renderer, false), propGeo(propParams(m), renderer, true)] : null, body: glatt(bodyGeo({ body: m.body, archOn: false }, renderer)), wing: glatt(bodyGeo({ body: m.wing, archOn: false }, renderer)), htail: glatt(bodyGeo({ body: m.htail, archOn: false }, renderer)), vtail: glatt(bodyGeo({ body: m.vtail, archOn: false }, renderer)), eng: [glatt(triebwerkGeo(m.eng, renderer, false, true)), glatt(triebwerkGeo(m.eng, renderer, true, true))], fans: istProp(m) ? [[], []] : [triebwerkFans(m.eng, renderer, false), triebwerkFans(m.eng, renderer, true)],
+    c = { prop: istProp(m) ? [propGeo(propParams(m), renderer, false), propGeo(propParams(m), renderer, true)] : null, body: glatt(bodyGeo({ body: m.body, archOn: false }, renderer)), wing: glatt(bodyGeo({ body: m.wing, archOn: false }, renderer)), htail: glatt(bodyGeo({ body: m.htail, archOn: false }, renderer)), vtail: glatt(bodyGeo({ body: m.vtail, archOn: false }, renderer)), eng: [glatt(triebwerkGeo(m.eng, renderer, false, istProp(m) ? true : "weg")), glatt(triebwerkGeo(m.eng, renderer, true, istProp(m) ? true : "weg"))], fans: istProp(m) ? [[], []] : [triebwerkFans(m.eng, renderer, false), triebwerkFans(m.eng, renderer, true)],
       tf: tf, tr: tr, leg: beinGeo() };
     CACHE.set(key, c); if (CACHE.size > 4) CACHE.delete(CACHE.keys().next().value);
   }
