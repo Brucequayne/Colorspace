@@ -11,7 +11,7 @@
 // weggedrückt und läuft mit einer Böschung (fall) wieder in die Grundhöhe über. Ohne Anpassung entsteht über Senken
 // automatisch eine Betonbrücke (Fahrbahnplatte, Brüstungen, Pfeiler).
 import * as THREE from "three";
-import { clamp, lerp, smooth, DEG, hash2 } from "rc/core.js";
+import { clamp, lerp, smooth, DEG, hash2, vnoise } from "rc/core.js";
 
 const COL = { asphalt: new THREE.Color("#3D3E41"), line: new THREE.Color("#E9E7E1"), red: new THREE.Color("#C42F26"), white: new THREE.Color("#EDEDEA"), skirt: new THREE.Color("#55524D"), dark: new THREE.Color("#1C1C1E") };
 const STEP = 2;    // Abstand der Querschnitte in Metern
@@ -27,8 +27,18 @@ export const TYPEN = {
   ein: { w: 3.4, lanes: 1, one: true, gw: false }, "ein-gw": { w: 3.4, lanes: 1, one: true, gw: true },
   rad: { w: 1.8, bike: true, gw: false },
   // Rennstrecke (seit Raycrr v0.13): saubere Fahrbahn ohne Mittellinie, Breite (tw) und Curbs (kmode, kw) je Straße einstellbar
-  strecke: { w: 12, lanes: 0, track: true, gw: false }
+  strecke: { w: 12, lanes: 0, track: true, gw: false },
+  // Schotter- und Kiespiste (seit Raycrr v0.22): ohne Linien und Curbs, Breite (tw) und Tiefe der Spurrillen (gd, cm) je Straße einstellbar
+  schotter: { w: 5, lanes: 0, gravel: "schotter", gw: false }, kies: { w: 5, lanes: 0, gravel: "kies", gw: false }
 };
+// Pisten (seit v0.22): Belag, Staub fürs Gelände daneben, Haftung (Asphalt 1,35), Rollwiderstand
+export const GRAVEL = {
+  schotter: { col: new THREE.Color("#BDA06E"), dust: new THREE.Color("#A88E62"), mu: 1.02, rr: 0.022 },
+  kies: { col: new THREE.Color("#A2A09A"), dust: new THREE.Color("#8F8D87"), mu: 0.97, rr: 0.024 }
+};
+export const GD_STD = 15, GW_STD = 5;   /* Tiefe der Unebenheiten (cm) und Breite neuer Pisten (m) */
+const FADE = 14;    // Pisten: so viele Meter vor einer Kreuzung/Brücke wird die Oberfläche linear glatt
+const APRON = 1.6;  // Pisten: Rand läuft so weit nach außen schräg ins Gelände (Mittelwert, ausgefranst)
 export const KMODES = ["aus", "innen", "kurven", "immer"];   // Curbs: keine · Kurven-Innenseite · Kurven beidseitig · überall
 const KR = 160;   // Curbs in Kurven: ab diesem Radius (m) enger
 const BIKE = new THREE.Color("#8E4C44");
@@ -81,7 +91,48 @@ export class Road {
     this.typ = null;       // Straßentyp (seit v0.19, TYPEN), null = alte, frei eingestellte Straße
     this.jz = [];          // Kreuzungs-Bereiche [von, bis] (Streckenlänge): dort zeichnet die Kreuzung, nicht die Straße (seit v0.19.8, junction.js)
     this.jEnd = [false, false];   // Anfang/Ende liegt in einer Kreuzung
+    this.gd = GD_STD;      // Piste: Tiefe der Spurrillen und Unebenheiten in cm (seit v0.22)
+    this.gmat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+    this.gmesh = new THREE.Mesh(new THREE.BufferGeometry(), this.gmat); this.gmesh.receiveShadow = true; this.gmesh.userData.road = true; this.gmesh.visible = false;   // Pisten-Oberfläche (weich schattiert)
   }
+  // ---------- Piste (seit v0.22) ----------
+  gTy() { const TY = this.typ && TYPEN[this.typ]; return TY && TY.gravel ? GRAVEL[TY.gravel] : null; }
+  gSeed() { let h = 7; for (let i = 0; i < this.uid.length; i++) h = (h * 31 + this.uid.charCodeAt(i)) | 0; return (h & 0xffff) + 11; }
+  // Höhe der Oberfläche über der Fahrbahn-Ebene an Streckenposition dd, seitlich o (m), halbe Breite hw, Tiefe k (m).
+  // Zwei Spurrillen im Abstand eines Autos (wandern leicht), Mitte etwas höher, außen höher (dort fährt selten jemand), dazu Buckel und Schlaglöcher.
+  gRaw(dd, o, hw, k, sd) {
+    const N = (x, y, q) => vnoise(x, y, sd + q) * 2 - 1;
+    const wan = N(dd / 23, 0.5, 1) * 0.2 + N(dd / 7, 3.5, 2) * 0.05, oo = o - wan, c = Math.min(0.8, hw * 0.55);
+    const sig = 0.21 + 0.05 * N(dd / 11, 1.5, 3), rd = (x) => Math.exp(-(x * x) / (2 * sig * sig));
+    const rutL = rd(oo + c) * (0.85 + 0.3 * N(dd / 9, 2.5, 4)), rutR = rd(oo - c) * (0.85 + 0.3 * N(dd / 9, 5.5, 5));
+    const crown = 0.3 * Math.exp(-(oo * oo) / 0.18), side = 0.55 * smooth(clamp((Math.abs(oo) - c - 0.25) / 0.9, 0, 1)) * (0.8 + 0.4 * N(dd / 13, o > 0 ? 6.5 : 7.5, 6));
+    const bump = 0.26 * N(dd / 2.3, o / 1.1, 7) + 0.12 * N(dd / 0.9, o / 0.55, 8);
+    const ph = vnoise(dd / 3.8, o / 1.4, sd + 9), hole = ph > 0.66 ? -Math.pow((ph - 0.66) / 0.34, 1.5) * 0.9 : 0;
+    const amp = 0.7 + 0.6 * vnoise(dd / 31, 0.5, sd + 10);
+    /* angehoben: Rillen liegen etwa auf der Fahrbahn-Ebene, Mitte und Ränder darüber – so bleibt das grobe Gelände-Raster überall darunter */
+    return Math.max(k * amp * (crown + side + bump + hole - rutL - rutR) + k * 1.2, 0.012 * Math.min(1, k / 0.03));
+  }
+  // Rand (Bankett) außerhalb der Fahrbahn: Breite je Seite ausgefranst, Höhe von der Kante schräg nach unten ins Gelände
+  gApron(dd, sd) { return APRON * (0.6 + 0.8 * vnoise(dd / 4.5, sd < 0 ? 0.5 : 2.5, this.gSeed() + (sd < 0 ? 30 : 31))); }
+  gApronY(edgeY, t) { return lerp(edgeY, -0.34, Math.pow(clamp(t, 0, 1), 1.15)); }
+  gProf(dd, o, hw, k) {
+    if (k <= 0.0005) return 0; const sd = this.gSeed();
+    if (!this.closed || this.len < 60 || dd < this.len - 20) return this.gRaw(dd, o, hw, k, sd);
+    return lerp(this.gRaw(dd, o, hw, k, sd), this.gRaw(dd - this.len, o, hw, k, sd), smooth(clamp((dd - (this.len - 20)) / 20, 0, 1)));   /* Rundkurs: Anfang und Ende passen zusammen */
+  }
+  // Glätte zur Kreuzung, zur Brücke und zum eingemündeten Ende: 0 = glatt, 1 = volle Tiefe (linear über FADE Meter)
+  gZones() {
+    const Z = this.jz.map((z) => z.slice()), S = this.S, m = S.length;
+    for (let i = 0; i < m; i++) { if (!S[i].br) continue; let j = i; while (j + 1 < m && S[j + 1].br) j++; Z.push([S[i].d - 2, S[j].d + 2]); i = j; }
+    if (!this.closed && this.pts.length > 1) { if (this.jEnd[0] || this.pts[0].j) Z.push([-1e9, 0]); if (this.jEnd[1] || this.pts[this.pts.length - 1].j) Z.push([this.len, 1e9]); }
+    this.gz = Z; return Z;
+  }
+  gFade(dd) {
+    const Z = this.gz || this.gZones(); let m = Infinity;
+    for (const z of Z) for (const k of [0, -1, 1]) { if (k && !this.closed) continue; const x = dd + k * this.len; m = Math.min(m, x >= z[0] && x <= z[1] ? 0 : x < z[0] ? z[0] - x : x - z[1]); }
+    return clamp((m - 1) / FADE, 0, 1);
+  }
+  gDepth(dd) { return (this.gd || 0) / 100 * this.gFade(dd); }
   // Punkt quer zur Fahrbahn: Querschnitt s, Abstand off von der Mitte (+ = rechts), Höhe y über der Fahrbahn
   at(s, off, y) { return new THREE.Vector3(s.p.x + s.r.x * off, s.p.y - off * s.tan + (y || 0), s.p.z + s.r.z * off); }
   // Querschnitt zwischen a und b (f 0…1), exakt wie die Straße an dieser Stelle (seit v0.19.8)
@@ -194,7 +245,7 @@ export class Road {
     }
   }
   // Breite eines Straßentyps (Strecke: einstellbar)
-  tyW() { const TY = this.typ && TYPEN[this.typ]; return TY ? (TY.track ? this.tw : TY.w) : 12; }
+  tyW() { const TY = this.typ && TYPEN[this.typ]; return TY ? (TY.track || TY.gravel ? this.tw : TY.w) : 12; }
   // Curbs der Rennstrecke (seit Raycrr v0.13): aus der Krümmung (Richtungsänderung je Meter) – Innenseite = Seite, zu der die Kurve dreht
   kerbs() {
     const S = this.S, m = S.length, md = this.kmode; if (m < 3) return;
@@ -240,10 +291,26 @@ export class Road {
     const q = this.nearest(x, z); if (!q) return null;
     if (q.over > 0.02 || (this.jz.length && this.inZone(q.dist))) return null;   // hinter dem Ende keine Straße; in Kreuzungen antwortet die Kreuzung (seit v0.19.8)
     const hw = q.w / 2, ad = Math.abs(q.d), sd = q.d < 0 ? -1 : 1, kw = q.curb ? q.kw : 0;
+    const G = this.gTy();
+    if (G && !q.br && ad > hw && q.terr) {   // Piste: schräger Rand (wie gezeichnet); liegt er unter dem Gelände, gilt das Gelände (world.ground)
+      const ap = this.gApron(q.dist, sd); if (ad > hw + ap) return null;
+      const k = this.gDepth(q.dist), t = (ad - hw) / ap, f = (tt) => this.gApronY(this.gProf(q.dist, sd * hw, hw, k), tt);
+      const h2 = q.y - q.d * q.tan + f(t), sl = (f(t + 0.05) - f(t - 0.05)) / (0.1 * ap) * sd;
+      const lat = new THREE.Vector3(q.r.x, -q.tan + sl, q.r.z).normalize(), n = new THREE.Vector3().crossVectors(lat, q.t).normalize(); if (n.y < 0) n.negate();
+      return { h: h2, n: n, kind: "gravel", dist: q.dist, d: q.d, br: false, mu: G.mu * 0.85, rr: G.rr * 1.5, apron: true };
+    }
     if (ad > (q.br ? this.face(q, sd) + 0.05 : hw + kw + (q.sw ? GW : q.curb ? 0 : 0.15))) return null;
     let h = q.y - q.d * q.tan; const kind = q.sw && ad > hw + kw ? "walk" : ad > hw && q.curb && ad <= hw + q.kw ? "curb" : "road";
     if (kind === "curb") h += 0.05 * (ad - hw) / q.kw;
     if (kind === "walk") h += KH;   // Gehweg: 15 cm über der Fahrbahn
+    if (G) {   // Piste (seit v0.22): unebene Oberfläche, Neigung aus der Form (Spurrillen kippen das Rad)
+      const k = q.br ? 0 : this.gDepth(q.dist), e = 0.12, f = (dd, o) => this.gProf(dd, clamp(o, -hw, hw), hw, k);   /* dd ± 0,3: Tiefe k bleibt gleich (Übergang ist ohnehin linear) */
+      h += f(q.dist, q.d);
+      const lat = new THREE.Vector3(q.r.x, -q.tan + (f(q.dist, q.d + e) - f(q.dist, q.d - e)) / (2 * e), q.r.z).normalize();
+      const tg = q.t.clone(); tg.y += (f(q.dist + 0.3, q.d) - f(q.dist - 0.3, q.d)) / 0.6;
+      const n = new THREE.Vector3().crossVectors(lat, tg).normalize(); if (n.y < 0) n.negate();
+      return { h: h, n: n, kind: "gravel", dist: q.dist, d: q.d, br: q.br, mu: G.mu, rr: G.rr };
+    }
     const lat = new THREE.Vector3(q.r.x, -q.tan, q.r.z).normalize(), n = new THREE.Vector3().crossVectors(lat, q.t).normalize();
     if (n.y < 0) n.negate();
     return { h: h, n: n, kind: kind, dist: q.dist, d: q.d, br: q.br };
@@ -272,13 +339,21 @@ export class Road {
     // Liegt ein Punkt unter der hohen Seite, aber nah an der tiefen Kante, ragte diese Linie über die tiefe Kante hinaus.
     // Deshalb liegen Punkte bis 1,5 Rasterzellen vor der tiefen Kante auf Höhe der tiefen Kante (−15 cm) – die Linie bleibt unter der Fahrbahn.
     if (ad <= edge) {
-      const dp = 0.15 + Math.abs(q.tan) * 0.6;   // bei Neigung etwas tiefer (Neigung ändert sich entlang der Straße, das Raster folgt dem nicht exakt)
+      const dp = 0.15 + Math.abs(q.tan) * 0.6 + (this.gTy() ? 0.15 : 0);   /* Piste: tiefer, sonst wirft das Gelände knapp darunter Schattenstreifen auf den hellen Belag */   // bei Neigung etwas tiefer (Neigung ändert sich entlang der Straße, das Raster folgt dem nicht exakt)
       let h = q.y - q.d * q.tan - dp;
       if (q.tan) { const sg = q.tan > 0 ? 1 : -1, toLow = edge - q.d * sg; if (toLow < (cell || 4) * 1.5) h = Math.min(h, q.y - edge * Math.abs(q.tan) - dp); }
       return { h: h, w: 1, under: true, road: this };
     }
-    const he = q.y - Math.sign(q.d) * edge * q.tan - 0.03 + up;   // mit Gehweg: Randstreifen bündig mit dem Gehweg
+    const he = q.y - Math.sign(q.d) * edge * q.tan - (this.gTy() ? 0.18 : 0.03) + up;   /* Piste: Randstreifen etwas tiefer, der schräge Rand läuft hinein */   // mit Gehweg: Randstreifen bündig mit dem Gehweg
     return { h: he, w: ad <= shoulder ? 1 : 1 - smooth((ad - shoulder) / this.fall) };
+  }
+  // Staub neben der Piste fürs Gelände (seit v0.22): Anteil 0…1, ausgefranst
+  dust(x, z) {
+    const G = this.gTy(); if (!G || this.S.length < 2) return 0;
+    const q = this.nearest(x, z); if (!q || (this.jz.length && this.inZone(q.dist))) return 0;
+    const hw = q.w / 2, r = 3.2 + 2.2 * vnoise(q.dist / 6, q.d > 0 ? 1.5 : 4.5, this.gSeed() + 20), ad = Math.hypot(Math.max(0, Math.abs(q.d) - hw), q.over > 0 && !q.endJ ? q.over : 0);
+    if (q.over > 0 && q.endJ) return 0;
+    return ad >= r ? 0 : 1 - smooth(ad / r);
   }
   // Netz bauen (Fahrbahn, weiße Randlinien, rot-weiße Kerbs, Seitenwände, Start/Ziel)
   build() { this.sample(); this.markBridges(); this.buildMesh(); }
@@ -294,7 +369,7 @@ export class Road {
     const quad = (a, b, c, d, col) => { pushTri(a, b, d, col); pushTri(b, c, d, col); };
     const lift = (v, y) => new THREE.Vector3(v.x, v.y + y, v.z);
     const at = (s, off, y) => new THREE.Vector3(s.p.x + s.r.x * off, s.p.y - off * s.tan + (y || 0), s.p.z + s.r.z * off);   // Punkt quer zur Fahrbahn
-    const col = new THREE.Color(), TY = this.typ ? TYPEN[this.typ] : null;
+    const col = new THREE.Color(), TY = this.typ ? TYPEN[this.typ] : null, GV = !!(TY && TY.gravel);
     // Gehweg je Abschnitt und Seite: weglassen, wo er auf der Fahrbahn einer anderen Straße läge (Kreuzung, Einmündung)
     const wcut = S.map((a, i) => { const b = S[(i + 1) % m]; return [-1, 1].map((sd) => { if (!(sd < 0 ? a.sl : a.sr) || !this.cov) return false; const e = a.w / 2 + ((sd < 0 ? a.cl : a.cr) ? a.kw : 0); return [e + 0.3, e + GW * 0.5, e + GW - 0.2].some((o) => { const pa = at(a, sd * o, KH), pb = at(b, sd * o, KH), p2 = pa.lerp(pb, 0.5); return this.onRoad(p2.x, p2.z, p2.y - KH); }); }); });
     for (let i = 0; i < this.segCount(); i++) {
@@ -308,13 +383,13 @@ export class Road {
       col.copy(TY && TY.bike ? BIKE : COL.asphalt).multiplyScalar(0.94 + hash2(i, 0, 5) * 0.1);
       // Kreuzung (seit v0.19): ganz auf der Fahrbahn einer Straße mit Vorrang → eigenen Belag weglassen
       const under = this.cov && [a.L, a.R, b.R, b.L].every((v) => this.onRoad(v.x, v.z, v.y, true));
-      if (!under) quad(a.L, a.R, b.R, b.L, col);
+      if (!under && !GV) quad(a.L, a.R, b.R, b.L, col);
       const cvL = this.cov && this.covered((a.L.x + b.L.x) / 2, (a.L.z + b.L.z) / 2, (a.L.y + b.L.y) / 2), cvR = this.cov && this.covered((a.R.x + b.R.x) / 2, (a.R.z + b.R.z) / 2, (a.R.y + b.R.y) / 2);
       const mid = (o) => { const p = at(a, o, 0).lerp(at(b, o, 0), 0.5); return !(this.cov && this.onRoad(p.x, p.z, p.y)); };
       if (!TY) {   // alte Straßen: weiße Randlinien (0,35 m vom Rand, 0,25 m breit)
         if (!cvL) quad(at(a, -ha + 0.35, 0.015), at(a, -ha + 0.6, 0.015), at(b, -hb + 0.6, 0.015), at(b, -hb + 0.35, 0.015), COL.line);
         if (!cvR) quad(at(a, ha - 0.6, 0.015), at(a, ha - 0.35, 0.015), at(b, hb - 0.35, 0.015), at(b, hb - 0.6, 0.015), COL.line);
-      } else if (!TY.bike) {
+      } else if (!TY.bike && !GV) {
         // Randlinien (12 cm, 20 cm vom Rand), Mittellinie gestrichelt (2-spurig), Pfeile (Einbahnstraße, alle 30 m in Fahrtrichtung)
         if (!cvL && mid(-ha + 0.26)) quad(at(a, -ha + 0.2, 0.015), at(a, -ha + 0.32, 0.015), at(b, -hb + 0.32, 0.015), at(b, -hb + 0.2, 0.015), COL.line);
         if (!cvR && mid(ha - 0.26)) quad(at(a, ha - 0.32, 0.015), at(a, ha - 0.2, 0.015), at(b, hb - 0.2, 0.015), at(b, hb - 0.32, 0.015), COL.line);
@@ -349,7 +424,7 @@ export class Road {
         if (full1 && (!has(nx) || (!this.closed && i === this.segCount() - 1))) quad(B2(eb, y0), B2(eb, KH), B2(eb + GW, KH), B2(eb + GW, y0 - 0.2), CURB);
       }
       // Seitenwände nach unten, damit die Straße nie in der Luft hängt (auf Brücken übernimmt das die Brückenplatte)
-      if (!(a.br && b.br)) {
+      if (!(a.br && b.br) && !(GV && a.terr)) {   // Piste mit Gelände-Anpassung: Rand läuft schräg ins Gelände, keine Seitenwand
         const sk = a.terr ? 1.2 : clamp(Math.max(a.gap, b.gap) + 0.4, 1.2, BR + 0.6);
         quad(lo, lob, lift(lob, -sk), lift(lo, -sk), COL.skirt);
         quad(ro, lift(ro, -sk), lift(rob, -sk), rob, COL.skirt);
@@ -370,7 +445,7 @@ export class Road {
       }
     }
     // Sackgasse (seit v0.19.8): offenes Ende, das nicht in einer Kreuzung liegt, bekommt eine Stirnwand nach unten
-    if (!this.closed) [0, 1].forEach((k) => { if (this.jEnd[k]) return; const s = k ? S[m - 1] : S[0]; if (s.br) return; const l = s.cl ? at(s, -s.w / 2 - (s.kw || CW), 0.06) : s.L, r = s.cr ? at(s, s.w / 2 + (s.kw || CW), 0.06) : s.R; quad(l, r, lift(r, -1.2), lift(l, -1.2), COL.skirt); });
+    if (!this.closed) [0, 1].forEach((k) => { if (this.jEnd[k] || (GV && (k ? S[m - 1] : S[0]).terr)) return; const s = k ? S[m - 1] : S[0]; if (s.br) return; const l = s.cl ? at(s, -s.w / 2 - (s.kw || CW), 0.06) : s.L, r = s.cr ? at(s, s.w / 2 + (s.kw || CW), 0.06) : s.R; quad(l, r, lift(r, -1.2), lift(l, -1.2), COL.skirt); });
     // Start/Ziel: Schachbrett am ersten Querschnitt (nur Hauptstrecke)
     const s0 = S[0], s1 = S[1], cols = 10, rows = this.main ? 2 : 0;
     for (let rr = 0; rr < rows; rr++) for (let c = 0; c < cols; c++) {
@@ -382,6 +457,46 @@ export class Road {
     g.deleteAttribute("normal"); g.computeVertexNormals(); g.computeBoundingSphere();   // altes Normalen-Feld nicht wiederverwenden (andere Länge)
     this.buildWalk(WP, WU);
     this.buildBridges(at);
+    this.buildGravel();
+  }
+  // Pisten-Oberfläche (seit v0.22): Raster ca. 1 m längs × 0,3 m quer, an den Rändern schräg ins Gelände (APRON), weich schattiert
+  buildGravel() {
+    const G = this.gTy(), g = this.gmesh.geometry;
+    if (!G || this.S.length < 2) { g.setIndex(null); g.setAttribute("position", new THREE.Float32BufferAttribute([], 3)); g.setAttribute("color", new THREE.Float32BufferAttribute([], 3)); if (g.attributes.normal) g.deleteAttribute("normal"); this.gmesh.visible = false; return; }
+    this.gZones();
+    const P = [], C = [], I = [], sd = this.gSeed(), col = new THREE.Color();
+    const hw0 = this.tyW() / 2, nr = Math.max(8, Math.ceil(hw0 * 2 / 0.3)), NA = 3, cols = [];
+    for (let k = NA; k >= 1; k--) cols.push([-1, k / NA]); for (let k = 0; k <= nr; k++) cols.push([0, -1 + 2 * k / nr]); for (let k = 1; k <= NA; k++) cols.push([1, k / NA]);
+    const nc = cols.length;
+    const row = (s, dd, ext, drop) => {   // ext: hinter dem Straßenende (m), drop: zusätzliche Absenkung dort
+      const hw = s.w / 2, k = s.br ? 0 : this.gDepth(dd), ap = s.br || !s.terr ? 0 : this.gApron(dd, -1), apR = s.br || !s.terr ? 0 : this.gApron(dd, 1);
+      const eL = this.gProf(dd, -hw, hw, k), eR = this.gProf(dd, hw, hw, k), base = P.length / 3;
+      for (const cq of cols) {
+        let o, y, rut = 0;
+        if (cq[0] === 0) { o = cq[1] * hw; y = this.gProf(dd, o, hw, k); const c = Math.min(0.8, hw * 0.55); rut = Math.exp(-Math.pow(Math.abs(Math.abs(o) - c) / 0.3, 2)); }
+        else { const a2 = cq[0] < 0 ? ap : apR, t = cq[1]; o = cq[0] * (hw + a2 * t); y = this.gApronY(cq[0] < 0 ? eL : eR, t); }   /* ohne Gelände-Anpassung/Brücke: senkrecht nach unten (an die Seitenwand) */
+        y -= drop;
+        const v = this.at(s, o, y); if (ext) { v.x += s.t.x * ext; v.z += s.t.z * ext; }
+        P.push(v.x, v.y, v.z);
+        const sp = hash2(Math.round(v.x * 3), Math.round(v.z * 3), sd + 40), lo = vnoise(v.x / 2.2, v.z / 2.2, sd + 41);
+        col.copy(G.col).multiplyScalar(0.9 + sp * 0.1 + lo * 0.08 - rut * 0.07 * Math.min(1, k * 12));
+        if (cq[0] !== 0) col.lerp(G.dust, cq[1] * 0.7);   /* Rand: loser Schotter, Farbe läuft in den Staub neben der Piste über */
+        C.push(col.r, col.g, col.b);
+      }
+      return base;
+    };
+    const strip = (rows) => { for (let r = 0; r + 1 < rows.length; r++) { const a = rows[r], b = rows[r + 1]; for (let c = 0; c + 1 < nc; c++) I.push(a + c, a + c + 1, b + c, a + c + 1, b + c + 1, b + c);   /* Oberseite zeigt nach oben */ } };
+    const ranges = this.jz.length ? this.pieces(0, this.len) : [[0, this.len]];
+    for (const rg of ranges) {
+      const n = Math.max(1, Math.ceil((rg[1] - rg[0]) / 1.0)), rows = [];
+      const atS = rg[0] <= 1e-3 && !this.closed && !this.jEnd[0], atE = rg[1] >= this.len - 1e-3 && !this.closed && !this.jEnd[1];
+      if (atS) { const s0 = this.secAt(0); if (s0.terr) for (const e of [-1.2, -0.6]) rows.push(row(s0, 0, e, (e < -1 ? 0.38 : 0.12))); }   // freies Ende: Oberfläche läuft ins Gelände aus
+      for (let i = 0; i <= n; i++) { const dd = lerp(rg[0], rg[1], i / n); rows.push(row(this.secAt(dd), dd, 0, 0)); }
+      if (atE) { const s1 = this.secAt(this.len); if (s1.terr) for (const e of [0.6, 1.2]) rows.push(row(s1, this.len, e, (e > 1 ? 0.38 : 0.12))); }
+      strip(rows);
+    }
+    g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I);
+    if (g.attributes.normal) g.deleteAttribute("normal"); g.computeVertexNormals(); g.computeBoundingSphere(); this.gmesh.visible = I.length > 0;
   }
   // Gehweg-Pflaster: ein Netz mit zwei Materialien (europäisch / amerikanisch)
   buildWalk(WP, WU) {
@@ -447,6 +562,6 @@ export class Road {
   }
   // Steuerpunkt-Abschnitt, der (x, z) am nächsten liegt (zum Einfügen)
   segAt(x, z) { const q = this.nearest(x, z); return q ? { seg: q.a.seg, d: Math.abs(q.d) } : null; }
-  toJSON() { return { pts: this.pts.map((p) => ({ x: +p.x.toFixed(2), z: +p.z.toFixed(2), y: +p.y.toFixed(2), w: +p.w.toFixed(2), bank: +p.bank.toFixed(1), cl: p.cl ? 1 : 0, cr: p.cr ? 1 : 0, sl: p.sl ? 1 : 0, sr: p.sr ? 1 : 0, gs: p.gs ? 1 : 0, t: p.t === 0 ? 0 : 1, a: p.a ? 1 : 0, j: p.j ? 1 : 0, b: p.b ? 1 : 0, cp: p.cp ? 1 : 0 })), closed: this.closed, fall: this.fall, uid: this.uid, pit: this.pit || undefined, box: this.boxKey || undefined, tw: this.typ === "strecke" ? this.tw : undefined, kmode: this.typ === "strecke" ? this.kmode : undefined, kw: this.typ === "strecke" ? this.kw : undefined, typ: this.typ || undefined }; }
-  fromJSON(o) { this.pts = (o && o.pts || []).map((p) => ({ x: p.x, z: p.z, y: p.y, w: p.w || 12, bank: p.bank || 0, cl: !!p.cl, cr: !!p.cr, sl: !!p.sl, sr: !!p.sr, gs: p.gs ? 1 : 0, t: p.t === 0 ? 0 : 1, a: p.a ? 1 : 0, j: p.j ? 1 : 0, b: p.b ? 1 : 0, cp: p.cp ? 1 : 0 })); this.closed = o ? o.closed !== false : true; this.fall = o && o.fall != null ? o.fall : 10; if (o && o.uid) this.uid = String(o.uid); this.pit = o && o.pit ? o.pit : null; this.boxKey = o && o.box ? o.box : undefined; this.tw = clamp(+(o && o.tw) || 12, 4, 40); this.kmode = o && KMODES.includes(o.kmode) ? o.kmode : "innen"; this.kw = clamp(+(o && o.kw) || CW, 0.4, 3); this.typ = o && TYPEN[o.typ] ? o.typ : null; }
+  toJSON() { return { pts: this.pts.map((p) => ({ x: +p.x.toFixed(2), z: +p.z.toFixed(2), y: +p.y.toFixed(2), w: +p.w.toFixed(2), bank: +p.bank.toFixed(1), cl: p.cl ? 1 : 0, cr: p.cr ? 1 : 0, sl: p.sl ? 1 : 0, sr: p.sr ? 1 : 0, gs: p.gs ? 1 : 0, t: p.t === 0 ? 0 : 1, a: p.a ? 1 : 0, j: p.j ? 1 : 0, b: p.b ? 1 : 0, cp: p.cp ? 1 : 0 })), closed: this.closed, fall: this.fall, uid: this.uid, pit: this.pit || undefined, box: this.boxKey || undefined, tw: this.typ === "strecke" || this.gTy() ? this.tw : undefined, gd: this.gTy() ? this.gd : undefined, kmode: this.typ === "strecke" ? this.kmode : undefined, kw: this.typ === "strecke" ? this.kw : undefined, typ: this.typ || undefined }; }
+  fromJSON(o) { this.pts = (o && o.pts || []).map((p) => ({ x: p.x, z: p.z, y: p.y, w: p.w || 12, bank: p.bank || 0, cl: !!p.cl, cr: !!p.cr, sl: !!p.sl, sr: !!p.sr, gs: p.gs ? 1 : 0, t: p.t === 0 ? 0 : 1, a: p.a ? 1 : 0, j: p.j ? 1 : 0, b: p.b ? 1 : 0, cp: p.cp ? 1 : 0 })); this.closed = o ? o.closed !== false : true; this.fall = o && o.fall != null ? o.fall : 10; if (o && o.uid) this.uid = String(o.uid); this.pit = o && o.pit ? o.pit : null; this.boxKey = o && o.box ? o.box : undefined; this.tw = clamp(+(o && o.tw) || 12, 3, 40); this.gd = clamp(o && o.gd != null ? +o.gd : GD_STD, 0, 40); this.kmode = o && KMODES.includes(o.kmode) ? o.kmode : "innen"; this.kw = clamp(+(o && o.kw) || CW, 0.4, 3); this.typ = o && TYPEN[o.typ] ? o.typ : null; }
 }

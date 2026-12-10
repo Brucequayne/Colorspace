@@ -29,6 +29,7 @@ export class Terrain {
   constructor(size = 1440, res = 360) {
     this.size = size; this.res = res; this.cell = size / res; this.n = res + 1; this.org = -size / 2;
     this.h = new Float32Array(this.n * this.n); this.hr = new Float32Array(this.n * this.n); this.paint = new Uint8Array(this.n * this.n);
+    this.tint = new Float32Array(this.n * this.n); this.tintC = new Array(this.n * this.n).fill(null); this.tintFn = null;   // Staub neben Pisten (seit Raycrr v0.22)
     this.CH = res % 36 === 0 ? 36 : [40, 32, 30, 24, 20, 16, 12, 10, 8, 5, 4].find((c) => res % c === 0) || res; this.nch = res / this.CH;   // Kachelgröße muss im Raster aufgehen (kleine Maps seit v0.17.1)
     this.group = new THREE.Group(); this.chunks = [];
     this.mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
@@ -49,6 +50,7 @@ export class Terrain {
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const k = this.idx(i, j), b = this.h[k];
       this.hr[k] = this.carve ? this.carve(this.org + i * this.cell, this.org + j * this.cell, b) : b;   // seit v0.13 rechnet die Welt alle Straßen zusammen
+      const tt = this.tintFn ? this.tintFn(this.org + i * this.cell, this.org + j * this.cell) : null; this.tint[k] = tt ? tt[0] : 0; this.tintC[k] = tt ? tt[1] : null;
     }
   }
   // Kacheln neu bauen (alle oder Bereich in Zellen)
@@ -75,6 +77,8 @@ export class Terrain {
       const L = L1 === L2_ ? L1 : L0;
       col.copy(LAYER_COL[L]);
       if (L !== 7 && nn.y < 0.82) col.lerp(ROCK, clamp((0.82 - nn.y) / 0.22, 0, 1));
+      const ka = a[1] * n + a[0], kb = b[1] * n + b[0], kc = c[1] * n + c[0], tw = (this.tint[ka] + this.tint[kb] + this.tint[kc]) / 3;
+      if (tw > 0.01) { const tc = this.tintC[ka] || this.tintC[kb] || this.tintC[kc]; if (tc) col.lerp(tc, Math.min(0.9, tw * 0.95)); }   // Staub neben Pisten
       const br = 0.9 + hash2(i * 2 + ti, j, 7) * 0.14; col.multiplyScalar(br);
       for (let q = 0; q < 3; q++) { N[v * 3 + q * 3] = nn.x; N[v * 3 + q * 3 + 1] = nn.y; N[v * 3 + q * 3 + 2] = nn.z; Co[v * 3 + q * 3] = col.r; Co[v * 3 + q * 3 + 1] = col.g; Co[v * 3 + q * 3 + 2] = col.b; }
       v += 3;

@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { fbm, rng, clamp, lerp } from "rc/core.js";
 import { Terrain, MAP_STD, rasterFuer } from "rc/terrain.js";
-import { Road } from "rc/road.js";
+import { Road, TYPEN, GRAVEL } from "rc/road.js";
 import { Vegetation, TYPES } from "rc/vegetation.js";
 import { HouseInst } from "rc/houses.js";
 import { houseDef } from "rc/haeuser.js";
@@ -26,6 +26,7 @@ export class World {
     this.houses = []; this.houseGroup = new THREE.Group();
     this.objs = new Objekte(this);   // Objekte (seit v0.19): Straßenlaternen …
     this.terrain.carve = (x, z, b) => this.carve(x, z, b);
+    this.terrain.tintFn = (x, z) => this.dust(x, z);   // Staub neben Pisten (seit v0.22)
     this.addRoad();
     engine.scene.add(this.terrain.group); engine.scene.add(this.roadGroup); engine.scene.add(this.veg.group); engine.scene.add(this.houseGroup); engine.scene.add(this.objs.group);
     this.n = new THREE.Vector3();
@@ -57,11 +58,11 @@ export class World {
   addRoad(o) {
     const r = new Road(); r.world = this; r.base = (x, z) => this.terrain.heightAt(x, z, true);
     if (o) r.fromJSON(o); else { r.closed = false; }
-    this.roads.push(r); this.roadGroup.add(r.mesh); this.roadGroup.add(r.bmesh); this.roadGroup.add(r.wmesh); return r;
+    this.roads.push(r); this.roadGroup.add(r.mesh); this.roadGroup.add(r.bmesh); this.roadGroup.add(r.wmesh); this.roadGroup.add(r.gmesh); return r;
   }
   removeRoad(r) {
     const i = this.roads.indexOf(r); if (i < 0) return;
-    this.roads.splice(i, 1); this.roadGroup.remove(r.mesh); this.roadGroup.remove(r.bmesh); this.roadGroup.remove(r.wmesh); r.mesh.geometry.dispose(); r.bmesh.geometry.dispose(); r.wmesh.geometry.dispose();
+    this.roads.splice(i, 1); this.roadGroup.remove(r.mesh); this.roadGroup.remove(r.bmesh); this.roadGroup.remove(r.wmesh); this.roadGroup.remove(r.gmesh); r.gmesh.geometry.dispose(); r.mesh.geometry.dispose(); r.bmesh.geometry.dispose(); r.wmesh.geometry.dispose();
   }
   setRoads(list) { this.roads.slice().forEach((r) => this.removeRoad(r)); (list && list.length ? list : [{ pts: [], closed: false }]).forEach((o) => this.addRoad(o)); }
   // Hauptstrecke (Start der Testfahrt): erster Rundkurs, sonst die längste Straße
@@ -107,6 +108,13 @@ export class World {
     const ob = this.objs ? this.objs.carve(x, z) : null; if (ob) h = lerp(h, ob.h, ob.w);   // Box-Gebäude (seit Raycrr v0.13)
     return h;
   }
+  // Staub neben Pisten fürs Gelände (seit v0.22): [Anteil 0…1, Farbe] oder null, wenn keine Piste in der Nähe
+  dust(x, z) {
+    let best = 0, c = null;
+    for (const r of this.roads) { const G = r.gTy(); if (!G) continue; const v = r.dust(x, z); if (v > best) { best = v; c = G.dust; } }
+    for (const J of this.junctions) { if (!J.gravel) continue; const d = jDist(J, x, z); if (d === Infinity) continue; const v = d <= 0 ? 1 : d >= 4 ? 0 : 1 - d / 4; if (v > best) { best = v; c = GRAVEL[J.gravel].dust; } }
+    return best > 0.01 ? [best, c] : null;
+  }
   // Abstand zur nächsten Fahrbahnkante (negativ = auf der Fahrbahn), Infinity wenn keine Straße in der Nähe
   // seit v0.19.8: hinter dem Straßenende zählt der Abstand zum Ende, in Kreuzungen der Abstand zur Kreuzungsfläche
   roadDist(x, z) {
@@ -123,10 +131,11 @@ export class World {
     for (const rd of this.roads) {
       if (rd.S.length < 2) continue; const q = rd.query(x, z); if (!q || q.h <= th - 0.6) continue;
       if (y != null && y < q.h - 1.6) continue;   // Fahrbahn liegt deutlich über dem Punkt (Brücke darüber)
+      if (q.apron && q.h < th) continue;   // Pisten-Rand unter dem Gelände: dort gilt das Gelände (seit v0.22)
       if (!r || q.h > r.h) r = Object.assign({}, q);
     }
     for (const J of this.junctions) { const q = jQuery(J, x, z); if (!q || q.h <= th - 0.6 || (y != null && y < q.h - 1.6)) continue; if (!r || q.h > r.h) r = q; }   // Kreuzungen (seit v0.19.8)
-    if (r) { o.h = r.h; o.n = r.n; o.mu = r.kind === "curb" ? 1.22 : 1.35; o.rr = 0.013; o.kind = r.kind; return o; }   // Asphalt seit v0.11 35 % griffiger
+    if (r) { o.h = r.h; o.n = r.n; o.mu = r.mu != null ? r.mu : r.kind === "curb" ? 1.22 : 1.35; o.rr = r.rr != null ? r.rr : 0.013; o.kind = r.kind; return o; }   /* Piste (seit v0.22): eigene Haftung */   // Asphalt seit v0.11 35 % griffiger
     o.h = th; o.n = this.terrain.normalAt(x, z, this.n); const L = this.terrain.layerAt(x, z); o.mu = SURF[L][0]; o.rr = SURF[L][1]; o.kind = "terrain"; return o;
   }
   setEnv(o) { Object.assign(this.env, o || {}); this.engine.setEnv({ time: this.env.time, fog: this.env.fog, view: this.env.view }); }
@@ -155,7 +164,7 @@ export class World {
   setTerrain(size, res) {
     const T0 = this.terrain; if (T0.size === size && T0.res === res) return false;
     const vis = T0.group.visible; this.engine.scene.remove(T0.group); T0.chunks.forEach((c) => c.m.geometry.dispose()); T0.mat.dispose();
-    const T = this.terrain = new Terrain(size, res); T.carve = (x, z, b) => this.carve(x, z, b); T.group.visible = vis; this.engine.scene.add(T.group);
+    const T = this.terrain = new Terrain(size, res); T.carve = (x, z, b) => this.carve(x, z, b); T.tintFn = (x, z) => this.dust(x, z); T.group.visible = vis; this.engine.scene.add(T.group);
     return true;
   }
   // Leere Fläche (size in Metern, seit v0.17.1; ohne Angabe die bisherige Größe)

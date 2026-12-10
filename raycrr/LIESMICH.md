@@ -346,3 +346,12 @@ Große Schlüssel (Liste `BIG` in `src/core.js`) liegen in IndexedDB (Datenbank 
 - Controller LB / L1 (`buttons[4]`) = Kamera wie C (`inp.cam` in input.js).
 - Handbremse (car.js): `hbK` (schnell an, langsam aus), Hinterräder ohne Antrieb, Seitenkraft −55 %, Längskraft −35 %, Haftgrenze −25 % (jeweils mal hbK).
 - `reifensound.js`: Noahs `sounds/reifenbremsen.wav` (Schleife 0,6–2,8 s mit vorberechneter Überblendung) und `reifenbremsen_2.wav` (einmal, wenn das Auto in ≈ 1,55 s steht, Vollbremsung geradeaus). „Blockiert“ = Schlupf < −0,2 (über dem Haftpunkt des Reifenmodells). Bremse nur > 90 %, nach 0,3 s, ohne ABS; Handbremse nach 0,3 s (auch mit ABS). Lautstärke der Dateien unverändert, nur bei wenig Tempo leiser.
+
+## v0.22: Schotter- und Kiespiste
+- Typen `schotter` und `kies` in `TYPEN` (road.js) mit `gravel`, Belag/Staub/Haftung in `GRAVEL` (mu 1,02 bzw. 0,97, Asphalt 1,35). Breite `tw` (3–12 m, Standard `GW_STD`), Tiefe `gd` in cm (0–40, `GD_STD` 15), beide im Export. Keine Linien, keine Curbs.
+- Oberfläche `gProf(dd, o, hw, k)` / `gRaw`: Spurrillen (±0,8 m, wandern), Mitte +0,3, außen +0,55, Buckel, Schlaglöcher, alles mal Tiefe k; um `1,2 · k` angehoben (Rillen ≈ Fahrbahn-Ebene), weil das 4-m-Gelände-Raster sonst quer über schmale Pisten spannt und in den Rillen durchsticht. Rauschen aus `vnoise`, Samen aus `uid`; Rundkurse blenden die letzten 20 m auf den Anfang über.
+- Glätte `gFade`: linear über `FADE` = 14 m zu Kreuzungs-Bereichen (`jz`), Brücken und eingemündeten Enden (`gZones`).
+- Netz `buildGravel()` → eigenes `gmesh` je Straße (indiziert, weich schattiert, FrontSide), Raster ≈ 1 m × 0,3 m, Bankett `gApron`/`gApronY` (1,6 m Mittel, ausgefranst, bis −0,34 m), freie Enden laufen 1,2 m aus. Kein Asphalt-Quad, keine Seitenwände (außer ohne Gelände-Anpassung).
+- Physik `query()`: Höhe und Normale aus dem Profil (Ableitungen quer/längs), `kind: "gravel"`, `mu`/`rr`; Bankett als `apron` (world.ground nimmt dort das Gelände, wenn es höher ist).
+- Gelände: unter/neben Pisten 15 cm tiefer (sonst Schattenstreifen auf dem hellen Belag). Staub: `Road.dust` / `World.dust` → `terrain.tintFn`, `terrain.tint`/`tintC` je Rasterpunkt, `buildChunk` mischt die Farbe.
+- Kreuzungen: `J.gravel`, wenn alle Arme Pisten sind (Belag der ersten Piste, Bankett `GSK` statt Seitenwand); sonst Asphalt.

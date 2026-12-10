@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { t, addTexts, L2, tl, clamp, lerp, el, esc, fmt, store, KEYS, PR } from "rc/core.js";
 import { LAYERS, rasterFuer, MAP_STD } from "rc/terrain.js";
 import { TYPES } from "rc/vegetation.js";
-import { Road, TYPEN, KMODES } from "rc/road.js";
+import { Road, TYPEN, KMODES, GW_STD, GD_STD } from "rc/road.js";
 import { OBJEKTE, objName, istAuto, einrasten, KAM_DEF, kameraPose, kameraFokus } from "rc/objekte.js";
 import { spielAuto, farbName, SPIELAUTOS } from "rc/spielautos.js";
 import { GateMarkers, gateAt, normRace, raceOk } from "rc/race.js";   // Rennstrecke (seit Raycrr v0.12)
@@ -38,7 +38,9 @@ addTexts({
   rbTitle: L2("Straße neigen", "Bank road"), rbNone: L2("Klick auf eine Straße: Der nächste Punkt (alle ca. 11 m) wird gewählt.", "Click a road: the nearest point (about every 11 m) is picked."),
   rbHelp: L2("Der Pfeil zeigt die Richtung der Straße. + = linke Seite höher, − = rechte Seite höher. Härte 100 % neigt nur diesen Punkt, weniger nimmt die Nachbarpunkte weich mit (bis ca. 120 m) – so entsteht eine gleichmäßige Steilkurve. Pfeiltasten ← → neigen um 1°, mit Umschalt um 5°. Komma/Punkt wählt den vorigen/nächsten Punkt.", "The arrow shows the road direction. + = left side higher, − = right side higher. Hardness 100 % banks only this point, less takes the neighbours along softly (up to about 120 m) – for an even banked curve. Arrow keys ← → bank by 1°, with Shift by 5°. comma/period picks the previous/next point."),
   rbFlat: L2("Ganze Straße gerade (0°)", "Whole road flat (0°)"), rStraight: L2("Gerade", "Straight"), rCurve: L2("Kurve", "Curve"),
-  rTyp: L2("Straßentyp", "Road type"), ty_zwei: L2("2-spurig", "Two-lane"), "ty_zwei-gw": L2("2-spurig + Gehweg", "Two-lane + sidewalk"), ty_ein: L2("Einbahnstraße", "One-way"), "ty_ein-gw": L2("Einbahnstraße + Gehweg", "One-way + sidewalk"), ty_rad: L2("Radweg", "Bike path"), ty_strecke: L2("Strecke", "Race track"),
+  rTyp: L2("Straßentyp", "Road type"), ty_zwei: L2("2-spurig", "Two-lane"), "ty_zwei-gw": L2("2-spurig + Gehweg", "Two-lane + sidewalk"), ty_ein: L2("Einbahnstraße", "One-way"), "ty_ein-gw": L2("Einbahnstraße + Gehweg", "One-way + sidewalk"), ty_rad: L2("Radweg", "Bike path"), ty_strecke: L2("Strecke", "Race track"), ty_schotter: L2("Schotterpiste", "Dirt road"), ty_kies: L2("Kiespiste", "Gravel road"),
+  gvTitle: L2("Piste", "Unpaved road"), gvW: L2("Breite", "Width"), gvD: L2("Tiefe", "Depth"), gvSel: L2("gilt für die gewählte Piste", "applies to the selected road"), gvNew: L2("gilt für neue Pisten", "applies to new roads"),
+  gvHint: L2("Tiefe = wie stark Spurrillen, Buckel und Schlaglöcher ausgeprägt sind (0 = glatt). Zu Kreuzungen und Brücken hin wird die Piste auf den letzten 14 m gleichmäßig glatt.", "Depth = how pronounced ruts, bumps and potholes are (0 = smooth). Towards junctions and bridges the road gets evenly smooth over the last 14 m."),
   stTitle: L2("Strecke", "Race track"), stSel: L2("gilt für die gewählte Strecke", "applies to the selected track"), stNew: L2("gilt für neue Strecken", "applies to new tracks"),
   stW: L2("Streckenbreite", "Track width"), stK: L2("Curbs", "Kerbs"), stKw: L2("Curb-Breite", "Kerb width"),
   km_aus: L2("Aus", "Off"), km_innen: L2("Kurven innen", "Inside of curves"), km_kurven: L2("Kurven beidseitig", "Curves, both sides"), km_immer: L2("Überall", "Everywhere"),
@@ -114,7 +116,7 @@ export class Editor {
   constructor(app) {
     this.app = app; this.world = app.world; this.eng = app.engine;
     const u = store.get(KEYS.ui, {});
-    this.s = Object.assign({ tool: "terrain", tmode: "raise", tr: 22, ts: 0.5, layer: 0, pr: 12, psmin: 0, psmax: 90, vg: 0, vmode: "paint", vr: 18, vonly: false, rmode: "straight", rtyp: "zwei-gw", ok: "laterne", oa: 0, oauto: true, rterr: 1, rh: 0, rhard: 60, stw: 12, skm: "innen", skw: 1.3, hk: "starter", ha: 0, gk: "start" }, u.ed || {});
+    this.s = Object.assign({ tool: "terrain", tmode: "raise", tr: 22, ts: 0.5, layer: 0, pr: 12, psmin: 0, psmax: 90, vg: 0, vmode: "paint", vr: 18, vonly: false, rmode: "straight", rtyp: "zwei-gw", ok: "laterne", oa: 0, oauto: true, rterr: 1, rh: 0, rhard: 60, stw: 12, skm: "innen", skw: 1.3, sgw: GW_STD, sgd: GD_STD, hk: "starter", ha: 0, gk: "start" }, u.ed || {});
     this.gsel = null; this.gdrag = null;   // Rennen: gewähltes Tor ("start" | "finish" | Index)
     this.hsel = null; this.hghost = null; this.hgk = "";
     this.cam = Object.assign({ x: 0, y: 0, z: 0, dist: 420, yaw: 0.6, pitch: 0.85 }, u.cam || {});
@@ -196,6 +198,8 @@ export class Editor {
           '<div class="rc-row"><span>' + t("stK") + '</span></div><div class="rc-groups">' + KMODES.map((k) => '<button data-seg="skm" data-v="' + k + '" aria-pressed="' + (km === k) + '">' + t("km_" + k) + "</button>").join("") + "</div>" +
           (km !== "aus" ? sl("skw", t("stKw"), 0.4, 3, 0.1, kw, " m") : "") + '<p class="rc-dim">' + t("stHint") + "</p></div>";
       }
+      { const gvT = (ty) => !!(ty && TYPEN[ty] && TYPEN[ty].gravel), RG = R && gvT(R.typ) ? R : null;   // Piste (seit v0.22): Breite und Tiefe
+        if (gvT(s.rtyp) || RG) h += '<div class="rc-box"><b>' + t("gvTitle") + '</b> <span class="rc-dim">' + t(RG ? "gvSel" : "gvNew") + "</span>" + sl("sgw", t("gvW"), 3, 12, 0.5, RG ? RG.tw : s.sgw, " m") + sl("sgd", t("gvD"), 0, 40, 1, RG ? RG.gd : s.sgd, " cm") + '<p class="rc-dim">' + t("gvHint") + "</p></div>"; }
       if (s.rmode === "cut") h += '<div class="rc-box"><b>' + t("rCut") + '</b><p class="rc-dim">' + t("rsCut") + " " + t("rCutHelp") + "</p></div>";
       if (s.rmode === "bank") {   // Straßen neigen (Raycrr v0.1)
         const P = this.pt();
@@ -364,7 +368,7 @@ export class Editor {
     else if (a === "walkall" && R && p) { this.push(); R.pts.forEach((q) => { q.sl = !!p.sl; q.sr = !!p.sr; q.gs = p.gs ? 1 : 0; }); this.roadEdit(true); this.panel(); }
     else if (a === "snapall" && R) { this.push(); R.pts.forEach((q) => { q.y = w.terrain.heightAt(q.x, q.z, true) + 0.15; }); this.roadEdit(true); }
     else if (a === "smoothh" && R) { this.push(); const n = R.pts.length, y = R.pts.map((q) => q.y); R.pts.forEach((q, i) => { const pa = R.closed ? y[(i - 1 + n) % n] : y[Math.max(0, i - 1)], pb = R.closed ? y[(i + 1) % n] : y[Math.min(n - 1, i + 1)]; q.y = (y[i] * 2 + pa + pb) / 4; }); this.roadEdit(true); }
-    else if (a === "rtypset" && R) { this.push(); R.typ = this.s.rtyp; if (R.typ === "strecke") { R.tw = this.s.stw; R.kmode = this.s.skm; R.kw = this.s.skw; } R.pts.forEach((q) => { q.w = TYPEN[R.typ].w; q.cl = q.cr = false; q.a = 0; }); this.roadEdit(true); this.selShow(); }
+    else if (a === "rtypset" && R) { this.push(); R.typ = this.s.rtyp; if (R.typ === "strecke") { R.tw = this.s.stw; R.kmode = this.s.skm; R.kw = this.s.skw; } if (TYPEN[R.typ].gravel) { R.tw = this.s.sgw; R.gd = this.s.sgd; } R.pts.forEach((q) => { q.w = TYPEN[R.typ].w; q.cl = q.cr = false; q.a = 0; }); this.roadEdit(true); this.selShow(); }
     else if (a === "bflat" && R) { this.push(); R.pts.forEach((q) => { q.bank = 0; }); this.roadEdit(true); }
     else if (a === "rflip" && R) { this.push(); R.pts.reverse(); this.roadEdit(true); this.selShow(); }
     else if (a === "rdel" && R) { this.push(); w.removeRoad(R); if (!w.roads.length) w.addRoad(); this.selNone(); this.roadEdit(true); }
@@ -392,6 +396,10 @@ export class Editor {
     const k = e.target.getAttribute("data-k"); if (!k) return;
     const w = this.world, R = this.rd(), p = this.pt(), v = e.target.type === "checkbox" ? e.target.checked : e.target.type === "range" ? +e.target.value : e.target.value, g = w.veg.groups[this.s.vg];
     const lab = this.root.querySelector("#pv-" + k); if (lab && e.target.type === "range") lab.textContent = (e.target.step < 1 ? (+v).toFixed(e.target.step < 0.1 ? 2 : 1) : v) + (e.target.getAttribute("data-u") || "");
+    if (k === "sgw" || k === "sgd") {   // Piste (seit v0.22): Breite / Tiefe
+      this.s[k] = v; const R0 = this.rd(); if (R0 && TYPEN[R0.typ] && TYPEN[R0.typ].gravel) { if (!this.sliding) { this.push(); this.sliding = true; } if (k === "sgw") R0.tw = v; else R0.gd = v; this.roadEdit(false); }
+      return;
+    }
     if (k === "stw" || k === "skw") {   // Strecke: Breite / Curb-Breite
       this.s[k] = v; const R0 = this.rd(); if (R0 && R0.typ === "strecke") { if (!this.sliding) { this.push(); this.sliding = true; } if (k === "stw") R0.tw = v; else R0.kw = v; this.roadEdit(false); }
       return;
@@ -437,7 +445,7 @@ export class Editor {
     if (k === "hhome" && this.hsel) { this.push(); w.houses.forEach((h) => { delete h.e.home; }); if (e.target.checked) this.hsel.e.home = true; autosave(w); return; }
     if (/^o_/.test(k || "") && this.sliding) { this.sliding = false; autosave(w); this.panel(); return; }
     if (k === "msize") { const R = rasterFuer(String(this.s.msize).replace(",", ".")); this.s.msize = R.size; this.panel(); return; }
-    if (this.sliding) { this.sliding = false; if (k === "stw" || k === "skw") this.roadEdit(true); if (k === "glaps" || k === "gw") autosave(w); if (k === "py" || k === "pw" || k === "pb" || k === "fall") this.roadEdit(true); if (k === "hrot" || k === "hy") { w.housesChanged(); autosave(w); } }
+    if (this.sliding) { this.sliding = false; if (k === "stw" || k === "skw" || k === "sgw" || k === "sgd") this.roadEdit(true); if (k === "glaps" || k === "gw") autosave(w); if (k === "py" || k === "pw" || k === "pb" || k === "fall") this.roadEdit(true); if (k === "hrot" || k === "hy") { w.housesChanged(); autosave(w); } }
     if (k === "fname" || /^g/.test(k || "") || /^e/.test(k || "")) autosave(w);
     this.saveUI();
   }
@@ -677,7 +685,7 @@ export class Editor {
   isEnd(R, i) { return !R.closed && (i === 0 || i === R.pts.length - 1); }
   closing(h) { const R = this.rd(), n = R ? R.pts.length : 0; return !!R && h.r === this.sr && h.i === 0 && !R.closed && n >= 3 && this.sel === n - 1; }
   curTyp() { const R = this.rd(); return R && this.pt() ? R.typ || null : this.s.rtyp; }
-  newRoad(p0) { const w = this.world, nr = w.addRoad(); nr.typ = this.s.rtyp; nr.closed = false; nr.tw = this.s.stw; nr.kmode = this.s.skm; nr.kw = this.s.skw; nr.pts.push(Object.assign({ w: TYPEN[nr.typ].w, bank: 0, cl: false, cr: false, t: this.s.rterr, a: 0 }, p0)); return nr; }
+  newRoad(p0) { const w = this.world, nr = w.addRoad(); nr.typ = this.s.rtyp; nr.closed = false; nr.tw = this.s.stw; nr.kmode = this.s.skm; nr.kw = this.s.skw; if (TYPEN[nr.typ].gravel) { nr.tw = this.s.sgw; nr.gd = this.s.sgd; } nr.pts.push(Object.assign({ w: TYPEN[nr.typ].w, bank: 0, cl: false, cr: false, t: this.s.rterr, a: 0 }, p0)); return nr; }
   // Platzieren (seit v0.19): Start (frei, am Straßenende = weiterbauen, auf einer Straße = Abzweigung), Stück anhängen, Ende einrasten,
   // gleicher Typ am fremden Ende = beide Straßen werden eine. Kreuzungen auf gleicher Höhe werden in der Höhe angeglichen.
   commitPlace(E, close) {
@@ -737,7 +745,7 @@ export class Editor {
     const hgt = (v) => (v > 0 ? "+" : "") + v.toFixed(1);
     if (!A) { this.status(t("ty_" + s.rtyp) + " · " + (E.end ? (E.end.r.typ === s.rtyp ? t("rsCont") : t("rsBranch")) : E.j ? t("rsBranch") : t("rsStart"))); return; }
     const pp = this.placePlan(A, E, C), P = [Object.assign({}, A, { y: pp.ay })].concat(pp.pts), G = this.ghost;
-    G.pts = P.map((q) => Object.assign({}, q)); G.closed = false; G.typ = this.curTyp(); { const R0 = this.rd(), T = R0 && this.pt() && R0.typ === "strecke" ? R0 : null; G.tw = T ? T.tw : this.s.stw; G.kmode = T ? T.kmode : this.s.skm; G.kw = T ? T.kw : this.s.skw; } G.sample(); G.markBridges();
+    G.pts = P.map((q) => Object.assign({}, q)); G.closed = false; G.typ = this.curTyp(); { const R0 = this.rd(), T = R0 && this.pt() && R0.typ === "strecke" ? R0 : null; G.tw = T ? T.tw : this.s.stw; G.kmode = T ? T.kmode : this.s.skm; G.kw = T ? T.kw : this.s.skw; if (G.typ && TYPEN[G.typ].gravel) { const R1 = this.rd(), RG = R1 && this.pt() && R1.typ === G.typ ? R1 : null; G.tw = RG ? RG.tw : this.s.sgw; G.gd = RG ? RG.gd : this.s.sgd; } } G.sample(); G.markBridges();
     const S = G.S, T = w.terrain, pos = [], col = [], lp = [], lc = []; let cross = false, mBr = 0, mDown = 0;
     const cst = S.map((q, i) => {
       const gy = T.heightAt(q.p.x, q.p.z), dy = q.p.y - gy;

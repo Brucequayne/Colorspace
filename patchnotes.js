@@ -671,6 +671,17 @@ window.PATCHNOTES = {
         "A 24 × 24 km test area with a 3 km runway, forests and mountains at the edge. All Raycrr map editor tools work here too."] }
   ],
   raycrr: [
+    { v: "0.22", t: "2026-12-10T09:50:00+01:00",
+      de: ["Neue Straßentypen: Schotterpiste (hell gelblich-braun) und Kiespiste (gräulich). Beide haben keine Linien und keine Curbs.",
+        "Pisten haben eine echte unebene Oberfläche: zwei Spurrillen im Abstand eines Autos, die leicht hin und her wandern, die Mitte etwas höher, nach außen wieder höher, wo selten jemand fährt. Dazu Buckel und vereinzelte Schlaglöcher. Die Form wirkt in der Fahrphysik: Die Räder kippen in den Rillen, das Auto wird unruhiger. Pisten greifen etwas schlechter als Asphalt.",
+        "Regler im Straßenwerkzeug, sobald eine Piste gewählt ist: Breite (3–12 m) und Tiefe (0–40 cm, Standard 15 cm). Je tiefer, desto stärker Spurrillen, Buckel und Schlaglöcher. Gilt für die gewählte Piste oder für neue Pisten.",
+        "Übergänge: Zu Kreuzungen, Einmündungen und Brücken hin wird die Piste auf den letzten 14 m linear glatt, damit es an der Verbindung keine Kante gibt. Treffen nur Pisten aufeinander, ist auch die Kreuzung aus Schotter bzw. Kies.",
+        "Übergang ins Gelände: Der Rand läuft ausgefranst und schräg ins Gelände hinein (Bankett), daneben färbt sich das Gelände staubig und blendet weich ins Gras über."],
+      en: ["New road types: dirt road (light yellowish brown) and gravel road (greyish). Neither has lines or kerbs.",
+        "Unpaved roads have a real uneven surface: two wheel ruts a car's width apart that wander slightly, a slightly higher middle, and higher again towards the edges where cars rarely drive. Plus bumps and the odd pothole. The shape affects the driving physics: the wheels tilt in the ruts and the car gets more restless. Unpaved roads grip a little less than asphalt.",
+        "Sliders in the road tool when an unpaved road is selected: width (3–12 m) and depth (0–40 cm, default 15 cm). The deeper, the stronger the ruts, bumps and potholes. Applies to the selected road or to new roads.",
+        "Transitions: towards junctions, branches and bridges the road gets linearly smooth over the last 14 m, so there is no edge at the connection. If only unpaved roads meet, the junction is dirt or gravel too.",
+        "Transition into the terrain: the edge runs frayed and sloped into the ground (verge), and next to it the terrain turns dusty and blends softly into the grass."] },
     { v: "0.21.2", t: "2026-12-08T11:00:00+01:00",
       de: ["Bestzeiten und Ghost gelten jetzt je Auto. In der Auto-Wahl steht deine Bestzeit mit dem gewählten Auto, in der Streckenliste die schnellste Zeit mit dem Auto dazu. Alte Bestzeiten gehören dem Auto, mit dem sie gefahren wurden.",
            "Neue Einstellung Lenkdämpfung (Standard 30 %): Bei hohem Tempo wird der größte Lenkeinschlag kleiner, die Lenkung selbst bleibt gleich schnell. Gilt auch für den Controller.",

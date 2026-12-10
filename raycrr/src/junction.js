@@ -7,7 +7,8 @@
 // Dieselbe Fläche liefert Physik (query), Gelände (carve: darunter versteckt, Ränder bündig) und Pflanzenabstand (dist).
 import * as THREE from "three";
 import { lerp, smooth } from "rc/core.js";
-import { TYPEN, GW, KH, KB, CW, RCOL, walkTex } from "rc/road.js";
+import { TYPEN, GW, KH, KB, CW, RCOL, walkTex, GRAVEL } from "rc/road.js";
+const GSK = new THREE.Color("#9C8560");   // Bankett einer Pisten-Kreuzung (seit Raycrr v0.22)
 
 const TAU = Math.PI * 2;
 const ccw = (u) => ({ x: -u.z, z: u.x });   // 90° gegen den Uhrzeiger (passt zu Road: r = ccw(t))
@@ -82,7 +83,7 @@ function buildOne(node, G) {
   for (const e of ents) for (const sg of [1, -1]) {
     const r = e.r, avail = r.closed ? 1e9 : sg > 0 ? r.len - e.pos : e.pos; if (avail < 1.5) continue;
     const s = r.secAt(e.pos), u = nrm(s.t.x * sg, s.t.z * sg), TY = r.typ ? TYPEN[r.typ] : null;
-    arms.push({ r: r, pos: e.pos, sg: sg, avail: avail, u: u, bike: !!(TY && TY.bike), lines: !!(TY && !TY.bike), cut: 1.0 });
+    arms.push({ r: r, pos: e.pos, sg: sg, avail: avail, u: u, bike: !!(TY && TY.bike), lines: !!(TY && !TY.bike && !TY.gravel), gravel: TY && TY.gravel || null, cut: 1.0 });
   }
   if (arms.length < 2) return null;
   if (arms.length === 2) arms.forEach((A) => { A.cut = 3.0; });   // Übergang zwischen zwei Straßen: 6 m lang, damit Breitenwechsel sanft wirken
@@ -174,7 +175,9 @@ function buildOne(node, G) {
     for (let i = 0; i <= last; i++) loop.push(c.pt(p0, i, 0, 0));
   });
   // Asphalt: Fächer um die Mitte
-  const cy = V(C.x, yC, C.z), col = RCOL.asphalt.clone().multiplyScalar(0.97);
+  // Piste (seit Raycrr v0.22): treffen nur Pisten aufeinander, ist die Kreuzung aus Schotter/Kies (Belag der ersten Piste), sonst Asphalt
+  J.gravel = arms.every((a) => a.gravel) ? arms[0].gravel : null;
+  const cy = V(C.x, yC, C.z), col = (J.gravel ? GRAVEL[J.gravel].col : RCOL.asphalt).clone().multiplyScalar(0.97);
   for (let i = 0; i < loop.length; i++) {
     const a = loop[i], b = loop[(i + 1) % loop.length]; if (Math.hypot(a.x - b.x, a.z - b.z) < 1e-4) continue;
     tri(cy, b, a, col); J.tris.push([cy.x, cy.y, cy.z, b.x, b.y, b.z, a.x, a.y, a.z]);
@@ -209,7 +212,8 @@ function buildOne(node, G) {
       for (let i = i0; i <= i1; i++) { const g = c.pt(pg, i, GW, KH); o0.push([g.x, g.z, g.y, i]); }
     }
     // Asphalt-Rand ohne Gehweg: Seitenwand nach unten und Außenrand
-    const edge = (a, b) => { for (let i = a; i < b; i++) { const p = c.pt(c.p0, i, 0, 0), q = c.pt(c.p0, i + 1, 0, 0); quad(p, V(p.x, p.y - sk, p.z), V(q.x, q.y - sk, q.z), q, RCOL.skirt); } };
+    const pAp = J.gravel ? c.path(1.4) : null;   // Pisten-Kreuzung (seit v0.22): schräges Bankett ins Gelände statt Seitenwand
+    const edge = (a, b) => { for (let i = a; i < b; i++) { const p = c.pt(c.p0, i, 0, 0), q = c.pt(c.p0, i + 1, 0, 0); if (pAp) quad(p, c.pt(pAp, i, 1.4, -0.32), c.pt(pAp, i + 1, 1.4, -0.32), q, GSK); else quad(p, V(p.x, p.y - sk, p.z), V(q.x, q.y - sk, q.z), q, RCOL.skirt); } };
     const eo = (a, b) => { const r = []; for (let i = a; i <= b; i++) { const p = c.pt(c.p0, i, 0, 0); r.push([p.x, p.z, p.y, i]); } return r; };
     let outer;
     if (!c.any) { edge(0, last); outer = eo(0, last); }
@@ -244,7 +248,7 @@ const inBox = (J, x, z, m) => x > J.box[0] - m && x < J.box[2] + m && z > J.box[
 export function jQuery(J, x, z) {
   if (!inBox(J, x, z, 0)) return null;
   for (const t of J.walk) { const h = inTri(t, x, z); if (h != null) return { h: h, n: triN(t), kind: "walk", dist: 0, d: 0, br: false }; }
-  for (const t of J.tris) { const h = inTri(t, x, z); if (h != null) return { h: h, n: triN(t), kind: "road", dist: 0, d: 0, br: false }; }
+  for (const t of J.tris) { const h = inTri(t, x, z); if (h != null) return J.gravel ? { h: h, n: triN(t), kind: "gravel", dist: 0, d: 0, br: false, mu: GRAVEL[J.gravel].mu, rr: GRAVEL[J.gravel].rr } : { h: h, n: triN(t), kind: "road", dist: 0, d: 0, br: false }; }
   return null;
 }
 // Abstand zum Außenrand (negativ = drinnen) mit Oberkante des nächsten Randstücks
