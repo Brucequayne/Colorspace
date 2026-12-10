@@ -619,7 +619,11 @@ export class Editor {
     if (this.apDraw && this.apDraw.length) { this.apDraw.forEach((p) => vh(p[0], p[1], this.hMat)); }
   }
   // ---------- Rückgängig ----------
-  push() { this.undo.push(JSON.stringify(this.world.toJSON())); if (this.undo.length > 25) this.undo.shift(); this.redo = []; }
+  push() {   /* Rückgängig-Speicher (v0.18): höchstens 25 Schritte, bei großen Karten (16 MB) aber höchstens ≈ 80 MB (dann 5 Schritte), mindestens 3 */
+    this.undo.push(JSON.stringify(this.world.toJSON())); let sum = 0; this.undo.forEach((u) => { sum += u.length; });
+    while (this.undo.length > 25 || (this.undo.length > 3 && sum > 80e6)) sum -= this.undo.shift().length;
+    this.redo = [];
+  }
   doUndo() { if (!this.undo.length) return; this.redo.push(JSON.stringify(this.world.toJSON())); this.world.fromJSON(JSON.parse(this.undo.pop())); this.after(); }
   doRedo() { if (!this.redo.length) return; this.undo.push(JSON.stringify(this.world.toJSON())); this.world.fromJSON(JSON.parse(this.redo.pop())); this.after(); }
   after() { this.stAfter(); this.apNew = false; this.apDraw = null; this.apDrag = null; this.apSel = Math.min(this.apSel, this.world.airports.length - 1); this.gsel = null; this.hsel = null; this.hdrag = null; this.hmove = null; this.osel = null; this.odrag = null; if (!this.rd()) this.selNone(); else if (this.sel >= this.rd().pts.length) this.sel = -1; this.rebuildHandles(); this.panel(); autosave(this.world); }

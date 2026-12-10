@@ -25,7 +25,7 @@ export function autosave(world, now) {
 export function loadSaved(world) { const s = store.raw(KEYS.scene); return s ? loadText(world, s) : false; }
 // Standardkarte (seit v0.20): eurofly/maps/hub.txt, von Noah im Map-Editor gebaut. Eine gespeicherte Szene mit einer anderen (älteren)
 // Kennung wird beim nächsten Start einmal durch die neue Standardkarte ersetzt; wer danach im Editor weiterbaut, behält seine Änderungen.
-export const STD_MAP = "efs-test-2", STD_FILE = "Testflaeche_24_km.txt";   /* Standardkarte seit v0.16.2: eurofly/maps/Testflaeche_24_km.txt (Noahs Testfläche mit Flughafen); efs-test-1 = prozedurale Testfläche bis v0.16.1 */
+export const STD_MAP = "efs-test-3", STD_FILE = "Testflaeche_24_km.txt";   /* v0.18: efs-test-3 = neue Testfläche (Wasser, Flughäfen, mehr Straßen/Vegetation); Standardkarte seit v0.16.2: eurofly/maps/Testflaeche_24_km.txt (Noahs Testfläche mit Flughafen); efs-test-1 = prozedurale Testfläche bis v0.16.1 */
 export function savedIsCurrent() { const s = store.raw(KEYS.scene); if (!s) return null; try { const o = JSON.parse(s); return o && o.std === STD_MAP ? o : null; } catch (e) { return null; } }
 export function loadStandard(world, stamp) {
   if (!STD_FILE) { world.testflaeche(); world.std = STD_MAP; return Promise.resolve(true); }

@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import { t, addTexts, L2, clamp, el, PR, fmt, DEG } from "ef/core.js";
 import { dir8, hdgOf, textSprite } from "ef/airport.js";
+import { verschiebbar, platzieren } from "ef/popup.js";   // Fenster verschiebbar (seit v0.18)
 
 addTexts({
   atKind_intl: L2("Internationaler Flughafen", "International airport"), atKind_reg: L2("Regionalflughafen", "Regional airport"), atKind_field: L2("Flugplatz", "Airfield"),
@@ -27,7 +28,7 @@ export class Atc {
     this.fl = fl; this.world = fl.world; this.st = null; this.open = -1; this.showT = 0; this.vis = null; this.beacon = null; this.txT = 0;
     const r = this.root = el("div", "ef-atc"); fl.root.appendChild(r);
     r.innerHTML = '<div class="ef-atcdots"></div><div class="ef-atcpan" hidden><div class="ef-atch"><b class="ef-atcn"></b><button data-a="min" title="' + t("atMin") + '">–</button></div><div class="ef-atck"></div><div class="ef-atcr"></div><div class="ef-atcs"></div><div class="ef-atcb"><button data-a="ask" class="ef-pri"></button><button data-a="show">' + t("atShow") + "</button></div></div>";
-    this.dots = r.querySelector(".ef-atcdots"); this.pan = r.querySelector(".ef-atcpan");
+    this.dots = r.querySelector(".ef-atcdots"); this.pan = r.querySelector(".ef-atcpan"); verschiebbar(this.pan, ".ef-atch", "atc");
     (this.world.apInfo || []).forEach((f, i) => { const b = el("button", "ef-atcdot"); b.setAttribute("data-i", i); b.title = f.ap.name; b.innerHTML = "<i></i><span>" + f.ap.name.replace(/</g, "&lt;") + "</span>"; this.dots.appendChild(b); f.gy = this.world.terrain.heightAt(f.cx, f.cz); });
     this.onClick = (e) => {
       const d = e.target.closest(".ef-atcdot"); if (d) { this.open = +d.getAttribute("data-i"); this.fill(true); e.stopPropagation(); return; }
@@ -42,7 +43,7 @@ export class Atc {
   reset() { this.st = null; this.showT = 0; this.clearVis(); this.clearBeacon(); this.fill(); }
   // ---------- Fenster ----------
   fill(full) {
-    const f = this.info(); this.pan.hidden = !f; if (!f) return;
+    const f = this.info(); this.pan.hidden = !f; if (!f) return; if (full) platzieren(this.pan, "atc");
     const q = this.pan.querySelector.bind(this.pan), p = this.fl.p, dist = Math.hypot(f.cx - p.x, f.cz - p.z) / 1000, st = this.st && this.st.i === this.open ? this.st : null;
     q(".ef-atcn").textContent = f.ap.name; q(".ef-atck").textContent = t("atKind_" + f.ap.kind) + " · " + fmt(t("atDist"), { d: num(dist, 1) });
     if (full) q(".ef-atcr").innerHTML = (f.rwys.length ? "<b>" + t("atRw") + "</b>" + f.rwys.map((r) => "<div>" + r.name + " · " + num(r.len, 0) + " m × " + num(r.w, 0) + " m</div>").join("") : '<div class="ef-dim">' + t("atNoRw") + "</div>") + "<div>" + fmt(t("atPk"), { n: f.park.length }) + "</div>";

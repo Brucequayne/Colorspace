@@ -17,6 +17,8 @@ import { gewicht, zuladung, startStrecke, PAX_KG, aktuellesFlugzeug, KEROSIN, no
 import { TYPEN } from "ef/road.js";
 import { Atc } from "ef/atc.js";   // Flughafen im Flug (seit v0.16)
 import { JetSound, audioCtx, jetOf } from "ef/jetsound.js";   // Triebwerk-Sound (seit v0.11)
+import { Zustand, zustandHtml, zustandWarnungen, triebwerkNamen, SINK_CRASH } from "ef/zustand.js";   // Zustand und Verschleiß (seit v0.18)
+import { verschiebbar, platzieren } from "ef/popup.js";   // frei verschiebbare Fenster (seit v0.18)
 import { istProp, propParams, propOffset, flugzeugAusModell, beinStellen, anzahlTriebwerke, alleTriebwerke, fluegelFlaeche } from "ef/planemesh.js";
 
 addTexts({
@@ -50,6 +52,8 @@ export class Flight {
     const L = this.M.L, S = this.M.span, m0 = this.d.mass;
     this.Iref = [Math.pow(0.28 * L, 2), Math.pow(0.3 * (L + S) / 2, 2), Math.pow(0.22 * S, 2)];   // Trägheit je kg: Nicken (x), Gieren (y), Rollen (z)
     this.hull = this.huellPunkte();
+    this.engX = alleTriebwerke(this.d.mdl).map((e) => e.p[0] - this.M.cg[0]);   /* Seitenlage je Triebwerk (x = links) für Namen 1L/1R/2L/2R und das Giermoment bei ungleicher Leistung */
+    this.z = new Zustand(this.d.name, triebwerkNamen(this.engX));
     // Seit v0.12: Auftrieb aus der Flügelfläche (Grundriss); Bezugs-Geschwindigkeit = Tempo, bei dem voll beladen c = 1 (α 8°) trägt
     this.S = fluegelFlaeche(this.d.mdl); this.vrRef = Math.sqrt((this.d.mtow || this.d.mass + this.d.tank * KEROSIN) * G / auftriebK(this.d, this.S, RHO0));
     this.kD0 = widerstandK(this.d, this.nEng); this.atm = atmo(0); this.mach = 0; this.lps = 0; this.quiet = [];
@@ -85,6 +89,8 @@ export class Flight {
     return { x: 0, z: 0, hdg: 0 };
   }
   reset() {
+    if (this.crashed && this.z) this.z.wartung();   /* nach einem Absturz gibt es ein neues Flugzeug (v0.18) */
+    this.td = null;
     const s = this.startPlatz(), g = this.world.ground(s.x, s.z, {});
     this.p = new THREE.Vector3(s.x, g.h + this.M.cg[1] - 0.05, s.z); this.v = v3(); this.w = v3();
     this.q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), s.hdg); this.camQ.copy(this.q);
@@ -113,7 +119,9 @@ export class Flight {
     const thrust = this.fuel > 0 && !this.crashed ? thrMax * (idle + (1 - idle) * this.n) * schubFaktor(A.sigma, M) : 0;   /* dünnere Luft = weniger Schub */
     this.lps = this.fuel > 0 && !this.crashed ? (d.burnIdle + (d.burn - d.burnIdle) * this.n) / 3600 * this.nEng * verbrauchFaktor(A.sigma, M) : 0;
     if (this.fuel > 0) this.fuel = Math.max(0, this.fuel - this.lps * dt);
-    F.addScaledVector(f, thrust * (1 - this.revDep * (1 + (d.revThrust == null ? 40 : d.revThrust) / 100)));
+    const Fb = thrust * (1 - this.revDep * (1 + (d.revThrust == null ? 40 : d.revThrust) / 100)), Zs = this.z, sm = Zs.schubMittel();   /* Triebwerkszustand (v0.18): ausgefallene/schwache Triebwerke schieben weniger */
+    F.addScaledVector(f, Fb * sm);
+    for (let i = 0; i < this.nEng; i++) { const dv = Zs.schub(i) - sm; if (dv !== 0 && this.engX[i]) tq.add((T.te || (T.te = v3())).crossVectors((T.tl || (T.tl = v3())).copy(l).multiplyScalar(this.engX[i]), (T.tf || (T.tf = v3())).copy(f).multiplyScalar(Fb / this.nEng * dv))); }   /* ungleicher Schub dreht das Flugzeug */
     // Klappen, Luftbremsen, Fahrwerk (bewegen sich mit ihrer Zeit)
     this.flaps += clamp(FLAP_POS[this.flapI] - this.flaps, -dt / d.flapTime, dt / d.flapTime);
     this.sb += clamp(this.sbL - this.sb, -dt / 1.2, dt / 1.2);
@@ -138,29 +146,30 @@ export class Flight {
     const bank = Math.atan2(l.y, u.y), pitchA = Math.asin(clamp(f.y, -1, 1)), gamma = V > 5 ? Math.asin(clamp(v.y / V, -1, 1)) : pitchA;
     this.bank = bank; this.pitchA = pitchA; this.gamma = gamma;
     // Fahrwerk und Boden
+    if (this.td) this.td.age += dt; this.legHit = false;
     let onG = 0; const kStop = d.kMain * 1000 * 30;
     this.P.legs.forEach((Lg, i) => {
       const S = this.legs[i], was = S.on; S.on = false; if (!was) S.airT = (S.airT || 0) + dt;
-      const nose = Lg.nose, k = (nose ? d.kNose : d.kMain) * 1000, cD = (nose ? d.cNose : d.cMain) * 1000, trav = nose ? d.travelNose : d.travelMain;
+      const nose = Lg.nose, k = (nose ? d.kNose : d.kMain) * 1000, cD = (nose ? d.cNose : d.cMain) * 1000 * this.z.dampf(), trav = nose ? d.travelNose : d.travelMain;
       if (this.gear < 0.98) { S.c = 0; S.cd = 0; return; }
       const A = (T["A" + i] || (T["A" + i] = v3())).set(Lg.A[0], Lg.A[1], Lg.A[2]).applyQuaternion(q).add(p);
       const gr = this.world.ground(A.x, A.z, T.g || (T.g = {}), A.y), n = (T.n || (T.n = v3())).set(gr.n ? gr.n.x : 0, gr.n ? gr.n.y : 1, gr.n ? gr.n.z : 0);
       const dn = u.dot(n); if (dn < 0.25) { S.c = 0; S.cd = 0; return; }
       const sG = (A.y - gr.h) * n.y / dn, Lt = sG - Lg.R / dn, cc = Lg.Lr - Lt;
       if (cc <= 0) { S.cd = 0; S.c = 0; return; }
-      const cd = (cc - S.c) / dt; S.c = cc; S.cd = cd; S.on = true; onG++;
+      const cd = (cc - S.c) / dt; S.c = cc; S.cd = cd; S.on = true; onG++; this.legHit = true;
       if (!was) { const nowS = performance.now(); if (S.airT > 0.2 && V > 12 && this.quiet && !(nowS - (S.sqT || 0) < 350)) { this.quiet.push({ i: i, v: V, sink: Math.max(0, cd) }); S.sqT = nowS; } S.airT = 0; }   /* v0.15.4: auch nach kurzem Abheben/Springen quietschen (vorher mind. 0,8 s Luft), je Rad höchstens alle 0,35 s */   /* Aufsetzen: Reifen quietschen (seit v0.12) */
       const cl2 = Math.min(cc, trav); let Fs = k * cl2 + (cd > 0 ? cD * cd : cD * d.rebound * cd);
-      if (cc > trav) { Fs += kStop * (cc - trav) + cD * 4 * Math.max(0, cd); if (cd > 4.5 && !this.crashed) this.absturz(); }
+      if (cc > trav) Fs += kStop * (cc - trav) + cD * 4 * Math.max(0, cd);   /* durchgeschlagen: harter Anschlag; Schaden an der Federung statt Absturz (v0.18) */
       Fs = Math.max(0, Fs);
       const Pc = (T["P" + i] || (T["P" + i] = v3())).copy(A).addScaledVector(u, -(Lg.Lr - cc)), r = (T.r || (T.r = v3())).copy(Pc).sub(p);
       const wW = (T.wW || (T.wW = v3())).copy(w).applyQuaternion(q), vp = (T.vp || (T.vp = v3())).crossVectors(wW, r).add(v);
       // Rad-Richtung (Bugrad gelenkt) in der Bodenebene
       const fw = (T.fw || (T.fw = v3())).copy(f); if (nose && S.steer) fw.applyAxisAngle(u, S.steer);
       fw.addScaledVector(n, -fw.dot(n)).normalize(); const lat = (T.lat || (T.lat = v3())).crossVectors(n, fw).normalize();
-      const N = Fs, mu = (gr.mu || 1) * 0.62, vlong = vp.dot(fw), vlat = vp.dot(lat);
+      const N = Fs, mu = (gr.mu || 1) * 0.62 * this.z.haftung(), vlong = vp.dot(fw), vlat = vp.dot(lat);
       let Fl = -N * 0.012 * clamp(vlong / 0.3, -1, 1);
-      if (!nose && ctl.brake > 0) Fl += -clamp(ctl.brake * d.brake * 1000 / 2, 0, N * mu) * clamp(vlong / 0.25, -1, 1);
+      if (!nose && ctl.brake > 0) Fl += -clamp(ctl.brake * d.brake * 1000 / 2 * this.z.bremse(), 0, N * mu) * clamp(vlong / 0.25, -1, 1);
       const Fq = -N * mu * clamp(vlat / 0.35, -1, 1);
       const Ft = (T.Ft || (T.Ft = v3())).copy(u).multiplyScalar(Fs).addScaledVector(fw, Fl).addScaledVector(lat, Fq);
       F.add(Ft); tq.add((T.cr || (T.cr = v3())).crossVectors(r, Ft));
@@ -178,7 +187,7 @@ export class Flight {
       Ft.y = Fn; F.add(Ft); tq.add((T.cr2 || (T.cr2 = v3())).crossVectors(r, Ft)); onG++;
     });
     this.alleRaeder = this.gear > 0.98 && this.legs.every((S) => S.on);
-    const wasAir = this.air; this.air = onG === 0; if (this.air) this.airT += dt; else { if (wasAir && this.airT > 2 && this.landed) this.landed(-v.y); this.airT = 0; }
+    const wasAir = this.air; this.air = onG === 0; if (this.air) this.airT += dt; else { if (wasAir && this.airT > 0.8 && !this.crashed) this.td = { age: 0, sink: Math.max(0, -v.y), speed: Math.hypot(v.x, v.z), lat: v.dot(l), legs: this.legHit }; this.airT = 0; }   /* Aufsetzen merken; Auswertung nach 0,35 s (v0.18) */
     // Lineare Bewegung
     v.addScaledVector(F, dt / m); p.addScaledVector(v, dt);
     // Drehung: Drehmoment aus dem Boden → Körper, dazu die Ruder (Drehraten-Regler)
@@ -201,8 +210,14 @@ export class Flight {
     w.x += (tx - w.x) * kr; w.y += (ty - w.y) * kr * 0.8; w.z += (tz - w.z) * kr;
     const ang = w.length() * dt; if (ang > 1e-9) { const dq = (T.dq || (T.dq = new THREE.Quaternion())).setFromAxisAngle((T.ax || (T.ax = v3())).copy(w).normalize(), ang); q.multiply(dq).normalize(); }
   }
-  absturz() { this.crashed = true; this.thr = 0; this.root.querySelector(".ef-crash").hidden = false; this.v.multiplyScalar(0.25); this.w.multiplyScalar(0.2); }
-  landed(sink) { if (this.crashed) return; this.toast((sink > 3 ? t("fHard") : t("fLand")).replace("{v}", sink.toFixed(1).replace(".", PR.lang === "en" ? "." : ","))); }
+  absturz(why) { this.crashed = true; this.thr = 0; const cr = this.root.querySelector(".ef-crash"); cr.querySelector("p").textContent = (why === "gear" ? t("fCrashGear") + " · " : "") + t("fCrashT"); cr.hidden = false; this.v.multiplyScalar(0.25); this.w.multiplyScalar(0.2); }
+  /* Landung auswerten (v0.18): Sinkrate = senkrechtes Tempo kurz vor dem Aufsetzen (wie im Flugbetrieb: Hang und Bodenwellen zählen nicht); daraus Schaden an Federung und Reifen */
+  tdAuswerten() {
+    const td = this.td; this.td = null; if (this.crashed || !td || !td.legs) return;
+    const sink = td.sink, R = this.z.landung(sink, td.speed, td.lat, this.vrRef), nf = (v) => v.toFixed(1).replace(".", PR.lang === "en" ? "." : ",");
+    this.toast(t("fLandRep").replace("{v}", nf(sink)).replace("{f}", nf(R.f)).replace("{r}", nf(R.r)));
+    if (R.absturz || sink >= SINK_CRASH) this.absturz("gear");
+  }
   toast(s) { this.app.toast(s, 2200); }
   // ---------- Eingaben ----------
   steuer(dt) {
@@ -295,13 +310,17 @@ export class Flight {
       '<div class="ef-lev ef-lgear" data-lev="gear"><b>' + t("fGear") + '</b><div class="ef-lslot"><i style="bottom:100%">' + t("fUp") + '</i><i style="bottom:0%">' + t("fDn") + '</i><span class="ef-lhandle ef-gwheel"></span></div><div class="ef-glights"><span></span><span></span><span></span></div></div></div>' +
       '<div class="ef-fwarn"></div><div class="ef-fhelp">' + t("fHelp") + "</div>" +
       '<button class="ef-gwbtn" data-fp="gw">' + t("fGw") + '</button><div class="ef-gwpan" hidden></div>' +
+      '<button class="ef-gwbtn ef-zsbtn" data-fp="zs">' + t("zsBtn") + '</button><div class="ef-zspan" hidden><h4>' + t("zsTitle") + '</h4><div class="ef-zsbody"></div><div class="ef-zsfoot"><button data-fp="zswart">' + t("zsService") + '</button><p class="ef-dim">' + t("zsServiceHint") + '</p></div></div>' +
       '<div class="ef-crash" hidden><h2>' + t("fCrash") + "</h2><p>" + t("fCrashT") + "</p></div>" +
       '<div class="ef-fpause" hidden><div><h2>' + t("fPause") + '</h2><button data-fp="go" class="ef-pri">' + t("fGo") + '</button><button data-fp="restart">' + t("fRestart") + '</button><button data-fp="planes">' + t("fPlanes") + '</button><button data-fp="editor">' + t("fEditor") + '</button><button data-fp="menu">' + t("fMenu") + "</button></div></div>";
     this.app.ui.appendChild(r);
     this.cv = r.querySelector(".ef-pfd"); this.cx = this.cv.getContext("2d");
+    verschiebbar(r.querySelector(".ef-gwpan"), "h4", "gw"); verschiebbar(r.querySelector(".ef-zspan"), "h4", "zs");   /* geöffnete Fenster lassen sich an der Kopfzeile verschieben (v0.18) */
     r.addEventListener("click", (e) => {
       const b = e.target.closest("[data-fp]"); if (!b) return; const a = b.getAttribute("data-fp");
-      if (a === "gw") { this.gwAuf = !this.gwAuf; const P = r.querySelector(".ef-gwpan"); P.hidden = !this.gwAuf; if (this.gwAuf) this.gwPanel(true); return; }
+      if (a === "gw") { this.gwAuf = !this.gwAuf; const P = r.querySelector(".ef-gwpan"); P.hidden = !this.gwAuf; if (this.gwAuf) { platzieren(P, "gw"); this.gwPanel(true); } return; }
+      if (a === "zs") { this.zsAuf = !this.zsAuf; const P = r.querySelector(".ef-zspan"); P.hidden = !this.zsAuf; if (this.zsAuf) { platzieren(P, "zs"); this.zsPanel(true); } return; }
+      if (a === "zswart") { if (!this.air && this.v.length() < 1 && !this.crashed) { this.z.wartung(); this.zsPanel(true); } return; }
       if (a === "go") this.pause(false); else if (a === "restart") { this.pause(false); this.reset(); } else if (a === "planes") this.app.go("planes"); else if (a === "editor") this.app.go("editor"); else if (a === "menu") this.app.go("menu");
     });
     // Hebel ziehen (Klick auf die Schiene setzt, Ziehen bewegt); Fahrwerk: Klick schaltet
@@ -342,6 +361,12 @@ export class Flight {
     put("fuel", nf(this.fuel) + " l"); put("pax", nf(d.pax || 0)); put("cargo", nf(d.cargo || 0) + " kg");
     if (!neu) P.querySelectorAll("[data-gw]").forEach((i) => { const k = i.getAttribute("data-gw"); if (document.activeElement !== i) i.value = k === "fuel" ? this.fuel : d[k] || 0; });
   }
+  // Zustands-Fenster (v0.18): Werte aller Teile; Wartung nur im Stand
+  zsPanel(neu) {
+    const P = this.root.querySelector(".ef-zspan"); if (!P || P.hidden) return;
+    P.querySelector(".ef-zsbody").innerHTML = zustandHtml(this.z, this.app.lang);
+    const frei = !this.air && this.v.length() < 1 && !this.crashed, b = P.querySelector('[data-fp="zswart"]'); if (b.disabled === frei) b.disabled = !frei;
+  }
   gwSetzen(k, v) {
     if (!k || this.air || this.v.length() >= 1) return; const d = this.d, alt = k === "fuel" ? this.fuel : d[k] || 0;
     if (k === "fuel") this.fuel = this.fuelSet = v; else if (k === "pax") d.pax = Math.min(v, d.seats || 0); else d.cargo = v;
@@ -361,6 +386,7 @@ export class Flight {
     if (this.air && this.gearL < 0.5 && this.hoehe < 250 && this.v.y < -2 && this.thr < 0.3) W.push("<b class='ef-wred'>" + t("fGearUnsafe") + "</b>");
     if (this.thr < 0) W.push(this.revDep > 0.02 ? "<b class='ef-wgreen'>" + t("fRev") + "</b>" : "<b class='ef-wamber'>" + t("fRevArm") + "</b>");
     if (this.brakes) W.push("<b>" + t("fBrk") + "</b>");
+    zustandWarnungen(this.z).forEach((x) => W.push(x));   /* v0.18: Teile in schlechtem Zustand, überhitzte Triebwerke */
     const w = R.querySelector(".ef-fwarn"), h = W.join(""); if (w.innerHTML !== h) w.innerHTML = h;
     this.pfd();
   }
@@ -430,6 +456,11 @@ export class Flight {
     if (!this.paused) {
       const ctl = this.steuer(dt); this.brakes = ctl.brake;
       if (!this.crashed) { const h = dt / SUB; for (let i = 0; i < SUB; i++) this.schritt(h, ctl); }
+      if (this.td && this.td.age >= 0.35) this.tdAuswerten();
+      {   /* Verschleiß (v0.18): Leistung N1, rollende Hauptfahrwerke bremsen */
+        const run = this.fuel > 0 && !this.crashed, idl = this.d.idle / 100, rolling = this.legs.some((S, i) => S.on && !this.P.legs[i].nose) && this.v.length() > 0.5;
+        this.z.tick(dt, run ? idl + (1 - idl) * this.n : 0, idl, run, !this.crashed && this.brakes > 0 && rolling);
+      }
       // Lenkwinkel Bugrad (Tempo-abhängig: Lenkrad im Stand, Pedale bei Tempo)
       const kmh = this.v.length() * 3.6, sMax = lerp(this.d.steer, this.d.steerFast, clamp((kmh - 10) / 50, 0, 1)) * DEG;
       this.legs.forEach((S, i) => { if (this.P.legs[i].nose) S.steer = -ctl.yaw * sMax; });
@@ -452,6 +483,7 @@ export class Flight {
     if (!this.paused) this.atc.update(dt);
     this.anzeigen();
     if (this.gwAuf && (this.gwT = (this.gwT || 0) + dt) > 0.5) { this.gwT = 0; this.gwPanel(false); }
+    if (this.zsAuf && (this.zsT = (this.zsT || 0) + dt) > 0.25) { this.zsT = 0; this.zsPanel(false); }
   }
   kameraStellen(dt) {
     const cam = this.eng.camera, q = this.q, L = this.look;   /* seit v0.11: der eingestellte Blick bleibt, kein automatisches Zurückdrehen (Pos1 = zurück) */
@@ -489,7 +521,7 @@ export class Flight {
   }
   dispose() {
     const c = this.eng.renderer.domElement; c.removeEventListener("pointerdown", this.onDown); window.removeEventListener("pointermove", this.onMove); window.removeEventListener("pointerup", this.onUp); c.removeEventListener("wheel", this.onWheel); c.removeEventListener("contextmenu", this.onCtx);
-    this.atc.dispose(); this.tonStop(); this.eng.scene.remove(this.P.group); this.world.setEnv({ view: this.envAlt.view, fog: this.envAlt.fog });
+    this.z.speichern(true); this.atc.dispose(); this.tonStop(); this.eng.scene.remove(this.P.group); this.world.setEnv({ view: this.envAlt.view, fog: this.envAlt.fog });
     this.eng.camera.near = this.nearAlt; this.eng.camera.updateProjectionMatrix();
     this.root.remove();
   }
