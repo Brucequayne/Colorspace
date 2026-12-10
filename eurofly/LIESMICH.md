@@ -175,3 +175,4 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 ## v0.17.6: Pinsel und Wasser
 - Geländepinsel: `sculpt(..., s.ts * 10, …)` im Editor (Erosion unverändert). Vegetationspinsel: Regler 4–160, einmalige Verdopplung des gespeicherten `s.vr` (Marke `s.vr2`).
 - **`wasser.js`** (`world.water`): Ebene `ShaderMaterial` (Fresnel zwischen Wasserfarbe und gespiegeltem Himmel `engine.skyZen`/`skyHor`, Sonnenglanz, Nebel), folgt der Kamera in `onBeforeRender`, `renderOrder` −2,5, Kind von `roadGroup` (im Flugzeug-Ersteller ausgeblendet). Einstellungen in `world.env`: `wOn`, `wY`, `wCol`, `wRef` (Standard `WATER_DEF`), `World.setEnv` ruft `water.set`. Keine Physik.
+- **v0.17.7**: Wasser-Material mit `polygonOffset` (Faktor 1, Einheiten 3): beendet Z-Fighting mit Gelände bei fast gleicher Höhe (bei 6 km Abstand Bildunruhe 2 % → 0,06 %).

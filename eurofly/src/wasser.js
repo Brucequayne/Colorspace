@@ -39,7 +39,7 @@ export class Wasser {
     this.engine = engine;
     const g = new THREE.PlaneGeometry(2, 2); g.rotateX(-Math.PI / 2);
     this.mat = new THREE.ShaderMaterial({
-      vertexShader: VS, fragmentShader: FS, fog: true, side: THREE.DoubleSide,
+      vertexShader: VS, fragmentShader: FS, fog: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 3,   /* Wasser etwas nach hinten schieben: wo Gelände und Wasser fast gleich hoch liegen, gewinnt das Gelände stabil, kein Flackern (v0.17.7) */
       uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uCol: { value: new THREE.Color() }, uZen: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uRef: { value: 0.6 }, uLight: { value: 1 }, uGlint: { value: 1 } }])
     });
     this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.visible = false; this.mesh.renderOrder = -2.5;   /* nach Gelände (−3), vor Stadtflächen und Objekten */
