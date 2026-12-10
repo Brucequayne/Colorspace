@@ -11,7 +11,8 @@ import { Objekte } from "ef/objekte.js";
 import { normRace, raceOut } from "ef/race.js";   // Rennstrecke (seit Raycrr v0.12)
 import { Bauten } from "ef/bauten.js";   // Gebäude-Pinsel (seit v0.15)
 import { analyse, normAirport, airportOut, inPoly } from "ef/airport.js";   // Flughäfen (seit v0.16)
-import { Stadt } from "ef/stadt.js";   // kosmetische Städte (seit v0.17)
+import { Stadt } from "ef/stadt.js";
+import { Wasser } from "ef/wasser.js";   // Wasserspiegel (seit v0.17.6)   // kosmetische Städte (seit v0.17)
 import { buildJunctions, junctionMeshes, jQuery, jCarve, jDist } from "ef/junction.js";
 
 // Haftung (mu) und Rollwiderstand je Untergrund. Reihenfolge wie LAYERS in terrain.js
@@ -23,11 +24,11 @@ export class World {
     this.terrain = new Terrain();
     this.roads = []; this.roadGroup = new THREE.Group();
     this.airports = []; this.apInfo = []; this.apGroup = new THREE.Group(); this.roadGroup.add(this.apGroup);   // Flughafen-Zonen, Auswertung, aufgemalte Nummern (v0.16)
-    this.stadt = new Stadt(this); this.roadGroup.add(this.stadt.group); this.terrain.onRebuild = () => this.stadt.dirty();   /* kosmetische Städte (v0.17) */
+    this.water = new Wasser(engine, this.roadGroup); this.stadt = new Stadt(this); this.roadGroup.add(this.stadt.group); this.terrain.onRebuild = () => this.stadt.dirty();   /* kosmetische Städte (v0.17) */
     this.junctions = []; [this.jmesh, this.jwmesh] = junctionMeshes(); this.roadGroup.add(this.jmesh); this.roadGroup.add(this.jwmesh);   // Kreuzungen (seit v0.19.8)
     this.veg = new Vegetation(this);
     this.bauten = new Bauten(this);
-    this.env = { time: 14, fog: 20, view: 16000, wind: 35, windDir: 40 };   /* Sichtweite für den Flugzeug-Maßstab (seit v0.15.4, vorher 1400 m) */
+    this.env = { time: 14, fog: 20, view: 16000, wind: 35, windDir: 40, wOn: false, wY: 0, wCol: "#2E6F8E", wRef: 60 };   /* Sichtweite für den Flugzeug-Maßstab (seit v0.15.4, vorher 1400 m) */
     this.name = "Hub";
     this.houses = []; this.houseGroup = new THREE.Group();
     this.objs = new Objekte(this);   // Objekte (seit v0.19): Straßenlaternen …
@@ -138,7 +139,7 @@ export class World {
     if (r) { o.h = r.h; o.n = r.n; o.mu = r.kind === "curb" ? 1.22 : 1.35; o.rr = 0.013; o.kind = r.kind; return o; }   // Asphalt seit v0.11 35 % griffiger
     o.h = th; o.n = this.terrain.normalAt(x, z, this.n); const L = this.terrain.layerAt(x, z); o.mu = SURF[L][0]; o.rr = SURF[L][1]; o.kind = "terrain"; return o;
   }
-  setEnv(o) { Object.assign(this.env, o || {}); this.engine.setEnv({ time: this.env.time, fog: this.env.fog, view: this.env.view }); }
+  setEnv(o) { Object.assign(this.env, o || {}); this.engine.setEnv({ time: this.env.time, fog: this.env.fog, view: this.env.view }); this.water.set(this.env); }
   // Nach Änderungen an der Straße: Netz, Gelände-Einbettung, Pflanzen auf der Straße entfernen
   roadChanged() { this.buildRoads(); this.terrain.recalc(); this.terrain.rebuild(); this.veg.clearRoad(); this.veg.refresh(true); }
   terrainChanged(box) {

@@ -11,6 +11,7 @@ import { GateMarkers, gateAt, normRace, raceOk } from "ef/race.js";   // Rennstr
 import { download, loadText, autosave, loadStandard, STD_MAP } from "ef/sceneio.js";
 import { STRECKEN } from "ef/strecken.js";
 import { inPoly, KINDS, textSprite } from "ef/airport.js";   // Flughäfen (seit v0.16)
+import { WATER_DEF } from "ef/wasser.js";   // Wasserspiegel (seit v0.17.6)
 import { StadtUI } from "ef/stadtui.js";   // Infrastruktur- und Stadtflächen-Werkzeug (seit v0.17)
 import { HOUSES } from "ef/haeuser.js";
 import { HouseInst, MAT } from "ef/houses.js";
@@ -81,6 +82,8 @@ addTexts({
   hSlope: L2("Mit „Hangneigung von/bis“ malst du nur Gelände in diesem Neigungsbereich, z. B. 25–90° für alle Hänge.", "With “slope from/to” you only paint terrain within that slope range, e.g. 25–90° for all slopes."),
   vSmin: L2("Größe min", "Size min"), vSmax: L2("Größe max", "Size max"), vSlope: L2("Max. Hangneigung", "Max. slope"), vRoad: L2("Abstand zur Straße", "Distance to road"), vCount: L2("{n} Pflanzen in der Szene", "{n} plants in the scene"),
   vName: L2("Name", "Name"), vProb: L2("Wahrscheinlichkeit", "Probability"),
+  envWater: L2("Wasser", "Water"), envWOn: L2("Wasserfläche anzeigen", "Show water surface"), envWY: L2("Wasserspiegel (Höhe über 0, m)", "Water level (height above 0, m)"), envWC: L2("Wasserfarbe", "Water colour"), envWR: L2("Spiegelung", "Reflection"),
+  envWNote: L2("Eine ebene, glatte Fläche ohne Wellen. Sie spiegelt Himmel und Sonne; die Landschaft selbst spiegelt sich nicht. Rein optisch: keine Kollision, kein Auftrieb.", "A flat, smooth surface without waves. It reflects sky and sun; the landscape itself is not reflected. Purely visual: no collision, no buoyancy."),
   envTime: L2("Uhrzeit", "Time of day"), envFog: L2("Dunst/Nebel", "Haze/fog"), envView: L2("Sichtweite", "View distance"), envWind: L2("Wind", "Wind"), envWindDir: L2("Windrichtung", "Wind direction"),
   envNote: L2("Wetter, Wolken mit Wolkenschatten und Lichtquellen folgen in den nächsten Updates.", "Weather, clouds with cloud shadows and light sources follow in the next updates."),
   fName: L2("Streckenname", "Track name"), fExport: L2("Exportieren (.txt)", "Export (.txt)"), fImport: L2("Importieren (.txt)", "Import (.txt)"), fNew: L2("Neue leere Fläche", "New blank area"), fStd: L2("Standardkarte (Hub) laden", "Load standard map (hub)"),
@@ -132,6 +135,8 @@ export class Editor {
     this.app = app; this.world = app.world; this.eng = app.engine;
     const u = store.get(KEYS.ui, {});
     this.s = Object.assign({ tool: "terrain", tmode: "raise", tr: 22, ts: 0.5, layer: 0, pr: 12, psmin: 0, psmax: 90, vg: 0, vmode: "paint", vr: 18, vonly: false, rmode: "straight", rtyp: "zwei-gw", ok: "laterne", oa: 0, oauto: true, rterr: 1, rh: 0, bstil: "europa", bmode: "paint", br: 60, bgap: 4, bdens: 20, brot: 0, bsmin: 90, bsmax: 115, bonly: false, bw: {}, rhard: 60, stw: 45, hk: "starter", ha: 0, gk: "start" }, u.ed || {});
+    if (!this.s.pr20) { this.s.pr = Math.min(1600, (this.s.pr || 12) * 20); this.s.pr20 = 1; }   /* Bodenpinsel 20-mal so groß (v0.17.6), gespeicherten Wert einmal mit 20 malen */
+    if (!this.s.vr2) { this.s.vr = Math.min(160, (this.s.vr || 18) * 2); this.s.vr2 = 1; }   /* Vegetationspinsel doppelt so groß (v0.17.6), gespeicherten Wert einmal verdoppeln */
     if (!TOOLS.some((x) => x[0] === this.s.tool)) this.s.tool = "terrain";   /* gespeicherte Werkzeuge, die es nicht mehr gibt */
     this.stInit(); this.apSel = -1; this.apNew = false; this.apDraw = null; this.apDrag = null; this.apG = new THREE.Group(); this.eng.scene.add(this.apG);   /* Flughafen-Zonen (v0.16) */
     this.apPv = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xFFD34A, depthTest: false, transparent: true })); this.apPv.renderOrder = 15; this.apPv.frustumCulled = false; this.apPv.visible = false; this.eng.scene.add(this.apPv);
@@ -199,7 +204,7 @@ export class Editor {
     if (s.tool === "terrain") h = "<h3>" + t("tTerrain") + "</h3>" + seg("tmode", [["raise", t("mRaise")], ["lower", t("mLower")], ["smooth", t("mSmooth")], ["flatten", t("mFlatten")], ["noise", t("mNoise")], ["erode", t("mErode")]], s.tmode) +
       sl("tr", t("radius"), 3, 2400, 1, s.tr, " m") + sl("ts", t("strength"), 0.05, 10, 0.05, s.ts) + (s.tmode === "erode" ? "<p>" + t("hErode") + "</p>" : "") + "<p>" + t("hTerrain") + "</p>";
     else if (s.tool === "paint") h = "<h3>" + t("tPaint") + '</h3><div class="ef-layers">' + LAYERS.map((L, i) => '<button data-seg="layer" data-v="' + i + '" aria-pressed="' + (s.layer === i) + '"><i style="background:' + L.c + '"></i>' + tl(L.n) + "</button>").join("") + "</div>" +
-      sl("pr", t("radius"), 2, 80, 1, s.pr, " m") + sl("psmin", t("slMin"), 0, 90, 1, s.psmin, "°") + sl("psmax", t("slMax"), 0, 90, 1, s.psmax, "°") + "<p>" + t("hPaint") + " " + t("hSlope") + "</p>";
+      sl("pr", t("radius"), 2, 1600, 1, s.pr, " m") + sl("psmin", t("slMin"), 0, 90, 1, s.psmin, "°") + sl("psmax", t("slMax"), 0, 90, 1, s.psmax, "°") + "<p>" + t("hPaint") + " " + t("hSlope") + "</p>";
     else if (s.tool === "road") {
       // Straßenwerkzeug (seit v0.19): fertige Straßentypen, keine Ankerpunkte mehr
       const R = this.rd(), RS = w.roads.filter((r) => r.pts.length > 1);
@@ -236,7 +241,7 @@ export class Editor {
       h += "<p>" + t("oHelp") + "</p>";
     } else if (s.tool === "veg") {
       const V = w.veg, G = V.groups, g = G[clamp(s.vg, 0, G.length - 1)];
-      h = "<h3>" + t("tVeg") + "</h3>" + seg("vmode", [["paint", t("vPaint")], ["erase", t("vErase")]], s.vmode) + sl("vr", t("radius"), 2, 80, 1, s.vr, " m") + chk("vonly", t("vOnly"), s.vonly) +
+      h = "<h3>" + t("tVeg") + "</h3>" + seg("vmode", [["paint", t("vPaint")], ["erase", t("vErase")]], s.vmode) + sl("vr", t("radius"), 4, 160, 1, s.vr, " m") + chk("vonly", t("vOnly"), s.vonly) +
         '<h4>' + t("vGroups") + '</h4><div class="ef-groups">' + G.map((x, i) => '<button data-seg="vg" data-v="' + i + '" aria-pressed="' + (i === s.vg) + '">' + esc(x.n) + "</button>").join("") + '<button data-e="gnew">+ ' + t("vNew") + "</button></div>";
       if (g) {
         h += '<div class="ef-box"><label class="ef-row"><span>' + t("vName") + '</span><input type="text" data-k="gname" value="' + esc(g.n) + '"></label>' +
@@ -272,9 +277,10 @@ export class Editor {
       else h += '<p class="ef-dim">' + t("hsNone") + "</p>";
       h += "<p>" + t("hsHelp") + "</p>";
     } else if (s.tool === "env") {
-      const E = w.env;
+      const E = w.env, WD = Object.assign({}, WATER_DEF, E);
       h = "<h3>" + t("tEnv") + "</h3>" + sl("etime", t("envTime"), 0, 24, 0.25, E.time, " h") + sl("efog", t("envFog"), 0, 100, 1, E.fog, " %") + sl("eview", t("envView"), 4000, 40000, 500, E.view, " m") +
-        sl("ewind", t("envWind"), 0, 100, 1, E.wind, " %") + sl("ewdir", t("envWindDir"), 0, 359, 1, E.windDir, "°") + '<p class="ef-dim">' + t("envNote") + "</p>";
+        sl("ewind", t("envWind"), 0, 100, 1, E.wind, " %") + sl("ewdir", t("envWindDir"), 0, 359, 1, E.windDir, "°") +
+        "<h4>" + t("envWater") + "</h4>" + chk("ewon", t("envWOn"), WD.wOn) + '<label class="ef-row"><span>' + t("envWY") + '</span><input type="number" step="0.5" data-k="ewy" value="' + WD.wY + '"></label>' + '<label class="ef-row"><span>' + t("envWC") + '</span><input type="color" data-k="ewc" value="' + esc(WD.wCol) + '"></label>' + sl("ewr", t("envWR"), 0, 100, 1, WD.wRef, " %") + '<p class="ef-dim">' + t("envWNote") + "</p>" + '<p class="ef-dim">' + t("envNote") + "</p>";
     } else if (s.tool === "race") {   // Rennstrecke (seit Raycrr v0.12)
       const R = w.race || { mode: "lap", laps: 3, start: null, finish: null, cps: [] }, lap = R.mode === "lap", gs = this.gsel;
       if (!lap || s.gk !== "finish") {} else s.gk = "cp";
@@ -457,6 +463,7 @@ export class Editor {
     if (k === "gname" && g) { g.n = v; return; }
     if (/^gi\d+$/.test(k) && g) { g.items[+k.slice(2)].p = v; lab.textContent = v + " %"; return; }
     if (g && /^g(dens|sp|smin|smax|slope|slopeMin|road)$/.test(k)) { g[k.slice(1)] = v; return; }
+    if (/^ew(on|y|c|r)$/.test(k)) { const m = { ewon: "wOn", ewy: "wY", ewc: "wCol", ewr: "wRef" }, val = k === "ewon" ? !!v : k === "ewc" ? String(v) : parseFloat(String(v).replace(",", ".")); if (typeof val === "number" && !isFinite(val)) return; w.setEnv({ [m[k]]: val }); return; }
     if (/^e(time|fog|view|wind|wdir)$/.test(k)) { const m = { etime: "time", efog: "fog", eview: "view", ewind: "wind", ewdir: "windDir" }; w.setEnv({ [m[k]]: v }); return; }
     if (k === "fname") { w.name = v; this.root.querySelector("#ef-ename").textContent = v; }
   }
@@ -1091,7 +1098,7 @@ export class Editor {
       const w = this.world, hp = this.hit;
       if (s.tool === "terrain") {
         let mode = s.tmode; if (inp.k("ShiftLeft", "ShiftRight")) mode = mode === "raise" ? "lower" : mode === "lower" ? "raise" : mode;
-        const box = mode === "erode" ? T.erode(hp.x, hp.z, s.tr, s.ts, Math.min(dt, 0.05), Math.random) : T.sculpt(mode, hp.x, hp.z, s.tr, s.ts, Math.min(dt, 0.05), this.flatY);
+        const box = mode === "erode" ? T.erode(hp.x, hp.z, s.tr, s.ts, Math.min(dt, 0.05), Math.random) : T.sculpt(mode, hp.x, hp.z, s.tr, s.ts * 10, Math.min(dt, 0.05), this.flatY);
         if (box) w.terrainChanged(box);
       } else if (s.tool === "paint") { const box = T.paintAt(s.layer, hp.x, hp.z, s.pr, Math.min(s.psmin, s.psmax), Math.max(s.psmin, s.psmax)); T.rebuild(box[0], box[1], box[2], box[3]); }
       else if (s.tool === "veg") {

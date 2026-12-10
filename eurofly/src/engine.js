@@ -82,7 +82,7 @@ export class Engine {
     else { const md = (((h + 12) % 24) - 6) / 12, mel = Math.sin(md * Math.PI) * 50 * DEG; dir = new THREE.Vector3(Math.cos((md * 180 - 90) * DEG), Math.max(0.2, Math.sin(mel)), 0.3); }
     this.sunDir.copy(dir.normalize());
     const k = clamp(up / 0.35, 0, 1), kd = clamp((up + 0.12) / 0.15, 0, 1);   // k: Tag (1) bis tief, kd: Dämmerung
-    const zen = new THREE.Color(), hor = new THREE.Color();
+    const zen = this.skyZen || (this.skyZen = new THREE.Color()), hor = this.skyHor || (this.skyHor = new THREE.Color());   /* auch fürs Wasser (v0.17.6) */
     if (k > 0) { zen.lerpColors(SKY.low[0], SKY.day[0], k); hor.lerpColors(SKY.low[1], SKY.day[1], k); }
     else { zen.lerpColors(SKY.dusk[0], SKY.low[0], kd); hor.lerpColors(SKY.dusk[1], SKY.low[1], kd); if (kd <= 0) { zen.copy(SKY.night[0]); hor.copy(SKY.night[1]); } else if (up < 0) { zen.lerpColors(SKY.night[0], zen, kd); hor.lerpColors(SKY.night[1], hor, kd); } }
     const pos = this.sky.geometry.attributes.position, col = this.sky.geometry.attributes.color, c = new THREE.Color();

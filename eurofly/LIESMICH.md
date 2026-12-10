@@ -171,3 +171,7 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 ## v0.17.5: Editor-Reichweite
 - `groundHit` übergibt `Terrain.raycast` die Reichweite `max(3000, cam.dist * 4 + 2000)` (vorher fest 3000 m → Pinsel weg bei großem Abstand). `raycast`-Schritt wächst ab 200 m mit `s * 0,004`.
 - Editor-Kamera: `far` ≥ `dist * 2,6 + 3000`, Nebel wächst mit; `dispose` ruft `world.setEnv()` (setzt Sichtweite/Nebel der Karte zurück).
+
+## v0.17.6: Pinsel und Wasser
+- Geländepinsel: `sculpt(..., s.ts * 10, …)` im Editor (Erosion unverändert). Vegetationspinsel: Regler 4–160, einmalige Verdopplung des gespeicherten `s.vr` (Marke `s.vr2`).
+- **`wasser.js`** (`world.water`): Ebene `ShaderMaterial` (Fresnel zwischen Wasserfarbe und gespiegeltem Himmel `engine.skyZen`/`skyHor`, Sonnenglanz, Nebel), folgt der Kamera in `onBeforeRender`, `renderOrder` −2,5, Kind von `roadGroup` (im Flugzeug-Ersteller ausgeblendet). Einstellungen in `world.env`: `wOn`, `wY`, `wCol`, `wRef` (Standard `WATER_DEF`), `World.setEnv` ruft `water.set`. Keine Physik.

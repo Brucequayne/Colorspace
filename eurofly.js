@@ -11,6 +11,7 @@
     "terrain.js",     // Gelände (bis 24 × 24 km)
     "road.js",        // Straßen = Landebahnen und Rollwege
     "airport.js",     // Flughäfen: Zonen, Pisten- und Parkplatz-Namen (seit v0.16)
+    "wasser.js",      // Wasserspiegel: Ebene mit einstellbarer Höhe, Farbe und Spiegelung (seit v0.17.6)
     "stadt.js",       // Kosmetische Städte: Straßenmuster (einzeln, Raster, Voronoi) und graue Stadtflächen (seit v0.17)
     "atc.js",         // Flughafen im Flug: Punkte, Info-Fenster, Landeerlaubnis (seit v0.16)
     "junction.js",    // Kreuzungen und Einmündungen
