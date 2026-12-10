@@ -72,6 +72,69 @@ export function walkTex() {
   WTEX = [mat(eu), mat(am)]; return WTEX;
 }
 
+// ---------- Saubere Kurven für Flughafen-Wege (seit v0.17.9) ----------
+// Liegt der Kurvenradius der Mittellinie unter der halben Breite, klappt die Innenkante um (Zacken, überlappende Dreiecke, krumme
+// Randlinien). Deshalb bekommen Piste/Rollweg/Parkspot einen Mindestradius: enge Ecken (auch 90° und spitzer) werden durch einen
+// Kreisbogen ersetzt, der beide geraden Schenkel tangential verbindet – wie die Kurven-Ausrundung an echten Rollwegen.
+// Was dafür nicht reicht (z. B. Wende auf engem Raum), wird örtlich geglättet. Mittellinien, die schon weit genug sind, bleiben unverändert.
+function radii(S) {
+  const m = S.length, rr = new Float64Array(m).fill(Infinity);
+  for (let i = 1; i < m - 1; i++) {
+    const a = S[i - 1].p, b = S[i].p, c = S[i + 1].p, ax = b.x - a.x, az = b.z - a.z, bx = c.x - b.x, bz = c.z - b.z, la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
+    if (la < 1e-6 || lb < 1e-6) continue;
+    const phi = Math.atan2(Math.abs(ax * bz - az * bx), ax * bx + az * bz);
+    if (phi > 1e-6) rr[i] = (la + lb) / 2 / phi;
+  }
+  return rr;
+}
+function filletOne(S, a, b, lo, hi, R) {
+  const P = (i) => S[i].p, ka = a - 1, kb = b + 1;
+  if (ka <= lo || kb >= hi) return null;
+  const i0 = Math.max(lo, ka - 3), i1 = Math.min(hi, kb + 3);
+  let dix = P(ka).x - P(i0).x, diz = P(ka).z - P(i0).z, dox = P(i1).x - P(kb).x, doz = P(i1).z - P(kb).z;
+  const li = Math.hypot(dix, diz), lo2 = Math.hypot(dox, doz); if (li < 1e-6 || lo2 < 1e-6) return null;
+  dix /= li; diz /= li; dox /= lo2; doz /= lo2;
+  const cross = dix * doz - diz * dox, th = Math.atan2(Math.abs(cross), dix * dox + diz * doz);
+  if (th < 2 * Math.PI / 180 || th > 172 * Math.PI / 180) return null;
+  const A = P(ka), B = P(kb), ex = B.x - A.x, ez = B.z - A.z, den = -cross;
+  const s = (ex * -doz - ez * -dox) / den, Vx = A.x + dix * s, Vz = A.z + diz * s;
+  const tn = Math.tan(th / 2), Lin = (Vx - P(lo).x) * dix + (Vz - P(lo).z) * diz, Lout = (P(hi).x - Vx) * dox + (P(hi).z - Vz) * doz;
+  const Tm = Math.min(R * tn, Lin * 0.92, Lout * 0.92); if (!(Tm > 1)) return null;
+  const Rr = Tm / tn, Pax = Vx - dix * Tm, Paz = Vz - diz * Tm, Pbx = Vx + dox * Tm, Pbz = Vz + doz * Tm;
+  let ia = lo; for (let j = ka; j >= lo; j--) if ((Vx - P(j).x) * dix + (Vz - P(j).z) * diz >= Tm) { ia = j; break; }
+  let ib = hi; for (let j = kb; j <= hi; j++) if ((P(j).x - Vx) * dox + (P(j).z - Vz) * doz >= Tm) { ib = j; break; }
+  let nx = cross > 0 ? -diz : diz, nz = cross > 0 ? dix : -dix;
+  if (Math.abs(Math.hypot(Pax + nx * Rr - Pbx, Paz + nz * Rr - Pbz) - Rr) > Rr * 0.05 + 0.5) { nx = -nx; nz = -nz; }
+  const Cx = Pax + nx * Rr, Cz = Paz + nz * Rr; if (Math.abs(Math.hypot(Cx - Pbx, Cz - Pbz) - Rr) > Rr * 0.05 + 0.5) return null;
+  const a0 = Math.atan2(Paz - Cz, Pax - Cx); let dA = Math.atan2(Pbz - Cz, Pbx - Cx) - a0; while (dA > Math.PI) dA -= 2 * Math.PI; while (dA < -Math.PI) dA += 2 * Math.PI;
+  const n = Math.max(2, Math.ceil(Rr * Math.abs(dA) / STEP)), ya = P(ia).y, yb = P(ib).y, arc = [];
+  for (let k = 0; k <= n; k++) {
+    const an = a0 + dA * k / n, x = Cx + Math.cos(an) * Rr, z = Cz + Math.sin(an) * Rr;
+    if (k === 0 && Math.hypot(x - P(ia).x, z - P(ia).z) < 0.4) continue;
+    if (k === n && Math.hypot(x - P(ib).x, z - P(ib).z) < 0.4) continue;
+    arc.push(Object.assign({}, k * 2 <= n ? S[ia] : S[ib], { p: new THREE.Vector3(x, lerp(ya, yb, k / n), z) }));
+  }
+  S.splice(ia + 1, ib - ia - 1, ...arc);
+  return { ia: ia };
+}
+function filletPath(S, R) {
+  for (let pass = 0; pass < 4; pass++) {
+    const rr = radii(S), m = S.length, G = [];
+    for (let i = 1; i < m - 1; i++) if (rr[i] < R * 0.97) { const g = G[G.length - 1]; if (g && i - g[1] <= 2) g[1] = i; else G.push([i, i]); }
+    if (!G.length) return;
+    let hi = m - 1, did = false;
+    for (let gi = G.length - 1; gi >= 0; gi--) { const lo = gi > 0 ? G[gi - 1][1] + 1 : 0, r = filletOne(S, G[gi][0], G[gi][1], lo, hi, R); if (r) { did = true; hi = r.ia; } else hi = Math.max(lo, G[gi][0] - 1); }
+    if (!did) break;
+  }
+  // Rest (z. B. Wende auf engem Raum): örtlich glätten, Enden bleiben fest
+  for (let it = 0; it < 400; it++) {
+    const rr = radii(S), m = S.length, mk = new Uint8Array(m); let any = false;
+    for (let i = 1; i < m - 1; i++) if (rr[i] < R * 0.97) { any = true; mk[i - 1] = mk[i] = mk[i + 1] = 1; }
+    if (!any) return;
+    const old = S.map((q) => q.p.clone());
+    for (let i = 1; i < m - 1; i++) if (mk[i]) { const p = S[i].p; p.x = old[i].x * 0.5 + (old[i - 1].x + old[i + 1].x) * 0.25; p.z = old[i].z * 0.5 + (old[i - 1].z + old[i + 1].z) * 0.25; p.y = old[i].y * 0.5 + (old[i - 1].y + old[i + 1].y) * 0.25; }
+  }
+}
 function cr(p0, p1, p2, p3, t) { const t2 = t * t, t3 = t2 * t; return 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3); }
 
 export class Road {
@@ -140,6 +203,7 @@ export class Road {
       }
     }
     if (!this.closed) { const e = this.pts[n - 1]; S.push({ p: new THREE.Vector3(e.x, e.y, e.z), w: TY ? TW : e.w, bank: e.bank, cl: false, cr: false, sl: TY ? TY.gw : false, sr: TY ? TY.gw : false, gs: 1, kw: KWs, seg: n - 2, terr: this.pts[n - 2].t !== 0 && !this.pts[n - 2].b, forced: !!this.pts[n - 2].b }); }
+    if (TY && TY.track && S.length >= 4) filletPath(S, TW / 2 * 1.3 + 3);   /* enge Ecken ausrunden (v0.17.9) */
     const m = S.length;
     for (let i = 0; i < m; i++) {
       const pa = S[this.closed ? (i - 1 + m) % m : Math.max(0, i - 1)].p, pb = S[this.closed ? (i + 1) % m : Math.min(m - 1, i + 1)].p;
