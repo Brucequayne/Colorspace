@@ -11,6 +11,7 @@
     "terrain.js",     // Gelände (bis 24 × 24 km)
     "road.js",        // Straßen = Landebahnen und Rollwege
     "airport.js",     // Flughäfen: Zonen, Pisten- und Parkplatz-Namen (seit v0.16)
+    "stadt.js",       // Kosmetische Städte: Straßenmuster (einzeln, Raster, Voronoi) und graue Stadtflächen (seit v0.17)
     "atc.js",         // Flughafen im Flug: Punkte, Info-Fenster, Landeerlaubnis (seit v0.16)
     "junction.js",    // Kreuzungen und Einmündungen
     "veglod.js",      // Low-Detail-Modelle für Bäume und Steine (seit v0.15.5)
@@ -38,6 +39,7 @@
     "planebau.js",    // Flugzeug-Ersteller: Modellieren
     "planeeditor.js", // Flugzeug-Ersteller: Liste, Reiter Modell und Specs
     "flight.js",      // Testflug: Flugmodell, Fahrwerk, Hebel, künstlicher Horizont
+    "stadtui.js",     // Editor-Werkzeuge Infrastruktur und Stadtfläche (seit v0.17)
     "editor.js",      // Map-Editor
     "menu.js",        // Hauptmenü
     "main.js"         // Hülle: Start, Zustände, Schleife, Gestaltung

@@ -41,7 +41,7 @@ export class Terrain {
       g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
       g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
       g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
-      const m = new THREE.Mesh(g, this.mat); m.receiveShadow = true; m.castShadow = true; m.userData.terrain = true;   // seit v0.21.1: Hügel werfen Schatten
+      const m = new THREE.Mesh(g, this.mat); m.renderOrder = -3; m.receiveShadow = true; m.castShadow = true; m.userData.terrain = true;   /* renderOrder: Stadtflächen (v0.17) zeichnen sich danach */ // seit v0.21.1: Hügel werfen Schatten
       this.group.add(m); this.chunks.push({ m: m, cx: cx, cz: cz });
     }
   }
@@ -64,6 +64,7 @@ export class Terrain {
       this.buildChunk(ch);
     });
     this.patches.forEach((P) => P.tiles.forEach((T) => { const ci0 = P.i0 + T.a0 / P.k, cj0 = P.j0 + T.b0 / P.k, ci1 = P.i0 + (T.a0 + T.w) / P.k, cj1 = P.j0 + (T.b0 + T.h) / P.k; if (ci0 > i1 + 1 || ci1 < i0 - 1 || cj0 > j1 + 1 || cj1 < j0 - 1) return; this.pBuild(P, T); }));
+    if (this.onRebuild) this.onRebuild();   /* Stadtflächen/-straßen folgen dem Gelände (v0.17) */
   }
   // ---------- Detail-Flächen (seit v0.16.1) ----------
   // Rechtecke (Welt-Koordinaten) werden aufs grobe Raster erweitert, Überlappungen zusammengelegt. Darin wird das grobe Netz ausgelassen und
@@ -81,7 +82,7 @@ export class Terrain {
       const TS = 48; for (let b = 0; b < nz; b += TS) for (let a = 0; a < nx; a += TS) {
         const w = Math.min(TS, nx - a), h = Math.min(TS, nz - b), g = new THREE.BufferGeometry(), nv = w * h * 6;
         g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(nv * 3), 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(nv * 3), 3)); g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
-        const m = new THREE.Mesh(g, this.mat); m.receiveShadow = true; m.castShadow = true; m.userData.terrain = true; this.group.add(m); P.tiles.push({ m: m, a0: a, b0: b, w: w, h: h });
+        const m = new THREE.Mesh(g, this.mat); m.renderOrder = -3; m.receiveShadow = true; m.castShadow = true; m.userData.terrain = true; this.group.add(m); P.tiles.push({ m: m, a0: a, b0: b, w: w, h: h });
       }
       for (let j = r[1]; j < r[3]; j++) for (let i = r[0]; i < r[2]; i++) this.skip[j * this.res + i] = 1;
       this.patches.push(P);

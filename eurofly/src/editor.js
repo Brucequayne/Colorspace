@@ -11,6 +11,7 @@ import { GateMarkers, gateAt, normRace, raceOk } from "ef/race.js";   // Rennstr
 import { download, loadText, autosave, loadStandard, STD_MAP } from "ef/sceneio.js";
 import { STRECKEN } from "ef/strecken.js";
 import { inPoly, KINDS, textSprite } from "ef/airport.js";   // Flughäfen (seit v0.16)
+import { StadtUI } from "ef/stadtui.js";   // Infrastruktur- und Stadtflächen-Werkzeug (seit v0.17)
 import { HOUSES } from "ef/haeuser.js";
 import { HouseInst, MAT } from "ef/houses.js";
 import { STILE, bautenPinseln, stilLaden, typInfo } from "ef/bauten.js";   /* Gebäude-Pinsel (seit v0.15) */
@@ -121,7 +122,7 @@ addTexts({
   apLevH: L2("Setzt das Gelände in der Zone auf diese Höhe (weicher Übergang 150 m nach außen) und legt alle Pisten, Rollwege und Parkspots der Zone flach darauf. Vorschlag: mittlere Pistenhöhe. Rückgängig mit Strg+Z.", "Sets the terrain inside the zone to this height (soft 150 m transition outside) and lays all runways, taxiways and parking stands of the zone flat on it. Suggested: mean runway height. Undo with Ctrl+Z."),
   apLevDone: L2("Zone auf {h} m eingeebnet", "Zone levelled to {h} m"), apNone: L2("Noch keine Flughafen-Zone. „Neue Zone“ wählen.", "No airport zone yet. Choose “New zone”.")
 });
-const TOOLS = [["terrain", "tTerrain"], ["paint", "tPaint"], ["road", "tRoad"], ["veg", "tVeg"], ["bau", "tBau"], ["obj", "tObj"], ["env", "tEnv"], ["file", "tFile"], ["airport", "tAirport"]]   /* Häuser und Rennen entfernt (v0.15.3) */;
+const TOOLS = [["terrain", "tTerrain"], ["paint", "tPaint"], ["road", "tRoad"], ["veg", "tVeg"], ["bau", "tBau"], ["obj", "tObj"], ["env", "tEnv"], ["file", "tFile"], ["airport", "tAirport"], ["infra", "tInfra"], ["city", "tCity"]]   /* Häuser und Rennen entfernt (v0.15.3) */;
 
 // Kamera (seit v0.17.1): Blendenreihe und Schärfebereich (Zerstreuungskreis 0,03 mm, Vollformat)
 const FSTOPS = [1.2, 1.4, 1.8, 2, 2.8, 4, 5.6, 8, 11, 16, 22];
@@ -132,7 +133,7 @@ export class Editor {
     const u = store.get(KEYS.ui, {});
     this.s = Object.assign({ tool: "terrain", tmode: "raise", tr: 22, ts: 0.5, layer: 0, pr: 12, psmin: 0, psmax: 90, vg: 0, vmode: "paint", vr: 18, vonly: false, rmode: "straight", rtyp: "zwei-gw", ok: "laterne", oa: 0, oauto: true, rterr: 1, rh: 0, bstil: "europa", bmode: "paint", br: 60, bgap: 4, bdens: 20, brot: 0, bsmin: 90, bsmax: 115, bonly: false, bw: {}, rhard: 60, stw: 45, hk: "starter", ha: 0, gk: "start" }, u.ed || {});
     if (!TOOLS.some((x) => x[0] === this.s.tool)) this.s.tool = "terrain";   /* gespeicherte Werkzeuge, die es nicht mehr gibt */
-    this.apSel = -1; this.apNew = false; this.apDraw = null; this.apDrag = null; this.apG = new THREE.Group(); this.eng.scene.add(this.apG);   /* Flughafen-Zonen (v0.16) */
+    this.stInit(); this.apSel = -1; this.apNew = false; this.apDraw = null; this.apDrag = null; this.apG = new THREE.Group(); this.eng.scene.add(this.apG);   /* Flughafen-Zonen (v0.16) */
     this.apPv = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xFFD34A, depthTest: false, transparent: true })); this.apPv.renderOrder = 15; this.apPv.frustumCulled = false; this.apPv.visible = false; this.eng.scene.add(this.apPv);
     this.gsel = null; this.gdrag = null;   // Rennen: gewähltes Tor ("start" | "finish" | Index)
     this.hsel = null; this.hghost = null; this.hgk = "";
@@ -171,7 +172,7 @@ export class Editor {
     this.eng.dof = null; this.world.objs.zeigeHelfer(false, true);   // Szenen-Helfer nur im Editor (seit v0.17.1)
     this.world.veg.limit = true; if (this.selM) { this.eng.scene.remove(this.selM); this.selM.geometry.dispose(); }
     if (this.cutM) { this.eng.scene.remove(this.cutM); this.cutM.geometry.dispose(); }
-    this.apClear(); this.eng.scene.remove(this.apG); this.eng.scene.remove(this.apPv); this.apPv.geometry.dispose();
+    this.stDispose(); this.apClear(); this.eng.scene.remove(this.apG); this.eng.scene.remove(this.apPv); this.apPv.geometry.dispose();
     this.eng.scene.remove(this.ring); this.eng.scene.remove(this.handles); this.eng.scene.remove(this.pv); this.eng.scene.remove(this.gm); this.eng.scene.remove(this.gl); this.eng.scene.remove(this.mk); this.gates.dispose(); this.root.remove(); this.saveUI();
   }
   saveUI() { const u = store.get(KEYS.ui, {}); u.ed = this.s; u.cam = this.cam; store.set(KEYS.ui, u); }
@@ -180,7 +181,7 @@ export class Editor {
     const r = this.root = el("div", "ef-ed");
     r.innerHTML = '<div class="ef-top"><b>' + t("eTitle") + '</b><span class="ef-name" id="ef-ename"></span><span class="ef-sp"></span>' +
       '<button data-e="undo" title="Strg+Z">↶</button><button data-e="redo" title="Strg+Y">↷</button><button data-e="flight" class="ef-pri">✈ ' + (PR.lang === "en" ? "Test flight" : "Testflug") + '</button><button data-e="planes">' + (PR.lang === "en" ? "Aircraft creator" : "Flugzeug-Ersteller") + '</button><button data-e="menu">' + t("eMenu") + "</button></div>" +
-      '<div class="ef-tools">' + TOOLS.map((x, i) => '<button data-tool="' + x[0] + '"><i>' + ((i + 1) % 10) + "</i>" + t(x[1]) + "</button>").join("") + "</div>" +
+      '<div class="ef-tools">' + TOOLS.map((x, i) => '<button data-tool="' + x[0] + '"><i>' + (i < 10 ? (i + 1) % 10 : "") + "</i>" + t(x[1]) + "</button>").join("") + "</div>" +
       '<div class="ef-panel" id="ef-panel"></div><div class="ef-status"><span id="ef-st"></span><span>' + t("hCam") + "</span></div>" +
       '<input type="file" id="ef-file" accept=".txt,.json,text/plain" hidden>';
     this.app.ui.appendChild(r);
@@ -289,11 +290,13 @@ export class Editor {
       this.status(fmt(t("rsRace"), { k: t(s.gk === "cp" ? "raCp" : s.gk === "finish" ? "raFin" : lap ? "raSF" : "raStart") }));
     } else if (s.tool === "airport") {
       h = this.apPanel();
+    } else if (s.tool === "infra" || s.tool === "city") {
+      h = this.stPanel();
     } else if (s.tool === "file") {
       h = "<h3>" + t("tFile") + '</h3><label class="ef-row"><span>' + t("fName") + '</span><input type="text" data-k="fname" value="' + esc(w.name) + '"></label>' +
         '<div class="ef-btns ef-col"><button data-e="export" class="ef-pri">' + t("fExport") + '</button><button data-e="import">' + t("fImport") + '</button><button data-e="std">' + t("fStd") + '</button>' + "</div>" + this.spielMaps() + this.sizeUI() + "<p>" + t("fNote") + "</p>";
     }
-    P.innerHTML = h; this.apShow();
+    P.innerHTML = h; this.apShow(); this.stShow();
     this.ring.visible = s.tool === "terrain" || s.tool === "paint" || s.tool === "veg" || s.tool === "bau";
     this.handles.visible = s.tool === "road"; if (this.cutM && (s.tool !== "road" || s.rmode !== "cut")) this.cutM.visible = false;
     this.gateShow();
@@ -355,6 +358,7 @@ export class Editor {
   hdreh(d) { const H = this.hsel; if (!H) return; this.push(); H.e.a = +((((H.e.a || 0) + d) % 360 + 360) % 360).toFixed(1); H.place(); this.world.housesChanged(); autosave(this.world); this.panel(); }
   click(e) {
     const ap = e.target.closest("[data-ap]"); if (ap) { this.apAction(ap.getAttribute("data-ap"), ap); return; }
+    const stb = e.target.closest("[data-st]"); if (stb) { this.stClick(stb.getAttribute("data-st"), stb); return; }
     const oc = e.target.closest("[data-ocar]"); if (oc && this.osel) { this.push(); const v = oc.getAttribute("data-ocar"); this.osel.e.car = v || undefined; this.osel.e.l = undefined; this.world.objs.neu(this.osel); this.panel(); autosave(this.world); return; }
     const lk = e.target.closest("[data-olack]"); if (lk && this.osel) { this.push(); this.osel.e.l = +lk.getAttribute("data-olack") || undefined; this.world.objs.neu(this.osel); this.panel(); autosave(this.world); return; }
     const tb = e.target.closest("[data-tool]"); if (tb) { this.setTool(tb.getAttribute("data-tool")); return; }
@@ -423,6 +427,7 @@ export class Editor {
     const k = e.target.getAttribute("data-k"); if (!k) return;
     const w = this.world, R = this.rd(), p = this.pt(), v = e.target.type === "checkbox" ? e.target.checked : e.target.type === "range" ? +e.target.value : e.target.value, g = w.veg.groups[this.s.vg];
     const lab = this.root.querySelector("#pv-" + k); if (lab && e.target.type === "range") lab.textContent = (e.target.step < 1 ? (+v).toFixed(e.target.step < 0.1 ? 2 : 1) : v) + (e.target.getAttribute("data-u") || "");
+    if (/^st_/.test(k)) { this.stInput(k, v); return; }
     if (k === "aplev") { this.apLev = v; this.apLevI = this.apSel; return; }
     if (k === "apname") { const a = this.world.airports[this.apSel]; if (a) { if (!this.apTyping) { this.push(); this.apTyping = true; } a.name = String(v).slice(0, 60); } return; }
     if (k === "stw") {   // Piste / Rollweg / Parkspot: Breite
@@ -471,13 +476,14 @@ export class Editor {
     }
     if (k === "gadd" && e.target.value) { const g = w.veg.groups[this.s.vg]; g.items.push({ t: e.target.value, p: 50 }); this.panel(); autosave(w); return; }
     if (k === "hhome" && this.hsel) { this.push(); w.houses.forEach((h) => { delete h.e.home; }); if (e.target.checked) this.hsel.e.home = true; autosave(w); return; }
+    if (/^st_/.test(k || "")) { this.stChange(); return; }
     if (/^o_/.test(k || "") && this.sliding) { this.sliding = false; autosave(w); this.panel(); return; }
     if (k === "msize") { const R = rasterFuer(String(this.s.msize).replace(",", ".")); this.s.msize = R.size; this.panel(); return; }
     if (this.sliding) { this.sliding = false; if (k === "stw") this.roadEdit(true); if (k === "glaps" || k === "gw") autosave(w); if (k === "py" || k === "pw" || k === "pb" || k === "fall") this.roadEdit(true); if (k === "hrot" || k === "hy") { w.housesChanged(); autosave(w); } }
     if (k === "fname" || /^g/.test(k || "") || /^e/.test(k || "")) autosave(w);
     this.saveUI();
   }
-  setTool(tool) { if (tool !== "airport") { this.apNew = false; this.apDraw = null; } this.s.tool = tool; this.panel(); this.saveUI(); }
+  setTool(tool) { if (tool !== "airport") { this.apNew = false; this.apDraw = null; } if (tool !== this.s.tool) this.stReset(); this.s.tool = tool; this.panel(); this.saveUI(); }
   // Box (v0.13): hat sich die verknüpfte Boxengasse geändert → Straßen, Kreuzungen und Gelände neu
   boxCheck() { const w = this.world; if (!w.boxDirty) return; w.boxDirty = false; w.roadChanged(); this.rebuildHandles(); }
   // ---------- Rennstrecke (seit Raycrr v0.12) ----------
@@ -609,7 +615,7 @@ export class Editor {
   push() { this.undo.push(JSON.stringify(this.world.toJSON())); if (this.undo.length > 25) this.undo.shift(); this.redo = []; }
   doUndo() { if (!this.undo.length) return; this.redo.push(JSON.stringify(this.world.toJSON())); this.world.fromJSON(JSON.parse(this.undo.pop())); this.after(); }
   doRedo() { if (!this.redo.length) return; this.undo.push(JSON.stringify(this.world.toJSON())); this.world.fromJSON(JSON.parse(this.redo.pop())); this.after(); }
-  after() { this.apNew = false; this.apDraw = null; this.apDrag = null; this.apSel = Math.min(this.apSel, this.world.airports.length - 1); this.gsel = null; this.hsel = null; this.hdrag = null; this.hmove = null; this.osel = null; this.odrag = null; if (!this.rd()) this.selNone(); else if (this.sel >= this.rd().pts.length) this.sel = -1; this.rebuildHandles(); this.panel(); autosave(this.world); }
+  after() { this.stAfter(); this.apNew = false; this.apDraw = null; this.apDrag = null; this.apSel = Math.min(this.apSel, this.world.airports.length - 1); this.gsel = null; this.hsel = null; this.hdrag = null; this.hmove = null; this.osel = null; this.odrag = null; if (!this.rd()) this.selNone(); else if (this.sel >= this.rd().pts.length) this.sel = -1; this.rebuildHandles(); this.panel(); autosave(this.world); }
   // ---------- Straße ----------
   // Auswahl: Straße sr, Punkt sel. Im Platzier-Modus ist der gewählte Punkt der Anker, von dem aus gebaut wird.
   rd() { return this.world.roads[this.sr] || null; }
@@ -919,6 +925,7 @@ export class Editor {
       this.commitPlace(this.endAt(g), false); return;
     }
     if (s.tool === "airport") { this.apDown(e); return; }
+    if (s.tool === "infra" || s.tool === "city") { this.stDown(e); return; }
     if (s.tool === "race") { this.raceDown(e); return; }
     if (s.tool === "obj") {   // Objekte (seit v0.19): wählen/ziehen oder neu setzen
       const g = this.groundHit(e.clientX, e.clientY); if (!g) return;
@@ -950,6 +957,8 @@ export class Editor {
   move(e) {
     this.cx = e.clientX; this.cy = e.clientY;
     if (this.apDrag && this.btn === 0) { this.apDragMove(e); return; }
+    if (this.stDrag && this.btn === 0) { this.stDragMove(e); return; }
+    if (this.stOn() && this.stNew && this.stDraw && this.stDraw.length && this.btn < 0) this.stHover(e);
     if (this.s.tool === "airport" && this.apNew && this.apDraw && this.apDraw.length && this.btn < 0) this.apHover(e);
     if (this.btn === 2 || this.btn === 1) {
       const dx = e.clientX - this.last[0], dy = e.clientY - this.last[1]; this.last = [e.clientX, e.clientY]; const c = this.cam;
@@ -981,6 +990,8 @@ export class Editor {
   }
   panelPoint() { const p = this.pt(), i = this.root.querySelector('[data-k="py"]'), v = this.root.querySelector("#pv-py"); if (p && i) { i.value = p.y; v.textContent = p.y.toFixed(1) + " m"; } }
   up(e) {
+    if (this.stDrag) this.stUp();
+    if (this.btn === 2 && this.stOn() && this.stNew && this.d0 && Math.hypot(e.clientX - this.d0[0], e.clientY - this.d0[1]) < 5) this.stClose();
     if (this.apDrag) { if (this.apDrag.moved) { this.world.zonesChanged(); autosave(this.world); this.panel(); } else this.undo.pop(); this.apDrag = null; }
     if (this.btn === 2 && this.s.tool === "airport" && this.apNew && this.d0 && Math.hypot(e.clientX - this.d0[0], e.clientY - this.d0[1]) < 5) this.apClose();
     if (this.gdrag) { if (this.gdrag.moved) this.gateChanged(); else this.undo.pop(); this.gdrag = null; }
@@ -1001,6 +1012,7 @@ export class Editor {
     if ((e.ctrlKey || e.metaKey) && e.code === "KeyY") { this.doRedo(); return true; }
     const n0 = parseInt(e.key, 10), n = n0 === 0 ? 10 : n0; if (n >= 1 && n <= TOOLS.length && !e.ctrlKey) { this.setTool(TOOLS[n - 1][0]); return true; }
     if (this.s.tool === "airport" && this.apKey(e)) return true;
+    if (this.stOn() && this.stKey(e)) return true;
     if (this.s.tool === "road" && this.s.rmode === "bank" && this.bankKey(e)) return true;
     if (this.s.tool === "race" && this.raceKey(e)) return true;   // Straßen neigen (Raycrr v0.1)
     if ((e.code === "KeyQ" || e.code === "KeyE") && !e.ctrlKey && !e.metaKey) return true;   // Kamera drehen (gehalten, siehe update)
@@ -1061,6 +1073,7 @@ export class Editor {
     const gy = T.heightAt(cam.position.x, cam.position.z) + (c.dist < 30 ? 0.3 : 2); if (cam.position.y < gy) cam.position.y = gy;
     cam.lookAt(c.x, c.y, c.z); if (cam.fov !== 55) { cam.fov = 55; cam.updateProjectionMatrix(); }
     this.eng.focus(new THREE.Vector3(c.x, c.y, c.z));
+    if (this.stG.visible) this.stG.traverse((o) => { if (o.userData.vh) o.scale.setScalar(clamp(o.position.distanceTo(cam.position) * 0.011, 0.5, 30)); });
     if (this.apG.visible) this.apG.traverse((o) => { const d = o.position.distanceTo(cam.position); if (o.userData.lab) o.scale.set(d * 0.1, d * 0.05, 1); else if (o.userData.vh) o.scale.setScalar(clamp(d * 0.011, 0.5, 30)); });
     if (this.handles.visible && this.hm) for (const h of this.hm) { const m = h.m, k = clamp(m.position.distanceTo(cam.position) * 0.011, 0.5, 30) * m.userData.k; m.scale.setScalar(k); }
     if (!(s0.tool === "road" && (s0.rmode === "straight" || s0.rmode === "curve"))) this.gm.visible = this.gl.visible = this.mk.visible = this.pv.visible = false;
@@ -1130,3 +1143,4 @@ Editor.prototype.houseGhost = function () {
   if (g && !over) { G.e.x = g.x; G.e.z = g.z; G.e.y = this.world.terrain.heightAt(g.x, g.z); G.e.a = this.s.ha; G.place(); }
 };
 function confirmLite(msg) { try { return window.confirm(msg); } catch (e) { return true; } }
+Object.assign(Editor.prototype, StadtUI);   /* Infrastruktur / Stadtfläche (v0.17) */
