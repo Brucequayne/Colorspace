@@ -242,7 +242,7 @@ export class Vegetation {
     });
     this.meshes[t] = out; this.culled = null;
   }
-  setDist(d) { this.dist.value = d > 0 ? d : 1e6; this.culled = null; }
+  setDist(d) { this.dist.value = d > 0 ? d * 2 : 1e6;   /* Gras-Sichtweite doppelt (v0.17.8) */ this.culled = null; }
   // Kacheln außerhalb der Sichtweite ausblenden (jedes Bild, nur wenn sich die Kamera eine Kachel weit bewegt hat)
   lodCull(cam) {
     const thr = this.lodD.value, H = LOD_TILE / 2;

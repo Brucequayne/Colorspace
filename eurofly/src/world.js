@@ -139,7 +139,7 @@ export class World {
     if (r) { o.h = r.h; o.n = r.n; o.mu = r.kind === "curb" ? 1.22 : 1.35; o.rr = 0.013; o.kind = r.kind; return o; }   // Asphalt seit v0.11 35 % griffiger
     o.h = th; o.n = this.terrain.normalAt(x, z, this.n); const L = this.terrain.layerAt(x, z); o.mu = SURF[L][0]; o.rr = SURF[L][1]; o.kind = "terrain"; return o;
   }
-  setEnv(o) { Object.assign(this.env, o || {}); this.engine.setEnv({ time: this.env.time, fog: this.env.fog, view: this.env.view }); this.water.set(this.env); }
+  setEnv(o) { Object.assign(this.env, o || {}); this.engine.setEnv({ time: this.env.time, fog: this.env.fog, view: this.env.view }); this.water.set(this.env); this.terrain.waterU.value = this.env.wOn ? +this.env.wY || 0 : -1e9; }
   // Nach Änderungen an der Straße: Netz, Gelände-Einbettung, Pflanzen auf der Straße entfernen
   roadChanged() { this.buildRoads(); this.terrain.recalc(); this.terrain.rebuild(); this.veg.clearRoad(); this.veg.refresh(true); }
   terrainChanged(box) {
@@ -185,7 +185,7 @@ export class World {
   setTerrain(size, res) {
     const T0 = this.terrain; if (T0.size === size && T0.res === res) return false;
     const vis = T0.group.visible; this.engine.scene.remove(T0.group); T0.chunks.forEach((c) => c.m.geometry.dispose()); T0.mat.dispose();
-    const T = this.terrain = new Terrain(size, res); T.carve = (x, z, b, c) => this.carve(x, z, b, c); T.onRebuild = () => this.stadt.dirty(); T.group.visible = vis; this.engine.scene.add(T.group);
+    const T = this.terrain = new Terrain(size, res); T.carve = (x, z, b, c) => this.carve(x, z, b, c); T.onRebuild = () => this.stadt.dirty(); T.waterU.value = this.env.wOn ? +this.env.wY || 0 : -1e9; T.group.visible = vis; this.engine.scene.add(T.group);
     return true;
   }
   // Leere Fläche (size in Metern, seit v0.17.1; ohne Angabe die bisherige Größe)
