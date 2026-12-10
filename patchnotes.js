@@ -671,6 +671,11 @@ window.PATCHNOTES = {
         "A 24 × 24 km test area with a 3 km runway, forests and mountains at the edge. All Raycrr map editor tools work here too."] }
   ],
   raycrr: [
+    { v: "0.22.1", t: "2026-12-10T11:25:00+01:00",
+      de: ["Unsichtbare Hitboxen auf Brücken behoben: Bäume, Büsche und Steine, die unter einer Brücke standen, haben Autos auf der Fahrbahn der Brücke abprallen lassen, obwohl man sie von oben nicht sieht. Pflanzen und Steine blockieren jetzt nur noch, wenn sie auf Höhe des Autos stehen (ab 2,5 m Höhenunterschied nicht mehr).",
+        "Brüstungen wirken nur noch auf Autos, die wirklich auf der Brücke fahren, und nur dort, wo die Brüstung auch gebaut ist. Vorher konnten Autos auf einer Straße unter einer niedrigen Brücke oder auf einer Nachbarstraße auf gleicher Höhe gegen die unsichtbare Brüstung stoßen. Gegen die sichtbare Brüstung auf der Brücke fährt man weiterhin."],
+      en: ["Fixed invisible hitboxes on bridges: trees, bushes and rocks standing under a bridge made cars on the bridge deck bounce off although you cannot see them from above. Plants and rocks now only block when they are at the car's height (no longer from 2.5 m height difference).",
+        "Bridge parapets now only act on cars that actually drive on the bridge, and only where the parapet is built. Before, cars on a road under a low bridge or on a neighbouring road at the same height could hit the invisible parapet. You still hit the visible parapet on the bridge."] },
     { v: "0.22", t: "2026-12-10T09:50:00+01:00",
       de: ["Neue Straßentypen: Schotterpiste (hell gelblich-braun) und Kiespiste (gräulich). Beide haben keine Linien und keine Curbs.",
         "Pisten haben eine echte unebene Oberfläche: zwei Spurrillen im Abstand eines Autos, die leicht hin und her wandern, die Mitte etwas höher, nach außen wieder höher, wo selten jemand fährt. Dazu Buckel und vereinzelte Schlaglöcher. Die Form wirkt in der Fahrphysik: Die Räder kippen in den Rillen, das Auto wird unruhiger. Pisten greifen etwas schlechter als Asphalt.",

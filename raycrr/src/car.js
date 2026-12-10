@@ -242,17 +242,24 @@ export class Car {
       const cpt = new THREE.Vector3(p.x + fwd.x * qf + rx * qs, p.y, p.z + fwd.z * qf + rz * qs);
       this.impulse(cpt, n, pen);
     };
-    this.world.veg.near(p.x, p.z, 4 + L, col);
+    /* Pflanzen und Steine (seit v0.22.1): nur, wenn sie auf Höhe des Autos stehen. Vorher blockierten Bäume, Büsche und Steine unter einer Brücke (oder tief unter einer Hochstraße) Autos auf der Brücke: unsichtbare Hitbox auf der Fahrbahn. */
+    const Tr = this.world.terrain;
+    this.world.veg.near(p.x, p.z, 4 + L, (cx, cz, r) => { if (p.y - Tr.heightAt(cx, cz) > 2.5) return; col(cx, cz, r); });
     // Brückenpfeiler (nur wenn das Auto darunter fährt)
     for (const R of this.world.roads) {
     if (R.pillars.length) for (const pl of R.pillars) { const dx = pl[0] - p.x, dz = pl[1] - p.z; if (p.y < pl[3] && dx * dx + dz * dz < (L + 3) * (L + 3)) col(pl[0], pl[1], pl[2]); }
-    // Brüstungen auf Brücken: Ecken der Karosserie, die über die Innenseite hinausragen, werden zurückgestoßen
-    if (R.anyBridge) for (let ix = -1; ix <= 1; ix += 2) for (let iz = -1; iz <= 1; iz += 2) {
-      const cx = p.x + fwd.x * L * iz + rx * W * ix, cz = p.z + fwd.z * L * iz + rz * W * ix, q = R.nearest(cx, cz);
-      if (!q || !q.br || Math.abs(p.y - q.y) > 2.2) continue;
-      const pen = Math.abs(q.d) - R.face(q); if (pen <= 0 || pen > 1.6) continue;
-      const sg = Math.sign(q.d) || 1;
-      this.impulse(new THREE.Vector3(cx, p.y, cz), new THREE.Vector3(q.r.x * sg, 0, q.r.z * sg).normalize(), pen);
+    // Brüstungen auf Brücken: Ecken der Karosserie, die über die Innenseite hinausragen, werden zurückgestoßen.
+    // Seit v0.22.1 nur, wenn das Auto wirklich auf dieser Brücke fährt (Mitte zwischen den Brüstungen, Höhe der Platte) und nur dort, wo die Brüstung
+    // auch gebaut ist (beide Querschnitte Brücke). Vorher stießen Autos auf Nachbarstraßen auf gleicher Höhe gegen unsichtbare Brüstungen.
+    if (R.anyBridge) {
+      const deckY = (q) => q.y - q.d * q.tan, onDeck = (q, y) => { if (!q || !q.br || !q.a.br || !q.b.br) return false; const dy = y - deckY(q); return dy > -0.3 && dy < 2.2; };
+      const qc = R.nearest(p.x, p.z);
+      if (onDeck(qc, p.y) && Math.abs(qc.d) < R.face(qc, Math.sign(qc.d) || 1)) for (let ix = -1; ix <= 1; ix += 2) for (let iz = -1; iz <= 1; iz += 2) {
+        const cx = p.x + fwd.x * L * iz + rx * W * ix, cz = p.z + fwd.z * L * iz + rz * W * ix, q = R.nearest(cx, cz), sg = q ? Math.sign(q.d) || 1 : 1;
+        if (!onDeck(q, p.y)) continue;
+        const pen = Math.abs(q.d) - R.face(q, sg); if (pen <= 0 || pen > 1.6) continue;
+        this.impulse(new THREE.Vector3(cx, p.y, cz), new THREE.Vector3(q.r.x * sg, 0, q.r.z * sg).normalize(), pen);
+      }
     }
     }
   }

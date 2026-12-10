@@ -355,3 +355,8 @@ Große Schlüssel (Liste `BIG` in `src/core.js`) liegen in IndexedDB (Datenbank 
 - Physik `query()`: Höhe und Normale aus dem Profil (Ableitungen quer/längs), `kind: "gravel"`, `mu`/`rr`; Bankett als `apron` (world.ground nimmt dort das Gelände, wenn es höher ist).
 - Gelände: unter/neben Pisten 15 cm tiefer (sonst Schattenstreifen auf dem hellen Belag). Staub: `Road.dust` / `World.dust` → `terrain.tintFn`, `terrain.tint`/`tintC` je Rasterpunkt, `buildChunk` mischt die Farbe.
 - Kreuzungen: `J.gravel`, wenn alle Arme Pisten sind (Belag der ersten Piste, Bankett `GSK` statt Seitenwand); sonst Asphalt.
+
+## v0.22.1: Unsichtbare Hitboxen auf Brücken
+- `Car.obstacles` (car.js): Pflanzen/Steine (`veg.near`) zählen nur, wenn `p.y − terrain.heightAt(Pflanze) ≤ 2,5` – die Kollision war höhenlos, Bäume unter der Brücke blockierten Autos auf der Platte (Test: 116 von 963 Brückenpositionen getroffen, jetzt 0).
+- Brüstungen: nur wenn die Auto-Mitte auf der Platte liegt (`|d| < face(q, sd)`, Höhe −0,3…+2,2 m über der Plattenoberseite) und beide Querschnitte des Abschnitts Brücke sind (`q.a.br && q.b.br`, dort ist die Brüstung auch gebaut); `face` jetzt mit Seite (Gehweg wie gezeichnet). Vorher traf eine Straße unter einer niedrigen Brücke (Durchfahrt ≈ 1,6 m) oder eine Nachbarstraße auf gleicher Höhe die Brüstung.
+- Test-Muster: Auto per `c.p.set`/`c.q` an Straßenpunkte setzen, `c.impulse` durch Zähler ersetzen, `c.obstacles(fwd)` aufrufen; alt gegen neu über zwei Ports (git worktree).
