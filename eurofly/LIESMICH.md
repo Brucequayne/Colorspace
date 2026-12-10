@@ -167,3 +167,7 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - `terrain.onRebuild` (am Ende von `Terrain.rebuild`) → `stadt.dirty()` (150 ms gebündelt) → alles neu auf das Gelände. `stadt.flush()` baut sofort.
 - **`stadtui.js`** (an `Editor.prototype` gehängt): Reiter `infra` und `city` (`st…`-Methoden, `data-st`, Regler `st_*`), Zustand `stNew`/`stDraw`/`stDrag`, Auswahl `isel`/`csel`, Anzeige `stG`/`stPv`. Beim Ziehen/Regeln wird höchstens alle 70 ms neu gebaut (`stRb`).
 - Keine Kollision, keine Verbindung zu `airport.js`/`atc.js`. Bäume und Büsche stehen weiter auf Stadtflächen (bewusst, nicht herausgerechnet).
+
+## v0.17.5: Editor-Reichweite
+- `groundHit` übergibt `Terrain.raycast` die Reichweite `max(3000, cam.dist * 4 + 2000)` (vorher fest 3000 m → Pinsel weg bei großem Abstand). `raycast`-Schritt wächst ab 200 m mit `s * 0,004`.
+- Editor-Kamera: `far` ≥ `dist * 2,6 + 3000`, Nebel wächst mit; `dispose` ruft `world.setEnv()` (setzt Sichtweite/Nebel der Karte zurück).

@@ -184,7 +184,7 @@ export class Terrain {
         for (let k = 0; k < 18; k++) { const m = (lo + hi) / 2; if (o.y + d.y * m <= this.heightAt(o.x + d.x * m, o.z + d.z * m)) hi = m; else lo = m; }
         return new THREE.Vector3(o.x + d.x * hi, o.y + d.y * hi, o.z + d.z * hi);
       }
-      prev = s; if (s > 200) step = 4;
+      prev = s; if (s > 200) step = Math.max(4, s * 0.004);   /* weit weg gröber, sonst zu viele Schritte (v0.17.5) */
     }
     return null;
   }

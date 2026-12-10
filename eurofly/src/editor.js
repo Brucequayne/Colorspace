@@ -172,7 +172,7 @@ export class Editor {
     this.eng.dof = null; this.world.objs.zeigeHelfer(false, true);   // Szenen-Helfer nur im Editor (seit v0.17.1)
     this.world.veg.limit = true; if (this.selM) { this.eng.scene.remove(this.selM); this.selM.geometry.dispose(); }
     if (this.cutM) { this.eng.scene.remove(this.cutM); this.cutM.geometry.dispose(); }
-    this.stDispose(); this.apClear(); this.eng.scene.remove(this.apG); this.eng.scene.remove(this.apPv); this.apPv.geometry.dispose();
+    this.stDispose(); this.world.setEnv(); this.apClear(); this.eng.scene.remove(this.apG); this.eng.scene.remove(this.apPv); this.apPv.geometry.dispose();
     this.eng.scene.remove(this.ring); this.eng.scene.remove(this.handles); this.eng.scene.remove(this.pv); this.eng.scene.remove(this.gm); this.eng.scene.remove(this.gl); this.eng.scene.remove(this.mk); this.gates.dispose(); this.root.remove(); this.saveUI();
   }
   saveUI() { const u = store.get(KEYS.ui, {}); u.ed = this.s; u.cam = this.cam; store.set(KEYS.ui, u); }
@@ -895,7 +895,7 @@ export class Editor {
     this.mouse.set((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
     this.ray.setFromCamera(this.mouse, this.eng.camera); return this.ray.ray;
   }
-  groundHit(cx, cy) { const ry = this.rayAt(cx, cy); return this.world.terrain.raycast(ry.origin, ry.direction); }
+  groundHit(cx, cy) { const ry = this.rayAt(cx, cy); return this.world.terrain.raycast(ry.origin, ry.direction, Math.max(3000, this.cam.dist * 4 + 2000)); }   /* Reichweite wächst mit dem Abstand der Kamera (v0.17.5, vorher fest 3000 m) */
   down(e) {
     this.btn = e.button; this.last = [e.clientX, e.clientY]; this.d0 = [e.clientX, e.clientY]; this.cx = e.clientX; this.cy = e.clientY;
     const ae = document.activeElement; if (ae && ae !== document.body && ae.blur) ae.blur();
@@ -1071,7 +1071,8 @@ export class Editor {
     const cam = this.eng.camera, cp = Math.cos(c.pitch);
     cam.position.set(c.x + Math.sin(c.yaw) * cp * c.dist, c.y + Math.sin(c.pitch) * c.dist, c.z + Math.cos(c.yaw) * cp * c.dist);
     const gy = T.heightAt(cam.position.x, cam.position.z) + (c.dist < 30 ? 0.3 : 2); if (cam.position.y < gy) cam.position.y = gy;
-    cam.lookAt(c.x, c.y, c.z); if (cam.fov !== 55) { cam.fov = 55; cam.updateProjectionMatrix(); }
+    cam.lookAt(c.x, c.y, c.z);
+    { const need = c.dist * 2.6 + 3000, cm = this.eng.camera, fg = this.eng.scene.fog; if (cm.far < need) { cm.far = need; cm.near = clamp(need / 40000, 0.3, 1.2); cm.updateProjectionMatrix(); } if (fg) { fg.near = Math.max(fg.near, need * 0.7); fg.far = Math.max(fg.far, need * 0.95); } }   /* weit herauszoomen: Sichtweite und Nebel wachsen mit (v0.17.5) */ if (cam.fov !== 55) { cam.fov = 55; cam.updateProjectionMatrix(); }
     this.eng.focus(new THREE.Vector3(c.x, c.y, c.z));
     if (this.stG.visible) this.stG.traverse((o) => { if (o.userData.vh) o.scale.setScalar(clamp(o.position.distanceTo(cam.position) * 0.011, 0.5, 30)); });
     if (this.apG.visible) this.apG.traverse((o) => { const d = o.position.distanceTo(cam.position); if (o.userData.lab) o.scale.set(d * 0.1, d * 0.05, 1); else if (o.userData.vh) o.scale.setScalar(clamp(d * 0.011, 0.5, 30)); });
