@@ -1850,6 +1850,11 @@ window.PATCHNOTES = {
   ],
 
   skapeform: [
+    { v: "0.41", t: "2026-12-11T17:50:00+01:00",
+      de: ["Neu: Layout-Wahl oben in der Leiste (Auto · Quer · Hoch). „Hoch“ ist die Oberfläche für Hochformat-Videos: Die Vorschau bekommt die komplette Höhe des Fensters und ist damit deutlich größer (bei 9:16 mehr als die doppelte Fläche). Die Bibliothek sitzt links, Live-Tasten und Einstellungen rechts oben, die Zeitleiste rechts unten.",
+        "„Auto“ wählt Hoch, sobald das Format höher als breit ist (9:16, 4:5), und sonst die bisherige Anordnung. Deine Wahl wird im Browser gemerkt."],
+      en: ["New: layout switch in the top bar (Auto · Wide · Tall). “Tall” is the interface for portrait videos: the preview gets the full window height and is much larger (more than twice the area at 9:16). The library is on the left, live keys and settings top right, the timeline bottom right.",
+        "“Auto” picks Tall as soon as the format is taller than wide (9:16, 4:5), otherwise the previous arrangement. Your choice is remembered in the browser."] },
     { v: "0.4", t: "2026-12-04T04:10:00+01:00",
       de: ["Neue Oberfläche: hell und leicht abgerundet, in deiner Palette. Grau und Rosé sind die Grundfarben, Rot und Grün nur Akzente (Rot für Exportieren, Abspielkopf und Auswahl, Grün für aktive Schalter). Schrift und Konturen sind schwarz. Bibliothek, Vorschau, Live-Tasten und Timeline liegen als eigene Flächen mit Abstand nebeneinander.",
            "Projekt oben in der Leiste: „Format“ (9:16, 16:9, 4:5, 1:1) und neu „Tempo“ stehen jetzt beschriftet nebeneinander.",

@@ -1,4 +1,5 @@
 /* SkapeForm – Vollbild-Videoeditor im TikTok-Stil (9:16, dazu 16:9, 4:5 und 1:1 seit v0.21).
+   Seit v0.41: Layout-Wahl Auto/Quer/Hoch (Hochformat: Vorschau über die volle Höhe, Einstellungen und Zeitleiste rechts daneben).
    Seit v0.4: globale Clip-Geschwindigkeit (P.speed, je Schnipsel g.sp), Effekte Datamosh/Color Blur aus WeFX (WeFX.effect), helles Design.
    Clips schneiden, Drop-Animationen (Turbulenz, Judder Shake, Zoom Punch, Wackeln) und Live-Schnitt über die Zahlentasten:
    bis zu 10 Clips liegen auf 1–9 und 0. Beim Abspielen schneidet jede Zahl live auf ihren Clip, und zwar dort weiter,
@@ -10,7 +11,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "0.4", OW = 1080, OH = 1920, MIN = 0.1, JF = 12;
+  var VERSION = "0.41", OW = 1080, OH = 1920, MIN = 0.1, JF = 12;
   var KEYC = ["#D9D6D0", "#E2621B", "#E3B83F", "#8DBF45", "#23A06A", "#2BB0B8", "#3B7FE0", "#8A6CF0", "#C452C8", "#E0457A"];
   var KEY_ORDER = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0], PAD_ORDER = [7, 8, 9, 4, 5, 6, 1, 2, 3, 0];
   var ANIMS = ["none", "turb", "judder", "punch", "shake"];
@@ -65,6 +66,8 @@
     bad: L2("„{n}“ konnte nicht gelesen werden.", "“{n}” could not be read."),
     expH: L2("Video exportieren", "Export video"),
     expInfo: L2("MP4 in {w} × {h} ({r}), H.264, Ton als AAC. Alles wird in deinem Browser berechnet, das dauert je nach Länge ein paar Minuten.", "MP4 at {w} × {h} ({r}), H.264, sound as AAC. Everything is computed in your browser, depending on length this takes a few minutes."),
+    layH: L2("Layout", "Layout"), layA: L2("Auto", "Auto"), layQ: L2("Quer", "Wide"), layP: L2("Hoch", "Tall"),
+    layT: L2("Anordnung der Bereiche. Hoch: die Vorschau nimmt die ganze Höhe ein, Bibliothek links, Einstellungen und Zeitleiste rechts daneben. Quer: bisherige Anordnung. Auto wählt Hoch, sobald das Format höher als breit ist.", "Arrangement of the panels. Tall: the preview uses the full height, library on the left, settings and timeline to its right. Wide: the previous arrangement. Auto picks Tall as soon as the format is taller than wide."),
     fmtH: L2("Format", "Format"), speedH: L2("Tempo", "Speed"),
     speedT: L2("Globale Clip-Geschwindigkeit: 0,5× spielt jeden Clip halb so schnell ab (aus 60-fps-Material wird bei 30 fps Export eine flüssige Zeitlupe), 2× doppelt so schnell. Gilt für alle Clips, bestehende Schnipsel zeigen dasselbe Material im neuen Tempo. Der Ton wird mit verlangsamt.", "Global clip speed: 0.5× plays every clip at half speed (60 fps footage becomes smooth slow motion in a 30 fps export), 2× twice as fast. Applies to all clips, existing pieces show the same footage at the new speed. Sound is slowed down too."),
     speedSet: L2("Tempo {v}: alle Clips laufen jetzt in diesem Tempo, die Timeline ist entsprechend länger oder kürzer.", "Speed {v}: all clips now play at this speed, the timeline is longer or shorter accordingly."),
@@ -116,13 +119,27 @@
   // Bildformate (Breite × Höhe des Exports). Clips werden wie bisher mit „Füllen“ oder „Einpassen“ hineingesetzt.
   var RATIOS = { "9:16": [1080, 1920], "16:9": [1920, 1080], "4:5": [1080, 1350], "1:1": [1080, 1080] }, RATIO_ORDER = ["9:16", "16:9", "4:5", "1:1"];
   function applyRatio() { var r = RATIOS[P.ratio] || RATIOS["9:16"]; OW = r[0]; OH = r[1]; }
+  /* Layout-Wahl (seit v0.41): auto | quer | hoch, wird im Browser gemerkt */
+  var LAYS = ["auto", "quer", "hoch"], layPref = "auto";
+  try { var lp = window.localStorage.getItem("sf-layout"); if (LAYS.indexOf(lp) >= 0) layPref = lp; } catch (e) { /* ohne Speicher */ }
+  function layMode() { return layPref === "auto" ? (OH > OW ? "hoch" : "quer") : layPref; }
+  function applyLayout() {
+    if (!V) return;
+    V.root.classList.toggle("lay-hoch", layMode() === "hoch");
+    V.root.querySelectorAll("[data-lay]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-lay") === layPref)); });
+  }
+  function setLayout(k) {
+    if (LAYS.indexOf(k) < 0) return; layPref = k;
+    try { window.localStorage.setItem("sf-layout", k); } catch (e) { /* egal */ }
+    applyLayout(); layoutStage();
+  }
   function setRatio(k) {
     if (!RATIOS[k] || (V && V.exporting)) return;
     P.ratio = k; applyRatio();
     if (!V) return;
     V.hold.key = ""; V.pvOk = false;
     V.root.querySelectorAll("[data-ratio]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-ratio") === k)); });
-    layoutStage(); if (V.modal === "export") renderModal(true);
+    applyLayout(); layoutStage(); if (V.modal === "export") renderModal(true);
   }
   // Globale Clip-Geschwindigkeit (seit v0.4): 0,5× = Zeitlupe. Jeder Schnipsel merkt sich sein Tempo (sp). Beim Umstellen zeigen alle
   // Schnipsel weiter dasselbe Material, nur in neuem Tempo: ihre Länge in der Timeline ändert sich, Effekt-Ebenen und Abspielkopf wandern mit.
@@ -1240,13 +1257,19 @@
     ".sf.drop .sf-stage{outline:3px dashed var(--sfg);outline-offset:-10px}" +
     ".sf ::-webkit-scrollbar{width:8px}.sf ::-webkit-scrollbar-thumb{background:rgba(20,20,20,.25);border-radius:4px}" +
     "@media (max-width:1200px){.sf-grp em{display:none}.sf-rat button{min-width:0;padding:5px 7px}}" +
-    "@media (max-width:1000px){.sf{grid-template-columns:190px minmax(0,1fr) 250px}.sf-tb button{padding:6px 8px}}";
+    "@media (max-width:1000px){.sf{grid-template-columns:190px minmax(0,1fr) 250px}.sf-tb button{padding:6px 8px}}" +
+    /* Hochformat-Layout (v0.41): Vorschau über die ganze Höhe, rechts Einstellungen oben und Zeitleiste unten */
+    ".sf.lay-hoch{grid-template-columns:200px var(--sfsw,420px) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:'top top top' 'lib stage side' 'lib stage bot'}" +
+    ".sf.lay-hoch .sf-side{flex-direction:row;flex-wrap:wrap;align-content:flex-start;gap:16px 22px;padding-bottom:20px}.sf.lay-hoch .sf-side>*{flex:1 1 270px;min-width:0}" +
+    ".sf.lay-hoch .sf-pad{aspect-ratio:4/3}" +
+    "@media (max-width:1000px){.sf.lay-hoch{grid-template-columns:160px var(--sfsw,360px) minmax(0,1fr)}}";
 
   function html() {
     var opts = function (list, all) { return list.map(function (a) { return '<option value="' + a + '">' + t("a_" + a) + "</option>"; }).join("") + (all ? '<option value="rand">' + t("a_rand") + "</option>" : ""); };
     return '<div class="sf" id="sf-root">' +
       '<header class="sf-top"><a class="sf-back" href="#">' + t("back") + '</a><b class="sf-title">SkapeForm<span>v' + VERSION + '</span></b>' +
         '<div class="sf-proj"><span class="sf-grp" title="' + t("ratioT") + '"><em>' + t("fmtH") + '</em><span class="sf-sw sf-rat">' + RATIO_ORDER.map(function (k) { return '<button type="button" data-ratio="' + k + '" aria-pressed="' + (P.ratio === k) + '">' + k + "</button>"; }).join("") + "</span></span>" +
+        '<span class="sf-grp" title="' + t("layT") + '"><em>' + t("layH") + '</em><span class="sf-sw sf-rat">' + [["auto", "layA"], ["quer", "layQ"], ["hoch", "layP"]].map(function (k) { return '<button type="button" data-lay="' + k[0] + '" aria-pressed="' + (layPref === k[0]) + '">' + t(k[1]) + "</button>"; }).join("") + "</span></span>" +
         '<span class="sf-grp" title="' + t("speedT") + '"><em>' + t("speedH") + '</em><span class="sf-sw sf-rat">' + SPEEDS.map(function (v) { return '<button type="button" data-speed="' + v + '" aria-pressed="' + (P.speed === v) + '">' + spLabel(v) + "</button>"; }).join("") + "</span></span></div>" +
         '<span class="sf-note" id="sf-note"></span><div class="sf-tb">' +
         '<button type="button" data-a="import">' + t("imp") + '</button><button type="button" data-a="full">' + t("full") + '</button>' +
@@ -1384,7 +1407,12 @@
   // ---------- Vorschau ----------
   function layoutStage() {
     if (!V) return;
-    var st = V.root.querySelector("#sf-stage"), r = st.getBoundingClientRect(), pad = 16;
+    var st = V.root.querySelector("#sf-stage"), pad = 16;
+    if (layMode() === "hoch") {   /* Vorschau-Spalte so breit, dass das Bild die volle Höhe nutzt (v0.41) */
+      var tb = V.root.querySelector(".sf-top").getBoundingClientRect(), hh = window.innerHeight - tb.bottom - 20, ww = Math.round((hh - pad * 2) * OW / OH + pad * 2);
+      V.root.style.setProperty("--sfsw", Math.max(240, Math.min(ww, Math.round(window.innerWidth * 0.5))) + "px");
+    } else V.root.style.removeProperty("--sfsw");
+    var r = st.getBoundingClientRect();
     var h = Math.max(100, r.height - pad * 2), w = h * OW / OH;
     if (w > r.width - pad * 2) { w = Math.max(60, r.width - pad * 2); h = w * OH / OW; }
     var dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -1677,6 +1705,7 @@
     var cx = e.target.closest("[data-cx]"); if (cx) { removeClip(+cx.dataset.cx); return; }
     var px = e.target.closest("[data-px]"); if (px) { var k = +px.dataset.px; if (REC && REC.cur && REC.cur.slot === k) return; pushUndo(); releaseS(clipById(P.slots[k])); P.slots[k] = null; renderAll(); return; }
     var pad = e.target.closest(".sf-pad"); if (pad) { liveHit(+pad.dataset.k); return; }
+    var ly = e.target.closest("[data-lay]"); if (ly) { setLayout(ly.getAttribute("data-lay")); ly.blur(); return; }
     var rt = e.target.closest("[data-ratio]"); if (rt) { setRatio(rt.getAttribute("data-ratio")); rt.blur(); return; }
     var spb = e.target.closest("[data-speed]"); if (spb) { setSpeed(+spb.getAttribute("data-speed")); spb.blur(); return; }
     var fsg = e.target.closest("[data-fxseg]");
@@ -1859,7 +1888,7 @@
     window.addEventListener("keyup", onKeyUp); window.addEventListener("blur", onBlur);
     window.addEventListener("beforeunload", onBeforeUnload);
     root.addEventListener("dragover", onDragOver); root.addEventListener("dragleave", onDragLeave); root.addEventListener("drop", onDrop);
-    renderAll(); layoutStage();
+    renderAll(); applyLayout(); layoutStage();
     P.slots.forEach(function (id) { if (id) prepS(clipById(id)); });
     raf = requestAnimationFrame(frame);
   }
