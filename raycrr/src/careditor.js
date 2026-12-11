@@ -4,7 +4,7 @@
 // Die Kennwerte kommen aus einer kurzen Simulation mit derselben Physik wie beim Fahren (autos.js), nicht aus Schätzformeln.
 // Das gewählte Auto fährt bei „Probefahrt“ und im „Auto-Test“ des Map-Editors. Export/Import als JSON-Datei zum Weitergeben.
 import * as THREE from "three";
-import { t, addTexts, L2, tl, el, esc, clamp, store } from "rc/core.js";
+import { t, addTexts, L2, tl, el, esc, clamp, store, PR } from "rc/core.js";
 import { CAR_DEF, normCar, genTorque, peakPS, peakNm, geoOf, wheelsOf } from "rc/car.js";
 import { Bau } from "rc/carbau.js";
 import { startModell, normModell, specAusModell } from "rc/carmesh.js";
@@ -13,6 +13,14 @@ import { SoundTab } from "rc/carsound.js";
 import { SPIELAUTOS, lackiert, imSpiel } from "rc/spielautos.js";
 
 addTexts({
+  ceKeys: L2("⌨ Tasten", "⌨ Keys"), ceKeysT: L2("Tastenbelegung Modell-Editor", "Model editor key map"), ceKeysClose: L2("Schließen", "Close"),
+  ceKMain: L2("Wichtigste Tasten", "Main keys"), ceKMore: L2("Bearbeiten und Auswahl", "Editing and selection"), ceKViewH: L2("Ansicht und Maus", "View and mouse"),
+  ceKLoop: L2("Neuer Loop (Loop Cut, Mausrad = Anzahl)", "New loop (loop cut, wheel = count)"), ceKMode: L2("Bearbeitungsmodus: Punkte · Kanten · Flächen", "Edit mode: vertices · edges · faces"),
+  ceKExt: L2("Erweitern (Extrudieren)", "Extend (extrude)"), ceKScale: L2("Skalieren", "Scale"), ceKGrab: L2("Greifen (verschieben)", "Grab (move)"), ceKAxis: L2("Auf Achse greifen (auch bei S und E)", "Grab on axis (also with S and E)"),
+  ceKLmb: L2("Bearbeitung bestätigen", "Confirm the edit"), ceKRmb: L2("Bearbeitung abbrechen", "Cancel the edit"), ceKEnter: L2("Bearbeitung bestätigen (wie Linksklick)", "Confirm the edit (like left click)"),
+  ceKDel: L2("Auswahl löschen", "Delete selection"), ceKAll: L2("Alles auswählen", "Select all"), ceKNone: L2("Auswahl aufheben", "Deselect"), ceKProp: L2("Proportional Editing an/aus (Mausrad = Radius)", "Proportional editing on/off (wheel = radius)"),
+  ceKUndo: L2("Rückgängig", "Undo"), ceKRedo: L2("Wiederholen", "Redo"), ceKView: L2("Ansicht Vorne · Seite · Oben (Ziffernblock)", "View front · side · top (numpad)"),
+  ceKOrbit: L2("Ansicht drehen", "Orbit view"), ceKPan: L2("Ansicht verschieben", "Pan view"), ceKZoom: L2("Zoomen", "Zoom"), ceKSnap: L2("Beim Ziehen: in Schritten einrasten", "While dragging: snap to steps"), ceKMmb: L2("Beim Ziehen: Achse nach Mausrichtung", "While dragging: axis from mouse direction"),
   ceInGame: L2("im Spiel", "in game"), ceLokal: L2("lokal", "local"),
   ceLegend: L2("„im Spiel“ = ein Auto mit diesem Namen ist fest eingebaut (alle Spieler haben es). „lokal“ (rot) = nur hier in deinem Browser – zum Einbauen exportieren und schicken. Ein lokal geändertes Spiel-Auto bleibt „im Spiel“; im Rennen fährt dann die eingebaute Fassung.", "“in game” = a car with this name is built in (all players have it). “local” (red) = only here in your browser – export it and send it to get it built in. A locally changed game car stays “in game”; races use the built-in version."),
   ceUndo: L2("Rückgängig (Strg+Z)", "Undo (Ctrl+Z)"), ceRedo: L2("Wiederholen (Strg+Y)", "Redo (Ctrl+Y)"),
@@ -50,6 +58,17 @@ const GR = [
 ];
 const PFAD = (d, k) => k.split(".").reduce((o, p) => (o == null ? o : o[p]), d);
 function setPfad(d, k, v) { const ps = k.split("."), last = ps.pop(), o = ps.reduce((a, p) => a[p], d); o[last] = v; }
+
+const TK = { Strg: "Ctrl", Entf: "Del", Rad: "Wheel" };   /* Tastenkappen in der Sprache des Spiels */
+const KC = (...k) => k.map((x) => '<kbd class="rc-kc">' + esc(PR.lang === "en" && TK[x] ? TK[x] : x) + "</kbd>").join('<i class="rc-kp">+</i>');
+const KROW = (caps, txt) => '<div class="rc-krow"><span class="rc-kcs">' + caps + "</span><span>" + t(txt) + "</span></div>";
+function tastenHtml() {   /* Tastenbelegung des Modell-Editors (v0.22.2); Quelle der Belegung: Bau.key() in carbau.js */
+  const MAIN = [[KC("Strg", "R"), "ceKLoop"], [KC("1") + " " + KC("2") + " " + KC("3"), "ceKMode"], [KC("E"), "ceKExt"], [KC("S"), "ceKScale"], [KC("G"), "ceKGrab"], [KC("G") + " + " + KC("X") + " " + KC("Y") + " " + KC("Z"), "ceKAxis"], [KC("LMB"), "ceKLmb"]];
+  const EDIT = [[KC("RMB") + " " + KC("Esc"), "ceKRmb"], [KC("Enter"), "ceKEnter"], [KC("X") + " " + KC("Entf"), "ceKDel"], [KC("A"), "ceKAll"], [KC("Alt", "A"), "ceKNone"], [KC("O"), "ceKProp"], [KC("Strg", "Z"), "ceKUndo"], [KC("Strg", "Y"), "ceKRedo"]];
+  const VIEW = [[KC("RMB"), "ceKOrbit"], [KC("Shift", "RMB"), "ceKPan"], [KC("Rad"), "ceKZoom"], [KC("Num 1") + " " + KC("Num 3") + " " + KC("Num 7"), "ceKView"], [KC("Strg"), "ceKSnap"], [KC("MMB"), "ceKMmb"]];
+  const col = (h, rows) => "<div><h5>" + t(h) + "</h5>" + rows.map((r) => KROW(r[0], r[1])).join("") + "</div>";
+  return '<div class="rc-kh"><b>' + t("ceKeysT") + '</b><button data-c="keys" aria-label="' + t("ceKeysClose") + '">✕</button></div><div class="rc-kcols">' + col("ceKMain", MAIN) + col("ceKMore", EDIT) + col("ceKViewH", VIEW) + "</div>";
+}
 
 export class CarEditor {
   constructor(app) {
@@ -120,10 +139,10 @@ export class CarEditor {
   buildUI() {
     const r = this.root = el("div", "rc-ed rc-ce");
     r.innerHTML = '<div class="rc-top"><b>' + t("ceTitle") + '</b><span class="rc-name" id="rc-cename"></span><div class="rc-seg rc-cetabs"><button data-tab="modell">' + t("ceTabM") + '</button><button data-tab="specs">' + t("ceTabS") + '</button><button data-tab="sound">' + t("ceTabSn") + '</button></div><span class="rc-sp"></span>' +
-      '<span class="rc-ceundo" id="rc-ceundo"><button data-c="undo" id="rc-ceun" title="' + t("ceUndo") + '" aria-label="' + t("ceUndo") + '">↶</button><button data-c="redo" id="rc-cere" title="' + t("ceRedo") + '" aria-label="' + t("ceRedo") + '">↷</button></span>' +
+      '<button data-c="keys" id="rc-cekeysb" class="rc-cekeysb" title="' + t("ceKeysT") + '">' + t("ceKeys") + '</button><span class="rc-ceundo" id="rc-ceundo"><button data-c="undo" id="rc-ceun" title="' + t("ceUndo") + '" aria-label="' + t("ceUndo") + '">↶</button><button data-c="redo" id="rc-cere" title="' + t("ceRedo") + '" aria-label="' + t("ceRedo") + '">↷</button></span>' +
       '<button data-c="test" class="rc-pri">' + t("ceTest") + '</button><button data-c="map">' + t("ceMap") + '</button><button data-c="menu">' + t("ceMenu") + "</button></div>" +
       '<div class="rc-hparts rc-celist" id="rc-celist"></div><div class="rc-panel rc-cepanel" id="rc-cepanel"></div>' +
-      '<div class="rc-status"><span id="rc-cestat">' + t("ceStatus") + '</span></div><input type="file" id="rc-cefile" accept=".json,.txt,application/json" hidden>';
+      '<div class="rc-status"><span id="rc-cestat">' + t("ceStatus") + '</span></div><div class="rc-cekeys" id="rc-cekeys" hidden>' + tastenHtml() + '</div><input type="file" id="rc-cefile" accept=".json,.txt,application/json" hidden>';
     this.app.ui.appendChild(r);
     r.addEventListener("click", (e) => this.click(e)); r.addEventListener("input", (e) => this.input(e)); r.addEventListener("change", (e) => this.change(e));
     this.liste(); this.panel(); this.status();
@@ -178,6 +197,7 @@ export class CarEditor {
     const b = e.target.closest("[data-c]"); if (!b) return; const a = b.getAttribute("data-c"), C = this.C; this.snd.stop();
     if (a === "test") { saveCars(C); this.app.go("drive", { carDef: JSON.parse(JSON.stringify(this.d)), fromCars: true }); return; }
     if (a === "undo") { if (this.tab === "modell") this.bau.undo(); return; } if (a === "redo") { if (this.tab === "modell") this.bau.redo(); return; }   // Pfeile oben rechts (v0.11)
+    if (a === "keys") { const P = this.root.querySelector("#rc-cekeys"); P.hidden = !P.hidden; return; }   /* Tastenbelegung ein/aus (v0.22.2) */
     if (a === "map") { this.app.go("editor"); return; } if (a === "menu") { this.app.go("menu"); return; }
     if (a === "new") { const d = this.sicher(normCar(CAR_DEF)); d.name = (this.app.lang === "en" ? "New car " : "Neues Auto ") + (C.list.length + 1); C.list.push(d); C.cur = C.list.length - 1; }
     else if (a === "dup") { const d = JSON.parse(JSON.stringify(this.d)); d.name = (d.name || "Auto") + " 2"; C.list.splice(C.cur + 1, 0, d); C.cur++; }
@@ -216,6 +236,7 @@ export class CarEditor {
   update(dt) {
     this.snd.update(dt);
     if (this.calcT > 0 && (this.calcT -= dt) <= 0) { this.stats = kennwerte(this.d); this.statsHtml(); }
+    { const kb = this.root.querySelector("#rc-cekeysb"), kp = this.root.querySelector("#rc-cekeys"), on = this.tab === "modell"; if (kb && kb.hidden === on) kb.hidden = !on; if (kp && !on && !kp.hidden) kp.hidden = true; }   // Tasten-Knopf nur im Reiter Modell
     { const u = this.root.querySelector("#rc-ceundo"), on = this.tab === "modell"; if (u) { u.hidden = !on; if (on) { const a = this.root.querySelector("#rc-ceun"), b = this.root.querySelector("#rc-cere"), ua = !this.bau.undoS.length || !!this.bau.op, rb = !this.bau.redoS.length || !!this.bau.op; if (a.disabled !== ua) a.disabled = ua; if (b.disabled !== rb) b.disabled = rb; } } }   // Rückgängig-Pfeile
     if (this.tab === "modell") { this.bau.kamera(); this.eng.focus(new THREE.Vector3(0, 0, 0)); return; }
     if (this.auto > 0) this.auto -= dt; else if (!this.drag) this.yaw += dt * 0.25;

@@ -360,3 +360,10 @@ Große Schlüssel (Liste `BIG` in `src/core.js`) liegen in IndexedDB (Datenbank 
 - `Car.obstacles` (car.js): Pflanzen/Steine (`veg.near`) zählen nur, wenn `p.y − terrain.heightAt(Pflanze) ≤ 2,5` – die Kollision war höhenlos, Bäume unter der Brücke blockierten Autos auf der Platte (Test: 116 von 963 Brückenpositionen getroffen, jetzt 0).
 - Brüstungen: nur wenn die Auto-Mitte auf der Platte liegt (`|d| < face(q, sd)`, Höhe −0,3…+2,2 m über der Plattenoberseite) und beide Querschnitte des Abschnitts Brücke sind (`q.a.br && q.b.br`, dort ist die Brüstung auch gebaut); `face` jetzt mit Seite (Gehweg wie gezeichnet). Vorher traf eine Straße unter einer niedrigen Brücke (Durchfahrt ≈ 1,6 m) oder eine Nachbarstraße auf gleicher Höhe die Brüstung.
 - Test-Muster: Auto per `c.p.set`/`c.q` an Straßenpunkte setzen, `c.impulse` durch Zähler ersetzen, `c.obstacles(fwd)` aufrufen; alt gegen neu über zwei Ports (git worktree).
+
+## v0.22.2: Tastenbelegung, Pekko Pintus, Rennen 4, Look
+- Auto-Ersteller (`careditor.js`): Knopf `#rc-cekeysb` („⌨ Tasten“, nur im Reiter Modell) schaltet das Fenster `#rc-cekeys` (`tastenHtml()`, Tastenkappen `.rc-kc`, drei Spalten: Wichtigste / Bearbeiten und Auswahl / Ansicht und Maus). Belegung wie `Bau.key()` in carbau.js; neue Taste dort → auch in `tastenHtml()` eintragen.
+- `spielautos.js`: `pintus` (Noahs Export vom 11.12.2026, Lack = Flächen in `#3a70ee`, Preis 22000 = Platzhalter). Motorsound steckt in `def.snd` (die WAV aus dem Export wird nicht gebraucht).
+- `strecken.js`: `hillclimb` → `strecken/Rennen_4_Hillclimb_Rodeo.txt` (10 MB, One-Way, 22 Checkpoints; Datei hieß bei Noah „Hillclimp“).
+- `post.js` `LOOK_STD` = Noahs Look vom 11.12.2026 (alte Werte im Kommentar darüber). `KAMERA_STD` stimmt mit dem Export überein, unverändert.
+

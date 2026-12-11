@@ -734,6 +734,15 @@ window.PATCHNOTES = {
         "A 24 × 24 km test area with a 3 km runway, forests and mountains at the edge. All Raycrr map editor tools work here too."] }
   ],
   raycrr: [
+    { v: "0.22.2", t: "2026-12-11T04:20:00+01:00",
+      de: ["Auto-Ersteller: Neuer Knopf „Tasten“ oben (im Reiter Modell). Er öffnet eine übersichtliche Tastenbelegung mit Tastenkappen: Strg+R = Neuer Loop, 1/2/3 = Bearbeitungsmodus, E = Erweitern, S = Skalieren, G = Greifen, G + X/Y/Z = auf Achse greifen, linke Maustaste = Bearbeitung bestätigen. Dazu die weiteren Tasten (Abbrechen, Löschen, Alles auswählen, Proportional Editing, Rückgängig, Ansicht). Nochmal auf den Knopf oder das ✕ schließt sie wieder.",
+        "Neue Strecke: Rennen 4 „Hillclimb Rodeo“, ein Bergrennen One-Way mit 22 Checkpoints.",
+        "Neues Auto: Pekko Pintus (178 PS, Frontantrieb) mit Noahs Modell und Motorsound. Er steht in der Auto-Wahl, im Map-Editor unter Autos und im Auto-Ersteller unter „Spiel-Autos“. Lackfarben: Blau (Original), Schwarz, Weiß, Rot, Silber, Gelb, Grün. Der Preis von 22.000 ist ein Platzhalter.",
+        "Neuer Standard-Look nach Noahs Export (kräftigere Farbstimmung, dunklere Belichtung, mehr Kontrast, chromatische Aberration, Bloom, Vignette und Filmkorn). Die Kamera war im Export unverändert."],
+      en: ["Car creator: new \"Keys\" button at the top (in the Model tab). It opens a clear key map with key caps: Ctrl+R = new loop, 1/2/3 = edit mode, E = extend, S = scale, G = grab, G + X/Y/Z = grab on axis, left mouse button = confirm the edit. Plus the other keys (cancel, delete, select all, proportional editing, undo, view). Press the button again or the ✕ to close it.",
+        "New track: Race 4 \"Hillclimb Rodeo\", a one-way hill climb with 22 checkpoints.",
+        "New car: Pekko Pintus (178 hp, front-wheel drive) with Noah's model and engine sound. It is in the car selection, in the map editor under Cars and in the car creator under \"Game cars\". Paint colours: Blue (original), Black, White, Red, Silver, Yellow, Green. The price of 22,000 is a placeholder.",
+        "New default look from Noah's export (stronger colour mood, darker exposure, more contrast, chromatic aberration, bloom, vignette and film grain). The camera was unchanged in the export."] },
     { v: "0.22.1", t: "2026-12-10T11:25:00+01:00",
       de: ["Unsichtbare Hitboxen auf Brücken behoben: Bäume, Büsche und Steine, die unter einer Brücke standen, haben Autos auf der Fahrbahn der Brücke abprallen lassen, obwohl man sie von oben nicht sieht. Pflanzen und Steine blockieren jetzt nur noch, wenn sie auf Höhe des Autos stehen (ab 2,5 m Höhenunterschied nicht mehr).",
         "Brüstungen wirken nur noch auf Autos, die wirklich auf der Brücke fahren, und nur dort, wo die Brüstung auch gebaut ist. Vorher konnten Autos auf einer Straße unter einer niedrigen Brücke oder auf einer Nachbarstraße auf gleicher Höhe gegen die unsichtbare Brüstung stoßen. Gegen die sichtbare Brüstung auf der Brücke fährt man weiterhin."],

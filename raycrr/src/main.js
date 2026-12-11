@@ -53,6 +53,13 @@ const CSS = `
 .rc-reslaps{display:flex;flex-wrap:wrap;gap:6px 14px;justify-content:center;max-width:520px;margin:6px 0;color:#C6C5B9;font-weight:700;font-variant-numeric:tabular-nums}
 .rc-aim{position:absolute;left:50%;top:46%;width:18px;height:18px;margin:-9px 0 0 -9px;border:2px solid rgba(242,240,234,.75);pointer-events:none}.rc-aim.rc-aimtxt{width:auto;height:auto;margin:0;transform:translateX(-50%);border:0;background:rgba(22,23,26,.7);color:#fff;font-weight:700;padding:6px 12px;white-space:nowrap}
 /* Raycrr v0.11: Rückgängig-Pfeile im Auto-Ersteller */
+.rc-cekeysb[hidden]{display:none}
+.rc-cekeys{position:absolute;left:50%;bottom:42px;transform:translateX(-50%);width:min(1180px,calc(100vw - 24px));max-height:60vh;overflow:auto;background:rgba(22,23,26,.95);border-left:4px solid #62929E;padding:12px 16px;z-index:6;user-select:none}
+.rc-cekeys[hidden]{display:none}.rc-kh{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.rc-kh b{font-size:15px;color:#fff}.rc-kh button{padding:2px 10px!important}
+.rc-kcols{display:grid;grid-template-columns:1.15fr 1fr 1fr;gap:6px 22px}.rc-kcols h5{margin:0 0 6px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#62929E}
+.rc-krow{display:grid;grid-template-columns:minmax(118px,auto) 1fr;align-items:center;gap:10px;padding:3px 0;border-bottom:1px solid #26292D;color:#C6C5B9;font-size:13px}.rc-kcs{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.rc-kc{display:inline-block;min-width:28px;padding:3px 9px;border:1px solid #62929E;border-bottom-width:3px;background:#1D2023;color:#fff;font:700 12px var(--f-body,system-ui,sans-serif);text-align:center}.rc-kp{color:#8A8E96;font-style:normal;margin:0 1px}
+@media(max-width:1000px){.rc-kcols{grid-template-columns:1fr 1fr}}@media(max-width:640px){.rc-kcols{grid-template-columns:1fr}}
 .rc-ceundo{display:inline-flex;gap:4px;margin-right:6px}.rc-ceundo[hidden]{display:none}.rc-ceundo button{min-width:38px;font-size:20px!important;line-height:1;padding:4px 10px!important}.rc-ceundo button:disabled{opacity:.35;cursor:default}
 .rc-root{position:fixed;inset:0;z-index:30;background:#111214;color:#ECEAE4;font:500 14px var(--f-body,system-ui,sans-serif);overflow:hidden;user-select:none}
 .rc-root *{box-sizing:border-box;border-radius:0!important;font-style:normal}
