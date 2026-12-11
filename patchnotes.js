@@ -1850,6 +1850,11 @@ window.PATCHNOTES = {
   ],
 
   skapeform: [
+    { v: "0.42", t: "2026-12-11T18:40:00+01:00",
+      de: ["Export deutlich schneller und besser ausgelastet: Bisher sprang der Export für jedes einzelne Bild im Video herum und der Browser musste dabei jedes Mal ab dem letzten Keyframe neu dekodieren, deshalb dümpelte die CPU bei 10–20 %. Jetzt liest der Export MP4/MOV-Dateien (H.264 und HEVC) selbst und lässt sie der Reihe nach dekodieren, wenn möglich mit der Grafikkarte, während gleichzeitig das nächste Bild entsteht. In meinen Tests lief ein Export gut 7-mal so schnell, das Ergebnis ist bildgleich zu vorher.",
+        "Hochkant-Videos vom Handy (mit Drehung in der Datei) werden dabei korrekt gedreht. Andere Formate (WebM, MKV) oder Dateien, die der schnelle Weg nicht lesen kann, laufen wie bisher über das Video-Element, jetzt aber mit mehreren Decodern gleichzeitig. Es ändert sich nichts an Bildqualität oder Ton."],
+      en: ["Much faster export with better CPU use: before, the export jumped to every single frame and the browser had to decode from the last keyframe each time, which is why the CPU idled at 10–20 %. Now the export reads MP4/MOV files (H.264 and HEVC) itself and decodes them in order, using the graphics card where possible, while the next frame is being built. In my tests an export ran about 7 times faster, with an identical picture.",
+        "Portrait phone videos (with rotation stored in the file) are rotated correctly. Other formats (WebM, MKV) or files the fast path cannot read use the video element as before, now with several decoders in parallel. Picture quality and sound are unchanged."] },
     { v: "0.41", t: "2026-12-11T17:50:00+01:00",
       de: ["Neu: Layout-Wahl oben in der Leiste (Auto · Quer · Hoch). „Hoch“ ist die Oberfläche für Hochformat-Videos: Die Vorschau bekommt die komplette Höhe des Fensters und ist damit deutlich größer (bei 9:16 mehr als die doppelte Fläche). Die Bibliothek sitzt links, Live-Tasten und Einstellungen rechts oben, die Zeitleiste rechts unten.",
         "„Auto“ wählt Hoch, sobald das Format höher als breit ist (9:16, 4:5), und sonst die bisherige Anordnung. Deine Wahl wird im Browser gemerkt."],
