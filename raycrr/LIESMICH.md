@@ -373,3 +373,8 @@ Große Schlüssel (Liste `BIG` in `src/core.js`) liegen in IndexedDB (Datenbank 
 - `editor.js`: `flyStart()/flyUpdate()/flyEnd(ok)`. N schaltet `this.fly` ein (Pointer-Lock, WASD über `app.input`, Mausblick über `move()` mit `movementX/Y`). Linke Maus in `down()` ruft `flyEnd(true)`: Drehpunkt = Geländetreffer entlang der Blickrichtung (sonst 60 m voraus), `dist/yaw/pitch` so berechnet, dass die Kamera an derselben Stelle bleibt. Esc / N = `flyEnd(false)` stellt `keep` wieder her.
 - FOV: `this.s.fov` (20–110, Standard 55), Regler `#rc-fov` (unten links), P/L gehalten in `update()`. Ersetzt die feste 55 in der Orbit-Kamera. Kamera-Vorschau (V) nutzt weiter das FOV der Kamera-Objekts.
 - Statuszeile nutzt `edCam` (der Schlüssel `hCam` wird auch vom Haus-Editor belegt und überschrieb den Text).
+
+## v0.22.4: Freie Navigation und FOV im Auto-Ersteller
+
+- `carbau.js` (Klasse `Bau`): `flyStart()/flyUpdate()/flyEnd(ok)`, `fovSet()`. N in `key()`, linke Maus in `down()` bestätigt (Kamera bleibt exakt an ihrer Stelle, Drehpunkt = Blickachse in Tiefe der Fahrzeugmitte), Mausblick in `move()`, Rad = Tempo. FOV `this.fov` (20–110, Standard 40, gespeichert unter `ui.cefov`), P/L gehalten in `kamera()`.
+- `careditor.js`: Regler `#rc-cefov` (Kasten `#rc-cefovb`, nur im Reiter Modell; Tabwechsel bricht die Navigation ab).

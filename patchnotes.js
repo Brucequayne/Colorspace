@@ -734,6 +734,11 @@ window.PATCHNOTES = {
         "A 24 × 24 km test area with a 3 km runway, forests and mountains at the edge. All Raycrr map editor tools work here too."] }
   ],
   raycrr: [
+    { v: "0.22.4", t: "2026-12-11T09:15:00+01:00",
+      de: ["Auto-Ersteller (Reiter Modell): Freie Navigation mit N, genau wie im Map-Editor. WASD bewegen, Maus umschauen, Q/E runter/hoch, Umschalt schneller, Mausrad Tempo. Linke Maustaste bestätigt die Kamera-Position, Esc oder nochmal N bricht ab. Danach orbitest du wieder um das Auto.",
+        "Auto-Ersteller: Sichtfeld-Regler (FOV) unten, P = größeres, L = kleineres Sichtfeld (halten). 20–110°, wird gespeichert."],
+      en: ["Car creator (Model tab): free navigation with N, just like in the map editor. WASD move, mouse look, Q/E down/up, Shift faster, wheel speed. Left mouse button confirms the camera position, Esc or N again cancels. Afterwards you orbit the car again.",
+        "Car creator: field-of-view slider at the bottom, P = higher, L = lower FOV (hold). 20–110°, saved."] },
     { v: "0.22.3", t: "2026-12-11T08:50:00+01:00",
       de: ["Map-Editor: Freie Navigation mit N. Mit WASD bewegst du dich, mit der Maus schaust du dich um (Q/E = runter/hoch, Umschalt = schneller, Mausrad = Tempo). Linke Maustaste bestätigt die Kamera-Position, Esc oder nochmal N bricht ab und bringt die alte Ansicht zurück. Nach dem Bestätigen kannst du ganz normal mit der Orbit-Kamera weiterarbeiten, sie dreht dann um den Punkt, den du angeschaut hast.",
         "Map-Editor: Sichtfeld-Regler (FOV) unten links. Taste P = größeres Sichtfeld, Taste L = kleineres Sichtfeld (halten). 20–110°, wird gespeichert."],

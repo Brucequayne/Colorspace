@@ -26,6 +26,8 @@ addTexts({
   cbFL: L2("Als Scheinwerfer verwenden", "Use as headlight"), cbRL: L2("Als Rücklicht verwenden", "Use as tail light"), cbAllCol: L2("Farbe auf alle Lack-Flächen", "Colour all paint faces"),
   cbWheels: L2("Reifen", "Tyres"), cbXF: L2("Spur vorne (halb)", "Front track (half)"), cbZF: L2("Achse vorne", "Front axle"), cbXR: L2("Spur hinten (halb)", "Rear track (half)"), cbZR: L2("Achse hinten", "Rear axle"),
   cbPlace: L2("Reifen setzen (Klick auf den Boden)", "Place tyre (click the ground)"), cbF2R: L2("Vorne → hinten übernehmen", "Copy front → rear"), cbR2F: L2("Hinten → vorne übernehmen", "Copy rear → front"),
+  cbFlyHud: L2("Navigation: WASD bewegen · Maus umschauen · Q/E runter/hoch · Umschalt schneller · Rad Tempo · Linke Maus bestätigt · Esc / N abbrechen", "Navigation: WASD move · mouse look · Q/E down/up · Shift faster · wheel speed · left mouse confirms · Esc / N cancel"),
+  cbFov: L2("Sichtfeld", "FOV"), cbFovT: L2("P = größeres Sichtfeld · L = kleineres Sichtfeld", "P = higher FOV · L = lower FOV"),
   cbArch: L2("Radhaus ausschneiden", "Cut wheel arches"), cbArchL: L2("Luft im Radhaus", "Wheel arch clearance"),
   cbView: L2("Ansicht", "View"), cbFront: L2("Vorne", "Front"), cbSide: L2("Seite", "Side"), cbTop: L2("Oben", "Top"), cbXray: L2("Röntgen", "X-ray"), cbRoad: L2("Straßenlinien", "Road lines"),
   cbReset: L2("Karosserie neu (Quader)", "New body (box)"), cbResetQ: L2("Karosserie wirklich durch einen Quader ersetzen?", "Really replace the body with a box?"),
@@ -57,6 +59,8 @@ export class Bau {
     this.ziel = "body"; this.modus = 3; this.sel = new Set(); this.op = null; this.undoS = []; this.redoS = []; this.xray = false; this.road = true;
     { const u = store.get(KEYS.ui, {}).prop || {}; this.prop = !!u.on; this.propR = clamp(+u.r || 0.6, 0.05, 4); this.propH = clamp(u.h == null ? 0.2 : +u.h, 0, 1); }   // Proportional Editing (v0.11)
     this.propRing = null;
+    { const u = store.get(KEYS.ui, {}); this.fov = clamp(+u.cefov || 40, 20, 110); }   /* Sichtfeld (v0.22.4) */
+    this.fly = null; this.flyT = 0;
     this.cam = { yaw: 0.85, pitch: 0.38, dist: 8.5, t: new THREE.Vector3(0, 0.6, 0) };
     this.ray = new THREE.Raycaster(); this.mouse = { x: 0, y: 0 }; this.csgMs = 0;
     this.solid = new THREE.Group(); this.cage = new THREE.Group(); this.helpG = new THREE.Group(); this.g.add(this.solid, this.cage, this.helpG);
@@ -71,7 +75,7 @@ export class Bau {
   get mirror() { return this.ziel === "body"; }
   off() { if (this.ziel === "body") return [0, 0, 0]; const w = this.ziel === "tf" ? this.m.wf : this.m.wr, R = reifenMass(this.mesh).R; return [w[0], R, w[1]]; }
   W(i, o) { const p = this.mesh.p[i]; o = o || this.off(); return new THREE.Vector3(p[0] + o[0], p[1] + o[1], p[2] + o[2]); }
-  dispose() { this.clear(this.solid); this.clear(this.cage); this.clear(this.helpG); this.g.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); this.ed.stage.remove(this.g); }
+  dispose() { this.flyEnd(false); this.clear(this.solid); this.clear(this.cage); this.clear(this.helpG); this.g.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); this.ed.stage.remove(this.g); }
   clear(gr) { while (gr.children.length) { const o = gr.children.pop(); o.traverse((x) => { if (x.geometry) x.geometry.dispose(); const ms = Array.isArray(x.material) ? x.material : x.material ? [x.material] : []; ms.forEach((mm) => mm.dispose()); }); } }
   // ---------- Hilfslinien: Straße, Mitte, Raster ----------
   strasse() {
@@ -343,14 +347,49 @@ export class Bau {
   flaechen(fn) { if (this.modus !== 3 || !this.sel.size) { this.ed.app.toast(t("cbNeedF")); return; } this.snap(); this.sel.forEach((fi) => { const f = this.mesh.f[fi]; if (f) fn(f); }); this.fertig(); }
   // ---------- Ansicht ----------
   ansicht(v) { const c = this.cam; if (v === "front") { c.yaw = 0; c.pitch = 0.02; } else if (v === "side") { c.yaw = Math.PI / 2; c.pitch = 0.02; } else if (v === "top") { c.yaw = 0; c.pitch = 1.55; } c.t.set(0, 0.6, 0); }
+  /* Sichtfeld und freie Navigation (N), seit v0.22.4 */
+  fovSet(v) {
+    this.fov = clamp(v, 20, 110); const i = this.ed.root.querySelector("#rc-cefov"), l = this.ed.root.querySelector("#rc-cefovv");
+    if (i) i.value = this.fov; if (l) l.textContent = Math.round(this.fov) + "°";
+    if (!this.fovT) this.fovT = setTimeout(() => { this.fovT = 0; const u = store.get(KEYS.ui, {}); u.cefov = this.fov; store.set(KEYS.ui, u); }, 400);
+  }
+  flyStart() {
+    if (this.fly || this.op) return;
+    const cam = this.eng.camera, c = this.cam, d = new THREE.Vector3(); cam.getWorldDirection(d);
+    this.fly = { p: cam.position.clone(), yaw: c.yaw, pitch: Math.asin(clamp(-d.y, -1, 1)), v: clamp(c.dist * 0.4, 1, 12), keep: { yaw: c.yaw, pitch: c.pitch, dist: c.dist, t: c.t.clone() } };
+    this.flyT = performance.now(); this.box(null);
+    const h = document.createElement("div"); h.id = "rc-cefly"; h.className = "rc-cefly"; h.textContent = t("cbFlyHud"); this.ed.root.appendChild(h);
+    try { const r = this.eng.renderer.domElement; if (r.requestPointerLock) { const q = r.requestPointerLock(); if (q && q.catch) q.catch(() => {}); } } catch (e) { /* ohne Maus-Sperre weiter */ }
+  }
+  flyEnd(ok) {
+    const F = this.fly; if (!F) return; this.fly = null;
+    const h = this.ed.root.querySelector("#rc-cefly"); if (h) h.remove();
+    try { if (document.pointerLockElement) document.exitPointerLock(); } catch (e) { /* egal */ }
+    const c = this.cam; if (!ok) { c.yaw = F.keep.yaw; c.pitch = F.keep.pitch; c.dist = F.keep.dist; c.t.copy(F.keep.t); return; }
+    const cp = Math.cos(F.pitch), f = new THREE.Vector3(-Math.sin(F.yaw) * cp, -Math.sin(F.pitch), -Math.cos(F.yaw) * cp);
+    const dz = new THREE.Vector3(0, 0.6, 0).sub(F.p).dot(f), dist = clamp(dz > 0.5 ? dz : F.keep.dist, 1.2, 30);
+    c.dist = dist; c.yaw = Math.atan2(-f.x, -f.z); c.pitch = clamp(Math.asin(clamp(-f.y, -1, 1)), -0.2, 1.56);
+    const q = Math.cos(c.pitch); c.t.set(F.p.x - Math.sin(c.yaw) * q * dist, F.p.y - Math.sin(c.pitch) * dist, F.p.z - Math.cos(c.yaw) * q * dist);   /* Kamera bleibt exakt an ihrer Stelle */
+  }
+  flyUpdate() {
+    const F = this.fly, now = performance.now(), dt = Math.min(0.05, (now - this.flyT) / 1000); this.flyT = now;
+    const inp = this.ed.app.input, cam = this.eng.camera, cp = Math.cos(F.pitch), sp = (inp.k("ShiftLeft", "ShiftRight") ? 4 : 1) * F.v * dt;
+    const f = new THREE.Vector3(-Math.sin(F.yaw) * cp, -Math.sin(F.pitch), -Math.cos(F.yaw) * cp), r = new THREE.Vector3(Math.cos(F.yaw), 0, -Math.sin(F.yaw));
+    const fw = (inp.k("KeyW") ? 1 : 0) - (inp.k("KeyS") ? 1 : 0), sd = (inp.k("KeyD") ? 1 : 0) - (inp.k("KeyA") ? 1 : 0), up = (inp.k("KeyE") ? 1 : 0) - (inp.k("KeyQ") ? 1 : 0);
+    F.p.addScaledVector(f, fw * sp).addScaledVector(r, sd * sp); F.p.y += up * sp;
+    cam.position.copy(F.p); cam.lookAt(F.p.x + f.x, F.p.y + f.y, F.p.z + f.z);
+  }
   kamera() {
+    { const inp = this.ed.app.input, ae = document.activeElement, dv = (inp.k("KeyP") ? 1 : 0) - (inp.k("KeyL") ? 1 : 0); if (dv && (!ae || !/INPUT|TEXTAREA|SELECT/.test(ae.tagName) || ae.type === "range")) this.fovSet(this.fov + dv * 30 / 60); }
     const c = this.cam, cam = this.eng.camera, cp = Math.cos(c.pitch);
+    if (this.fly) { this.flyUpdate(); if (cam.fov !== this.fov) { cam.fov = this.fov; cam.updateProjectionMatrix(); } cam.updateMatrixWorld(); return; }
     cam.position.set(c.t.x + Math.sin(c.yaw) * cp * c.dist, c.t.y + Math.sin(c.pitch) * c.dist, c.t.z + Math.cos(c.yaw) * cp * c.dist); cam.lookAt(c.t);
-    if (cam.fov !== 40) { cam.fov = 40; cam.updateProjectionMatrix(); }
+    if (cam.fov !== this.fov) { cam.fov = this.fov; cam.updateProjectionMatrix(); }
     cam.updateMatrixWorld(); this.propKreis();
   }
   // ---------- Maus und Tasten (vom Auto-Ersteller weitergereicht) ----------
   down(e) {
+    if (this.fly) { if (e.button === 0) this.flyEnd(true); return; }   /* linke Maus bestätigt die Kamera (v0.22.4) */
     this.mouse = { x: e.clientX, y: e.clientY }; const op = this.op;
     if (op) {
       if (e.button === 2) { this.cancel(); return; }
@@ -364,6 +403,7 @@ export class Bau {
     if (e.button === 0) this.lmb = { x: e.clientX, y: e.clientY, add: e.shiftKey, alt: e.altKey, moved: false };
   }
   move(e) {
+    if (this.fly) { this.fly.yaw -= (e.movementX || 0) * 0.0025; this.fly.pitch = clamp(this.fly.pitch + (e.movementY || 0) * 0.0025, -1.5, 1.5); return; }
     this.mouse = { x: e.clientX, y: e.clientY };
     if (this.orbit) {
       const dx = e.clientX - this.orbit.x, dy = e.clientY - this.orbit.y; this.orbit.x = e.clientX; this.orbit.y = e.clientY;
@@ -393,12 +433,15 @@ export class Bau {
     b.style.left = Math.min(x0, x1) + "px"; b.style.top = Math.min(y0, y1) + "px"; b.style.width = Math.abs(x1 - x0) + "px"; b.style.height = Math.abs(y1 - y0) + "px";
   }
   wheel(e) {
+    if (this.fly) { this.fly.v = clamp(this.fly.v * Math.exp(-e.deltaY * 0.0012), 0.2, 60); return; }
     if (this.op && this.op.type === "loop") { this.op.n = clamp(this.op.n + (e.deltaY < 0 ? 1 : -1), 1, 12); this.loopVorschau(this.mouse.x, this.mouse.y); this.ed.status(); return; }
     if (this.op && this.op.pv) { this.propR = clamp(this.propR * (e.deltaY < 0 ? 1.12 : 1 / 1.12), 0.05, 4); this.propSave(); this.propNeu(); this.ed.status(); return; }   // Einflussbereich
     this.cam.dist = clamp(this.cam.dist * Math.exp(e.deltaY * 0.0012), 1.2, 30);
   }
   key(e) {
     const c = e.code, ctrl = e.ctrlKey || e.metaKey;
+    if (c === "KeyN" && !ctrl && !e.repeat) { if (this.fly) this.flyEnd(false); else this.flyStart(); return true; }
+    if (this.fly) { if (c === "Escape") this.flyEnd(false); return !ctrl; }
     if (ctrl && c === "KeyZ") { e.shiftKey ? this.redo() : this.undo(); return true; }
     if (ctrl && c === "KeyY") { this.redo(); return true; }
     if (ctrl && c === "KeyR") { this.loopStart(); return true; }

@@ -78,7 +78,7 @@ export class CarEditor {
     this.stage = new THREE.Group(); this.eng.scene.add(this.stage);
     const gp = new THREE.Mesh(new THREE.CircleGeometry(14, 48), new THREE.MeshLambertMaterial({ color: 0x4A5254 })); gp.rotation.x = -Math.PI / 2; gp.receiveShadow = true; this.stage.add(gp);
     const ring = this.ring = new THREE.Mesh(new THREE.RingGeometry(3.4, 3.55, 64), new THREE.MeshBasicMaterial({ color: 0xED6A5E })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01; ring.visible = false; this.stage.add(ring);
-    this.bau = new Bau(this); this.snd = new SoundTab(this); this.buildUI(); this.kennwerte();
+    this.bau = new Bau(this); this.snd = new SoundTab(this); this.buildUI(); { const fi = this.root.querySelector("#rc-cefov"); this.bau.fovSet(this.bau.fov); fi.addEventListener("input", () => this.bau.fovSet(+fi.value)); fi.addEventListener("change", () => fi.blur()); } this.kennwerte();
     const c = this.eng.renderer.domElement; this.drag = null;
     this.onDown = (e) => { if (this.tab === "modell") { if (e.button === 1) e.preventDefault(); this.bau.down(e); return; } this.drag = { x: e.clientX, y: e.clientY }; }; this.onUp = (e) => { if (this.tab === "modell") { this.bau.up(e); return; } this.drag = null; };
     this.onCtx = (e) => e.preventDefault();
@@ -142,7 +142,7 @@ export class CarEditor {
       '<button data-c="keys" id="rc-cekeysb" class="rc-cekeysb" title="' + t("ceKeysT") + '">' + t("ceKeys") + '</button><span class="rc-ceundo" id="rc-ceundo"><button data-c="undo" id="rc-ceun" title="' + t("ceUndo") + '" aria-label="' + t("ceUndo") + '">↶</button><button data-c="redo" id="rc-cere" title="' + t("ceRedo") + '" aria-label="' + t("ceRedo") + '">↷</button></span>' +
       '<button data-c="test" class="rc-pri">' + t("ceTest") + '</button><button data-c="map">' + t("ceMap") + '</button><button data-c="menu">' + t("ceMenu") + "</button></div>" +
       '<div class="rc-hparts rc-celist" id="rc-celist"></div><div class="rc-panel rc-cepanel" id="rc-cepanel"></div>' +
-      '<div class="rc-status"><span id="rc-cestat">' + t("ceStatus") + '</span></div><div class="rc-cekeys" id="rc-cekeys" hidden>' + tastenHtml() + '</div><input type="file" id="rc-cefile" accept=".json,.txt,application/json" hidden>';
+      '<div class="rc-status"><span id="rc-cestat">' + t("ceStatus") + '</span></div><div class="rc-fov" id="rc-cefovb" title="' + t("cbFovT") + '" hidden><span>' + t("cbFov") + '</span><input type="range" id="rc-cefov" min="20" max="110" step="1"><b id="rc-cefovv"></b></div><div class="rc-cekeys" id="rc-cekeys" hidden>' + tastenHtml() + '</div><input type="file" id="rc-cefile" accept=".json,.txt,application/json" hidden>';
     this.app.ui.appendChild(r);
     r.addEventListener("click", (e) => this.click(e)); r.addEventListener("input", (e) => this.input(e)); r.addEventListener("change", (e) => this.change(e));
     this.liste(); this.panel(); this.status();
@@ -236,6 +236,7 @@ export class CarEditor {
   update(dt) {
     this.snd.update(dt);
     if (this.calcT > 0 && (this.calcT -= dt) <= 0) { this.stats = kennwerte(this.d); this.statsHtml(); }
+    { const fb = this.root.querySelector("#rc-cefovb"), on = this.tab === "modell"; if (fb) { if (fb.hidden === on) fb.hidden = !on; if (!on && this.bau.fly) this.bau.flyEnd(false); } }
     { const kb = this.root.querySelector("#rc-cekeysb"), kp = this.root.querySelector("#rc-cekeys"), on = this.tab === "modell"; if (kb && kb.hidden === on) kb.hidden = !on; if (kp && !on && !kp.hidden) kp.hidden = true; }   // Tasten-Knopf nur im Reiter Modell
     { const u = this.root.querySelector("#rc-ceundo"), on = this.tab === "modell"; if (u) { u.hidden = !on; if (on) { const a = this.root.querySelector("#rc-ceun"), b = this.root.querySelector("#rc-cere"), ua = !this.bau.undoS.length || !!this.bau.op, rb = !this.bau.redoS.length || !!this.bau.op; if (a.disabled !== ua) a.disabled = ua; if (b.disabled !== rb) b.disabled = rb; } } }   // Rückgängig-Pfeile
     if (this.tab === "modell") { this.bau.kamera(); this.eng.focus(new THREE.Vector3(0, 0, 0)); return; }
