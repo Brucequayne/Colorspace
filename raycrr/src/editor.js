@@ -63,7 +63,9 @@ addTexts({
   rsStart: L2("Klick setzt den Startpunkt einer neuen Straße", "Click sets the start of a new road"), rsBranch: L2("Abzweigung von dieser Straße", "Branch from this road"), rsJoin: L2("mündet in die Straße", "joins the road"),
   rsEnd: L2("Ende {h} m über Gelände", "End {h} m above terrain"), rsCross: L2("Kreuzung – die Höhe wird angeglichen (für eine Brücke mit V höher bauen)", "Crossing – height will be matched (build higher with V for a bridge)"), vSp: L2("Abstand (klein = dichter)", "Spacing (small = denser)"),
   hVeg: L2("Linke Maus pinselt die gewählte Gruppe, Umschalt + linke Maus pinselt Vegetation weg. Jede Pflanze wird nach den Wahrscheinlichkeiten gewählt. Die maximale Hangneigung gilt je Gruppe, sonst kannst du überall malen, auch auf Straßen und Grundstücken. Steine liegen zufällig gedreht.", "Left mouse paints the selected group, Shift + left mouse brushes vegetation away. Each plant is picked by the probabilities. The maximum slope applies per group, otherwise you can paint anywhere, even on roads and plots. Rocks lie in random orientations."),
-  hCam: L2("Kamera: rechte Maus oder Q/E halten drehen · mittlere Maus oder Umschalt+rechte verschieben · Rad zoomen · WASD bewegen · 1–6 Werkzeuge · Strg+Z/Y", "Camera: right mouse or hold Q/E rotate · middle mouse or Shift+right pan · wheel zoom · WASD move · 1–6 tools · Ctrl+Z/Y"),
+  flyHud: L2("Navigation: WASD bewegen · Maus umschauen · Q/E runter/hoch · Umschalt schneller · Rad Tempo · Linke Maus bestätigt · Esc / N abbrechen", "Navigation: WASD move · mouse look · Q/E down/up · Shift faster · wheel speed · left mouse confirms · Esc / N cancel"),
+  fovLab: L2("Sichtfeld", "FOV"), fovTip: L2("P = größeres Sichtfeld · L = kleineres Sichtfeld", "P = higher FOV · L = lower FOV"),
+  edCam: L2("Kamera: N = frei navigieren · rechte Maus oder Q/E halten drehen · mittlere Maus oder Umschalt+rechte verschieben · Rad zoomen · WASD bewegen · 1–6 Werkzeuge · Strg+Z/Y", "Camera: N = free navigation · right mouse or hold Q/E rotate · middle mouse or Shift+right pan · wheel zoom · WASD move · 1–6 tools · Ctrl+Z/Y"),
   pPoint: L2("Punkt {i} von {n}", "Point {i} of {n}"), pNone: L2("Kein Punkt gewählt", "No point selected"), height: L2("Höhe", "Height"), width: L2("Breite", "Width"), bank: L2("Neigung (+ links höher)", "Banking (+ left higher)"),
   curbL: L2("Kerbs links", "Curbs left"), curbR: L2("Kerbs rechts", "Curbs right"),
   walkL: L2("Gehweg links", "Sidewalk left"), walkR: L2("Gehweg rechts", "Sidewalk right"), walkSt: L2("Gehweg-Stil", "Sidewalk style"),
@@ -116,7 +118,8 @@ export class Editor {
   constructor(app) {
     this.app = app; this.world = app.world; this.eng = app.engine;
     const u = store.get(KEYS.ui, {});
-    this.s = Object.assign({ tool: "terrain", tmode: "raise", tr: 22, ts: 0.5, layer: 0, pr: 12, psmin: 0, psmax: 90, vg: 0, vmode: "paint", vr: 18, vonly: false, rmode: "straight", rtyp: "zwei-gw", ok: "laterne", oa: 0, oauto: true, rterr: 1, rh: 0, rhard: 60, stw: 12, skm: "innen", skw: 1.3, sgw: GW_STD, sgd: GD_STD, hk: "starter", ha: 0, gk: "start" }, u.ed || {});
+    this.s = Object.assign({ tool: "terrain", tmode: "raise", tr: 22, ts: 0.5, layer: 0, pr: 12, psmin: 0, psmax: 90, vg: 0, vmode: "paint", vr: 18, vonly: false, rmode: "straight", rtyp: "zwei-gw", ok: "laterne", oa: 0, oauto: true, rterr: 1, rh: 0, rhard: 60, stw: 12, skm: "innen", skw: 1.3, sgw: GW_STD, sgd: GD_STD, hk: "starter", ha: 0, gk: "start", fov: 55 }, u.ed || {});
+    this.fly = null;   /* freie Navigation (N), seit v0.22.3 */
     this.gsel = null; this.gdrag = null;   // Rennen: gewähltes Tor ("start" | "finish" | Index)
     this.hsel = null; this.hghost = null; this.hgk = "";
     this.cam = Object.assign({ x: 0, y: 0, z: 0, dist: 420, yaw: 0.6, pitch: 0.85 }, u.cam || {});
@@ -146,7 +149,47 @@ export class Editor {
     this.rebuildHandles();
     this.world.objs.zeigeHelfer(true, true); this.camView = null;
   }
+  /* Sichtfeld des Editors (seit v0.22.3) */
+  fovSet(v) {
+    this.s.fov = clamp(v, 20, 110); const i = this.root.querySelector("#rc-fov"), l = this.root.querySelector("#rc-fovv");
+    if (i) i.value = this.s.fov; if (l) l.textContent = Math.round(this.s.fov) + "°"; if (!this.fovT) this.fovT = setTimeout(() => { this.fovT = 0; this.saveUI(); }, 400);
+  }
+  /* Freie Navigation: N startet, WASD + Maus, linke Maus bestätigt (seit v0.22.3) */
+  flyStart() {
+    if (this.fly || this.camView) return;
+    const cam = this.eng.camera, c = this.cam, d = new THREE.Vector3(); cam.getWorldDirection(d);
+    this.fly = { p: cam.position.clone(), yaw: c.yaw, pitch: Math.asin(clamp(-d.y, -1, 1)), v: clamp(c.dist * 0.5, 8, 300), keep: { x: c.x, y: c.y, z: c.z, dist: c.dist, yaw: c.yaw, pitch: c.pitch } };
+    this.ring.visible = false; this.gm.visible = this.gl.visible = this.mk.visible = this.pv.visible = false;
+    const h = el("div", "rc-camlab", t("flyHud")); h.id = "rc-flyhud"; h.style.left = "190px"; h.style.transform = "none"; this.root.appendChild(h); this.root.classList.add("rc-camviewing");
+    try { const r = this.eng.renderer.domElement; if (r.requestPointerLock) { const q = r.requestPointerLock(); if (q && q.catch) q.catch(() => {}); } } catch (e) { /* ohne Maus-Sperre weiter */ }
+  }
+  flyEnd(ok) {
+    const F = this.fly; if (!F) return; this.fly = null;
+    const h = this.root.querySelector("#rc-flyhud"); if (h) h.remove(); this.root.classList.remove("rc-camviewing");
+    try { if (document.pointerLockElement) document.exitPointerLock(); } catch (e) { /* egal */ }
+    const c = this.cam, T = this.world.terrain;
+    if (!ok) { Object.assign(c, F.keep); return; }
+    /* Kamera bleibt, wo sie ist: Drehpunkt = Blickpunkt auf dem Gelände (sonst 60 m voraus) */
+    const cp = Math.cos(F.pitch), f = new THREE.Vector3(-Math.sin(F.yaw) * cp, -Math.sin(F.pitch), -Math.cos(F.yaw) * cp);
+    let q = null; try { q = T.raycast(F.p, f); } catch (e) { q = null; }
+    const g = q ? new THREE.Vector3(q.x, q.y, q.z) : (() => { const a = F.p.clone().addScaledVector(f, 60); a.y = T.heightAt(a.x, a.z); return a; })();
+    const o = F.p.clone().sub(g), dist = clamp(o.length(), 2, 1600);
+    c.x = g.x; c.y = g.y; c.z = g.z; c.dist = dist; c.yaw = Math.atan2(o.x, o.z); c.pitch = clamp(Math.asin(clamp(o.y / dist, -1, 1)), -1.4, 1.5);
+    this.saveUI();
+  }
+  flyUpdate(dt) {
+    const F = this.fly, inp = this.app.input, cam = this.eng.camera, cp = Math.cos(F.pitch), sp = (inp.k("ShiftLeft", "ShiftRight") ? 4 : 1) * F.v * dt;
+    const f = new THREE.Vector3(-Math.sin(F.yaw) * cp, -Math.sin(F.pitch), -Math.cos(F.yaw) * cp), r = new THREE.Vector3(Math.cos(F.yaw), 0, -Math.sin(F.yaw));
+    const fw = (inp.k("KeyW") ? 1 : 0) - (inp.k("KeyS") ? 1 : 0), sd = (inp.k("KeyD") ? 1 : 0) - (inp.k("KeyA") ? 1 : 0), up = (inp.k("KeyE") ? 1 : 0) - (inp.k("KeyQ") ? 1 : 0);
+    F.p.addScaledVector(f, fw * sp).addScaledVector(r, sd * sp); F.p.y += up * sp;
+    const T = this.world.terrain, lim = T.size / 2 + 20; F.p.x = clamp(F.p.x, -lim, lim); F.p.z = clamp(F.p.z, -lim, lim); F.p.y = Math.max(F.p.y, T.heightAt(F.p.x, F.p.z) + 0.5);
+    cam.position.copy(F.p); cam.lookAt(F.p.x + f.x, F.p.y + f.y, F.p.z + f.z);
+    if (cam.fov !== this.s.fov) { cam.fov = this.s.fov; cam.updateProjectionMatrix(); }
+    this.eng.focus(F.p.clone().addScaledVector(f, 40));
+    this.ring.visible = false; this.handles.visible = false;
+  }
   dispose() {
+    this.flyEnd(false);
     const c = this.eng.renderer.domElement;
     c.removeEventListener("pointerdown", this.onDown); window.removeEventListener("pointermove", this.onMove); window.removeEventListener("pointerup", this.onUp);
     c.removeEventListener("wheel", this.onWheel); c.removeEventListener("contextmenu", this.onCtx);
@@ -163,9 +206,11 @@ export class Editor {
     r.innerHTML = '<div class="rc-top"><b>' + t("eTitle") + '</b><span class="rc-name" id="rc-ename"></span><span class="rc-sp"></span>' +
       '<button data-e="undo" title="Strg+Z">↶</button><button data-e="redo" title="Strg+Y">↷</button><button data-e="play" class="rc-pri">▶ ' + t("ePlay") + '</button><button data-e="drive">' + t("eDrive") + '</button><button data-e="cars">' + t("eCars") + '</button><button data-e="house">' + t("eHouseEd") + '</button><button data-e="menu">' + t("eMenu") + "</button></div>" +
       '<div class="rc-tools">' + TOOLS.map((x, i) => '<button data-tool="' + x[0] + '"><i>' + (i + 1) + "</i>" + t(x[1]) + "</button>").join("") + "</div>" +
-      '<div class="rc-panel" id="rc-panel"></div><div class="rc-status"><span id="rc-st"></span><span>' + t("hCam") + "</span></div>" +
+      '<div class="rc-panel" id="rc-panel"></div><div class="rc-fov" title="' + t("fovTip") + '"><span>' + t("fovLab") + '</span><input type="range" id="rc-fov" min="20" max="110" step="1"><b id="rc-fovv"></b></div><div class="rc-status"><span id="rc-st"></span><span>' + t("edCam") + "</span></div>" +
       '<input type="file" id="rc-file" accept=".txt,.json,text/plain" hidden>';
     this.app.ui.appendChild(r);
+    const fi = r.querySelector("#rc-fov"); fi.value = this.s.fov; r.querySelector("#rc-fovv").textContent = Math.round(this.s.fov) + "°";
+    fi.addEventListener("input", () => this.fovSet(+fi.value)); fi.addEventListener("change", () => fi.blur());
     r.addEventListener("click", (e) => this.click(e)); r.addEventListener("input", (e) => this.input(e)); r.addEventListener("change", (e) => this.change(e)); r.addEventListener("keydown", (e) => { const k = e.target.getAttribute && e.target.getAttribute("data-n"); if (!k) return; e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); if (!this.hset(k, e.target.value)) e.target.classList.add("rc-bad"); } else if (e.key === "Escape") { e.target.blur(); this.panel(); } else e.target.classList.remove("rc-bad"); });
     this.panel();
   }
@@ -780,6 +825,7 @@ export class Editor {
   }
   groundHit(cx, cy) { const ry = this.rayAt(cx, cy); return this.world.terrain.raycast(ry.origin, ry.direction); }
   down(e) {
+    if (this.fly) { if (e.button === 0) this.flyEnd(true); return; }   // linke Maus bestätigt die Kamera (v0.22.3)
     this.btn = e.button; this.last = [e.clientX, e.clientY]; this.d0 = [e.clientX, e.clientY]; this.cx = e.clientX; this.cy = e.clientY;
     const ae = document.activeElement; if (ae && ae !== document.body && ae.blur) ae.blur();
     if (e.button !== 0) return;
@@ -836,6 +882,7 @@ export class Editor {
     }
   }
   move(e) {
+    if (this.fly) { this.fly.yaw -= (e.movementX || 0) * 0.0025; this.fly.pitch = clamp(this.fly.pitch + (e.movementY || 0) * 0.0025, -1.5, 1.5); return; }
     this.cx = e.clientX; this.cy = e.clientY;
     if (this.btn === 2 || this.btn === 1) {
       const dx = e.clientX - this.last[0], dy = e.clientY - this.last[1]; this.last = [e.clientX, e.clientY]; const c = this.cam;
@@ -878,9 +925,12 @@ export class Editor {
     if (this.s.tool === "road") this.preview();
   }
   endRoad() { if (this.place) { this.place = null; this.preview(); return; } if (this.sr < 0) return; this.selNone(); this.prune(); this.world.roadChanged(); this.rebuildHandles(); this.panel(); this.preview(); }
-  wheel(e) { e.preventDefault(); this.cam.dist = clamp(this.cam.dist * Math.exp(e.deltaY * 0.0012), 2, 1600);   /* seit v0.17.1 bis 2 m (kleine Maps) */ }
+  wheel(e) { e.preventDefault(); if (this.fly) { this.fly.v = clamp(this.fly.v * Math.exp(-e.deltaY * 0.0012), 1, 2000); return; } this.cam.dist = clamp(this.cam.dist * Math.exp(e.deltaY * 0.0012), 2, 1600);   /* seit v0.17.1 bis 2 m (kleine Maps) */ }
   key(e) {
-    if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return false;
+    if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && e.target.type !== "range") return false;
+    if (e.code === "KeyN" && !e.ctrlKey && !e.metaKey && !e.repeat) { if (this.fly) this.flyEnd(false); else this.flyStart(); return true; }
+    if (this.fly) { if (e.code === "Escape") this.flyEnd(false); return !(e.ctrlKey || e.metaKey); }
+    if (e.target.type === "range" && !/^Key[PL]$/.test(e.code)) return false;
     if ((e.ctrlKey || e.metaKey) && e.code === "KeyZ") { e.shiftKey ? this.doRedo() : this.doUndo(); return true; }
     if ((e.ctrlKey || e.metaKey) && e.code === "KeyY") { this.doRedo(); return true; }
     const n = parseInt(e.key, 10); if (n >= 1 && n <= TOOLS.length && !e.ctrlKey) { this.setTool(TOOLS[n - 1][0]); return true; }
@@ -922,6 +972,8 @@ export class Editor {
   update(dt) {
     const s0 = this.s, c = this.cam, inp = this.app.input, sp = (inp.k("ShiftLeft", "ShiftRight") ? 3 : 1) * c.dist * 0.9 * dt;
     const ae = document.activeElement;
+    if (!ae || !/INPUT|TEXTAREA|SELECT/.test(ae.tagName) || ae.type === "range") { const dv = (inp.k("KeyP") ? 1 : 0) - (inp.k("KeyL") ? 1 : 0); if (dv && !this.camView) this.fovSet(this.s.fov + dv * 30 * dt); }   // P/L: Sichtfeld (v0.22.3)
+    if (this.fly) { if (this.camView) this.flyEnd(false); else { this.flyUpdate(dt); return; } }
     if (!ae || !/INPUT|TEXTAREA|SELECT/.test(ae.tagName) || ae.type === "range" || ae.type === "checkbox") {
       const f = (inp.k("KeyW") ? 1 : 0) - (inp.k("KeyS") ? 1 : 0), s = (inp.k("KeyD") ? 1 : 0) - (inp.k("KeyA") ? 1 : 0);
       if (f || s) { const sx = Math.sin(c.yaw), sz = Math.cos(c.yaw); c.x += (-sx * f + sz * s) * sp; c.z += (-sz * f - sx * s) * sp; }
@@ -942,7 +994,7 @@ export class Editor {
     const cam = this.eng.camera, cp = Math.cos(c.pitch);
     cam.position.set(c.x + Math.sin(c.yaw) * cp * c.dist, c.y + Math.sin(c.pitch) * c.dist, c.z + Math.cos(c.yaw) * cp * c.dist);
     const gy = T.heightAt(cam.position.x, cam.position.z) + (c.dist < 30 ? 0.3 : 2); if (cam.position.y < gy) cam.position.y = gy;
-    cam.lookAt(c.x, c.y, c.z); if (cam.fov !== 55) { cam.fov = 55; cam.updateProjectionMatrix(); }
+    cam.lookAt(c.x, c.y, c.z); if (cam.fov !== this.s.fov) { cam.fov = this.s.fov; cam.updateProjectionMatrix(); }
     this.eng.focus(new THREE.Vector3(c.x, c.y, c.z));
     if (this.handles.visible && this.hm) for (const h of this.hm) { const m = h.m, k = clamp(m.position.distanceTo(cam.position) * 0.011, 0.5, 30) * m.userData.k; m.scale.setScalar(k); }
     if (!(s0.tool === "road" && (s0.rmode === "straight" || s0.rmode === "curve"))) this.gm.visible = this.gl.visible = this.mk.visible = this.pv.visible = false;

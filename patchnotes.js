@@ -734,6 +734,11 @@ window.PATCHNOTES = {
         "A 24 × 24 km test area with a 3 km runway, forests and mountains at the edge. All Raycrr map editor tools work here too."] }
   ],
   raycrr: [
+    { v: "0.22.3", t: "2026-12-11T08:50:00+01:00",
+      de: ["Map-Editor: Freie Navigation mit N. Mit WASD bewegst du dich, mit der Maus schaust du dich um (Q/E = runter/hoch, Umschalt = schneller, Mausrad = Tempo). Linke Maustaste bestätigt die Kamera-Position, Esc oder nochmal N bricht ab und bringt die alte Ansicht zurück. Nach dem Bestätigen kannst du ganz normal mit der Orbit-Kamera weiterarbeiten, sie dreht dann um den Punkt, den du angeschaut hast.",
+        "Map-Editor: Sichtfeld-Regler (FOV) unten links. Taste P = größeres Sichtfeld, Taste L = kleineres Sichtfeld (halten). 20–110°, wird gespeichert."],
+      en: ["Map editor: free navigation with N. Move with WASD, look around with the mouse (Q/E = down/up, Shift = faster, mouse wheel = speed). Left mouse button confirms the camera position, Esc or N again cancels and restores the old view. After confirming you keep working with the normal orbit camera, which now orbits the point you were looking at.",
+        "Map editor: field-of-view slider at the bottom left. Key P = higher FOV, key L = lower FOV (hold). 20–110°, saved."] },
     { v: "0.22.2", t: "2026-12-11T04:20:00+01:00",
       de: ["Auto-Ersteller: Neuer Knopf „Tasten“ oben (im Reiter Modell). Er öffnet eine übersichtliche Tastenbelegung mit Tastenkappen: Strg+R = Neuer Loop, 1/2/3 = Bearbeitungsmodus, E = Erweitern, S = Skalieren, G = Greifen, G + X/Y/Z = auf Achse greifen, linke Maustaste = Bearbeitung bestätigen. Dazu die weiteren Tasten (Abbrechen, Löschen, Alles auswählen, Proportional Editing, Rückgängig, Ansicht). Nochmal auf den Knopf oder das ✕ schließt sie wieder.",
         "Neue Strecke: Rennen 4 „Hillclimb Rodeo“, ein Bergrennen One-Way mit 22 Checkpoints.",

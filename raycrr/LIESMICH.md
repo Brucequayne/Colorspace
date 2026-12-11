@@ -367,3 +367,9 @@ Große Schlüssel (Liste `BIG` in `src/core.js`) liegen in IndexedDB (Datenbank 
 - `strecken.js`: `hillclimb` → `strecken/Rennen_4_Hillclimb_Rodeo.txt` (10 MB, One-Way, 22 Checkpoints; Datei hieß bei Noah „Hillclimp“).
 - `post.js` `LOOK_STD` = Noahs Look vom 11.12.2026 (alte Werte im Kommentar darüber). `KAMERA_STD` stimmt mit dem Export überein, unverändert.
 
+
+## v0.22.3: Freie Navigation und FOV im Map-Editor
+
+- `editor.js`: `flyStart()/flyUpdate()/flyEnd(ok)`. N schaltet `this.fly` ein (Pointer-Lock, WASD über `app.input`, Mausblick über `move()` mit `movementX/Y`). Linke Maus in `down()` ruft `flyEnd(true)`: Drehpunkt = Geländetreffer entlang der Blickrichtung (sonst 60 m voraus), `dist/yaw/pitch` so berechnet, dass die Kamera an derselben Stelle bleibt. Esc / N = `flyEnd(false)` stellt `keep` wieder her.
+- FOV: `this.s.fov` (20–110, Standard 55), Regler `#rc-fov` (unten links), P/L gehalten in `update()`. Ersetzt die feste 55 in der Orbit-Kamera. Kamera-Vorschau (V) nutzt weiter das FOV der Kamera-Objekts.
+- Statuszeile nutzt `edCam` (der Schlüssel `hCam` wird auch vom Haus-Editor belegt und überschrieb den Text).
