@@ -134,8 +134,9 @@ export class Flight {
     if (alpha > st) c = (st + 2) / 10 * Math.max(0.4, 1 - (alpha - st) / 14); else if (alpha < -st) c = (-st + 2) / 10 * Math.max(0.4, 1 - (-st - alpha) / 14);
     c *= (1 + this.flaps * d.flapLift / 100) * (1 - this.sb * d.brakeLift / 100);
     this.alpha = alpha; this.cl = c;
+    this.nA = 0;   /* Auftrieb in Vielfachen des Gewichts (für die Flügelbiegung, v0.21) */
     if (V > 1) {
-      const K = auftriebK(d, this.S, A.rho), Lm = K * V * V * c;
+      const K = auftriebK(d, this.S, A.rho), Lm = K * V * V * c; this.nA = Lm / (m * G);
       const vh = (T.vh || (T.vh = v3())).copy(v).multiplyScalar(1 / V), ld = (T.ld || (T.ld = v3())).crossVectors(vh, l); if (ld.lengthSq() > 1e-6) ld.normalize();
       F.addScaledVector(ld, Lm);
       const kD = this.kD0 * A.sigma * wellenWiderstand(M), Dp = kD * V * V * (1 + this.flaps * d.flapDrag / 100 + this.sb * d.brakeDrag / 100 + this.gear * d.gearDrag / 100 + 0.0035 * alpha * alpha), Di = Math.abs(Lm * c) * 0.06;
@@ -475,6 +476,10 @@ export class Flight {
     if (P.props && P.props.length) {   /* Propeller drehen (seit v0.14): Drehzahl folgt dem Triebwerk, schnell = Scheibe statt einzelner Blätter */
       const wz = this.fuel > 0 && !this.crashed ? 5 + 60 * this.n : 0; this.propW = (this.propW || 0) + (wz - (this.propW || 0)) * Math.min(1, dt * 0.8);
       P.props.forEach((pp) => { pp.a += pp.dir * this.propW * dt; pp.rotor.rotation.z = pp.a; pp.disc.material.opacity = clamp((this.propW - 18) / 30, 0, 1) * 0.3; });
+    }
+    if (P.flex) {   /* Flügelbiegung (v0.21): nur Optik. Auf den Rädern trägt der Rumpf, in der Luft folgt das Gewicht des Flügels dem Lastvielfachen */
+      const gf = this.legs.reduce((q, S) => q + (S.on ? 1 : 0), 0) / Math.max(1, this.legs.length), nA = this.crashed ? 0 : clamp(this.nA || 0, -2, 6);
+      P.flex.step(Math.min(dt, 0.1), nA, nA * (1 - gf) + gf, this.masse, this.fuel * KEROSIN);
     }
     P.legs.forEach((L, i) => { const S = this.legs[i]; if (!S.on) S.c = Math.max(0, S.c - dt * 0.6); beinStellen(L, Math.min(S.c, L.nose ? this.d.travelNose : this.d.travelMain), 1 - this.gear, S.steer, S.spin); });
     this.fwdFlat = (this.fwdFlat || v3()).set(0, 0, 1).applyQuaternion(q); this.fwdFlat.y = 0; if (this.fwdFlat.lengthSq() < 1e-6) this.fwdFlat.set(0, 0, 1); this.fwdFlat.normalize();

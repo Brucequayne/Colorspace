@@ -14,6 +14,7 @@ import * as THREE from "three";
 import { t, L2, addTexts, esc, clamp, store, KEYS } from "ef/core.js";
 import { RIM_STILE, RIM_DEF, istFelgenFlaeche, flMitte, ekey, EPS_X, kantenMap, kantenRing, loopCut, extrude, loescheFlaechen, dreiecke, flNormal, reifenMass, bodyBox, bodyGeo, tireGeo, cloneMesh } from "ef/carmesh.js";
 import { jetPreset } from "ef/jetsound.js";
+import { Flex, flexHinges, halbSpann, loopStellen, flexAuto, flexHinzu, nachgiebig } from "ef/wingflex.js";
 import { reifenGruppen, istProp, propParams, propOffset, propGeo, propNode, setzeAnzahl, PROP_DEF, glatt, RIM_FAN, ENG_X, fanFlaecheGedreht, beinLage, einfahrLage, EIN_BUG, EIN_HAUPT, startRumpf, startFluegel, startTriebwerk, rundeModell, gedreht, istFanFlaeche, triebwerkGeo, alleTriebwerke, alleBeine, masse, beinGeo, BEIN_MAT, anzahlTriebwerke } from "ef/planemesh.js";
 const specAusModell = () => null;   /* Flugzeug: keine Auto-Physikwerte aus dem Modell */
 
@@ -72,7 +73,14 @@ addTexts({
   rsp: L2("Spinner (Länge × Nabe)", "Spinner (length × hub)"), rspHint: L2("Runde, spitze Nabe wie bei Airliner-Triebwerken. 0 % = flach.", "Round, pointed hub like on airliner engines. 0 % = flat."),
   rhub: L2("Nabe", "Hub"), rlip: L2("Felgenhorn", "Lip"), rnuts: L2("Radmuttern", "Lug nuts"), rcap: L2("Nabenkappe", "Centre cap"), rbk: L2("Bremsscheibe", "Brake disc"),
   rc: L2("Felgenfarbe", "Rim colour"), rbg: L2("Felgenbett", "Rim barrel"), rrg: L2("Rauheit", "Roughness"), rmt: L2("Metall", "Metal"),
-  cbNeedF: L2("Erst im Flächen-Modus (3) Flächen auswählen.", "Select faces in face mode (3) first."), cbNeedSel: L2("Erst etwas auswählen.", "Select something first.")
+  cbNeedF: L2("Erst im Flächen-Modus (3) Flächen auswählen.", "Select faces in face mode (3) first."), cbNeedSel: L2("Erst etwas auswählen.", "Select something first."),
+  fxH: L2("Flügelbiegung", "Wing flex"), fxN: L2("{n} Biegepunkte", "{n} hinges"),
+  fxHint: L2("Der Flügel bleibt ein Netz, wird aber an den Biegepunkten in Abschnitte geteilt. Jeder Punkt hat eine größte Biegung und eine Material-Stärke. Mit mehr Loop Cuts als Biegepunkten wird die Biegekurve feiner. Nur Optik: Die Biegung kommt aus Auftrieb, Gewicht, Triebwerken und Kerosin und wirkt nicht auf den Flug.", "The wing stays one mesh but is split into sections at the hinges. Each hinge has a maximum bend and a material strength. More loop cuts as hinges give a finer bend curve. Visual only: the bend comes from lift, weight, engines and fuel and does not affect flight."),
+  fxAdd: L2("Biegepunkt an Auswahl", "Hinge at selection"), fxLoop: L2("Alle Loop Cuts übernehmen", "Use all loop cuts"), fxAuto: L2("Werte automatisch verteilen", "Distribute values automatically"), fxDel: L2("Biegepunkt entfernen", "Remove hinge"), fxClear: L2("Alle entfernen", "Remove all"),
+  fxX: L2("Abstand von der Mitte", "Distance from centre"), fxDeg: L2("Größte Biegung (Auslegungslast)", "Maximum bend (design load)"), fxSt: L2("Material-Stärke (100 % steif, 0 % sehr weich)", "Material strength (100 % stiff, 0 % very soft)"),
+  fxVor: L2("Vorschau", "Preview"), fxVOff: L2("Aus", "Off"), fxVBoden: L2("Boden", "Ground"), fxV1: L2("Flug 1 g", "Flight 1 g"), fxV25: L2("2,5 g", "2.5 g"), fxVm1: L2("−1 g", "−1 g"),
+  fxNeedSel: L2("Erst im Flügel einen Loop Cut (Punkte oder Kanten) auswählen, oder „Alle Loop Cuts übernehmen“ drücken.", "Select a loop cut (vertices or edges) on the wing first, or press “Use all loop cuts”."),
+  fxNone: L2("Keine Loop Cuts im Flügel gefunden. Mit Strg+R Schnitte quer zur Spannweite setzen.", "No loop cuts found on the wing. Use Ctrl+R to cut across the span."), fxDoppelt: L2("An dieser Stelle gibt es schon einen Biegepunkt.", "There is already a hinge here.")
 });
 
 const AX = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)], AXC = [0xE8503A, 0x7FB04A, 0x4A86D8], AXN = ["X", "Y", "Z"];
@@ -93,7 +101,7 @@ export class Bau {
   constructor(ed) {
     this.ed = ed; this.eng = ed.eng; this.g = new THREE.Group(); ed.stage.add(this.g);
     this.ziel = "body"; this.engI = 0; this.modus = 3; this.sel = new Set(); this.op = null; this.undoS = []; this.redoS = []; this.xray = false; this.road = true;
-    this.gleiten = !!(store.get(KEYS.ui, {}).gleiten); this.einVor = 0;   /* v0.12: auf der Oberfläche gleiten, Vorschau Einfahren */
+    this.gleiten = !!(store.get(KEYS.ui, {}).gleiten); this.einVor = 0; this.flexSel = 0; this.flexVor = "aus"; this.fx = null;   /* v0.12: auf der Oberfläche gleiten, Vorschau Einfahren */
     { const u = store.get(KEYS.ui, {}).prop || {}; this.prop = !!u.on; this.propR = clamp(+u.r || 3, 0.05, 30); this.propH = clamp(u.h == null ? 0.2 : +u.h, 0, 1); }   // Proportional Editing (v0.11)
     this.propRing = null;
     this.cam = { yaw: 0.85, pitch: 0.32, dist: 62, t: new THREE.Vector3(0, 3, 0) };
@@ -134,12 +142,13 @@ export class Bau {
     this.clear(this.solid); const m = this.m, rn = this.eng.renderer;
     const add = (G, x, y, z) => { G.mats.forEach((mm) => { mm.side = THREE.DoubleSide; mm.polygonOffset = true; mm.polygonOffsetFactor = 1; mm.polygonOffsetUnits = 1; if (this.xray) { mm.transparent = true; mm.opacity = 0.35; mm.depthWrite = false; } }); const o = new THREE.Mesh(G.geo, G.mats); o.position.set(x, y, z); o.castShadow = !this.xray; o.receiveShadow = true; this.solid.add(o); return o; };
     /* seit v0.13 glatt schattiert wie im Spiel (runde Teile glatt, Kanten über 35° scharf) */
-    ["body", "wing", "htail", "vtail"].forEach((k) => add(glatt(bodyGeo({ body: m[k], archOn: false }, rn)), 0, 0, 0));
+    const fx = this.fx = flexHinges(m).length ? new Flex(this.d) : null;   /* Flügelbiegung (v0.21): Vorschau mit dem gleichen Shader wie im Spiel */
+    ["body", "wing", "htail", "vtail"].forEach((k) => { const G = glatt(bodyGeo({ body: m[k], archOn: false }, rn)); if (k === "wing" && fx) G.mats.forEach((mm) => fx.patch(mm, false)); const o = add(G, 0, 0, 0); if (k === "wing" && fx) o.customDepthMaterial = fx.tiefe(); });
     const eg = [null, null], pg = [null, null], prop = istProp(m), pr = propParams(m), po = propOffset(m);
     alleTriebwerke(m).forEach((e) => {
       const k = e.sx ? 1 : 0;
-      if (!prop || pr.gondel || this.ziel === "eng") { if (!eg[k]) eg[k] = glatt(triebwerkGeo(m.eng, rn, e.sx, prop)); const o = add(eg[k], e.p[0], e.p[1], e.p[2]); if (prop && !pr.gondel) o.visible = false; }
-      if (prop) { if (!pg[k]) pg[k] = propGeo(pr, rn, e.sx); const pn = propNode(pg[k], pr, e.sx, [e.p[0] + po[0], e.p[1] + po[1], e.p[2] + po[2]], this.solid); pn.rotor.rotation.z = 0.3; }   /* Propeller (seit v0.14) */
+      if (!prop || pr.gondel || this.ziel === "eng") { if (!eg[k]) eg[k] = glatt(triebwerkGeo(m.eng, rn, e.sx, prop)); const o = add(eg[k], e.p[0], e.p[1], e.p[2]); if (prop && !pr.gondel) o.visible = false; if (fx) fx.anhaengen(o, e.p[0]); }
+      if (prop) { if (!pg[k]) pg[k] = propGeo(pr, rn, e.sx); const pn = propNode(pg[k], pr, e.sx, [e.p[0] + po[0], e.p[1] + po[1], e.p[2] + po[2]], this.solid); pn.rotor.rotation.z = 0.3; if (fx) fx.anhaengen(pn.node, e.p[0]); }   /* Propeller (seit v0.14) */
     });
     const tg = {}, leg = this.legGeo || (this.legGeo = beinGeo());
     alleBeine(m).forEach((b) => {   /* Bein als Gruppe am Anschlag: so zeigt die Vorschau die eingestellte eingefahrene Lage */
@@ -149,10 +158,18 @@ export class Bau {
       const len = Math.max(0.05, m.gy - b.R), s = new THREE.Mesh(leg, BEIN_MAT); s.position.x = b.nose && Math.abs(b.x) < ENG_X ? 0 : b.sx ? b.hw * 0.9 : -b.hw * 0.9; s.scale.y = len; s.castShadow = !this.xray; node.add(s);
       const w = add(tg[key], 0, -len, 0); this.solid.remove(w); node.add(w);
     });
-    this.cross.position.z = masse(m).cg[2];
+    this.cross.position.z = masse(m).cg[2]; if (fx) this.flexVorschau();
     this.camMark(); this.kaefig();
   }
   camMark() { }
+  /* Flügelbiegung: Vorschau-Zustand setzen (Aus / Boden / Flug 1 g / 2,5 g / −1 g) */
+  flexVorschau() {
+    const fx = this.fx; if (!fx) return; const q = fx.startMasse(), V = this.flexVor;
+    if (V === "boden") fx.snap(0, 1, q.W, q.fuelKg); else if (V === "g1") fx.snap(1, 1, q.W, q.fuelKg); else if (V === "g25") fx.snap(2.5, 2.5, q.W, q.fuelKg); else if (V === "gm1") fx.snap(-1, -1, q.W, q.fuelKg); else fx.aus();
+  }
+  /* Werte geändert (ohne Netz neu zu bauen) */
+  flexNeu() { if (!flexHinges(this.m).length) { this.rebuild(true); return; } if (!this.fx) { this.rebuild(true); return; } this.fx.init(this.d); this.flexVorschau(); this.kaefig(); }
+  flexH() { const H = flexHinges(this.m); return H.sort((a, b) => a.x - b.x); }
   kaefig() {
     this.clear(this.cage); const M = this.mesh, o = this.off(), E = kantenMap(M), sel = this.selVerts(), selE = this.modus === 2 ? this.sel : null;
     const pos = [], col = [], c0 = new THREE.Color(0x111214), c1 = new THREE.Color(0xFFA03A), cm = new THREE.Color(0x6E7478);
@@ -163,6 +180,12 @@ export class Bau {
     });
     const lg = new THREE.BufferGeometry(); lg.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); lg.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
     this.cage.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ vertexColors: true, depthTest: !this.xray, transparent: true, opacity: 0.9 })));
+    if (this.ziel === "wing") {   /* Biegepunkte (v0.21): Rahmen quer über den Flügel, der gewählte in Gelb */
+      const H = this.flexH(), bb = bodyBox(M), fp = [], fc = [], cc = new THREE.Color(0x35D4E8), cs = new THREE.Color(0xFFE23A);
+      H.forEach((h, i) => { const c = i === this.flexSel ? cs : cc, r = [[bb.z0 - 0.05, bb.y0 - 0.05], [bb.z1 + 0.05, bb.y0 - 0.05], [bb.z1 + 0.05, bb.y1 + 0.05], [bb.z0 - 0.05, bb.y1 + 0.05]];
+        [1, -1].forEach((sg) => { for (let k = 0; k < 4; k++) { const a = r[k], b = r[(k + 1) % 4]; fp.push(sg * h.x, a[1], a[0], sg * h.x, b[1], b[0]); fc.push(c.r, c.g, c.b, c.r, c.g, c.b); } }); });
+      if (fp.length) { const fg = new THREE.BufferGeometry(); fg.setAttribute("position", new THREE.Float32BufferAttribute(fp, 3)); fg.setAttribute("color", new THREE.Float32BufferAttribute(fc, 3)); const fl = new THREE.LineSegments(fg, new THREE.LineBasicMaterial({ vertexColors: true, depthTest: false, transparent: true })); fl.renderOrder = 15; this.cage.add(fl); }
+    }
     if (this.modus === 1) {
       const pw = {}; if (this.prop && !this.op) this.propWeights(sel).forEach((q) => { pw[q.i] = q.w; }); else if (this.op && this.op.pv) this.op.pv.forEach((q) => { pw[q.i] = q.w; });   // Einfluss sichtbar
       const pp = [], pc = []; M.p.forEach((p, i) => { const c = sel.has(i) ? c1 : pw[i] ? c0.clone().lerp(c1, 0.25 + 0.75 * pw[i]) : c0; pp.push(p[0] + o[0], p[1] + o[1], p[2] + o[2]); pc.push(c.r, c.g, c.b); });
@@ -563,6 +586,7 @@ export class Bau {
       if (e) h += sl("ex", "cbEX", 0, 30, 0.05, e[0], " m") + sl("ey", "cbEY", 0, 12, 0.05, e[1], " m") + sl("ez", "cbEZ", -40, 40, 0.05, e[2], " m");
       h += '<div class="ef-cbtools">' + btn("eadd", "cbEAdd") + (E.length > 1 ? btn("edel", "cbEDel") : "") + btn("eplace", "cbEPlace") + "</div>";
     }
+    if (this.ziel === "wing") h += this.flexHtml(sl, btn);
     h += "<h4>" + t("cbWheels") + "</h4>" + sl("xf", "cbXF", 0, 1.5, 0.01, m.wf[0], " m") + sl("zf", "cbZF", -40, 40, 0.05, m.wf[1], " m") + sl("xr", "cbXR", 0.3, 12, 0.01, m.wr[0], " m") + sl("zr", "cbZR", -40, 40, 0.05, m.wr[1], " m") + sl("gy", "cbGY", 0.8, 8, 0.05, m.gy, " m") +
       '<div class="ef-cbtools">' + btn("place", "cbPlace") + btn("tdup", "cbTdup") + btn("f2r", "cbF2R") + btn("r2f", "cbR2F") + "</div>";
     if (this.ziel === "tf" || this.ziel === "tr") {   /* seit v0.12: eingefahrene Lage je Fahrwerk */
@@ -599,6 +623,18 @@ export class Bau {
       chk("cap", "rcap") + chk("bk", "rbk")) + col("c", "rc") + sl("rim.rg", "rrg", 0, 100, 1, pc(p.rg), " %") + sl("rim.mt", "rmt", 0, 100, 1, pc(p.mt), " %") + col("bg", "rbg") +
       '<button class="ef-cbwide ef-dangerl" data-cba="rimoff">' + T("cbRimDel", "cbFanDel") + "</button>";
     return h;
+  }
+  flexHtml(sl, btn) {
+    const H = this.flexH(), i = clamp(this.flexSel, 0, Math.max(0, H.length - 1)), h0 = H[i], b2 = halbSpann(this.m);
+    let h = "<h4>" + t("fxH") + ' <small class="ef-dim">' + t("fxN").replace("{n}", H.length) + "</small></h4>";
+    h += '<div class="ef-cbtools">' + btn("fxadd", "fxAdd") + btn("fxloop", "fxLoop") + (H.length ? btn("fxauto", "fxAuto") : "") + "</div>";
+    if (H.length) {
+      h += '<div class="ef-seg">' + H.map((q, k) => '<button data-cba="fxs_' + k + '" aria-pressed="' + (k === i) + '">' + (Math.round(q.x * 10) / 10) + " m</button>").join("") + "</div>";
+      h += sl("fx.x", "fxX", 0.2, Math.round((b2 - 0.1) * 100) / 100, 0.05, h0.x, " m") + sl("fx.deg", "fxDeg", 0, 40, 0.5, h0.deg, "°") + sl("fx.st", "fxSt", 0, 100, 1, h0.st, " %");
+      h += '<div class="ef-cbtools">' + btn("fxdel", "fxDel") + btn("fxclear", "fxClear") + "</div>";
+      h += "<h4>" + t("fxVor") + '</h4><div class="ef-seg">' + [["aus", "fxVOff"], ["boden", "fxVBoden"], ["g1", "fxV1"], ["g25", "fxV25"], ["gm1", "fxVm1"]].map((q) => '<button data-cba="fxv_' + q[0] + '" aria-pressed="' + (this.flexVor === q[0]) + '">' + t(q[1]) + "</button>").join("") + "</div>";
+    }
+    return h + '<p class="ef-dim ef-cbp">' + t("fxHint") + "</p>";
   }
   antriebHtml(sl, fmt, btn) {
     const m = this.m, prop = istProp(m), pr = propParams(m), n = anzahlTriebwerke(m), seg = (items, cur) => '<div class="ef-seg">' + items.map((q) => '<button data-cba="' + q[0] + '" aria-pressed="' + (q[2] === cur) + '">' + t(q[1]) + "</button>").join("") + "</div>";
@@ -646,6 +682,21 @@ export class Bau {
     else if (a === "prgondel" || a === "prtip") { this.snap(); const pr = this.m.pr || (this.m.pr = {}), k = a === "prgondel" ? "gondel" : "tip"; pr[k] = !propParams(this.m)[k]; this.fertig(); this.ed.panel(); }
     else if (a === "ehide") { const k = this.ziel === "tf" ? "rf" : "rm"; this.snap(); this.m[k] = einfahrLage(this.m, this.ziel === "tf"); this.m[k].hide = !this.m[k].hide; this.fertig(); this.ed.panel(); }
     else if (a === "glon" || a === "gloff") { this.gleitenSetzen(a === "glon"); }
+    else if (/^fxs_\d+$/.test(a)) { this.flexSel = +a.slice(4); this.kaefig(); this.ed.panel(); }
+    else if (/^fxv_/.test(a)) { this.flexVor = a.slice(4); this.flexVorschau(); this.ed.panel(); }
+    else if (a === "fxadd") {
+      const vs = Array.from(this.selVerts()); if (!vs.length) { this.ed.app.toast(t("fxNeedSel")); return true; }
+      let x = 0; vs.forEach((i) => { x += Math.abs(this.mesh.p[i][0]) / vs.length; }); this.snap();
+      if (!flexHinzu(this.m, x)) { this.undoS.pop(); this.ed.app.toast(t("fxDoppelt")); return true; }
+      const H = this.flexH(); this.flexSel = H.findIndex((q) => Math.abs(q.x - Math.round(x * 100) / 100) < 0.2); if (this.flexSel < 0) this.flexSel = 0; this.fertig(); this.ed.panel();
+    }
+    else if (a === "fxloop") {
+      const xs = loopStellen(this.m); if (!xs.length) { this.ed.app.toast(t("fxNone")); return true; } this.snap(); let neu = 0; xs.forEach((x) => { if (flexHinzu(this.m, x)) neu++; });
+      if (neu && flexHinges(this.m).length === neu) flexAuto(this.m); this.flexSel = 0; this.fertig(); this.ed.panel();
+    }
+    else if (a === "fxauto") { this.snap(); flexAuto(this.m); this.fertig(); this.ed.panel(); }
+    else if (a === "fxdel") { const H = this.flexH(); if (H.length) { this.snap(); H.splice(clamp(this.flexSel, 0, H.length - 1), 1); this.flexSel = Math.max(0, this.flexSel - 1); if (!H.length) delete this.m.flex; this.fertig(); this.ed.panel(); } }
+    else if (a === "fxclear") { this.snap(); delete this.m.flex; this.flexSel = 0; this.fertig(); this.ed.panel(); }
     else if (a === "propon" || a === "propoff") { if ((a === "propon") !== this.prop) this.propToggle(); }
     else if (a === "allcol") { const c = (this.mesh.f[Array.from(this.sel)[0]] || {}).c; if (c) { this.snap(); this.mesh.f.forEach((f) => { if (!f.t) f.c = c; }); if (this.ziel === "body") this.d.color = c; this.fertig(); this.ed.liste(); } }
     else if (a === "eadd") { this.snap(); const e = this.m.engs[this.engI] || [5, 1.4, 2]; this.m.engs.push([Math.round((e[0] + 4) * 100) / 100, e[1], e[2] - 1]); this.engI = this.m.engs.length - 1; this.fertig(); this.ed.panel(); }
@@ -670,6 +721,13 @@ export class Bau {
       const pk = k.slice(3), pr = m.pr || (m.pr = {}); pr[pk] = /^(bw|sw|sr|sp)$/.test(pk) ? v / 100 : v;
       const em3 = this.ed.root.querySelector('[id="cbv-' + k + '"]'); if (em3) em3.textContent = /^(bw|sw|sr|sp)$/.test(pk) ? Math.round(v) + " %" : pk === "tw" ? Math.round(v) + "°" : pk === "n" ? v : fmt(v, 0.01) + " m";
       this.rebuild(true); this.ed.modellGeaendert(true); return true;
+    }
+    if (k.indexOf("fx.") === 0) {   /* Biegepunkt-Werte (v0.21): kein neues Netz nötig */
+      if (!this.inputUndo) { this.snap(); this.inputUndo = true; } clearTimeout(this.inT); this.inT = setTimeout(() => { this.inputUndo = false; }, 600);
+      const H = this.flexH(), h0 = H[clamp(this.flexSel, 0, H.length - 1)]; if (!h0) return true; const fk = k.slice(3); h0[fk] = v;
+      if (fk === "x") { H.sort((a, b) => a.x - b.x); this.flexSel = H.indexOf(h0); }
+      const em4 = this.ed.root.querySelector('[id="cbv-' + k + '"]'); if (em4) em4.textContent = fk === "st" ? Math.round(v) + " %" : fk === "deg" ? fmt(v, 0.5) + "°" : fmt(v, 0.05) + " m";
+      this.flexNeu(); this.ed.modellGeaendert(true); return true;
     }
     if (k === "evor") { this.einVor = v / 100; this.rebuild(true); const em1 = this.ed.root.querySelector("#cbv-evor"); if (em1) em1.textContent = Math.round(v) + " %"; return true; }   /* nur Vorschau, kein Rückgängig-Schritt */
     if (!this.inputUndo) { this.snap(); this.inputUndo = true; clearTimeout(this.inT); }

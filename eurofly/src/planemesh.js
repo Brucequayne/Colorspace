@@ -12,6 +12,7 @@
 // (carmesh.js felgeTris) erwartet Flächen in der Ebene x = konstant – deshalb wird das Triebwerk für die Felge um 90° gedreht
 // (p' = [z, y, −x]), die Felge dort gebaut und das Ergebnis zurückgedreht. So schaut der „Fan“ nach vorne.
 import * as THREE from "three";
+import { Flex, flexHinges } from "ef/wingflex.js";
 import { flNormal, meshTris, bodyGeo, tireGeo, geoAus, cylTire, reifenMass, bodyBox, istFelgenFlaeche, feinReifen, cloneMesh, felgeTris } from "ef/carmesh.js";
 
 const r3 = (v) => Math.round(v * 1000) / 1000;
@@ -245,14 +246,17 @@ export function flugzeugAusModell(d, renderer) {
     CACHE.set(key, c); if (CACHE.size > 4) CACHE.delete(CACHE.keys().next().value);
   }
   const g = new THREE.Group(), add = (G, x, y, z, par) => { const o = new THREE.Mesh(G.geo, G.mats); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; (par || g).add(o); return o; };
-  add(c.body, -cg[0], -cg[1], -cg[2]); add(c.wing, -cg[0], -cg[1], -cg[2]); add(c.htail, -cg[0], -cg[1], -cg[2]); add(c.vtail, -cg[0], -cg[1], -cg[2]);
+  const fx = flexHinges(m).length ? new Flex(d) : null;   /* Flügelbiegung (seit v0.21): eigene Materialien, damit gleiche Modelle nicht zusammen biegen */
+  add(c.body, -cg[0], -cg[1], -cg[2]);
+  if (fx) { const wo = new THREE.Mesh(c.wing.geo, fx.macheMats(c.wing.mats)); wo.position.set(-cg[0], -cg[1], -cg[2]); wo.castShadow = true; wo.receiveShadow = true; wo.customDepthMaterial = fx.tiefe(); g.add(wo); } else add(c.wing, -cg[0], -cg[1], -cg[2]);
+  add(c.htail, -cg[0], -cg[1], -cg[2]); add(c.vtail, -cg[0], -cg[1], -cg[2]);
   const engs = [], props = [], fans = [], pr = propParams(m), po = propOffset(m);
   alleTriebwerke(m).forEach((e) => {
     if (!istProp(m) || pr.gondel) {
-      const eo = add(c.eng[e.sx ? 1 : 0], e.p[0] - cg[0], e.p[1] - cg[1], e.p[2] - cg[2]); engs.push(eo);
+      const eo = add(c.eng[e.sx ? 1 : 0], e.p[0] - cg[0], e.p[1] - cg[1], e.p[2] - cg[2]); engs.push(eo); if (fx) fx.anhaengen(eo, e.p[0]);
       c.fans[e.sx ? 1 : 0].forEach((F, k) => { const n = new THREE.Group(); n.position.set(F.c[0], F.c[1], F.c[2]); eo.add(n); add(F.g, 0, 0, 0, n); fans.push({ node: n, dir: (e.i + k) % 2 ? -1 : 1, a: Math.random() * 6 }); });   /* Fan dreht um die Triebwerksachse (z) */
     }
-    if (istProp(m)) props.push(propNode(c.prop[e.sx ? 1 : 0], pr, e.sx, [e.p[0] - cg[0] + po[0], e.p[1] - cg[1] + po[1], e.p[2] - cg[2] + po[2]], g));
+    if (istProp(m)) { const pn = propNode(c.prop[e.sx ? 1 : 0], pr, e.sx, [e.p[0] - cg[0] + po[0], e.p[1] - cg[1] + po[1], e.p[2] - cg[2] + po[2]], g); props.push(pn); if (fx) fx.anhaengen(pn.node, e.p[0]); }
   });
   const legs = alleBeine(m).map((b) => {
     const node = new THREE.Group(); node.position.set(b.x - cg[0], m.gy - cg[1], b.z - cg[2]); g.add(node);
@@ -262,7 +266,8 @@ export function flugzeugAusModell(d, renderer) {
     const Lr = Math.max(0.2, m.gy - b.R);
     return { node: node, steer: steer, strut: strut, wheel: wheel, tyre: tm, tyres: tyres, A: [b.x - cg[0], m.gy - cg[1], b.z - cg[2]], R: b.R, nose: b.nose, Lr: Lr, spin: 0, ein: einfahrLage(m, b.nose), sx: b.sx && !(b.nose && Math.abs(b.x) < ENG_X), x: b.x };
   });
-  return { group: g, legs: legs, engs: engs, props: props, fans: fans, M: M };
+  if (fx) fx.boden();
+  return { group: g, legs: legs, engs: engs, props: props, fans: fans, M: M, flex: fx };
 }
 // Propeller-Knoten: drehender Rotor + halbdurchsichtige Scheibe (Bewegungsunschärfe bei hoher Drehzahl)
 export function propNode(G, pr, sx, pos, par) {
