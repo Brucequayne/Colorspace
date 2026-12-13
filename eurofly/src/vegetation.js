@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { L2, tl, clamp, DEG } from "ef/core.js";
 import { MODELS } from "ef/models.js";
 import { LODG, LOD_DATEI, lodLaden } from "ef/veglod.js";
+import { ProcVeg } from "ef/procveg.js";
 
 // sp = Mindestabstand, col = Kollisionsradius bei Größe 1 (0 = keine Kollision; bei Bäumen nur der Stamm), blades = Gras aus Halmen
 export const TYPES = {
@@ -61,7 +62,7 @@ export const DEFAULT_GROUPS = [
 export class Vegetation {
   constructor(world) {
     this.world = world; this.group = new THREE.Group();
-    this.inst = {}; this.meshes = {}; this.dirty = {}; this.grid = new Map();
+    this.inst = {}; this.meshes = {}; this.dirty = {}; this.grid = new Map(); this.hand = new Map();
     this.groups = JSON.parse(JSON.stringify(DEFAULT_GROUPS));
     this.time = { value: 0 }; this.wind = { value: 0.4 }; this.windDir = { value: new THREE.Vector2(0, 1) };
     this.geo = {}; this.mat = {};
@@ -70,8 +71,9 @@ export class Vegetation {
     this.dist = { value: 200 }; this.limit = true;
     Object.keys(TYPES).forEach((t) => { this.inst[t] = []; });
     /* LOD (seit v0.15.5): Modus und Modelle; die Dateien laden im Hintergrund, danach werden betroffene Typen neu gebaut */
+    this.proc = new ProcVeg(this, TYPES);   /* prozedurale Vegetation aus der Bodenart (v0.19) */
     this.lodMode = "mid"; this.lodD = { value: LOD_ENTF.mid }; this.lodReady = false; this.lodKey = null;
-    lodLaden().then((n) => { this.lodReady = n > 0; Object.keys(TYPES).forEach((t) => { if ((LODT[t] || TYPES[t].lodOnly) && this.inst[t].length) this.dirty[t] = true; }); });
+    lodLaden().then((n) => { this.lodReady = n > 0; this.proc.reset(); Object.keys(TYPES).forEach((t) => { if ((LODT[t] || TYPES[t].lodOnly) && this.inst[t].length) this.dirty[t] = true; }); });
   }
   /* Objekt-Detail der Grafikeinstellung: low = nur LOD, mid = LOD ab 1 km, high = LOD ab 4 km */
   setLod(m) {
@@ -106,17 +108,28 @@ export class Vegetation {
     m.customProgramCacheKey = () => "veg-" + mk;   // je Typ eigenes Programm (Wind-Stärke steht im Shader)
     return (this.mat[mk] = m);
   }
-  key(x, z) { return Math.floor(x / 2) + "," + Math.floor(z / 2); }
-  addGrid(t, k) { const a = this.inst[t], gk = this.key(a[k], a[k + 1]); let l = this.grid.get(gk); if (!l) this.grid.set(gk, (l = [])); l.push(t, a[k], a[k + 1], a[k + 3]); }
-  rebuildGrid() { this.grid.clear(); Object.keys(this.inst).forEach((t) => { const a = this.inst[t]; for (let k = 0; k < a.length; k += 4) this.addGrid(t, k); }); }
+  /* Suchgitter (seit v0.19): Zahlenschlüssel statt Text (Pinseln war dadurch bei vielen Pflanzen zäh). Zusätzlich zählt hand[] die von Hand gesetzten Pflanzen je 64-m-Feld (für die prozedurale Vegetation). */
+  key(x, z) { return (Math.floor(x / 2) + 16384) * 32768 + Math.floor(z / 2) + 16384; }
+  handKey(x, z) { return (Math.floor(x / 64) + 512) * 1024 + Math.floor(z / 64) + 512; }
+  addGrid(t, k) {
+    const a = this.inst[t], gk = this.key(a[k], a[k + 1]); let l = this.grid.get(gk); if (!l) this.grid.set(gk, (l = [])); l.push(t, a[k], a[k + 1], a[k + 3]);
+    const hk = this.handKey(a[k], a[k + 1]), c = this.hand.get(hk) || [0, 0]; c[TYPES[t].sp >= BIG ? 0 : 1]++; this.hand.set(hk, c);
+  }
+  /* eine Pflanze aus dem Gitter nehmen (Radieren: nur betroffene Felder, kein Neuaufbau) */
+  delGrid(t, x, z) {
+    const gk = this.key(x, z), l = this.grid.get(gk);
+    if (l) { for (let i = 0; i < l.length; i += 4) if (l[i] === t && l[i + 1] === x && l[i + 2] === z) { l.splice(i, 4); break; } if (!l.length) this.grid.delete(gk); }
+    const hk = this.handKey(x, z), c = this.hand.get(hk); if (c) c[TYPES[t].sp >= BIG ? 0 : 1]--;
+  }
+  rebuildGrid() { this.grid.clear(); this.hand.clear(); Object.keys(this.inst).forEach((t) => { const a = this.inst[t]; for (let k = 0; k < a.length; k += 4) this.addGrid(t, k); }); }
   // Platz frei? Seit v0.12 getrennt nach Größenklasse: Kleines (Gras, Blumen, Kiesel) hält nur Abstand zu Kleinem,
   // Großes (Bäume, Büsche, Steine) nur zu Großem. So kann man in einen Wald Gras malen und auf eine Wiese Bäume.
   // Kleines wächst nicht im Stamm bzw. Fels. k = Abstandsfaktor der Gruppe (unter 1 = dichter).
   free(x, z, sp, k) {
     k = k == null ? 1 : k;
-    const big = sp >= BIG, r = Math.ceil((sp * Math.max(1, k) + 3) / 2), gx = Math.floor(x / 2), gz = Math.floor(z / 2);
+    const big = sp >= BIG, r = Math.ceil((sp * Math.max(1, k) + 3) / 2), gx = Math.floor(x / 2) + 16384, gz = Math.floor(z / 2) + 16384;
     for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) {
-      const l = this.grid.get((gx + a) + "," + (gz + b)); if (!l) continue;
+      const l = this.grid.get((gx + a) * 32768 + gz + b); if (!l) continue;
       for (let i = 0; i < l.length; i += 4) {
         const T = TYPES[l[i]], ob = T.sp >= BIG; let s;
         if (ob === big) s = Math.max(sp, T.sp) * k;
@@ -135,9 +148,9 @@ export class Vegetation {
   }
   // Hindernisse in der Nähe (für die Fahrphysik): cb(x, z, radius) für alles mit Kollision
   near(x, z, R, cb) {
-    const r = Math.ceil(R / 2), gx = Math.floor(x / 2), gz = Math.floor(z / 2);
+    const r = Math.ceil(R / 2), gx = Math.floor(x / 2) + 16384, gz = Math.floor(z / 2) + 16384;
     for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) {
-      const l = this.grid.get((gx + a) + "," + (gz + b)); if (!l) continue;
+      const l = this.grid.get((gx + a) * 32768 + gz + b); if (!l) continue;
       for (let i = 0; i < l.length; i += 4) { const c = TYPES[l[i]].col; if (c) cb(l[i + 1], l[i + 2], c * l[i + 3]); }
     }
   }
@@ -164,15 +177,31 @@ export class Vegetation {
       this.add(t, px, pz, R() * 6.2 + TAU * (fre + 2 * seed), g.smin + R() * (g.smax - g.smin));
     }
   }
-  add(t, x, z, rot, s) { const a = this.inst[t]; a.push(x, z, rot, s); this.addGrid(t, a.length - 4); this.dirty[t] = true; }
+  /* Kachelgröße, in der ein Typ gebaut wird (0 = als ein Mesh; dann wird immer der ganze Typ neu gebaut) */
+  tileOf(t) { return TYPES[t].sp < BIG ? TILE : (LODT[t] || TYPES[t].lodOnly) && (this.lodReady || TYPES[t].lodOnly) ? LOD_TILE : 0; }
+  tk(x, z, S) { return (Math.floor(x / S) + 512) * 1024 + Math.floor(z / S) + 512; }
+  /* v0.19: nur die berührte Kachel neu bauen (vorher wurde bei jedem Pinselstrich der ganze Typ neu gebaut: ~100 ms je 100 000 Pflanzen) */
+  mark(t, x, z) { if (this.dirty[t] === true) return; const S = this.tileOf(t); if (!S) { this.dirty[t] = true; return; } (this.dirty[t] || (this.dirty[t] = new Set())).add(this.tk(x, z, S)); }
+  markBox(t, x0, z0, x1, z1) {
+    if (this.dirty[t] === true) return; const S = this.tileOf(t); if (!S) { this.dirty[t] = true; return; }
+    const d = this.dirty[t] || (this.dirty[t] = new Set());
+    for (let cx = Math.floor(x0 / S); cx <= Math.floor(x1 / S); cx++) for (let cz = Math.floor(z0 / S); cz <= Math.floor(z1 / S); cz++) d.add((cx + 512) * 1024 + cz + 512);
+  }
+  /* Gelände hat sich in einem Rechteck geändert (Meter): Pflanzen dort bekommen neue Höhen */
+  heightsChanged(x0, z0, x1, z1) { Object.keys(this.inst).forEach((t) => { if (this.inst[t].length) this.markBox(t, x0, z0, x1, z1); }); this.refresh(false); this.proc && this.proc.reset(); }
+  add(t, x, z, rot, s) { const a = this.inst[t]; a.push(x, z, rot, s); this.addGrid(t, a.length - 4); this.mark(t, x, z); }
   erase(x, z, r, only) {
-    let hit = false;
+    const r2 = r * r; this.proc && this.proc.noPaint(x, z, r);
     Object.keys(this.inst).forEach((t) => {
       if (only && only.indexOf(t) < 0) return;
-      const a = this.inst[t], o = []; for (let k = 0; k < a.length; k += 4) { const dx = a[k] - x, dz = a[k + 1] - z; if (dx * dx + dz * dz > r * r) o.push(a[k], a[k + 1], a[k + 2], a[k + 3]); }
-      if (o.length !== a.length) { this.inst[t] = o; this.dirty[t] = true; hit = true; }
+      const a = this.inst[t], n = a.length; let o = null;
+      for (let k = 0; k < n; k += 4) {
+        const dx = a[k] - x, dz = a[k + 1] - z;
+        if (dx * dx + dz * dz <= r2) { if (!o) o = a.slice(0, k); this.delGrid(t, a[k], a[k + 1]); this.mark(t, a[k], a[k + 1]); }
+        else if (o) o.push(a[k], a[k + 1], a[k + 2], a[k + 3]);
+      }
+      if (o) this.inst[t] = o;
     });
-    if (hit) this.rebuildGrid();
   }
   // Pflanzen im Kreis entfernen, für die fn(x, z) zutrifft (Gebäude-Pinsel, seit v0.15)
   eraseWhere(x, z, r, fn) {
@@ -194,11 +223,17 @@ export class Vegetation {
     if (hit) this.rebuildGrid();
   }
   count() { let n = 0; Object.keys(this.inst).forEach((t) => { n += this.inst[t].length / 4; }); return n; }
-  refresh(all) { Object.keys(this.inst).forEach((t) => { if (all || this.dirty[t]) this.build(t); }); }
-  build(t) {
+  refresh(all) { Object.keys(this.inst).forEach((t) => { if (all || this.dirty[t]) this.build(t, all ? null : this.dirty[t]); }); }
+  build(t, only) {
     this.dirty[t] = false;
-    const a = this.inst[t], n = a.length / 4, old = this.meshes[t];
-    if (old) { (old.list || [].concat(old)).forEach((o) => { this.group.remove(o); o.dispose(); }); }
+    const a = this.inst[t], n = a.length / 4, S = this.tileOf(t); if (!(only instanceof Set) || !S) only = null;
+    const old = this.meshes[t], olds = old ? (old.list || [].concat(old)) : [];
+    if (only) {   /* Teilbau: nur die Kacheln aus „only“ entfernen und neu erzeugen */
+      const keep = []; olds.forEach((o) => { if (only.has(o.userData.key)) { this.group.remove(o); o.dispose(); } else keep.push(o); });
+      if (TYPES[t].sp < BIG) this.buildTiles(t, only, keep); else this.buildLod(t, only, keep);
+      return;
+    }
+    olds.forEach((o) => { this.group.remove(o); o.dispose(); });
     if (!n) { this.meshes[t] = null; return; }
     if (TYPES[t].sp < BIG) { this.buildTiles(t); return; }
     if ((LODT[t] || TYPES[t].lodOnly) && (this.lodReady || TYPES[t].lodOnly)) { this.buildLod(t); return; }
@@ -212,35 +247,35 @@ export class Vegetation {
   }
   // Bäume und Steine mit LOD (seit v0.15.5): Kacheln von 400 m, je Kachel ein Mesh mit dem normalen Modell und eines mit dem LOD (gleiche Matrizen!).
   // Nur-LOD-Typen („_l“) und die Einstellung „niedrig“ bauen nur das LOD. Welches gezeigt wird, entscheidet cull() nach Kamera-Entfernung.
-  buildLod(t) {
-    const a = this.inst[t], T = this.world.terrain, B = new Map(), list = [], base = TYPES[t].lodOnly || t, nurLod = !!TYPES[t].lodOnly || this.lodMode === "low";
-    for (let k = 0; k < a.length; k += 4) { const key = Math.floor(a[k] / LOD_TILE) + "," + Math.floor(a[k + 1] / LOD_TILE); let l = B.get(key); if (!l) B.set(key, (l = [])); l.push(k); }
+  buildLod(t, only, keep) {
+    const a = this.inst[t], T = this.world.terrain, B = new Map(), list = keep ? keep.slice() : [], base = TYPES[t].lodOnly || t, nurLod = !!TYPES[t].lodOnly || this.lodMode === "low";
+    for (let k = 0; k < a.length; k += 4) { const key = this.tk(a[k], a[k + 1], LOD_TILE); if (only && !only.has(key)) continue; let l = B.get(key); if (!l) B.set(key, (l = [])); l.push(k); }
     const mx = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3(), lg = LODG[base];
     B.forEach((l, key) => {
-      const kk = key.split(",").map(Number), cx = (kk[0] + 0.5) * LOD_TILE, cz = (kk[1] + 0.5) * LOD_TILE;
+      const cx = (Math.floor(key / 1024) - 512 + 0.5) * LOD_TILE, cz = ((key % 1024) - 512 + 0.5) * LOD_TILE;
       const mk = (geo, mat, lod) => {
         const m = new THREE.InstancedMesh(geo, mat, l.length);
         l.forEach((k, i) => { orient(q, base, a[k + 2]); sc.setScalar(a[k + 3]); p.set(a[k], T.heightAt(a[k], a[k + 1]) - 0.08 * a[k + 3], a[k + 1]); mx.compose(p, q, sc); m.setMatrixAt(i, mx); });
-        m.castShadow = lod ? (nurLod && TYPES[t].shadow) : TYPES[t].shadow; m.receiveShadow = true; m.computeBoundingSphere(); m.userData = { cx: cx, cz: cz, lod: lod, nurLod: nurLod }; this.group.add(m); list.push(m);
+        m.castShadow = lod ? (nurLod && TYPES[t].shadow) : TYPES[t].shadow; m.receiveShadow = true; m.computeBoundingSphere(); m.userData = { cx: cx, cz: cz, lod: lod, nurLod: nurLod, key: key }; this.group.add(m); list.push(m);
       };
       if (!nurLod) mk(this.geoOf(t), this.matOf(t, "full"), false);
       if (lg) mk(lg, this.matOf(base, nurLod ? "lodlow" : "lod"), true);
       else if (nurLod) mk(this.geoOf(t), this.matOf(t), true);
     });
-    this.meshes[t] = { list: list }; this.culled = null; this.lodKey = null;
+    this.meshes[t] = list.length ? { list: list } : null; this.culled = null; this.lodKey = null;
   }
   // Kleinkram in Kacheln (TILE × TILE m) bauen
-  buildTiles(t) {
-    const a = this.inst[t], T = this.world.terrain, B = new Map(), out = [];
-    for (let k = 0; k < a.length; k += 4) { const key = Math.floor(a[k] / TILE) + "," + Math.floor(a[k + 1] / TILE); let l = B.get(key); if (!l) B.set(key, (l = [])); l.push(k); }
+  buildTiles(t, only, keep) {
+    const a = this.inst[t], T = this.world.terrain, B = new Map(), out = keep ? keep.slice() : [];
+    for (let k = 0; k < a.length; k += 4) { const key = this.tk(a[k], a[k + 1], TILE); if (only && !only.has(key)) continue; let l = B.get(key); if (!l) B.set(key, (l = [])); l.push(k); }
     const mx = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), sc = new THREE.Vector3(), p = new THREE.Vector3();
     B.forEach((l, key) => {
-      const m = new THREE.InstancedMesh(this.geoOf(t), this.matOf(t), l.length), kk = key.split(",").map(Number);
+      const m = new THREE.InstancedMesh(this.geoOf(t), this.matOf(t), l.length), kk = [Math.floor(key / 1024) - 512, (key % 1024) - 512];
       l.forEach((k, i) => { orient(q, t, a[k + 2]); sc.setScalar(a[k + 3]); p.set(a[k], T.heightAt(a[k], a[k + 1]) - 0.08 * a[k + 3], a[k + 1]); mx.compose(p, q, sc); m.setMatrixAt(i, mx); });
-      m.castShadow = TYPES[t].shadow; m.receiveShadow = true; m.computeBoundingSphere(); m.userData.cx = (kk[0] + 0.5) * TILE; m.userData.cz = (kk[1] + 0.5) * TILE;
+      m.castShadow = TYPES[t].shadow; m.receiveShadow = true; m.computeBoundingSphere(); m.userData.cx = (kk[0] + 0.5) * TILE; m.userData.cz = (kk[1] + 0.5) * TILE; m.userData.key = key;
       this.group.add(m); out.push(m);
     });
-    this.meshes[t] = out; this.culled = null;
+    this.meshes[t] = out.length ? out : null; this.culled = null;
   }
   setDist(d) { this.dist.value = d > 0 ? d * 2 : 1e6;   /* Gras-Sichtweite doppelt (v0.17.8) */ this.culled = null; }
   // Kacheln außerhalb der Sichtweite ausblenden (jedes Bild, nur wenn sich die Kamera eine Kachel weit bewegt hat)
@@ -256,6 +291,7 @@ export class Vegetation {
     });
   }
   cull(cam) {
+    this.proc.update(cam);
     const k2 = Math.round(cam.x / 40) + "," + Math.round(cam.z / 40) + "," + this.lodD.value + "," + this.lodMode; if (k2 !== this.lodKey) { this.lodKey = k2; this.lodCull(cam); }
     const lim = this.limit ? this.dist.value : 1e6, key = Math.round(cam.x / 8) + "," + Math.round(cam.z / 8) + "," + lim;
     if (key === this.culled) return; this.culled = key;
@@ -263,11 +299,11 @@ export class Vegetation {
     Object.keys(this.meshes).forEach((t) => { const M2 = this.meshes[t]; if (!Array.isArray(M2)) return; M2.forEach((m) => { m.visible = Math.hypot(m.userData.cx - cam.x, m.userData.cz - cam.z) < r; }); });
   }
   update(dt, wind, dirDeg) { this.time.value += dt; this.wind.value = wind; const a = (dirDeg || 0) * DEG; this.windDir.value.set(Math.sin(a), Math.cos(a)); this.refresh(false); }
-  toJSON() { const o = {}; Object.keys(this.inst).forEach((t) => { if (this.inst[t].length) o[t] = this.inst[t].map((v, i) => (i % 4 < 2 ? Math.round(v * 10) / 10 : Math.round(v * 100) / 100)); }); return { inst: o, groups: this.groups }; }
+  toJSON() { const o = {}; Object.keys(this.inst).forEach((t) => { if (this.inst[t].length) o[t] = this.inst[t].map((v, i) => (i % 4 < 2 ? Math.round(v * 10) / 10 : Math.round(v * 100) / 100)); }); return { inst: o, groups: this.groups, proc: this.proc.toJSON() }; }
   fromJSON(o) {
     Object.keys(this.inst).forEach((t) => { this.inst[t] = []; });
     if (o && o.inst) Object.keys(o.inst).forEach((t) => { if (this.inst[t]) this.inst[t] = o.inst[t].slice(); });
     if (o && o.groups && o.groups.length) { this.groups = o.groups; this.groups.forEach((g) => { if (g.slopeMin == null) g.slopeMin = 0; }); DEFAULT_GROUPS.forEach((d) => { if (!this.groups.some((g) => g.id === d.id)) this.groups.push(JSON.parse(JSON.stringify(d))); }); }
-    this.rebuildGrid(); this.refresh(true);
+    this.proc.fromJSON(o && o.proc); this.rebuildGrid(); this.refresh(true);
   }
 }

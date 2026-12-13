@@ -12,6 +12,7 @@ import { download, loadText, autosave, loadStandard, STD_MAP } from "ef/sceneio.
 import { STRECKEN } from "ef/strecken.js";
 import { inPoly, KINDS, textSprite } from "ef/airport.js";   // Flughäfen (seit v0.16)
 import { WATER_DEF } from "ef/wasser.js";   // Wasserspiegel (seit v0.17.6)
+import { ImportUI } from "ef/importui.js";   /* Gelände-Import aus Höhenkarte + Biome-Maske (seit v0.19) */
 import { StadtUI } from "ef/stadtui.js";   // Infrastruktur- und Stadtflächen-Werkzeug (seit v0.17)
 import { HOUSES } from "ef/haeuser.js";
 import { HouseInst, MAT } from "ef/houses.js";
@@ -188,7 +189,7 @@ export class Editor {
       '<button data-e="undo" title="Strg+Z">↶</button><button data-e="redo" title="Strg+Y">↷</button><button data-e="flight" class="ef-pri">✈ ' + (PR.lang === "en" ? "Test flight" : "Testflug") + '</button><button data-e="planes">' + (PR.lang === "en" ? "Aircraft creator" : "Flugzeug-Ersteller") + '</button><button data-e="menu">' + t("eMenu") + "</button></div>" +
       '<div class="ef-tools">' + TOOLS.map((x, i) => '<button data-tool="' + x[0] + '"><i>' + (i < 10 ? (i + 1) % 10 : "") + "</i>" + t(x[1]) + "</button>").join("") + "</div>" +
       '<div class="ef-panel" id="ef-panel"></div><div class="ef-status"><span id="ef-st"></span><span>' + t("hCam") + "</span></div>" +
-      '<input type="file" id="ef-file" accept=".txt,.json,text/plain" hidden>';
+      '<input type="file" id="ef-file" accept=".txt,.json,text/plain" hidden><input type="file" id="ef-imp-h" accept=".png,image/png" hidden><input type="file" id="ef-imp-b" accept=".png,image/png" hidden>';
     this.app.ui.appendChild(r);
     r.addEventListener("click", (e) => this.click(e)); r.addEventListener("input", (e) => this.input(e)); r.addEventListener("change", (e) => this.change(e)); r.addEventListener("keydown", (e) => { const k = e.target.getAttribute && e.target.getAttribute("data-n"); if (!k) return; e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); if (!this.hset(k, e.target.value)) e.target.classList.add("ef-bad"); } else if (e.key === "Escape") { e.target.blur(); this.panel(); } else e.target.classList.remove("ef-bad"); });
     this.panel();
@@ -250,7 +251,9 @@ export class Editor {
           sl("gdens", t("vDens"), 0.2, 150, 0.1, g.dens) + sl("gsp", t("vSp"), 0.25, 1.5, 0.05, g.sp == null ? 1 : g.sp) + sl("gsmin", t("vSmin"), 0.3, 3, 0.05, g.smin) + sl("gsmax", t("vSmax"), 0.3, 3, 0.05, g.smax) + sl("gslopeMin", t("vSlopeMin"), 0, 80, 1, g.slopeMin || 0, "°") + sl("gslope", t("vSlope"), 5, 90, 1, g.slope, "°") + sl("groad", t("vRoad"), 0, 30, 0.5, g.road, " m") +
           '<div class="ef-btns"><button data-e="gdel">' + t("vDelG") + "</button></div></div>";
       }
-      h += '<p class="ef-dim">' + fmt(t("vCount"), { n: V.count() }) + "</p><p>" + t("hVeg") + "</p>";
+      h += '<h4>' + (PR.lang === "en" ? "Procedural vegetation" : "Prozedurale Vegetation") + "</h4>" + chk("vproc", PR.lang === "en" ? "Grow plants from the ground texture (near the camera, not saved)" : "Pflanzen aus der Bodenart wachsen lassen (nur nahe der Kamera, wird nicht gespeichert)", V.proc.on) +
+        (V.proc.on ? '<label class="ef-row"><span>' + (PR.lang === "en" ? "Density %" : "Dichte %") + '</span><input type="text" inputmode="numeric" data-k="vprocd" value="' + Math.round(V.proc.d * 100) + '"></label><p class="ef-dim">' + (PR.lang === "en" ? "Hand-painted plants win: where more than 3 of the same size stand in a 64 m field, nothing is generated. The eraser blocks the area for good." : "Von Hand gemalte Pflanzen haben Vorrang: Stehen in einem 64-m-Feld mehr als 3 gleich große, wächst dort nichts dazu. Der Radierer sperrt die Fläche dauerhaft.") + "</p>" : "") +
+        '<p class="ef-dim">' + fmt(t("vCount"), { n: V.count() }) + "</p><p>" + t("hVeg") + "</p>";
     } else if (s.tool === "bau") {   /* Gebäude-Pinsel (seit v0.15) */
       const S = STILE.find((q) => q.id === s.bstil) || STILE[0], bw = s.bw || {}, rr = [0, 90, 180, 270].map((a) => (a + s.brot) % 360).join("°, ");
       if (S.typen.some((T) => !typInfo(T.id))) stilLaden(S.id).then(() => { if (this.s.tool === "bau" && this.root && this.root.isConnected) this.panel(); });
@@ -300,9 +303,9 @@ export class Editor {
       h = this.stPanel();
     } else if (s.tool === "file") {
       h = "<h3>" + t("tFile") + '</h3><label class="ef-row"><span>' + t("fName") + '</span><input type="text" data-k="fname" value="' + esc(w.name) + '"></label>' +
-        '<div class="ef-btns ef-col"><button data-e="export" class="ef-pri">' + t("fExport") + '</button><button data-e="import">' + t("fImport") + '</button><button data-e="std">' + t("fStd") + '</button>' + "</div>" + this.spielMaps() + this.sizeUI() + "<p>" + t("fNote") + "</p>";
+        '<div class="ef-btns ef-col"><button data-e="export" class="ef-pri">' + t("fExport") + '</button><button data-e="import">' + t("fImport") + '</button><button data-e="std">' + t("fStd") + '</button>' + "</div>" + this.spielMaps() + this.sizeUI() + this.impUI() + "<p>" + t("fNote") + "</p>";
     }
-    P.innerHTML = h; this.apShow(); this.stShow();
+    P.innerHTML = h; this.apShow(); this.stShow(); if (s.tool === "file") this.impShow();
     this.ring.visible = s.tool === "terrain" || s.tool === "paint" || s.tool === "veg" || s.tool === "bau";
     this.handles.visible = s.tool === "road"; if (this.cutM && (s.tool !== "road" || s.rmode !== "cut")) this.cutM.visible = false;
     this.gateShow();
@@ -321,7 +324,7 @@ export class Editor {
   sizeUI() {
     const T = this.world.terrain, n = (v) => String(+(+v).toFixed(1)).replace(".", ","), R = rasterFuer(this.s.msize || MAP_STD);
     return "<h4>" + t("mSize") + '</h4><p class="ef-dim">' + fmt(t("mapNow"), { s: n(T.size), c: n(T.cell) }) + '</p><div class="ef-groups">' +
-      [20, 40, 80, 160, 320, 640, 1440, 4000, 12000, 24000].map((v) => '<button data-seg="msize" data-v="' + v + '" aria-pressed="' + (+this.s.msize === v) + '">' + v + " m</button>").join("") + "</div>" +
+      [20, 40, 80, 160, 320, 640, 1440, 4000, 12000, 24000, 24576].map((v) => '<button data-seg="msize" data-v="' + v + '" aria-pressed="' + (+this.s.msize === v) + '">' + v + " m</button>").join("") + "</div>" +
       '<label class="ef-row"><span>' + t("mSizeOwn") + '</span><input type="text" inputmode="numeric" data-k="msize" value="' + n(R.size) + '"></label>' +
       '<div class="ef-btns ef-col"><button data-e="blank">' + fmt(t("mNewBtn"), { s: n(R.size) }) + '</button></div><p class="ef-dim">' + t("mSizeHint") + "</p>";
   }
@@ -363,6 +366,7 @@ export class Editor {
   }
   hdreh(d) { const H = this.hsel; if (!H) return; this.push(); H.e.a = +((((H.e.a || 0) + d) % 360 + 360) % 360).toFixed(1); H.place(); this.world.housesChanged(); autosave(this.world); this.panel(); }
   click(e) {
+    const im = e.target.closest("[data-imp]"); if (im) { this.impClick(im); return; }
     const ap = e.target.closest("[data-ap]"); if (ap) { this.apAction(ap.getAttribute("data-ap"), ap); return; }
     const stb = e.target.closest("[data-st]"); if (stb) { this.stClick(stb.getAttribute("data-st"), stb); return; }
     const oc = e.target.closest("[data-ocar]"); if (oc && this.osel) { this.push(); const v = oc.getAttribute("data-ocar"); this.osel.e.car = v || undefined; this.osel.e.l = undefined; this.world.objs.neu(this.osel); this.panel(); autosave(this.world); return; }
@@ -469,6 +473,10 @@ export class Editor {
   }
   change(e) {
     const w = this.world, k = e.target.getAttribute("data-k");
+    if (e.target.id === "ef-imp-h" || e.target.id === "ef-imp-b") { this.impFile(e.target, e.target.id === "ef-imp-h" ? "h" : "b"); return; }
+    { const ik = e.target.getAttribute("data-impn"); if (ik) { this.impNum(ik, e.target.value); return; } }
+    if (k === "vproc") { w.veg.proc.setOn(e.target.checked); autosave(w); this.panel(); return; }
+    if (k === "vprocd") { const v = parseFloat(String(e.target.value).replace(",", ".")); if (v === v) { w.veg.proc.setD(v / 100); autosave(w); } this.panel(); return; }
     if (k === "apname") { this.apTyping = false; autosave(w); this.apShow(); const bn = this.root.querySelector('[data-ap="sel"][data-i="' + this.apSel + '"]'); if (bn && w.airports[this.apSel]) bn.textContent = w.airports[this.apSel].name; return; }   /* Panel nicht neu zeichnen: sonst geht der Klick auf den nächsten Knopf verloren */
     if (e.target.id === "ef-file" && e.target.files[0]) {
       const f = e.target.files[0]; e.target.value = "";
@@ -1011,7 +1019,7 @@ export class Editor {
     if (this.drag) { if (this.drag.moved) this.roadEdit(true); else this.undo.pop(); this.drag = null; this.place = null; }
     // Rechtsklick ohne Ziehen beendet die Straße (wie Esc)
     if (this.btn === 2 && this.s.tool === "road" && this.d0 && Math.hypot(e.clientX - this.d0[0], e.clientY - this.d0[1]) < 5) this.endRoad();
-    if (this.painting) { this.painting = false; const w = this.world; if (this.s.tool === "terrain") { w.veg.refresh(true); } autosave(w); }
+    if (this.painting) { this.painting = false; const w = this.world; if (this.s.tool === "terrain") { const b = this.tbox, T = w.terrain; this.tbox = null; if (b) w.veg.heightsChanged(T.org + b[0] * T.cell, T.org + b[1] * T.cell, T.org + b[2] * T.cell, T.org + b[3] * T.cell); else w.veg.refresh(false); } else if (this.s.tool === "paint") w.veg.proc.reset(); autosave(w); }   /* v0.19: nur die berührten Pflanzen-Kacheln neu, nicht mehr alles */
     this.btn = -1; this.saveUI();
     if (this.s.tool === "road") this.preview();
   }
@@ -1103,7 +1111,7 @@ export class Editor {
       if (s.tool === "terrain") {
         let mode = s.tmode; if (inp.k("ShiftLeft", "ShiftRight")) mode = mode === "raise" ? "lower" : mode === "lower" ? "raise" : mode;
         const box = mode === "erode" ? T.erode(hp.x, hp.z, s.tr, s.ts, Math.min(dt, 0.05), Math.random) : T.sculpt(mode, hp.x, hp.z, s.tr, s.ts * 10, Math.min(dt, 0.05), this.flatY);
-        if (box) w.terrainChanged(box);
+        if (box) { w.terrainChanged(box); const b = this.tbox; this.tbox = b ? [Math.min(b[0], box[0]), Math.min(b[1], box[1]), Math.max(b[2], box[2]), Math.max(b[3], box[3])] : box.slice(); }
       } else if (s.tool === "paint") { const box = T.paintAt(s.layer, hp.x, hp.z, s.pr, Math.min(s.psmin, s.psmax), Math.max(s.psmin, s.psmax)); T.rebuild(box[0], box[1], box[2], box[3]); }
       else if (s.tool === "veg") {
         const g = w.veg.groups[s.vg]; if (!g) return;
@@ -1155,4 +1163,5 @@ Editor.prototype.houseGhost = function () {
   if (g && !over) { G.e.x = g.x; G.e.z = g.z; G.e.y = this.world.terrain.heightAt(g.x, g.z); G.e.a = this.s.ha; G.place(); }
 };
 function confirmLite(msg) { try { return window.confirm(msg); } catch (e) { return true; } }
+Object.assign(Editor.prototype, ImportUI);
 Object.assign(Editor.prototype, StadtUI);   /* Infrastruktur / Stadtfläche (v0.17) */

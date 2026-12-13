@@ -41,6 +41,9 @@
     "planeeditor.js", // Flugzeug-Ersteller: Liste, Reiter Modell und Specs
     "flight.js",      // Testflug: Flugmodell, Fahrwerk, Hebel, künstlicher Horizont
     "stadtui.js",     // Editor-Werkzeuge Infrastruktur und Stadtfläche (seit v0.17)
+    "procveg.js",     // prozedurale Vegetation aus der Bodenart (seit v0.19)
+    "terrainimport.js",   // Gelände-Import aus Höhenkarte und Biome-Maske (seit v0.19)
+    "importui.js",    // Editor: Import-Dialog (seit v0.19)
     "zustand.js",     // Zustand und Verschleiß: Federung, Reifen, Bremsen, Triebwerke (seit v0.18)
     "popup.js",       // frei verschiebbare Pop-up-Fenster (seit v0.18)
     "editor.js",      // Map-Editor

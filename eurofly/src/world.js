@@ -16,7 +16,7 @@ import { Wasser } from "ef/wasser.js";   // Wasserspiegel (seit v0.17.6)   // ko
 import { buildJunctions, junctionMeshes, jQuery, jCarve, jDist } from "ef/junction.js";
 
 // Haftung (mu) und Rollwiderstand je Untergrund. Reihenfolge wie LAYERS in terrain.js
-const SURF = [[0.62, 0.05], [0.58, 0.05], [0.55, 0.06], [0.58, 0.06], [0.6, 0.04], [0.45, 0.09], [0.85, 0.02], [0.35, 0.05]];
+const SURF = [[0.62, 0.05], [0.58, 0.05], [0.55, 0.06], [0.58, 0.06], [0.6, 0.04], [0.45, 0.09], [0.85, 0.02], [0.35, 0.05], [0.6, 0.06]];
 
 export class World {
   constructor(engine) {
@@ -150,7 +150,7 @@ export class World {
   // Detail-Flächen für die Flughafen-Zonen (seit v0.16.1): Umriss + 150 m (mindestens 2 grobe Zellen) Rand
   zonePatches() { const T = this.terrain, pad = Math.max(150, T.cell * 2); T.setPatches((this.airports || []).filter((a) => a.poly.length >= 3).map((a) => { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; a.poly.forEach((p) => { x0 = Math.min(x0, p[0]); z0 = Math.min(z0, p[1]); x1 = Math.max(x1, p[0]); z1 = Math.max(z1, p[1]); }); return [x0 - pad, z0 - pad, x1 + pad, z1 + pad]; })); }
   // Zonen geändert (Editor): Detail-Flächen neu, Gelände und Pflanzen neu
-  zonesChanged() { this.zonePatches(); analyse(this); this.terrain.recalc(); this.terrain.rebuild(); this.veg.refresh(true); this.bauten.dirty = true; }
+  zonesChanged() { this.veg.proc.reset(); this.zonePatches(); analyse(this); this.terrain.recalc(); this.terrain.rebuild(); this.veg.refresh(true); this.bauten.dirty = true; }
   // Zone einebnen (seit v0.16.1): Gelände in der Zone auf Höhe H (weicher Übergang über M Meter nach außen),
   // alle Pisten/Rollwege/Parkspots mit Punkten in der Zone (oder bis 40 m davor) auf H + 0,15 m
   zoneHeight(a) {
@@ -166,7 +166,7 @@ export class World {
     this.roads.forEach((r) => { const TY = r.typ && TYPEN[r.typ]; if (!TY || !TY.mark) return; r.pts.forEach((p) => { if (dist(p.x, p.z) < 40) p.y = H + 0.15; }); });
     this.roadChanged(); this.bauten.dirty = true;
   }
-  rebuildAll() { this.zonePatches(); this.buildRoads(); this.terrain.recalc(); this.terrain.rebuild(); this.veg.rebuildGrid(); this.veg.refresh(true); this.setEnv(); this.bauten.dirty = true; }
+  rebuildAll() { this.veg.proc.reset(); this.zonePatches(); this.buildRoads(); this.terrain.recalc(); this.terrain.rebuild(); this.veg.rebuildGrid(); this.veg.refresh(true); this.setEnv(); this.bauten.dirty = true; }
   update(dt) { this.ledT = (this.ledT || 0) + dt; ledTick(this.ledT); this.veg.update(dt, this.env.wind / 100, this.env.windDir); this.veg.cull(this.engine.camera.position); this.houses.forEach((h) => h.update(dt, this.sensor)); this.bauten.update(); }
   // road = Hauptstrecke (für ältere Versionen), roads = alle Straßen
   toJSON() { const rs = this.roads.filter((r) => r.pts.length > 1); return { v: 1, std: this.std || undefined, name: this.name, env: this.env, terrain: this.terrain.toJSON(), road: this.road.toJSON(), roads: rs.map((r) => r.toJSON()), veg: this.veg.toJSON(), objs: this.objs.toJSON(), houses: this.houses.map((h) => houseOut(h.e)), bauten: this.bauten.count() ? this.bauten.toJSON() : undefined, airports: this.airports.length ? this.airports.map(airportOut) : undefined, stadt: this.stadt.isEmpty() ? undefined : this.stadt.toJSON(), race: raceOut(this.race) }; }
@@ -189,8 +189,8 @@ export class World {
     return true;
   }
   // Leere Fläche (size in Metern, seit v0.17.1; ohne Angabe die bisherige Größe)
-  blank(size) {
-    if (size) { const R = rasterFuer(size); this.setTerrain(R.size, R.res); }
+  blank(size, fein) {
+    if (size) { const R = rasterFuer(size, fein); this.setTerrain(R.size, R.res); }
     this.terrain.h.fill(0); this.terrain.paint.fill(0); this.setRoads([]); this.setHouses([]); this.bauten.fromJSON(null); this.objs.clear(); this.veg.fromJSON({}); this.name = "Neue Map"; this.race = null; this.airports = []; this.stadt.clear(); this.rebuildAll();
   }
   // Testfläche (Euro Flight Simulator v0.1): 24 × 24 km, in der Mitte eben, Landebahn 3 km × 45 m (Nord–Süd), außen Hügel und Berge,

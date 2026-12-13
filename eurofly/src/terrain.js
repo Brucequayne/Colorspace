@@ -13,16 +13,19 @@ export const LAYERS = [
   { id: "gravel", n: L2("Kies", "Gravel"), c: "#9A948A" },
   { id: "sand", n: L2("Sand", "Sand"), c: "#D2BD88" },
   { id: "rock", n: L2("Fels", "Rock"), c: "#7D7A73" },
-  { id: "snow", n: L2("Schnee", "Snow"), c: "#ECEFF2" }
+  { id: "snow", n: L2("Schnee", "Snow"), c: "#ECEFF2" },
+  { id: "scrub", n: L2("Buschland", "Scrubland"), c: "#7E8B4C" }   /* seit v0.19: Biome-Import (Heide, Weinberg, Obstwiese) */
 ];
 export const LAYER_COL = LAYERS.map((l) => new THREE.Color(l.c));
 const ROCK = new THREE.Color("#7D7A73");
 
 // Map-Größe (seit Raycrr v0.17.1): Seitenlänge in Metern → Rastergröße. Kleine Maps bekommen ein feineres Raster.
-export const MAP_STD = 1440, MAP_MAX = 24000;   // Euro Flight Simulator: bis 24 × 24 km (Testgelände)
+export const MAP_STD = 1440, MAP_MAX = 24576;   // Euro Flight Simulator: bis 24 × 24 km (Testgelände)
 export const HMAX = 3000;   /* höchste/tiefste Geländehöhe in m (seit v0.15.1) */
-export function rasterFuer(size) {
+export function rasterFuer(size, fein) {
   size = Math.max(10, Math.min(MAP_MAX, +size || MAP_STD));
+  /* seit v0.19: Tiles aus dem Import (fein = true) und Karten über 24 km bekommen bis zu 512 × 512 Zellen (24,576 km → 48-m-Zellen) */
+  if (size > 24000 || (fein && size > MAP_STD)) { const cell = Math.ceil(size / 512), res = Math.round(size / cell); return { size: res * cell, res: res, cell: cell }; }
   // über 1440 m wächst die Zelle mit, damit das Raster höchstens 300 × 300 Zellen hat (24 km → 80-m-Zellen; Flugplatz-Flächen sind eben)
   const cell = size <= 40 ? 0.5 : size <= 160 ? 1 : size <= 640 ? 2 : size <= MAP_STD ? 4 : Math.ceil(size / 300 / 10) * 10, res = Math.max(4, Math.round(size / cell));
   return { size: res * cell, res: res, cell: cell };
@@ -174,6 +177,12 @@ export class Terrain {
     const a = H[j * n + i], b = H[j * n + i + 1], c = H[(j + 1) * n + i], d = H[(j + 1) * n + i + 1];
     if ((i + j) & 1) return fx + fz <= 1 ? a + (b - a) * fx + (c - a) * fz : d + (c - d) * (1 - fx) + (b - d) * (1 - fz);
     return fx >= fz ? a + (b - a) * fx + (d - b) * fz : a + (c - a) * fz + (d - c) * fx;
+  }
+  /* Neigung schnell (Normale.y aus der Gitterzelle, für die prozedurale Vegetation) */
+  upAt(x, z) {
+    const H = this.hr, gx = clamp((x - this.org) / this.cell, 0, this.res - 1e-4), gz = clamp((z - this.org) / this.cell, 0, this.res - 1e-4), i = Math.floor(gx), j = Math.floor(gz), n = this.n;
+    const a = H[j * n + i], b = H[j * n + i + 1], c = H[(j + 1) * n + i], d = H[(j + 1) * n + i + 1], sx = (b - a + d - c) / (2 * this.cell), sz = (c - a + d - b) / (2 * this.cell);
+    return 1 / Math.sqrt(1 + sx * sx + sz * sz);
   }
   normalAt(x, z, out) {
     const e = 0.6, hl = this.heightAt(x - e, z), hR = this.heightAt(x + e, z), hd = this.heightAt(x, z - e), hu = this.heightAt(x, z + e);
