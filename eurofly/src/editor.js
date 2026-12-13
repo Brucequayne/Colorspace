@@ -150,6 +150,7 @@ export class Editor {
     const lg = new THREE.BufferGeometry(); lg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(65 * 3), 3));
     this.ring = new THREE.Line(lg, new THREE.LineBasicMaterial({ color: 0xFFE08A, depthTest: false, transparent: true })); this.ring.renderOrder = 10; this.eng.scene.add(this.ring);
     this.handles = new THREE.Group(); this.eng.scene.add(this.handles);
+    this.world.focus = this.cam; this.world.allTiles = true;   /* Kachel-Welt: Netze nach Editor-Ziel, alle Kacheln sichtbar (v0.20) */
     this.world.veg.limit = false;   // im Map-Editor alles Gras zeigen (Gras-Sichtweite gilt nur im Spiel)
     this.hGeo = new THREE.SphereGeometry(1.4, 10, 6); this.hMat = new THREE.MeshBasicMaterial({ color: 0xFFD34A, depthTest: false }); this.hSel = new THREE.MeshBasicMaterial({ color: 0xFF5A2A, depthTest: false }); this.hOff = new THREE.MeshBasicMaterial({ color: 0x8FD3E0, depthTest: false });
     this.hOff2 = this.hOff; this.hBr = new THREE.MeshBasicMaterial({ color: 0x62929E, depthTest: false }); this.hCp = new THREE.MeshBasicMaterial({ color: 0xFFFFFF, depthTest: false });
@@ -176,7 +177,7 @@ export class Editor {
     c.removeEventListener("wheel", this.onWheel); c.removeEventListener("contextmenu", this.onCtx);
     this.setGhost(null);
     this.eng.dof = null; this.world.objs.zeigeHelfer(false, true);   // Szenen-Helfer nur im Editor (seit v0.17.1)
-    this.world.veg.limit = true; if (this.selM) { this.eng.scene.remove(this.selM); this.selM.geometry.dispose(); }
+    this.world.focus = null; this.world.allTiles = false; this.world.veg.limit = true; if (this.selM) { this.eng.scene.remove(this.selM); this.selM.geometry.dispose(); }
     if (this.cutM) { this.eng.scene.remove(this.cutM); this.cutM.geometry.dispose(); }
     this.stDispose(); this.world.setEnv(); this.apClear(); this.eng.scene.remove(this.apG); this.eng.scene.remove(this.apPv); this.apPv.geometry.dispose();
     this.eng.scene.remove(this.ring); this.eng.scene.remove(this.handles); this.eng.scene.remove(this.pv); this.eng.scene.remove(this.gm); this.eng.scene.remove(this.gl); this.eng.scene.remove(this.mk); this.gates.dispose(); this.root.remove(); this.saveUI();
@@ -1019,7 +1020,7 @@ export class Editor {
     if (this.drag) { if (this.drag.moved) this.roadEdit(true); else this.undo.pop(); this.drag = null; this.place = null; }
     // Rechtsklick ohne Ziehen beendet die Straße (wie Esc)
     if (this.btn === 2 && this.s.tool === "road" && this.d0 && Math.hypot(e.clientX - this.d0[0], e.clientY - this.d0[1]) < 5) this.endRoad();
-    if (this.painting) { this.painting = false; const w = this.world; if (this.s.tool === "terrain") { const b = this.tbox, T = w.terrain; this.tbox = null; if (b) w.veg.heightsChanged(T.org + b[0] * T.cell, T.org + b[1] * T.cell, T.org + b[2] * T.cell, T.org + b[3] * T.cell); else w.veg.refresh(false); } else if (this.s.tool === "paint") w.veg.proc.reset(); autosave(w); }   /* v0.19: nur die berührten Pflanzen-Kacheln neu, nicht mehr alles */
+    if (this.painting) { this.painting = false; const w = this.world; if (this.s.tool === "terrain") { const b = this.tbox, T = w.terrain; this.tbox = null; if (b) { const q = T.boxToWorld(b); w.veg.heightsChanged(q[0], q[1], q[2], q[3]); } else w.veg.refresh(false); } else if (this.s.tool === "paint") w.veg.proc.reset(); autosave(w); }   /* v0.19: nur die berührten Pflanzen-Kacheln neu, nicht mehr alles */
     this.btn = -1; this.saveUI();
     if (this.s.tool === "road") this.preview();
   }

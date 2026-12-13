@@ -31,11 +31,14 @@ export function rasterFuer(size, fein) {
   return { size: res * cell, res: res, cell: cell };
 }
 export class Terrain {
-  constructor(size = 1440, res = 360) {
+  constructor(size = 1440, res = 360, ox = 0, oz = 0, lazy = false) {
+    /* ox/oz (seit v0.20): Mittelpunkt dieser Kachel in der Welt. Alle Abfragen nehmen Weltkoordinaten; die Netze liegen in lokalen Koordinaten, die Gruppe sitzt bei (ox, 0, oz).
+       lazy = true: nur Daten, Netze erst mit makeMeshes() (Welt-Kacheln weit weg brauchen kein Netz). */
+    this.ox = ox; this.oz = oz; this.stride = 1; this.meshed = false; this.queue = [];
     this.size = size; this.res = res; this.cell = size / res; this.n = res + 1; this.org = -size / 2;
     this.h = new Float32Array(this.n * this.n); this.hr = new Float32Array(this.n * this.n); this.paint = new Uint8Array(this.n * this.n);
     this.CH = res % 36 === 0 ? 36 : [40, 32, 30, 24, 20, 16, 12, 10, 8, 5, 4].find((c) => res % c === 0) || res; this.nch = res / this.CH;   // Kachelgröße muss im Raster aufgehen (kleine Maps seit v0.17.1)
-    this.group = new THREE.Group(); this.chunks = [];
+    this.group = new THREE.Group(); this.group.position.set(ox, 0, oz); this.chunks = [];
     this.mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     /* Wasserspiegel (v0.17.8): Gelände unter dem Wasserstand wird gar nicht gezeichnet (Fragment für Fragment, exakt), das Wasser liegt dahinter.
        So gibt es zwischen Gelände und Wasser keinen Tiefenstreit mehr (das war das Flackern). -1e9 = aus. */
@@ -47,28 +50,45 @@ export class Terrain {
     };
     this.carve = null;   // (x, z, grundhöhe, zellgröße) => gezeichnete Höhe (von der Welt, alle Straßen)
     this.patches = [];   // Detail-Flächen (seit v0.16.1): feineres Raster in Flughafen-Zonen
-    for (let cz = 0; cz < this.nch; cz++) for (let cx = 0; cx < this.nch; cx++) {
-      const g = new THREE.BufferGeometry(), nv = this.CH * this.CH * 6;
-      g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
-      g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
-      g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
-      const m = new THREE.Mesh(g, this.mat); m.renderOrder = -3; m.receiveShadow = true; m.castShadow = true; m.userData.terrain = true;   /* renderOrder: Stadtflächen (v0.17) zeichnen sich danach */ // seit v0.21.1: Hügel werfen Schatten
-      this.group.add(m); this.chunks.push({ m: m, cx: cx, cz: cz });
-    }
+    if (!lazy) this.makeMeshes(1, true);
   }
+  /* Netze anlegen (Gelände-Kacheln). stride k: nur jede k-te Gitterlinie (k = 1 voll, 4 = 4-fach gröber). now = sofort bauen, sonst über pump() verteilt. */
+  makeMeshes(k, now) {
+    if (this.meshed) { this.setStride(k, now); return; }
+    this.meshed = true; this.stride = this.CH % k === 0 ? k : 1;
+    for (let cz = 0; cz < this.nch; cz++) for (let cx = 0; cx < this.nch; cx++) {
+      const g = new THREE.BufferGeometry(), m = new THREE.Mesh(g, this.mat); m.renderOrder = -3; m.receiveShadow = true; m.castShadow = true; m.userData.terrain = true;   /* renderOrder: Stadtflächen (v0.17) zeichnen sich danach */ // seit v0.21.1: Hügel werfen Schatten
+      this.group.add(m); this.chunks.push({ m: m, cx: cx, cz: cz, st: 0 });
+    }
+    if (now) this.chunks.forEach((c) => this.buildChunk(c)); else this.queue = this.chunks.slice();
+    this.patches.forEach((P) => P.tiles.forEach((T) => this.group.add(T.m)));
+  }
+  dropMeshes() {
+    this.meshed = false; this.queue = [];
+    this.chunks.forEach((c) => { this.group.remove(c.m); c.m.geometry.dispose(); }); this.chunks = [];
+    this.patches.forEach((P) => P.tiles.forEach((T) => this.group.remove(T.m)));
+  }
+  setStride(k, now) {
+    k = this.CH % k === 0 ? k : 1; if (!this.meshed) { this.makeMeshes(k, now); return; } if (k === this.stride) return;
+    this.stride = k; if (now) { this.queue = []; this.chunks.forEach((c) => this.buildChunk(c)); } else this.queue = this.chunks.slice();
+  }
+  /* Warteschlange abarbeiten (Welt-Kacheln): höchstens ms Millisekunden; gibt zurück, ob noch etwas offen ist */
+  pump(ms) { const t0 = performance.now(); while (this.queue.length && performance.now() - t0 < ms) { const c = this.queue.shift(); if (c.m.parent) this.buildChunk(c); } return this.queue.length > 0; }
+  /* Rechteck aus Rasterpunkten (i0, j0, i1, j1) in Weltmeter */
+  boxToWorld(b) { return [this.ox + this.org + b[0] * this.cell, this.oz + this.org + b[1] * this.cell, this.ox + this.org + b[2] * this.cell, this.oz + this.org + b[3] * this.cell]; }
   idx(i, j) { return j * this.n + i; }
   // Gezeichnete Höhe aus Grundhöhe + Straße neu rechnen (Bereich in Rasterpunkten)
   recalc(i0 = 0, j0 = 0, i1 = this.res, j1 = this.res) {
     i0 = clamp(i0, 0, this.res); j0 = clamp(j0, 0, this.res); i1 = clamp(i1, 0, this.res); j1 = clamp(j1, 0, this.res);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const k = this.idx(i, j), b = this.h[k];
-      this.hr[k] = this.carve ? this.carve(this.org + i * this.cell, this.org + j * this.cell, b, this.cell) : b;   // seit v0.13 rechnet die Welt alle Straßen zusammen
+      this.hr[k] = this.carve ? this.carve(this.ox + this.org + i * this.cell, this.oz + this.org + j * this.cell, b, this.cell) : b;   // seit v0.13 rechnet die Welt alle Straßen zusammen
     }
     this.patches.forEach((P) => this.pRecalc(P, i0, j0, i1, j1));
   }
   // Kacheln neu bauen (alle oder Bereich in Zellen)
   rebuild(i0 = 0, j0 = 0, i1 = this.res, j1 = this.res) {
-    const CH = this.CH;
+    const CH = this.CH; if (!this.meshed) return;
     this.chunks.forEach((ch) => {
       const a0 = ch.cx * CH, b0 = ch.cz * CH;
       if (a0 > i1 || a0 + CH < i0 || b0 > j1 || b0 + CH < j0) return;
@@ -83,7 +103,7 @@ export class Terrain {
   // Der Rand liegt genau auf den groben Kanten, deshalb keine Spalten. heightAt liefert dort die feine Höhe (Physik, Pflanzen, Editor).
   setPatches(rects) {
     this.patches.forEach((P) => P.tiles.forEach((T) => { this.group.remove(T.m); T.m.geometry.dispose(); })); this.patches = [];
-    let R = (rects || []).map((r) => [clamp(Math.floor((r[0] - this.org) / this.cell), 0, this.res), clamp(Math.floor((r[1] - this.org) / this.cell), 0, this.res), clamp(Math.ceil((r[2] - this.org) / this.cell), 0, this.res), clamp(Math.ceil((r[3] - this.org) / this.cell), 0, this.res)]).filter((r) => r[2] > r[0] && r[3] > r[1]);
+    let R = (rects || []).map((r) => [clamp(Math.floor((r[0] - this.ox - this.org) / this.cell), 0, this.res), clamp(Math.floor((r[1] - this.oz - this.org) / this.cell), 0, this.res), clamp(Math.ceil((r[2] - this.ox - this.org) / this.cell), 0, this.res), clamp(Math.ceil((r[3] - this.oz - this.org) / this.cell), 0, this.res)]).filter((r) => r[2] > r[0] && r[3] > r[1]);
     for (let it = 0; it < 20; it++) { let hit = false; for (let a = 0; a < R.length && !hit; a++) for (let b = a + 1; b < R.length && !hit; b++) { const A = R[a], B = R[b]; if (A[0] <= B[2] && B[0] <= A[2] && A[1] <= B[3] && B[1] <= A[3]) { R[a] = [Math.min(A[0], B[0]), Math.min(A[1], B[1]), Math.max(A[2], B[2]), Math.max(A[3], B[3])]; R.splice(b, 1); hit = true; } } if (!hit) break; }
     this.skip = R.length ? new Uint8Array(this.res * this.res) : null;
     R.forEach((r) => {
@@ -93,7 +113,7 @@ export class Terrain {
       const TS = 48; for (let b = 0; b < nz; b += TS) for (let a = 0; a < nx; a += TS) {
         const w = Math.min(TS, nx - a), h = Math.min(TS, nz - b), g = new THREE.BufferGeometry(), nv = w * h * 6;
         g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(nv * 3), 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(nv * 3), 3)); g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
-        const m = new THREE.Mesh(g, this.mat); m.renderOrder = -3; m.receiveShadow = true; m.castShadow = true; m.userData.terrain = true; this.group.add(m); P.tiles.push({ m: m, a0: a, b0: b, w: w, h: h });
+        const m = new THREE.Mesh(g, this.mat); m.renderOrder = -3; m.receiveShadow = true; m.castShadow = true; m.userData.terrain = true; if (this.meshed) this.group.add(m); P.tiles.push({ m: m, a0: a, b0: b, w: w, h: h });
       }
       for (let j = r[1]; j < r[3]; j++) for (let i = r[0]; i < r[2]; i++) this.skip[j * this.res + i] = 1;
       this.patches.push(P);
@@ -113,7 +133,7 @@ export class Terrain {
     for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) {
       const x = P.x0 + a * P.c, z = P.z0 + b * P.c, edge = a === 0 || b === 0 || a === P.nx || b === P.nz;
       if (edge) { P.hr[b * P.n1 + a] = this.coarseAt(this.hr, x, z); continue; }   // Rand = grobe Kante (keine Spalten)
-      const base = this.coarseAt(this.h, x, z); P.hr[b * P.n1 + a] = this.carve ? this.carve(x, z, base, P.c) : base;
+      const base = this.coarseAt(this.h, x, z); P.hr[b * P.n1 + a] = this.carve ? this.carve(x + this.ox, z + this.oz, base, P.c) : base;
     }
   }
   pBuild(P, T) {
@@ -138,7 +158,11 @@ export class Terrain {
   }
   patchAt(x, z) { for (const P of this.patches) if (x >= P.x0 && z >= P.z0 && x <= P.x0 + P.nx * P.c && z <= P.z0 + P.nz * P.c) return P; return null; }
   buildChunk(ch) {
-    const CH = this.CH, g = ch.m.geometry, P = g.attributes.position.array, N = g.attributes.normal.array, Co = g.attributes.color.array;
+    const CH = this.CH, K = this.stride, NQ = CH / K, g = ch.m.geometry, nv = NQ * NQ * 6;
+    if (ch.st !== K || !g.attributes.position) {   /* Größe passt nicht (anderer stride): Puffer neu */
+      g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(nv * 3), 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(nv * 3), 3)); g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(nv * 3), 3)); ch.st = K;
+    }
+    const P = g.attributes.position.array, N = g.attributes.normal.array, Co = g.attributes.color.array;
     const hr = this.hr, cell = this.cell, org = this.org, n = this.n;
     let v = 0;
     const va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), nn = new THREE.Vector3(), col = new THREE.Color();
@@ -156,16 +180,17 @@ export class Terrain {
       for (let q = 0; q < 3; q++) { N[v * 3 + q * 3] = nn.x; N[v * 3 + q * 3 + 1] = nn.y; N[v * 3 + q * 3 + 2] = nn.z; Co[v * 3 + q * 3] = col.r; Co[v * 3 + q * 3 + 1] = col.g; Co[v * 3 + q * 3 + 2] = col.b; }
       v += 3;
     };
-    for (let jj = 0; jj < CH; jj++) for (let ii = 0; ii < CH; ii++) {
-      const i = ch.cx * CH + ii, j = ch.cz * CH + jj, A = [i, j], B = [i + 1, j], Cc = [i, j + 1], D = [i + 1, j + 1];
+    for (let jj = 0; jj < NQ; jj++) for (let ii = 0; ii < NQ; ii++) {
+      const i = ch.cx * CH + ii * K, j = ch.cz * CH + jj * K, A = [i, j], B = [i + K, j], Cc = [i, j + K], D = [i + K, j + K];
       if (this.skip && this.skip[j * this.res + i]) { tri(i, j, A, A, A, 0); tri(i, j, A, A, A, 1); continue; }   // Detail-Fläche zeichnet hier (leere Dreiecke)
-      if ((i + j) & 1) { tri(i, j, A, Cc, B, 0); tri(i, j, B, Cc, D, 1); } else { tri(i, j, A, Cc, D, 0); tri(i, j, A, D, B, 1); }
+      if (((i + j) / K) & 1) { tri(i, j, A, Cc, B, 0); tri(i, j, B, Cc, D, 1); } else { tri(i, j, A, Cc, D, 0); tri(i, j, A, D, B, 1); }
     }
     g.attributes.position.needsUpdate = true; g.attributes.normal.needsUpdate = true; g.attributes.color.needsUpdate = true;
     g.computeBoundingSphere(); g.computeBoundingBox();
   }
   // Höhe genau auf dem Dreiecksnetz (wie gezeichnet). base = true: Grundhöhe ohne Straße
   heightAt(x, z, base) {
+    x -= this.ox; z -= this.oz;
     if (!base && this.patches.length) { const P = this.patchAt(x, z); if (P) {
       const gx = clamp((x - P.x0) / P.c, 0, P.nx - 1e-4), gz = clamp((z - P.z0) / P.c, 0, P.nz - 1e-4), i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, n = P.n1, H = P.hr;
       const a = H[j * n + i], b = H[j * n + i + 1], c = H[(j + 1) * n + i], d = H[(j + 1) * n + i + 1];
@@ -180,7 +205,7 @@ export class Terrain {
   }
   /* Neigung schnell (Normale.y aus der Gitterzelle, für die prozedurale Vegetation) */
   upAt(x, z) {
-    const H = this.hr, gx = clamp((x - this.org) / this.cell, 0, this.res - 1e-4), gz = clamp((z - this.org) / this.cell, 0, this.res - 1e-4), i = Math.floor(gx), j = Math.floor(gz), n = this.n;
+    x -= this.ox; z -= this.oz; const H = this.hr, gx = clamp((x - this.org) / this.cell, 0, this.res - 1e-4), gz = clamp((z - this.org) / this.cell, 0, this.res - 1e-4), i = Math.floor(gx), j = Math.floor(gz), n = this.n;
     const a = H[j * n + i], b = H[j * n + i + 1], c = H[(j + 1) * n + i], d = H[(j + 1) * n + i + 1], sx = (b - a + d - c) / (2 * this.cell), sz = (c - a + d - b) / (2 * this.cell);
     return 1 / Math.sqrt(1 + sx * sx + sz * sz);
   }
@@ -188,8 +213,8 @@ export class Terrain {
     const e = 0.6, hl = this.heightAt(x - e, z), hR = this.heightAt(x + e, z), hd = this.heightAt(x, z - e), hu = this.heightAt(x, z + e);
     return (out || new THREE.Vector3()).set(hl - hR, 2 * e, hd - hu).normalize();
   }
-  layerAt(x, z) { const i = clamp(Math.round((x - this.org) / this.cell), 0, this.res), j = clamp(Math.round((z - this.org) / this.cell), 0, this.res); return this.paint[j * this.n + i]; }
-  inside(x, z) { return Math.abs(x) < this.size / 2 && Math.abs(z) < this.size / 2; }
+  layerAt(x, z) { x -= this.ox; z -= this.oz; const i = clamp(Math.round((x - this.org) / this.cell), 0, this.res), j = clamp(Math.round((z - this.org) / this.cell), 0, this.res); return this.paint[j * this.n + i]; }
+  inside(x, z) { return Math.abs(x - this.ox) < this.size / 2 && Math.abs(z - this.oz) < this.size / 2; }
   // Strahl gegen Gelände (Editor-Maus): in Schritten vorwärts, dann fein eingrenzen
   raycast(o, d, maxD = 3000) {
     let prev = 0, step = 2;
@@ -207,6 +232,7 @@ export class Terrain {
   }
   // Pinsel: mode raise | lower | smooth | flatten | noise. Rückgabe: betroffener Bereich in Rasterpunkten
   sculpt(mode, x, z, r, str, dt, target) {
+    x -= this.ox; z -= this.oz;
     const c = this.cell, i0 = Math.floor((x - r - this.org) / c), i1 = Math.ceil((x + r - this.org) / c), j0 = Math.floor((z - r - this.org) / c), j1 = Math.ceil((z + r - this.org) / c);
     const H = this.h, n = this.n, src = mode === "smooth" ? H.slice() : null;
     for (let j = Math.max(0, j0); j <= Math.min(this.res, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(this.res, i1); i++) {
@@ -229,6 +255,7 @@ export class Terrain {
   // solange sie schnell sind, und lagern es ab, wo es flacher wird. So entstehen Rinnen und Schwemmfächer.
   // R = Zufallsfunktion (0…1). Gibt den geänderten Bereich zurück (Rasterpunkte) oder null.
   erode(x, z, r, str, dt, R) {
+    x -= this.ox; z -= this.oz;
     const H = this.h, n = this.n, res = this.res, c = this.cell, rc = r / c, cx = (x - this.org) / c, cz = (z - this.org) / c;
     const drops = Math.min(300, Math.ceil(str * 260 * dt * Math.max(0.3, (rc / 6) * (rc / 6))));
     let i0 = 1e9, j0 = 1e9, i1 = -1e9, j1 = -1e9, any = false;
@@ -273,11 +300,12 @@ export class Terrain {
   }
   // Bodenart malen; smin/smax: nur wo die Hangneigung (Grad) dazwischen liegt
   paintAt(layer, x, z, r, smin = 0, smax = 90) {
+    x -= this.ox; z -= this.oz;
     const c = this.cell, cmin = Math.cos(smax * Math.PI / 180) - 1e-6, cmax = Math.cos(smin * Math.PI / 180) + 1e-6, nv = new THREE.Vector3(), filt = smin > 0 || smax < 90, i0 = Math.floor((x - r - this.org) / c), i1 = Math.ceil((x + r - this.org) / c), j0 = Math.floor((z - r - this.org) / c), j1 = Math.ceil((z + r - this.org) / c);
     for (let j = Math.max(0, j0); j <= Math.min(this.res, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(this.res, i1); i++) {
       const dx = this.org + i * c - x, dz = this.org + j * c - z, d = Math.sqrt(dx * dx + dz * dz) / r;
       if (d >= 0.75 + hash2(i, j, 3) * 0.25) continue;
-      if (filt) { this.normalAt(this.org + i * c, this.org + j * c, nv); if (nv.y < cmin || nv.y > cmax) continue; }
+      if (filt) { this.normalAt(this.ox + this.org + i * c, this.oz + this.org + j * c, nv); if (nv.y < cmin || nv.y > cmax) continue; }
       this.paint[j * this.n + i] = layer;
     }
     return [i0 - 1, j0 - 1, i1 + 1, j1 + 1];
