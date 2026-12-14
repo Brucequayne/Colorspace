@@ -1903,6 +1903,26 @@ window.PATCHNOTES = {
       en: ["First version: paint on a spinning record", "Every stroke turns into rings and spirals", "Export as JPEG"] }
   ],
 
+  assetcreator: [
+    { v: "0.1", t: "2026-12-15T00:55:00+01:00",
+      de: ["Erste Version des Asset Creators: ein 3D-Werkzeug, in dem Editoren für verschiedene Assets nebeneinander liegen. Jeder Editor ist eine eigene Datei, neue kommen später einfach dazu (geplant: Building Creator und Car Creator, in der Leiste schon ausgegraut zu sehen).",
+        "Erster Editor: der Tree Creator. Regler für Stamm (Höhe, Dicke, Verjüngung, Wurzelanlauf, Krümmung, Rindenfarbe), Äste (bis 3 Ebenen, Anzahl, Winkel, Länge, Hängen, Kegelform der Krone) und Blätter (Klumpen, Raute, gewölbtes Blatt, Nadeln; Menge, Größe, Streckung, zwei Farben). Der Startwert (Seed) mit Würfel-Knopf macht aus denselben Einstellungen immer wieder neue Bäume.",
+        "Detailgrad Low, Mid und High Poly: Rundung von Stamm und Ästen, Unterteilung und Blattmenge. Facettiert (Flat Shading) lässt sich getrennt einschalten. Unten links stehen Dreiecke und Punkte.",
+        "Fünf Vorlagen: Laubbaum, Birke, Nadelbaum, Busch, Kahler Baum.",
+        "Farben ohne Texturen: Rinde und Blätter tragen ihre Farbe direkt im Netz (Vertex-Farben), je Blatt leicht variiert. Rinde und Blätter sind zwei Materialien.",
+        "Export als GLB (Knopf oben rechts), lesbar in Blender, Godot, Unity, Unreal und den üblichen Viewern. Maßstab ist 1 Einheit = 1 Meter, Boden liegt auf 0.",
+        "Automatisch im Browser gespeichert (je Editor), dazu Projekt als Datei speichern und laden, Rückgängig und Wiederholen (Strg+Z, Strg+Y).",
+        "Ansicht: Ziehen dreht, Rechtsklick oder Shift verschiebt, Mausrad zoomt (auf dem Handy zwei Finger). Schalter für Raster, Schatten, Drahtgitter und eine 1,8-m-Figur als Größenvergleich, Taste F zeigt den ganzen Baum."],
+      en: ["First version of the Asset Creator: a 3D tool that holds editors for different assets side by side. Each editor is its own file, so new ones can be added later (planned: Building Creator and Car Creator, already shown greyed out in the bar).",
+        "First editor: the Tree Creator. Sliders for trunk (height, thickness, taper, root flare, curvature, bark colour), branches (up to 3 levels, count, angle, length, droop, cone shape of the crown) and leaves (clumps, diamond, curved leaf, needles; amount, size, stretch, two colours). The seed with a dice button turns the same settings into new trees again and again.",
+        "Detail level low, mid and high poly: roundness of trunk and branches, subdivision and leaf amount. Faceted (flat shading) can be switched on separately. Triangles and vertices are shown at the bottom left.",
+        "Five presets: broadleaf, birch, conifer, bush, bare tree.",
+        "Colours without textures: bark and leaves carry their colour directly in the mesh (vertex colours), slightly varied per leaf. Bark and leaves are two materials.",
+        "Export as GLB (button at the top right), readable in Blender, Godot, Unity, Unreal and the usual viewers. Scale is 1 unit = 1 metre, the ground sits at 0.",
+        "Saved automatically in the browser (per editor), plus saving and loading a project as a file, undo and redo (Ctrl+Z, Ctrl+Y).",
+        "View: drag to rotate, right-click or Shift to pan, mouse wheel to zoom (two fingers on a phone). Switches for grid, shadows, wireframe and a 1.8 m figure for size comparison, key F shows the whole tree."] }
+  ],
+
   skapeform: [
     { v: "0.42", t: "2026-12-11T18:40:00+01:00",
       de: ["Export deutlich schneller und besser ausgelastet: Bisher sprang der Export für jedes einzelne Bild im Video herum und der Browser musste dabei jedes Mal ab dem letzten Keyframe neu dekodieren, deshalb dümpelte die CPU bei 10–20 %. Jetzt liest der Export MP4/MOV-Dateien (H.264 und HEVC) selbst und lässt sie der Reihe nach dekodieren, wenn möglich mit der Grafikkarte, während gleichzeitig das nächste Bild entsteht. In meinen Tests lief ein Export gut 7-mal so schnell, das Ergebnis ist bildgleich zu vorher.",

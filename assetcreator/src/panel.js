@@ -1,0 +1,54 @@
+// ===== panel.js · Einstellungs-Leiste, automatisch aus dem Parameter-Schema des Editors gebaut =====
+import { tl, t, clamp } from "ac/core.js";
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const dec = (step) => { const s = String(step); return s.indexOf(".") < 0 ? 0 : s.length - s.indexOf(".") - 1; };
+const open = {};
+
+export function createPanel(host, ed, params, cb) {
+  const html = ed.groups.map((g) => {
+    const rows = ed.params.filter((p) => p.g === g.id).map((p) => {
+      const id = "acp-" + p.k, lab = esc(tl(p.l));
+      if (p.type === "range") return '<div class="acr"><label for="' + id + '">' + lab + '</label><div class="acv"><input type="range" id="' + id + '" data-k="' + p.k + '" min="' + p.min + '" max="' + p.max + '" step="' + p.step + '"><input type="number" class="acn" data-n="' + p.k + '" min="' + p.min + '" max="' + p.max + '" step="' + p.step + '"><span class="acu">' + esc(p.u || "") + '</span></div></div>';
+      if (p.type === "select") return '<div class="acr"><label for="' + id + '">' + lab + '</label><select id="' + id + '" data-k="' + p.k + '">' + p.opts.map((o) => '<option value="' + o.v + '">' + esc(tl(o.l)) + '</option>').join("") + '</select></div>';
+      if (p.type === "color") return '<div class="acr acrow"><label for="' + id + '">' + lab + '</label><input type="color" id="' + id + '" data-k="' + p.k + '"></div>';
+      if (p.type === "bool") return '<div class="acr acrow"><label for="' + id + '">' + lab + '</label><input type="checkbox" id="' + id + '" data-k="' + p.k + '"></div>';
+      if (p.type === "seed") return '<div class="acr"><label for="' + id + '">' + lab + '</label><div class="acv"><input type="number" class="acn acseed" id="' + id + '" data-k="' + p.k + '" min="1" max="999999" step="1"><button type="button" class="acb" data-roll="' + p.k + '">🎲 ' + esc(t("roll")) + '</button></div></div>';
+      return "";
+    }).join("");
+    return '<details class="acg" data-g="' + g.id + '"' + (open[g.id] === false ? "" : " open") + '><summary>' + esc(tl(g.l)) + '</summary>' + rows + '</details>';
+  }).join("");
+  host.innerHTML = html;
+
+  function sync(p) {
+    ed.params.forEach((d) => {
+      const el = host.querySelector('[data-k="' + d.k + '"]'); if (!el) return; const v = p[d.k];
+      if (d.type === "bool") el.checked = !!v; else el.value = v;
+      if (d.type === "range") { const n = host.querySelector('[data-n="' + d.k + '"]'); if (n) n.value = (+v).toFixed(dec(d.step)); }
+    });
+  }
+  const def = (k) => ed.params.find((p) => p.k === k);
+  function read(el) {
+    const d = def(el.dataset.k); if (!d) return;
+    let v;
+    if (d.type === "range") v = clamp(+el.value, d.min, d.max);
+    else if (d.type === "seed") v = Math.round(clamp(+el.value || 1, 1, 999999));
+    else if (d.type === "bool") v = el.checked; else v = el.value;
+    return { d: d, v: v };
+  }
+  host.addEventListener("input", (e) => {
+    const el = e.target;
+    if (el.dataset.n) {   /* Zahlenfeld neben dem Regler */
+      const d = def(el.dataset.n), n = parseFloat(el.value); if (!isFinite(n)) return;
+      const v = clamp(n, d.min, d.max), r = host.querySelector('[data-k="' + d.k + '"]'); r.value = v; cb.set(d.k, v); return;
+    }
+    const r = read(el); if (!r) return;
+    if (r.d.type === "range") { const n = host.querySelector('[data-n="' + r.d.k + '"]'); if (n) n.value = r.v.toFixed(dec(r.d.step)); }
+    cb.set(r.d.k, r.v);
+  });
+  host.addEventListener("change", () => cb.commit());
+  host.addEventListener("click", (e) => { const b = e.target.closest("[data-roll]"); if (b) cb.roll(b.dataset.roll); });
+  host.addEventListener("toggle", (e) => { const g = e.target.dataset && e.target.dataset.g; if (g) open[g] = e.target.open; }, true);
+  sync(params);
+  return { sync: sync };
+}

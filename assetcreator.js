@@ -1,0 +1,43 @@
+/* Asset Creator – Lader (seit v0.1).
+   3D-Werkzeug für eigene Assets mit GLB-Export. Jeder Editor (Tree Creator, später Building Creator, Auto …) ist eine eigene Datei
+   in assetcreator/src/editors/. Die Startseite lädt nur diese Datei; die Module liegen im Ordner assetcreator/ und Three.js kommt aus lib/three/.
+   Import-Map gemeinsam mit den anderen 3D-Apps (window.CSImport): jedes Modul ("ac/…") bekommt den Cache-Stempel der Startseite.
+   Neuer Editor: Datei in editors/, Zeile in editors/index.js, Zeile in MODULES.
+   Aufbau: assetcreator/LIESMICH.md */
+(function () {
+  var MODULES = [
+    "core.js",             // Namensraum, Texte (L2), Zufall, Farben, Editor-Register
+    "mesh.js",             // gemeinsames Netz-Format (Positionen, Normalen, Vertex-Farben), Röhren, Kugeln
+    "glb.js",              // GLB-Export (glTF 2.0 binär)
+    "store.js",            // Autospeicher im Browser, Projektdateien
+    "viewport.js",         // 3D-Ansicht mit Bahnkamera
+    "panel.js",            // Einstellungs-Leiste aus dem Parameter-Schema
+    "editors/tree.js",     // Tree Creator (seit v0.1)
+    "editors/index.js",    // Liste der Editoren
+    "main.js"              // Hülle: Leiste, Editor-Wechsel, Export, Autospeicher
+  ];
+  var stamp = "";
+  try { var m = /[?&]v=([^&]+)/.exec(document.currentScript.src); if (m) stamp = m[1]; } catch (e) {}
+  var q = stamp ? "?v=" + stamp : "", host = null, mod = null, token = 0;
+  var CS = window.CSImport || (window.CSImport = { map: {}, done: false,
+    add: function (o) { for (var k in o) if (!(k in this.map)) this.map[k] = o[k]; },
+    ensure: function () { if (this.done) return; this.done = true; var s = document.createElement("script"); s.type = "importmap"; s.textContent = JSON.stringify({ imports: this.map }); document.head.appendChild(s); } });
+  (function () {
+    var imp = { "three": "./lib/three/three.module.min.js" + q, "three/addons/": "./lib/three/addons/" };
+    MODULES.forEach(function (f) { imp["ac/" + f] = "./assetcreator/src/" + f + q; });
+    CS.add(imp);
+  })();
+  function fail(el, e) {
+    el.innerHTML = '<div style="padding:40px 20px;color:#bbb;text-align:center;font:600 15px system-ui">' +
+      "Asset Creator konnte nicht geladen werden. / Asset Creator could not be loaded.<br>" + String((e && e.message) || e) + "</div>";
+  }
+  window.AssetCreator = {
+    mount: function (el, lang) {
+      host = el; var my = ++token;
+      CS.ensure();
+      import("ac/main.js").then(function (m) { mod = m; if (host === el && my === token) m.mount(el, lang, stamp); }).catch(function (e) { if (host === el) fail(el, e); });
+    },
+    unmount: function () { token++; if (mod) mod.unmount(); host = null; },
+    _debug: function () { return mod && mod._debug ? mod._debug() : null; }
+  };
+})();
