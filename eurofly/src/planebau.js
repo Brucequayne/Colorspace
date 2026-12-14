@@ -16,7 +16,7 @@ import { RIM_STILE, RIM_DEF, istFelgenFlaeche, flMitte, ekey, EPS_X, kantenMap, 
 import { jetPreset } from "ef/jetsound.js";
 import { Flex, flexHinges, halbSpann, loopStellen, flexAuto, flexHinzu, nachgiebig } from "ef/wingflex.js";
 import { reifenGruppen, istProp, propParams, propOffset, propGeo, propNode, setzeAnzahl, PROP_DEF, glatt, RIM_FAN, ENG_X, fanFlaecheGedreht, beinLage, einfahrLage, EIN_BUG, EIN_HAUPT, startRumpf, startFluegel, startTriebwerk, rundeModell, gedreht, istFanFlaeche, triebwerkGeo, alleTriebwerke, alleBeine, masse, beinGeo, BEIN_MAT, anzahlTriebwerke, neuesTeil } from "ef/planemesh.js";
-import { teile, teilPruefen, achse, achseAuto, winkel, TeilAnim, STUFEN, STUFEN_TXT, WINKEL_DEF, WINKEL_MAX } from "ef/klappen.js";
+import { teile, teilPruefen, achse, achseAuto, achseFest, achseAbs, winkel, TeilAnim, STUFEN, STUFEN_TXT, WINKEL_DEF, WINKEL_MAX } from "ef/klappen.js";
 const specAusModell = () => null;   /* Flugzeug: keine Auto-Physikwerte aus dem Modell */
 
 addTexts({
@@ -80,6 +80,9 @@ addTexts({
   ptAx: L2("Drehachse (magenta Linie, Pfeil = positive Richtung)", "Rotation axis (magenta line, arrow = positive direction)"), ptZi: L2("Achse innen: vor/zurück (z)", "Axis inner end: forward/back (z)"), ptZo: L2("Achse außen: vor/zurück (z)", "Axis outer end: forward/back (z)"), ptYi: L2("Achse innen: Höhe (y)", "Axis inner end: height (y)"), ptYo: L2("Achse außen: Höhe (y)", "Axis outer end: height (y)"), ptAuto: L2("Achse automatisch (vordere Kante)", "Axis automatic (front edge)"),
   ptWin: L2("Winkel je Stufe", "Angle per stage"), ptWinF: L2("Positiv = Hinterkante nach unten.", "Positive = trailing edge down."), ptWinB: L2("Positiv = Hinterkante nach oben.", "Positive = trailing edge up."), ptStufe: L2("Stufe", "Stage"),
   ptVor: L2("Vorschau", "Preview"), ptVorF: L2("Klappenhebel", "Flap lever"), ptVorB: L2("Luftbremsen-Hebel", "Airbrake lever"), ptDel: L2("Teil löschen", "Delete part"),
+  ptAxHint: L2("Nur das Teil ist sichtbar. Lege die Drehachse fest (magenta Linie) und prüfe sie mit dem Vorschau-Hebel oben. „Achse bestätigen“ blendet das Flugzeug wieder ein und sperrt die Achse: Sie wandert dann mit, wenn du das Teil verschiebst oder skalierst.", "Only the part is visible. Set the rotation axis (magenta line) and check it with the preview lever above. “Confirm axis” shows the aircraft again and locks the axis: it then moves along when you move or scale the part."),
+  ptFest: L2("Achse bestätigen", "Confirm axis"), ptEdit: L2("Achse bearbeiten", "Edit axis"), ptLocked: L2("Achse ist gesperrt und wandert mit dem Teil.", "Axis is locked and moves with the part."), ptNotLocked: L2("Achse ist nicht an das Teil gebunden. „Achse bearbeiten“ und bestätigen, damit sie mitwandert.", "Axis is not tied to the part. Use “Edit axis” and confirm so that it moves along."),
+  ptAngle: L2("Winkel", "angle"), ptSlide: L2("Verschiebung nach hinten", "slide backwards"), ptSlHint: L2("Die Verschiebung fährt das Teil zusätzlich nach hinten (+) oder vorne (−), zum Beispiel für Fowler-Klappen. Die Stufe 0 ist die eingefahrene Lage.", "The slide also moves the part backwards (+) or forwards (−), for example for Fowler flaps. Stage 0 is the retracted position."),
   ptReset: L2("Teil zurücksetzen", "Reset part"),
   fxH: L2("Flügelbiegung", "Wing flex"), fxN: L2("{n} Biegepunkte", "{n} hinges"),
   fxHint: L2("Der Flügel bleibt ein Netz, wird aber an den Biegepunkten in Abschnitte geteilt. Jeder Punkt hat eine größte Biegung und eine Material-Stärke. Mit mehr Loop Cuts als Biegepunkten wird die Biegekurve feiner. Nur Optik: Die Biegung kommt aus Auftrieb, Gewicht, Triebwerken und Kerosin und wirkt nicht auf den Flug.", "The wing stays one mesh but is split into sections at the hinges. Each hinge has a maximum bend and a material strength. More loop cuts as hinges give a finer bend curve. Visual only: the bend comes from lift, weight, engines and fuel and does not affect flight."),
@@ -108,7 +111,7 @@ export class Bau {
   constructor(ed) {
     this.ed = ed; this.eng = ed.eng; this.g = new THREE.Group(); ed.stage.add(this.g);
     this.ziel = "body"; this.engI = 0; this.modus = 3; this.sel = new Set(); this.op = null; this.undoS = []; this.redoS = []; this.xray = false; this.road = true;
-    this.gleiten = !!(store.get(KEYS.ui, {}).gleiten); this.einVor = 0; this.flexSel = 0; this.flexVor = "aus"; this.fx = null; this.vorF = 0; this.vorB = 0; this.teilObjs = [];   /* v0.12: auf der Oberfläche gleiten, Vorschau Einfahren */
+    this.gleiten = !!(store.get(KEYS.ui, {}).gleiten); this.einVor = 0; this.flexSel = 0; this.flexVor = "aus"; this.fx = null; this.vorF = 0; this.vorB = 0; this.teilObjs = []; this.achsMod = false;   /* achsMod: Achse festlegen, nur das Teil sichtbar (v0.22.1) */   /* v0.12: auf der Oberfläche gleiten, Vorschau Einfahren */
     { const u = store.get(KEYS.ui, {}).prop || {}; this.prop = !!u.on; this.propR = clamp(+u.r || 3, 0.05, 30); this.propH = clamp(u.h == null ? 0.2 : +u.h, 0, 1); }   // Proportional Editing (v0.11)
     this.propRing = null;
     this.cam = { yaw: 0.85, pitch: 0.32, dist: 62, t: new THREE.Vector3(0, 3, 0) };
@@ -119,9 +122,11 @@ export class Bau {
     this.strasse(); this.rebuild();
   }
   get d() { return this.ed.d; }
-  reset() { this.cancel(); this.sel = new Set(); this.undoS = []; this.redoS = []; this.ziel = "body"; this.engI = 0; this.rebuild(); }
+  reset() { this.cancel(); this.achsMod = false; this.sel = new Set(); this.undoS = []; this.redoS = []; this.ziel = "body"; this.engI = 0; this.rebuild(); }
   get m() { return this.d.mdl; }
   get istTeil() { return /^pt\d+$/.test(this.ziel); }   /* Klappe oder Luftbremse (v0.22): ziel "pt0", "pt1", … */
+  get achsNur() { return !!(this.achsMod && this.istTeil && this.teil); }
+  achseBestaetigen() { const q = this.teil; if (q) achseFest(q); this.achsMod = false; }
   get teil() { return this.istTeil ? teile(this.m)[+this.ziel.slice(2)] || null : null; }
   zielMesh(o) { return this.istTeil ? (o.parts || [])[+this.ziel.slice(2)] : o[this.ziel]; }
   get mesh() { if (this.istTeil) { const q = this.teil; if (q) return q; this.ziel = "wing"; } return this.m[this.ziel]; }
@@ -152,10 +157,11 @@ export class Bau {
     this.clear(this.solid); const m = this.m, rn = this.eng.renderer;
     const add = (G, x, y, z) => { G.mats.forEach((mm) => { mm.side = THREE.DoubleSide; mm.polygonOffset = true; mm.polygonOffsetFactor = 1; mm.polygonOffsetUnits = 1; if (this.xray) { mm.transparent = true; mm.opacity = 0.35; mm.depthWrite = false; } }); const o = new THREE.Mesh(G.geo, G.mats); o.position.set(x, y, z); o.castShadow = !this.xray; o.receiveShadow = true; this.solid.add(o); return o; };
     /* seit v0.13 glatt schattiert wie im Spiel (runde Teile glatt, Kanten über 35° scharf) */
-    const fx = this.fx = flexHinges(m).length ? new Flex(this.d) : null;   /* Flügelbiegung (v0.21): Vorschau mit dem gleichen Shader wie im Spiel */
-    ["body", "wing", "htail", "vtail"].forEach((k) => { const G = glatt(bodyGeo({ body: m[k], archOn: false }, rn)); if (k === "wing" && fx) G.mats.forEach((mm) => fx.patch(mm, false)); const o = add(G, 0, 0, 0); if (k === "wing" && fx) o.customDepthMaterial = fx.tiefe(); });
+    const nur = this.achsNur, fx = this.fx = !nur && flexHinges(m).length ? new Flex(this.d) : null;   /* Flügelbiegung (v0.21): Vorschau mit dem gleichen Shader wie im Spiel */
+    if (!nur) ["body", "wing", "htail", "vtail"].forEach((k) => { const G = glatt(bodyGeo({ body: m[k], archOn: false }, rn)); if (k === "wing" && fx) G.mats.forEach((mm) => fx.patch(mm, false)); const o = add(G, 0, 0, 0); if (k === "wing" && fx) o.customDepthMaterial = fx.tiefe(); });
     this.teilObjs = [];   /* Klappen und Luftbremsen (v0.22): gleiche Shader wie im Spiel, Drehung über Vorschau-Regler */
-    teile(m).forEach((q) => { const an = new TeilAnim(q, fx ? fx.uni : null), G = glatt(bodyGeo({ body: q, archOn: false }, rn)); G.mats.forEach((mm) => an.patch(mm, false)); const o = add(G, 0, 0, 0); o.customDepthMaterial = an.tiefe(); this.teilObjs.push(an); });
+    teile(m).forEach((q) => { if (nur && q !== this.teil) return; const an = new TeilAnim(q, fx ? fx.uni : null), G = glatt(bodyGeo({ body: q, archOn: false }, rn)); G.mats.forEach((mm) => an.patch(mm, false)); const o = add(G, 0, 0, 0); o.customDepthMaterial = an.tiefe(); this.teilObjs.push(an); });
+    if (nur) { this.teileVorschau(); this.camMark(); this.kaefig(); return; }   /* Achse festlegen: nur das Teil zeigen */
     const eg = [null, null], pg = [null, null], prop = istProp(m), pr = propParams(m), po = propOffset(m);
     alleTriebwerke(m).forEach((e) => {
       const k = e.sx ? 1 : 0;
@@ -241,7 +247,7 @@ export class Bau {
     else M.f.forEach((f, fi) => { if (f.v.every((i) => vs.has(i))) ns.add(fi); });
     this.modus = n; this.sel = ns; this.kaefig(); this.ed.panel();
   }
-  setZiel(z) { if (z === this.ziel) return; this.cancel(); this.ziel = z; this.sel = new Set(); this.rebuild(); this.ed.panel(); }
+  setZiel(z) { if (z === this.ziel) return; if (this.achsNur) this.achseBestaetigen(); this.achsMod = false; this.cancel(); this.ziel = z; this.sel = new Set(); this.rebuild(); this.ed.panel(); }
   rect() { return this.eng.renderer.domElement.getBoundingClientRect(); }
   scr(v) { const r = this.rect(), p = v.clone().project(this.eng.camera); return { x: (p.x + 1) / 2 * r.width + r.left, y: (1 - p.y) / 2 * r.height + r.top, z: p.z }; }
   rayAt(x, y) { const r = this.rect(); this.ray.setFromCamera(new THREE.Vector2((x - r.left) / r.width * 2 - 1, -(y - r.top) / r.height * 2 + 1), this.eng.camera); return this.ray; }
@@ -588,7 +594,7 @@ export class Bau {
     const sl = (k, lab, mn, mx, st, v, u) => '<label class="ef-row"><span>' + t(lab) + ' <em id="cbv-' + k + '">' + fmt(v, st) + u + '</em></span><input type="range" data-cb="' + k + '" min="' + mn + '" max="' + mx + '" step="' + st + '" value="' + v + '"></label>';
     const btn = (a, lab, key) => '<button data-cba="' + a + '">' + t(lab) + (key ? " <kbd>" + key + "</kbd>" : "") + "</button>";
     let h = "<h4>" + t("cbEdit") + "</h4>" + seg("cbz", [["body", "cbBody"], ["wing", "cbWing"], ["htail", "cbHT"], ["vtail", "cbVT"], ["eng", "cbEng"], ["tf", "cbTF"], ["tr", "cbTR"]], this.ziel);
-    h += this.teileHtml(seg, btn, sl);
+    h += this.teileHtml(seg, btn, sl); if (this.achsNur) h += this.teilHtml(sl, btn);   /* Achse festlegen: Einstellungen gleich oben */
     h += "<h4>" + t("cbSel") + ' <small class="ef-dim">' + t("cbN").replace("{n}", this.sel.size) + "</small></h4>" + seg("cbm", [[1, "cbV"], [2, "cbE"], [3, "cbF"]], this.modus);
     h += "<h4>" + t("cbTools") + '</h4><div class="ef-cbtools">' + btn("loop", "cbLoop", "Strg+R") + btn("ext", "cbExt", "E") + btn("move", "cbMove", "G") + btn("scale", "cbScale", "S") + btn("del", "cbDel", "X") + btn("all", "cbAll", "A") + btn("flip", "cbFlip") + "</div>" +
       '<p class="ef-dim ef-cbp">' + t("cbAxis") + "</p>";
@@ -612,7 +618,7 @@ export class Bau {
       h += '<div class="ef-cbtools">' + btn("eadd", "cbEAdd") + (E.length > 1 ? btn("edel", "cbEDel") : "") + btn("eplace", "cbEPlace") + "</div>";
     }
     if (this.ziel === "wing") h += this.flexHtml(sl, btn);
-    if (this.istTeil && this.teil) h += this.teilHtml(sl, btn);
+    if (this.istTeil && this.teil && !this.achsNur) h += this.teilHtml(sl, btn);
     h += "<h4>" + t("cbWheels") + "</h4>" + sl("xf", "cbXF", 0, 1.5, 0.01, m.wf[0], " m") + sl("zf", "cbZF", -40, 40, 0.05, m.wf[1], " m") + sl("xr", "cbXR", 0.3, 12, 0.01, m.wr[0], " m") + sl("zr", "cbZR", -40, 40, 0.05, m.wr[1], " m") + sl("gy", "cbGY", 0.8, 8, 0.05, m.gy, " m") +
       '<div class="ef-cbtools">' + btn("place", "cbPlace") + btn("tdup", "cbTdup") + btn("f2r", "cbF2R") + btn("r2f", "cbR2F") + "</div>";
     if (this.ziel === "tf" || this.ziel === "tr") {   /* seit v0.12: eingefahrene Lage je Fahrwerk */
@@ -660,12 +666,17 @@ export class Bau {
     if (L.some((q) => q.t === "brake")) h += sl("pv.b", "ptVorB", 0, 100, 1, Math.round(this.vorB * 100), " %");
     return h;
   }
-  /* Einstellungen des gewählten Teils: Typ, Achse, Winkel je Stufe, Vorschau */
+  /* Einstellungen des gewählten Teils: Typ, Achse (festlegen oder bearbeiten), Winkel und Verschiebung je Stufe */
   teilHtml(sl, btn) {
-    const q = this.teil, A = q.ax || achseAuto(q), S = STUFEN[q.t], TX = STUFEN_TXT[q.t], rg = WINKEL_MAX[q.t], bb = bodyBox(q), z0 = Math.floor((bb.z0 - 3) * 10) / 10, z1 = Math.ceil((bb.z1 + 3) * 10) / 10, y0 = Math.floor((bb.y0 - 1.5) * 10) / 10, y1 = Math.ceil((bb.y1 + 1.5) * 10) / 10;
-    let h = "<h4>" + esc(q.n) + ' <small class="ef-dim">' + t(q.t === "flap" ? "ptFlap" : "ptBrake") + "</small></h4>" + '<div class="ef-cbtools">' + btn("pttyp", "ptTypW") + btn("ptdel", "ptDel") + "</div>";
-    h += "<h4>" + t("ptAx") + "</h4>" + sl("pt.zi", "ptZi", z0, z1, 0.02, A.zi, " m") + sl("pt.zo", "ptZo", z0, z1, 0.02, A.zo, " m") + sl("pt.yi", "ptYi", y0, y1, 0.02, A.yi, " m") + sl("pt.yo", "ptYo", y0, y1, 0.02, A.yo, " m") + btn("ptauto", "ptAuto");
-    h += "<h4>" + t("ptWin") + '</h4><p class="ef-dim ef-cbp">' + t(q.t === "flap" ? "ptWinF" : "ptWinB") + "</p>" + S.map((s, i) => sl("pt.a" + i, "ptStufe", rg[0], rg[1], 0.5, q.a[i], "°").replace(t("ptStufe"), t("ptStufe") + " " + TX[i])).join("");
+    const q = this.teil, S = STUFEN[q.t], TX = STUFEN_TXT[q.t], rg = WINKEL_MAX[q.t];
+    let h = "<h4>" + esc(q.n) + ' <small class="ef-dim">' + t(q.t === "flap" ? "ptFlap" : "ptBrake") + "</small></h4>";
+    if (this.achsNur) {   /* Achse festlegen (v0.22.1): Flugzeug ausgeblendet, Achse über vier Regler, danach bestätigen */
+      const A = q.ax || achseAuto(q), bb = bodyBox(q), z0 = Math.floor((bb.z0 - 3) * 10) / 10, z1 = Math.ceil((bb.z1 + 3) * 10) / 10, y0 = Math.floor((bb.y0 - 1.5) * 10) / 10, y1 = Math.ceil((bb.y1 + 1.5) * 10) / 10;
+      h += '<p class="ef-cbp">' + t("ptAxHint") + "</p>" + sl("pt.zi", "ptZi", z0, z1, 0.02, A.zi, " m") + sl("pt.zo", "ptZo", z0, z1, 0.02, A.zo, " m") + sl("pt.yi", "ptYi", y0, y1, 0.02, A.yi, " m") + sl("pt.yo", "ptYo", y0, y1, 0.02, A.yo, " m") + '<div class="ef-cbtools">' + btn("ptauto", "ptAuto") + btn("ptfest", "ptFest") + "</div>";
+      return h;
+    }
+    h += '<div class="ef-cbtools">' + btn("ptedit", "ptEdit") + btn("pttyp", "ptTypW") + btn("ptdel", "ptDel") + '</div><p class="ef-dim ef-cbp">' + t(q.ar ? "ptLocked" : "ptNotLocked") + "</p>";
+    h += "<h4>" + t("ptWin") + '</h4><p class="ef-dim ef-cbp">' + t(q.t === "flap" ? "ptWinF" : "ptWinB") + " " + t("ptSlHint") + "</p>" + S.map((s, i) => sl("pt.a" + i, "ptStufe", rg[0], rg[1], 0.5, q.a[i], "°").replace(t("ptStufe"), t("ptStufe") + " " + TX[i] + ": " + t("ptAngle")) + sl("pt.s" + i, "ptStufe", -2, 4, 0.01, q.s[i] || 0, " m").replace(t("ptStufe"), t("ptStufe") + " " + TX[i] + ": " + t("ptSlide"))).join("");
     return h;
   }
   flexHtml(sl, btn) {
@@ -727,11 +738,13 @@ export class Bau {
     else if (a === "ehide") { const k = this.ziel === "tf" ? "rf" : "rm"; this.snap(); this.m[k] = einfahrLage(this.m, this.ziel === "tf"); this.m[k].hide = !this.m[k].hide; this.fertig(); this.ed.panel(); }
     else if (a === "glon" || a === "gloff") { this.gleitenSetzen(a === "glon"); }
     else if (a === "ptnew_flap" || a === "ptnew_brake") {
-      const typ = a.slice(6); this.snap(); if (!Array.isArray(this.m.parts)) this.m.parts = []; const nr = this.m.parts.filter((q) => q.t === typ).length; this.m.parts.push(neuesTeil(this.m, typ, nr)); this.ziel = "pt" + (this.m.parts.length - 1); this.sel = new Set(); this.fertig(); this.ed.panel();
+      const typ = a.slice(6); this.snap(); if (!Array.isArray(this.m.parts)) this.m.parts = []; const nr = this.m.parts.filter((q) => q.t === typ).length; this.m.parts.push(neuesTeil(this.m, typ, nr)); this.ziel = "pt" + (this.m.parts.length - 1); this.achsMod = true; this.sel = new Set(); this.fertig(); this.ed.panel();
     }
     else if (a === "ptdel") { const i = +this.ziel.slice(2); if (this.teil) { this.snap(); this.m.parts.splice(i, 1); if (!this.m.parts.length) delete this.m.parts; this.ziel = "wing"; this.sel = new Set(); this.fertig(); this.ed.panel(); } }
-    else if (a === "pttyp") { const q = this.teil; if (q) { this.snap(); q.t = q.t === "flap" ? "brake" : "flap"; q.a = WINKEL_DEF[q.t].slice(); q.n = (q.t === "flap" ? "Klappe " : "Airbrake ") + (+this.ziel.slice(2) + 1); this.fertig(); this.ed.panel(); } }
-    else if (a === "ptauto") { const q = this.teil; if (q) { this.snap(); q.ax = achseAuto(q); this.fertig(); this.ed.panel(); } }
+    else if (a === "pttyp") { const q = this.teil; if (q) { this.snap(); q.t = q.t === "flap" ? "brake" : "flap"; q.a = WINKEL_DEF[q.t].slice(); q.s = []; teilPruefen(q); q.n = (q.t === "flap" ? "Klappe " : "Airbrake ") + (+this.ziel.slice(2) + 1); this.fertig(); this.ed.panel(); } }
+    else if (a === "ptauto") { const q = this.teil; if (q) { this.snap(); q.ax = achseAuto(q); delete q.ar; this.fertig(); this.ed.panel(); } }
+    else if (a === "ptfest") { if (this.teil) { this.snap(); this.achseBestaetigen(); this.fertig(); this.ed.panel(); } }
+    else if (a === "ptedit") { const q = this.teil; if (q) { this.snap(); const A = achseAbs(q); q.ax = { zi: Math.round(A.zi * 100) / 100, zo: Math.round(A.zo * 100) / 100, yi: Math.round(A.yi * 100) / 100, yo: Math.round(A.yo * 100) / 100 }; delete q.ar; this.achsMod = true; this.fertig(); this.ed.panel(); } }
     else if (/^fxs_\d+$/.test(a)) { this.flexSel = +a.slice(4); this.kaefig(); this.ed.panel(); }
     else if (/^fxv_/.test(a)) { this.flexVor = a.slice(4); this.flexVorschau(); this.ed.panel(); }
     else if (a === "fxadd") {
@@ -774,8 +787,8 @@ export class Bau {
     }
     if (k.indexOf("pt.") === 0 || k.indexOf("pv.") === 0) {   /* Klappen und Luftbremsen (v0.22): Achse, Winkel, Vorschau ohne neues Netz */
       if (k === "pv.f") this.vorF = v / 100; else if (k === "pv.b") this.vorB = v / 100;
-      else { const q = this.teil; if (!q) return true; if (!this.inputUndo) { this.snap(); this.inputUndo = true; } clearTimeout(this.inT); this.inT = setTimeout(() => { this.inputUndo = false; }, 600); const kk = k.slice(3); if (/^a\d+$/.test(kk)) q.a[+kk.slice(1)] = v; else { if (!q.ax) q.ax = achseAuto(q); q.ax[kk] = v; } this.teilObjs.forEach((an) => an.init()); this.kaefig(); this.ed.modellGeaendert(true); }
-      const em5 = this.ed.root.querySelector('[id="cbv-' + k + '"]'); if (em5) em5.textContent = k === "pv.f" || k === "pv.b" ? Math.round(v) + " %" : /^pt\.a/.test(k) ? fmt(v, 0.5) + "°" : fmt(v, 0.02) + " m";
+      else { const q = this.teil; if (!q) return true; if (!this.inputUndo) { this.snap(); this.inputUndo = true; } clearTimeout(this.inT); this.inT = setTimeout(() => { this.inputUndo = false; }, 600); const kk = k.slice(3); if (/^a\d+$/.test(kk)) q.a[+kk.slice(1)] = v; else if (/^s\d+$/.test(kk)) q.s[+kk.slice(1)] = v; else { if (!q.ax) q.ax = achseAuto(q); q.ax[kk] = v; } this.teilObjs.forEach((an) => an.init()); this.kaefig(); this.ed.modellGeaendert(true); }
+      const em5 = this.ed.root.querySelector('[id="cbv-' + k + '"]'); if (em5) em5.textContent = k === "pv.f" || k === "pv.b" ? Math.round(v) + " %" : /^pt\.a/.test(k) ? fmt(v, 0.5) + "°" : /^pt\.s/.test(k) ? fmt(v, 0.01) + " m" : fmt(v, 0.02) + " m";
       this.teileVorschau(); return true;
     }
     if (k.indexOf("fx.") === 0) {   /* Biegepunkt-Werte (v0.21): kein neues Netz nötig */
