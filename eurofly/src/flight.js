@@ -477,6 +477,7 @@ export class Flight {
       const wz = this.fuel > 0 && !this.crashed ? 5 + 60 * this.n : 0; this.propW = (this.propW || 0) + (wz - (this.propW || 0)) * Math.min(1, dt * 0.8);
       P.props.forEach((pp) => { pp.a += pp.dir * this.propW * dt; pp.rotor.rotation.z = pp.a; pp.disc.material.opacity = clamp((this.propW - 18) / 30, 0, 1) * 0.3; });
     }
+    if (P.teile) P.teile.forEach((q) => q.setze(q.pt.t === "flap" ? this.flaps : this.sb));   /* Klappen und Luftbremsen (v0.22) */
     if (P.flex) {   /* Flügelbiegung (v0.21): nur Optik. Auf den Rädern trägt der Rumpf, in der Luft folgt das Gewicht des Flügels dem Lastvielfachen */
       const gf = this.legs.reduce((q, S) => q + (S.on ? 1 : 0), 0) / Math.max(1, this.legs.length), nA = this.crashed ? 0 : clamp(this.nA || 0, -2, 6);
       P.flex.step(Math.min(dt, 0.1), nA, nA * (1 - gf) + gf, this.masse, this.fuel * KEROSIN);

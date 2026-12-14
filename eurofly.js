@@ -42,6 +42,7 @@
     "flight.js",      // Testflug: Flugmodell, Fahrwerk, Hebel, künstlicher Horizont
     "stadtui.js",     // Editor-Werkzeuge Infrastruktur und Stadtfläche (seit v0.17)
     "wingflex.js",    // Flügelbiegung (seit v0.21)
+    "klappen.js",     // Klappen und Luftbremsen (seit v0.22)
     "welt.js",        // Welt aus Kacheln (seit v0.20)
     "procveg.js",     // prozedurale Vegetation aus der Bodenart (seit v0.19)
     "terrainimport.js",   // Gelände-Import aus Höhenkarte und Biome-Maske (seit v0.19)

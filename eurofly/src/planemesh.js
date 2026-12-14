@@ -12,7 +12,8 @@
 // (carmesh.js felgeTris) erwartet Flächen in der Ebene x = konstant – deshalb wird das Triebwerk für die Felge um 90° gedreht
 // (p' = [z, y, −x]), die Felge dort gebaut und das Ergebnis zurückgedreht. So schaut der „Fan“ nach vorne.
 import * as THREE from "three";
-import { Flex, flexHinges } from "ef/wingflex.js";
+import { Flex, flexHinges, halbSpann } from "ef/wingflex.js";
+import { TeilAnim, teile, teilPruefen, achseAuto } from "ef/klappen.js";
 import { flNormal, meshTris, bodyGeo, tireGeo, geoAus, cylTire, reifenMass, bodyBox, istFelgenFlaeche, feinReifen, cloneMesh, felgeTris } from "ef/carmesh.js";
 
 const r3 = (v) => Math.round(v * 1000) / 1000;
@@ -81,6 +82,20 @@ export function fluegelFlaeche(m) {
 export function startModell() {
   return { v: 1, body: startRumpf(), wing: startFluegel(), htail: startHoehenleitwerk(), vtail: startSeitenleitwerk(), eng: startTriebwerk(), tf: cylTire(0.38, 0.26, 32), tr: cylTire(0.58, 0.42, 48), wf: [0.32, 12.5], wr: [3.6, -1.4], gy: 2.1, engs: [[5.8, 1.35, 2.4]] };
 }
+/* Neue Klappe oder Luftbremse (seit v0.22): flacher Kasten auf dem Flügel, folgt Hinterkante (Klappe) oder Oberseite (Luftbremse) */
+export function neuesTeil(m, typ, nr) {
+  const flap = typ === "flap", b2 = halbSpann(m), cl = {};
+  m.wing.p.forEach((q) => { const k = Math.round(q[0] * 10) / 10, c = cl[k] || (cl[k] = { x: q[0], z0: 1e9, z1: -1e9, y0: 1e9, y1: -1e9 }); c.z0 = Math.min(c.z0, q[2]); c.z1 = Math.max(c.z1, q[2]); c.y0 = Math.min(c.y0, q[1]); c.y1 = Math.max(c.y1, q[1]); });
+  const L = Object.keys(cl).map((k) => cl[k]).sort((a, b) => a.x - b.x), at = (x, key) => {
+    if (x <= L[0].x) return L[0][key]; for (let i = 1; i < L.length; i++) if (x <= L[i].x) { const u = (x - L[i - 1].x) / Math.max(1e-6, L[i].x - L[i - 1].x); return L[i - 1][key] + (L[i][key] - L[i - 1][key]) * u; } return L[L.length - 1][key];
+  };
+  const k = (nr || 0) % 2, x0 = b2 * (flap ? 0.15 + 0.37 * k : 0.45 + 0.1 * k), x1 = x0 + b2 * (flap ? 0.33 : 0.22), P = { c: flap ? "#C9CDD2" : "#B4BAC2", r: 0.5, m: 0.3 }, e = (x) => {
+    const ch = at(x, "z1") - at(x, "z0"), len = Math.min(flap ? 1.8 : 1.5, 0.3 * ch), zb = flap ? at(x, "z0") : at(x, "z0") + 0.35 * ch, ym = (at(x, "y0") + at(x, "y1")) / 2;
+    return flap ? { zb: zb, zf: zb + len, ya: ym - 0.07, yb: ym + 0.07 } : { zb: zb, zf: zb + len, ya: at(x, "y1") + 0.005, yb: at(x, "y1") + 0.09 };
+  }, a = e(x0), b = e(x1), pt = { p: [[x0, a.ya, a.zb], [x1, b.ya, b.zb], [x1, b.yb, b.zb], [x0, a.yb, a.zb], [x0, a.ya, a.zf], [x1, b.ya, b.zf], [x1, b.yb, b.zf], [x0, a.yb, a.zf]], f: [] };
+  face(pt, [1, 2, 6, 5], [1, 0, 0], P); face(pt, [3, 7, 6, 2], [0, 1, 0], P); face(pt, [0, 1, 5, 4], [0, -1, 0], P); face(pt, [4, 5, 6, 7], [0, 0, 1], P); face(pt, [0, 3, 2, 1], [0, 0, -1], P);
+  pt.t = typ; pt.n = (flap ? "Klappe " : "Airbrake ") + ((nr || 0) + 1); pt.ax = achseAuto(pt); return teilPruefen(pt);
+}
 export function normModell(m) {
   if (!m || !m.body) return startModell();
   const o = JSON.parse(JSON.stringify(m)), S = startModell(); o.v = 1;
@@ -88,10 +103,11 @@ export function normModell(m) {
   if (!o.htail || !o.htail.p) o.htail = startHoehenleitwerk(bodyBox(o.body));   /* Flugzeuge aus v0.1: Leitwerke am Ende ihres Rumpfs */
   if (!o.vtail || !o.vtail.p) o.vtail = startSeitenleitwerk(bodyBox(o.body));
   if (!Array.isArray(o.wf)) o.wf = S.wf; if (!Array.isArray(o.wr)) o.wr = S.wr; if (!(o.gy > 0)) o.gy = S.gy;
+  o.parts = (Array.isArray(o.parts) ? o.parts : []).filter((q) => q && Array.isArray(q.p) && Array.isArray(q.f)).map(teilPruefen); if (!o.parts.length) delete o.parts;   /* Klappen und Luftbremsen (v0.22) */
   if (!Array.isArray(o.engs)) o.engs = S.engs; o.engs = o.engs.filter((e) => Array.isArray(e) && e.length === 3);
   return o;
 }
-export function rundeModell(m) { ["body", "wing", "htail", "vtail", "eng", "tf", "tr"].forEach((k) => { const x = m[k]; x.p = x.p.map((q) => q.map(r3)); x.f.forEach((f) => { f.r = r3(f.r); f.m = r3(f.m); }); }); return m; }
+export function rundeModell(m) { ["body", "wing", "htail", "vtail", "eng", "tf", "tr"].concat(teile(m).map((q, i) => i)).forEach((k) => { const x = typeof k === "number" ? m.parts[k] : m[k]; x.p = x.p.map((q) => q.map(r3)); x.f.forEach((f) => { f.r = r3(f.r); f.m = r3(f.m); }); }); return m; }
 
 // ---------- Triebwerk: gedrehte Felge ----------
 const rot = (p) => [p[2], p[1], -p[0]], back = (q) => [-q[2], q[1], q[0]];
@@ -242,7 +258,7 @@ export function flugzeugAusModell(d, renderer) {
   if (!c) {
     const rad = (t, N) => reifenTeile(t).map((w) => ({ c: w.c, R: w.R, g: [tireGeo(feinReifen(w.t, N), renderer, false), tireGeo(feinReifen(w.t, N), renderer, true)] })), tf = rad(m.tf, 32), tr = rad(m.tr, 48);
     c = { prop: istProp(m) ? [propGeo(propParams(m), renderer, false), propGeo(propParams(m), renderer, true)] : null, body: glatt(bodyGeo({ body: m.body, archOn: false }, renderer)), wing: glatt(bodyGeo({ body: m.wing, archOn: false }, renderer)), htail: glatt(bodyGeo({ body: m.htail, archOn: false }, renderer)), vtail: glatt(bodyGeo({ body: m.vtail, archOn: false }, renderer)), eng: [glatt(triebwerkGeo(m.eng, renderer, false, istProp(m) ? true : "weg")), glatt(triebwerkGeo(m.eng, renderer, true, istProp(m) ? true : "weg"))], fans: istProp(m) ? [[], []] : [triebwerkFans(m.eng, renderer, false), triebwerkFans(m.eng, renderer, true)],
-      tf: tf, tr: tr, leg: beinGeo() };
+      tf: tf, tr: tr, leg: beinGeo(), parts: teile(m).map((q) => glatt(bodyGeo({ body: q, archOn: false }, renderer))) };
     CACHE.set(key, c); if (CACHE.size > 4) CACHE.delete(CACHE.keys().next().value);
   }
   const g = new THREE.Group(), add = (G, x, y, z, par) => { const o = new THREE.Mesh(G.geo, G.mats); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; (par || g).add(o); return o; };
@@ -250,6 +266,9 @@ export function flugzeugAusModell(d, renderer) {
   add(c.body, -cg[0], -cg[1], -cg[2]);
   if (fx) { const wo = new THREE.Mesh(c.wing.geo, fx.macheMats(c.wing.mats)); wo.position.set(-cg[0], -cg[1], -cg[2]); wo.castShadow = true; wo.receiveShadow = true; wo.customDepthMaterial = fx.tiefe(); g.add(wo); } else add(c.wing, -cg[0], -cg[1], -cg[2]);
   add(c.htail, -cg[0], -cg[1], -cg[2]); add(c.vtail, -cg[0], -cg[1], -cg[2]);
+  const teileAn = teile(m).map((q, i) => {   /* Klappen und Luftbremsen (v0.22): eigene Material-Kopien, Drehung im Shader */
+    const an = new TeilAnim(q, fx ? fx.uni : null), G = c.parts[i], o = new THREE.Mesh(G.geo, an.macheMats(G.mats)); o.position.set(-cg[0], -cg[1], -cg[2]); o.castShadow = true; o.receiveShadow = true; o.customDepthMaterial = an.tiefe(); g.add(o); return an;
+  });
   const engs = [], props = [], fans = [], pr = propParams(m), po = propOffset(m);
   alleTriebwerke(m).forEach((e) => {
     if (!istProp(m) || pr.gondel) {
@@ -267,7 +286,7 @@ export function flugzeugAusModell(d, renderer) {
     return { node: node, steer: steer, strut: strut, wheel: wheel, tyre: tm, tyres: tyres, A: [b.x - cg[0], m.gy - cg[1], b.z - cg[2]], R: b.R, nose: b.nose, Lr: Lr, spin: 0, ein: einfahrLage(m, b.nose), sx: b.sx && !(b.nose && Math.abs(b.x) < ENG_X), x: b.x };
   });
   if (fx) fx.boden();
-  return { group: g, legs: legs, engs: engs, props: props, fans: fans, M: M, flex: fx };
+  return { group: g, legs: legs, engs: engs, props: props, fans: fans, M: M, flex: fx, teile: teileAn };
 }
 // Propeller-Knoten: drehender Rotor + halbdurchsichtige Scheibe (Bewegungsunschärfe bei hoher Drehzahl)
 export function propNode(G, pr, sx, pos, par) {
