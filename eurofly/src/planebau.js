@@ -662,8 +662,10 @@ export class Bau {
     if (L.length) h += '<div class="ef-seg">' + L.map((q, i) => '<button data-cbz="pt' + i + '" aria-pressed="' + (this.ziel === "pt" + i) + '">' + esc(q.n) + "</button>").join("") + "</div>";
     h += '<div class="ef-cbtools">' + btn("ptnew_flap", "ptNewF") + btn("ptnew_brake", "ptNewB") + "</div>";
     if (!L.length) h += '<p class="ef-dim ef-cbp">' + t("ptNone") + "</p>";
-    if (L.some((q) => q.t === "flap")) h += sl("pv.f", "ptVorF", 0, 100, 1, Math.round(this.vorF * 100), " %");   /* Vorschau-Hebel, wirken auf alle Teile des Typs */
-    if (L.some((q) => q.t === "brake")) h += sl("pv.b", "ptVorB", 0, 100, 1, Math.round(this.vorB * 100), " %");
+    /* Vorschau-Hebel (seit v0.22.2 mit festen Stufen wie im Flug), wirken auf alle Teile des Typs */
+    const stufen = (typ, lab, cur, pre) => '<h4>' + t(lab) + '</h4><div class="ef-seg">' + STUFEN[typ].map((v, i) => '<button data-cba="' + pre + i + '" aria-pressed="' + (Math.abs(v - cur) < 1e-6) + '">' + STUFEN_TXT[typ][i] + "</button>").join("") + "</div>";
+    if (L.some((q) => q.t === "flap")) h += stufen("flap", "ptVorF", this.vorF, "pvf_");
+    if (L.some((q) => q.t === "brake")) h += stufen("brake", "ptVorB", this.vorB, "pvb_");
     return h;
   }
   /* Einstellungen des gewählten Teils: Typ, Achse (festlegen oder bearbeiten), Winkel und Verschiebung je Stufe */
@@ -737,6 +739,7 @@ export class Bau {
     else if (a === "prgondel" || a === "prtip") { this.snap(); const pr = this.m.pr || (this.m.pr = {}), k = a === "prgondel" ? "gondel" : "tip"; pr[k] = !propParams(this.m)[k]; this.fertig(); this.ed.panel(); }
     else if (a === "ehide") { const k = this.ziel === "tf" ? "rf" : "rm"; this.snap(); this.m[k] = einfahrLage(this.m, this.ziel === "tf"); this.m[k].hide = !this.m[k].hide; this.fertig(); this.ed.panel(); }
     else if (a === "glon" || a === "gloff") { this.gleitenSetzen(a === "glon"); }
+    else if (/^pv[fb]_\d+$/.test(a)) { const i = +a.slice(4); if (a[2] === "f") this.vorF = STUFEN.flap[i]; else this.vorB = STUFEN.brake[i]; this.teileVorschau(); this.ed.panel(); }
     else if (a === "ptnew_flap" || a === "ptnew_brake") {
       const typ = a.slice(6); this.snap(); if (!Array.isArray(this.m.parts)) this.m.parts = []; const nr = this.m.parts.filter((q) => q.t === typ).length; this.m.parts.push(neuesTeil(this.m, typ, nr)); this.ziel = "pt" + (this.m.parts.length - 1); this.achsMod = true; this.sel = new Set(); this.fertig(); this.ed.panel();
     }
