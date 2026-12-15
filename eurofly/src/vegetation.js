@@ -77,7 +77,8 @@ export class Vegetation {
     this.lodMode = "mid"; this.lodD = { value: LOD_ENTF.mid }; this.lodReady = false; this.lodKey = null;
     lodLaden().then((n) => { this.lodReady = n > 0; this.proc.reset(); Object.keys(TYPES).forEach((t) => { if ((LODT[t] || TYPES[t].lodOnly) && this.inst[t].length) this.dirty[t] = true; }); });
   }
-  setQ(q) { q = clamp(+q || 1, 0.05, 1); if (q === this.q) return; this.q = q; this.refresh(true); this.proc.reset(); }
+  setQ(q) { q = clamp(+q || 1, 0.05, 1); const gk = q >= 0.6 ? 2 : 1; if (gk !== (this.grassK || 1)) { this.grassK = gk; if (this.distBase != null) this.setDist(this.distBase); this.proc.last = ""; }   /* v0.23.1: Gras/Wiese bei Hoch und Mittel doppelt so weit sichtbar */
+    if (q === this.q) return; this.q = q; this.refresh(true); this.proc.reset(); }
   /* bleibt Instanz k bei der Dichte q sichtbar? Fester Zufall aus der Lage: beim Umschalten verschwinden immer dieselben Pflanzen */
   keepI(a, k) { if (this.q >= 1) return true; const h = Math.sin(a[k] * 12.9898 + a[k + 1] * 78.233) * 43758.5453; return h - Math.floor(h) < this.q; }
   /* Objekt-Detail der Grafikeinstellung: low = nur LOD, mid = LOD ab 1 km, high = LOD ab 4 km */
@@ -283,7 +284,7 @@ export class Vegetation {
     });
     this.meshes[t] = out.length ? out : null; this.culled = null;
   }
-  setDist(d) { this.dist.value = d > 0 ? d * 2 : 1e6;   /* Gras-Sichtweite doppelt (v0.17.8) */ this.culled = null; }
+  setDist(d) { this.distBase = d; this.dist.value = d > 0 ? d * 2 * (this.grassK || 1) : 1e6;   /* Gras-Sichtweite doppelt (v0.17.8); grassK: Vegetationsdichte Hoch/Mittel nochmal doppelt (v0.23.1) */ this.culled = null; }
   // Kacheln außerhalb der Sichtweite ausblenden (jedes Bild, nur wenn sich die Kamera eine Kachel weit bewegt hat)
   lodCull(cam) {
     const thr = this.lodD.value, H = LOD_TILE / 2;

@@ -81,7 +81,7 @@ export class ProcVeg {
     const V = this.veg, W = V.world, T = W.terrain;
     if (!this.on) { if (this.cells.size) this.reset(); return; }
     const gy = T.heightAt(clamp(cam.x, -T.size / 2, T.size / 2), clamp(cam.z, -T.size / 2, T.size / 2)), alt = cam.y - gy;
-    const Rb = alt > 4500 ? 0 : 1600, Rs = alt > 700 ? 0 : V.limit ? Math.min(Math.max(V.dist.value, 120), 500) : 220;
+    const Rb = alt > 4500 ? 0 : 1600, Rs = alt > 700 ? 0 : V.limit ? Math.min(Math.max(V.dist.value, 120), 900) : 220;   /* v0.23.1: bis 900 m (doppelte Gras-Sichtweite) */
     const key = Math.round(cam.x / 24) + "," + Math.round(cam.z / 24) + "," + Rb + "," + Rs + "," + this.on + this.d + "," + this.wd + "," + (V.q || 1);
     if (key !== this.last) {
       this.last = key; this.R.b = Rb; this.R.s = Rs; this.todo = [];

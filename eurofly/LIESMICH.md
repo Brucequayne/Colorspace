@@ -234,3 +234,7 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **Walddichte** `proc.wd` (0,1–3, `setWD`, JSON `veg.proc.wd`): Faktor auf `p` bei Regel `wald` (Bodenart 2). `p > 1` → `nT = ⌊p⌋ (+1 mit Rest-Wahrscheinlichkeit)` Bäume je Rasterpunkt, weitere mit Versatz ±sp/2, jeder einzeln geprüft (Wasser, Neigung, Straße, Gebäude, Grundstück, Flughafen). Editor-Regler `vprocw` (change).
 - **Vegetationsdichte** (Einstellung `settings.vegDens` low/mid/high, `VEG_Q = { high: 1, mid: 0.6, low: 0.3 }`): `veg.setQ(q)`; Hand-Instanzen per `keepI` (fester Hash aus x/z, gleiche Pflanzen bleiben), prozedural `d · q`. Wirkt auch im Editor.
 - **Datei → Aus dem Spiel laden** zeigt nur `eurofly/maps/` + `STD_FILE` (Testfläche). Import `STRECKEN` aus `editor.js` und `strecken.js` aus der Modulliste entfernt (Datei bleibt im Repo, wird nicht mehr geladen).
+
+## v0.23.1: Kamera zur Kachel, Gras-Sichtweite
+- **`importui.js`**: Knopf `data-imp="jump"` unter dem Kachel-Raster → `impJump()`: `cam.x/z = (i − 2) · KACHEL, (j − 2) · KACHEL`, `dist = 26 000`, `pitch ≥ 1,05`.
+- **`vegetation.js`**: `grassK` (2 bei `setQ(q ≥ 0,6)`, also Hoch/Mittel, sonst 1); `setDist(d)` merkt `distBase` und setzt `dist = d · 2 · grassK`. `procveg.js`: Radius Kleinkram bis 900 m (vorher 500 m).

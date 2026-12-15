@@ -5,7 +5,7 @@ import { PR, clamp, fmt, esc } from "ef/core.js";
 import { LAYERS, rasterFuer, MAP_MAX } from "ef/terrain.js";
 import { pngLesen, meerFinden, vorbereiten, rechnen, vorschau } from "ef/terrainimport.js";
 import { autosave } from "ef/sceneio.js";
-import { RASTER } from "ef/welt.js";
+import { RASTER, KACHEL } from "ef/welt.js";
 
 const tt = (de, en) => (PR.lang === "en" ? en : de);
 const COLS = LAYERS.map((l) => [parseInt(l.c.slice(1, 3), 16), parseInt(l.c.slice(3, 5), 16), parseInt(l.c.slice(5, 7), 16)]);
@@ -35,6 +35,7 @@ export const ImportUI = {
       '<p class="ef-dim">' + tt("Kanten: Meer = Land läuft dort mit unregelmäßigem Rand ins Meer aus, Land = bleibt abgeschnitten.", "Edges: Sea = land fades out into the sea with an irregular coast, Land = stays cut off.") + '</p><div class="ef-groups">' +
       EDGES.map((e, i) => '<button data-imp="edge" data-v="' + i + '" aria-pressed="' + !!o.edge[i] + '">' + tt(e[0], e[1]) + ": " + (o.edge[i] ? tt("Meer", "Sea") : tt("Land", "Land")) + "</button>").join("") + "</div>" +
       '<p class="ef-dim">' + tt("Ziel-Kachel in der Welt (5 × 5, je 24,576 km, ● = belegt, · = Meer):", "Target tile in the world (5 x 5, 24.576 km each, ● = used, · = sea):") + '</p><div style="display:grid;grid-template-columns:repeat(' + RASTER + ',1fr);gap:3px;max-width:240px">' + this.impSlots() + "</div>" +
+      '<div class="ef-btns"><button data-imp="jump">' + tt("📷 Kamera zur gewählten Kachel", "📷 Camera to selected tile") + "</button></div>" +
       '<canvas id="ef-imp-cv" width="240" height="240" style="width:100%;max-width:240px;margin-top:10px;border:1px solid #3A3D42;image-rendering:pixelated' + (I.R ? "" : ";display:none") + '"></canvas>' +
       '<div class="ef-btns ef-col"><button data-imp="go" class="ef-pri"' + (I.R ? "" : " disabled") + ">" + (this.world.tiled ? tt("In Kachel einsetzen", "Put into tile") : tt("Als Kachel-Welt anlegen (ersetzt alles)", "Create tile world (replaces everything)")) + "</button>" + (this.world.tiled && this.world.terrain.tile(I.slot[0], I.slot[1]) ? '<button data-imp="clear">' + tt("Gewählte Kachel leeren (Meer)", "Empty selected tile (sea)") + "</button>" : "") + "</div>";
   },
@@ -43,6 +44,11 @@ export const ImportUI = {
     for (let j = 0; j < RASTER; j++) for (let i = 0; i < RASTER; i++) h += '<button data-imp="slot" data-v="' + i + "," + j + '" aria-pressed="' + (I.slot[0] === i && I.slot[1] === j) + '" title="' + (i + 1) + "/" + (j + 1) + '" style="padding:6px 0">' + (W && W.tile(i, j) ? "●" : "·") + "</button>";
     return h;
   },
+  /* v0.23.1: Editor-Kamera über die gewählte Kachel (Mitte, ganze Kachel im Bild) */
+  impJump() {
+    const I = this.impState(), i = I.slot[0], j = I.slot[1], c = this.cam, h = (RASTER - 1) / 2;
+    c.x = (i - h) * KACHEL; c.z = (j - h) * KACHEL; c.dist = 26000; c.pitch = Math.max(c.pitch || 0, 1.05);
+  },
   impShow() { const I = this.imp; if (!I || !I.R) return; const cv = this.root.querySelector("#ef-imp-cv"); if (cv) vorschau(cv, I.P, I.R, I.ro, COLS); },
   impClick(b) {
     const I = this.impState(), a = b.getAttribute("data-imp");
@@ -50,6 +56,7 @@ export const ImportUI = {
     else if (a === "bm") this.root.querySelector("#ef-imp-b").click();
     else if (a === "edge") { const i = +b.getAttribute("data-v"); I.o.edge[i] = I.o.edge[i] ? 0 : 1; this.impCalc(); this.panel(); }
     else if (a === "slot") { I.slot = b.getAttribute("data-v").split(",").map(Number); this.panel(); }
+    else if (a === "jump") this.impJump();
     else if (a === "clear") this.impClear();
     else if (a === "go") this.impApply();
   },
