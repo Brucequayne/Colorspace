@@ -8,7 +8,7 @@ const open = {};
 export function createPanel(host, ed, params, cb) {
   const html = ed.groups.map((g) => {
     const rows = ed.params.filter((p) => p.g === g.id).map((p) => row(p).replace('<div class="acr', '<div data-row="' + p.k + '" class="acr')).join("");
-    return '<details class="acg" data-g="' + g.id + '"' + ((open[ed.id + g.id] != null ? open[ed.id + g.id] : !g.closed) ? " open" : "") + '><summary>' + esc(tl(g.l)) + '</summary>' + rows + '</details>';
+    return '<details class="acg" data-g="' + g.id + '" data-tab="' + (g.tab || (ed.tabs ? ed.tabs[0].id : "")) + '"' + ((open[ed.id + g.id] != null ? open[ed.id + g.id] : !g.closed) ? " open" : "") + '><summary>' + esc(tl(g.l)) + '</summary>' + rows + '</details>';
   }).join("");
   function row(p) {
       const id = "acp-" + p.k, lab = esc(tl(p.l));
@@ -21,10 +21,11 @@ export function createPanel(host, ed, params, cb) {
   }
   host.innerHTML = html;
 
-  /* Regler je nach Einstellung ein- oder ausblenden (seit v0.13, z. B. je Haustyp) */
+  /* Regler je nach Einstellung ein- oder ausblenden (seit v0.13, z. B. je Haustyp); Reiter (seit v0.16) blenden ganze Gruppen aus */
+  let tab = ed.tabs ? ed.tabs[0].id : "";
   function vis(p) {
     ed.params.forEach((d) => { if (!d.show) return; const el = host.querySelector('[data-row="' + d.k + '"]'); if (el) el.hidden = !d.show(p); });
-    host.querySelectorAll(".acg").forEach((g) => { const rows = g.querySelectorAll("[data-row]"); g.hidden = rows.length > 0 && Array.prototype.every.call(rows, (r) => r.hidden); });
+    host.querySelectorAll(".acg").forEach((g) => { const rows = g.querySelectorAll("[data-row]"); g.hidden = (ed.tabs && g.dataset.tab !== tab) || (rows.length > 0 && Array.prototype.every.call(rows, (r) => r.hidden)); });
   }
 
   function sync(p) {
@@ -59,5 +60,5 @@ export function createPanel(host, ed, params, cb) {
   host.addEventListener("click", (e) => { const b = e.target.closest("[data-roll]"); if (b) cb.roll(b.dataset.roll); });
   host.addEventListener("toggle", (e) => { const g = e.target.dataset && e.target.dataset.g; if (g) open[ed.id + g] = e.target.open; }, true);
   sync(params);
-  return { sync: sync };
+  return { sync: sync, setTab: (id, p) => { tab = id; vis(p); } };
 }

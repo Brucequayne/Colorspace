@@ -390,7 +390,7 @@ registerEditor({
   desc: L2("Steine von Low Poly bis hochdetailliert mit Textur: Steintypen, Grundformen, Schichten, Risse, Kerben und Moos mit dem Pinsel malen.", "Rocks from low poly to highly detailed with textures: rock types, base shapes, layers, cracks, paint notches and moss with a brush."),
   icon: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M8 50l6-20 14-12 16 4 12 14 2 14z" fill="currentColor"/><path d="M28 18l4 14-18 -2M32 32l12-10M32 32l8 18" stroke="var(--c-card)" stroke-width="2.5" fill="none" stroke-linejoin="round"/></svg>',
   groups: [G.gen, G.form, G.surf, G.tex, G.notch, G.moss], params: PARAMS, presets: PRESETS, keep: ["seed", "strokes"], build: build, onParam: onParam,
-  brushes: [{ id: "kerbe", l: L2("Kerben", "Notches") }, { id: "moos", l: L2("Moos", "Moss") }, { id: "weg", l: L2("Radierer", "Eraser") }],
+  brushes: [{ id: "kerbe", l: L2("Kerben", "Notches"), clr: L2("Alle Kerben löschen", "Clear all notches") }, { id: "moos", l: L2("Moos", "Moss"), clr: L2("Alles Moos löschen", "Clear all moss") }, { id: "weg", l: L2("Radierer", "Eraser") }],
   dab: dab, brushRadius: brushRadius,
   palette: [{ k: "size", type: "pct", l: L2("Größe ±", "Size ±"), def: 25, max: 80 }, { k: "stretchY", type: "pct", l: L2("Höhe ±", "Height ±"), def: 15, max: 60 }, { k: "stretchX", type: "pct", l: L2("Breite ±", "Width ±"), def: 15, max: 60 }, { k: "angular", type: "add", l: L2("Kantigkeit ±", "Angularity ±"), def: 0.1, max: 0.5 }]
 });

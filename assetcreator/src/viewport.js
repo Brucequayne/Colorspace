@@ -211,6 +211,7 @@ export function createViewport(host) {
     setBrushRadius(r) { if (paint) { paint.radius = r; if (ring.visible) { ring.scale.setScalar(r); dirty = true; } } },
     get painting() { return !!painting; },
     _hitAt(x, y) { return hitModel({ clientX: x, clientY: y }); },
+    _cam(az, el, dist, t) { cam.az = az; cam.el = el; cam.dist = dist; cam.target.set(t[0], t[1], t[2]); updateCam(); },
     _project(p) { const r = cv.getBoundingClientRect(), q = screenOf(new THREE.Vector3(p[0], p[1], p[2])); return { x: r.left + q[0], y: r.top + q[1] }; }, set onHandle(f) { onHandle = f; }, get dragging() { return !!drag; }, _handleScreen(id) { const g = hGroup.children.find((c) => c.userData.h.id === id); if (!g) return null; const r = cv.getBoundingClientRect(), a = screenOf(g.position.clone()), b = screenOf(g.position.clone().add(new THREE.Vector3(...(g.userData.h.dir || [1, 0, 0])).multiplyScalar(cam.dist * 0.075 * 1.1))); return { x: r.left + b[0], y: r.top + b[1], ax: b[0] - a[0], ay: b[1] - a[1] }; }, fit: fit, resize: resize, opt: opt, canvas: cv,
     render() { renderer.render(scene, camera); },
     dispose() { disposed = true; cancelAnimationFrame(raf); ro.disconnect(); clear(); clearHandles(); if (grid) { grid.geometry.dispose(); grid.material.dispose(); } renderer.dispose(); if (cv.parentNode) cv.parentNode.removeChild(cv); }

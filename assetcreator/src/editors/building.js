@@ -24,12 +24,17 @@ const G = {
   tech: { id: "tech", l: L2("Lüftung, Regenrinnen & Feuerleiter", "Vents, gutters & fire escape"), closed: true },
   roof: { id: "roof", l: L2("Dach", "Roof"), closed: true },
   rass: { id: "rass", l: L2("Dach-Assets", "Roof assets"), closed: true },
-  col: { id: "col", l: L2("Farben", "Colours"), closed: true }
+  col: { id: "col", l: L2("Farben", "Colours"), closed: true },
+  /* Detail-Painter (seit v0.16): eigener Reiter, die Parameter-Gruppen sind dort ausgeblendet */
+  pbr: { id: "pbr", l: L2("Pinsel", "Brush"), tab: "paint" },
+  ivy: { id: "ivy", l: L2("Efeu", "Ivy"), tab: "paint" },
+  brk: { id: "brk", l: L2("Brüche und Löcher", "Breaks and holes"), tab: "paint" }
 };
 /* Sichtbarkeit je Haustyp (seit v0.13) */
 const isHall = (p) => p.btype === "halle", isBlock = (p) => !isHall(p), hasT = (p) => Math.round(p.tiers) > 0, blocky = (p) => isBlock(p) || hasT(p);
 const hasBrick = (p) => p.facade === "ziegel" || (isBlock(p) && p.gfOwn && p.gfFacade === "ziegel"), hasStone = (p) => p.facade === "sandstein" || (isBlock(p) && p.gfOwn && p.gfFacade === "sandstein");
 const procOn = (p) => p.facTex && hasBrick(p) && p.brickMode === "proc", imgOn = (p) => p.facTex && hasBrick(p) && p.brickMode !== "proc";
+const plastery = (p) => p.facade === "putz" || p.facade === "lehm" || (isBlock(p) && p.gfOwn && (p.gfFacade === "putz" || p.gfFacade === "lehm"));
 const topRoof = (p) => (isHall(p) && !hasT(p) ? p.hallRoof : p.roof), pitched = (p) => ["sattel", "walm", "pult", "mansarde", "tonne"].indexOf(topRoof(p)) >= 0;
 const R = (k, g, de, en, min, max, step, def, u, show) => ({ k: k, g: g, type: "range", l: L2(de, en), min: min, max: max, step: step, def: def, u: u || "", show: show });
 const S = (k, g, de, en, def, opts, show) => ({ k: k, g: g, type: "select", l: L2(de, en), def: def, opts: opts.map((o) => ({ v: o[0], l: L2(o[1], o[2]) })), show: show });
@@ -178,8 +183,33 @@ PARAMS.push(
   C("roofColor", "Dach", "Roof", "#5b5550"), C("metalColor", "Rinnen und Technik", "Gutters and equipment", "#8d8f8f"),
   C("fireColor", "Feuerleiter", "Fire escape", "#2a2826"),
   C("brick2Color", "Ziegel: Zweitfarbe", "Bricks: second colour", "#6a3326"), C("mortarColor", "Fugen", "Mortar", "#c3b8a6"),
-  C("roof2Color", "Dach: Zweitfarbe", "Roof: second colour", "#7a3a2a"), C("interiorColor", "Innenraum", "Interior", "#d8cfc0")
+  C("roof2Color", "Dach: Zweitfarbe", "Roof: second colour", "#7a3a2a"), C("interiorColor", "Innenraum", "Interior", "#d8cfc0"),
+
+  /* ---------- Detail-Painter (seit v0.16) ---------- */
+  R("paintR", "pbr", "Pinselgröße (Radius)", "Brush size (radius)", 0.1, 4, 0.05, 0.7, " m"),
+  { k: "strokes", g: "pbr", type: "strokes", l: L2("Pinselstriche", "Brush strokes"), def: [] },
+  R("ivyDensity", "ivy", "Ranken je Meter", "Stems per metre", 0.3, 5, 0.1, 1.6),
+  R("ivyLeaf", "ivy", "Blattgröße", "Leaf size", 0.03, 0.25, 0.005, 0.08, " m"),
+  R("ivyFull", "ivy", "Blattfülle", "Leaf fullness", 0.1, 1, 0.01, 0.75),
+  R("ivyDepth", "ivy", "Dicke des Bewuchses", "Thickness of growth", 0.02, 0.5, 0.01, 0.12, " m"),
+  R("ivyWander", "ivy", "Ranken schlängeln", "Stems meander", 0, 1, 0.01, 0.45),
+  R("ivyBranch", "ivy", "Verzweigung", "Branching", 0, 1, 0.01, 0.55),
+  { k: "ivyColor1", g: "ivy", type: "color", l: L2("Blätter dunkel", "Leaves dark"), def: "#2c5222" },
+  { k: "ivyColor2", g: "ivy", type: "color", l: L2("Blätter hell", "Leaves light"), def: "#6d8f34" },
+  { k: "ivyStemColor", g: "ivy", type: "color", l: L2("Ranken", "Stems"), def: "#5b4a36" },
+  R("breakDepth", "brk", "Tiefe (ab 0,42 m Loch durch die Wand)", "Depth (from 0.42 m hole through the wall)", 0.03, 0.8, 0.01, 0.3, " m"),
+  R("breakLayer", "brk", "Ziegel/Stein bis Tiefe, dahinter Putz", "Bricks/stone down to, plaster behind", 0.05, 0.4, 0.005, 0.15, " m"),
+  R("breakSkin", "brk", "Außenputz-Stärke (Putz, Lehm)", "Render thickness (plaster, clay)", 0.005, 0.06, 0.001, 0.025, " m", plastery),
+  R("breakSpall", "brk", "Putz platzt weiter ab", "Plaster spalls further", 0, 1, 0.01, 0.4, "", plastery),
+  R("breakSharp", "brk", "Ränder: weich ↔ steil", "Edges: soft ↔ steep", 0, 1, 0.01, 0.65),
+  R("breakRough", "brk", "Zackigkeit", "Jaggedness", 0, 1, 0.01, 0.55),
+  R("breakForm", "brk", "Form: breit ↔ hoch", "Shape: wide ↔ tall", -1, 1, 0.01, 0),
+  R("breakLoose", "brk", "Lose und überstehende Steine", "Loose and protruding bricks", 0, 1, 0.01, 0.45),
+  R("breakDebris", "brk", "Schutt am Boden", "Rubble on the ground", 0, 1, 0.01, 0.5),
+  { k: "breakCore", g: "brk", type: "color", l: L2("Putz in der Tiefe", "Plaster in the depth"), def: "#c4bba9" },
+  { k: "breakBrick", g: "brk", type: "color", l: L2("Mauerwerk unter dem Putz", "Masonry under the render"), def: "#8e4f39", show: plastery }
 );
+const PAINT_KEYS = PARAMS.filter((d) => G[d.g] && G[d.g].tab === "paint").map((d) => d.k);
 
 const HALL = { btype: "halle", bays: 8, baysZ: 6, bayW: 6, facade: "metall", tiers: 0, gutters: true, pipeEvery: 2, parapet: 0.7, overhang: 0.3, vents: 3, antennas: 0, chimneys: 0, spires: 0, roofHut: false, waterTank: false, glassVar: 0.15, reveal: 0.12 };
 const PRESETS = [
@@ -367,7 +397,7 @@ function build(p, ctx) {
       }
     }
   }
-  function wallPiece(F, u0, v0, u1, v1, m, gf, r, fl) {
+  function plainPiece(F, u0, v0, u1, v1, m, gf, r, fl) {
     if (u1 - u0 < 0.004 || v1 - v0 < 0.004) return;
     const tx = facTexOf(m);
     if (tx) {
@@ -415,6 +445,379 @@ function build(p, ctx) {
       const cov = holes.filter((h) => h.u0 <= mid && h.u1 >= mid).map((h) => [h.v0, h.v1]).sort((q, r) => q[0] - r[0]);
       let y = 0; cov.forEach((c) => { if (c[0] > y) piece(a, b, y, c[0]); y = Math.max(y, c[1]); }); if (y < H) piece(a, b, y, H);
     }
+  }
+
+  /* ---------- Detail-Painter (seit v0.16): Brüche und Efeu, mit dem Pinsel an die Fassade gemalt ----------
+     Ein Pinselstrich merkt sich Stufe (t), Seite (s) und Lage auf der Fassade (d = [u, v, Radius]).
+     Brüche: ein Tiefenfeld aus allen Tupfern (mit Rauschen) entscheidet je ganzem Stein, ob er fehlt. Steine brechen nie,
+     sie fehlen ganz, stehen lose über oder hängen halb heraus. Schichten von außen nach innen:
+     Ziegel → Ziegel bis "breakLayer" → Putz; Putz/Lehm → Außenputz → verdecktes Mauerwerk → Putz; Beton → Beton mit Bewehrung. */
+  const SKEY = new Map();
+  (p.strokes || []).forEach((s) => {
+    if (!s || !s.d || s.t == null || s.s == null) return;
+    const key = s.t + ":" + s.s; if (!SKEY.has(key)) SKEY.set(key, { brk: [], ivy: [] });
+    const o = SKEY.get(key), q = { u: +s.d[0], v: +s.d[1], r: Math.max(0.05, +s.d[2] || 0.5) };
+    if (s.k === "bruch") o.brk.push(q); else if (s.k === "efeu") o.ivy.push(q);
+  });
+  const PSEED = hash(p.seed | 0, 16016);
+  const h01 = (a, b) => ((hash(hash(PSEED, a | 0), b | 0) >>> 0) / 4294967296);
+  function vn(x, y) {   /* weiches Wertrauschen −1..1 */
+    const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+    const a = h01(ix * 7 + 1, iy), b = h01(ix * 7 + 8, iy), c = h01(ix * 7 + 1, iy + 1), d = h01(ix * 7 + 8, iy + 1);
+    return (a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy) * 2 - 1;
+  }
+  const BSX = Math.exp(-p.breakForm * 0.55), BSY = Math.exp(p.breakForm * 0.55), BSW = 0.04 + (1 - p.breakSharp) * 0.6;
+  const gK = new Geo(), gD = new Geo(), gV = new Geo(), RUST = hex2lin("#6e4630");
+  /* Raster-Index der Tupfer (1-m-Felder): jede Abfrage prüft nur Tupfer in der Nähe */
+  const NOL = [];
+  function mkIdx(L, sc, sx, sy) {
+    const m = new Map();
+    L.forEach((d) => {
+      const eu = d.r * sc * sx + 0.05, ev = d.r * sc * sy + 0.05;
+      for (let i = Math.floor(d.u - eu); i <= Math.floor(d.u + eu); i++) for (let j = Math.floor(d.v - ev); j <= Math.floor(d.v + ev); j++) { const k = i * 100003 + j; let a = m.get(k); if (!a) m.set(k, (a = [])); a.push(d); }
+    });
+    return { list: L, m: m };
+  }
+  const near = (X, u, v) => X.m.get(Math.floor(u) * 100003 + Math.floor(v)) || NOL;
+  /* Abdeckung: > 0 heißt "hier ist ein Bruch" */
+  function covAt(X, u, v) {
+    const L = near(X, u, v);
+    let s = -9;
+    for (let i = 0; i < L.length; i++) { const d = L[i], q = 1 - Math.hypot((u - d.u) / BSX, (v - d.v) / BSY) / d.r; if (q > s) s = q; }
+    if (s < -1.6) return s;
+    return s + p.breakRough * (0.34 * vn(u * 2.7, v * 2.7) + 0.2 * vn(u * 8.3 + 17.1, v * 8.3 - 3.7));
+  }
+  const depthOf = (S, u, v) => (S <= 0 ? 0 : p.breakDepth * (1 - Math.pow(1 - Math.min(1, S / BSW), 2)) * (0.8 + 0.2 * vn(u * 4.1 + 31, v * 4.1 + 7)));
+  const reach = (d) => [d.r * 1.9 * BSX + 0.3, d.r * 1.9 * BSY + 0.3];
+  function prepF(F, t, s) {
+    F.ti = t.i; F.si = s; F.base = t.i === 0 ? 0 : t.y0; F.top = t.y1;
+    const o = SKEY.get(t.i + ":" + s); F.ivy = o && o.ivy.length ? o.ivy : null;
+    if (!o || !o.brk.length) return;
+    F.allL = mkIdx(o.brk, 2.7, BSX, BSY); F.pieces = []; F.deb = [];
+    let a = 1e9, b = -1e9, c = 1e9, d = -1e9;
+    o.brk.forEach((q) => { const e = reach(q); a = Math.min(a, q.u - e[0]); b = Math.max(b, q.u + e[0]); c = Math.min(c, q.v - e[1]); d = Math.max(d, q.v + e[1]); });
+    F.bb = [a, c, b, d];
+  }
+  /* Bänder, Gesimse, Sockel: dort aussparen, wo die Wand weggebrochen ist */
+  function cutU(F, a, b, v) {
+    if (!F.allL || v < F.bb[1] || v > F.bb[3] || b < F.bb[0] || a > F.bb[2]) return [[a, b]];
+    const out = []; let s0 = null;
+    for (let u = a; ; u = Math.min(b, u + 0.04)) {
+      const inn = covAt(F.allL, u, v) > 0;
+      if (!inn && s0 == null) s0 = u;
+      if (inn && s0 != null) { if (u - s0 > 0.03) out.push([s0, u]); s0 = null; }
+      if (u >= b) break;
+    }
+    if (s0 != null && b - s0 > 0.03) out.push([s0, b]);
+    return out;
+  }
+  function cutV(F, u, a, b) {
+    if (!F.allL || u < F.bb[0] || u > F.bb[2] || b < F.bb[1] || a > F.bb[3]) return [[a, b]];
+    const out = []; let s0 = null;
+    for (let v = a; ; v = Math.min(b, v + 0.04)) {
+      const inn = covAt(F.allL, u, v) > 0;
+      if (!inn && s0 == null) s0 = v;
+      if (inn && s0 != null) { if (v - s0 > 0.03) out.push([s0, v]); s0 = null; }
+      if (v >= b) break;
+    }
+    if (s0 != null && b - s0 > 0.03) out.push([s0, b]);
+    return out;
+  }
+  function wallPiece(F, u0, v0, u1, v1, m, gf, r, fl) {
+    if (F.pieces && m.type !== "glas" && u1 - u0 >= 0.004 && v1 - v0 >= 0.004 && u1 > F.bb[0] && u0 < F.bb[2] && v1 > F.bb[1] && v0 < F.bb[3]) { F.pieces.push({ u0: u0, v0: v0, u1: u1, v1: v1, m: m, gf: gf, r: r, fl: fl }); return; }
+    plainPiece(F, u0, v0, u1, v1, m, gf, r, fl);
+  }
+
+  /* Stein-Raster: row(k, u0, u1, out) liefert [u0, u1, id] je Stein der Reihe k, at(u, v) den Stein an der Stelle */
+  const imod = (a, n) => ((a % n) + n) % n;
+  function gridP(P, sh0) {
+    return {
+      rowH: P.h, ms: Math.max(0.002, P.mortar || 0.005),
+      row(k, u0, u1, out) { const R = brickRow(P, k), w = R.w, o = R.off + sh0; for (let n = Math.floor((u0 + o) / w); n * w - o < u1; n++) out.push([n * w - o, (n + 1) * w - o, k * 7919 + n * 13]); },
+      at(u, v) { const k = Math.floor(v / P.h), R = brickRow(P, k), w = R.w, o = R.off + sh0, n = Math.floor((u + o) / w); return [n * w - o, (n + 1) * w - o, k * P.h, (k + 1) * P.h, k * 7919 + n * 13, k]; }
+    };
+  }
+  function gridM(M, sh0) {
+    return {
+      rowH: M.course, ms: M.m / 2,
+      row(k, u0, u1, out) {
+        const row = M.segs[imod(k, M.rows)], hm = M.m / 2;
+        for (let n = Math.floor((u0 - sh0) / M.W) - 1; n * M.W + sh0 - M.m < u1; n++) row.forEach((sg, i) => {
+          if (sg[0] < 0 || sg[0] >= M.W) return;
+          const a = sg[0] + n * M.W + sh0 - hm, b = a + sg[1] + M.m; if (b > u0 && a < u1) out.push([a, b, k * 7919 + n * 131 + i]);
+        });
+      },
+      at(u, v) { const k = Math.floor(v / M.course), tmp = []; this.row(k, u - 1e-4, u + 1e-4, tmp); const c = tmp.find((q) => u >= q[0] && u < q[1]) || tmp[0] || [u - 0.05, u + 0.05, k * 7919]; return [c[0], c[1], k * M.course, (k + 1) * M.course, c[2], k]; }
+    };
+  }
+  function gridF(g) {
+    return {
+      rowH: g, ms: 0, fine: true,
+      row(k, u0, u1, out) { for (let n = Math.floor(u0 / g); n * g < u1; n++) out.push([n * g, (n + 1) * g, k * 7919 + n * 13]); },
+      at(u, v) { const k = Math.floor(v / g), n = Math.floor(u / g); return [n * g, (n + 1) * g, k * g, (k + 1) * g, k * 7919 + n * 13, k]; }
+    };
+  }
+  const DEFB = { w: 0.25, h: 0.0775, mortar: 0.005, off: 0.5, offF: 2, sq: 1, sqF: 2 };
+  function layersOf(m, tx) {
+    const t = m.type, Lz = p.breakLayer, nb = Math.max(1, Math.round(Lz / 0.115)), Lb = Lz / nb, out = [], FG = quick ? 0.08 : 0.045;
+    const bricks = (z, mk, cA, cB) => { for (let i = 0; i < nb; i++) out.push({ z0: z + i * Lb, z1: z + (i + 1) * Lb, G: mk(i % 2), cA: cA, cB: cB, brick: true }); };
+    let zEnd = Lz, core = col.breakCore, rebar = false;
+    if (t === "ziegel") {
+      const mk = tx && tx.proc ? (o) => gridP(tx.proc, o ? tx.proc.w / 2 : 0) : tx && tx.masonry ? (o) => gridM(tx.masonry, o ? tx.masonry.u / 2 : 0) : (o) => gridP(DEFB, o ? 0.125 : 0);
+      bricks(0, mk, m.col, col.brick2);
+    } else if (t === "sandstein") {
+      const G0 = tx && tx.masonry ? gridM(tx.masonry, 0) : gridP({ w: p.blockL + 0.01, h: p.blockH + 0.01, mortar: 0.005, off: 0.5, offF: 2, sq: 1, sqF: 2 }, 0);
+      out.push({ z0: 0, z1: Lz, G: G0, cA: m.col, cB: sh(m.col, 1.12), brick: true });
+    } else if (t === "holz") {
+      out.push({ z0: 0, z1: 0.025, G: gridP({ w: 1.8, h: p.boardW, mortar: 0.002, off: 0.5, offF: 2, sq: 1, sqF: 2 }, 0), cA: m.col, cB: sh(m.col, 0.85) });
+      zEnd = 0.025; core = mixc(col.breakCore, DARK, 0.55);
+    } else if (t === "beton") { out.push({ z0: 0, z1: 0.02, G: gridF(FG), cA: m.col, cB: m.col }); zEnd = 0.02; core = sh(m.col, 0.78); rebar = true; }
+    else if (t === "metall") { out.push({ z0: 0, z1: 0.015, G: gridF(FG), cA: m.col, cB: m.col }); zEnd = 0.015; core = mixc(col.breakCore, [0.62, 0.45, 0.14], 0.55); }   /* Dämmung hinter dem Blech */
+    else {   /* Putz, Lehm: Außenputz, dahinter verdecktes Mauerwerk, dahinter Putz */
+      const sk = p.breakSkin; out.push({ z0: 0, z1: sk, G: gridF(FG), cA: m.col, cB: m.col, skin: true });
+      bricks(sk, (o) => gridP(DEFB, o ? 0.125 : 0), col.breakBrick, sh(col.breakBrick, 0.72)); zEnd = sk + Lz;
+    }
+    return { L: out, zEnd: zEnd, core: core, rebar: rebar, wallT: Math.max(0.42, zEnd + 0.06) };
+  }
+  const dk = (z) => 1 - 0.45 * Math.min(1, z / 0.45);
+  const cellCol = (ly, id) => sh(mixc(ly.cA, ly.cB, Math.pow(h01(id, 3), 1.5) * 0.85), 0.88 + 0.22 * h01(id, 4));
+  /* Quader im Fassaden-System: Mitte (u, v, w), Halbmaße, gedreht um Hochachse (yaw) und Querachse (pitch) */
+  function fobox(g, F, u, v, w, hx, hy, hz, yaw, pitch, c) {
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const ax = V.add(V.mul(F.U, cy), V.mul(F.N, sy)), az0 = V.add(V.mul(F.N, cy), V.mul(F.U, -sy));
+    const ay = V.add(V.mul(Y, cp), V.mul(az0, -sp)), az = V.add(V.mul(az0, cp), V.mul(Y, sp));
+    g.obox(F.P(u, v, w), ax, ay, az, hx, hy, hz, c, 0);
+  }
+
+  function brokenPiece(F, q, inPiece) {
+    const MG = 1.0, L0 = F.allL.list.filter((d) => { const e = reach(d); return d.u + e[0] > q.u0 - MG && d.u - e[0] < q.u1 + MG && d.v + e[1] > q.v0 - MG && d.v - e[1] < q.v1 + MG; });
+    const whole = () => plainPiece(F, q.u0, q.v0, q.u1, q.v1, q.m, q.gf, q.r, q.fl);
+    if (!L0.length) return whole();
+    const L = mkIdx(L0, 2.7, BSX, BSY);
+    let a = 1e9, b = -1e9, c = 1e9, d = -1e9;
+    L0.forEach((o) => { const e = reach(o); a = Math.min(a, o.u - e[0]); b = Math.max(b, o.u + e[0]); c = Math.min(c, o.v - e[1]); d = Math.max(d, o.v + e[1]); });
+    const ra = { u0: Math.max(q.u0, a), u1: Math.min(q.u1, b), v0: Math.max(q.v0, c), v1: Math.min(q.v1, d) };
+    if (ra.u1 - ra.u0 < 0.01 || ra.v1 - ra.v0 < 0.01) return whole();
+    const pp = (u0, v0, u1, v1) => plainPiece(F, u0, v0, u1, v1, q.m, q.gf, q.r, q.fl && v0 <= q.v0 + 1e-6);
+    pp(q.u0, q.v0, q.u1, ra.v0); pp(q.u0, ra.v1, q.u1, q.v1); pp(q.u0, ra.v0, ra.u0, ra.v1); pp(ra.u1, ra.v0, q.u1, ra.v1);
+
+    const m = q.m, tx = facTexOf(m), LS = layersOf(m, tx), salt = F.ti * 8 + F.si + 1, EPS = 1e-3;
+    const memo = new Map();
+    const remCell = (li, cl) => {
+      const key = li + "," + cl[5] + "," + Math.round(cl[0] * 2000);
+      let r = memo.get(key); if (r != null) return r;
+      const ly = LS.L[li], cu = (cl[0] + cl[1]) / 2, cv = (cl[2] + cl[3]) / 2, S = covAt(L, cu, cv);
+      if (ly.skin) r = S + p.breakSpall * 0.35 > 0;
+      else if (ly.G.fine) r = S > 0;
+      else r = depthOf(S, cu, cv) > ly.z0 + 0.4 * (ly.z1 - ly.z0);
+      memo.set(key, r); return r;
+    };
+    const remAt = (li, u, v) => inPiece(u, v) && remCell(li, LS.L[li].G.at(u, v));
+    const nAmt = m.type === "ziegel" || m.type === "lehm" ? 0.1 : m.type === "beton" ? 0.07 : 0.035, plainC = sh(m.col, 1 + (q.r - 0.5) * nAmt);
+    if (tx) { const k = 1 + (q.r - 0.5) * 0.05; tx.geo.uvFn = (pt) => [((pt[0] - F.O[0]) * F.U[0] + (pt[2] - F.O[2]) * F.U[2]) / tx.tw, pt[1] / tx.th]; tx.kc = [k, k, k]; }
+    const frontTop = (u0, v0, u1, v1, grid) => {
+      if (!tx) { fq(gW, F, u0, v0, u1, v1, 0, plainC); return; }
+      const g = tx.geo;
+      if (grid && tx.proc && p.brick3D && !quick) brickProc3D(g, F, u0, v0, u1, v1, tx.proc, tx.kc);
+      else if (grid && tx.masonry && p.brick3D && !quick) masonry3D(g, F, u0, v0, u1, v1, tx.masonry, tx.kc);
+      else fq(g, F, u0, v0, u1, v1, 0, tx.kc);
+    };
+    const sideU = (u, v0, v1, z0, z1, cc, dir) => gK.quad(F.P(u, v0, -z0), F.P(u, v0, -z1), F.P(u, v1, -z1), F.P(u, v1, -z0), cc, V.mul(F.U, dir));
+    const sideV = (v, u0, u1, z0, z1, cc, dir) => gK.quad(F.P(u0, v, -z0), F.P(u1, v, -z0), F.P(u1, v, -z1), F.P(u0, v, -z1), cc, [0, dir, 0]);
+    /* Kante oben/unten: Nachbarsteine der anderen Reihe einzeln prüfen (Versatz im Verband) */
+    const edgeV = (li, v, side, u0, u1, z0, z1, cc) => {
+      const G = LS.L[li].G, sv = v + side * EPS, kk = Math.floor(sv / G.rowH), nb = [];
+      G.row(kk, u0, u1, nb);
+      nb.forEach((n) => { const x0 = Math.max(u0, n[0]), x1 = Math.min(u1, n[1]); if (x1 - x0 < 1e-4) return; if (!remAt(li, (x0 + x1) / 2, sv)) sideV(v, x0, x1, z0, z1, cc, -side); });
+    };
+    let removedBricks = 0;
+    LS.L.forEach((ly, li) => {
+      const G = ly.G, top = li === 0, k0 = Math.floor(ra.v0 / G.rowH), k1 = Math.ceil(ra.v1 / G.rowH), cells = [];
+      for (let k = k0; k < k1; k++) {
+        const va = Math.max(ra.v0, k * G.rowH), vb = Math.min(ra.v1, (k + 1) * G.rowH); if (vb - va < 1e-4) continue;
+        cells.length = 0; G.row(k, ra.u0, ra.u1, cells);
+        let run = null;
+        const flush = () => {
+          if (!run) return;
+          if (top) frontTop(run[0], va, run[1], vb, false); else fq(gK, F, run[0], va, run[1], vb, -ly.z0, sh(ly.cA, 0.9 * dk(ly.z0)));
+          run = null;
+        };
+        cells.forEach((cl) => {
+          const ua = Math.max(ra.u0, cl[0]), ub = Math.min(ra.u1, cl[1]); if (ub - ua < 1e-4) return;
+          const full = [cl[0], cl[1], k * G.rowH, (k + 1) * G.rowH, cl[2], k], id = cl[2] * 31 + salt * 977 + li * 7;
+          const rm = remCell(li, full), cu = (cl[0] + cl[1]) / 2, cv = (k + 0.5) * G.rowH;
+          if (!rm) {
+            if (!top) {   /* tiefere Schicht: nur zeichnen, wo die Schicht davor fehlt */
+              const xs = [(ua + ub) / 2, ua + (ub - ua) * 0.2, ub - (ub - ua) * 0.2], ys = [(va + vb) / 2, va + (vb - va) * 0.2, vb - (vb - va) * 0.2];
+              if (!(remAt(li - 1, xs[0], ys[0]) || remAt(li - 1, xs[1], ys[1]) || remAt(li - 1, xs[2], ys[2]) || remAt(li - 1, xs[1], ys[2]) || remAt(li - 1, xs[2], ys[1]))) { flush(); return; }
+            }
+            if (G.fine) { if (run && Math.abs(run[1] - ua) < 1e-6) run[1] = ub; else { flush(); run = [ua, ub]; } return; }
+            const ms = G.ms;
+            if (top) {
+              const S = covAt(L, cu, cv);
+              if (ly.brick && S > -0.14 && h01(id, 7) < p.breakLoose * 0.5 && ub - ua > (cl[1] - cl[0]) * 0.8) {   /* lockerer Stein: steht etwas über, leicht verdreht */
+                const out = 0.006 + 0.04 * h01(id, 8), hz = Math.min(ly.z1, 0.12) / 2;
+                fobox(gK, F, cu, cv, out - hz, (cl[1] - cl[0]) / 2 - ms, G.rowH / 2 - ms, hz, (h01(id, 9) - 0.5) * 0.12, (h01(id, 10) - 0.5) * 0.08, cellCol(ly, id));
+                return;
+              }
+              frontTop(ua, va, ub, vb, true); return;
+            }
+            const bc = sh(cellCol(ly, id), 0.86 * dk(ly.z0));
+            fq(gK, F, Math.min(ub, ua + ms), Math.min(vb, va + ms), Math.max(ua, ub - ms), Math.max(va, vb - ms), -ly.z0, bc);
+            fq(gK, F, ua, va, ub, vb, -ly.z0 - 0.006, sh(col.mortar, 0.7 * dk(ly.z0)));
+            return;
+          }
+          flush();
+          const cc = sh(G.fine ? ly.cA : cellCol(ly, id + 1), (ly.skin ? 0.92 : 0.8) * dk(ly.z0));
+          if (!remAt(li, ua - EPS, (va + vb) / 2)) sideU(ua, va, vb, ly.z0, ly.z1, cc, 1);
+          if (!remAt(li, ub + EPS, (va + vb) / 2)) sideU(ub, va, vb, ly.z0, ly.z1, cc, -1);
+          edgeV(li, va, -1, ua, ub, ly.z0, ly.z1, sh(cc, 1.08));
+          edgeV(li, vb, 1, ua, ub, ly.z0, ly.z1, sh(cc, 0.75));
+          if (G.fine) { if (h01(id, 11) < (ly.skin ? 0.22 : 0.12)) F.deb.push({ u: cu, v: cv, hx: G.rowH * (0.4 + h01(id, 12) * 0.5), hy: (ly.z1 - ly.z0) * 0.5 + 0.004, hz: G.rowH * (0.3 + h01(id, 13) * 0.4), c: ly.cA, flat: true }); return; }
+          if (ub - ua < (cl[1] - cl[0]) * 0.5) return;
+          removedBricks++;
+          const hx = (cl[1] - cl[0]) / 2 - G.ms, hy = G.rowH / 2 - G.ms, hz = Math.min(ly.z1 - ly.z0, 0.12) / 2;
+          if (top && ly.brick && depthOf(covAt(L, cu, cv), cu, cv) < ly.z1 * 1.25 && h01(id, 14) < p.breakLoose * 0.32 && !remAt(li, cu, k * G.rowH - EPS)) {
+            /* halb herausgezogener Stein, vorne etwas abgesackt */
+            const pull = (ly.z1 - ly.z0) * (0.35 + 0.3 * h01(id, 15)), pit = 0.05 + 0.18 * h01(id, 16);
+            fobox(gK, F, cu, cv - Math.sin(pit) * hz, -ly.z0 - hz + pull, hx, hy, hz, (h01(id, 17) - 0.5) * 0.2, -pit, cellCol(ly, id));
+          } else F.deb.push({ u: cu, v: cv, hx: hx, hy: hy, hz: hz, c: cellCol(ly, id) });
+        });
+        flush();
+      }
+    });
+
+    /* Putz bzw. Kern in der Tiefe: Höhenfeld, das der Bruchtiefe folgt; bei Durchbruch offen */
+    const gc = quick ? 0.12 : 0.07, nu = Math.max(1, Math.ceil((ra.u1 - ra.u0) / gc)), nv = Math.max(1, Math.ceil((ra.v1 - ra.v0) / gc));
+    const du = (ra.u1 - ra.u0) / nu, dv = (ra.v1 - ra.v0) / nv, Z = new Float32Array((nu + 1) * (nv + 1)), SS = new Float32Array((nu + 1) * (nv + 1));
+    for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+      const u = ra.u0 + i * du, v = ra.v0 + j * dv, S = covAt(L, u, v), ix = j * (nu + 1) + i;
+      const zz = Math.max(LS.zEnd, depthOf(S, u, v)); SS[ix] = S;
+      Z[ix] = Math.min(LS.wallT, zz + (zz > LS.zEnd + 0.004 ? 0.005 * vn(u * 9 + 5, v * 9 - 9) : 0));
+    }
+    const vc = (u, v, z) => sh(LS.core, (0.84 + 0.1 * vn(u * 5 + 3, v * 5) + 0.06 * vn(u * 17, v * 17 + 4)) * dk(z));
+    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
+      const a0 = j * (nu + 1) + i, a1 = a0 + 1, a2 = a0 + nu + 2, a3 = a0 + nu + 1;
+      if (Math.max(SS[a0], SS[a1], SS[a2], SS[a3]) < -0.35) continue;
+      const u0 = ra.u0 + i * du, v0 = ra.v0 + j * dv, u1 = u0 + du, v1 = v0 + dv, zt = LS.wallT - 1e-3;
+      if (Z[a0] >= zt && Z[a1] >= zt && Z[a2] >= zt && Z[a3] >= zt) {
+        const T0 = F.thru || (F.thru = [1e9, 1e9, -1e9, -1e9]); T0[0] = Math.min(T0[0], u0); T0[1] = Math.min(T0[1], v0); T0[2] = Math.max(T0[2], u1); T0[3] = Math.max(T0[3], v1); F.wallT = LS.wallT; continue;
+      }
+      const za = (Z[a0] + Z[a1] + Z[a2] + Z[a3]) / 4, A = F.P(u0, v0, -Z[a0]), B = F.P(u1, v0, -Z[a1]), C = F.P(u1, v1, -Z[a2]), D = F.P(u0, v1, -Z[a3]);
+      const cA = vc(u0, v0, Z[a0]), cB = vc(u1, v0, Z[a1]), cC = vc(u1, v1, Z[a2]), cD = vc(u0, v1, Z[a3]);
+      gK.m.triFlat(A, B, C, cA, cB, cC); gK.m.triFlat(A, C, D, cA, cC, cD);
+      if (za > LS.zEnd + 0.03 && h01(a0 + salt * 100000, 19) < 0.1) F.deb.push({ u: (u0 + u1) / 2, v: (v0 + v1) / 2, hx: 0.015 + 0.03 * h01(a0, 20), hy: 0.012 + 0.02 * h01(a0, 21), hz: 0.015 + 0.03 * h01(a0, 22), c: LS.core });
+    }
+    /* Beton: Bewehrungsstäbe, wo der Beton bis hinter die Stäbe fehlt */
+    if (LS.rebar) {
+      const bar = (vert, at, s0, s1) => {
+        let st = null;
+        for (let x = s0; ; x = Math.min(s1, x + 0.03)) {
+          const u = vert ? at : x, v = vert ? x : at, ok = depthOf(covAt(L, u, v), u, v) > 0.065;
+          if (ok && st == null) st = x;
+          if ((!ok || x >= s1) && st != null) { if (x - st > 0.04) { if (vert) fbox(gM, F, at - 0.006, at + 0.006, st, x, -0.052, -0.04, RUST, 0); else fbox(gM, F, st, x, at - 0.006, at + 0.006, -0.064, -0.052, RUST, 0); } st = null; }
+          if (x >= s1) break;
+        }
+      };
+      for (let u = Math.ceil(ra.u0 / 0.15) * 0.15; u < ra.u1; u += 0.15) bar(true, u, ra.v0, ra.v1);
+      for (let v = Math.ceil(ra.v0 / 0.15) * 0.15 + 0.07; v < ra.v1; v += 0.15) bar(false, v, ra.u0, ra.u1);
+    }
+    F.removed = (F.removed || 0) + removedBricks;
+  }
+
+  /* Dunkler Raum hinter einem Durchbruch */
+  function cavity(F) {
+    const T0 = F.thru, wT = F.wallT, wb = wT + 2.4, u0 = Math.max(-0.2, T0[0] - 0.8), u1 = Math.min(F.len + 0.2, T0[2] + 0.8), v0 = Math.max(F.base + 0.05, T0[1] - 0.8), v1 = Math.min(F.top - 0.05, T0[3] + 0.8);
+    const c = sh(col.interior, 0.22), c2 = sh(col.interior, 0.15);
+    gI.quad(F.P(u0, v0, -wb), F.P(u1, v0, -wb), F.P(u1, v1, -wb), F.P(u0, v1, -wb), c, F.N);
+    gI.quad(F.P(u0, v0, -wT), F.P(u0, v0, -wb), F.P(u0, v1, -wb), F.P(u0, v1, -wT), c2, F.U);
+    gI.quad(F.P(u1, v0, -wT), F.P(u1, v0, -wb), F.P(u1, v1, -wb), F.P(u1, v1, -wT), c2, V.mul(F.U, -1));
+    gI.quad(F.P(u0, v0, -wT), F.P(u1, v0, -wT), F.P(u1, v0, -wb), F.P(u0, v0, -wb), sh(col.interior, 0.3), Y);
+    gI.quad(F.P(u0, v1, -wT), F.P(u1, v1, -wT), F.P(u1, v1, -wb), F.P(u0, v1, -wb), c2, [0, -1, 0]);
+  }
+  /* Schutt: herausgefallene Steine, Putzbrocken und Krümel am Fuß der Wand */
+  function debris(F) {
+    const list = F.deb; if (!list || !list.length || p.breakDebris <= 0) return;
+    let yb = 0;
+    for (let j = F.ti - 1; j >= 0; j--) { const t = T[j], P0 = F.P(((F.bb[0] + F.bb[2]) / 2), 0, 0.6); if (P0[0] > t.x0 && P0[0] < t.x1 && P0[2] > t.z0 && P0[2] < t.z1) { yb = t.y1; break; } }
+    const hm = new Map(), cap = quick ? 250 : 900, R = rng(hash(PSEED, 5000 + F.ti * 8 + F.si));
+    let n = 0;
+    for (let i = 0; i < list.length && n < cap; i++) {
+      const d = list[i]; if (R() > p.breakDebris) continue; n++;
+      const fall = Math.max(0, d.v - yb), g = (R() + R() + R() - 1.5) * 0.7;
+      const u = clamp(d.u + g * (0.25 + fall * 0.04), 0.05, F.len - 0.05), w = 0.05 + Math.pow(R(), 1.7) * (0.35 + Math.min(1.6, fall * 0.09));
+      const key = Math.round(u / 0.18) + "," + Math.round(w / 0.18), h = hm.get(key) || 0;
+      const lie = d.flat ? 0 : (R() < 0.6 ? 1 : 0);   /* Steine liegen meist flach */
+      const hx = d.hx, hy = lie ? Math.min(d.hy, d.hz) : d.hy, hz = lie ? Math.max(d.hy, d.hz) : d.hz;
+      fobox(gD, F, u, yb + h + hy * 0.95, w + hz, hx, hy, hz, R() * Math.PI * 2, (R() - 0.5) * 0.5, sh(d.c, 0.82 + R() * 0.3));
+      hm.set(key, Math.min(0.7, h + hy * 1.3));
+    }
+  }
+  function brokenFacade(F) {
+    const PC = F.pieces;
+    const PB = new Map();   /* Wandstücke nach 1-m-Feldern, damit die Nachbarsuche schnell bleibt */
+    PC.forEach((q) => { for (let i = Math.floor(q.u0); i <= Math.floor(q.u1); i++) for (let j = Math.floor(q.v0); j <= Math.floor(q.v1); j++) { const k = i * 100003 + j; let a = PB.get(k); if (!a) PB.set(k, (a = [])); a.push(q); } });
+    const inPiece = (u, v) => { const A = PB.get(Math.floor(u) * 100003 + Math.floor(v)); if (!A) return false; for (let i = 0; i < A.length; i++) { const q = A[i]; if (u > q.u0 && u < q.u1 && v > q.v0 && v < q.v1) return true; } return false; };
+    PC.forEach((q) => brokenPiece(F, q, inPiece));
+    if (F.thru) cavity(F);
+    debris(F);
+  }
+
+  /* Efeu: Ranken wachsen von unten in die gemalte Fläche, verzweigen sich, Blätter stehen vor der Wand ab */
+  let IVYN = 0, IVYT = 0;
+  function ivyOn(F, topY) {
+    const Ls = F.ivy, IX = mkIdx(Ls, 1.35, 1, 1), R = rng(hash(PSEED, 9000 + F.ti * 8 + F.si)), st = 0.07;
+    const mask = (u, v) => {
+      if (u < 0.02 || u > F.len - 0.02 || v < F.base || v > topY) return -1;
+      const Ln = near(IX, u, v); if (!Ln.length) return -1;
+      let s = -9; for (let i = 0; i < Ln.length; i++) { const d = Ln[i], q = 1 - Math.hypot(u - d.u, v - d.v) / d.r; if (q > s) s = q; }
+      return s + 0.22 * vn(u * 1.9 + 50, v * 1.9 - 20);
+    };
+    let a = 1e9, b = -1e9, c = 1e9, d = -1e9;
+    Ls.forEach((q) => { a = Math.min(a, q.u - q.r * 1.3); b = Math.max(b, q.u + q.r * 1.3); c = Math.min(c, q.v - q.r * 1.3); d = Math.max(d, q.v + q.r * 1.3); });
+    const sp = 0.5 / p.ivyDensity, queue = [], stems = [];
+    for (let u = a + sp * (0.3 + R() * 0.4); u < b; u += sp * (0.7 + R() * 0.6)) {
+      let inside = false;
+      for (let v = Math.max(F.base, c); v < Math.min(topY, d); v += 0.08) { const mm = mask(u, v) > 0; if (mm && !inside) queue.push({ u: u, v: v, th: Math.PI / 2 + (R() - 0.5) * 0.5, lvl: 0 }); inside = mm; }
+    }
+    const wan = p.ivyWander;
+    while (queue.length && stems.length < 2500) {
+      const s0 = queue.shift(); let u = s0.u, v = s0.v, th = s0.th; const pts = [[u, v, th]];
+      for (let i = 0; i < 300; i++) {
+        th += (R() - 0.5) * wan * 0.9; th += (Math.PI / 2 - th) * (0.1 - wan * 0.06);
+        let nu = u + Math.cos(th) * st, nv = v + Math.sin(th) * st;
+        if (mask(nu, nv) <= 0) { const t2 = th + (R() < 0.5 ? 1 : -1) * (0.9 + R() * 0.5); nu = u + Math.cos(t2) * st; nv = v + Math.sin(t2) * st; if (mask(nu, nv) <= 0) break; th = t2; }
+        u = nu; v = nv; pts.push([u, v, th]);
+        if (R() < p.ivyBranch * 0.05 && queue.length < 4000) queue.push({ u: u, v: v, th: th + (R() < 0.5 ? 1 : -1) * (0.5 + R() * 0.8), lvl: s0.lvl + 1 });
+      }
+      if (pts.length > 2) stems.push({ pts: pts, lvl: s0.lvl });
+    }
+    const leafMax = quick ? 9000 : 24000, step = p.ivyLeaf * (1.3 - p.ivyFull * 0.85);
+    const O = quick ? [[0, 1], [0.6, 0.1], [0, -0.15], [-0.6, 0.1]] : [[0, 1], [0.55, 0.42], [0.62, -0.05], [0, -0.12], [-0.62, -0.05], [-0.55, 0.42]];
+    let leaves = IVYN;
+    stems.forEach((S) => {
+      if (!quick && S.lvl < 2 && IVYT < 70000) {
+        const P3 = S.pts.filter((_, i) => i % 3 === 0 || i === S.pts.length - 1).map((q) => F.P(q[0], q[1], 0.012 + 0.006 * vn(q[0] * 7, q[1] * 7)));
+        const r0 = Math.max(0.004, 0.013 - S.lvl * 0.003);
+        if (P3.length > 1) { gV.m.tube(P3, P3.map((_, i) => r0 * (1 - 0.55 * i / P3.length)), 3, () => col.ivyStem, {}); IVYT += P3.length * 6; }
+      }
+      let acc = 0;
+      for (let i = 1; i < S.pts.length && leaves < leafMax; i++) {
+        acc += st; if (acc < step) continue; acc -= step;
+        const nL = p.ivyFull > 0.6 && R() < p.ivyFull - 0.4 ? 2 : 1;
+        for (let j = 0; j < nL; j++) {
+          const q = S.pts[i], th = q[2], s = p.ivyLeaf * (0.55 + R() * 0.75), lat = (R() - 0.5) * p.ivyLeaf * 2.4, alo = (R() - 0.5) * p.ivyLeaf;
+          const cu = q[0] - Math.sin(th) * lat + Math.cos(th) * alo, cv = q[1] + Math.cos(th) * lat + Math.sin(th) * alo, w = 0.02 + Math.pow(R(), 0.8) * p.ivyDepth;
+          const C = F.P(cu, cv, w), n = V.norm(V.add(V.add(F.N, V.mul(F.U, (R() - 0.5) * 0.9)), V.mul(Y, R() * 0.7 - 0.15)));
+          const t0 = V.add(V.add(V.mul(Y, -0.6), V.mul(F.U, (R() - 0.5) * 1.6)), V.mul(F.N, 0.25)), tip = V.norm(V.sub(t0, V.mul(n, V.dot(t0, n)))), sd = V.cross(n, tip);
+          const pt = (x, y, z) => V.add(C, V.add(V.add(V.mul(sd, x * s), V.mul(tip, y * s)), V.mul(n, z * s)));
+          const cc = sh(mixc(col.ivy1, col.ivy2, Math.pow(R(), 1.4)), 0.78 + R() * 0.35), ctr = pt(0, 0.2, 0.1);
+          for (let k = 0; k < O.length; k++) { const e0 = O[k], e1 = O[(k + 1) % O.length]; gV.tri(ctr, pt(e0[0], e0[1], 0), pt(e1[0], e1[1], 0), cc, n); }
+          leaves++;
+        }
+      }
+    });
+    IVYN = leaves;
   }
 
   /* Glasfarbe: Grundton, Licht oder Vorhang je Fenster */
@@ -618,10 +1021,10 @@ function build(p, ctx) {
           }
         }
       }
-      if (p.belts && p.facade !== "glas") for (let li = t.i === 0 ? 2 : 1; li < t.nf; li++) { const v = floorY(t, li); fbox(gT, F, -0.07, len + 0.07, v - 0.06, v + 0.06, 0, 0.06, col.accent); }
+      if (p.belts && p.facade !== "glas") for (let li = t.i === 0 ? 2 : 1; li < t.nf; li++) { const v = floorY(t, li); cutU(F, -0.07, len + 0.07, v).forEach((q) => fbox(gT, F, q[0], q[1], v - 0.06, v + 0.06, 0, 0.06, col.accent)); }
       const ln = Math.round(p.lisenen);
-      if (ln > 0 && p.facade !== "glas") for (let k = 0; k <= nb; k += ln) { const u = k * bw, a = Math.max(0, u - 0.17), b = Math.min(len, u + 0.17); fbox(gW, F, a, b, t.i === 0 ? gfH : t.y0, t.y1, 0, 0.07, sh(col.facade, 0.93)); }
-      if (p.cornice) { fbox(gT, F, -0.25, len + 0.25, t.y1 - 0.34, t.y1 - 0.2, 0, 0.16, col.accent); fbox(gT, F, -0.34, len + 0.34, t.y1 - 0.2, t.y1 - 0.04, 0, 0.3, col.accent); }
+      if (ln > 0 && p.facade !== "glas") for (let k = 0; k <= nb; k += ln) { const u = k * bw, a = Math.max(0, u - 0.17), b = Math.min(len, u + 0.17); cutV(F, u, t.i === 0 ? gfH : t.y0, t.y1).forEach((q) => fbox(gW, F, a, b, q[0], q[1], 0, 0.07, sh(col.facade, 0.93))); }
+      if (p.cornice) cutU(F, -0.34, len + 0.34, t.y1 - 0.2).forEach((q) => { const a = Math.max(-0.25, q[0]), b = Math.min(len + 0.25, q[1]); if (b > a) fbox(gT, F, a, b, t.y1 - 0.34, t.y1 - 0.2, 0, 0.16, col.accent); fbox(gT, F, q[0], q[1], t.y1 - 0.2, t.y1 - 0.04, 0, 0.3, col.accent); });
     }
     curHoles = null;
   }
@@ -634,7 +1037,7 @@ function build(p, ctx) {
       const shopTop = Math.min(gfH * 0.8, gfH - 0.5); curHoles = HOLES[t.i][s];
       for (let b = 0; b < nb; b++) {
         const b0 = b * bw, b1 = b0 + bw, cx = b0 + bw / 2, rr = rng(hash(seedW, 90000 + s * 1000 + b)), R6 = [rr(), rr(), rr(), rr(), rr(), rr(), rr(), rr()];
-        const pl = p.plinth, plinthSeg = (a, c) => { if (pl > 0.01 && c - a > 0.004) fbox(gW, F, a, c, 0, pl, 0, 0.05, sh(col.plinth, 1 + (R6[5] - 0.5) * 0.06), 1); };
+        const pl = p.plinth, plinthSeg = (a, c) => { if (pl > 0.01 && c - a > 0.004) cutU(F, a, c, pl / 2).forEach((q) => fbox(gW, F, q[0], q[1], 0, pl, 0, 0.05, sh(col.plinth, 1 + (R6[5] - 0.5) * 0.06), 1)); };
         const pa = b === 0 ? -0.05 : b0, pb = b === nb - 1 ? b1 + 0.05 : b1;
         let x0, x1, y0, y1; const o = { mat: gfMat, r: R6 };
         if (b === eb) {
@@ -681,7 +1084,7 @@ function build(p, ctx) {
         opening(F, x0, x1, y0, y1, o);
         if (y0 > pl + 0.01) plinthSeg(pa, pb); else { plinthSeg(pa, x0); plinthSeg(x1, pb); }
       }
-      if (p.gfBand) fbox(gT, F, -0.08, len + 0.08, gfH - 0.14, gfH + 0.06, 0, 0.1, col.accent);
+      if (p.gfBand) cutU(F, -0.08, len + 0.08, gfH - 0.04).forEach((q) => fbox(gT, F, q[0], q[1], gfH - 0.14, gfH + 0.06, 0, 0.1, col.accent));
       if (s === 0 && p.canopy === "durchgehend") {
         const cy = gfH - 0.55; fbox(gT, F, 0.1, len - 0.1, cy, cy + 0.15, 0, 1.8, col.canopy, 1); fbox(gT, F, 0.1, len - 0.1, cy - 0.22, cy, 1.72, 1.8, sh(col.canopy, 0.8), 1);
         if (det) for (let k = 1; k < nb; k += 2) gM.beam(F.P(k * bw, gfH + 0.7, 0.02), F.P(k * bw, cy + 0.15, 1.7), F.U, 0.04, 0.04, col.metal);
@@ -741,7 +1144,7 @@ function build(p, ctx) {
       });
       holes[s].forEach((h) => block(h.u0 - (h.k === "dock" ? 0.5 : 0.15), h.u1 + (h.k === "dock" ? 0.5 : 0.15)));
       fbox(gT, F, 0, 0.16, 0, H, 0, 0.04, col.accent, 1); fbox(gT, F, len - 0.16, len, 0, H, 0, 0.04, col.accent, 1);
-      fbox(gT, F, -0.06, len + 0.06, H - 0.35, H, 0, 0.07, col.accent, 1);
+      cutU(F, -0.06, len + 0.06, H - 0.17).forEach((q) => fbox(gT, F, q[0], q[1], H - 0.35, H, 0, 0.07, col.accent, 1));
       if (s === ds && dockRange) {
         const [a, b] = dockRange;
         if (p.dockCanopy) {
@@ -914,13 +1317,16 @@ function build(p, ctx) {
   /* ---------- Stufen bauen ---------- */
   const ROOF = [];
   T.forEach((t) => {
-    const FAC = facOf(t); t.FAC = FAC;
+    const FAC = facOf(t); t.FAC = FAC; FAC.forEach((F, s) => prepF(F, t, s));
     if (t.kind === "hall") hallBase(t, FAC);
     else { if (t.i === 0) blockGF(t, FAC); blockUpper(t, FAC); }
     if (t.i > 0) gW.quad([t.x0, t.y0 - 0.01, t.z1], [t.x1, t.y0 - 0.01, t.z1], [t.x1, t.y0 - 0.01, t.z0], [t.x0, t.y0 - 0.01, t.z0], sh(col.facade, 0.8), [0, -1, 0]);
     if (t.top) ROOF[t.i] = roofTop(t, FAC);
     else { flatRoof(t, FAC, p.terrace); ROOF[t.i] = { roofY: () => t.y1, eaves: [0, 1, 2, 3], eaveY: t.y1, ohU: 0, flat: true, terrace: true }; }
   });
+
+  /* Brüche erst jetzt bauen: alle Wandstücke einer Fassade sind bekannt (Nachbarn über Fenster und Geschosse hinweg) */
+  T.forEach((t) => t.FAC.forEach((F) => { if (F.pieces && F.pieces.length) brokenFacade(F); }));
 
   /* ---------- Feuerleiter (Block-Basis) ---------- */
   if (fireOn) {
@@ -1087,6 +1493,12 @@ function build(p, ctx) {
     });
   }
 
+  /* ---------- Efeu (seit v0.16) ---------- */
+  T.forEach((t) => t.FAC.forEach((F) => {
+    const Rf = ROOF[t.i], topY = t.y1 + (Rf && Rf.flat && (!Rf.terrace || p.terrace === "attika") ? p.parapet * 0.95 : 0);
+    F.paintTop = topY; if (F.ivy) ivyOn(F, topY);
+  }));
+
   const parts = [
     { name: "Fassade", mesh: gW.m.finish(true), rough: 0.92 }
   ];
@@ -1099,8 +1511,34 @@ function build(p, ctx) {
     { name: "Rahmen und Details", mesh: gT.m.finish(true), rough: 0.75 },
     { name: "Dach", mesh: gR.m.finish(true), rough: 0.9, doubleSided: true },
     { name: "Metall", mesh: gM.m.finish(true), rough: 0.45, metal: 0.35 },
-    { name: "Boden", mesh: gB.m.finish(true), rough: 0.95 });
-  return { parts: parts.filter((q) => q.mesh.idx.length) };
+    { name: "Boden", mesh: gB.m.finish(true), rough: 0.95 },
+    { name: "Bruchstellen", mesh: gK.m.finish(true), rough: 0.95 },
+    { name: "Schutt", mesh: gD.m.finish(true), rough: 0.95 },
+    { name: "Efeu", mesh: gV.m.finish(true), rough: 0.6, doubleSided: true });
+  /* Fassaden für den Detail-Painter: Pinseltupfer werden auf u/v der getroffenen Fassade umgerechnet */
+  const facades = [];
+  T.forEach((t) => t.FAC.forEach((F, s) => facades.push({ t: t.i, s: s, O: F.O, U: F.U, N: F.N, len: F.len, base: F.base, top: F.paintTop })));
+  return { parts: parts.filter((q) => q.mesh.idx.length), meta: { facades: facades } };
+}
+
+/* ---------- Detail-Painter: Pinseltupfer auf die getroffene Fassade (seit v0.16) ---------- */
+function dab(p, meta, hit, tool) {
+  if (!meta || !meta.facades || !hit) return null;
+  const list = (p.strokes || []).slice();
+  let best = null, bs = 9;
+  meta.facades.forEach((f) => {
+    const dx = hit.p[0] - f.O[0], dz = hit.p[2] - f.O[2], u = dx * f.U[0] + dz * f.U[2], w = dx * f.N[0] + dz * f.N[2], v = hit.p[1];
+    if (u < -0.3 || u > f.len + 0.3 || v < f.base - 0.3 || v > f.top + 0.6 || w < -0.9 || w > 2.6) return;
+    const al = hit.n[0] * f.N[0] + hit.n[2] * f.N[2], sc = Math.abs(w) + (al > 0.4 ? 0 : 0.8);
+    if (sc < bs) { bs = sc; best = { f: f, u: u, v: v }; }
+  });
+  if (!best || bs > 1.6) return null;
+  const R = p.paintR, f = best.f;
+  if (tool === "weg") return list.filter((s) => !(s.t === f.t && s.s === f.s && Math.hypot(s.d[0] - best.u, s.d[1] - best.v) < R + s.d[2] * 0.5));
+  if (list.length >= 4000 || (tool !== "efeu" && tool !== "bruch")) return list;
+  const r3 = (x) => Math.round(x * 1000) / 1000;
+  list.push({ k: tool, t: f.t, s: f.s, d: [r3(clamp(best.u, 0, f.len)), r3(best.v), r3(R)] });
+  return list;
 }
 
 /* Griffe in der 3D-Ansicht: hoch = Stockwerke (bzw. Hallenhöhe), X = Breite, Z = Tiefe (in ganzen Achsen), je Stufe */
@@ -1128,10 +1566,15 @@ function onParam(k, p) {
 }
 
 registerEditor({
-  id: "building", name: L2("Building Creator", "Building Creator"), version: "0.15", heavy: true,
+  id: "building", name: L2("Building Creator", "Building Creator"), version: "0.16", heavy: true,
   desc: L2("Prozedurale Gebäude: Stadthäuser, Hochhäuser mit Abstufungen, Hallen und Hangars. Größe per Pfeil ziehen, Fassaden, Fenster, Balkone, Tore, Dach, Regenrinnen.", "Procedural buildings: city blocks, stepped high-rises, halls and hangars. Drag arrows for size, facades, windows, balconies, doors, roofs, gutters."),
   icon: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M10 58V14h30v44zM40 58V26h14v32z" fill="currentColor"/><g fill="var(--c-card)"><rect x="16" y="20" width="6" height="7" rx="1"/><rect x="28" y="20" width="6" height="7" rx="1"/><rect x="16" y="33" width="6" height="7" rx="1"/><rect x="28" y="33" width="6" height="7" rx="1"/><rect x="21" y="46" width="8" height="12" rx="1"/><rect x="44" y="32" width="6" height="6" rx="1"/><rect x="44" y="44" width="6" height="6" rx="1"/></g></svg>',
-  groups: [G.gen, G.size, G.tiers, G.hall, G.fac, G.fdet, G.win, G.balc, G.gf, G.tech, G.roof, G.rass, G.col], params: PARAMS, presets: PRESETS, keep: ["seed", "detail"], build: build, handles: handles, onParam: onParam,
+  groups: [G.gen, G.size, G.tiers, G.hall, G.fac, G.fdet, G.win, G.balc, G.gf, G.tech, G.roof, G.rass, G.col, G.pbr, G.ivy, G.brk], params: PARAMS, presets: PRESETS, keep: ["seed", "detail"].concat(PAINT_KEYS), build: build, handles: handles, onParam: onParam,
+  /* Detail-Painter (seit v0.16): eigener Reiter mit Pinseln für Efeu und Brüche */
+  tabs: [{ id: "param", l: L2("Parameter", "Parameters") }, { id: "paint", l: L2("Detail-Painter", "Detail painter"), brush: true }],
+  brushes: [{ id: "efeu", l: L2("🌿 Efeu", "🌿 Ivy"), clr: L2("Allen Efeu löschen", "Clear all ivy") }, { id: "bruch", l: L2("🧱 Bruch", "🧱 Break"), clr: L2("Alle Brüche löschen", "Clear all breaks") }, { id: "weg", l: L2("Radierer", "Eraser") }],
+  brushHint: L2("Links auf die Fassade malen · rechts ziehen dreht · Rad zoomt. Efeu wächst von unten in die gemalte Fläche, Brüche nehmen ganze Steine heraus.", "Paint on the facade with the left button · right-drag orbits · wheel zooms. Ivy grows up into the painted area, breaks remove whole bricks."),
+  dab: dab, brushRadius: (p) => p.paintR,
   /* Zusatz-Export: Blender-Skript für das prozedurale Ziegel-Material (seit v0.15) */
   extras: [{ id: "blend", l: L2("Blender-Material (.py)", "Blender material (.py)"), show: procOn, make: (p, parts, base) => {
     const list = parts.filter((q) => q.proc).map((q) => ({ name: q.name, P: q.proc }));

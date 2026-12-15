@@ -82,3 +82,13 @@ Building Creator (modulare Häuser), Car Creator (aus Raycrr `carmesh.js`/`carba
 - Teil mit `proc: P` (P.tile = Kachelgröße in Metern): Die Ansicht nutzt den Shader, der GLB bekommt das eingebackene Bild (`bakeBrick`, Steinnummern periodisch gemacht, damit die Kachel nahtlos ist).
 - Building: `brickMode` (`proc` | `bild`), Parameter `pbW, pbH, pbMortar, pbSmooth, pbOff, pbOffF, pbSq, pbSqF, pbBias, pbBump`. `brickProc3D()` baut 3D-Ziegel aus `brickRow()` (gleiche Reihen wie der Shader).
 - Kern: Editor kann `extras: [{ id, l, show(p), make(p, parts, base) → { name, data, mime } }]` liefern; `main` zeigt dafür Knöpfe neben dem GLB-Export.
+
+## v0.16 (15.12.2026): Detail-Painter (Efeu, Brüche)
+- **Kern, Reiter:** Editor kann `tabs: [{ id, l, brush }]` haben; Gruppen bekommen `tab` (ohne Angabe: erster Reiter). `panel.setTab(id, p)` blendet fremde Gruppen aus, `main.setTab()` versteckt im Pinsel-Reiter die Vorlagen (`#ac-pre`) und wählt den zuletzt benutzten Pinsel.
+  Pinsel können `clr` (Text für „Alle … löschen“) haben, die Knöpfe entstehen daraus (`data-clr`). Editor kann `brushHint` liefern. Eigene Vorlagen speichern keine Parameter vom Typ `strokes` und behalten beim Laden die aktuellen.
+- **Building, Striche:** `{ k: "efeu" | "bruch", t: Stufe, s: Seite, d: [u, v, Radius] }`. `build()` liefert `meta.facades` (O, U, N, len, base, top), `dab()` sucht die Fassade mit dem kleinsten Abstand und passender Normale.
+- **Brüche:** `wallPiece()` schiebt Wandstücke, die einen Bruch berühren, in `F.pieces`; nach allen Stufen baut `brokenFacade()` sie (Nachbarn über Fenster und Geschosse hinweg über `inPiece`). Feld: `covAt()` (Abdeckung mit Rauschen, Index `mkIdx` in 1-m-Feldern) und `depthOf()`.
+  Schichten je Material (`layersOf`): Raster `gridP` (prozedurale Ziegel, `brickRow`), `gridM` (Verbände aus `masonry`) oder `gridF` (feines Raster für Putz, Beton, Blech). Ein Stein fehlt ganz, wenn die Tiefe in seiner Mitte über 40 % der Schicht reicht; Seitenflächen nur zu nicht fehlenden Nachbarn (oben/unten je Nachbarstein der anderen Reihe).
+  Dahinter Höhenfeld aus Putz (`zEnd` bis Bruchtiefe, ab `wallT` offen → `cavity()`), Beton mit Bewehrung, lose (`breakLoose`) und halb herausgezogene Steine, Schutt (`debris()`, landet auf der Stufe darunter oder am Boden). Bänder und Gesimse laufen über `cutU/cutV`.
+- **Efeu** (`ivyOn`): Ranken starten am unteren Rand der Maske je Spalte, Zufallsweg nach oben mit Ausweichen und Verzweigung, Blätter (6 Dreiecke, gewölbt) mit Abstand bis `ivyDepth`. Obergrenzen: 24 000 Blätter, Ranken-Röhren bis ca. 70 000 Dreiecke.
+- Neue Teile: „Bruchstellen“, „Schutt“, „Efeu“ (doppelseitig). Testhilfe `viewport._cam(az, el, dist, ziel)`.
