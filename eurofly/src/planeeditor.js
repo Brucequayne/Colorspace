@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { t, addTexts, L2, tl, el, esc, clamp } from "ef/core.js";
 import { Bau } from "ef/planebau.js";
 import { PLANE_DEF, normPlane, loadPlanes, savePlanes, kennwerte, reise, gewicht, startTank, startStrecke, zuladung } from "ef/flugzeug.js";
+import { STD_PLANES } from "ef/standardflugzeuge.js";
 import { gewichtHtml, UEBER_MAX } from "ef/gewichtui.js";
 import { anzahlTriebwerke, masse, fluegelFlaeche } from "ef/planemesh.js";
 import { JetSoundTab } from "ef/jetsoundtab.js";   // Triebwerk-Sound-Editor (seit v0.11)
@@ -160,7 +161,7 @@ export class PlaneEditor {
     if (a === "new") { const d = normPlane(PLANE_DEF); d.name = (this.app.lang === "en" ? "New aircraft " : "Neues Flugzeug ") + (C.list.length + 1); C.list.push(d); C.cur = C.list.length - 1; }
     else if (a === "dup") { const d = JSON.parse(JSON.stringify(this.d)); d.name = (d.name || "Flugzeug") + " 2"; C.list.splice(C.cur + 1, 0, d); C.cur++; }
     else if (a === "del") { if (C.list.length < 2 || !window.confirm(t("peDelQ").replace("{n}", this.d.name))) return; C.list.splice(C.cur, 1); C.cur = Math.max(0, C.cur - 1); }
-    else if (a === "reset") { const n = this.d.name; C.list[C.cur] = normPlane(PLANE_DEF); C.list[C.cur].name = n; }
+    else if (a === "reset") { const n = this.d.name; C.list[C.cur] = normPlane(STD_PLANES.length ? STD_PLANES[0].def : PLANE_DEF);   /* v0.24: zurück auf das TESTFLUGZEUG */ C.list[C.cur].name = n; }
     else if (a === "exp") { const blob = new Blob([JSON.stringify(this.d, null, 1)], { type: "application/json" }), u = URL.createObjectURL(blob), ln = document.createElement("a"); ln.href = u; ln.download = "EuroFly_Flugzeug_" + (this.d.name || "Flugzeug").replace(/[^\wäöüÄÖÜß-]+/g, "_") + ".json"; ln.click(); setTimeout(() => URL.revokeObjectURL(u), 1000); return; }
     else if (a === "copy") { const txt = JSON.stringify(this.d); (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => this.app.toast(t("peCopied")), () => window.prompt("JSON", txt)); return; }
     else if (a === "imp") { this.root.querySelector("#ef-cefile").click(); return; }

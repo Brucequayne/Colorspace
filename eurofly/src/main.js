@@ -778,7 +778,7 @@ export function mount(host, lang, stamp) {
   const start = () => app.go("menu");
   if (ok) { start(); app.ready = Promise.resolve(); }
   else {
-    const wait = el("div", "ef-loadmap", "<b>" + (PR.lang === "en" ? "Loading test area…" : "Testfläche wird geladen …") + "</b>"); ui.appendChild(wait);
+    const wait = el("div", "ef-loadmap", "<b>" + (PR.lang === "en" ? "Loading main map…" : "Hauptkarte wird geladen …") + "</b>"); ui.appendChild(wait);
     app.ready = new Promise((r) => setTimeout(r, 30)).then(() => loadStandard(world, PR.stamp)).then(() => { if (A !== app) return; autosave(world, true); wait.remove(); start(); });
   }
   app.raf = requestAnimationFrame(loop);

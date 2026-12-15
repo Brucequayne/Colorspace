@@ -86,7 +86,7 @@ addTexts({
   envWNote: L2("Eine ebene, glatte Fläche ohne Wellen. Sie spiegelt Himmel und Sonne; die Landschaft selbst spiegelt sich nicht. Rein optisch: keine Kollision, kein Auftrieb.", "A flat, smooth surface without waves. It reflects sky and sun; the landscape itself is not reflected. Purely visual: no collision, no buoyancy."),
   envTime: L2("Uhrzeit", "Time of day"), envFog: L2("Dunst/Nebel", "Haze/fog"), envView: L2("Sichtweite", "View distance"), envWind: L2("Wind", "Wind"), envWindDir: L2("Windrichtung", "Wind direction"),
   envNote: L2("Wetter, Wolken mit Wolkenschatten und Lichtquellen folgen in den nächsten Updates.", "Weather, clouds with cloud shadows and light sources follow in the next updates."),
-  fName: L2("Streckenname", "Track name"), fExport: L2("Exportieren (.txt)", "Export (.txt)"), fImport: L2("Importieren (.txt)", "Import (.txt)"), fNew: L2("Neue leere Fläche", "New blank area"), fStd: L2("Standardkarte (Hub) laden", "Load standard map (hub)"),
+  fName: L2("Streckenname", "Track name"), fExport: L2("Exportieren (.txt)", "Export (.txt)"), fImport: L2("Importieren (.txt)", "Import (.txt)"), fNew: L2("Neue leere Fläche", "New blank area"), fStd: L2("Hauptkarte laden", "Load main map"),
   fNote: L2("Die Map wird automatisch im Browser gespeichert. Für das Spiel: exportieren und mir die .txt schicken.", "The map is saved automatically in the browser. For the game: export and send me the .txt."),
   hsFix: L2("Fertige Häuser", "Finished houses"), hsShops: L2("Läden (Spieler kaufen dort mit E ein)", "Shops (players buy there with E)"), hsLocal: L2("Aus dem Haus-Editor (lokal)", "From the house editor (local)"), hsNoLocal: L2("Noch keine – im Haus-Editor bauen.", "None yet – build some in the house editor."),
   mSize: L2("Größe der neuen Map", "Size of the new map"), mSizeOwn: L2("Eigene Größe (m)", "Custom size (m)"), mapNow: L2("Diese Map: {s} × {s} m · Raster {c} m", "This map: {s} × {s} m · grid {c} m"),
@@ -98,8 +98,8 @@ addTexts({
   okInfo: L2("Fokus {d} m · scharf von ca. {a} bis {b} m", "Focus {d} m · sharp from approx. {a} to {b} m"), okView: L2("Durch die Kamera schauen (V)", "Look through the camera (V)"), okViewEnd: L2("Kamera-Vorschau beenden (V / Esc)", "End camera preview (V / Esc)"),
   okHint: L2("Kleine Blendenzahl (f/1,4) = wenig Schärfe, weicher Hintergrund. Lange Brennweite verstärkt das. Bildausschnitt in der Vorschau = dein Fenster; der gelbe Rahmen zeigt 16:9.", "Small f-number (f/1.4) = shallow focus, soft background. A long focal length increases it. Frame in the preview = your window; the yellow frame shows 16:9."),
   okLive: L2("Kamera-Vorschau · {mm} mm · f/{fs} · Fokus {d} m", "Camera preview · {mm} mm · f/{fs} · focus {d} m"),
-  fGame: L2("Aus dem Spiel laden", "Load from the game"), fGameH: L2("Lädt die Testfläche so, wie sie im Spiel ist (Standardkarte beim Spielstart, solange die Hauptkarte in Arbeit ist). Danach bearbeiten und mit „Exportieren“ als .txt speichern.", "Loads the test area as it is in the game (the standard map at game start while the main map is in progress). Edit it, then save it as .txt with “Export”."),
-  fScStd: L2("Testfläche 24 km (Standard-Testkarte, 2 Flughäfen)", "Test area 24 km (standard test map, 2 airports)"),
+  fGame: L2("Aus dem Spiel laden", "Load from the game"), fGameH: L2("Lädt die Hauptkarte so, wie sie im Spiel ist (Standardkarte beim Spielstart). Danach bearbeiten und mit „Exportieren“ als .txt speichern.", "Loads the main map as it is in the game (the standard map at game start). Edit it, then save it as .txt with “Export”."),
+  fScStd: L2("Hauptkarte (MAINMAP 0.11, 2 Flughäfen)", "Main map (MAINMAP 0.11, 2 airports)"),
   tObj: L2("Objekte", "Objects"), oAssets: L2("Assets", "Assets"), oRot: L2("Drehung (R)", "Rotation (R)"), oAuto: L2("Zur Straße ausrichten", "Face the road"),
   oCount: L2("{n} Objekte auf der Map", "{n} objects on the map"), oSel: L2("Gewähltes Objekt", "Selected object"), oDel: L2("Objekt löschen", "Delete object"),
   oHelp: L2("Klick ins Freie setzt das gewählte Asset (auf Straße und Gehweg in deren Höhe). Klick auf ein Objekt wählt es, Ziehen verschiebt es. R dreht um 15° (Umschalt: 90°), Entf löscht, Esc hebt die Auswahl auf. Laternen drehen ihren Ausleger automatisch zur nächsten Straße.", "Click on free ground places the selected asset (on roads and sidewalks at their height). Click an object to select it, drag to move it. R rotates by 15° (Shift: 90°), Del deletes, Esc deselects. Lamps turn their arm towards the nearest road automatically."),
@@ -430,7 +430,7 @@ export class Editor {
       if (!confirmLite(t("fSure"))) return; this.push();
       const done = () => { this.selNone(); this.rebuildHandles(); this.panel(); autosave(w); };
       if (a === "std") loadStandard(w, PR.stamp).then((ok) => { if (!ok) w.standard(); done(); });
-      else { const R = rasterFuer(this.s.msize || MAP_STD); w.blank(R.size); this.cam.x = 0; this.cam.z = 0; this.cam.dist = clamp(R.size * 1.1, 6, 30000); done(); }   // Größe seit v0.17.1   // Standardkarte aus eurofly/maps/hub.txt (seit v0.20)
+      else { const R = rasterFuer(this.s.msize || MAP_STD); w.blank(R.size); this.cam.x = 0; this.cam.z = 0; this.cam.dist = clamp(R.size * 1.1, 6, 30000); done(); }   // Größe seit v0.17.1   // Standardkarte aus eurofly/maps/MainMap.txt (seit v0.24)
     }
   }
   input(e) {

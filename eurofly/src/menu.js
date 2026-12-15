@@ -12,7 +12,7 @@ addTexts({
   mFly: L2("Testflug", "Test flight"), mPlanes: L2("Flugzeug-Ersteller", "Aircraft creator"), mEditor: L2("Map-Editor", "Map editor"), mSet: L2("Einstellungen", "Settings"),
   mHangar: L2("Hangar (kommt später)", "Hangar (coming later)"),
   sShadow: L2("Schatten", "Shadows"), sOff: L2("Aus", "Off"), sLow: L2("Niedrig", "Low"), sMid: L2("Mittel", "Medium"), sHigh: L2("Hoch", "High"), sScale: L2("Auflösung", "Resolution"), sObj: L2("Objekt-Detail", "Object detail"), sVeg: L2("Vegetationsdichte", "Vegetation density"), sVegH: L2("Hoch: so dicht wie in der Karte gebaut · Mittel: 60 % · Niedrig: 30 % der Pflanzen (Bäume, Büsche, Gras, Steine)", "High: as dense as built in the map · Medium: 60 % · Low: 30 % of the plants (trees, bushes, grass, rocks)"), sObjH: L2("Niedrig: nur Low-Detail-Modelle · Mittel: Low Detail ab 1 km · Hoch: Low Detail ab 4 km (Bäume und Steine)", "Low: low-detail models only · Medium: low detail from 1 km · High: low detail from 4 km (trees and rocks)"),
-  mBack: L2("Zurück zu Color Space", "Back to Color Space"), mFoot: L2("Euro Flight Simulator v{v} · Testfläche 24 × 24 km", "Euro Flight Simulator v{v} · test area 24 × 24 km"),
+  mBack: L2("Zurück zu Color Space", "Back to Color Space"), mFoot: L2("Euro Flight Simulator v{v} · Hauptkarte", "Euro Flight Simulator v{v} · main map"),
   mPlane: L2("Aktuelles Flugzeug: {n}", "Current aircraft: {n}")
 });
 

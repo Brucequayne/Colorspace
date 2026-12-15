@@ -80,9 +80,10 @@ export function loadPlanes() {
   const seen = Array.isArray(C.std) ? C.std : (C.std = []); let neu = false;
   STD_PLANES.forEach((sp) => {
     if (seen.indexOf(sp.id) >= 0) return; seen.push(sp.id); neu = true;
+    if (sp.ersetzt) { const weg = sp.ersetzt.concat([sp.def.name]); C.list = C.list.filter((d) => weg.indexOf(d.name) < 0); C.list.push(normPlane(sp.def)); C.cur = C.list.length - 1; return; }   /* v0.24: überschreibt gleichnamige und ersetzte Flugzeuge */
     if (!C.list.some((d) => d.name === sp.def.name)) { C.list.push(normPlane(sp.def)); C.cur = C.list.length - 1; }
   });
-  if (!C.list.length) C.list = [normPlane(PLANE_DEF)];
+  if (!C.list.length) C.list = [normPlane(STD_PLANES.length ? STD_PLANES[0].def : PLANE_DEF)];   /* v0.24: leere Liste → TESTFLUGZEUG */
   if (neu) store.set(KEYS.planes, C);
   return C;
 }

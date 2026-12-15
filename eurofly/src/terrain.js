@@ -62,7 +62,7 @@ export class Terrain {
       this.group.add(m); this.chunks.push({ m: m, cx: cx, cz: cz, st: 0 });
     }
     if (now) this.chunks.forEach((c) => this.buildChunk(c)); else this.queue = this.chunks.slice();
-    this.patches.forEach((P) => P.tiles.forEach((T) => this.group.add(T.m)));
+    this.patches.forEach((P) => P.tiles.forEach((T) => { this.group.add(T.m); this.pBuild(P, T); }));   /* v0.24: Detail-Flächen (Flughäfen) auch bauen – in der Kachel-Welt wurden sie vorher nie gebaut, rund um die Pisten fehlte der Boden */
   }
   dropMeshes() {
     this.meshed = false; this.queue = [];
