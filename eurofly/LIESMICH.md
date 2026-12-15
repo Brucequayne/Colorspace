@@ -276,3 +276,6 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **`procveg.js`**: neue Zellart `kind 3` (`CS_M = 128`, `SP_M = 1.4·√2`): Ring von `Rs` bis `2·Rs` (`R.m`). Das √2-weitere Raster mit gleicher Wahrscheinlichkeit ergibt genau 50 % Dichte. Zellen komplett innerhalb 0,8·`Rs` werden übersprungen bzw. in `fernSicht` ausgeblendet. Nur kleine Typen (Gras, Blumen, Kiesel, Steine), keine Schatten.
 - **`vegetation.js`**: Uniforms `distN`/`distM`; Material-Variante `"ring"` blendet im Vertex-Shader bei 80–100 % von `distN` ein und bei 80–100 % von `distM` aus. `ringGeo(t)`: nur die erste Hälfte der Halme (Blumen bleiben voll).
 - Ring gilt wie Nahgras nur unter 700 m Höhe; `Rs` ist auf 900 m begrenzt, der Ring reicht also höchstens bis 1800 m.
+
+## v0.25.4: Büro-LOD weiter
+- **`bauten.js`**: neue Konstanten `BUERO_NAH = 10000`, `BUERO_AUS = 24000` nur für die Büros; `LOD_NAH`/`LOD_AUS` (6000/16000) gelten weiter für Objekte. Gezeichnet wird trotzdem nur, was in die Kamera-Sichtweite (`env.view × 1,3`) passt.

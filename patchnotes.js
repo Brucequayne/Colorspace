@@ -501,6 +501,9 @@ window.PATCHNOTES = {
       en: ["WeFX is here: a new video tool for creative effects, built like Frame Painter (large preview, player with I/O range, fullscreen, foldable bar)", "Effect chain: effects work one after another from top to bottom, each gets the result of the one before. Change the order by drag and drop on the handle or with the arrow keys", "Every effect has its own sliders, a mix slider for its strength, and can be switched off, duplicated and reset", "First three effects: wave, RGB split and pixel (blocks or dot grid)", "Export as Full HD MP4 at 24, 25, 30 or 60 frames per second, with sound and only inside the I/O range, plus single frame as PNG", "Each effect lives in its own file, so effects can grow as deep as needed later without making the tool shaky"] }
   ],
   eurofly: [
+    { v: "0.25.4", t: "2026-12-15T23:58:00+01:00",
+      de: ["Büro-Gebäude: Das volle Modell wird jetzt bis 10000 m gezeigt (vorher 6000 m), der einfarbige Quader bis 24000 m (vorher 16000 m), erst darüber verschwindet das Gebäude. Objekte (Hangar, Logistik) bleiben bei 6000 m und 16000 m."],
+      en: ["Office buildings: the full model is now shown up to 10000 m (was 6000 m), the plain box up to 24000 m (was 16000 m); beyond that the building is hidden. Objects (hangars, logistics) stay at 6000 m and 16000 m."] },
     { v: "0.25.3", t: "2026-12-15T23:45:00+01:00",
       de: ["Wiesen-Zwischenstufe: Die bisherige Gras-Distanz bleibt mit voller Dichte, dahinter folgt ein zweiter Ring bis zur doppelten Distanz mit halber Dichte (50 % Gras, Blumen, Kiesel, Steine). So ist Gras auch in größerer Entfernung zu sehen.",
            "Die Pflanzen blenden an den Rändern des Rings weich ein und aus, es gibt keine harte Kante. Ring-Gras hat nur halb so viele Halme je Büschel und wirft keine Schatten, das spart Leistung.",

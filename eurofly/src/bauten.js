@@ -14,7 +14,8 @@ export const STILE = [
   { id: "buero", n: L2("Büros", "Offices"), dir: "buero/", teile: true, typen: Array.from({ length: 20 }, (_, i) => i + 1).map((k) => ({ id: "bu" + k, n: L2("Büro " + k, "Office " + k), file: "Buero_" + (k < 10 ? "0" : "") + k + ".glb" })) }
 ];
 /* Büro-LOD (seit v0.25.2): je Modell [x min, x max, Höhe, z min, z max] und häufigste Farbe, aus den .glb berechnet (Fern-Quader, ohne die Datei zu laden) */
-export const LOD_NAH = 6000, LOD_AUS = 16000;
+export const LOD_NAH = 6000, LOD_AUS = 16000;   /* Objekte */
+export const BUERO_NAH = 10000, BUERO_AUS = 24000;   /* Büros (seit v0.25.4) */
 const BUERO_LOD = {"1":{"b":[-10.3,10.3,77.8,-8.6,10.3],"f":"#EBEBEB"},"2":{"b":[-10.3,13.7,52.2,-6.9,15.4],"f":"#ECECEC"},"3":{"b":[-10.3,13.7,39.4,-6.9,15.4],"f":"#ECECEC"},"4":{"b":[-10.3,13.7,26.6,-13.7,15.4],"f":"#ECECEC"},"5":{"b":[-10.3,10.3,29.8,-13.7,15.4],"f":"#ECECEC"},"6":{"b":[-10.3,10.3,61.8,-13.7,15.4],"f":"#EBEBEB"},"7":{"b":[-10.3,10.3,42.6,-8.6,10.3],"f":"#EAEAEA"},"8":{"b":[-10.3,10.3,36.2,-8.6,10.3],"f":"#EAEAEA"},"9":{"b":[-12.0,12.0,29.8,-8.6,10.3],"f":"#77736C"},"10":{"b":[-12.0,12.0,84.2,-8.6,10.3],"f":"#EAEAEA"},"11":{"b":[-12.1,12.1,45.24,-9.1,10.8],"f":"#6F8494"},"12":{"b":[-6.1,6.1,52.64,-9.1,10.8],"f":"#6C8495"},"13":{"b":[-7.6,7.6,52.04,-24.1,25.8],"f":"#6E8494"},"14":{"b":[-15.1,15.1,38.44,-15.1,16.8],"f":"#718391"},"15":{"b":[-15.1,15.1,29.48,-15.1,16.8],"f":"#708391"},"16":{"b":[-15.1,15.1,28.24,-13.6,15.3],"f":"#72838F"},"17":{"b":[-15.1,15.1,110.55,-13.6,15.3],"f":"#6D8494"},"18":{"b":[-10.6,13.56,72.44,-13.6,15.3],"f":"#6F8392"},"19":{"b":[-32.3,32.3,330.8,-27.7,29.4],"f":"#6B7176"},"20":{"b":[-36.9,36.9,303.5,-30.0,31.7],"f":"#6A7075"}};
 export const TYPEN = {}; STILE.forEach((S) => S.typen.forEach((T) => { T.stil = S.id; T.teile = !!S.teile; T.url = BASIS + S.dir + T.file; TYPEN[T.id] = T; }));
 
@@ -194,17 +195,17 @@ export class Bauten {
       if (frisch) this.meshes[id] = ms;
     });
   }
-  // LOD der Büros (seit v0.25.2): bis LOD_NAH (6000 m) das Modell, bis LOD_AUS (16000 m) ein einfarbiger Quader (Maße × Maßstab des Gebäudes), darüber nichts. 2 % Hysterese.
+  // LOD der Büros (seit v0.25.2): bis BUERO_NAH (10000 m) das Modell, bis BUERO_AUS (24000 m) ein einfarbiger Quader (Maße × Maßstab des Gebäudes), darüber nichts. 2 % Hysterese.
   lodAn(id, force) {
     const D = this.lodD[id], G = GEO[id], T = TYPEN[id]; if (!D || !G || !T || !T.teile) return;
     const cam = this.world.engine.camera.position; let chg = !!force, need = false; const st = D.st, n = D.n;
     for (let i = 0; i < n; i++) {
       const d = Math.hypot(cam.x - D.p[i * 3], cam.y - D.p[i * 3 + 1], cam.z - D.p[i * 3 + 2]), prev = st[i]; let k;
-      if (prev === 255) k = d > LOD_AUS ? 2 : d > LOD_NAH ? 1 : 0;
-      else { k = prev; if (k === 0 && d > LOD_NAH * 1.02) k = 1; else if (k >= 1 && d < LOD_NAH * 0.98) k = 0; if (k === 1 && d > LOD_AUS * 1.02) k = 2; else if (k === 2 && d < LOD_AUS * 0.98) k = 1; }
+      if (prev === 255) k = d > BUERO_AUS ? 2 : d > BUERO_NAH ? 1 : 0;
+      else { k = prev; if (k === 0 && d > BUERO_NAH * 1.02) k = 1; else if (k >= 1 && d < BUERO_NAH * 0.98) k = 0; if (k === 1 && d > BUERO_AUS * 1.02) k = 2; else if (k === 2 && d < BUERO_AUS * 0.98) k = 1; }
       if (k !== prev) { st[i] = k; chg = true; } if (k === 0) need = true;
     }
-    if (need && !G.teile) typLaden(id).then((R) => { if (R) this.lodAn(id, true); });   /* Modell erst laden, wenn eins näher als 6000 m ist; bis dahin Quader */
+    if (need && !G.teile) typLaden(id).then((R) => { if (R) this.lodAn(id, true); });   /* Modell erst laden, wenn eins näher als 10000 m ist; bis dahin Quader */
     if (!chg) return;
     const det = !!G.teile; let nd = 0, nc = 0;
     if (det && !this.meshes[id]) { this.meshes[id] = G.teile.map((q) => { const m = new THREE.InstancedMesh(q.geo, q.mat, Math.ceil(n * 1.5) + 8); m.castShadow = true; m.receiveShadow = true; this.group.add(m); return m; }); }
