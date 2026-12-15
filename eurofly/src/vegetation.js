@@ -70,6 +70,7 @@ export class Vegetation {
     // Gras-Sichtweite (seit v0.19): Gras, Blumen und Kleinkram liegen in Kacheln (TILE m), weiter entfernte Kacheln werden nicht gezeichnet,
     // davor schrumpfen die Halme weich weg. limit = false (Map-Editor): alles sichtbar
     this.dist = { value: 200 }; this.limit = true;
+    this.distN = { value: 0 }; this.distM = { value: 1e6 };   /* Gras-Zwischenstufe (v0.25.3): innerer und äußerer Radius des Rings (setzt procveg.js) */
     Object.keys(TYPES).forEach((t) => { this.inst[t] = []; });
     /* LOD (seit v0.15.5): Modus und Modelle; die Dateien laden im Hintergrund, danach werden betroffene Typen neu gebaut */
     this.proc = new ProcVeg(this, TYPES);   /* prozedurale Vegetation aus der Bodenart (v0.19) */
@@ -88,19 +89,29 @@ export class Vegetation {
   }
   name(t) { return tl(TYPES[t].n); }
   geoOf(t) { if (!this.geo[t]) this.geo[t] = TYPES[t].lodOnly ? (LODG[TYPES[t].lodOnly] || MODELS[TYPES[t].lodOnly]()) : MODELS[t](); return this.geo[t]; }
+  ringGeo(t) {
+    /* Ring-Gras (v0.25.3): nur die erste Hälfte der Halme, spart Dreiecke in der Ferne */
+    if (!TYPES[t].blades || t === "flowers") return this.geoOf(t);
+    const k = "ring:" + t; if (this.geo[k]) return this.geo[k];
+    const g = this.geoOf(t), nb = Math.floor(g.attributes.position.count / 9), keep = Math.max(6, Math.ceil(nb * 0.5)) * 9, r = new THREE.BufferGeometry();
+    ["position", "color", "normal"].forEach((n) => { const at = g.attributes[n]; r.setAttribute(n, new THREE.Float32BufferAttribute(at.array.slice(0, keep * at.itemSize), at.itemSize)); });
+    r.computeBoundingSphere(); r.computeBoundingBox(); this.geo[k] = r; return r;
+  }
   lodGeo(t) { return LODG[t] || null; }
   matOf(t, kind) {
     const mk = kind ? t + ":" + kind : t; if (this.mat[mk]) return this.mat[mk];
     const bl = TYPES[t].blades, m = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: !bl, side: bl ? THREE.DoubleSide : THREE.FrontSide }), sway = TYPES[t].sway, U = this;
     if (bl) m.emissive = new THREE.Color(0x10180A);   // Gras etwas Eigenleuchten, damit es im Schatten nicht schwarz wird
-    const small = TYPES[t].sp < BIG;
+    const small = TYPES[t].sp < BIG, ring = kind === "ring";
     if (sway || small || kind) m.onBeforeCompile = (sh) => {
       // Gras: Rückseiten der Halme nicht abdunkeln (sonst kehrt sich die Normale nach unten um → schwarze Flecken)
       if (bl) sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_begin>", THREE.ShaderChunk.normal_fragment_begin.replace(/gl_FrontFacing \? 1\.0 : - 1\.0/, "1.0"));   // Wind: Höhe × Windstärke × Typ in Windrichtung, Böen mit Phase je Pflanze aus ihrer Lage
-      sh.uniforms.uTime = U.time; sh.uniforms.uWind = U.wind; sh.uniforms.uWindDir = U.windDir; sh.uniforms.uDist = U.dist;
+      sh.uniforms.uTime = U.time; sh.uniforms.uWind = U.wind; sh.uniforms.uWindDir = U.windDir; sh.uniforms.uDist = U.dist; if (ring) { sh.uniforms.uDistN = U.distN; sh.uniforms.uDistM = U.distM; }
       // Kleinkram: ab 80 % der Sichtweite weich wegschrumpfen
-      if (small) sh.vertexShader = "uniform float uDist;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n#ifdef USE_INSTANCING\n{ float gd = distance(cameraPosition.xz, (modelMatrix * instanceMatrix[3]).xz); transformed *= 1.0 - smoothstep(uDist * 0.8, uDist, gd); }\n#endif");
-      if (kind) {   /* LOD-Umschaltung je Pflanze nach Entfernung zur Kamera: full verschwindet jenseits, lod diesseits der Grenze (seit v0.15.5) */
+      /* Ring (v0.25.3): wächst zwischen 80 % und 100 % des inneren Radius ein und schrumpft vor dem äußeren Radius wieder weg */
+      if (ring) sh.vertexShader = "uniform float uDistN; uniform float uDistM;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n#ifdef USE_INSTANCING\n{ float gd = distance(cameraPosition.xz, (modelMatrix * instanceMatrix[3]).xz); transformed *= smoothstep(uDistN * 0.8, uDistN, gd) * (1.0 - smoothstep(uDistM * 0.8, uDistM, gd)); }\n#endif");
+      if (small && !ring) sh.vertexShader = "uniform float uDist;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n#ifdef USE_INSTANCING\n{ float gd = distance(cameraPosition.xz, (modelMatrix * instanceMatrix[3]).xz); transformed *= 1.0 - smoothstep(uDist * 0.8, uDist, gd); }\n#endif");
+      if (kind && !ring) {   /* LOD-Umschaltung je Pflanze nach Entfernung zur Kamera: full verschwindet jenseits, lod diesseits der Grenze (seit v0.15.5) */
         sh.uniforms.uLodD = U.lodD;
         sh.vertexShader = "uniform float uLodD;\n" + sh.vertexShader.replace("#include <project_vertex>", "#ifdef USE_INSTANCING\n{ float lgd = distance(cameraPosition.xz, (modelMatrix * instanceMatrix[3]).xz); " + (kind === "full" ? "if (lgd > uLodD) transformed *= 0.0;" : kind === "lod" ? "if (lgd < uLodD) transformed *= 0.0;" : "") + " }\n#endif\n#include <project_vertex>");
       }

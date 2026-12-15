@@ -6,7 +6,7 @@
 import * as THREE from "three";
 import { rng, fbm, clamp } from "ef/core.js";
 
-const CS_B = 400, CS_S = 64, CS_F = 1024, SP_F = 36, FERN = 16;   /* v0.24.1: Fernring für Low-Detail-Bäume (Sichtweite ×16, Raster 36 m, ¼ der Dichte) */   /* Kachelgröße Bäume/Steine, Kleinkram (m) */
+const CS_B = 400, CS_S = 64, CS_F = 1024, SP_F = 36, FERN = 16, CS_M = 128, SP_M = 1.4 * Math.SQRT2;   /* v0.25.3: Gras-Zwischenstufe (Ring von 1× bis 2× Gras-Sichtweite, Raster √2-fach = halbe Dichte) */   /* v0.24.1: Fernring für Low-Detail-Bäume (Sichtweite ×16, Raster 36 m, ¼ der Dichte) */   /* Kachelgröße Bäume/Steine, Kleinkram (m) */
 const SP_B = 9, SP_S = 1.4, DENS_B = 100 / (SP_B * SP_B), DENS_S = 100 / (SP_S * SP_S);   /* Rasterabstand der Kandidaten und die Dichte (je 100 m²), die damit höchstens möglich ist */
 const MIX = {
   wiese: [["grass", 40], ["grassshort", 25], ["grasslong", 15], ["grassdry", 8], ["flowers", 12]],
@@ -42,7 +42,7 @@ const kk = (cx, cz) => (cx + 512) * 1024 + cz + 512, nk = (x, z) => (Math.floor(
 export class ProcVeg {
   constructor(veg, TYPES) {
     this.veg = veg; this.TYPES = TYPES; this.on = false; this.d = 1; this.wd = 1; this.no = new Set(); this.cells = new Map(); this.group = new THREE.Group(); this.group.name = "procveg"; veg.group.add(this.group);
-    this.last = ""; this.aps = null; this.R = { b: 0, s: 0, f: 0 };
+    this.last = ""; this.aps = null; this.R = { b: 0, s: 0, f: 0, m: 0 };
   }
   setOn(v) { v = !!v; if (v !== this.on) { this.on = v; this.reset(); } }
   setD(d) { d = clamp(+d || 1, 0.1, 2); if (d !== this.d) { this.d = d; this.reset(); } }
@@ -82,41 +82,45 @@ export class ProcVeg {
     if (!this.on) { if (this.cells.size) this.reset(); return; }
     const gy = T.heightAt(clamp(cam.x, -T.size / 2, T.size / 2), clamp(cam.z, -T.size / 2, T.size / 2)), alt = cam.y - gy;
     const Rb = alt > 4500 ? 0 : 1600, Rs = alt > 700 ? 0 : V.limit ? Math.min(Math.max(V.dist.value, 120), 900) : 220;   /* v0.23.1: bis 900 m (doppelte Gras-Sichtweite) */
-    const Rf = Rb ? Math.min(Rb * FERN, Math.max(Rb, V.world.env && V.world.env.view || 16000)) : 0;
+    const Rf = Rb ? Math.min(Rb * FERN, Math.max(Rb, V.world.env && V.world.env.view || 16000)) : 0, Rm = Rs * 2;
+    V.distN.value = Rs; V.distM.value = Rm || 1e6;
     const key = Math.round(cam.x / 24) + "," + Math.round(cam.z / 24) + "," + Rb + "," + Rs + "," + Rf + "," + this.on + this.d + "," + this.wd + "," + (V.q || 1);
     if (key !== this.last) {
-      this.last = key; this.R.b = Rb; this.R.s = Rs; this.R.f = Rf; this.todo = [];
+      this.last = key; this.R.b = Rb; this.R.s = Rs; this.R.f = Rf; this.R.m = Rm; this.todo = [];
       const want = (CS, R, kind) => {
         if (!R) return;
         const c0x = Math.floor((cam.x - R) / CS), c1x = Math.floor((cam.x + R) / CS), c0z = Math.floor((cam.z - R) / CS), c1z = Math.floor((cam.z + R) / CS);
         for (let a = c0x; a <= c1x; a++) for (let b = c0z; b <= c1z; b++) {
           const x = (a + 0.5) * CS, z = (b + 0.5) * CS, d = Math.hypot(x - cam.x, z - cam.z); if (d > R + CS * 0.5) continue;
+          if (kind === 3 && d + CS * 0.71 < Rs * 0.8) continue;   /* Ring: Kacheln ganz im Nahbereich überspringen (dort wachsen die Pflanzen noch nicht ein) */
           if (Math.abs(x) > T.size / 2 + CS || Math.abs(z) > T.size / 2 + CS) continue;
           const k = kind * 1048576 + kk(a, b); if (!this.cells.has(k)) this.todo.push({ k: k, a: a, b: b, kind: kind, CS: CS, d: d });
         }
       };
-      want(CS_B, Rb, 0); want(CS_S, Rs, 1); want(CS_F, Rf, 2); this.todo.sort((p, q) => p.d - q.d);
+      want(CS_B, Rb, 0); want(CS_S, Rs, 1); want(CS_F, Rf, 2); want(CS_M, Rm, 3); this.todo.sort((p, q) => p.d - q.d);
       /* zu weit entfernte Kacheln löschen (mit Reserve, damit am Rand nichts flackert) */
-      this.cells.forEach((c, k) => { const R = c.kind === 2 ? Rf : c.kind ? Rs : Rb; if (Math.hypot(c.x - cam.x, c.z - cam.z) > R + c.h * 2.2 + 40) { this.drop(c); this.cells.delete(k); } });
+      this.cells.forEach((c, k) => { const R = c.kind === 3 ? Rm : c.kind === 2 ? Rf : c.kind ? Rs : Rb; if (Math.hypot(c.x - cam.x, c.z - cam.z) > R + c.h * 2.2 + 40) { this.drop(c); this.cells.delete(k); } });
       this.fernSicht(cam);
     }
     const t0 = performance.now();
     while (this.todo && this.todo.length && performance.now() - t0 < 7) { const q = this.todo.shift(); if (!this.cells.has(q.k)) this.gen(q, cam); }
   }
   /* Fernring (v0.24.1): Kacheln, die ganz im Nahbereich liegen, werden nicht gezeichnet (dort stehen die dichten Bäume) */
-  fernSicht(cam) { const lim = this.R.b; this.cells.forEach((c) => { if (c.kind !== 2) return; const v = Math.hypot(c.x - cam.x, c.z - cam.z) > lim - c.h * 1.42; c.meshes.forEach((m) => { m.visible = v; }); }); }
+  fernSicht(cam) {
+    const ls = this.R.s * 0.8; this.cells.forEach((c) => { if (c.kind !== 3) return; const v = Math.hypot(c.x - cam.x, c.z - cam.z) + c.h * 1.42 > ls; c.meshes.forEach((m) => { m.visible = v; }); });   /* Ring: ganz im Nahbereich nicht zeichnen (v0.25.3) */
+    const lim = this.R.b; this.cells.forEach((c) => { if (c.kind !== 2) return; const v = Math.hypot(c.x - cam.x, c.z - cam.z) > lim - c.h * 1.42; c.meshes.forEach((m) => { m.visible = v; }); }); }
   gen(q, cam) {
     const V = this.veg, W = V.world, T = W.terrain, R = rng(((q.a * 73856093) ^ (q.b * 19349663) ^ (q.kind * 83492791)) >>> 0), CS = q.CS, x0 = q.a * CS, z0 = q.b * CS;
     const by = {}, push = (t, x, y, z, rot, s) => { (by[t] || (by[t] = [])).push(x, y, z, rot, s); };
     const wy = T.waterU.value, hand = V.hand, d = this.d * (V.q || 1), wd = this.wd, bigCls = q.kind === 0 ? 0 : 1;
     /* Straße in der Nähe der Kachel? Nur dann wird je Pflanze gemessen */
     const cx = x0 + CS / 2, cz = z0 + CS / 2, rd0 = W.roadDist(cx, cz), nearRoad = rd0 < CS * 0.71 + 12, hasPl = W.houses && W.houses.length > 0, bt = W.bauten;
-    const sp = q.kind === 0 ? SP_B : q.kind === 2 ? SP_F : SP_S, n = Math.floor(CS / sp);
+    const sp = q.kind === 0 ? SP_B : q.kind === 2 ? SP_F : q.kind === 3 ? SP_M : SP_S, n = Math.floor(CS / sp);
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
       const x = x0 + (i + R()) * sp, z = z0 + (j + R()) * sp; if (!T.inside(x, z)) continue;
       const L = T.layerAt(x, z), rule = RULE[L]; if (!rule) continue;
       let r1 = R(), r2 = R(), r3 = R();
-      if (q.kind === 1) {   /* ---- Kleinkram ---- */
+      if (q.kind === 1 || q.kind === 3) {   /* ---- Kleinkram (kind 3 = Ring mit halber Dichte: gleiche Wahrscheinlichkeit, aber Raster √2-fach weit) ---- */
         const S = rule.s; if (!S || r1 > S.d * d / DENS_S) continue;
         const hc = hand.get((Math.floor(x / 64) + 512) * 1024 + Math.floor(z / 64) + 512); if (hc && hc[1] > 3) continue;
         if (this.no.has(nk(x, z))) continue;
@@ -158,7 +162,7 @@ export class ProcVeg {
     const near = Math.hypot(cx - cam.x, cz - cam.z) < 500;
     Object.keys(by).forEach((t) => {
       const a = by[t], cnt = a.length / 5, TY = this.TYPES[t], base = TY.lodOnly; let geo, mat;
-      if (base) { const lg = V.lodGeo(base); if (lg) { geo = lg; mat = V.matOf(base, "lodlow"); } else { geo = V.geoOf(t); mat = V.matOf(t); } } else { geo = V.geoOf(t); mat = V.matOf(t); }
+      if (base) { const lg = V.lodGeo(base); if (lg) { geo = lg; mat = V.matOf(base, "lodlow"); } else { geo = V.geoOf(t); mat = V.matOf(t); } } else { geo = q.kind === 3 ? V.ringGeo(t) : V.geoOf(t); mat = V.matOf(t, q.kind === 3 ? "ring" : undefined); }
       const m = new THREE.InstancedMesh(geo, mat, cnt);
       for (let i = 0; i < cnt; i++) { const k = i * 5; qq.setFromAxisAngle(up, a[k + 3]); sc.setScalar(a[k + 4]); p.set(a[k], a[k + 1] - 0.08 * a[k + 4], a[k + 2]); mx.compose(p, qq, sc); m.setMatrixAt(i, mx); }
       m.castShadow = !!TY.shadow && near && q.kind === 0; m.receiveShadow = true; m.computeBoundingSphere(); this.group.add(m); meshes.push(m); total += cnt;

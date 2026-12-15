@@ -501,6 +501,13 @@ window.PATCHNOTES = {
       en: ["WeFX is here: a new video tool for creative effects, built like Frame Painter (large preview, player with I/O range, fullscreen, foldable bar)", "Effect chain: effects work one after another from top to bottom, each gets the result of the one before. Change the order by drag and drop on the handle or with the arrow keys", "Every effect has its own sliders, a mix slider for its strength, and can be switched off, duplicated and reset", "First three effects: wave, RGB split and pixel (blocks or dot grid)", "Export as Full HD MP4 at 24, 25, 30 or 60 frames per second, with sound and only inside the I/O range, plus single frame as PNG", "Each effect lives in its own file, so effects can grow as deep as needed later without making the tool shaky"] }
   ],
   eurofly: [
+    { v: "0.25.3", t: "2026-12-15T23:45:00+01:00",
+      de: ["Wiesen-Zwischenstufe: Die bisherige Gras-Distanz bleibt mit voller Dichte, dahinter folgt ein zweiter Ring bis zur doppelten Distanz mit halber Dichte (50 % Gras, Blumen, Kiesel, Steine). So ist Gras auch in größerer Entfernung zu sehen.",
+           "Die Pflanzen blenden an den Rändern des Rings weich ein und aus, es gibt keine harte Kante. Ring-Gras hat nur halb so viele Halme je Büschel und wirft keine Schatten, das spart Leistung.",
+           "Der Ring richtet sich nach der Gras-Einstellung (Gras-Distanz) und gilt wie das Nahgras nur unterhalb von 700 m Flughöhe; maximal reicht er bis 1800 m."],
+      en: ["Meadow intermediate stage: the current grass distance keeps full density, followed by a second ring out to double the distance at half density (50 % grass, flowers, pebbles, stones). Grass stays visible further away.",
+           "Plants fade in and out smoothly at the ring edges, no hard border. Ring grass has half as many blades per tuft and casts no shadows to save performance.",
+           "The ring follows the grass distance setting and, like near grass, only appears below 700 m altitude; it reaches at most 1800 m."] },
     { v: "0.25.2", t: "2026-12-15T23:36:00+01:00",
       de: ["LOD für die Büro-Gebäude (wie bei den Objekten): bis 6000 m das volle Modell, von 6000 bis 16000 m ein einfarbiger Quader in den Maßen und der häufigsten Farbe des jeweiligen Büros, ab 16000 m wird das Gebäude nicht mehr gezeichnet.",
            "Der Quader übernimmt Skalierung und Drehung des gepinselten Gebäudes (Größe min/max aus dem Gebäude-Pinsel), er passt also genau zur Hülle des Modells.",

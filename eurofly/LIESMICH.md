@@ -271,3 +271,8 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **`Bauten.neu()`** rechnet je Eintrag einmal die Modell-Matrix (`lodD[id].m`) und die Quader-Matrix (`cm` = Modell-Matrix × Verschiebung zur Hüllmitte × Maße × Maßstab des Gebäudes), danach `lodAn(id, true)`. **`lodAn(id)`** (alle 250 ms aus `update()`): Stufe je Gebäude (0 Modell, 1 Quader, 2 nichts, 2 % Hysterese) nach 3D-Abstand zur Kamera; verteilt die Matrizen auf die Modell-Teile (`meshes[id]`) und einen `InstancedMesh` mit Einheitswürfel (`cubes[id]`, Lambert, Farbe je Typ). Ein Büro in Stufe 0, dessen Modell noch nicht da ist, erscheint als Quader und löst `typLaden` aus.
 - Europa-Häuser: ohne LOD, wie vorher (ein `InstancedMesh` je Teil).
 
+
+## v0.25.3: Wiesen-Zwischenstufe
+- **`procveg.js`**: neue Zellart `kind 3` (`CS_M = 128`, `SP_M = 1.4·√2`): Ring von `Rs` bis `2·Rs` (`R.m`). Das √2-weitere Raster mit gleicher Wahrscheinlichkeit ergibt genau 50 % Dichte. Zellen komplett innerhalb 0,8·`Rs` werden übersprungen bzw. in `fernSicht` ausgeblendet. Nur kleine Typen (Gras, Blumen, Kiesel, Steine), keine Schatten.
+- **`vegetation.js`**: Uniforms `distN`/`distM`; Material-Variante `"ring"` blendet im Vertex-Shader bei 80–100 % von `distN` ein und bei 80–100 % von `distM` aus. `ringGeo(t)`: nur die erste Hälfte der Halme (Blumen bleiben voll).
+- Ring gilt wie Nahgras nur unter 700 m Höhe; `Rs` ist auf 900 m begrenzt, der Ring reicht also höchstens bis 1800 m.
