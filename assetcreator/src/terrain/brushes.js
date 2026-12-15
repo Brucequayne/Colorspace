@@ -76,18 +76,54 @@ export function geoDab(tool, B, D, g, x, z, o) {
   }
   return null;
 }
-/* Wasserfluss: Tropfen starten im Pinsel und fließen über das ganze Gelände bergab, graben Rinnen, lagern unten ab */
+/* Wasserfluss (überarbeitet v0.18.5): erst die Wege des Wassers verfolgen (Fluss-Menge je Zelle), dann entlang dieser Wege
+   eine durchgehende Rinne graben – tiefer, wo es steil ist und mehr Wasser zusammenkommt –, unten im Tal als Schwemmfächer ablagern. */
 function waterDab(B, D, g, x, z, o) {
-  const cell = (g.dx + g.dz) / 2, R = [0, 0, g.nx - 1, g.nz - 1], rr = rng(hash(o.seed | 0, Math.floor(x * 3.7 + z * 5.3)));
-  const H = new Float32Array(g.nx * g.nz); for (let k = 0; k < H.length; k++) H[k] = B[k] + D[k];
-  const E = makeEroder(g.nx, g.nz, cell, Math.max(cell, o.r * 0.12));
-  const n = Math.round(8 + o.s * 50), opt = { erode: 0.3 + 0.4 * o.s, deposit: 0.35, evap: 0.004, inertia: 0.25, capacity: 10, minSlope: 0.004, steps: Math.min(4000, Math.round((g.nx + g.nz) * 1.5)), gravity: 6 };
-  const bb = [g.nx, g.nz, 0, 0], track = (ix, iz) => { if (ix < bb[0]) bb[0] = ix; if (iz < bb[1]) bb[1] = iz; if (ix > bb[2]) bb[2] = ix; if (iz > bb[3]) bb[3] = iz; return 1; };
-  for (let q = 0; q < n; q++) { const a = rr() * Math.PI * 2, d = Math.sqrt(rr()) * o.r; droplet(H, E, clamp((x + Math.cos(a) * d - g.ox) / g.dx, 1, g.nx - 3), clamp((z + Math.sin(a) * d - g.oz) / g.dz, 1, g.nz - 3), opt, null, track); }
-  const m = E.R + 2, r2 = [clamp(bb[0] - m, 0, g.nx - 1), clamp(bb[1] - m, 0, g.nz - 1), clamp(bb[2] + m, 0, g.nx - 1), clamp(bb[3] + m, 0, g.nz - 1)];
-  if (r2[2] < r2[0]) return null;
-  for (let j = r2[1]; j <= r2[3]; j++) for (let i = r2[0]; i <= r2[2]; i++) { const k = j * g.nx + i; D[k] = H[k] - B[k]; }
-  return r2;
+  const nx = g.nx, nz = g.nz, N = nx * nz, cell = (g.dx + g.dz) / 2, rr = rng(hash(o.seed | 0, Math.floor(x * 3.7 + z * 5.3)));
+  const H = new Float32Array(N); for (let k = 0; k < N; k++) H[k] = B[k] + D[k];
+  const F = new Float32Array(N), DEP = new Float32Array(N), rc = o.r / cell;
+  const n = Math.round(10 + o.s * 30), maxSteps = Math.min(6000, (nx + nz) * 3), bb = [nx, nz, 0, 0];
+  const hAt = (px, pz) => { const i = Math.floor(px), j = Math.floor(pz), fx = px - i, fz = pz - j, k = j * nx + i; return (H[k] * (1 - fx) + H[k + 1] * fx) * (1 - fz) + (H[k + nx] * (1 - fx) + H[k + nx + 1] * fx) * fz; };
+  for (let q = 0; q < n; q++) {
+    const a = rr() * Math.PI * 2, d = Math.sqrt(rr()) * rc;
+    let px = clamp((x - g.ox) / g.dx + Math.cos(a) * d, 1, nx - 3), pz = clamp((z - g.oz) / g.dz + Math.sin(a) * d, 1, nz - 3), dx = 0, dz = 0, water = 1, stuck = 0;
+    for (let s = 0; s < maxSteps; s++) {
+      const i = Math.floor(px), j = Math.floor(pz), fx = px - i, fz = pz - j, k = j * nx + i;
+      const gx = (H[k + 1] - H[k]) * (1 - fz) + (H[k + nx + 1] - H[k + nx]) * fz, gz = (H[k + nx] - H[k]) * (1 - fx) + (H[k + nx + 1] - H[k + 1]) * fx;
+      dx = dx * 0.35 - gx * 0.65; dz = dz * 0.35 - gz * 0.65;
+      const L = Math.hypot(dx, dz); if (L < 1e-7) break;
+      dx /= L; dz /= L;
+      const qx = px + dx * 0.7, qz = pz + dz * 0.7;
+      if (qx < 1 || qz < 1 || qx > nx - 2.01 || qz > nz - 2.01) break;
+      const dh = hAt(qx, qz) - hAt(px, pz);
+      /* Wasser auf dem Weg vermerken (bilinear), Mulden kurz überwinden, sonst endet der Lauf als Ablagerung */
+      F[k] += water * (1 - fx) * (1 - fz); F[k + 1] += water * fx * (1 - fz); F[k + nx] += water * (1 - fx) * fz; F[k + nx + 1] += water * fx * fz;
+      if (i < bb[0]) bb[0] = i; if (j < bb[1]) bb[1] = j; if (i > bb[2]) bb[2] = i; if (j > bb[3]) bb[3] = j;
+      if (dh > 0) { stuck++; if (stuck > 6) break; } else stuck = Math.max(0, stuck - 1);
+      if (-dh / cell < 0.004) water *= 0.985; else water = Math.min(1, water * 1.002);   /* in der Ebene versickert es langsam */
+      if (water < 0.15) break;
+      px = qx; pz = qz;
+    }
+    const ei = clamp(Math.round(px), 0, nx - 1), ej = clamp(Math.round(pz), 0, nz - 1); DEP[ej * nx + ei] += 1;
+  }
+  if (bb[2] < bb[0]) return null;
+  /* Rinne: Fluss-Menge weichzeichnen (Breite), Tiefe sättigt mit der Menge und wächst mit dem Gefälle */
+  const wk = Math.max(1, Math.round(Math.max(1.2, rc * 0.12))), Fb = blur(F, nx, nz, wk, 2), db = Math.max(2, Math.round(rc * 0.35 + wk * 2)), m = 4 * wk + 6 + db * 3;
+  const R = [clamp(bb[0] - m, 0, nx - 1), clamp(bb[1] - m, 0, nz - 1), clamp(bb[2] + m, 0, nx - 1), clamp(bb[3] + m, 0, nz - 1)];
+  const amt = o.s * Math.max(0.05, o.r * 0.06), sat = n * 0.3, spread = 2 * wk + 1;   /* Weichzeichnen verteilt die Menge über die Breite: zurückrechnen */
+  let vol = 0;
+  const cut = new Float32Array(N);
+  for (let j = Math.max(1, R[1]); j <= Math.min(nz - 2, R[3]); j++) for (let i = Math.max(1, R[0]); i <= Math.min(nx - 2, R[2]); i++) {
+    const k = j * nx + i, f = Fb[k]; if (f <= 1e-4) continue;
+    const sl = Math.hypot(H[k + 1] - H[k - 1], H[k + nx] - H[k - nx]) / (2 * cell), sf = clamp(0.25 + sl * 1.6, 0.25, 1.6);
+    const c = amt * (1 - Math.exp(-f * spread / sat)) * sf; cut[k] = c; vol += c;
+  }
+  /* Ufer weich: Abtrag selbst leicht glätten, damit keine Treppen/Krater entstehen */
+  const cutB = blur(cut, nx, nz, 1, 1), dep = blur(DEP, nx, nz, db, 3);
+  let dsum = 0; for (let j = R[1]; j <= R[3]; j++) for (let i = R[0]; i <= R[2]; i++) dsum += dep[j * nx + i];
+  const dk = dsum > 0 ? vol * 0.55 / dsum : 0;
+  for (let j = R[1]; j <= R[3]; j++) for (let i = R[0]; i <= R[2]; i++) { const k = j * nx + i; D[k] += -cutB[k] + dep[k] * dk; }
+  return R;
 }
 
 /* Rampe: gerade Bahn von A nach B, Höhe linear von hA nach hB */

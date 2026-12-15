@@ -157,6 +157,7 @@ function finish(res, ms) {
   S.view.setTerrain(h, S.col, g, S.hasView); S.hasView = true;
   let lo = Infinity, hi = -Infinity; for (let k = 0; k < h.length; k++) { if (h[k] < lo) lo = h[k]; if (h[k] > hi) hi = h[k]; }
   S.P.tiles[tileKey()] = { min: lo, max: hi, t: Date.now() };
+  if (S.P.tab === "tex" && S.hrShown !== heightRange().join(",")) render();   /* Höhen-Regler an neuen Bereich anpassen */
   statLine(ms); saveProjectSoon(); saveEdgesSoon();
 }
 function recolor(noUpdate) {
@@ -409,8 +410,17 @@ function geoPanel() {
   }
   return h;
 }
+/* Regler-Bereich für Höhen: tatsächlicher Bereich des Geländes, feine Schritte (seit v0.18.5) */
+function heightRange() {
+  let lo = Infinity, hi = -Infinity; const h = S.final;
+  if (h) for (let k = 0; k < h.length; k += 3) { if (h[k] < lo) lo = h[k]; if (h[k] > hi) hi = h[k]; }
+  if (!isFinite(lo)) { lo = 0; hi = 100; }
+  const span = Math.max(1, hi - lo), step = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5].find((q) => span / q <= 1500) || 10;
+  return [+(Math.floor(lo / step) * step).toFixed(2), +(Math.ceil(hi / step) * step).toFixed(2), step];
+}
 function texPanel() {
-  const P = S.P, X = selT();
+  const P = S.P, X = selT(), HR = heightRange();
+  S.hrShown = HR.join(",");
   let h = brushBox(false) + rowC("P.base", T2("Grundfarbe (unter allen Texturen)", "Base colour (below all textures)"), P.base) + '<div class="acl">' + T2("Textur-Layer (oben liegt oben)", "Texture layers (top is on top)") + '</div><div class="tg-list">';
   for (let i = P.tlayers.length - 1; i >= 0; i--) {
     const q = P.tlayers[i];
@@ -424,7 +434,8 @@ function texPanel() {
       rowR("X.scale", T2("Strukturgröße", "Structure size"), 0.2, 200, 0.1, X.scale, " m", true) + rowR("X.opacity", T2("Deckkraft", "Opacity"), 0, 1, 0.01, X.opacity) +
       rowS("X.src", T2("Wo erscheint die Textur?", "Where does the texture appear?"), X.src, [["regel", T2("Überall nach Regeln (Pinsel/Radierer ändern)", "Everywhere by rules (brush/eraser adjust)")], ["pinsel", T2("Nur wo gemalt (plus Regeln)", "Only where painted (plus rules)")]]) +
       '<div class="acl">' + T2("Hang (Gefälle)", "Slope") + '</div>' + rowR("X.sMin", T2("ab", "from"), 0, 90, 0.5, X.sMin, "°") + rowR("X.sMax", T2("bis", "up to"), 0, 90, 0.5, X.sMax, "°") + rowR("X.sSoft", T2("Übergang", "Transition"), 0, 25, 0.5, X.sSoft, "°") +
-      '<div class="acl">' + T2("Höhe", "Height") + '</div>' + rowR("X.hMin", T2("ab", "from"), -9999, 9999, 0.5, X.hMin, " m") + rowR("X.hMax", T2("bis", "up to"), -9999, 9999, 0.5, X.hMax, " m") + rowR("X.hSoft", T2("Übergang", "Transition"), 0, 200, 0.5, X.hSoft, " m") +
+      '<div class="acl">' + T2("Höhe (Bereich dieses Geländes)", "Height (range of this terrain)") + '</div><p class="acsm">' + T2("Ganz links bei „ab“ bzw. ganz rechts bei „bis“ = keine Grenze.", "Far left for \"from\" or far right for \"up to\" = no limit.") + '</p>' +
+      rowR("X.hMin", T2("ab", "from"), HR[0], HR[1], HR[2], clamp(X.hMin, HR[0], HR[1]), " m") + rowR("X.hMax", T2("bis", "up to"), HR[0], HR[1], HR[2], clamp(X.hMax, HR[0], HR[1]), " m") + rowR("X.hSoft", T2("Übergang", "Transition"), 0, Math.max(1, (HR[1] - HR[0]) / 2), HR[2], Math.min(X.hSoft, Math.max(1, (HR[1] - HR[0]) / 2)), " m") +
       rowR("X.breakup", T2("Aufbrechen (Flecken)", "Break-up (patches)"), 0, 1, 0.01, X.breakup) +
       (S.R.has(rk("tex", X.id)) ? rowB("X.inv", T2("Gemaltes umkehren", "Invert painting"), X.inv) + '<div class="tg-acts"><button type="button" class="acb" data-tact="mDel">' + T2("Gemaltes entfernen", "Remove painting") + '</button></div>' : "") + '</details>';
   }
@@ -493,6 +504,7 @@ function onField(el, final) {
   if (pre === "W") { S.view.setWater(P_().water.on, P_().water.level); saveProjectSoon(); return; }
   if (pre === "E") { saveProjectSoon(); return; }
   if (pre === "L" || pre === "LP") { if (k === "name") { if (final) { commitJ(); render(); } return; } evalSoon(final ? 30 : 160); if (final) { commitJ(); if (k === "inv" || k === "blend") render(); } return; }
+  if (pre === "X" && (k === "hMin" || k === "hMax") && el.type === "range") { const st = +el.step || 0.1; if (k === "hMin" && v <= +el.min + st * 0.5) o[k] = -9999; if (k === "hMax" && v >= +el.max - st * 0.5) o[k] = 9999; }
   if (pre === "X") { if (k === "mat" && final) { const m = TMAT(v); o.c1 = m[3]; o.c2 = m[4]; } recolorSoon(); if (final) { commitJ(); if (k !== "opacity" && k !== "scale" && k !== "breakup") render(); } return; }
   if (pre === "P") {
     if (k === "base") { recolorSoon(); if (final) commitJ(); return; }

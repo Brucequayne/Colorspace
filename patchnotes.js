@@ -1904,6 +1904,13 @@ window.PATCHNOTES = {
   ],
 
   assetcreator: [
+    { v: "0.18.5", t: "2026-12-15T15:45:00+01:00",
+      de: ["Ganzer Asset Creator: Unten rechts ist nur noch ein Auge zu sehen. Ein Klick darauf zeigt Patchnotes und Bewertung, ein zweiter Klick klappt es wieder ein.",
+        "Terrain Generator, Textur-Layer: Die Regler „Höhe ab“ und „Höhe bis“ reichen jetzt genau vom tiefsten bis zum höchsten Punkt des Geländes (bei 500 m Berg also bis 500 m) und haben feine Schritte. Ganz links bzw. ganz rechts bedeutet „keine Grenze“. Der Bereich passt sich an, wenn sich das Gelände ändert.",
+        "Terrain Generator, Wasserfluss-Pinsel überarbeitet: Das Wasser wird erst verfolgt, dann entsteht entlang seines Weges eine durchgehende, fließende Rinne vom Startpunkt bis hinunter ins Tal – tiefer, wo es steil ist und mehr Wasser zusammenkommt. Unten lagert sich das Material als weicher Schwemmfächer ab. Keine einzelnen Krater mehr; Breite und Tiefe wachsen mit der Pinselgröße."],
+      en: ["Whole Asset Creator: only an eye is shown at the bottom right. Clicking it shows patch notes and rating, clicking again folds it away.",
+        "Terrain Generator, texture layers: the \"height from\" and \"height up to\" sliders now run exactly from the lowest to the highest point of the terrain (so up to 500 m for a 500 m mountain) with fine steps. Far left or far right means \"no limit\". The range adapts when the terrain changes.",
+        "Terrain Generator, water flow brush reworked: the water is traced first, then a continuous flowing channel is carved along its path from the start point down into the valley – deeper where it is steep and more water gathers. At the bottom the material settles as a soft alluvial fan. No more single craters; width and depth grow with the brush size."] },
     { v: "0.18", t: "2026-12-15T07:25:00+01:00",
       de: ["Neues Werkzeug „Terrain Generator“ im Asset-Creator-Menü: Gelände von 64 bis 8192 m je Seite, Detailgrad (Punktabstand) von 1/8 m bis 8 m. Bearbeitet wird auf einem Arbeitsraster bis 2049 × 2049 Punkte, exportiert in voller Auflösung bis 4097 × 4097.",
         "Aufbau wie Gaea / World Creator: Geometrie-Layer nicht zerstörend übereinander, Reihenfolge frei (↑ ↓), ein-/ausschaltbar, kopierbar, mit Stärke und Verrechnung (Addieren, Maximum, Minimum, Abziehen, Ersetzen). Generatoren: Hügelland, Gebirge erosiv, Gebirge felsig (Gesteinsschichten), Wüste / Dünen, Canyon, Hexagon (Basaltsäulen), Ebene. Filter: Erosion (Wasser), Abrutschen (thermisch), Terrassen, Glätten, Detail-Rauschen, Rand absenken (Insel).",

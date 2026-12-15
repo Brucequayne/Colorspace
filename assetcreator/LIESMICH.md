@@ -108,3 +108,8 @@ Building Creator (modulare Häuser), Car Creator (aus Raycrr `carmesh.js`/`carba
 - **Kacheln:** Weltkoordinaten (Kachel × Größe). Nach dem Rechnen werden die Ränder an gespeicherte Nachbar-Ränder gezogen (Band 4 %). Export in höherer Auflösung zieht alle vier Ränder auf die Ränder des Arbeitsrasters, so passen Nachbarn in jeder Auflösung exakt.
 - **Export:** volle Auflösung = Punktabstand, höchstens 4097 Punkte je Seite; GLB-Netz höchstens 2049; Textur „vertex-genau“ (UV auf Texelmitten), Höhenkarte 16 bit mit projektweitem oder Kachel-Bereich, Info-JSON mit Displace-Stärke und Mittelwert.
 
+## v0.18.5 (15.12.2026): Hotfix
+- **index.html:** Für `assetcreator` bekommt die Leiste unten rechts die Klasse `fbar fold`: nur der Knopf `.fbeye` (Auge) ist sichtbar, Patchnotes-Knopf und Bewertung liegen in `.fbin` und werden per Klick ein-/ausgeklappt. Andere Spiele unverändert.
+- **Terrain, Textur-Layer:** `heightRange()` liefert Bereich und Schrittweite aus dem aktuellen Gelände; „ab“ ganz links speichert −9999, „bis“ ganz rechts 9999 (= keine Grenze). Panel wird neu gezeichnet, wenn sich der Bereich ändert.
+- **Terrain, Wasserfluss (`waterDab`):** Tropfen werden nur verfolgt (Fluss-Menge `F`, Endpunkte `DEP`), dann wird `F` auf Rinnenbreite weichgezeichnet und als Abtrag `amt·(1−e^(−F·Breite/Sättigung))·Gefälle` abgezogen (Abtrag leicht geglättet); 55 % des Volumens landet als weicher Fächer an den Endpunkten.
+
