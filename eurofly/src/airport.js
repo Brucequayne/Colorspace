@@ -95,7 +95,9 @@ export function apDecals(world) {
 
 // Beschriftung im Raum (Sprite mit Text), bleibt über die Größe-Skalierung der Aufrufer gleich groß am Bildschirm
 export function textSprite(txt, color) {
-  const c = document.createElement("canvas"); c.width = 256; c.height = 128; const g = c.getContext("2d");
-  g.font = "bold 84px Arial, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.lineWidth = 10; g.strokeStyle = "rgba(0,0,0,0.65)"; g.strokeText(txt, 128, 64, 240); g.fillStyle = color; g.fillText(txt, 128, 64, 240);
-  const m = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthTest: false, depthWrite: false }), sp = new THREE.Sprite(m); sp.renderOrder = 20; sp.userData.lab = true; return sp;
+  /* v0.24.1: 4× so hoch aufgelöste Textur (1024×512), dicke dunkle Kontur, linear gefiltert → scharf auch aus der Ferne */
+  const c = document.createElement("canvas"); c.width = 1024; c.height = 512; const g = c.getContext("2d");
+  g.font = "bold 300px 'Segoe UI', Arial, Helvetica, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round"; g.lineWidth = 46; g.strokeStyle = "rgba(0,0,0,0.85)"; g.strokeText(txt, 512, 256, 960); g.fillStyle = color; g.fillText(txt, 512, 256, 960);
+  const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8; tx.minFilter = THREE.LinearMipmapLinearFilter; tx.magFilter = THREE.LinearFilter;
+  const m = new THREE.SpriteMaterial({ map: tx, transparent: true, depthTest: false, depthWrite: false }), sp = new THREE.Sprite(m); sp.renderOrder = 20; sp.userData.lab = true; return sp;
 }

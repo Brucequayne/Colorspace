@@ -79,7 +79,7 @@ addTexts({
   ptTyp: L2("Typ", "Type"), ptFlap: L2("Klappe", "Flap"), ptBrake: L2("Airbrake", "Airbrake"), ptTypW: L2("Typ wechseln", "Change type"),
   ptAx: L2("Drehachse (magenta Linie, Pfeil = positive Richtung)", "Rotation axis (magenta line, arrow = positive direction)"), ptZi: L2("Achse innen: vor/zurück (z)", "Axis inner end: forward/back (z)"), ptZo: L2("Achse außen: vor/zurück (z)", "Axis outer end: forward/back (z)"), ptYi: L2("Achse innen: Höhe (y)", "Axis inner end: height (y)"), ptYo: L2("Achse außen: Höhe (y)", "Axis outer end: height (y)"), ptAuto: L2("Achse automatisch (vordere Kante)", "Axis automatic (front edge)"),
   ptWin: L2("Winkel je Stufe", "Angle per stage"), ptWinF: L2("Positiv = Hinterkante nach unten.", "Positive = trailing edge down."), ptWinB: L2("Positiv = Hinterkante nach oben.", "Positive = trailing edge up."), ptStufe: L2("Stufe", "Stage"),
-  ptVor: L2("Vorschau", "Preview"), ptVorF: L2("Klappenhebel", "Flap lever"), ptVorB: L2("Luftbremsen-Hebel", "Airbrake lever"), ptDel: L2("Teil löschen", "Delete part"),
+  ptVor: L2("Vorschau", "Preview"), ptVorF: L2("Klappenhebel", "Flap lever"), ptVorB: L2("Luftbremsen-Hebel", "Airbrake lever"), ptDel: L2("Teil löschen", "Delete part"), ptDup: L2("Duplizieren", "Duplicate"), ptCopy: L2("Kopie", "copy"),
   ptAxHint: L2("Nur das Teil ist sichtbar. Lege die Drehachse fest (magenta Linie) und prüfe sie mit dem Vorschau-Hebel oben. „Achse bestätigen“ blendet das Flugzeug wieder ein und sperrt die Achse: Sie wandert dann mit, wenn du das Teil verschiebst oder skalierst.", "Only the part is visible. Set the rotation axis (magenta line) and check it with the preview lever above. “Confirm axis” shows the aircraft again and locks the axis: it then moves along when you move or scale the part."),
   ptFest: L2("Achse bestätigen", "Confirm axis"), ptEdit: L2("Achse bearbeiten", "Edit axis"), ptLocked: L2("Achse ist gesperrt und wandert mit dem Teil.", "Axis is locked and moves with the part."), ptNotLocked: L2("Achse ist nicht an das Teil gebunden. „Achse bearbeiten“ und bestätigen, damit sie mitwandert.", "Axis is not tied to the part. Use “Edit axis” and confirm so that it moves along."),
   ptAngle: L2("Winkel", "angle"), ptSlide: L2("Verschiebung nach hinten", "slide backwards"), ptSlHint: L2("Die Verschiebung fährt das Teil zusätzlich nach hinten (+) oder vorne (−), zum Beispiel für Fowler-Klappen. Die Stufe 0 ist die eingefahrene Lage.", "The slide also moves the part backwards (+) or forwards (−), for example for Fowler flaps. Stage 0 is the retracted position."),
@@ -677,7 +677,7 @@ export class Bau {
       h += '<p class="ef-cbp">' + t("ptAxHint") + "</p>" + sl("pt.zi", "ptZi", z0, z1, 0.02, A.zi, " m") + sl("pt.zo", "ptZo", z0, z1, 0.02, A.zo, " m") + sl("pt.yi", "ptYi", y0, y1, 0.02, A.yi, " m") + sl("pt.yo", "ptYo", y0, y1, 0.02, A.yo, " m") + '<div class="ef-cbtools">' + btn("ptauto", "ptAuto") + btn("ptfest", "ptFest") + "</div>";
       return h;
     }
-    h += '<div class="ef-cbtools">' + btn("ptedit", "ptEdit") + btn("pttyp", "ptTypW") + btn("ptdel", "ptDel") + '</div><p class="ef-dim ef-cbp">' + t(q.ar ? "ptLocked" : "ptNotLocked") + "</p>";
+    h += '<div class="ef-cbtools">' + btn("ptedit", "ptEdit") + btn("pttyp", "ptTypW") + btn("ptdup", "ptDup") + btn("ptdel", "ptDel") + '</div><p class="ef-dim ef-cbp">' + t(q.ar ? "ptLocked" : "ptNotLocked") + "</p>";
     h += "<h4>" + t("ptWin") + '</h4><p class="ef-dim ef-cbp">' + t(q.t === "flap" ? "ptWinF" : "ptWinB") + " " + t("ptSlHint") + "</p>" + S.map((s, i) => sl("pt.a" + i, "ptStufe", rg[0], rg[1], 0.5, q.a[i], "°").replace(t("ptStufe"), t("ptStufe") + " " + TX[i] + ": " + t("ptAngle")) + sl("pt.s" + i, "ptStufe", -2, 4, 0.01, q.s[i] || 0, " m").replace(t("ptStufe"), t("ptStufe") + " " + TX[i] + ": " + t("ptSlide"))).join("");
     return h;
   }
@@ -742,6 +742,13 @@ export class Bau {
     else if (/^pv[fb]_\d+$/.test(a)) { const i = +a.slice(4); if (a[2] === "f") this.vorF = STUFEN.flap[i]; else this.vorB = STUFEN.brake[i]; this.teileVorschau(); this.ed.panel(); }
     else if (a === "ptnew_flap" || a === "ptnew_brake") {
       const typ = a.slice(6); this.snap(); if (!Array.isArray(this.m.parts)) this.m.parts = []; const nr = this.m.parts.filter((q) => q.t === typ).length; this.m.parts.push(neuesTeil(this.m, typ, nr)); this.ziel = "pt" + (this.m.parts.length - 1); this.achsMod = true; this.sel = new Set(); this.fertig(); this.ed.panel();
+    }
+    else if (a === "ptdup") {   /* v0.24.1: Kopie mit Netz, Achse, Winkeln, Verschiebungen – liegt zuerst exakt auf dem Original, die Kopie ist danach gewählt */
+      const q = this.teil; if (q) {
+        this.snap(); const k = JSON.parse(JSON.stringify(q)), base = String(q.n || "").replace(/ (Kopie|copy)( \d+)?$/, "").trim() || (q.t === "flap" ? "Klappe" : "Airbrake"), namen = new Set(this.m.parts.map((x) => x.n));
+        let nr = 1, nm = base + " " + t("ptCopy"); while (namen.has(nm)) nm = base + " " + t("ptCopy") + " " + (++nr);
+        k.n = nm; this.m.parts.push(k); this.ziel = "pt" + (this.m.parts.length - 1); this.achsMod = false; this.sel = new Set(); this.fertig(); this.ed.panel();
+      }
     }
     else if (a === "ptdel") { const i = +this.ziel.slice(2); if (this.teil) { this.snap(); this.m.parts.splice(i, 1); if (!this.m.parts.length) delete this.m.parts; this.ziel = "wing"; this.sel = new Set(); this.fertig(); this.ed.panel(); } }
     else if (a === "pttyp") { const q = this.teil; if (q) { this.snap(); q.t = q.t === "flap" ? "brake" : "flap"; q.a = WINKEL_DEF[q.t].slice(); q.s = []; teilPruefen(q); q.n = (q.t === "flap" ? "Klappe " : "Airbrake ") + (+this.ziel.slice(2) + 1); this.fertig(); this.ed.panel(); } }

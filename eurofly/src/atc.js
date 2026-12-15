@@ -111,7 +111,7 @@ export class Atc {
       b.style.display = on ? "" : "none"; if (on) b.style.transform = "translate(" + ((tmp.x * 0.5 + 0.5) * W).toFixed(1) + "px," + ((-tmp.y * 0.5 + 0.5) * H).toFixed(1) + "px)";
     });
     /* Beschriftungen im Raum bleiben gleich groß am Bildschirm */
-    [this.vis, this.beacon].forEach((G) => { if (G) G.traverse((o) => { if (o.userData.lab) { const d = o.getWorldPosition(tmp).distanceTo(cam.position); o.scale.set(d * 0.11, d * 0.055, 1); } }); });
+    [this.vis, this.beacon].forEach((G) => { if (G) G.traverse((o) => { if (o.userData.lab) { const d = o.getWorldPosition(tmp).distanceTo(cam.position); o.scale.set(d * 0.2, d * 0.1, 1); } }); });
     if (this.showT > 0) {
       this.showT -= dt; const k = clamp(this.showT / 1, 0, 1); if (this.vmats) this.vmats.forEach((m) => { m[0].opacity = m[1] * k; }); if (this.showT <= 0) this.clearVis();
     }
