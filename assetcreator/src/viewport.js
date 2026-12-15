@@ -7,16 +7,16 @@ export function createViewport(host) {
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   host.appendChild(renderer.domElement);
   const cv = renderer.domElement; cv.style.cssText = "display:block;width:100%;height:100%;touch-action:none;outline:none";
-  const scene = new THREE.Scene(); scene.background = new THREE.Color(0x2a3537);
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(0xd3cab7);   /* Creme-Design seit v0.11 */
   scene.fog = null;
   const camera = new THREE.PerspectiveCamera(38, 1, 0.05, 500);
-  scene.add(new THREE.HemisphereLight(0xdfeaff, 0x4b4a3c, 1.1));
+  scene.add(new THREE.HemisphereLight(0xf3efe6, 0x8a7d66, 1.15));
   const sun = new THREE.DirectionalLight(0xfff1dc, 2.4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
   scene.add(sun); scene.add(sun.target);
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(1, 64), new THREE.MeshStandardMaterial({ color: 0x3b4a4c, roughness: 1 }));
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(1, 64), new THREE.MeshStandardMaterial({ color: 0xc6bba3, roughness: 1 }));
   ground.rotation.x = -Math.PI / 2; ground.position.y = -0.002; ground.receiveShadow = true; scene.add(ground);
   let grid = null;
-  const fig = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 1.36, 4, 12), new THREE.MeshStandardMaterial({ color: 0xc9b9a2, roughness: 0.8 }));
+  const fig = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 1.36, 4, 12), new THREE.MeshStandardMaterial({ color: 0x8a7f70, roughness: 0.8 }));
   fig.position.y = 0.9; fig.castShadow = true; fig.visible = false; scene.add(fig);
   const group = new THREE.Group(); scene.add(group);
 
@@ -46,7 +46,7 @@ export function createViewport(host) {
     radius = Math.max(4, s.x, s.z, s.y * 0.7);
     ground.scale.setScalar(radius * 2.2);
     if (grid) { scene.remove(grid); grid.geometry.dispose(); grid.material.dispose(); grid = null; }
-    const size = Math.ceil(radius * 2.2) * 2; grid = new THREE.GridHelper(size, Math.min(size, 120), 0x6f8587, 0x4f6264); grid.position.y = 0.001; grid.visible = opt.grid; scene.add(grid);
+    const size = Math.ceil(radius * 2.2) * 2; grid = new THREE.GridHelper(size, Math.min(size, 120), 0x9c9078, 0xb3a78f); grid.position.y = 0.001; grid.visible = opt.grid; scene.add(grid);
     const e = Math.max(radius, s.y * 0.8) * 1.3;
     sun.position.set(c.x + e * 0.8, c.y + e * 1.6, c.z + e * 0.6); sun.target.position.set(c.x, 0, c.z); sun.target.updateMatrixWorld();
     const sc = sun.shadow.camera; sc.left = -e; sc.right = e; sc.top = e; sc.bottom = -e; sc.near = 0.1; sc.far = e * 5; sc.updateProjectionMatrix();

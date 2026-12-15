@@ -1,5 +1,8 @@
-// ===== editors/tree.js · Tree Creator (seit v0.1) =====
-// Baum aus Stamm, Ästen (bis 3 Ebenen) und Blättern. Gleicher Startwert (Seed) = gleicher Baum.
+// ===== editors/tree.js · Tree Creator (seit v0.1, organisches Wachstum seit v0.11) =====
+// Baum aus Stamm (optional gegabelt), Ästen (bis 3 Ebenen) und Blättern. Gleicher Startwert (Seed) = gleicher Baum.
+// Seit v0.11: Jeder Ast hat seinen eigenen Zufall (aus Seed + Weg im Baum). Dadurch bleibt der Rest des Baums gleich,
+// wenn man z. B. Blätter, Lücken oder die Zahl der Äste ändert. Das Ast-Gerüst wird immer fein (alle 15 cm) berechnet
+// und erst fürs Netz je nach Detailgrad ausgedünnt: Low, Mid und High Poly zeigen denselben Baum.
 import { L2, registerEditor, rng, hex2lin, clamp } from "ac/core.js";
 import { MeshBuilder, V, icosa } from "ac/mesh.js";
 
@@ -7,6 +10,7 @@ const G = {
   gen: { id: "gen", l: L2("Allgemein", "General") },
   trunk: { id: "trunk", l: L2("Stamm", "Trunk") },
   br: { id: "br", l: L2("Äste", "Branches") },
+  grow: { id: "grow", l: L2("Wuchs & Unregelmäßigkeit", "Growth & irregularity") },
   leaf: { id: "leaf", l: L2("Blätter", "Leaves") }
 };
 const R = (k, g, de, en, min, max, step, def, u) => ({ k: k, g: g, type: "range", l: L2(de, en), min: min, max: max, step: step, def: def, u: u || "" });
@@ -22,6 +26,9 @@ const PARAMS = [
   R("taper", "trunk", "Verjüngung", "Taper", 0, 1, 0.01, 0.75),
   R("flare", "trunk", "Wurzelanlauf", "Root flare", 0, 1, 0.01, 0.35),
   R("trunkBend", "trunk", "Krümmung", "Curvature", 0, 1, 0.01, 0.25),
+  R("forks", "trunk", "Gabelung in Leittriebe", "Fork into leaders", 1, 4, 1, 1),
+  R("forkAt", "trunk", "Gabelung bei (Anteil der Höhe)", "Fork at (share of height)", 0.15, 0.9, 0.01, 0.45),
+  R("forkAngle", "trunk", "Winkel der Leittriebe", "Angle of leaders", 5, 70, 1, 28, "°"),
   { k: "trunkColor", g: "trunk", type: "color", l: L2("Rindenfarbe", "Bark colour"), def: "#6b4a30" },
   R("barkVar", "trunk", "Farbvariation Rinde", "Bark colour variation", 0, 1, 0.01, 0.35),
 
@@ -36,8 +43,18 @@ const PARAMS = [
   R("subLen", "br", "Länge der Unteräste", "Length of sub-branches", 0.1, 1, 0.01, 0.55),
   R("childBranches", "br", "Unteräste je Ast", "Sub-branches per branch", 1, 12, 1, 4),
   R("radRatio", "br", "Dicke der Äste", "Branch thickness", 0.1, 0.95, 0.01, 0.55),
-  R("gravity", "br", "Hängen (−) / Streben (+ nach unten)", "Droop (+) / reach up (−)", -1, 1, 0.01, 0.2),
+  R("gravity", "br", "Hängen (+) / Streben (−)", "Droop (+) / reach up (−)", -1, 1, 0.01, 0.2),
   R("bend", "br", "Astkrümmung", "Branch curvature", 0, 1, 0.01, 0.35),
+
+  R("kink", "grow", "Knicke (zackig)", "Kinks (jagged)", 0, 1, 0.01, 0.25),
+  R("wobble", "grow", "Schlängeln (organisch)", "Meander (organic)", 0, 1, 0.01, 0.35),
+  R("photo", "grow", "Astspitzen streben zum Licht", "Branch tips reach for light", 0, 1, 0.01, 0.15),
+  R("lenVar", "grow", "Längen-Streuung", "Length variation", 0, 1, 0.01, 0.3),
+  R("attachJitter", "grow", "Unregelmäßiger Astansatz", "Irregular branch placement", 0, 1, 0.01, 0.4),
+  R("prune", "grow", "Lücken (fehlende Äste)", "Gaps (missing branches)", 0, 0.8, 0.01, 0.05),
+  R("asym", "grow", "Schiefe / Windform", "Lean / wind shape", 0, 1, 0.01, 0),
+  R("knots", "grow", "Knubbel & Verdickungen", "Knots & bulges", 0, 1, 0.01, 0.2),
+  R("barkRough", "grow", "Rinde uneben", "Rough bark", 0, 1, 0.01, 0.2),
 
   { k: "leafShape", g: "leaf", type: "select", l: L2("Blattform", "Leaf shape"), def: "auto",
     opts: [{ v: "auto", l: L2("Automatisch (nach Detailgrad)", "Automatic (by detail level)") }, { v: "blob", l: L2("Klumpen", "Clumps") }, { v: "raute", l: L2("Raute", "Diamond") }, { v: "blatt", l: L2("Blatt (gewölbt)", "Leaf (curved)") }, { v: "nadel", l: L2("Nadeln", "Needles") }] },
@@ -52,76 +69,132 @@ const PARAMS = [
 
 const PRESETS = [
   { id: "laub", l: L2("Laubbaum", "Broadleaf"), v: {} },
-  { id: "birke", l: L2("Birke", "Birch"), v: { height: 10, trunkR: 0.17, taper: 0.8, flare: 0.1, trunkBend: 0.18, trunkColor: "#d9d5c9", barkVar: 0.5, levels: 2, branches: 11, branchStart: 0.3, crown: 0.45, angle: 38, angleVar: 14, lenRatio: 0.4, subLen: 0.5, childBranches: 4, radRatio: 0.5, gravity: 0.5, bend: 0.3, leafCount: 9, leafSize: 0.3, leafStretch: 1.5, leafColor: "#7fae3c", leafColor2: "#b7d25a" } },
-  { id: "nadel", l: L2("Nadelbaum", "Conifer"), v: { height: 14, trunkR: 0.3, taper: 0.95, flare: 0.25, trunkBend: 0.06, trunkColor: "#5a4030", levels: 1, branches: 26, branchStart: 0.12, crown: 0.92, angle: 80, angleVar: 8, lenRatio: 0.42, radRatio: 0.35, gravity: 0.35, bend: 0.2, leafShape: "nadel", leafCount: 24, leafSize: 0.55, leafStretch: 2.2, leafStart: 0.15, leafColor: "#2a5a35", leafColor2: "#3f7a45" } },
+  { id: "eiche", l: L2("Knorrige Eiche", "Gnarled oak"), v: { height: 11, trunkR: 0.5, taper: 0.7, flare: 0.6, trunkBend: 0.3, forks: 3, forkAt: 0.36, forkAngle: 34, trunkColor: "#5c4a3a", barkVar: 0.45, levels: 3, branches: 10, branchStart: 0.4, crown: 0.05, angle: 58, angleVar: 24, lenRatio: 0.62, subLen: 0.58, childBranches: 4, radRatio: 0.55, gravity: 0.12, bend: 0.4, kink: 0.7, wobble: 0.55, photo: 0.25, lenVar: 0.5, attachJitter: 0.75, prune: 0.18, knots: 0.55, barkRough: 0.5, leafCount: 11, leafSize: 0.5, leafColor: "#466f2f", leafColor2: "#7c9a3c" } },
+  { id: "birke", l: L2("Birke", "Birch"), v: { height: 10, trunkR: 0.17, taper: 0.8, flare: 0.1, trunkBend: 0.18, trunkColor: "#d9d5c9", barkVar: 0.5, levels: 2, branches: 11, branchStart: 0.3, crown: 0.45, angle: 38, angleVar: 14, lenRatio: 0.4, subLen: 0.5, childBranches: 4, radRatio: 0.5, gravity: 0.5, bend: 0.3, kink: 0.15, wobble: 0.35, leafCount: 9, leafSize: 0.3, leafStretch: 1.5, leafColor: "#7fae3c", leafColor2: "#b7d25a" } },
+  { id: "nadel", l: L2("Nadelbaum", "Conifer"), v: { height: 14, trunkR: 0.3, taper: 0.95, flare: 0.25, trunkBend: 0.06, trunkColor: "#5a4030", levels: 1, branches: 26, branchStart: 0.12, crown: 0.92, angle: 80, angleVar: 8, lenRatio: 0.42, radRatio: 0.35, gravity: 0.35, bend: 0.2, kink: 0.08, wobble: 0.15, photo: 0.1, lenVar: 0.2, attachJitter: 0.25, knots: 0.1, leafShape: "nadel", leafCount: 24, leafSize: 0.55, leafStretch: 2.2, leafStart: 0.15, leafColor: "#2a5a35", leafColor2: "#3f7a45" } },
+  { id: "wind", l: L2("Windflüchter", "Windswept"), v: { height: 6, trunkR: 0.28, taper: 0.75, flare: 0.5, trunkBend: 0.45, levels: 3, branches: 9, branchStart: 0.3, crown: 0.1, angle: 62, angleVar: 20, lenRatio: 0.7, subLen: 0.55, childBranches: 3, radRatio: 0.55, gravity: 0.05, bend: 0.3, kink: 0.55, wobble: 0.5, photo: 0.1, lenVar: 0.45, attachJitter: 0.6, prune: 0.12, asym: 0.85, knots: 0.45, barkRough: 0.45, trunkColor: "#5e5246", leafCount: 10, leafSize: 0.42, leafColor: "#4d6e3a", leafColor2: "#83994a" } },
   { id: "busch", l: L2("Busch", "Bush"), v: { height: 1.8, trunkR: 0.05, taper: 0.5, flare: 0, trunkBend: 0.3, trunkColor: "#5d4630", levels: 3, branches: 12, branchStart: 0.05, crown: 0, angle: 55, angleVar: 25, lenRatio: 0.8, subLen: 0.6, childBranches: 4, radRatio: 0.6, gravity: 0.1, bend: 0.4, leafCount: 7, leafSize: 0.28, leafColor: "#3f7d3b", leafColor2: "#79a845" } },
-  { id: "kahl", l: L2("Kahler Baum", "Bare tree"), v: { height: 9, trunkR: 0.34, taper: 0.8, flare: 0.5, trunkBend: 0.35, trunkColor: "#4d4238", barkVar: 0.4, levels: 3, branches: 8, branchStart: 0.3, crown: 0.1, angle: 45, angleVar: 25, lenRatio: 0.6, subLen: 0.6, childBranches: 4, radRatio: 0.55, gravity: -0.1, bend: 0.55, leafCount: 0 } }
+  { id: "kahl", l: L2("Kahler Baum", "Bare tree"), v: { height: 9, trunkR: 0.34, taper: 0.8, flare: 0.5, trunkBend: 0.35, forks: 2, forkAt: 0.5, forkAngle: 24, trunkColor: "#4d4238", barkVar: 0.4, levels: 3, branches: 8, branchStart: 0.3, crown: 0.1, angle: 45, angleVar: 25, lenRatio: 0.6, subLen: 0.6, childBranches: 4, radRatio: 0.55, gravity: -0.1, bend: 0.55, kink: 0.6, wobble: 0.5, lenVar: 0.45, attachJitter: 0.6, prune: 0.12, knots: 0.4, barkRough: 0.4, leafCount: 0 } }
 ];
 
-/* Auflösung je Detailgrad */
+/* Auflösung je Detailgrad: seg = Netz-Abschnitt in Metern, segMin/segMax = Grenzen je Ast */
 const POLY = {
-  low: { radial: 5, radialB: 4, trunkSegs: 3, branchSegs: 2, shape: "blob", sub: 0, leafMul: 0.3, leafSegs: 2 },
-  mid: { radial: 7, radialB: 5, trunkSegs: 6, branchSegs: 3, shape: "raute", sub: 1, leafMul: 1, leafSegs: 2 },
-  high: { radial: 12, radialB: 8, trunkSegs: 12, branchSegs: 5, shape: "blatt", sub: 2, leafMul: 1.8, leafSegs: 4 }
+  low: { radial: 5, radialB: 4, seg: 2.6, segMin: 2, segMax: 4, kinks: false, shape: "blob", sub: 0, leafMul: 0.3, leafSegs: 2 },
+  mid: { radial: 7, radialB: 5, seg: 0.9, segMin: 2, segMax: 10, kinks: true, shape: "raute", sub: 1, leafMul: 1, leafSegs: 2 },
+  high: { radial: 12, radialB: 8, seg: 0.3, segMin: 3, segMax: 32, kinks: true, shape: "blatt", sub: 2, leafMul: 1.8, leafSegs: 4 }
 };
-const MAX_LEAVES = 60000, TWO_PI = Math.PI * 2, DEG = Math.PI / 180;
+const MAX_LEAVES = 60000, TWO_PI = Math.PI * 2, DEG = Math.PI / 180, STEP = 0.15;
+
+function hsh(a, b) { let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul((b | 0) + 0x632be5ab, 0xc2b2ae35); h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; return h | 0; }
 
 function build(p) {
-  const poly = POLY[p.poly] || POLY.mid, rnd = rng(p.seed), bark = new MeshBuilder(), fol = new MeshBuilder();
+  const poly = POLY[p.poly] || POLY.mid, bark = new MeshBuilder(), fol = new MeshBuilder();
   const cBark = hex2lin(p.trunkColor), cL1 = hex2lin(p.leafColor), cL2 = hex2lin(p.leafColor2);
-  const shape = p.leafShape === "auto" ? poly.shape : p.leafShape, levels = Math.round(p.levels);
-  let bi = 0, leaves = 0;
+  const shape = p.leafShape === "auto" ? poly.shape : p.leafShape, levels = Math.round(p.levels), forks = Math.round(p.forks);
+  const root = hsh(p.seed | 0, 77), lr = rng(hsh(root, 5)), la = lr() * TWO_PI, lean = [Math.cos(la), 0, Math.sin(la)];
+  let leaves = 0;
 
-  function grow(o, d, len, r0, level) {
-    const myId = ++bi, segs = level === 0 ? poly.trunkSegs : Math.max(2, poly.branchSegs - (level > 1 ? 1 : 0));
-    const radial = level === 0 ? poly.radial : Math.max(3, poly.radialB - (level > 1 ? 1 : 0));
-    const u = V.perp(d), w = V.cross(d, u), ph = rnd() * TWO_PI;
-    const axis = V.add(V.mul(u, Math.cos(ph)), V.mul(w, Math.sin(ph)));
-    const bendTot = (level === 0 ? p.trunkBend : p.bend) * (0.35 + 0.65 * rnd()) * 1.1, per = bendTot / segs;
-    const grav = level === 0 ? 0 : p.gravity;
-    const pts = [o.slice()], dirs = [], rad = [];
-    let cur = d.slice(), pos = o.slice();
-    const tip = level === 0 ? 1 - p.taper : 0;
-    for (let i = 0; i <= segs; i++) {
-      const tt = i / segs; let r = r0 * (1 - (1 - tip) * tt);
-      if (level === 0) r *= 1 + p.flare * 1.6 * Math.exp(-tt * 9);
+  /* bs = eigener Zufallswert des Astes; zone = Höhenbereich eines Stammstücks (z0..z1 von 0..1), fork = Leittrieb nach einer Gabelung */
+  function grow(o, d, len, r0, level, bs, zone) {
+    zone = zone || { z0: 0, z1: 1 };
+    const rnd = rng(bs), trunk = level === 0, forkBase = trunk && !zone.fork && forks > 1;
+    const L = forkBase ? len * p.forkAt : len, z1 = forkBase ? p.forkAt : zone.z1;
+    const nF = clamp(Math.ceil(L / STEP), 6, 80);
+    const u0 = V.perp(d), w0 = V.cross(d, u0), ph = rnd() * TWO_PI;
+    const axis = V.add(V.mul(u0, Math.cos(ph)), V.mul(w0, Math.sin(ph)));
+    const bendTot = (trunk ? p.trunkBend : p.bend) * (0.35 + 0.65 * rnd()) * 1.1;
+    const grav = trunk ? 0 : p.gravity, tip = trunk ? 1 - p.taper : 0, ws = trunk ? 0.5 : 1;
+    const kn = []; for (let i = 0; i <= Math.ceil(nF / 5) + 1; i++) kn.push(rnd.sign());
+    const pts = [o.slice()], rad = [], kinks = [];
+    let cur = d.slice(), pos = o.slice(), wv = [0, 0, 0];
+    for (let i = 0; i <= nF; i++) {
+      const tt = i / nF, gt = trunk ? zone.z0 + tt * (z1 - zone.z0) : tt;
+      let r = trunk ? (zone.fork ? r0 * (1 - (1 - tip) * tt) : r0 * (1 - (1 - tip) * gt)) : r0 * (1 - tt);
+      if (trunk && !zone.fork) r *= 1 + p.flare * 1.6 * Math.exp(-gt * 9);
+      const kf = i / 5, ki = Math.floor(kf), ks = kf - ki, kv = kn[ki] + (kn[ki + 1] - kn[ki]) * (ks * ks * (3 - 2 * ks));
+      r *= 1 + p.knots * 0.32 * kv * Math.min(1, (1 - tt) * 4);
       rad.push(Math.max(r, 0.004));
-      if (i === segs) break;
-      cur = V.rot(cur, axis, per);
-      if (grav) cur = V.norm([cur[0], cur[1] - grav * 1.1 / segs, cur[2]]);
-      dirs.push(cur.slice());
-      pos = V.add(pos, V.mul(cur, len / segs)); pts.push(pos.slice());
+      if (i === nF) break;
+      /* Zufall immer ziehen, damit ein Regler auf 0 den restlichen Baum nicht verändert */
+      const rv = V.norm([rnd.sign(), rnd.sign(), rnd.sign()]), kr = rnd(), kp = rnd() * TWO_PI, ka = rnd();
+      cur = V.rot(cur, axis, bendTot / nF);
+      wv = V.add(V.mul(wv, 0.82), V.mul(rv, 0.18));
+      const wx = V.cross(cur, wv), wl = V.len(wx);
+      if (wl > 1e-6 && p.wobble > 0) cur = V.rot(cur, V.mul(wx, 1 / wl), p.wobble * 0.32 * wl * ws);
+      const spacing = 2.6 - 2.0 * p.kink;
+      if (p.kink > 0 && i > 0 && kr < STEP / spacing) {
+        const ku = V.perp(cur), kw = V.cross(cur, ku), kax = V.add(V.mul(ku, Math.cos(kp)), V.mul(kw, Math.sin(kp)));
+        cur = V.rot(cur, kax, p.kink * (0.25 + 0.75 * ka) * 0.8 * ws); kinks.push(i);
+      }
+      if (grav) cur = [cur[0], cur[1] - grav * 1.1 / nF, cur[2]];
+      if (!trunk && p.photo) cur = [cur[0], cur[1] + p.photo * 2.2 * tt / nF, cur[2]];
+      if (trunk && p.asym) cur = V.add(cur, V.mul(lean, p.asym * 0.5 / nF));
+      cur = V.norm(cur);
+      pos = V.add(pos, V.mul(cur, L / nF)); pts.push(pos.slice());
     }
-    dirs.push(dirs[dirs.length - 1]);
-    const apex = level > 0 || tip < 0.02;
+    /* Netz: Gerüst je nach Detailgrad ausdünnen, Knickstellen behalten */
+    const nM = clamp(Math.ceil(L / poly.seg), poly.segMin + (trunk ? 1 : 0), poly.segMax);
+    const set = new Set(); for (let k = 0; k <= nM; k++) set.add(Math.round(k * nF / nM));
+    if (poly.kinks) kinks.forEach((k) => set.add(k));
+    const idx = [...set].sort((a, b) => a - b);
     const bm = p.barkVar, br = 1 + (rnd() - 0.5) * bm * 0.6;
     const colFn = (t) => { const k = br * (1 - 0.18 * bm * t); return [cBark[0] * k, cBark[1] * k, cBark[2] * k]; };
-    bark.tube(pts, rad, radial, colFn, { apex: apex, cap: level === 0 });
+    const radial = trunk ? poly.radial : Math.max(3, poly.radialB - (level > 1 ? 1 : 0));
+    bark.tube(idx.map((i) => pts[i]), idx.map((i) => rad[i]), radial, colFn,
+      { apex: !forkBase && (level > 0 || tip < 0.02), cap: trunk && !zone.fork, capEnd: forkBase, rough: p.barkRough * (trunk ? 0.22 : 0.3), rnd: rng(hsh(bs, 3)) });
+
     const at = (t) => {
-      const f = clamp(t, 0, 1) * segs, i = Math.min(segs - 1, Math.floor(f)), k = f - i;
-      return { p: V.mix(pts[i], pts[i + 1], k), d: V.norm(V.mix(dirs[i], dirs[i + 1], k)), r: rad[i] + (rad[i + 1] - rad[i]) * k };
+      const f = clamp(t, 0, 1) * nF, i = Math.min(nF - 1, Math.floor(f)), k = f - i;
+      return { p: V.mix(pts[i], pts[i + 1], k), d: V.norm(V.sub(pts[i + 1], pts[i])), r: rad[i] + (rad[i + 1] - rad[i]) * k };
     };
+
     if (level < levels) {
-      const n = Math.round(level === 0 ? p.branches : p.childBranches), start = level === 0 ? p.branchStart : 0.22;
+      let n, start;
+      const bst = p.branchStart;
+      if (trunk) {
+        const cov = Math.max(0, z1 - Math.max(zone.z0, bst)) / Math.max(0.05, 1 - bst);
+        n = Math.round(p.branches * cov * (zone.fork ? 1.35 / forks : 1));
+        start = clamp((bst - zone.z0) / Math.max(0.01, z1 - zone.z0), 0, 1);
+      } else { n = Math.round(p.childBranches); start = 0.22; }
       for (let i = 0; i < n; i++) {
-        const t = start + (1 - start) * ((i + rnd() * 0.7) / n) * 0.97, s = at(t);
-        const env = level === 0 ? 1 - p.crown * 0.85 * ((t - start) / Math.max(0.05, 1 - start)) : 1 - 0.3 * t;
-        const phi = i * p.spiral * DEG + rnd() * 0.5, ang = clamp((p.angle + (rnd() * 2 - 1) * p.angleVar) * DEG, 0.05, 2.2);
+        const cs = hsh(bs, i + 1), cr = rng(hsh(cs, 11));
+        const rj = cr(), rp = cr(), ra = cr(), rl = cr(), rx = cr();
+        const t = start + (1 - start) * clamp((i + 0.35 + (rj - 0.5) * (0.7 + 1.3 * p.attachJitter)) / n, 0, 1) * 0.97, s = at(t);
+        const gt = trunk ? zone.z0 + t * (z1 - zone.z0) : t;
+        let env = trunk ? 1 - p.crown * 0.85 * clamp((gt - bst) / Math.max(0.05, 1 - bst), 0, 1) : 1 - 0.3 * t;
+        const phi = i * p.spiral * DEG + (rp - 0.5) * (0.5 + 2.5 * p.attachJitter), ang = clamp((p.angle + (ra * 2 - 1) * p.angleVar) * DEG, 0.05, 2.2);
+        const pu = V.perp(s.d), pw = V.cross(s.d, pu), side = V.add(V.mul(pu, Math.cos(phi)), V.mul(pw, Math.sin(phi)));
+        let cd = V.norm(V.add(V.mul(s.d, Math.cos(ang)), V.mul(side, Math.sin(ang))));
+        if (p.asym && level < 2) {
+          const hl = Math.hypot(cd[0], cd[2]) || 1, dot = (cd[0] * lean[0] + cd[2] * lean[2]) / hl;
+          env *= 1 + p.asym * 0.5 * dot;
+          cd = V.norm(V.add(cd, V.mul(lean, p.asym * (level === 0 ? 0.7 : 0.35))));
+        }
+        const lf = Math.max(0.2, 1 + (rl * 2 - 1) * (0.12 + 0.6 * p.lenVar));
+        if (rx < p.prune) continue;
+        grow(s.p, cd, len * (trunk ? p.lenRatio : p.subLen) * Math.max(0.1, env) * lf, s.r * p.radRatio, level + 1, cs);
+      }
+      if (trunk && !forkBase) { const s = at(1); grow(s.p, s.d, len * p.lenRatio * 0.4 * (1 - p.crown * 0.6), s.r * p.radRatio, 1, hsh(bs, 999)); }
+    }
+    if (forkBase) {
+      const s = at(1), rEnd = rad[nF];
+      for (let f = 0; f < forks; f++) {
+        const fs = hsh(bs, 1000 + f), fr = rng(hsh(fs, 1));
+        const phi = f * TWO_PI / forks + fr() * 0.8, ang = p.forkAngle * DEG * (0.7 + 0.6 * fr());
         const pu = V.perp(s.d), pw = V.cross(s.d, pu), side = V.add(V.mul(pu, Math.cos(phi)), V.mul(pw, Math.sin(phi)));
         const cd = V.norm(V.add(V.mul(s.d, Math.cos(ang)), V.mul(side, Math.sin(ang))));
-        grow(s.p, cd, len * (level === 0 ? p.lenRatio : p.subLen) * env * (0.85 + 0.3 * rnd()), s.r * p.radRatio, level + 1);
+        grow(s.p, cd, len * (1 - p.forkAt) * (0.8 + 0.35 * fr()), rEnd * (forks === 2 ? 0.8 : 0.7), 0, fs, { z0: p.forkAt, z1: 1, fork: true });
       }
-      if (level === 0) { const s = at(1); grow(s.p, s.d, len * p.lenRatio * 0.4 * (1 - p.crown * 0.6), s.r * p.radRatio, 1); }
     }
-    if (level === levels && p.leafCount > 0) leafBranch(at, r0, myId, level === 0 ? len : 0);
+    if (level === levels && !forkBase && p.leafCount > 0) leafBranch(at, bs, trunk ? len : 0);
   }
 
-  function leafBranch(at, r0, id, trunkLen) {
-    const LR = rng(p.seed * 1000003 + id * 7919);
+  function leafBranch(at, bs, trunkLen) {
+    const LR = rng(hsh(bs, 99));
+    if (shape === "blob" && poly.sub === 0 && (bs & 1)) return;   /* Low Poly: nur etwa jedes zweite Astende bekommt einen Klumpen */
     let n = Math.round(p.leafCount * poly.leafMul * (trunkLen ? 4 : 1) * (0.75 + 0.5 * LR()));
     if (n < 1 && p.leafCount > 0) n = 1;
     if (shape === "blob" && poly.sub === 0) n = Math.min(n, 2);
-    if (shape === "blob" && poly.sub === 0 && id % 2 === 0) return;   /* Low Poly: nur jedes zweite Astende bekommt einen Klumpen (spart Dreiecke) */
     for (let j = 0; j < n && leaves < MAX_LEAVES; j++) {
       const t = p.leafStart + (1 - p.leafStart) * ((j + LR()) / n), s = at(t);
       const sz = p.leafSize * (1 + LR.sign() * p.leafVar);
@@ -129,7 +202,7 @@ function build(p) {
       const pos = V.add(s.p, off), out = V.norm(V.add(V.mul(s.d, 0.5), V.mul(V.norm([LR.sign(), LR.sign() * 0.6 + 0.2, LR.sign()]), 0.9)));
       const k = LR(), br = 0.88 + LR() * 0.24, col = [0, 1, 2].map((q) => (cL1[q] + (cL2[q] - cL1[q]) * k) * br);
       leaves++;
-      if (shape === "blob") blob(pos, sz * (poly.sub === 0 ? 0.68 : 0.5), col, LR); else leaf(shape, pos, out, sz, col, LR);
+      if (shape === "blob") blob(pos, sz * (poly.sub === 0 ? 0.68 : 0.5), col, LR); else leaf(shape, pos, out, sz, col);
     }
   }
 
@@ -141,7 +214,7 @@ function build(p) {
     });
   }
 
-  function leaf(kind, o, f, size, col, LR) {
+  function leaf(kind, o, f, size, col) {
     const up = Math.abs(f[1]) > 0.95 ? [1, 0, 0] : [0, 1, 0], s = V.norm(V.cross(f, up)), n = V.cross(s, f);
     const L = size * (kind === "nadel" ? p.leafStretch : Math.sqrt(p.leafStretch)) * 0.9, W = kind === "nadel" ? size * 0.12 : size / Math.sqrt(p.leafStretch) * 0.6;
     const P = (a, b, c) => V.add(o, V.add(V.add(V.mul(f, a), V.mul(s, b)), V.mul(n, c)));
@@ -161,13 +234,15 @@ function build(p) {
     }
   }
 
-  grow([0, 0, 0], [0, 1, 0], p.height, p.trunkR, 0);
+  grow([0, 0, 0], [0, 1, 0], p.height, p.trunkR, 0, root);
   const parts = [{ name: "Rinde", mesh: bark.finish(p.flat), doubleSided: false, rough: 0.95 }];
   if (fol.tcount) parts.push({ name: "Blätter", mesh: fol.finish(false), doubleSided: true, rough: 0.8 });
   return { parts: parts };
 }
 
 registerEditor({
-  id: "tree", name: L2("Tree Creator", "Tree Creator"), version: "0.1",
-  groups: [G.gen, G.trunk, G.br, G.leaf], params: PARAMS, presets: PRESETS, keep: ["seed", "poly", "flat"], build: build
+  id: "tree", name: L2("Tree Creator", "Tree Creator"), version: "0.11",
+  desc: L2("Bäume und Büsche mit Reglern für Stamm, Äste, Wuchs und Blätter. Low, Mid und High Poly.", "Trees and bushes with sliders for trunk, branches, growth and leaves. Low, mid and high poly."),
+  icon: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 5 48 27h-8l11 15H13l11-15h-8z" fill="currentColor"/><path d="M32 42v16M32 50l-7-5M32 47l6-4" stroke="currentColor" stroke-width="4" stroke-linecap="round" fill="none"/></svg>',
+  groups: [G.gen, G.trunk, G.br, G.grow, G.leaf], params: PARAMS, presets: PRESETS, keep: ["seed", "poly", "flat"], build: build
 });

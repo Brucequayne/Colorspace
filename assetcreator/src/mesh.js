@@ -44,7 +44,7 @@ export class MeshBuilder {
     this.idx.push(i, i + 1, i + 2);
   }
   /* Röhre entlang einer Linie (Stamm, Ast). pts = Punkte, rad = Radius je Punkt, n = Ecken im Querschnitt.
-     colFn(t) liefert die Farbe entlang der Röhre. o.apex = Spitze läuft auf einen Punkt zu, o.cap = unten verschließen */
+     colFn(t) liefert die Farbe entlang der Röhre. o.apex = Spitze läuft auf einen Punkt zu, o.cap = unten verschließen, o.capEnd = oben verschließen, o.rough + o.rnd = unebene Rinde */
   tube(pts, rad, n, colFn, o) {
     o = o || {};
     const m = pts.length, apex = !!o.apex, rings = apex ? m - 1 : m, base = this.vcount;
@@ -55,7 +55,8 @@ export class MeshBuilder {
       const w = V.cross(T[i], u), c = colFn(i / (m - 1));
       for (let k = 0; k < n; k++) {
         const a = k / n * Math.PI * 2, nn = V.add(V.mul(u, Math.cos(a)), V.mul(w, Math.sin(a)));
-        this.vert(V.add(pts[i], V.mul(nn, rad[i])), nn, c);
+        const rr = o.rough ? rad[i] * (1 + o.rough * (o.rnd() * 2 - 1)) : rad[i];   /* unebene Rinde (seit v0.11) */
+        this.vert(V.add(pts[i], V.mul(nn, rr)), nn, c);
       }
     }
     for (let i = 0; i < rings - 1; i++) for (let k = 0; k < n; k++) {
@@ -65,6 +66,10 @@ export class MeshBuilder {
     if (apex) {
       const ap = this.vert(pts[m - 1], T[m - 1], colFn(1)), r = base + (rings - 1) * n;
       for (let k = 0; k < n; k++) this.tri(r + k, r + (k + 1) % n, ap);
+    }
+    if (o.capEnd && !apex) {   /* oben verschließen (Stamm unter einer Gabelung, seit v0.11) */
+      const ce = this.vert(pts[m - 1], T[m - 1], colFn(1)), r = base + (rings - 1) * n;
+      for (let k = 0; k < n; k++) this.tri(r + k, r + (k + 1) % n, ce);
     }
     if (o.cap) {
       const c0 = this.vert(pts[0], V.mul(T[0], -1), colFn(0));

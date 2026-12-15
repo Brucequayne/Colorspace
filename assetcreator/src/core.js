@@ -1,5 +1,5 @@
 // ===== core.js · Namensraum, Texte (L2), Zufall, Farben, Editor-Register =====
-export const AC = { lang: "de", VERSION: "0.1", stamp: "" };
+export const AC = { lang: "de", VERSION: "0.11", stamp: "" };
 export function L2(de, en) { return { de: de, en: en }; }
 export function tl(v) { return v && typeof v === "object" ? (v[AC.lang] || v.de) : v; }
 const TX = {};
