@@ -5,7 +5,7 @@ import { t, addTexts, L2, tl, clamp, lerp, el, esc, fmt, store, KEYS, PR } from 
 import { LAYERS, rasterFuer, MAP_STD } from "ef/terrain.js";
 import { TYPES } from "ef/vegetation.js";
 import { Road, TYPEN, BREITE } from "ef/road.js";
-import { OBJEKTE, objName, istAuto, einrasten, KAM_DEF, kameraPose, kameraFokus, objHoehe, hologramm, LOD_NAH, LOD_AUS } from "ef/objekte.js";
+import { OBJEKTE, objName, istAuto, einrasten, KAM_DEF, kameraPose, kameraFokus, objHoehe, hologramm } from "ef/objekte.js";
 import { spielAuto, farbName, SPIELAUTOS } from "ef/spielautos.js";
 import { GateMarkers, gateAt, normRace, raceOk } from "ef/race.js";   // Rennstrecke (seit Raycrr v0.12)
 import { download, loadText, autosave, loadStandard, STD_MAP, STD_FILE } from "ef/sceneio.js";

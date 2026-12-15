@@ -501,6 +501,13 @@ window.PATCHNOTES = {
       en: ["WeFX is here: a new video tool for creative effects, built like Frame Painter (large preview, player with I/O range, fullscreen, foldable bar)", "Effect chain: effects work one after another from top to bottom, each gets the result of the one before. Change the order by drag and drop on the handle or with the arrow keys", "Every effect has its own sliders, a mix slider for its strength, and can be switched off, duplicated and reset", "First three effects: wave, RGB split and pixel (blocks or dot grid)", "Export as Full HD MP4 at 24, 25, 30 or 60 frames per second, with sound and only inside the I/O range, plus single frame as PNG", "Each effect lives in its own file, so effects can grow as deep as needed later without making the tool shaky"] }
   ],
   eurofly: [
+    { v: "0.25.2", t: "2026-12-15T23:36:00+01:00",
+      de: ["LOD für die Büro-Gebäude (wie bei den Objekten): bis 6000 m das volle Modell, von 6000 bis 16000 m ein einfarbiger Quader in den Maßen und der häufigsten Farbe des jeweiligen Büros, ab 16000 m wird das Gebäude nicht mehr gezeichnet.",
+           "Der Quader übernimmt Skalierung und Drehung des gepinselten Gebäudes (Größe min/max aus dem Gebäude-Pinsel), er passt also genau zur Hülle des Modells.",
+           "Die Büro-Modelle (zusammen etwa 27 MB) laden jetzt erst, wenn ein Büro näher als 6000 m kommt. Das Öffnen des Büro-Stils im Gebäude-Pinsel lädt nichts mehr vorab, Maße und Farben sind fest hinterlegt. Die Europäischen Häuser sind unverändert."],
+      en: ["LOD for the office buildings (like the objects): the full model up to 6000 m, a single-colour box from 6000 to 16000 m in the dimensions and the most prominent colour of that office, and from 16000 m the building is no longer drawn.",
+           "The box takes over the scale and rotation of the painted building (size min/max from the building brush), so it matches the model's hull exactly.",
+           "The office models (about 27 MB together) now load only when an office comes closer than 6000 m. Opening the office style in the building brush no longer preloads anything, dimensions and colours are built in. The European houses are unchanged."] },
     { v: "0.25.1", t: "2026-12-15T23:12:00+01:00",
       de: ["Karten-Editor → 6 Objekte überarbeitet: Die bisherigen Objekte (Laterne, Bushaltestelle, Autos, Szenen-Helfer …) stehen nicht mehr zur Auswahl. Neu sind die ersten Objekte: Hangar 1–3 und Logistikzentrum 1–2. Bereits gesetzte alte Objekte in gespeicherten Karten bleiben erhalten.",
            "Hologramm-Vorschau: Vor dem Setzen zeigt ein blaues, leuchtendes Hologramm des Objekts mit Grundriss-Rahmen, wo es steht. Es steht am Hang auf dem tiefsten Punkt des Grundrisses.",

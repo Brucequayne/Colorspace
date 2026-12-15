@@ -266,3 +266,8 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **Kollision/Pflanzen**: `Objekte.belegt(x, z, rand, y)` (gedrehter Grundriss, Höhe); `flight.js` (Rumpf-Punkte → Absturz), `procveg.js`, `vegetation.js`. `Editor.vegNeu()` löscht Handpflanzen im Grundriss und setzt die prozedurale Vegetation zurück (beim Setzen, Ziehen-Ende, Drehen mit R).
 - Standard-Auswahl `s.ok = "hangar1"`, alte Werte aus gespeicherten Einstellungen werden ersetzt.
 
+## v0.25.2: LOD für Büro-Gebäude
+- **`bauten.js`**: `LOD_NAH = 6000`, `LOD_AUS = 16000` (jetzt hier, `objekte.js` importiert sie). Tabelle `BUERO_LOD` (je Büro `b` = [x min, x max, Höhe, z min, z max], `f` = häufigste Farbe; berechnet aus den .glb: Hüllquader und flächengewichtete häufigste Farbe aus Vertexfarbe × mittlere Texturfarbe, bei neuen Büros neu berechnen). Für Stile mit `teile: true` legt der Code beim Start `GEO[id]` als Platzhalter an (`teile: null`, Maße `hx, hz, cx, cz, h`): Pinsel, Kollision und Platz-Prüfung brauchen das Modell nicht mehr. `typLaden` ersetzt den Platzhalter durch das echte Modell.
+- **`Bauten.neu()`** rechnet je Eintrag einmal die Modell-Matrix (`lodD[id].m`) und die Quader-Matrix (`cm` = Modell-Matrix × Verschiebung zur Hüllmitte × Maße × Maßstab des Gebäudes), danach `lodAn(id, true)`. **`lodAn(id)`** (alle 250 ms aus `update()`): Stufe je Gebäude (0 Modell, 1 Quader, 2 nichts, 2 % Hysterese) nach 3D-Abstand zur Kamera; verteilt die Matrizen auf die Modell-Teile (`meshes[id]`) und einen `InstancedMesh` mit Einheitswürfel (`cubes[id]`, Lambert, Farbe je Typ). Ein Büro in Stufe 0, dessen Modell noch nicht da ist, erscheint als Quader und löst `typLaden` aus.
+- Europa-Häuser: ohne LOD, wie vorher (ein `InstancedMesh` je Teil).
+

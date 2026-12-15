@@ -13,6 +13,9 @@ export const STILE = [
   /* Büros (seit v0.25): Modelle mit Vertexfarben und Texturen, mehrere Materialien je Modell (teile: true → glbTeile statt glbLesen) */
   { id: "buero", n: L2("Büros", "Offices"), dir: "buero/", teile: true, typen: Array.from({ length: 20 }, (_, i) => i + 1).map((k) => ({ id: "bu" + k, n: L2("Büro " + k, "Office " + k), file: "Buero_" + (k < 10 ? "0" : "") + k + ".glb" })) }
 ];
+/* Büro-LOD (seit v0.25.2): je Modell [x min, x max, Höhe, z min, z max] und häufigste Farbe, aus den .glb berechnet (Fern-Quader, ohne die Datei zu laden) */
+export const LOD_NAH = 6000, LOD_AUS = 16000;
+const BUERO_LOD = {"1":{"b":[-10.3,10.3,77.8,-8.6,10.3],"f":"#EBEBEB"},"2":{"b":[-10.3,13.7,52.2,-6.9,15.4],"f":"#ECECEC"},"3":{"b":[-10.3,13.7,39.4,-6.9,15.4],"f":"#ECECEC"},"4":{"b":[-10.3,13.7,26.6,-13.7,15.4],"f":"#ECECEC"},"5":{"b":[-10.3,10.3,29.8,-13.7,15.4],"f":"#ECECEC"},"6":{"b":[-10.3,10.3,61.8,-13.7,15.4],"f":"#EBEBEB"},"7":{"b":[-10.3,10.3,42.6,-8.6,10.3],"f":"#EAEAEA"},"8":{"b":[-10.3,10.3,36.2,-8.6,10.3],"f":"#EAEAEA"},"9":{"b":[-12.0,12.0,29.8,-8.6,10.3],"f":"#77736C"},"10":{"b":[-12.0,12.0,84.2,-8.6,10.3],"f":"#EAEAEA"},"11":{"b":[-12.1,12.1,45.24,-9.1,10.8],"f":"#6F8494"},"12":{"b":[-6.1,6.1,52.64,-9.1,10.8],"f":"#6C8495"},"13":{"b":[-7.6,7.6,52.04,-24.1,25.8],"f":"#6E8494"},"14":{"b":[-15.1,15.1,38.44,-15.1,16.8],"f":"#718391"},"15":{"b":[-15.1,15.1,29.48,-15.1,16.8],"f":"#708391"},"16":{"b":[-15.1,15.1,28.24,-13.6,15.3],"f":"#72838F"},"17":{"b":[-15.1,15.1,110.55,-13.6,15.3],"f":"#6D8494"},"18":{"b":[-10.6,13.56,72.44,-13.6,15.3],"f":"#6F8392"},"19":{"b":[-32.3,32.3,330.8,-27.7,29.4],"f":"#6B7176"},"20":{"b":[-36.9,36.9,303.5,-30.0,31.7],"f":"#6A7075"}};
 export const TYPEN = {}; STILE.forEach((S) => S.typen.forEach((T) => { T.stil = S.id; T.teile = !!S.teile; T.url = BASIS + S.dir + T.file; TYPEN[T.id] = T; }));
 
 // ---------- .glb lesen (ohne Zusatz-Bibliothek): Knoten mit Drehung/Verschiebung/Maßstab, Dreiecke, Normalen, Material-Grundfarbe ----------
@@ -112,6 +115,8 @@ export function glbFertig(buf) {
   return Promise.all(R.teile.map((q) => (q.bild ? texFuer(q.bild) : Promise.resolve(null)).then((tex) => ({ geo: q.geo, mat: matFuer(q, tex) })))).then((teile) => ({ teile: teile, bb: bb }));
 }
 const GEO = {}, LADEN = {};
+/* Typen mit Fern-Quader (teile: true) sind sofort mit Maßen da (Stellen, Kollision, Pinsel); das Modell lädt erst, wenn ein Gebäude näher als LOD_NAH kommt */
+STILE.forEach((S) => { if (S.teile) S.typen.forEach((T, i) => { const D = BUERO_LOD[i + 1]; if (!D) return; const b = D.b; T.farbe = D.f; GEO[T.id] = { teile: null, hx: (b[1] - b[0]) / 2, hz: (b[4] - b[3]) / 2, cx: (b[1] + b[0]) / 2, cz: (b[4] + b[3]) / 2, h: b[2] }; }); });
 export function typLaden(id) {
   if (LADEN[id]) return LADEN[id]; const T = TYPEN[id]; if (!T) return Promise.resolve(null);
   return (LADEN[id] = fetch(T.url + (PR.stamp ? "?v=" + PR.stamp : "")).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((b) => {
@@ -123,9 +128,11 @@ export function typLaden(id) {
 export const typInfo = (id) => GEO[id] || null;
 
 const MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0 });
+const KUB = new THREE.BoxGeometry(1, 1, 1), CUBM = {};
+const cubeMat = (id, c) => CUBM[id] || (CUBM[id] = new THREE.MeshLambertMaterial({ color: c || "#999999" }));
 const ZELLE = 50, DEG = Math.PI / 180;
 export class Bauten {
-  constructor(world) { this.world = world; this.l = []; this.group = new THREE.Group(); world.engine.scene.add(this.group); this.meshes = {}; this.grid = new Map(); }
+  constructor(world) { this.world = world; this.l = []; this.group = new THREE.Group(); world.engine.scene.add(this.group); this.meshes = {}; this.cubes = {}; this.lodD = {}; this.lodN = 0; this.grid = new Map(); }
   // Grundriss eines Eintrags: Mitte, halbe Seiten (mit Maßstab), Richtung
   box(e, gap) {
     const G = GEO[e[0]] || { hx: 5, hz: 5, cx: 0, cz: 0 }, s = e[4] || 1, a = (e[3] || 0) * DEG, c = Math.cos(a), si = Math.sin(a), g = (gap || 0) / 2;
@@ -163,22 +170,57 @@ export class Bauten {
     this.dirty = false; const per = {}; this.l.forEach((e) => { (per[e[0]] || (per[e[0]] = [])).push(e); });
     const fehlt = Object.keys(per).filter((id) => !GEO[id] && TYPEN[id]);
     if (fehlt.length) Promise.all(fehlt.map((id) => typLaden(id))).then(() => { this.rasterNeu(); this.neu(); });
-    /* Meshes wiederverwenden, solange Platz ist (Gelände-Pinsel ruft das jedes Bild auf) */
-    Object.keys(this.meshes).forEach((id) => { const ms = this.meshes[id]; if (!per[id] || per[id].length > ms[0].instanceMatrix.count) { ms.forEach((m) => { this.group.remove(m); m.dispose(); }); delete this.meshes[id]; } });
-    const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
+    const weg = (id) => { (this.meshes[id] || []).forEach((m) => { this.group.remove(m); m.dispose(); }); delete this.meshes[id]; if (this.cubes[id]) { this.group.remove(this.cubes[id]); this.cubes[id].dispose(); delete this.cubes[id]; } };
+    Object.keys(this.lodD).forEach((id) => { if (!per[id]) { weg(id); delete this.lodD[id]; } });
+    const M = new THREE.Matrix4(), C = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), I = new THREE.Quaternion();
     Object.keys(per).forEach((id) => {
-      const G = GEO[id]; if (!G) return; const L = per[id], frisch = !this.meshes[id], ms = this.meshes[id] || G.teile.map((q) => new THREE.InstancedMesh(q.geo, q.mat, Math.ceil(L.length * 1.5) + 8));
-      ms.forEach((m) => {
-        m.count = L.length;
-        L.forEach((e, i) => { const s = e[4] || 1; Q.setFromAxisAngle(Y, (e[3] || 0) * DEG); V.set(e[1], this.hoehe(e) - 0.05, e[2]); S.set(s, s, s); m.setMatrixAt(i, M.compose(V, Q, S)); });
-        m.castShadow = true; m.receiveShadow = true; m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); if (frisch) this.group.add(m);
+      const G = GEO[id], T = TYPEN[id]; if (!G) return; const L = per[id], n = L.length;
+      /* Matrizen je Eintrag einmal rechnen (Gelände-Pinsel ruft neu() jedes Bild auf): m = Modell, cm = Fern-Quader in Maßstab des Gebäudes */
+      const D = { L: L, n: n, m: new Float32Array(n * 16), cm: T.teile ? new Float32Array(n * 16) : null, p: new Float32Array(n * 3), st: new Uint8Array(n).fill(255) };
+      L.forEach((e, i) => {
+        const s = e[4] || 1; Q.setFromAxisAngle(Y, (e[3] || 0) * DEG); V.set(e[1], this.hoehe(e) - 0.05, e[2]); S.set(s, s, s); M.compose(V, Q, S); M.toArray(D.m, i * 16); D.p[i * 3] = V.x; D.p[i * 3 + 1] = V.y; D.p[i * 3 + 2] = V.z;
+        if (D.cm) { C.compose(new THREE.Vector3(G.cx, G.h / 2, G.cz), I, new THREE.Vector3(G.hx * 2, G.h, G.hz * 2)); C.premultiply(M); C.toArray(D.cm, i * 16); }
       });
+      this.lodD[id] = D;
+      if (T.teile) {
+        if (this.cubes[id] && this.cubes[id].instanceMatrix.count < n) { this.group.remove(this.cubes[id]); this.cubes[id].dispose(); delete this.cubes[id]; }
+        if (this.meshes[id] && this.meshes[id][0].instanceMatrix.count < n) { this.meshes[id].forEach((m) => { this.group.remove(m); m.dispose(); }); delete this.meshes[id]; }
+        this.lodAn(id, true); return;
+      }
+      /* Europa: ohne LOD, ein Zeichenaufruf je Teil */
+      if (this.meshes[id] && this.meshes[id][0].instanceMatrix.count < n) { this.meshes[id].forEach((m) => { this.group.remove(m); m.dispose(); }); delete this.meshes[id]; }
+      const frisch = !this.meshes[id], ms = this.meshes[id] || G.teile.map((q) => new THREE.InstancedMesh(q.geo, q.mat, Math.ceil(n * 1.5) + 8));
+      ms.forEach((m) => { m.count = n; m.instanceMatrix.array.set(D.m); m.castShadow = true; m.receiveShadow = true; m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); if (frisch) this.group.add(m); });
       if (frisch) this.meshes[id] = ms;
     });
   }
+  // LOD der Büros (seit v0.25.2): bis LOD_NAH (6000 m) das Modell, bis LOD_AUS (16000 m) ein einfarbiger Quader (Maße × Maßstab des Gebäudes), darüber nichts. 2 % Hysterese.
+  lodAn(id, force) {
+    const D = this.lodD[id], G = GEO[id], T = TYPEN[id]; if (!D || !G || !T || !T.teile) return;
+    const cam = this.world.engine.camera.position; let chg = !!force, need = false; const st = D.st, n = D.n;
+    for (let i = 0; i < n; i++) {
+      const d = Math.hypot(cam.x - D.p[i * 3], cam.y - D.p[i * 3 + 1], cam.z - D.p[i * 3 + 2]), prev = st[i]; let k;
+      if (prev === 255) k = d > LOD_AUS ? 2 : d > LOD_NAH ? 1 : 0;
+      else { k = prev; if (k === 0 && d > LOD_NAH * 1.02) k = 1; else if (k >= 1 && d < LOD_NAH * 0.98) k = 0; if (k === 1 && d > LOD_AUS * 1.02) k = 2; else if (k === 2 && d < LOD_AUS * 0.98) k = 1; }
+      if (k !== prev) { st[i] = k; chg = true; } if (k === 0) need = true;
+    }
+    if (need && !G.teile) typLaden(id).then((R) => { if (R) this.lodAn(id, true); });   /* Modell erst laden, wenn eins näher als 6000 m ist; bis dahin Quader */
+    if (!chg) return;
+    const det = !!G.teile; let nd = 0, nc = 0;
+    if (det && !this.meshes[id]) { this.meshes[id] = G.teile.map((q) => { const m = new THREE.InstancedMesh(q.geo, q.mat, Math.ceil(n * 1.5) + 8); m.castShadow = true; m.receiveShadow = true; this.group.add(m); return m; }); }
+    if (!this.cubes[id]) { const c = new THREE.InstancedMesh(KUB, cubeMat(id, T.farbe), Math.ceil(n * 1.5) + 8); c.receiveShadow = true; this.group.add(c); this.cubes[id] = c; }
+    const dms = this.meshes[id] || [], cm = this.cubes[id];
+    for (let i = 0; i < n; i++) {
+      const k = st[i];
+      if (k === 0 && det) { const a = D.m.subarray(i * 16, i * 16 + 16); dms.forEach((m) => m.instanceMatrix.array.set(a, nd * 16)); nd++; }
+      else if (k <= 1) { cm.instanceMatrix.array.set(D.cm.subarray(i * 16, i * 16 + 16), nc * 16); nc++; }
+    }
+    if (this.meshes[id]) this.meshes[id].forEach((m) => { m.count = nd; m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); });
+    cm.count = nc; cm.instanceMatrix.needsUpdate = true; cm.computeBoundingSphere();
+  }
   toJSON() { return { v: 1, l: this.l.map((e) => [e[0], Math.round(e[1] * 10) / 10, Math.round(e[2] * 10) / 10, Math.round(e[3] * 10) / 10, Math.round((e[4] || 1) * 1000) / 1000]) }; }
   fromJSON(o) { this.l = o && Array.isArray(o.l) ? o.l.filter((e) => Array.isArray(e) && e.length >= 4) : []; this.rasterNeu(); this.neu(); }
-  update() { if (this.dirty) this.neu(); }
+  update() { if (this.dirty) { this.neu(); return; } const t = performance.now(); if (t - this.lodN > 250) { this.lodN = t; Object.keys(this.lodD).forEach((id) => this.lodAn(id)); } }
 }
 // Pinsel: pro Aufruf „versuche“ Plätze im Kreis. Drehung = Grundwinkel + zufällig 0/90/180/270°, Typ nach Gewichten, Größe zufällig min…max.
 export function bautenPinseln(B, s, x, z, versuche, rnd) {

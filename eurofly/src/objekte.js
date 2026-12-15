@@ -10,7 +10,7 @@ import { fbxGeo } from "ef/fbxdaten.js";
 import { SPIELAUTOS, lackiert, spielAuto } from "ef/spielautos.js";
 import { carAusModell } from "ef/carmesh.js";
 import { normCar, mountOf } from "ef/car.js";
-import { glbFertig } from "ef/bauten.js";
+import { glbFertig, LOD_NAH, LOD_AUS } from "ef/bauten.js";
 
 const MAT = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 const LIGHT = new THREE.MeshBasicMaterial({ color: 0xFFE6A8 });   // Leuchtfläche (unbeleuchtet hell)
@@ -292,7 +292,6 @@ export class Objekte {
 // ================= Katalog (seit v0.25.1): Noahs erste Objekte, Modelle als .glb in eurofly/assets/objekte/ =================
 // Die alten Assets (Laterne, Bushaltestelle, Box, Autos, Szenen-Helfer …) bleiben im Code, damit alte Maps laden, stehen aber nicht mehr im Editor (alt: true).
 // Je Objekt: box = [x min, x max, Höhe, z min, z max] (m, Boden bei y = 0, vorne = +z), farbe = häufigste Farbe (Fern-Quader). Beides aus der .glb berechnet.
-export const LOD_NAH = 6000, LOD_AUS = 16000;
 Object.keys(OBJEKTE).forEach((k) => { OBJEKTE[k].alt = true; });
 const KUB = new THREE.BoxGeometry(1, 1, 1);
 const SHADER_V = "varying vec3 vN; varying vec3 vV; varying vec3 vW; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); vW = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * mv; }";
