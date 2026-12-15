@@ -248,3 +248,12 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **`planebau.js`**: Knopf `ptdup` im Teile-Panel: `JSON.parse(JSON.stringify(teil))` (Netz `p`/`f`, Achse `ax`/`ar`, Winkel `a`, Verschiebungen `s`, Typ `t`), Name „… Kopie“ (bei Doppelung „Kopie 2“, …), Kopie wird `ziel` und liegt deckungsgleich auf dem Original.
 - **`procveg.js`**: dritte Kachelart `kind 2` (Fernring): `CS_F = 1024`, Raster `SP_F = 36 m`, `p ·= 4` (¼ der Dichte), Bäume ×1,5, keine Felsbrocken. Radius `Rf = min(Rb · 16, env.view)` (Rb = 1600 m, also höchstens 25,6 km). `fernSicht()` blendet Fernkacheln aus, die ganz im Nahbereich liegen.
 - **`airport.js`** `textSprite`: Textur 1024×512, Schrift 300 px, Kontur 46 px, Mipmaps; Skalierung in `atc.js` (0,2 · Entfernung) und `editor.js` (0,18 · Entfernung) um ca. 1,8× größer.
+
+## v0.25: Gebäude-Stil „Büros“
+- **`bauten.js`**: neuer Stil `buero` in `STILE` (`teile: true`, Ordner `eurofly/assets/haeuser/buero/`, Dateien `Buero_01.glb` … `Buero_20.glb`, Typ-IDs `bu1` … `bu20`; Noahs Dateien `Büro_xx.glb`, ohne Umlaut umbenannt). Jeder Typ trägt `T.teile`.
+- **`glbTeile(buf)`** (neu, neben `glbLesen`; beide nutzen `glbDaten`): ein Teil je Material mit Position, Normale, UV, Farbe = Vertexfarbe (COLOR_0) × Materialfarbe, Rauigkeit/Metall, `glas` (Name enthält „Glas“), `zwei` (doubleSided) und dem eingebetteten Bild. Die Büro-Modelle haben ihre Farben in COLOR_0 (Materialfarbe weiß), 6–7 Materialien je Modell (Fassade, Fassade Beton/Sandstein mit Textur, Glas, Rahmen und Details, Dach, Metall, teils Solarmodule).
+- **Texturen/Materialien geteilt**: `texFuer` (Bild → `THREE.Texture`, Schlüssel aus Länge + Stichproben der Bytes, `createImageBitmap`, `flipY = false`, sRGB, Mipmaps, Anisotropie 4) und `matFuer` (Schlüssel aus Bild, Rauigkeit, Metall, Glas, doppelseitig). Ohne Umgebungsbild werden Werte angepasst: Glas Rauigkeit ≥ 0,28 und nicht metallisch, sonst Rauigkeit ≥ 0,45 und Metall ≤ 0,15 (sonst wirken die Flächen fast schwarz).
+- **Zeichnen**: `GEO[id].teile = [{ geo, mat }]` (Europa: ein Teil mit dem alten `MAT`); `Bauten.neu()` macht je Teil ein `InstancedMesh`, `meshes[id]` ist jetzt eine Liste. Maße (`hx`, `hz`, `h`) aus der Gesamt-Box, Kollision und Höhe wie bisher.
+- **Editor**: Mischungsliste zeigt `Breite × Tiefe × Höhe`.
+- Größe: 20 Dateien, zusammen etwa 27 MB (die zwei Türme 4,1 und 4,9 MB). Sie laden erst, wenn der Büro-Stil im Pinsel-Panel geöffnet wird oder ein Büro in der Karte steht.
+

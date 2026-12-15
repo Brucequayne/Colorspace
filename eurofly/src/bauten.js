@@ -9,12 +9,14 @@ import { L2, PR } from "ef/core.js";
 
 const BASIS = "eurofly/assets/haeuser/";
 export const STILE = [
-  { id: "europa", n: L2("Häuser Europäisch", "European houses"), dir: "europa/", typen: [1, 2, 3, 4, 5, 6, 7, 8, 10].map((k) => ({ id: "eu" + k, n: L2("Haus " + k, "House " + k), file: "EuroFly_Haus_Europe_" + k + ".glb" })) }
+  { id: "europa", n: L2("Häuser Europäisch", "European houses"), dir: "europa/", typen: [1, 2, 3, 4, 5, 6, 7, 8, 10].map((k) => ({ id: "eu" + k, n: L2("Haus " + k, "House " + k), file: "EuroFly_Haus_Europe_" + k + ".glb" })) },
+  /* Büros (seit v0.25): Modelle mit Vertexfarben und Texturen, mehrere Materialien je Modell (teile: true → glbTeile statt glbLesen) */
+  { id: "buero", n: L2("Büros", "Offices"), dir: "buero/", teile: true, typen: Array.from({ length: 20 }, (_, i) => i + 1).map((k) => ({ id: "bu" + k, n: L2("Büro " + k, "Office " + k), file: "Buero_" + (k < 10 ? "0" : "") + k + ".glb" })) }
 ];
-export const TYPEN = {}; STILE.forEach((S) => S.typen.forEach((T) => { T.stil = S.id; T.url = BASIS + S.dir + T.file; TYPEN[T.id] = T; }));
+export const TYPEN = {}; STILE.forEach((S) => S.typen.forEach((T) => { T.stil = S.id; T.teile = !!S.teile; T.url = BASIS + S.dir + T.file; TYPEN[T.id] = T; }));
 
 // ---------- .glb lesen (ohne Zusatz-Bibliothek): Knoten mit Drehung/Verschiebung/Maßstab, Dreiecke, Normalen, Material-Grundfarbe ----------
-export function glbLesen(buf) {
+function glbDaten(buf) {
   const dv = new DataView(buf); if (dv.getUint32(0, true) !== 0x46546C67) throw new Error("keine glb-Datei");
   let off = 12, json = null, bin = null;
   while (off < buf.byteLength) { const len = dv.getUint32(off, true), typ = dv.getUint32(off + 4, true); if (typ === 0x4E4F534A) json = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, off + 8, len))); else if (typ === 0x004E4942) bin = buf.slice(off + 8, off + 8 + len); off += 8 + len; }
@@ -24,6 +26,10 @@ export function glbLesen(buf) {
     for (let k = 0; k < a.count; k++) for (let j = 0; j < n; j++) out[k * n + j] = src[k * stride + j];
     return out;
   };
+  return { J, bin, acc };
+}
+export function glbLesen(buf) {
+  const { J, acc } = glbDaten(buf);
   const pos = [], nor = [], col = [], P = new THREE.Vector3(), N = new THREE.Vector3(), nm = new THREE.Matrix3();
   const knoten = (ni, parent) => {
     const nd = J.nodes[ni], M = new THREE.Matrix4();
@@ -48,11 +54,66 @@ export function glbLesen(buf) {
   if (nor.length === pos.length) g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); else g.computeVertexNormals();
   g.computeBoundingBox(); return g;
 }
+// Mehrteilige Modelle (Büros, seit v0.25): ein Teil je Material, Farbe = Vertexfarbe (COLOR_0) × Materialfarbe, UVs und eingebettete Textur (jpg/png) bleiben erhalten.
+// Rückgabe: { teile: [{ geo, rau, met, glas, zwei, bild: { bytes, mime } | null }] } (Bilder werden in typLaden entschlüsselt)
+export function glbTeile(buf) {
+  const { J, bin, acc } = glbDaten(buf), per = new Map(), P = new THREE.Vector3(), N = new THREE.Vector3(), nm = new THREE.Matrix3();
+  const bild = (ti) => {
+    if (ti == null || !J.textures || !J.textures[ti]) return null; const im = J.images && J.images[J.textures[ti].source]; if (!im || im.bufferView == null) return null;
+    const bv = J.bufferViews[im.bufferView]; return { bytes: new Uint8Array(bin, bv.byteOffset || 0, bv.byteLength), mime: im.mimeType || "image/jpeg" };
+  };
+  const knoten = (ni, parent) => {
+    const nd = J.nodes[ni], M = new THREE.Matrix4();
+    if (nd.matrix) M.fromArray(nd.matrix); else M.compose(new THREE.Vector3().fromArray(nd.translation || [0, 0, 0]), new THREE.Quaternion().fromArray(nd.rotation || [0, 0, 0, 1]), new THREE.Vector3().fromArray(nd.scale || [1, 1, 1]));
+    M.premultiply(parent); nm.getNormalMatrix(M);
+    if (nd.mesh != null) J.meshes[nd.mesh].primitives.forEach((pr) => {
+      if (pr.mode != null && pr.mode !== 4) return;
+      const mi = pr.material != null ? pr.material : -1, mat = (J.materials && J.materials[mi]) || {}, pb = mat.pbrMetallicRoughness || {}, bc = pb.baseColorFactor || [1, 1, 1, 1];
+      let T = per.get(mi); if (!T) per.set(mi, (T = { pos: [], nor: [], col: [], uv: [], rau: pb.roughnessFactor == null ? 1 : pb.roughnessFactor, met: pb.metallicFactor == null ? 1 : pb.metallicFactor, glas: /glas|glass/i.test(mat.name || ""), zwei: !!mat.doubleSided, bild: bild(pb.baseColorTexture && pb.baseColorTexture.index) }));
+      const p = acc(pr.attributes.POSITION), n = pr.attributes.NORMAL != null ? acc(pr.attributes.NORMAL) : null, c = pr.attributes.COLOR_0 != null ? acc(pr.attributes.COLOR_0) : null, cn = c ? c.length / p.length * 3 : 3;
+      const uv = pr.attributes.TEXCOORD_0 != null ? acc(pr.attributes.TEXCOORD_0) : null, idx = pr.indices != null ? acc(pr.indices) : null, cnt = idx ? idx.length : p.length / 3;
+      for (let k = 0; k < cnt; k++) {
+        const v = idx ? idx[k] : k; P.set(p[v * 3], p[v * 3 + 1], p[v * 3 + 2]).applyMatrix4(M); T.pos.push(P.x, P.y, P.z);
+        if (n) { N.set(n[v * 3], n[v * 3 + 1], n[v * 3 + 2]).applyMatrix3(nm).normalize(); T.nor.push(N.x, N.y, N.z); }
+        if (c) T.col.push(c[v * cn] * bc[0], c[v * cn + 1] * bc[1], c[v * cn + 2] * bc[2]); else T.col.push(bc[0], bc[1], bc[2]);
+        T.uv.push(uv ? uv[v * 2] : 0, uv ? uv[v * 2 + 1] : 0);
+      }
+    });
+    (nd.children || []).forEach((c) => knoten(c, M));
+  };
+  const sc = J.scenes ? J.scenes[J.scene || 0] : { nodes: J.nodes.map((_, i) => i) };
+  sc.nodes.forEach((ni) => knoten(ni, new THREE.Matrix4()));
+  const teile = [];
+  per.forEach((T) => {
+    if (!T.pos.length) return; const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(T.pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(T.col, 3));
+    if (T.bild) g.setAttribute("uv", new THREE.Float32BufferAttribute(T.uv, 2));
+    if (T.nor.length === T.pos.length) g.setAttribute("normal", new THREE.Float32BufferAttribute(T.nor, 3)); else g.computeVertexNormals();
+    g.computeBoundingBox(); teile.push({ geo: g, rau: T.rau, met: T.met, glas: T.glas, zwei: T.zwei, bild: T.bild });
+  });
+  return { teile };
+}
+// Texturen und Materialien werden zwischen allen Modellen geteilt (gleiches Bild = gleiche Textur, gleiche Werte = gleiches Material)
+const TEXC = {}, MATC = {};
+function bildHash(b) { let h = b.bytes.length; for (let i = 0; i < b.bytes.length; i += 97) h = (h * 31 + b.bytes[i]) | 0; return b.bytes.length + ":" + h; }
+function texFuer(b) {
+  const k = bildHash(b); if (TEXC[k]) return TEXC[k];
+  return (TEXC[k] = createImageBitmap(new Blob([b.bytes], { type: b.mime })).then((bm) => {
+    const t = new THREE.Texture(bm); t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true; return t;
+  }));
+}
+function matFuer(T, tex) {
+  const k = [T.bild ? bildHash(T.bild) : "-", T.rau, T.met, T.glas ? 1 : 0, T.zwei ? 1 : 0].join("|"); if (MATC[k]) return MATC[k];
+  /* Glas ohne Umgebungsbild wird sonst fast schwarz: etwas rauer, kaum metallisch (Himmel-/Sonnenlicht trifft dann sichtbar) */
+  return (MATC[k] = new THREE.MeshStandardMaterial({ vertexColors: true, map: tex || null, roughness: T.glas ? Math.max(T.rau, 0.28) : Math.max(T.rau, 0.45), metalness: T.glas ? 0 : Math.min(T.met, 0.15), side: T.zwei ? THREE.DoubleSide : THREE.FrontSide }));
+}
 const GEO = {}, LADEN = {};
 export function typLaden(id) {
   if (LADEN[id]) return LADEN[id]; const T = TYPEN[id]; if (!T) return Promise.resolve(null);
   return (LADEN[id] = fetch(T.url + (PR.stamp ? "?v=" + PR.stamp : "")).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((b) => {
-    const g = glbLesen(b), bb = g.boundingBox; GEO[id] = { geo: g, hx: (bb.max.x - bb.min.x) / 2, hz: (bb.max.z - bb.min.z) / 2, cx: (bb.max.x + bb.min.x) / 2, cz: (bb.max.z + bb.min.z) / 2, h: bb.max.y }; return GEO[id];
+    const info = (bb, teile) => (GEO[id] = { teile: teile, hx: (bb.max.x - bb.min.x) / 2, hz: (bb.max.z - bb.min.z) / 2, cx: (bb.max.x + bb.min.x) / 2, cz: (bb.max.z + bb.min.z) / 2, h: bb.max.y });
+    if (!T.teile) { const g = glbLesen(b); return info(g.boundingBox, [{ geo: g, mat: MAT }]); }
+    const R = glbTeile(b), bb = new THREE.Box3(); R.teile.forEach((q) => bb.union(q.geo.boundingBox));
+    return Promise.all(R.teile.map((q) => (q.bild ? texFuer(q.bild) : Promise.resolve(null)).then((tex) => ({ geo: q.geo, mat: matFuer(q, tex) })))).then((teile) => info(bb, teile));
   }).catch((e) => { console.warn("Haus " + id + " nicht geladen", e); return null; }));
 }
 export const typInfo = (id) => GEO[id] || null;
@@ -99,12 +160,16 @@ export class Bauten {
     const fehlt = Object.keys(per).filter((id) => !GEO[id] && TYPEN[id]);
     if (fehlt.length) Promise.all(fehlt.map((id) => typLaden(id))).then(() => { this.rasterNeu(); this.neu(); });
     /* Meshes wiederverwenden, solange Platz ist (Gelände-Pinsel ruft das jedes Bild auf) */
-    Object.keys(this.meshes).forEach((id) => { const m = this.meshes[id]; if (!per[id] || per[id].length > m.instanceMatrix.count) { this.group.remove(m); m.dispose(); delete this.meshes[id]; } });
+    Object.keys(this.meshes).forEach((id) => { const ms = this.meshes[id]; if (!per[id] || per[id].length > ms[0].instanceMatrix.count) { ms.forEach((m) => { this.group.remove(m); m.dispose(); }); delete this.meshes[id]; } });
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
     Object.keys(per).forEach((id) => {
-      const G = GEO[id]; if (!G) return; const L = per[id], m = this.meshes[id] || new THREE.InstancedMesh(G.geo, MAT, Math.ceil(L.length * 1.5) + 8); m.count = L.length;
-      L.forEach((e, i) => { const s = e[4] || 1; Q.setFromAxisAngle(Y, (e[3] || 0) * DEG); V.set(e[1], this.hoehe(e) - 0.05, e[2]); S.set(s, s, s); m.setMatrixAt(i, M.compose(V, Q, S)); });
-      m.castShadow = true; m.receiveShadow = true; m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); if (!this.meshes[id]) { this.meshes[id] = m; this.group.add(m); }
+      const G = GEO[id]; if (!G) return; const L = per[id], frisch = !this.meshes[id], ms = this.meshes[id] || G.teile.map((q) => new THREE.InstancedMesh(q.geo, q.mat, Math.ceil(L.length * 1.5) + 8));
+      ms.forEach((m) => {
+        m.count = L.length;
+        L.forEach((e, i) => { const s = e[4] || 1; Q.setFromAxisAngle(Y, (e[3] || 0) * DEG); V.set(e[1], this.hoehe(e) - 0.05, e[2]); S.set(s, s, s); m.setMatrixAt(i, M.compose(V, Q, S)); });
+        m.castShadow = true; m.receiveShadow = true; m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); if (frisch) this.group.add(m);
+      });
+      if (frisch) this.meshes[id] = ms;
     });
   }
   toJSON() { return { v: 1, l: this.l.map((e) => [e[0], Math.round(e[1] * 10) / 10, Math.round(e[2] * 10) / 10, Math.round(e[3] * 10) / 10, Math.round((e[4] || 1) * 1000) / 1000]) }; }
