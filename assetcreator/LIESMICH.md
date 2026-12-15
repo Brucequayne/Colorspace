@@ -1,6 +1,6 @@
 # Asset Creator – Aufbau
 
-3D-Werkzeug von Color Space für eigene Assets mit GLB-Export. **v0.1** (15.12.2026): Grundstruktur + Tree Creator. **v0.12**: Building Creator.
+3D-Werkzeug von Color Space für eigene Assets mit GLB-Export. **v0.1** (15.12.2026): Grundstruktur + Tree Creator. **v0.12**: Building Creator. **v0.13**: Halle, Abstufungen, Hochhäuser.
 
 ## Dateien
 - `assetcreator.js` (Hauptordner): Lader, `window.AssetCreator.mount/unmount`, Modulliste `MODULES`, Import-Map `ac/…`.
@@ -54,3 +54,12 @@ Building Creator (modulare Häuser), Car Creator (aus Raycrr `carmesh.js`/`carba
 - **Griffe (neu im Kern):** Editor liefert `handles(params)` → `[{ id, k, pos, dir, per, sym, color, l }]`. `viewport.setHandles()` zeichnet Pfeile (immer sichtbar), Ziehen projiziert die Maus auf die Bildschirm-Achse; `main.onHandle()` rechnet `start + Weg × (sym ? 2 : 1) / per` in ganze Schritte um.
 - **Eigene Vorlagen (neu im Kern):** im Autospeicher unter `userPresets[editorId]`, speichern alle Parameter außer `seed`. Knopf „Neuer Seed“ in der Ansicht.
 - Panel-Gruppen können mit `closed: true` eingeklappt starten. GLB schreibt `metallicFactor` aus `part.metal`.
+
+## v0.13 (15.12.2026): Halle, Abstufungen, Hotfixes
+- **Stufen:** `layout(p)` liefert `T` = Basis (Block oder Halle) + bis zu 4 Abstufungen (`t{i}F/X/Z/OX/OZ`). Jede Stufe: Rechteck `x0..x1/z0..z1`, `y0..y1`, `nf`, `fb` (erstes globales Stockwerk). Fassaden je Stufe über `facOf(t)`; `floorY(t, li)` gibt die Höhe eines Stockwerks.
+  Obere Stufe bekommt die gewählte Dachform (`roofTop`), die anderen ein Flachdach (`flatRoof`) mit `terrace` (Attika, Geländer, Gesims). Kanten, die von der nächsten Stufe überbaut sind, bekommen keine Attika (`freeEdges`). Überstehende Stufen haben eine Untersicht.
+- **Halle** (`btype: "halle"`, `hallBase`): Löcher werden als Liste gesammelt (Hangartor, Rampen, Rolltore, kleine Türen, Lichtband), `slot()` sucht freie Plätze, `wallHoles()` füllt die Wand um beliebige Rechtecke. Dachformen zusätzlich `tonne` (Kreisbogen, First entlang Z) und `shed`. Hallen-Satteldach hat den First immer entlang Z (Giebel vorne, wie bei Hangars). Teil „Boden“ für den LKW-Vorplatz.
+- **Fallrohre** (Hotfix): `HOLES[stufe][seite]` sammelt belegte u-Bereiche (Fenster mit Umrahmung und Läden, Türen, Balkone, Schilder, Vordächer, Feuerleiter). `freeU()` sucht die nächste freie Stelle (±halbe Achse), sonst entfällt das Rohr.
+- **Mansarde** (Hotfix): `roofY` berechnet jetzt die echte Höhe (steiler Teil bis `ins`, darüber Walm).
+- **Panel:** Parameter können `show(p)` haben; Zeilen und leere Gruppen werden ausgeblendet. Editor kann `onParam(k, p)` haben (Haustyp-Wechsel setzt Größen). Griffe können `step` haben (Hallenhöhe in 0,5 m).
+- Kamera reicht jetzt bis 3 km Abstand (Wolkenkratzer).

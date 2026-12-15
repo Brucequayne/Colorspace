@@ -9,7 +9,7 @@ export function createViewport(host) {
   const cv = renderer.domElement; cv.style.cssText = "display:block;width:100%;height:100%;touch-action:none;outline:none";
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0xd3cab7);   /* Creme-Design seit v0.11 */
   scene.fog = null;
-  const camera = new THREE.PerspectiveCamera(38, 1, 0.05, 500);
+  const camera = new THREE.PerspectiveCamera(38, 1, 0.08, 8000);
   scene.add(new THREE.HemisphereLight(0xf3efe6, 0x8a7d66, 1.15));
   const sun = new THREE.DirectionalLight(0xfff1dc, 2.4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
   scene.add(sun); scene.add(sun.target);
@@ -137,7 +137,7 @@ export function createViewport(host) {
     const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
     if (ptr.size === 2) {
       const a = [...ptr.values()], d = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y);
-      if (pinch) { cam.dist = Math.min(Math.max(cam.dist * pinch / d, 0.3), 300); updateCam(); } pinch = d; return;
+      if (pinch) { cam.dist = Math.min(Math.max(cam.dist * pinch / d, 0.3), 3000); updateCam(); } pinch = d; return;
     }
     if (p.b === 2 || p.b === 1 || p.sh || e.shiftKey) {
       const k = cam.dist * 0.0016, right = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 0), upv = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 1);
@@ -147,7 +147,7 @@ export function createViewport(host) {
   });
   const up = (e) => { if (drag && e.pointerId === drag.id) { const d = drag; drag = null; cv.style.cursor = ""; if (onHandle) onHandle(d.h, d.d, "end"); return; } ptr.delete(e.pointerId); pinch = 0; };
   cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
-  cv.addEventListener("wheel", (e) => { e.preventDefault(); cam.dist = Math.min(Math.max(cam.dist * Math.exp(e.deltaY * 0.0012), 0.3), 300); updateCam(); }, { passive: false });
+  cv.addEventListener("wheel", (e) => { e.preventDefault(); cam.dist = Math.min(Math.max(cam.dist * Math.exp(e.deltaY * 0.0012), 0.3), 3000); updateCam(); }, { passive: false });
   cv.tabIndex = 0;
 
   function loop() { if (disposed) return; raf = requestAnimationFrame(loop); if (dirty) { dirty = false; renderer.render(scene, camera); } }

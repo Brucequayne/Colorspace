@@ -9,7 +9,7 @@ import * as Store from "ac/store.js";
 
 addTexts({
   roll: L2("Würfeln", "Roll"), undo: L2("Rückgängig", "Undo"), redo: L2("Wiederholen", "Redo"), nw: L2("Neu", "New"),
-  pname: L2("Projektname", "Project name"), preset: L2("Vorlagen", "Presets"),
+  pname: L2("Asset-Name", "Asset name"), preset: L2("Vorlagen", "Presets"),
   glb: L2("Als GLB exportieren", "Export as GLB"), psave: L2("Speichern", "Save"), pload: L2("Laden", "Load"),
   psaveT: L2("Projekt als Datei speichern", "Save project as a file"), ploadT: L2("Projektdatei laden", "Load a project file"),
   soon: L2("Kommt bald", "Coming soon"), start: L2("Starten", "Start"), last: L2("Zuletzt: {n}", "Last: {n}"), unnamed: L2("ohne Namen", "unnamed"),
@@ -158,7 +158,7 @@ function commit() {
 function resetHist() { V.hist = [snap()]; V.hi = 0; updUndo(); }
 function updUndo() { V.root.querySelector("#ac-undo").disabled = V.hi <= 0; V.root.querySelector("#ac-redo").disabled = V.hi >= V.hist.length - 1; }
 function goHist(d) { const i = V.hi + d; if (i < 0 || i >= V.hist.length) return; V.hi = i; V.params = JSON.parse(V.hist[i]); panel.sync(V.params); updUndo(); schedule(); }
-function setParam(k, v) { V.params[k] = v; schedule(); }
+function setParam(k, v) { V.params[k] = v; if (V.ed.onParam && V.ed.onParam(k, V.params)) panel.sync(V.params); schedule(); }
 function schedule() { if (V.pend) return; V.pend = true; requestAnimationFrame(() => { if (!V) return; V.pend = false; if (V.ed && vp) { rebuild(); autosave(); } }); }
 
 function rebuild() {
@@ -178,7 +178,7 @@ function onHandle(h, d, ph) {
   if (!V || !V.ed) return;
   if (ph === "start") { V.hStart = V.params[h.k]; return; }
   const def = V.ed.params.find((q) => q.k === h.k); if (!def) return;
-  const v = Math.max(def.min, Math.min(def.max, Math.round(V.hStart + d * (h.sym ? 2 : 1) / h.per)));
+  const st = h.step || 1, v = Math.max(def.min, Math.min(def.max, V.hStart + Math.round(d * (h.sym ? 2 : 1) / h.per) * st));
   if (v !== V.params[h.k]) { V.params[h.k] = v; panel.sync(V.params); schedule(); }
   toast(tl(h.l || def.l) + ": " + v);
   if (ph === "end") commit();
@@ -221,7 +221,7 @@ function openEditor(id, params, name) {
   V.root.querySelector("#ac-name").value = V.name;
   V.root.querySelector("#ac-title").innerHTML = '<div class="acm-ico">' + (ed.icon || "") + '</div><span>' + esc(tl(ed.name)) + ' <small>Asset Creator v' + AC.VERSION + '</small></span>';
   panel = createPanel(V.root.querySelector("#ac-params"), ed, V.params, {
-    set: setParam, commit: commit,
+    set: setParam, commit: commit, get: () => V.params,
     roll: (k) => { V.params[k] = 1 + Math.floor(Math.random() * 99999); panel.sync(V.params); commit(); schedule(); }
   });
   V.root.querySelector("#ac-presets").innerHTML = (ed.presets || []).map((p) => '<button type="button" class="acb" data-preset="' + p.id + '">' + esc(tl(p.l)) + '</button>').join("");

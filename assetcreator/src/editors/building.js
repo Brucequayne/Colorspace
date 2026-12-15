@@ -1,16 +1,19 @@
 // ===== editors/building.js · Building Creator (seit v0.12) =====
-// Prozeduraler Hausbauer. Erster Haustyp: Block (großes, städtisches Stadthaus).
-// Alles hängt am Seed: jede Fassade, jedes Fenster, jeder Balkon, jede Dach-Anlage hat einen eigenen Zufallsstrom (hash),
-// damit eine Vorlage mit anderen Seeds viele verschiedene, aber stimmige Häuser ergibt.
-// Koordinaten: 1 Einheit = 1 m, Y oben, Haus mittig auf (0, 0, 0). Breite = Achsen × Achsbreite (X), Tiefe = Achsen Tiefe × Achsbreite (Z).
+// Prozeduraler Hausbauer. Haustypen: Block (Stadthaus, seit v0.12) und Halle (Lager, Hangar, Logistik, seit v0.13).
+// Seit v0.13 modular: Das Haus besteht aus Stufen (Basis + bis zu 4 Abstufungen). Jede Stufe hat eigene Stockwerke, Achsen und Versatz,
+// dazwischen liegt ein Zwischendach. So entstehen schmaler werdende Hochhäuser wie der Sears Tower oder ein Bürotrakt auf einer Halle.
+// Alles hängt am Seed: jede Fassade, jedes Fenster, jeder Balkon, jede Dach-Anlage hat einen eigenen Zufallsstrom (hash).
+// Koordinaten: 1 Einheit = 1 m, Y oben, Basis mittig auf (0, 0, 0). Breite = Achsen × Achsbreite (X), Tiefe = Achsen Tiefe × Achsbreite (Z).
 // Fassaden haben ein eigenes Koordinatensystem: u = entlang der Fassade, v = Höhe, w = nach außen.
 import { L2, registerEditor, rng, hex2lin, clamp, hash } from "ac/core.js";
 import { MeshBuilder, V } from "ac/mesh.js";
 
-const Y = [0, 1, 0], DEG = Math.PI / 180;
+const Y = [0, 1, 0], DEG = Math.PI / 180, MAXT = 4;
 const G = {
   gen: { id: "gen", l: L2("Allgemein", "General") },
   size: { id: "size", l: L2("Größe", "Size") },
+  tiers: { id: "tiers", l: L2("Abstufungen (modular)", "Setbacks (modular)"), closed: true },
+  hall: { id: "hall", l: L2("Halle und Tore", "Hall and doors"), closed: true },
   fac: { id: "fac", l: L2("Fassade", "Facade"), closed: true },
   win: { id: "win", l: L2("Fenster", "Windows"), closed: true },
   balc: { id: "balc", l: L2("Balkone", "Balconies"), closed: true },
@@ -20,88 +23,125 @@ const G = {
   rass: { id: "rass", l: L2("Dach-Assets", "Roof assets"), closed: true },
   col: { id: "col", l: L2("Farben", "Colours"), closed: true }
 };
-const R = (k, g, de, en, min, max, step, def, u) => ({ k: k, g: g, type: "range", l: L2(de, en), min: min, max: max, step: step, def: def, u: u || "" });
-const S = (k, g, de, en, def, opts) => ({ k: k, g: g, type: "select", l: L2(de, en), def: def, opts: opts.map((o) => ({ v: o[0], l: L2(o[1], o[2]) })) });
-const B = (k, g, de, en, def) => ({ k: k, g: g, type: "bool", l: L2(de, en), def: def });
+/* Sichtbarkeit je Haustyp (seit v0.13) */
+const isHall = (p) => p.btype === "halle", isBlock = (p) => !isHall(p), hasT = (p) => Math.round(p.tiers) > 0, blocky = (p) => isBlock(p) || hasT(p);
+const R = (k, g, de, en, min, max, step, def, u, show) => ({ k: k, g: g, type: "range", l: L2(de, en), min: min, max: max, step: step, def: def, u: u || "", show: show });
+const S = (k, g, de, en, def, opts, show) => ({ k: k, g: g, type: "select", l: L2(de, en), def: def, opts: opts.map((o) => ({ v: o[0], l: L2(o[1], o[2]) })), show: show });
+const B = (k, g, de, en, def, show) => ({ k: k, g: g, type: "bool", l: L2(de, en), def: def, show: show });
 const C = (k, de, en, def) => ({ k: k, g: "col", type: "color", l: L2(de, en), def: def });
 
 const FACADES = [["ziegel", "Ziegel", "Brick"], ["beton", "Beton", "Concrete"], ["sandstein", "Sandstein", "Sandstone"], ["putz", "Putz", "Plaster"], ["glas", "Glas", "Glass"], ["metall", "Metall", "Metal"], ["lehm", "Lehm", "Clay"], ["holz", "Holz", "Wood"]];
+const SIDES = [["vorne", "Vorne", "Front"], ["rechts", "Rechts", "Right"], ["hinten", "Hinten", "Back"], ["links", "Links", "Left"]];
+const SIDE_IX = { vorne: 0, rechts: 1, hinten: 2, links: 3 };
+const TDEF = [[8, 7, 4], [6, 5, 3], [4, 3, 3], [3, 2, 2]];
 
 const PARAMS = [
   { k: "seed", g: "gen", type: "seed", l: L2("Startwert (Seed)", "Seed"), def: 1 },
-  S("btype", "gen", "Haustyp", "Building type", "block", [["block", "Block (Stadthaus)", "Block (city building)"]]),
+  S("btype", "gen", "Haustyp", "Building type", "block", [["block", "Block (Stadthaus, Hochhaus)", "Block (city building, tower)"], ["halle", "Halle (Lager, Hangar, Logistik)", "Hall (warehouse, hangar, logistics)"]]),
   S("detail", "gen", "Detailgrad der Bauteile", "Detail of parts", "hi", [["lo", "Einfach", "Simple"], ["hi", "Detailliert", "Detailed"]]),
   R("vary", "gen", "Seed-Variation", "Seed variation", 0, 1, 0.01, 0.45),
 
-  R("floors", "size", "Stockwerke (mit EG)", "Floors (incl. ground)", 2, 30, 1, 7),
+  R("floors", "size", "Stockwerke (mit EG)", "Floors (incl. ground)", 2, 60, 1, 7, "", isBlock),
+  R("hallH", "size", "Hallenhöhe (Traufe)", "Hall height (eaves)", 4, 24, 0.5, 9, " m", isHall),
   R("bays", "size", "Achsen Breite (X)", "Bays width (X)", 2, 24, 1, 9),
   R("baysZ", "size", "Achsen Tiefe (Z)", "Bays depth (Z)", 2, 16, 1, 5),
-  R("bayW", "size", "Achsbreite", "Bay width", 2.4, 5, 0.1, 3.2, " m"),
-  R("floorH", "size", "Geschosshöhe", "Floor height", 2.6, 4.5, 0.05, 3.1, " m"),
-  R("gfH", "size", "Höhe Erdgeschoss", "Ground floor height", 2.8, 6, 0.05, 4.3, " m"),
+  R("bayW", "size", "Achsbreite", "Bay width", 2.4, 12, 0.1, 3.2, " m"),
+  R("floorH", "size", "Geschosshöhe", "Floor height", 2.6, 4.5, 0.05, 3.1, " m", blocky),
+  R("gfH", "size", "Höhe Erdgeschoss", "Ground floor height", 2.8, 8, 0.05, 4.3, " m", isBlock),
+
+  R("tiers", "tiers", "Anzahl Abstufungen", "Number of setbacks", 0, MAXT, 1, 0),
+  S("terrace", "tiers", "Rand der Zwischendächer", "Edge of intermediate roofs", "attika", [["attika", "Attika (Brüstung)", "Parapet"], ["gelaender", "Geländer (Dachterrasse)", "Railing (roof terrace)"], ["gesims", "Nur Gesims", "Cornice only"]], hasT)
+];
+for (let i = 1; i <= MAXT; i++) {
+  const vis = (p) => Math.round(p.tiers) >= i, d = TDEF[i - 1];
+  PARAMS.push(
+    R("t" + i + "F", "tiers", "Stufe " + i + ": Stockwerke", "Setback " + i + ": floors", 1, 60, 1, d[0], "", vis),
+    R("t" + i + "X", "tiers", "Stufe " + i + ": Achsen Breite (X)", "Setback " + i + ": bays width (X)", 1, 24, 1, d[1], "", vis),
+    R("t" + i + "Z", "tiers", "Stufe " + i + ": Achsen Tiefe (Z)", "Setback " + i + ": bays depth (Z)", 1, 16, 1, d[2], "", vis),
+    R("t" + i + "OX", "tiers", "Stufe " + i + ": Versatz X (Achsen)", "Setback " + i + ": offset X (bays)", -12, 12, 0.5, 0, "", vis),
+    R("t" + i + "OZ", "tiers", "Stufe " + i + ": Versatz Z (Achsen)", "Setback " + i + ": offset Z (bays)", -12, 12, 0.5, 0, "", vis));
+}
+PARAMS.push(
+  S("hallRoof", "hall", "Hallendach", "Hall roof", "sattel", [["flach", "Flachdach mit Attika", "Flat with parapet"], ["sattel", "Flaches Satteldach", "Low gable"], ["tonne", "Tonnendach (Hangar)", "Barrel roof (hangar)"], ["shed", "Sheddach (Sägezahn)", "Sawtooth roof"]], isHall),
+  R("hallPlinth", "hall", "Betonsockel", "Concrete base", 0, 3, 0.05, 1.2, " m", isHall),
+  B("hallBand", "hall", "Lichtband oben", "Window band at the top", true, isHall),
+  B("hangar", "hall", "Hangartor vorne", "Hangar door at the front", false, isHall),
+  R("hangarW", "hall", "Hangartor Breite (Anteil)", "Hangar door width (share)", 0.3, 0.98, 0.01, 0.82, "", (p) => isHall(p) && p.hangar),
+  R("hangarH", "hall", "Hangartor Höhe (Anteil)", "Hangar door height (share)", 0.4, 0.98, 0.01, 0.88, "", (p) => isHall(p) && p.hangar),
+  R("docks", "hall", "LKW-Rampen (Andocktore)", "Truck docks", 0, 20, 1, 0, "", isHall),
+  S("dockSide", "hall", "Seite der Rampen", "Dock side", "vorne", SIDES, (p) => isHall(p) && p.docks > 0),
+  B("dockCanopy", "hall", "Vordach über den Rampen", "Canopy over the docks", true, (p) => isHall(p) && p.docks > 0),
+  B("apron", "hall", "LKW-Vorplatz mit Markierungen", "Truck yard with markings", false, (p) => isHall(p) && p.docks > 0),
+  R("rollDoors", "hall", "Rolltore (ebenerdig)", "Roller doors (ground level)", 0, 10, 1, 1, "", isHall),
+  S("rollSide", "hall", "Seite der Rolltore", "Roller door side", "rechts", SIDES, (p) => isHall(p) && p.rollDoors > 0),
+  R("smallDoors", "hall", "Kleine Eingänge", "Small entrances", 0, 10, 1, 2, "", isHall),
+  R("skylights", "hall", "Oberlichter", "Skylights", 0, 1, 0.01, 0.3, "", isHall),
 
   S("facade", "fac", "Fassadenart", "Facade type", "ziegel", FACADES),
-  B("belts", "fac", "Geschossbänder", "Floor bands", true),
-  R("lisenen", "fac", "Lisenen alle n Achsen (0 = aus)", "Pilasters every n bays (0 = off)", 0, 6, 1, 0),
-  B("cornice", "fac", "Kranzgesims oben", "Top cornice", true),
+  B("belts", "fac", "Geschossbänder", "Floor bands", true, blocky),
+  R("lisenen", "fac", "Lisenen alle n Achsen (0 = aus)", "Pilasters every n bays (0 = off)", 0, 6, 1, 0, "", blocky),
+  B("cornice", "fac", "Kranzgesims oben", "Top cornice", true, blocky),
 
-  S("winType", "win", "Fenstertyp", "Window type", "einfach", [["einfach", "Einfach", "Simple"], ["sprossen", "Sprossen (Kreuz)", "Mullions (cross)"], ["hoch", "Hoch, zweiflügelig", "Tall, double"], ["band", "Fensterband", "Ribbon window"], ["bogen", "Rundbogen", "Arched"]]),
-  R("winW", "win", "Breite (Anteil der Achse)", "Width (share of bay)", 0.25, 0.95, 0.01, 0.48),
-  R("winH", "win", "Höhe (Anteil des Geschosses)", "Height (share of floor)", 0.3, 0.9, 0.01, 0.56),
+  S("winType", "win", "Fenstertyp", "Window type", "einfach", [["einfach", "Einfach", "Simple"], ["sprossen", "Sprossen (Kreuz)", "Mullions (cross)"], ["hoch", "Hoch, zweiflügelig", "Tall, double"], ["band", "Fensterband", "Ribbon window"], ["bogen", "Rundbogen", "Arched"]], blocky),
+  R("winW", "win", "Breite (Anteil der Achse)", "Width (share of bay)", 0.25, 0.95, 0.01, 0.48, "", blocky),
+  R("winH", "win", "Höhe (Anteil des Geschosses)", "Height (share of floor)", 0.3, 0.9, 0.01, 0.56, "", blocky),
   R("reveal", "win", "Laibungstiefe", "Reveal depth", 0.04, 0.45, 0.01, 0.18, " m"),
-  S("surround", "win", "Umrahmung", "Surround", "sturz", [["keine", "Keine", "None"], ["sturz", "Sturz oben", "Lintel"], ["rahmen", "Rahmen", "Frame"]]),
-  B("sills", "win", "Fensterbänke", "Sills", true),
-  R("shutters", "win", "Fensterläden (Anteil)", "Shutters (share)", 0, 1, 0.01, 0),
+  S("surround", "win", "Umrahmung", "Surround", "sturz", [["keine", "Keine", "None"], ["sturz", "Sturz oben", "Lintel"], ["rahmen", "Rahmen", "Frame"]], blocky),
+  B("sills", "win", "Fensterbänke", "Sills", true, blocky),
+  R("shutters", "win", "Fensterläden (Anteil)", "Shutters (share)", 0, 1, 0.01, 0, "", blocky),
   R("glassVar", "win", "Innenleben (Licht, Vorhänge)", "Interior (lights, curtains)", 0, 1, 0.01, 0.45),
 
-  S("balcType", "balc", "Balkonart", "Balcony type", "krag", [["none", "Keine", "None"], ["krag", "Kragbalkon", "Cantilever"], ["franz", "Französischer Balkon", "French balcony"], ["galerie", "Durchgehend (Galerie)", "Continuous (gallery)"]]),
-  S("balcSides", "balc", "An welchen Seiten", "On which sides", "front", [["front", "Vorne", "Front"], ["frontback", "Vorne und hinten", "Front and back"], ["all", "Alle Seiten", "All sides"]]),
-  R("balcEvery", "balc", "Jede n-te Achse", "Every n-th bay", 1, 4, 1, 2),
-  R("balcChance", "balc", "Wahrscheinlichkeit je Achse", "Chance per bay", 0, 1, 0.01, 0.8),
-  R("balcFrom", "balc", "Ab Stockwerk", "From floor", 1, 12, 1, 1),
-  R("balcW", "balc", "Breite (Anteil der Achse)", "Width (share of bay)", 0.4, 1.6, 0.01, 0.82),
-  R("balcD", "balc", "Tiefe", "Depth", 0.5, 2.2, 0.05, 1.2, " m"),
-  S("railType", "balc", "Geländer", "Railing", "staebe", [["staebe", "Stäbe", "Bars"], ["glas", "Glas", "Glass"], ["massiv", "Massiv (Brüstung)", "Solid (parapet)"]]),
+  S("balcType", "balc", "Balkonart", "Balcony type", "krag", [["none", "Keine", "None"], ["krag", "Kragbalkon", "Cantilever"], ["franz", "Französischer Balkon", "French balcony"], ["galerie", "Durchgehend (Galerie)", "Continuous (gallery)"]], blocky),
+  S("balcSides", "balc", "An welchen Seiten", "On which sides", "front", [["front", "Vorne", "Front"], ["frontback", "Vorne und hinten", "Front and back"], ["all", "Alle Seiten", "All sides"]], blocky),
+  R("balcEvery", "balc", "Jede n-te Achse", "Every n-th bay", 1, 4, 1, 2, "", blocky),
+  R("balcChance", "balc", "Wahrscheinlichkeit je Achse", "Chance per bay", 0, 1, 0.01, 0.8, "", blocky),
+  R("balcFrom", "balc", "Ab Stockwerk", "From floor", 1, 60, 1, 1, "", blocky),
+  R("balcW", "balc", "Breite (Anteil der Achse)", "Width (share of bay)", 0.4, 1.6, 0.01, 0.82, "", blocky),
+  R("balcD", "balc", "Tiefe", "Depth", 0.5, 2.2, 0.05, 1.2, " m", blocky),
+  S("railType", "balc", "Geländer", "Railing", "staebe", [["staebe", "Stäbe", "Bars"], ["glas", "Glas", "Glass"], ["massiv", "Massiv (Brüstung)", "Solid (parapet)"]], blocky),
 
-  S("gfType", "gf", "Nutzung", "Use", "laden", [["laden", "Läden mit Schaufenstern", "Shops with display windows"], ["wieoben", "Wie Obergeschosse", "Like upper floors"], ["geschlossen", "Geschlossen (Lager, Garagen)", "Closed (storage, garages)"]]),
-  B("gfAllSides", "gf", "Gilt für alle Seiten", "Applies to all sides", false),
-  S("entrance", "gf", "Haupteingang", "Main entrance", "mitte", [["mitte", "Mitte", "Centre"], ["links", "Links", "Left"], ["rechts", "Rechts", "Right"], ["keine", "Keiner", "None"]]),
-  S("canopy", "gf", "Überdachung", "Canopy", "eingang", [["keine", "Keine", "None"], ["eingang", "Vordach am Eingang", "Entrance canopy"], ["durchgehend", "Durchgehendes Vordach", "Continuous canopy"], ["markisen", "Markisen über Schaufenstern", "Awnings over display windows"]]),
-  B("gfOwn", "gf", "Eigene Fassade im EG", "Own facade on ground floor", true),
-  S("gfFacade", "gf", "Fassadenart EG", "Ground floor facade type", "sandstein", FACADES.filter((f) => f[0] !== "glas")),
-  R("plinth", "gf", "Sockelhöhe", "Plinth height", 0, 1.2, 0.01, 0.45, " m"),
-  B("gfBand", "gf", "Gesims über dem EG", "Band above ground floor", true),
-  B("signs", "gf", "Ladenschilder", "Shop signs", true),
+  S("gfType", "gf", "Nutzung", "Use", "laden", [["laden", "Läden mit Schaufenstern", "Shops with display windows"], ["wieoben", "Wie Obergeschosse", "Like upper floors"], ["geschlossen", "Geschlossen (Lager, Garagen)", "Closed (storage, garages)"]], isBlock),
+  B("gfAllSides", "gf", "Gilt für alle Seiten", "Applies to all sides", false, isBlock),
+  S("entrance", "gf", "Haupteingang", "Main entrance", "mitte", [["mitte", "Mitte", "Centre"], ["links", "Links", "Left"], ["rechts", "Rechts", "Right"], ["keine", "Keiner", "None"]], isBlock),
+  S("canopy", "gf", "Überdachung", "Canopy", "eingang", [["keine", "Keine", "None"], ["eingang", "Vordach am Eingang", "Entrance canopy"], ["durchgehend", "Durchgehendes Vordach", "Continuous canopy"], ["markisen", "Markisen über Schaufenstern", "Awnings over display windows"]], isBlock),
+  B("gfOwn", "gf", "Eigene Fassade im EG", "Own facade on ground floor", true, isBlock),
+  S("gfFacade", "gf", "Fassadenart EG", "Ground floor facade type", "sandstein", FACADES.filter((f) => f[0] !== "glas"), isBlock),
+  R("plinth", "gf", "Sockelhöhe", "Plinth height", 0, 1.2, 0.01, 0.45, " m", isBlock),
+  B("gfBand", "gf", "Gesims über dem EG", "Band above ground floor", true, isBlock),
+  B("signs", "gf", "Ladenschilder", "Shop signs", true, isBlock),
 
-  R("wallAC", "tech", "Klimageräte an Fenstern", "Window AC units", 0, 1, 0.01, 0.12),
-  R("wallVents", "tech", "Lüftungsgitter", "Vent grilles", 0, 1, 0.01, 0.2),
+  R("wallAC", "tech", "Klimageräte an Fenstern", "Window AC units", 0, 1, 0.01, 0.12, "", blocky),
+  R("wallVents", "tech", "Lüftungsgitter", "Vent grilles", 0, 1, 0.01, 0.2, "", blocky),
   B("gutters", "tech", "Regenrinnen und Fallrohre", "Gutters and downpipes", true),
   R("pipeEvery", "tech", "Fallrohr alle n Achsen (0 = nur Ecken)", "Downpipe every n bays (0 = corners only)", 0, 8, 1, 4),
-  S("fire", "tech", "Feuerleiter", "Fire escape", "rechts", [["keine", "Keine", "None"], ["vorne", "Vorne", "Front"], ["rechts", "Rechts", "Right"], ["hinten", "Hinten", "Back"], ["links", "Links", "Left"]]),
-  R("firePos", "tech", "Feuerleiter Position", "Fire escape position", 0, 1, 0.01, 0.5),
+  S("fire", "tech", "Feuerleiter", "Fire escape", "rechts", [["keine", "Keine", "None"]].concat(SIDES), isBlock),
+  R("firePos", "tech", "Feuerleiter Position", "Fire escape position", 0, 1, 0.01, 0.5, "", isBlock),
 
-  S("roof", "roof", "Dachform", "Roof shape", "flach", [["flach", "Flachdach mit Attika", "Flat with parapet"], ["sattel", "Satteldach", "Gable"], ["walm", "Walmdach", "Hip"], ["pult", "Pultdach", "Shed"], ["mansarde", "Mansarddach", "Mansard"]]),
-  R("pitch", "roof", "Dachneigung", "Roof pitch", 10, 60, 1, 35, "°"),
+  S("roof", "roof", "Dachform", "Roof shape", "flach", [["flach", "Flachdach mit Attika", "Flat with parapet"], ["sattel", "Satteldach", "Gable"], ["walm", "Walmdach", "Hip"], ["pult", "Pultdach", "Shed"], ["mansarde", "Mansarddach", "Mansard"]], blocky),
+  R("pitch", "roof", "Dachneigung", "Roof pitch", 5, 60, 1, 35, "°"),
   R("overhang", "roof", "Dachüberstand", "Overhang", 0, 1.2, 0.01, 0.4, " m"),
   R("parapet", "roof", "Attika-Höhe (Flachdach)", "Parapet height (flat)", 0, 1.6, 0.01, 0.8, " m"),
 
-  B("roofHut", "rass", "Treppenhaus-Aufbau", "Stair bulkhead", true),
-  B("waterTank", "rass", "Wassertank", "Water tank", true),
+  B("roofHut", "rass", "Treppenhaus-Aufbau", "Stair bulkhead", true, blocky),
+  B("waterTank", "rass", "Wassertank", "Water tank", true, blocky),
   R("acUnits", "rass", "Klimaanlagen", "AC units", 0, 12, 1, 3),
   R("vents", "rass", "Lüftungsrohre", "Vent pipes", 0, 16, 1, 4),
   R("antennas", "rass", "Antennen und Schüsseln", "Antennas and dishes", 0, 6, 1, 1),
   R("solar", "rass", "Solarmodule (Flachdach)", "Solar panels (flat roof)", 0, 1, 0.01, 0),
   R("chimneys", "rass", "Schornsteine", "Chimneys", 0, 8, 1, 0),
+  R("spires", "rass", "Antennenmasten auf der Spitze", "Masts on top", 0, 2, 1, 0),
+  R("spireH", "rass", "Masthöhe", "Mast height", 2, 120, 1, 20, " m", (p) => p.spires > 0),
 
   C("facadeColor", "Fassade", "Facade", "#8a4b36"), C("accentColor", "Gesimse, Bänke, Stürze", "Cornices, sills, lintels", "#d6cab2"),
   C("gfColor", "Fassade EG", "Ground floor facade", "#4a4541"), C("plinthColor", "Sockel und Stufen", "Plinth and steps", "#6f6a63"),
   C("frameColor", "Fensterrahmen", "Window frames", "#2f2b28"), C("glassColor", "Glas", "Glass", "#33424c"),
-  C("doorColor", "Türen und Läden", "Doors and shutters", "#3b2f27"), C("canopyColor", "Vordach und Markisen", "Canopy and awnings", "#2f5145"),
+  C("doorColor", "Türen, Tore und Läden", "Doors, gates and shutters", "#3b2f27"), C("canopyColor", "Vordach und Markisen", "Canopy and awnings", "#2f5145"),
   C("balcColor", "Balkonplatten", "Balcony slabs", "#bdb5a6"), C("railColor", "Geländer", "Railings", "#2b2b2b"),
   C("roofColor", "Dach", "Roof", "#5b5550"), C("metalColor", "Rinnen und Technik", "Gutters and equipment", "#8d8f8f"),
   C("fireColor", "Feuerleiter", "Fire escape", "#2a2826")
-];
+);
 
+const HALL = { btype: "halle", bays: 8, baysZ: 6, bayW: 6, facade: "metall", tiers: 0, gutters: true, pipeEvery: 2, parapet: 0.7, overhang: 0.3, vents: 3, antennas: 0, chimneys: 0, spires: 0, roofHut: false, waterTank: false, glassVar: 0.15, reveal: 0.12 };
 const PRESETS = [
   { id: "ziegel", l: L2("Ziegel-Block", "Brick block"), v: {} },
   { id: "platte", l: L2("Plattenbau", "Panel block"), v: { floors: 11, bays: 14, baysZ: 4, bayW: 3.0, floorH: 2.8, gfH: 2.9, facade: "beton", belts: false, cornice: false, winType: "einfach", winW: 0.5, winH: 0.5, reveal: 0.1, surround: "keine", sills: false, glassVar: 0.5,
@@ -115,14 +155,28 @@ const PRESETS = [
   { id: "modern", l: L2("Modern Metall", "Modern metal"), v: { floors: 8, bays: 10, baysZ: 5, bayW: 3.4, floorH: 3.2, gfH: 4.6, facade: "metall", belts: false, cornice: false, winType: "band", winH: 0.52, reveal: 0.12, surround: "keine", sills: false, glassVar: 0.35,
     balcType: "galerie", balcSides: "front", balcFrom: 2, balcD: 1.4, railType: "glas", gfType: "laden", gfOwn: true, gfFacade: "beton", entrance: "rechts", canopy: "durchgehend", plinth: 0, gfBand: false, signs: false,
     wallAC: 0, wallVents: 0, pipeEvery: 0, fire: "keine", roof: "flach", parapet: 1.1, roofHut: true, waterTank: false, acUnits: 5, vents: 3, antennas: 0, solar: 0.6,
-    facadeColor: "#4b5257", accentColor: "#2a2e31", gfColor: "#8e8b86", frameColor: "#1f2224", glassColor: "#3c5260", balcColor: "#9a9893", canopyColor: "#2a2e31", railColor: "#1f2224", roofColor: "#55585a" } },
+    facadeColor: "#8f989d", accentColor: "#5d666b", gfColor: "#b4b1ab", frameColor: "#4a5156", glassColor: "#58717f", balcColor: "#c2c0bb", canopyColor: "#555d62", railColor: "#3c4246", roofColor: "#7a7d7f" } },
   { id: "glas", l: L2("Glas-Block", "Glass block"), v: { floors: 12, bays: 10, baysZ: 6, bayW: 3.0, floorH: 3.4, gfH: 5, facade: "glas", belts: false, cornice: false, balcType: "none", gfType: "laden", gfOwn: true, gfFacade: "beton", entrance: "mitte", canopy: "durchgehend", plinth: 0, gfBand: true, signs: false,
     wallAC: 0, wallVents: 0, gutters: false, fire: "keine", roof: "flach", parapet: 1.2, roofHut: true, waterTank: false, acUnits: 6, vents: 2, antennas: 1, solar: 0.4, glassVar: 0.3,
-    facadeColor: "#2e3437", accentColor: "#2e3437", gfColor: "#9b9892", frameColor: "#2b3033", glassColor: "#46606e", canopyColor: "#2b3033", roofColor: "#5d6062" } },
+    facadeColor: "#6c767c", accentColor: "#5a6368", gfColor: "#bab7b0", frameColor: "#566066", glassColor: "#6789a0", canopyColor: "#4e575c", roofColor: "#7c8083" } },
   { id: "lehm", l: L2("Lehm-Block", "Clay block"), v: { floors: 4, bays: 7, baysZ: 5, bayW: 3.2, floorH: 3.1, gfH: 3.4, facade: "lehm", belts: false, cornice: false, winType: "bogen", winW: 0.38, winH: 0.55, reveal: 0.32, surround: "keine", sills: true, shutters: 0.55, glassVar: 0.5,
     balcType: "franz", balcSides: "all", balcEvery: 2, balcChance: 0.6, railType: "staebe", gfType: "geschlossen", gfOwn: false, entrance: "mitte", canopy: "eingang", plinth: 0.5, gfBand: false, signs: false,
     wallAC: 0.2, wallVents: 0.1, pipeEvery: 0, fire: "keine", roof: "flach", parapet: 0.6, roofHut: true, waterTank: false, acUnits: 1, vents: 2, antennas: 2, solar: 0,
-    facadeColor: "#b98c62", accentColor: "#8a6a4c", plinthColor: "#8d6b4e", frameColor: "#4b3a2c", doorColor: "#2f5a63", canopyColor: "#6b4f3a", railColor: "#2a2420", roofColor: "#a57e59" } }
+    facadeColor: "#b98c62", accentColor: "#8a6a4c", plinthColor: "#8d6b4e", frameColor: "#4b3a2c", doorColor: "#2f5a63", canopyColor: "#6b4f3a", railColor: "#2a2420", roofColor: "#a57e59" } },
+  { id: "wolkenkratzer", l: L2("Wolkenkratzer", "Skyscraper"), v: { floors: 50, bays: 6, baysZ: 6, bayW: 4.6, floorH: 3.9, gfH: 6.5, facade: "glas", belts: false, cornice: false, balcType: "none", gfType: "laden", gfOwn: true, gfFacade: "beton", entrance: "mitte", canopy: "durchgehend", plinth: 0, gfBand: true, signs: false,
+    wallAC: 0, wallVents: 0, gutters: false, fire: "keine", roof: "flach", parapet: 1.5, roofHut: true, waterTank: false, acUnits: 4, vents: 2, antennas: 0, solar: 0, glassVar: 0.35,
+    tiers: 3, terrace: "attika", t1F: 16, t1X: 6, t1Z: 4, t1OX: 0, t1OZ: -1, t2F: 24, t2X: 4, t2Z: 4, t2OX: 1, t2OZ: -1, t3F: 18, t3X: 2, t3Z: 4, t3OX: 0, t3OZ: -1, spires: 2, spireH: 85,
+    facadeColor: "#6f777d", accentColor: "#5a6166", gfColor: "#b3b0aa", frameColor: "#565e63", glassColor: "#67899c", canopyColor: "#3d4246", roofColor: "#6a6d70", metalColor: "#9a9c9d" } },
+  { id: "hochhaus", l: L2("Hochhaus", "High-rise"), v: { floors: 22, bays: 8, baysZ: 7, bayW: 3.4, floorH: 3.2, gfH: 4.8, facade: "beton", belts: true, cornice: false, winType: "einfach", winW: 0.62, winH: 0.6, reveal: 0.14, surround: "keine", sills: false, glassVar: 0.5,
+    balcType: "none", gfType: "laden", gfOwn: true, gfFacade: "putz", entrance: "mitte", canopy: "durchgehend", plinth: 0, gfBand: true, signs: true, wallAC: 0.04, wallVents: 0.1, gutters: false, fire: "keine",
+    roof: "flach", parapet: 1.0, roofHut: true, waterTank: false, acUnits: 4, vents: 4, antennas: 2, solar: 0, tiers: 1, terrace: "gelaender", t1F: 3, t1X: 6, t1Z: 5, t1OX: 0, t1OZ: 0, spires: 1, spireH: 14,
+    facadeColor: "#c9c4b8", accentColor: "#a9a397", gfColor: "#5a5752", frameColor: "#3f4245", glassColor: "#4a5a66", canopyColor: "#3f4245", railColor: "#3a3a3a", roofColor: "#77736c" } },
+  { id: "hangar", l: L2("Hangar", "Hangar"), v: Object.assign({}, HALL, { bays: 6, baysZ: 8, bayW: 7, hallH: 12, hallRoof: "tonne", pitch: 32, hallPlinth: 0.8, hallBand: true, hangar: true, hangarW: 0.86, hangarH: 0.9, docks: 0, rollDoors: 0, smallDoors: 3, skylights: 0.5, acUnits: 0, solar: 0,
+    facadeColor: "#9aa3a6", accentColor: "#5f686c", plinthColor: "#8e8b84", doorColor: "#b4b9ba", frameColor: "#4c5458", glassColor: "#5f7f8f", roofColor: "#848c90", metalColor: "#8c9396", canopyColor: "#4c5458" }) },
+  { id: "lager", l: L2("Lagerhalle", "Warehouse"), v: Object.assign({}, HALL, { bays: 8, baysZ: 5, bayW: 6, hallH: 7, hallRoof: "sattel", pitch: 10, hallPlinth: 1.2, hallBand: true, hangar: false, docks: 0, rollDoors: 2, rollSide: "vorne", smallDoors: 3, skylights: 0.3, acUnits: 1, solar: 0,
+    facadeColor: "#b7b2a5", accentColor: "#6c6a64", plinthColor: "#8f8b83", doorColor: "#4f6f86", frameColor: "#4b4d4f", glassColor: "#5b7686", roofColor: "#6e6f70", canopyColor: "#4f6f86" }) },
+  { id: "logistik", l: L2("Logistikhalle", "Logistics hall"), v: Object.assign({}, HALL, { bays: 14, baysZ: 9, bayW: 6, hallH: 11, hallRoof: "flach", parapet: 0.9, hallPlinth: 1.6, hallBand: true, hangar: false, docks: 10, dockSide: "vorne", dockCanopy: true, apron: true, rollDoors: 2, rollSide: "rechts", smallDoors: 3, skylights: 0.35, acUnits: 4, solar: 0.12,
+    facadeColor: "#c9cdd0", accentColor: "#2f6f9f", plinthColor: "#8f8d88", doorColor: "#3c4f61", frameColor: "#3c4f61", glassColor: "#5d7a8c", roofColor: "#7b7e80", canopyColor: "#3c4f61" }) }
 ];
 
 /* ---------- Grundformen ---------- */
@@ -167,35 +221,55 @@ function frame(O, U, len) {
 const SIGN = ["#7a3b2e", "#2f4f4f", "#b08a2a", "#3b5b7a", "#5c3d5e", "#2e5d3a", "#8a5a2b", "#1f2b38"].map(hex2lin);
 const WOOD = hex2lin("#6b4c33"), DARK = [0.02, 0.02, 0.022], SOLAR = hex2lin("#1b2433"), STONE = hex2lin("#8c877f");
 
-/* Maße, die Generator und Griffe beide brauchen */
-function dims(p) {
-  const bw = p.bayW, NF = Math.round(p.floors), W = Math.round(p.bays) * bw, D = Math.round(p.baysZ) * bw, H = p.gfH + (NF - 1) * p.floorH;
-  const tn = Math.tan(p.pitch * DEG), short = Math.min(W, D);
-  let top = H;
-  if (p.roof === "flach") top = H + p.parapet;
-  else if (p.roof === "sattel" || p.roof === "walm") top = H + tn * short / 2;
-  else if (p.roof === "pult") top = H + tn * D;
-  else if (p.roof === "mansarde") { const mh = Math.min(3.2, p.floorH * 1.05), ins = mh / Math.tan(72 * DEG); top = H + mh + Math.tan(Math.min(p.pitch, 25) * DEG) * Math.max(0, short / 2 - ins); }
-  return { bw: bw, NF: NF, W: W, D: D, H: H, top: top };
+const DARK2 = [0.018, 0.018, 0.02], ASPHALT = hex2lin("#4a4b4e"), PAINT = hex2lin("#d9d6cc"), YELLOW = hex2lin("#d9a520");
+const barrelRise = (p, W) => Math.min(W / 2, W / 2 * Math.tan(p.pitch * DEG) * 0.8);
+
+/* Aufbau aus Stufen (seit v0.13): Basis (Block oder Halle) + Abstufungen, jede mit eigenem Rechteck und Stockwerken */
+function layout(p) {
+  const bw = p.bayW, fh = p.floorH, hall = isHall(p), T = [];
+  const nf0 = hall ? 1 : Math.round(p.floors);
+  T.push({ i: 0, kind: hall ? "hall" : "block", nbx: Math.round(p.bays), nbz: Math.round(p.baysZ), cx: 0, cz: 0, y0: 0, y1: hall ? p.hallH : p.gfH + (nf0 - 1) * fh, nf: nf0, fb: 0 });
+  for (let i = 1; i <= Math.min(MAXT, Math.round(p.tiers)); i++) {
+    const prev = T[T.length - 1], nf = Math.round(p["t" + i + "F"]);
+    T.push({ i: i, kind: "block", nbx: Math.round(p["t" + i + "X"]), nbz: Math.round(p["t" + i + "Z"]), cx: p["t" + i + "OX"] * bw, cz: p["t" + i + "OZ"] * bw, y0: prev.y1, y1: prev.y1 + nf * fh, nf: nf, fb: prev.fb + prev.nf });
+  }
+  T.forEach((t) => { t.W = t.nbx * bw; t.D = t.nbz * bw; t.x0 = t.cx - t.W / 2; t.x1 = t.cx + t.W / 2; t.z0 = t.cz - t.D / 2; t.z1 = t.cz + t.D / 2; t.top = false; });
+  const top = T[T.length - 1]; top.top = true;
+  top.roof = top.kind === "hall" ? p.hallRoof : p.roof;
+  const tn = Math.tan(p.pitch * DEG), short = Math.min(top.W, top.D), H = top.y1;
+  let peak = H;
+  if (top.roof === "flach") peak = H + p.parapet;
+  else if (top.roof === "sattel") peak = H + tn * (top.kind === "hall" || top.W < top.D ? top.W : top.D) / 2;
+  else if (top.roof === "walm") peak = H + tn * short / 2;
+  else if (top.roof === "pult") peak = H + tn * top.D;
+  else if (top.roof === "mansarde") { const mh = Math.min(3.2, fh * 1.05), ins = mh / Math.tan(72 * DEG); peak = H + mh + Math.tan(Math.min(p.pitch, 25) * DEG) * Math.max(0, short / 2 - ins); }
+  else if (top.roof === "tonne") peak = H + barrelRise(p, top.W);
+  else if (top.roof === "shed") peak = H + Math.min(bw, top.D) * tn;
+  top.peak = peak;
+  return { T: T, top: top, bw: bw, fh: fh };
 }
 
 function build(p) {
   const det = p.detail === "hi", seedW = hash(p.seed | 0, 4242), BR = rng(hash(seedW, 1));
-  const { bw, NF, W, D, H } = dims(p), fh = p.floorH, gfH = p.gfH, NB = [Math.round(p.bays), Math.round(p.baysZ)];
+  const L = layout(p), T = L.T, bw = L.bw, fh = L.fh, gfH = p.gfH, T0 = T[0], topT = L.top;
   const col = {}; PARAMS.forEach((d) => { if (d.type === "color") col[d.k.replace("Color", "")] = hex2lin(p[d.k]); });
   col.shutter = col.door;
   const tint = 1 + (BR() - 0.5) * 0.24 * p.vary, tint2 = 1 + (BR() - 0.5) * 0.24 * p.vary;
   col.facade = sh(col.facade, tint); col.gf = sh(col.gf, tint2);
   const balcOff = Math.floor(BR() * Math.round(p.balcEvery)), signShift = Math.floor(BR() * 8);
-  const gW = new Geo(), gG = new Geo(), gT = new Geo(), gR = new Geo(), gM = new Geo();
-  const FAC = [frame([-W / 2, 0, D / 2], [1, 0, 0], W), frame([W / 2, 0, D / 2], [0, 0, -1], D), frame([W / 2, 0, -D / 2], [-1, 0, 0], W), frame([-W / 2, 0, -D / 2], [0, 0, 1], D)];
-  const nbOf = (s) => NB[s % 2];
+  const gW = new Geo(), gG = new Geo(), gT = new Geo(), gR = new Geo(), gM = new Geo(), gB = new Geo();
+  const facOf = (t) => [frame([t.x0, 0, t.z1], [1, 0, 0], t.W), frame([t.x1, 0, t.z1], [0, 0, -1], t.D), frame([t.x1, 0, t.z0], [-1, 0, 0], t.W), frame([t.x0, 0, t.z0], [0, 0, 1], t.D)];
+  const nbOf = (t, s) => (s % 2 === 0 ? t.nbx : t.nbz);
+  const floorY = (t, li) => (t.i === 0 && t.kind === "block" ? (li === 0 ? 0 : gfH + (li - 1) * fh) : t.y0 + li * fh);
   const mat = { type: p.facade, col: col.facade }, gfMat = p.gfOwn ? { type: p.gfFacade, col: col.gf } : mat;
+  /* Freie Stellen je Fassade für Fallrohre (seit v0.13): Fenster, Türen, Balkone, Feuerleiter tragen sich hier ein */
+  const HOLES = T.map(() => [[], [], [], []]); let curHoles = null;
+  const block = (a, b) => { if (curHoles) curHoles.push([a, b]); };
 
-  /* Feuerleiter-Platz (damit dort keine Balkone sitzen) */
-  const fireSide = { vorne: 0, rechts: 1, hinten: 2, links: 3 }[p.fire];
-  const fireSb = fireSide == null ? -1 : clamp(Math.round(p.firePos * (nbOf(fireSide) - 2)), 0, Math.max(0, nbOf(fireSide) - 2));
-  const fireOn = fireSide != null && NF >= 3 && nbOf(fireSide) >= 2;
+  /* Feuerleiter-Platz (nur an der Basis eines Blocks) */
+  const fireSide = isBlock(p) ? SIDE_IX[p.fire] : undefined;
+  const fireSb = fireSide == null ? -1 : clamp(Math.round(p.firePos * (nbOf(T0, fireSide) - 2)), 0, Math.max(0, nbOf(T0, fireSide) - 2));
+  const fireOn = fireSide != null && T0.nf >= 3 && nbOf(T0, fireSide) >= 2;
 
   /* ---------- Fassaden-Helfer ---------- */
   const fq = (g, F, u0, v0, u1, v1, w, c) => g.quad(F.P(u0, v0, w), F.P(u1, v0, w), F.P(u1, v1, w), F.P(u0, v1, w), c, F.N);
@@ -226,6 +300,21 @@ function build(p) {
       for (let x = Math.ceil(u0 / 0.42) * 0.42; x < u1 - 0.03; x += 0.42) if (x - u0 > 0.03) fbox(gW, F, x - 0.025, x + 0.025, v0, v1, 0, 0.045, sh(c, 1.12));
     }
   }
+  const pr01 = (a, b) => { const x = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return x - Math.floor(x); };
+  /* Wand mit beliebigen rechteckigen Löchern (Hallen): in senkrechte Streifen zerlegen, je Streifen die Lücken füllen */
+  function wallHoles(F, len, H, holes, pl, plMat) {
+    const xs = new Set([0, len]); holes.forEach((h) => { if (h.u0 > 0 && h.u0 < len) xs.add(h.u0); if (h.u1 > 0 && h.u1 < len) xs.add(h.u1); });
+    const X = [...xs].sort((a, b) => a - b);
+    const piece = (a, b, y0, y1) => {
+      if (y0 < pl) wallPiece(F, a, y0, b, Math.min(y1, pl), plMat, false, pr01(a, y0), false);
+      if (y1 > pl) wallPiece(F, a, Math.max(y0, pl), b, y1, mat, false, pr01(a, y1), false);
+    };
+    for (let k = 0; k < X.length - 1; k++) {
+      const a = X[k], b = X[k + 1], mid = (a + b) / 2; if (b - a < 0.004) continue;
+      const cov = holes.filter((h) => h.u0 <= mid && h.u1 >= mid).map((h) => [h.v0, h.v1]).sort((q, r) => q[0] - r[0]);
+      let y = 0; cov.forEach((c) => { if (c[0] > y) piece(a, b, y, c[0]); y = Math.max(y, c[1]); }); if (y < H) piece(a, b, y, H);
+    }
+  }
 
   /* Glasfarbe: Grundton, Licht oder Vorhang je Fenster */
   function glassCol(r1, r2) {
@@ -240,8 +329,9 @@ function build(p) {
     const d = p.reveal, m = o.mat, revC = sh(m.col, 0.8), cx = (x0 + x1) / 2, hw = (x1 - x0) / 2;
     const arch = o.type === "bogen" && !o.door && !o.shop;
     const ys = arch ? y1 - Math.min(hw, (y1 - y0) * 0.45) : y1, AN = det ? 6 : 4;
+    const sw = o.shutter && !o.door && !o.shop && o.type !== "band" ? Math.min(hw, 0.7) : 0;
+    block(x0 - 0.15 - sw, x1 + 0.15 + sw);
     const ap = []; if (arch) for (let k = 0; k <= AN; k++) { const th = Math.PI * (1 - k / AN); ap.push([cx + hw * Math.cos(th), ys + (y1 - ys) * Math.sin(th)]); }
-    /* Laibung */
     gW.quad(F.P(x0, y0, 0), F.P(x0, y0, -d), F.P(x0, ys, -d), F.P(x0, ys, 0), revC, F.U);
     gW.quad(F.P(x1, y0, 0), F.P(x1, y0, -d), F.P(x1, ys, -d), F.P(x1, ys, 0), revC, V.mul(F.U, -1));
     gW.quad(F.P(x0, y0, 0), F.P(x1, y0, 0), F.P(x1, y0, -d), F.P(x0, y0, -d), sh(revC, 1.08), Y);
@@ -250,13 +340,26 @@ function build(p) {
       const a = ap[k], b = ap[k + 1], mu = (a[0] + b[0]) / 2 - cx, mv = (a[1] + b[1]) / 2 - ys;
       gW.quad(F.P(a[0], a[1], 0), F.P(b[0], b[1], 0), F.P(b[0], b[1], -d), F.P(a[0], a[1], -d), sh(revC, 0.9), V.add(V.mul(F.U, -mu), V.mul(Y, -mv)));
     }
-    /* Füllung */
     const gc = o.glass || glassCol(o.r[0], o.r[1]), gw = -d + 0.02;
     if (o.door && !o.shop) {
       const dt = Math.min(o.doorTop || ys, ys);
-      if (o.roll) {   /* Rolltor */
+      if (o.hangar) {   /* Hangartor: Schiebeflügel im Wechsel vorne/hinten, oben eine Laufschiene */
+        const n = Math.max(2, Math.round((x1 - x0) / 3.6));
+        for (let i = 0; i < n; i++) {
+          const u0 = x0 + (x1 - x0) * i / n, u1 = x0 + (x1 - x0) * (i + 1) / n, wo = gw + (i % 2 ? 0 : 0.14), pc = sh(col.door, i % 2 ? 1 : 0.93);
+          fbox(gT, F, u0 + 0.01, u1 - 0.01, y0, dt, wo - 0.01, wo + 0.06, pc, 1);
+          if (det) {
+            fq(gG, F, u0 + 0.3, dt - Math.min(1.7, (dt - y0) * 0.26), u1 - 0.3, dt - 0.55, wo + 0.065, gc);
+            for (let k = 1; k < 4; k++) { const v = y0 + (dt - y0) * 0.6 * k / 4; fq(gT, F, u0 + 0.08, v - 0.03, u1 - 0.08, v + 0.03, wo + 0.062, sh(pc, 0.82)); }
+          }
+        }
+        fbox(gM, F, x0 - 0.5, x1 + 0.5, ys, ys + 0.35, 0, 0.35, sh(col.metal, 0.9), 1);
+      } else if (o.roll) {   /* Rolltor */
         const n = Math.max(4, Math.round((dt - y0) / 0.22));
-        for (let i = 0; i < n; i++) fq(gM, F, x0, y0 + (dt - y0) * i / n, x1, y0 + (dt - y0) * (i + 1) / n, gw, sh(col.metal, i % 2 ? 0.82 : 0.95));
+        for (let i = 0; i < n; i++) fq(gM, F, x0, y0 + (dt - y0) * i / n, x1, y0 + (dt - y0) * (i + 1) / n, gw, sh(o.rollCol || col.metal, i % 2 ? 0.82 : 0.95));
+      } else if (o.single) {
+        fbox(gT, F, x0 + 0.02, x1 - 0.02, y0, dt, gw - 0.01, gw + 0.05, col.door, 1);
+        if (det) fq(gG, F, x0 + 0.2, y0 + (dt - y0) * 0.55, x1 - 0.2, dt - 0.2, gw + 0.055, gc);
       } else {
         const lc = col.door;
         fbox(gT, F, x0 + 0.02, cx - 0.01, y0, dt, gw - 0.01, gw + 0.05, lc, 1); fbox(gT, F, cx + 0.01, x1 - 0.02, y0, dt, gw - 0.01, gw + 0.05, lc, 1);
@@ -267,8 +370,7 @@ function build(p) {
       fq(gG, F, x0, y0, x1, ys, gw, gc);
       if (arch) { const c0 = F.P(cx, ys, gw); for (let k = 0; k < AN; k++) gG.tri(c0, F.P(ap[k][0], ap[k][1], gw), F.P(ap[k + 1][0], ap[k + 1][1], gw), gc, F.N); }
     }
-    /* Rahmen und Sprossen */
-    if ((det || o.shop) && !o.roll) {
+    if ((det || o.shop) && !o.roll && !o.hangar) {
       const ft = o.shop ? 0.08 : 0.06, w0 = gw - 0.01, w1 = gw + 0.06, fc = o.shop ? sh(col.frame, 0.9) : col.frame;
       fbox(gT, F, x0, x0 + ft, y0, ys, w0, w1, fc); fbox(gT, F, x1 - ft, x1, y0, ys, w0, w1, fc);
       if (!arch) fbox(gT, F, x0, x1, ys - ft, ys, w0, w1, fc);
@@ -282,9 +384,7 @@ function build(p) {
         if (o.mull) o.mull.forEach(mul);
       }
     }
-    /* Fensterbank */
-    if (p.sills && !o.door && !o.shop && !o.balconyDoor) fbox(gT, F, x0 - 0.06, x1 + 0.06, y0 - 0.06, y0, -d + 0.02, 0.07, col.accent);
-    /* Umrahmung */
+    if (p.sills && !o.door && !o.shop && !o.balconyDoor && !o.noSill) fbox(gT, F, x0 - 0.06, x1 + 0.06, y0 - 0.06, y0, -d + 0.02, 0.07, col.accent);
     if (!o.shop && !o.noSurround) {
       if (p.surround === "sturz") {
         if (arch) fbox(gT, F, cx - 0.13, cx + 0.13, y1 - 0.08, y1 + 0.2, 0, 0.05, col.accent);
@@ -297,15 +397,12 @@ function build(p) {
         if (!p.sills && !o.door) fbox(gT, F, x0 - b, x1 + b, y0 - b, y0, 0, 0.04, col.accent);
       }
     }
-    /* Fensterläden */
-    if (o.shutter && !o.door && !o.shop && o.type !== "band") {
-      const sw = Math.min(hw, 0.7);
+    if (sw) {
       [[x0 - sw - 0.03, x0 - 0.03], [x1 + 0.03, x1 + sw + 0.03]].forEach((q) => {
         fbox(gT, F, q[0], q[1], y0, ys, 0, 0.04, col.shutter);
         if (det) for (let k = 1; k < 6; k++) { const v = y0 + (ys - y0) * k / 6; fq(gT, F, q[0] + 0.05, v - 0.015, q[1] - 0.05, v + 0.015, 0.042, sh(col.shutter, 0.6)); }
       });
     }
-    /* Mauer über dem Rundbogen */
     if (arch && o.wallTop > y1 + 0.004) {
       const c = sh(m.col, 1 + (o.r[2] - 0.5) * 0.06), TL = F.P(x0, o.wallTop, 0), TR = F.P(x1, o.wallTop, 0), half = AN / 2;
       for (let k = 0; k < half; k++) gW.tri(TL, F.P(ap[k][0], ap[k][1], 0), F.P(ap[k + 1][0], ap[k + 1][1], 0), c, F.N);
@@ -341,136 +438,214 @@ function build(p) {
     }
   }
 
-  function balcAt(s, f, b) {
+  function balcAt(t, s, f, b) {
     if (p.balcType === "none" || f < p.balcFrom) return null;
     const ok = p.balcSides === "all" || (p.balcSides === "frontback" ? s % 2 === 0 : s === 0);
     if (!ok || p.facade === "glas" && p.balcType === "franz") return null;
-    if (fireOn && s === fireSide && (b === fireSb || b === fireSb + 1)) return null;
+    if (t.i === 0 && fireOn && s === fireSide && (b === fireSb || b === fireSb + 1)) return null;
     if (p.balcType === "galerie") return "galerie";
     const ev = Math.round(p.balcEvery); if ((b + balcOff) % ev !== 0) return null;
-    return rng(hash(seedW, 70000 + s * 1000 + b))() < p.balcChance ? p.balcType : null;
+    return rng(hash(seedW, 70000 + t.i * 5000 + s * 1000 + b))() < p.balcChance ? p.balcType : null;
   }
 
-  /* ---------- Obergeschosse ---------- */
-  for (let s = 0; s < 4; s++) {
-    const F = FAC[s], nb = nbOf(s), len = F.len;
-    for (let f = 1; f < NF; f++) {
-      const f0 = gfH + (f - 1) * fh, f1 = f0 + fh;
-      if (p.facade === "glas") {   /* Vorhangfassade */
-        const sp = Math.min(0.9, fh * 0.3), r = rng(hash(seedW, 30000 + s * 1000 + f));
-        fq(gW, F, 0, f0, len, f0 + sp, 0, sh(col.facade, 1 + (r() - 0.5) * 0.05));
-        for (let b = 0; b < nb; b++) fq(gG, F, b * bw, f0 + sp, (b + 1) * bw, f1, -0.02, glassCol(r(), r()));
-        const fc = col.frame;
-        for (let b = 0; b <= nb; b++) { const x = clamp(b * bw, 0.04, len - 0.04); fbox(gT, F, x - 0.04, x + 0.04, f0 + sp, f1, -0.02, 0.06, fc); if (det && b < nb) fbox(gT, F, (b + 0.5) * bw - 0.025, (b + 0.5) * bw + 0.025, f0 + sp, f1, -0.02, 0.04, fc); }
-        fbox(gT, F, 0, len, f0 + sp - 0.04, f0 + sp + 0.04, -0.02, 0.06, fc);
+  /* ---------- Obergeschosse einer Block-Stufe ---------- */
+  function blockUpper(t, FAC) {
+    for (let s = 0; s < 4; s++) {
+      const F = FAC[s], nb = nbOf(t, s), len = F.len; curHoles = HOLES[t.i][s];
+      for (let li = t.i === 0 ? 1 : 0; li < t.nf; li++) {
+        const f = t.fb + li, f0 = floorY(t, li), f1 = floorY(t, li + 1);
+        if (p.facade === "glas") {   /* Vorhangfassade */
+          const sp = Math.min(0.9, fh * 0.3), r = rng(hash(hash(seedW, 30000 + t.i * 10 + s), f));
+          fq(gW, F, 0, f0, len, f0 + sp, 0, sh(col.facade, 1 + (r() - 0.5) * 0.05));
+          for (let b = 0; b < nb; b++) fq(gG, F, b * bw, f0 + sp, (b + 1) * bw, f1, -0.02, glassCol(r(), r()));
+          const fc = col.frame;
+          for (let b = 0; b <= nb; b++) { const x = clamp(b * bw, 0.04, len - 0.04); fbox(gT, F, x - 0.04, x + 0.04, f0 + sp, f1, -0.02, 0.06, fc); if (det && b < nb) fbox(gT, F, (b + 0.5) * bw - 0.025, (b + 0.5) * bw + 0.025, f0 + sp, f1, -0.02, 0.04, fc); }
+          fbox(gT, F, 0, len, f0 + sp - 0.04, f0 + sp + 0.04, -0.02, 0.06, fc);
+        }
+        if (p.balcType === "galerie" && balcAt(t, s, f, -1) === "galerie") {
+          fbox(gT, F, 0, len, f0 - 0.16, f0 + 0.02, 0, p.balcD, col.balc, 1);
+          railing(F, 0.02, len - 0.02, p.balcD, f0 + 0.02, true); block(0, len);
+        }
+        for (let b = 0; b < nb; b++) {
+          const b0 = b * bw, b1 = b0 + bw, cx = b0 + bw / 2, rr = rng(hash(hash(seedW, t.i * 100 + s * 10000 + b), f));
+          const R6 = [rr(), rr(), rr(), rr(), rr(), rr(), rr(), rr()];
+          const bt = balcAt(t, s, f, b), door = !!bt, band = p.winType === "band";
+          if (p.facade !== "glas") {
+            let ww = band ? bw : bw * p.winW, wh = fh * p.winH, y0 = f0 + (fh - wh) * 0.55, y1 = y0 + wh;
+            if (door) { if (!band) ww = Math.max(ww, Math.min(0.95, bw * 0.9)); y0 = f0 + 0.04; y1 = Math.max(y1, f0 + Math.min(fh - 0.32, 2.25)); }
+            y1 = Math.min(y1, f1 - 0.12);
+            const x0 = band ? b0 : cx - ww / 2, x1 = band ? b1 : cx + ww / 2;
+            if (!band) { wallPiece(F, b0, f0, x0, f1, mat, false, R6[2], true); wallPiece(F, x1, f0, b1, f1, mat, false, R6[3], true); }
+            wallPiece(F, x0, f0, x1, y0, mat, false, R6[4], true);
+            if (!(p.winType === "bogen" && !door)) wallPiece(F, x0, y1, x1, f1, mat, false, R6[5], false);
+            opening(F, x0, x1, y0, y1, { type: door ? "hoch" : p.winType, door: false, balconyDoor: door, mat: mat, r: R6, shutter: R6[6] < p.shutters, wallTop: f1, mull: band && det ? [cx] : null });
+            if (!door && R6[7] < p.wallAC && y0 - f0 > 0.75) {
+              const a0 = cx - 0.34, a1 = cx + 0.34, v1 = y0 - 0.12, v0 = v1 - 0.45, ac = sh(col.metal, 1.25);
+              fbox(gM, F, a0, a1, v0, v1, 0, 0.38, ac);
+              if (det) for (let k = 1; k < 5; k++) fq(gM, F, a0 + 0.05, v0 + (v1 - v0) * k / 5 - 0.012, a1 - 0.05, v0 + (v1 - v0) * k / 5 + 0.012, 0.381, sh(col.metal, 0.6));
+            }
+            if (!band && rr() < p.wallVents && b1 - x1 > 0.55) {
+              const a0 = x1 + 0.16, a1 = a0 + 0.3, v1 = y1 - 0.05, v0 = v1 - 0.3;
+              fbox(gM, F, a0, a1, v0, v1, 0, 0.03, sh(col.metal, 1.1)); block(a0 - 0.1, a1 + 0.1);
+              if (det) for (let k = 1; k < 4; k++) fq(gM, F, a0 + 0.03, v0 + (v1 - v0) * k / 4 - 0.015, a1 - 0.03, v0 + (v1 - v0) * k / 4 + 0.015, 0.031, DARK);
+            }
+            if (bt === "franz") railing(F, x0 + 0.02, x1 - 0.02, 0.06, y0, false);
+          }
+          if (bt === "krag") {
+            const bwid = bw * p.balcW, u0 = cx - bwid / 2, u1 = cx + bwid / 2;
+            fbox(gT, F, u0, u1, f0 - 0.16, f0 + 0.02, 0, p.balcD, col.balc, 1);
+            railing(F, u0 + 0.02, u1 - 0.02, p.balcD, f0 + 0.02, true); block(u0 - 0.1, u1 + 0.1);
+          }
+        }
       }
-      if (p.balcType === "galerie" && balcAt(s, f, -1) === "galerie") {
-        fbox(gT, F, 0, len, f0 - 0.16, f0 + 0.02, 0, p.balcD, col.balc, 1);
-        railing(F, 0.02, len - 0.02, p.balcD, f0 + 0.02, true);
-      }
+      if (p.belts && p.facade !== "glas") for (let li = t.i === 0 ? 2 : 1; li < t.nf; li++) { const v = floorY(t, li); fbox(gT, F, -0.07, len + 0.07, v - 0.06, v + 0.06, 0, 0.06, col.accent); }
+      const ln = Math.round(p.lisenen);
+      if (ln > 0 && p.facade !== "glas") for (let k = 0; k <= nb; k += ln) { const u = k * bw, a = Math.max(0, u - 0.17), b = Math.min(len, u + 0.17); fbox(gW, F, a, b, t.i === 0 ? gfH : t.y0, t.y1, 0, 0.07, sh(col.facade, 0.93)); }
+      if (p.cornice) { fbox(gT, F, -0.25, len + 0.25, t.y1 - 0.34, t.y1 - 0.2, 0, 0.16, col.accent); fbox(gT, F, -0.34, len + 0.34, t.y1 - 0.2, t.y1 - 0.04, 0, 0.3, col.accent); }
+    }
+    curHoles = null;
+  }
+
+  /* ---------- Erdgeschoss eines Blocks ---------- */
+  const ebFront = p.entrance === "keine" ? -1 : p.entrance === "links" ? 0 : p.entrance === "rechts" ? T0.nbx - 1 : Math.floor(T0.nbx / 2);
+  function blockGF(t, FAC) {
+    for (let s = 0; s < 4; s++) {
+      const F = FAC[s], nb = nbOf(t, s), len = F.len, style = s === 0 || p.gfAllSides ? p.gfType : "wieoben", eb = s === 0 ? ebFront : -1;
+      const shopTop = Math.min(gfH * 0.8, gfH - 0.5); curHoles = HOLES[t.i][s];
       for (let b = 0; b < nb; b++) {
-        const b0 = b * bw, b1 = b0 + bw, cx = b0 + bw / 2, rr = rng(hash(seedW, s * 100000 + f * 1000 + b));
-        const R6 = [rr(), rr(), rr(), rr(), rr(), rr(), rr(), rr()];
-        const bt = balcAt(s, f, b), door = !!bt, band = p.winType === "band";
-        if (p.facade !== "glas") {
-          let ww = band ? bw : bw * p.winW, wh = fh * p.winH, y0 = f0 + (fh - wh) * 0.55, y1 = y0 + wh;
-          if (door) { if (!band) ww = Math.max(ww, Math.min(0.95, bw * 0.9)); y0 = f0 + 0.04; y1 = Math.max(y1, f0 + Math.min(fh - 0.32, 2.25)); }
-          y1 = Math.min(y1, f1 - 0.12);
-          const x0 = band ? b0 : cx - ww / 2, x1 = band ? b1 : cx + ww / 2;
-          if (!band) { wallPiece(F, b0, f0, x0, f1, mat, false, R6[2], true); wallPiece(F, x1, f0, b1, f1, mat, false, R6[3], true); }
-          wallPiece(F, x0, f0, x1, y0, mat, false, R6[4], true);
-          if (!(p.winType === "bogen" && !door)) wallPiece(F, x0, y1, x1, f1, mat, false, R6[5], false);
-          opening(F, x0, x1, y0, y1, { type: door ? "hoch" : p.winType, door: false, balconyDoor: door, mat: mat, r: R6, shutter: R6[6] < p.shutters, wallTop: f1, mull: band && det ? [cx] : null });
-          /* Klimagerät unter dem Fenster, Lüftungsgitter daneben */
-          if (!door && R6[7] < p.wallAC && y0 - f0 > 0.75) {
-            const a0 = cx - 0.34, a1 = cx + 0.34, v1 = y0 - 0.12, v0 = v1 - 0.45, ac = sh(col.metal, 1.25);
-            fbox(gM, F, a0, a1, v0, v1, 0, 0.38, ac);
-            if (det) for (let k = 1; k < 5; k++) fq(gM, F, a0 + 0.05, v0 + (v1 - v0) * k / 5 - 0.012, a1 - 0.05, v0 + (v1 - v0) * k / 5 + 0.012, 0.381, sh(col.metal, 0.6));
+        const b0 = b * bw, b1 = b0 + bw, cx = b0 + bw / 2, rr = rng(hash(seedW, 90000 + s * 1000 + b)), R6 = [rr(), rr(), rr(), rr(), rr(), rr(), rr(), rr()];
+        const pl = p.plinth, plinthSeg = (a, c) => { if (pl > 0.01 && c - a > 0.004) fbox(gW, F, a, c, 0, pl, 0, 0.05, sh(col.plinth, 1 + (R6[5] - 0.5) * 0.06), 1); };
+        const pa = b === 0 ? -0.05 : b0, pb = b === nb - 1 ? b1 + 0.05 : b1;
+        let x0, x1, y0, y1; const o = { mat: gfMat, r: R6 };
+        if (b === eb) {
+          const dw = Math.min(bw * 0.72, 2.3); x0 = cx - dw / 2; x1 = cx + dw / 2; y0 = 0.02; y1 = Math.max(2.3, Math.min(gfH - 0.45, 3.4));
+          o.door = true; o.doorTop = Math.min(2.45, y1); o.noSurround = true;
+          fbox(gT, F, x0 - 0.35, x1 + 0.35, 0, 0.16, 0, 0.55, sh(STONE, 1.05), 1); if (det) fbox(gT, F, x0 - 0.2, x1 + 0.2, 0, 0.08, 0.55, 0.85, sh(STONE, 0.95), 1);
+          block(x0 - 0.5, x1 + 0.5);
+          if (p.canopy === "eingang" || p.canopy === "markisen") {
+            const cy = y1 + 0.15; fbox(gT, F, x0 - 0.6, x1 + 0.6, cy, cy + 0.16, 0, 1.5, col.canopy, 1); block(x0 - 0.7, x1 + 0.7);
+            if (det) [x0 - 0.4, x1 + 0.4].forEach((u) => gM.beam(F.P(u, cy + 1.0, 0.02), F.P(u, cy + 0.16, 1.4), F.U, 0.035, 0.035, col.metal));
           }
-          if (!band && rr() < p.wallVents && b1 - x1 > 0.55) {
-            const a0 = x1 + 0.16, a1 = a0 + 0.3, v1 = y1 - 0.05, v0 = v1 - 0.3;
-            fbox(gM, F, a0, a1, v0, v1, 0, 0.03, sh(col.metal, 1.1));
-            if (det) for (let k = 1; k < 4; k++) fq(gM, F, a0 + 0.03, v0 + (v1 - v0) * k / 4 - 0.015, a1 - 0.03, v0 + (v1 - v0) * k / 4 + 0.015, 0.031, DARK);
+        } else if (style === "laden") {
+          const shopDoor = R6[3] < 0.28 && Math.abs(b - eb) > 1;
+          x0 = cx - bw * 0.42; x1 = cx + bw * 0.42; y0 = shopDoor ? 0.04 : Math.max(0.35, pl + 0.05); y1 = shopTop;
+          o.shop = true; o.door = shopDoor;
+          if (p.signs) {
+            const sc = p.vary > 0 ? SIGN[(Math.floor(R6[4] * 8) + signShift) % 8] : col.canopy, sv0 = y1 + 0.1, sv1 = Math.min(gfH - 0.2, sv0 + 0.5);
+            if (sv1 - sv0 > 0.15) { fbox(gT, F, b0 + 0.18, b1 - 0.18, sv0, sv1, 0, 0.07, sc); block(b0 + 0.1, b1 - 0.1); if (det) fbox(gT, F, cx - bw * 0.22, cx + bw * 0.22, sv0 + (sv1 - sv0) * 0.3, sv1 - (sv1 - sv0) * 0.3, 0.07, 0.085, sh(sc, 2.6)); }
           }
-          if (bt === "franz") railing(F, x0 + 0.02, x1 - 0.02, 0.06, y0, false);
+          if (p.canopy === "markisen") {
+            const yt = y1 + 0.06, yb = y1 - 0.5, wf = 1.0, a0 = x0 - 0.08, a1 = x1 + 0.08, n = det ? Math.max(2, Math.round((a1 - a0) / 0.35)) : 1, light = sh(col.canopy, 2.2);
+            for (let i = 0; i < n; i++) {
+              const u0 = a0 + (a1 - a0) * i / n, u1 = a0 + (a1 - a0) * (i + 1) / n, c = i % 2 ? light : col.canopy;
+              gT.quad(F.P(u0, yt, 0.02), F.P(u1, yt, 0.02), F.P(u1, yb, wf), F.P(u0, yb, wf), c, V.add(Y, F.N));
+              fq(gT, F, u0, yb - 0.22, u1, yb, wf, c);
+            }
+            [a0, a1].forEach((u, i) => gT.tri(F.P(u, yt, 0.02), F.P(u, yb, wf), F.P(u, yb, 0.02), col.canopy, V.mul(F.U, i ? 1 : -1)));
+          }
+        } else if (style === "geschlossen") {
+          if (b % 3 === 1) { x0 = cx - Math.min(1.35, bw * 0.42); x1 = cx + Math.min(1.35, bw * 0.42); y0 = 0.02; y1 = Math.min(gfH - 0.5, 3.0); o.door = true; o.roll = true; o.noSurround = true; }
+          else { x0 = cx - bw * 0.25; x1 = cx + bw * 0.25; y0 = gfH * 0.58; y1 = gfH * 0.84; o.type = p.winType === "bogen" ? "bogen" : "einfach"; }
+        } else {
+          const band = p.winType === "band", wh = Math.min(gfH - 0.7, fh * p.winH * gfH / fh);
+          x0 = band ? b0 : cx - bw * p.winW / 2; x1 = band ? b1 : cx + bw * p.winW / 2;
+          y0 = Math.max(pl + 0.3, (gfH - wh) * 0.55); y1 = Math.min(y0 + wh, gfH - 0.3); o.type = p.winType; o.shutter = R6[6] < p.shutters;
+          if (band && det) o.mull = [cx];
         }
-        if (bt === "krag") {
-          const bwid = bw * p.balcW, u0 = cx - bwid / 2, u1 = cx + bwid / 2;
-          fbox(gT, F, u0, u1, f0 - 0.16, f0 + 0.02, 0, p.balcD, col.balc, 1);
-          railing(F, u0 + 0.02, u1 - 0.02, p.balcD, f0 + 0.02, true);
+        if (!o.type) o.type = "einfach";
+        o.wallTop = gfH;
+        const band = !o.door && !o.shop && o.type === "band";
+        if (!band) { wallPiece(F, b0, 0, x0, gfH, gfMat, true, R6[0], true); wallPiece(F, x1, 0, b1, gfH, gfMat, true, R6[1], true); }
+        wallPiece(F, x0, 0, x1, y0, gfMat, true, R6[2], true);
+        if (!(o.type === "bogen" && !o.door && !o.shop)) wallPiece(F, x0, y1, x1, gfH, gfMat, true, R6[3], false);
+        opening(F, x0, x1, y0, y1, o);
+        if (y0 > pl + 0.01) plinthSeg(pa, pb); else { plinthSeg(pa, x0); plinthSeg(x1, pb); }
+      }
+      if (p.gfBand) fbox(gT, F, -0.08, len + 0.08, gfH - 0.14, gfH + 0.06, 0, 0.1, col.accent);
+      if (s === 0 && p.canopy === "durchgehend") {
+        const cy = gfH - 0.55; fbox(gT, F, 0.1, len - 0.1, cy, cy + 0.15, 0, 1.8, col.canopy, 1); fbox(gT, F, 0.1, len - 0.1, cy - 0.22, cy, 1.72, 1.8, sh(col.canopy, 0.8), 1);
+        if (det) for (let k = 1; k < nb; k += 2) gM.beam(F.P(k * bw, gfH + 0.7, 0.02), F.P(k * bw, cy + 0.15, 1.7), F.U, 0.04, 0.04, col.metal);
+      }
+    }
+    curHoles = null;
+  }
+
+  /* ---------- Halle (seit v0.13): Sockel, Lichtband, Hangartor, LKW-Rampen, Rolltore, kleine Eingänge ---------- */
+  function hallBase(t, FAC) {
+    const H = t.y1, pl = Math.min(p.hallPlinth, H - 1), plMat = { type: "beton", col: col.plinth }, holes = [[], [], [], []];
+    const fits = (s, u0, u1, v0, v1, m) => u0 >= 0.45 && u1 <= FAC[s].len - 0.45 && !holes[s].some((h) => h.u0 < u1 + m && h.u1 > u0 - m && h.v0 < v1 + m && h.v1 > v0 - m);
+    const slot = (s, w, v0, v1, m, centre) => {
+      const len = FAC[s].len, c = (len - w) / 2, cand = [];
+      for (let u = 1.0; u <= len - w - 1.0 + 1e-6; u += 0.25) cand.push(u);
+      if (centre) cand.sort((a, b) => Math.abs(a - c) - Math.abs(b - c));
+      for (const u of cand) if (fits(s, u, u + w, v0, v1, m)) return u;
+      return null;
+    };
+    if (p.hangar) { const len = FAC[0].len, w = Math.min(len - 1.2, len * p.hangarW), h = Math.max(2.5, Math.min(H - 0.7, H * p.hangarH)); holes[0].push({ u0: (len - w) / 2, u1: (len + w) / 2, v0: 0.02, v1: h, k: "hangar" }); }
+    const ds = SIDE_IX[p.dockSide], dv0 = 1.25, dv1 = Math.max(dv0 + 2.2, Math.min(H - 0.6, 4.25)), dw = 3.0, dp = 3.8; let dockRange = null;
+    if (p.docks > 0 && H > 4) {
+      const len = FAC[ds].len, n = Math.min(Math.round(p.docks), Math.floor((len - 1.5) / dp)), us = [];
+      const st = (len - n * dp) / 2 + (dp - dw) / 2; let all = n > 0;
+      for (let i = 0; i < n && all; i++) if (!fits(ds, st + i * dp, st + i * dp + dw, dv0, dv1, 0.3)) all = false;
+      for (let i = 0; i < n; i++) { const u = all ? st + i * dp : slot(ds, dw, dv0, dv1, 0.8, true); if (u == null) break; us.push(u); holes[ds].push({ u0: u, u1: u + dw, v0: dv0, v1: dv1, k: "dock" }); }
+      if (us.length) dockRange = [Math.min(...us), Math.max(...us) + dw];
+    }
+    const rs = SIDE_IX[p.rollSide], rh = Math.max(2.5, Math.min(H - 0.8, 4.6));
+    for (let i = 0; i < Math.round(p.rollDoors); i++) { const u = slot(rs, 4, 0.02, rh, 1.0, true); if (u == null) break; holes[rs].push({ u0: u, u1: u + 4, v0: 0.02, v1: rh, k: "roll" }); }
+    const order = [0, 2, 1, 3];
+    for (let i = 0; i < Math.round(p.smallDoors); i++) { const s = order[i % 4], u = slot(s, 1.1, 0.02, 2.25, 1.0, false); if (u != null) holes[s].push({ u0: u, u1: u + 1.1, v0: 0.02, v1: 2.25, k: "small" }); }
+    const bv1 = H - 0.9, bv0 = Math.max(H - 2.3, pl + 0.6);
+    if (p.hallBand && bv1 - bv0 > 0.6) for (let s = 0; s < 4; s++) for (let b = 0; b < nbOf(t, s); b++) { const u0 = b * bw + 0.3, u1 = (b + 1) * bw - 0.3; if (u1 - u0 > 0.8 && fits(s, u0, u1, bv0, bv1, 0.25)) holes[s].push({ u0: u0, u1: u1, v0: bv0, v1: bv1, k: "band" }); }
+
+    for (let s = 0; s < 4; s++) {
+      const F = FAC[s], len = F.len; curHoles = HOLES[t.i][s];
+      wallHoles(F, len, H, holes[s], pl, plMat);
+      holes[s].forEach((h, n) => {
+        const R6 = (() => { const r = rng(hash(seedW, 120000 + s * 1000 + n)); return [r(), r(), r(), r(), r(), r()]; })();
+        const o = { mat: h.v0 < pl ? plMat : mat, r: R6, noSurround: true, noSill: true };
+        if (h.k === "band") { o.type = "einfach"; o.mull = det ? Array.from({ length: Math.max(0, Math.floor((h.u1 - h.u0) / 1.4)) }, (_, k) => h.u0 + (h.u1 - h.u0) * (k + 1) / (Math.floor((h.u1 - h.u0) / 1.4) + 1)) : null; opening(F, h.u0, h.u1, h.v0, h.v1, o); return; }
+        o.door = true;
+        if (h.k === "hangar") o.hangar = true;
+        else if (h.k === "small") { o.single = true; o.doorTop = h.v1; }
+        else { o.roll = true; o.rollCol = h.k === "roll" ? col.door : sh(col.metal, 0.95); }
+        opening(F, h.u0, h.u1, h.v0, h.v1, o);
+        if (h.k === "small") { fbox(gT, F, h.u0 - 0.35, h.u1 + 0.35, h.v1 + 0.2, h.v1 + 0.32, 0, 1.0, col.canopy, 1); fbox(gT, F, h.u0 - 0.25, h.u1 + 0.25, 0, 0.14, 0, 0.6, sh(STONE, 1.05), 1); }
+        if (h.k === "roll" && det) [h.u0 - 0.35, h.u1 + 0.35].forEach((u) => gM.cyl(F.P(u, 0, 0.45), F.P(u, 1.0, 0.45), 0.09, 8, YELLOW, false));
+        if (h.k === "dock") {
+          const u0 = h.u0, u1 = h.u1, v0 = h.v0, v1 = h.v1;
+          fbox(gT, F, u0 - 0.35, u0, v0 - 0.05, v1 + 0.35, 0, 0.6, DARK2, 1); fbox(gT, F, u1, u1 + 0.35, v0 - 0.05, v1 + 0.35, 0, 0.6, DARK2, 1); fbox(gT, F, u0, u1, v1, v1 + 0.35, 0, 0.6, DARK2, 1);
+          fbox(gT, F, u0 + 0.15, u0 + 0.45, v0 - 0.5, v0 - 0.08, 0, 0.15, DARK2); fbox(gT, F, u1 - 0.45, u1 - 0.15, v0 - 0.5, v0 - 0.08, 0, 0.15, DARK2);
+          fbox(gM, F, u0 + 0.1, u1 - 0.1, v0 - 0.05, v0, -0.05, 0.35, sh(col.metal, 0.75), 1);
+          if (det) { fbox(gM, F, u1 + 0.45, u1 + 0.55, v1 - 0.35, v1 - 0.25, 0, 0.7, col.metal); fbox(gM, F, u1 + 0.42, u1 + 0.58, v1 - 0.45, v1 - 0.25, 0.6, 0.78, sh(YELLOW, 1.2)); }
+        }
+      });
+      holes[s].forEach((h) => block(h.u0 - (h.k === "dock" ? 0.5 : 0.15), h.u1 + (h.k === "dock" ? 0.5 : 0.15)));
+      fbox(gT, F, 0, 0.16, 0, H, 0, 0.04, col.accent, 1); fbox(gT, F, len - 0.16, len, 0, H, 0, 0.04, col.accent, 1);
+      fbox(gT, F, -0.06, len + 0.06, H - 0.35, H, 0, 0.07, col.accent, 1);
+      if (s === ds && dockRange) {
+        const [a, b] = dockRange;
+        if (p.dockCanopy) {
+          const cy = Math.min(H - 0.4, dv1 + 1.0);
+          fbox(gT, F, a - 0.6, b + 0.6, cy, cy + 0.25, 0, 4.2, col.canopy, 1); fbox(gT, F, a - 0.6, b + 0.6, cy - 0.3, cy, 4.1, 4.2, sh(col.canopy, 0.8), 1);
+          if (det) for (let u = a; u <= b + 0.01; u += Math.max(4, (b - a) / Math.max(1, Math.round((b - a) / 6)))) gM.beam(F.P(u, Math.min(H - 0.1, cy + 2.4), 0.02), F.P(u, cy + 0.25, 4.0), F.U, 0.04, 0.04, col.metal);
+          block(a - 0.7, b + 0.7);
+        }
+        if (p.apron) {
+          const A0 = a - 3, A1 = b + 3, wd = 20;
+          gB.quad(F.P(A0, 0.012, 0), F.P(A1, 0.012, 0), F.P(A1, 0.012, wd), F.P(A0, 0.012, wd), ASPHALT, Y);
+          holes[s].filter((h) => h.k === "dock").forEach((h) => {
+            [h.u0 - 0.4, h.u1 + 0.4].forEach((u) => gB.quad(F.P(u - 0.07, 0.02, 1.5), F.P(u + 0.07, 0.02, 1.5), F.P(u + 0.07, 0.02, 17), F.P(u - 0.07, 0.02, 17), PAINT, Y));
+            if (det) [h.u0 + 0.1, h.u1 - 0.3].forEach((u) => fbox(gT, F, u, u + 0.2, 0, 0.25, 0.3, 2.2, YELLOW, 2));
+          });
+          gB.quad(F.P(A0 + 1, 0.02, 17.6), F.P(A1 - 1, 0.02, 17.6), F.P(A1 - 1, 0.02, 17.8), F.P(A0 + 1, 0.02, 17.8), PAINT, Y);
         }
       }
     }
-    /* Geschossbänder, Lisenen, Kranzgesims */
-    if (p.belts && p.facade !== "glas") for (let f = 2; f < NF; f++) { const v = gfH + (f - 1) * fh; fbox(gT, F, -0.07, len + 0.07, v - 0.06, v + 0.06, 0, 0.06, col.accent); }
-    const ln = Math.round(p.lisenen);
-    if (ln > 0 && p.facade !== "glas") for (let k = 0; k <= nb; k += ln) { const u = k * bw, a = Math.max(0, u - 0.17), b = Math.min(len, u + 0.17); fbox(gW, F, a, b, gfH, H, 0, 0.07, sh(col.facade, 0.93)); }
-    if (p.cornice) { fbox(gT, F, -0.25, len + 0.25, H - 0.34, H - 0.2, 0, 0.16, col.accent); fbox(gT, F, -0.34, len + 0.34, H - 0.2, H - 0.04, 0, 0.3, col.accent); }
+    curHoles = null;
   }
 
-  /* ---------- Erdgeschoss ---------- */
-  const ebFront = p.entrance === "keine" ? -1 : p.entrance === "links" ? 0 : p.entrance === "rechts" ? NB[0] - 1 : Math.floor(NB[0] / 2);
-  for (let s = 0; s < 4; s++) {
-    const F = FAC[s], nb = nbOf(s), len = F.len, style = s === 0 || p.gfAllSides ? p.gfType : "wieoben", eb = s === 0 ? ebFront : -1;
-    const shopTop = Math.min(gfH * 0.8, gfH - 0.5);
-    for (let b = 0; b < nb; b++) {
-      const b0 = b * bw, b1 = b0 + bw, cx = b0 + bw / 2, rr = rng(hash(seedW, 90000 + s * 1000 + b)), R6 = [rr(), rr(), rr(), rr(), rr(), rr(), rr(), rr()];
-      const pl = p.plinth, plinthSeg = (a, c) => { if (pl > 0.01 && c - a > 0.004) fbox(gW, F, a, c, 0, pl, 0, 0.05, sh(col.plinth, 1 + (R6[5] - 0.5) * 0.06), 1); };
-      const pa = b === 0 ? -0.05 : b0, pb = b === nb - 1 ? b1 + 0.05 : b1;
-      let x0, x1, y0, y1, o = { mat: gfMat, r: R6 };
-      if (b === eb) {
-        const dw = Math.min(bw * 0.72, 2.3); x0 = cx - dw / 2; x1 = cx + dw / 2; y0 = 0.02; y1 = Math.max(2.3, Math.min(gfH - 0.45, 3.4));
-        o.door = true; o.doorTop = Math.min(2.45, y1); o.noSurround = true;
-        fbox(gT, F, x0 - 0.35, x1 + 0.35, 0, 0.16, 0, 0.55, sh(STONE, 1.05), 1); if (det) fbox(gT, F, x0 - 0.2, x1 + 0.2, 0, 0.08, 0.55, 0.85, sh(STONE, 0.95), 1);
-        if (p.canopy === "eingang" || p.canopy === "markisen") {
-          const cy = y1 + 0.15; fbox(gT, F, x0 - 0.6, x1 + 0.6, cy, cy + 0.16, 0, 1.5, col.canopy, 1);
-          if (det) [x0 - 0.4, x1 + 0.4].forEach((u) => gM.beam(F.P(u, cy + 1.0, 0.02), F.P(u, cy + 0.16, 1.4), F.U, 0.035, 0.035, col.metal));
-        }
-      } else if (style === "laden") {
-        const shopDoor = R6[3] < 0.28 && Math.abs(b - eb) > 1;
-        x0 = cx - bw * 0.42; x1 = cx + bw * 0.42; y0 = shopDoor ? 0.04 : Math.max(0.35, pl + 0.05); y1 = shopTop;
-        o.shop = true; o.door = shopDoor;
-        if (p.signs) {
-          const sc = p.vary > 0 ? SIGN[(Math.floor(R6[4] * 8) + signShift) % 8] : col.canopy, sv0 = y1 + 0.1, sv1 = Math.min(gfH - 0.2, sv0 + 0.5);
-          if (sv1 - sv0 > 0.15) { fbox(gT, F, b0 + 0.18, b1 - 0.18, sv0, sv1, 0, 0.07, sc); if (det) fbox(gT, F, cx - bw * 0.22, cx + bw * 0.22, sv0 + (sv1 - sv0) * 0.3, sv1 - (sv1 - sv0) * 0.3, 0.07, 0.085, sh(sc, 2.6)); }
-        }
-        if (p.canopy === "markisen") {
-          const yt = y1 + 0.06, yb = y1 - 0.5, wf = 1.0, a0 = x0 - 0.08, a1 = x1 + 0.08, n = det ? Math.max(2, Math.round((a1 - a0) / 0.35)) : 1, light = sh(col.canopy, 2.2);
-          for (let i = 0; i < n; i++) {
-            const u0 = a0 + (a1 - a0) * i / n, u1 = a0 + (a1 - a0) * (i + 1) / n, c = i % 2 ? light : col.canopy;
-            gT.quad(F.P(u0, yt, 0.02), F.P(u1, yt, 0.02), F.P(u1, yb, wf), F.P(u0, yb, wf), c, V.add(Y, F.N));
-            fq(gT, F, u0, yb - 0.22, u1, yb, wf, c);
-          }
-          [a0, a1].forEach((u, i) => gT.tri(F.P(u, yt, 0.02), F.P(u, yb, wf), F.P(u, yb, 0.02), col.canopy, V.mul(F.U, i ? 1 : -1)));
-        }
-      } else if (style === "geschlossen") {
-        if (b % 3 === 1) { x0 = cx - Math.min(1.35, bw * 0.42); x1 = cx + Math.min(1.35, bw * 0.42); y0 = 0.02; y1 = Math.min(gfH - 0.5, 3.0); o.door = true; o.roll = true; o.noSurround = true; }
-        else { x0 = cx - bw * 0.25; x1 = cx + bw * 0.25; y0 = gfH * 0.58; y1 = gfH * 0.84; o.type = p.winType === "bogen" ? "bogen" : "einfach"; }
-      } else {
-        const band = p.winType === "band", wh = Math.min(gfH - 0.7, fh * p.winH * gfH / fh);
-        x0 = band ? b0 : cx - bw * p.winW / 2; x1 = band ? b1 : cx + bw * p.winW / 2;
-        y0 = Math.max(pl + 0.3, (gfH - wh) * 0.55); y1 = Math.min(y0 + wh, gfH - 0.3); o.type = p.winType; o.shutter = R6[6] < p.shutters;
-        if (band && det) o.mull = [cx];
-      }
-      if (!o.type) o.type = "einfach";
-      o.wallTop = gfH;
-      const band = !o.door && !o.shop && o.type === "band";
-      if (!band) { wallPiece(F, b0, 0, x0, gfH, gfMat, true, R6[0], true); wallPiece(F, x1, 0, b1, gfH, gfMat, true, R6[1], true); }
-      wallPiece(F, x0, 0, x1, y0, gfMat, true, R6[2], true);
-      if (!(o.type === "bogen" && !o.door && !o.shop)) wallPiece(F, x0, y1, x1, gfH, gfMat, true, R6[3], false);
-      opening(F, x0, x1, y0, y1, o);
-      if (y0 > pl + 0.01) plinthSeg(pa, pb); else { plinthSeg(pa, x0); plinthSeg(x1, pb); }
-    }
-    if (p.gfBand) fbox(gT, F, -0.08, len + 0.08, gfH - 0.14, gfH + 0.06, 0, 0.1, col.accent);
-    if (s === 0 && p.canopy === "durchgehend") {
-      const cy = gfH - 0.55; fbox(gT, F, 0.1, len - 0.1, cy, cy + 0.15, 0, 1.8, col.canopy, 1); fbox(gT, F, 0.1, len - 0.1, cy - 0.22, cy, 1.72, 1.8, sh(col.canopy, 0.8), 1);
-      if (det) for (let k = 1; k < nb; k += 2) gM.beam(F.P(k * bw, gfH + 0.7, 0.02), F.P(k * bw, cy + 0.15, 1.7), F.U, 0.04, 0.04, col.metal);
-    }
-  }
-
-  /* ---------- Dach ---------- */
-  const tn = Math.tan(p.pitch * DEG), rt = p.roof, short = Math.min(W, D), alongX = W >= D;
-  let roofY = () => H, eaves = [], eaveY = H, ohU = 0;
+  /* ---------- Dächer ---------- */
+  const tn = Math.tan(p.pitch * DEG);
   function frustum(o, i, yb, yt, c, gable) {
     const P = [[o[0], yb, o[3]], [o[1], yb, o[3]], [o[1], yb, o[2]], [o[0], yb, o[2]]], Q = [[i[0], yt, i[3]], [i[1], yt, i[3]], [i[1], yt, i[2]], [i[0], yt, i[2]]];
     const N = [[0, 0.6, 1], [1, 0.6, 0], [0, 0.6, -1], [-1, 0.6, 0]];
@@ -480,85 +655,123 @@ function build(p) {
       if (V.len(V.sub(qa, qb)) < 1e-6) gR.tri(a, b, qa, c, N[s]); else gR.quad(a, b, qb, qa, c, N[s]);
     }
   }
-  if (rt === "flach") {
-    gR.quad([-W / 2, H, D / 2], [W / 2, H, D / 2], [W / 2, H, -D / 2], [-W / 2, H, -D / 2], col.roof, Y);
+  /* Rand eines Flachdachs: Stück der Kante, das nicht von der nächsten Stufe überbaut ist */
+  function freeEdges(F, up) {
+    const len = F.len; if (!up) return [[0, len]];
+    const A = F.P(0, 0, 0), e = 0.02; let cov = null;
+    if (Math.abs(F.U[0]) > 0.5) { if (A[2] >= up.z0 - e && A[2] <= up.z1 + e) cov = [(up.x0 - A[0]) * F.U[0], (up.x1 - A[0]) * F.U[0]]; }
+    else if (A[0] >= up.x0 - e && A[0] <= up.x1 + e) cov = [(up.z0 - A[2]) * F.U[2], (up.z1 - A[2]) * F.U[2]];
+    if (!cov) return [[0, len]];
+    const c0 = Math.max(0, Math.min(cov[0], cov[1])), c1 = Math.min(len, Math.max(cov[0], cov[1])), out = [];
+    if (c1 <= c0) return [[0, len]];
+    if (c0 > 0.05) out.push([0, c0]); if (c1 < len - 0.05) out.push([c1, len]);
+    return out;
+  }
+  function flatRoof(t, FAC, edge) {
+    const H = t.y1, up = T[t.i + 1];
+    gR.quad([t.x0, H, t.z1], [t.x1, H, t.z1], [t.x1, H, t.z0], [t.x0, H, t.z0], col.roof, Y);
     const ph = p.parapet;
-    if (ph > 0.02) for (let s = 0; s < 4; s++) {
-      const F = FAC[s];
-      fbox(gW, F, 0, F.len, H, H + ph, -0.25, 0, sh(col.facade, 0.97), 0);
-      fbox(gT, F, -0.04, F.len + 0.04, H + ph, H + ph + 0.06, -0.3, 0.05, col.accent, 2);
-    }
-    roofY = () => H; eaveY = H + ph;
-  } else if (rt === "sattel" || rt === "walm") {
-    const oh = p.overhang, yb = H - tn * oh, yt = H + tn * short / 2, x0 = -W / 2 - oh, x1 = W / 2 + oh, z0 = -D / 2 - oh, z1 = D / 2 + oh;
-    const L = rt === "walm" ? Math.abs(W - D) / 2 : null;
-    const inner = rt === "sattel" ? (alongX ? [x0, x1, 0, 0] : [0, 0, z0, z1]) : (alongX ? [-L, L, 0, 0] : [0, 0, -L, L]);
-    frustum([x0, x1, z0, z1], inner, yb, yt, col.roof, rt === "sattel" ? (alongX ? "x" : "z") : null);
-    if (rt === "sattel") {
-      if (alongX) [-1, 1].forEach((sg) => gW.tri([sg * W / 2, H, -D / 2], [sg * W / 2, H, D / 2], [sg * W / 2, yt, 0], col.facade, [sg, 0, 0]));
-      else [-1, 1].forEach((sg) => gW.tri([-W / 2, H, sg * D / 2], [W / 2, H, sg * D / 2], [0, yt, sg * D / 2], col.facade, [0, 0, sg]));
-      roofY = alongX ? (x, z) => yt - tn * Math.abs(z) : (x, z) => yt - tn * Math.abs(x);
-      eaves = alongX ? [0, 2] : [1, 3];
-    } else {
-      roofY = alongX ? (x, z) => Math.min(yt - tn * Math.abs(z), yt - tn * (Math.abs(x) - L)) : (x, z) => Math.min(yt - tn * Math.abs(x), yt - tn * (Math.abs(z) - L));
-      eaves = [0, 1, 2, 3];
-    }
-    eaveY = yb; ohU = oh;
-  } else if (rt === "pult") {
-    const oh = p.overhang, yf = H - tn * oh, yk = H + tn * (D + oh);
-    gR.quad([-W / 2 - oh, yf, D / 2 + oh], [W / 2 + oh, yf, D / 2 + oh], [W / 2 + oh, yk, -D / 2 - oh], [-W / 2 - oh, yk, -D / 2 - oh], col.roof, [0, 1, 0.3]);
-    [-1, 1].forEach((sg) => gW.tri([sg * W / 2, H, D / 2], [sg * W / 2, H, -D / 2], [sg * W / 2, H + tn * D, -D / 2], col.facade, [sg, 0, 0]));
-    gW.quad([-W / 2, H, -D / 2], [W / 2, H, -D / 2], [W / 2, H + tn * D, -D / 2], [-W / 2, H + tn * D, -D / 2], col.facade, [0, 0, -1]);
-    roofY = (x, z) => H + tn * (D / 2 - z); eaves = [0]; eaveY = yf; ohU = oh;
-  } else if (rt === "mansarde") {
-    const mh = Math.min(3.2, fh * 1.05), st = Math.tan(72 * DEG), ins = mh / st, oh = Math.min(p.overhang, 0.35), yb = H - st * oh;
-    const ix0 = -W / 2 + ins, ix1 = W / 2 - ins, iz0 = -D / 2 + ins, iz1 = D / 2 - ins;
-    frustum([-W / 2 - oh, W / 2 + oh, -D / 2 - oh, D / 2 + oh], [ix0, ix1, iz0, iz1], yb, H + mh, sh(col.roof, 0.95), null);
-    const up = Math.tan(Math.min(p.pitch, 25) * DEG), hs = Math.max(0, Math.min(ix1 - ix0, iz1 - iz0) / 2), L = Math.abs((ix1 - ix0) - (iz1 - iz0)) / 2, yt = H + mh + up * hs;
-    frustum([ix0, ix1, iz0, iz1], alongX ? [-L, L, 0, 0] : [0, 0, -L, L], H + mh, yt, col.roof, null);
-    /* Gauben im steilen Teil: ein Fenster je Achse vorne und hinten */
-    if (det) [0, 2].forEach((s) => {
-      const F = FAC[s];
-      for (let b = 0; b < NB[0]; b++) {
-        const cx = (b + 0.5) * bw, gw = Math.min(1.1, bw * 0.4), v0 = H + 0.45, v1 = Math.min(H + mh - 0.35, v0 + 1.4), wf = -(v0 - 0.1 - H) / st + 0.05;
-        fbox(gW, F, cx - gw / 2 - 0.12, cx + gw / 2 + 0.12, v0 - 0.1, v1 + 0.15, -ins, wf, sh(col.roof, 0.9), 1);
-        fq(gG, F, cx - gw / 2, v0, cx + gw / 2, v1, wf + 0.01, glassCol(rng(hash(seedW, 5000 + s * 100 + b))(), 0.5));
-        fbox(gT, F, cx - gw / 2 - 0.16, cx + gw / 2 + 0.16, v1 + 0.15, v1 + 0.27, -ins, wf + 0.1, col.accent, 1);
-      }
-    });
-    roofY = (x, z) => H + mh; eaves = [0, 1, 2, 3]; eaveY = yb; ohU = oh;
-  }
-  if (rt !== "flach" && p.cornice) eaveY = Math.min(eaveY, H - 0.05);
-
-  /* ---------- Regenrinnen und Fallrohre ---------- */
-  if (p.gutters) {
-    const pr = 0.055, n = det ? 6 : 4, mc = col.metal, pe = Math.round(p.pipeEvery);
-    const pipeAt = (F, u, top, wt) => {
-      const pts = [F.P(u, top, wt), F.P(u, top - 0.35, 0.13), F.P(u, 0.32, 0.13), F.P(u, 0.06, 0.32)];
-      if (wt <= 0.14) pts.splice(0, 2, F.P(u, top, 0.13));
-      gM.pipe(pts, pr, n, mc);
-      if (det) for (let y = 1.2; y < top - 0.6; y += 2.4) fbox(gM, F, u - 0.07, u + 0.07, y, y + 0.05, 0, 0.13, sh(mc, 0.8));
-    };
     for (let s = 0; s < 4; s++) {
-      const F = FAC[s], nb = nbOf(s), len = F.len, us = [];
-      const isEave = rt === "flach" ? true : eaves.indexOf(s) >= 0;
-      if (!isEave) continue;
-      if (rt !== "flach" || s % 2 === 0) us.push(0.35, len - 0.35);
-      if (pe > 0) for (let k = pe; k < nb; k += pe) us.push(k * bw + (s === 0 && k === ebFront ? bw * 0.5 : 0) + (s === 0 && k === ebFront + 1 ? 0.35 : 0));
-      if (fireOn && s === fireSide) { const a = fireSb * bw, b = (fireSb + 2) * bw; for (let i = us.length - 1; i >= 0; i--) if (us[i] > a - 0.2 && us[i] < b + 0.2) us.splice(i, 1); }
-      if (rt === "flach") {
-        us.forEach((u) => { fbox(gM, F, u - 0.16, u + 0.16, H - 0.3, H - 0.02, 0, 0.24, sh(mc, 0.9)); pipeAt(F, u, H - 0.3, 0.12); });
-      } else {
-        const ge = eaveY;
-        fbox(gM, F, -ohU, len + ohU, ge - 0.15, ge - 0.02, ohU - 0.02, ohU + 0.13, mc, 0);
-        us.forEach((u) => pipeAt(F, u, ge - 0.1, ohU + 0.06));
-      }
+      const F = FAC[s];
+      freeEdges(F, up).forEach(([a, b]) => {
+        if (edge === "attika" && ph > 0.02) { fbox(gW, F, a, b, H, H + ph, -0.25, 0, sh(col.facade, 0.97), 0); fbox(gT, F, a - (a < 0.01 ? 0.04 : 0), b + (b > F.len - 0.01 ? 0.04 : 0), H + ph, H + ph + 0.06, -0.3, 0.05, col.accent, 2); }
+        else if (edge === "gelaender") railing(F, a + 0.05, b - 0.05, -0.08, H, false);
+      });
     }
   }
+  function roofTop(t, FAC) {
+    const rt = t.roof, H = t.y1, W = t.W, D = t.D, cx = t.cx, cz = t.cz, hall = t.kind === "hall", info = { roofY: () => H, eaves: [], eaveY: H, ohU: 0 };
+    const alongX = hall ? false : W >= D, span = alongX ? D : W;
+    if (rt === "flach") { flatRoof(t, FAC, "attika"); info.eaves = [0, 1, 2, 3]; info.flat = true; return info; }
+    if (rt === "sattel" || rt === "walm") {
+      const oh = p.overhang, yb = H - tn * oh, yt = H + tn * (rt === "walm" ? Math.min(W, D) : span) / 2, x0 = t.x0 - oh, x1 = t.x1 + oh, z0 = t.z0 - oh, z1 = t.z1 + oh;
+      const Lh = rt === "walm" ? Math.abs(W - D) / 2 : null, wx = rt === "walm" ? W >= D : alongX;
+      const inner = rt === "sattel" ? (alongX ? [x0, x1, cz, cz] : [cx, cx, z0, z1]) : (wx ? [cx - Lh, cx + Lh, cz, cz] : [cx, cx, cz - Lh, cz + Lh]);
+      frustum([x0, x1, z0, z1], inner, yb, yt, col.roof, rt === "sattel" ? (alongX ? "x" : "z") : null);
+      if (rt === "sattel") {
+        if (alongX) [-1, 1].forEach((sg) => gW.tri([cx + sg * W / 2, H, t.z0], [cx + sg * W / 2, H, t.z1], [cx + sg * W / 2, yt, cz], col.facade, [sg, 0, 0]));
+        else [-1, 1].forEach((sg) => gW.tri([t.x0, H, cz + sg * D / 2], [t.x1, H, cz + sg * D / 2], [cx, yt, cz + sg * D / 2], col.facade, [0, 0, sg]));
+        info.roofY = alongX ? (x, z) => yt - tn * Math.abs(z - cz) : (x, z) => yt - tn * Math.abs(x - cx);
+        info.eaves = alongX ? [0, 2] : [1, 3];
+        if (hall && p.skylights > 0) {   /* Lichtfirst */
+          const ls = (D - 2) * p.skylights, hw = 0.9;
+          if (ls > 0.5) [-1, 1].forEach((sg) => gG.quad([cx, yt + 0.25, cz - ls / 2], [cx, yt + 0.25, cz + ls / 2], [cx + sg * hw, yt - tn * hw + 0.06, cz + ls / 2], [cx + sg * hw, yt - tn * hw + 0.06, cz - ls / 2], sh(col.glass, 1.3), [sg, 1, 0]));
+        }
+      } else {
+        info.roofY = wx ? (x, z) => Math.min(yt - tn * Math.abs(z - cz), yt - tn * (Math.abs(x - cx) - Lh)) : (x, z) => Math.min(yt - tn * Math.abs(x - cx), yt - tn * (Math.abs(z - cz) - Lh));
+        info.eaves = [0, 1, 2, 3];
+      }
+      info.eaveY = yb; info.ohU = oh; return info;
+    }
+    if (rt === "pult") {
+      const oh = p.overhang, yf = H - tn * oh, yk = H + tn * (D + oh);
+      gR.quad([t.x0 - oh, yf, t.z1 + oh], [t.x1 + oh, yf, t.z1 + oh], [t.x1 + oh, yk, t.z0 - oh], [t.x0 - oh, yk, t.z0 - oh], col.roof, [0, 1, 0.3]);
+      [-1, 1].forEach((sg) => gW.tri([cx + sg * W / 2, H, t.z1], [cx + sg * W / 2, H, t.z0], [cx + sg * W / 2, H + tn * D, t.z0], col.facade, [sg, 0, 0]));
+      gW.quad([t.x0, H, t.z0], [t.x1, H, t.z0], [t.x1, H + tn * D, t.z0], [t.x0, H + tn * D, t.z0], col.facade, [0, 0, -1]);
+      info.roofY = (x, z) => H + tn * (t.z1 - z); info.eaves = [0]; info.eaveY = yf; info.ohU = oh; return info;
+    }
+    if (rt === "mansarde") {
+      const mh = Math.min(3.2, fh * 1.05), st = Math.tan(72 * DEG), ins = mh / st, oh = Math.min(p.overhang, 0.35), yb = H - st * oh;
+      const ix0 = t.x0 + ins, ix1 = t.x1 - ins, iz0 = t.z0 + ins, iz1 = t.z1 - ins;
+      frustum([t.x0 - oh, t.x1 + oh, t.z0 - oh, t.z1 + oh], [ix0, ix1, iz0, iz1], yb, H + mh, sh(col.roof, 0.95), null);
+      const up = Math.tan(Math.min(p.pitch, 25) * DEG), hs = Math.max(0, Math.min(ix1 - ix0, iz1 - iz0) / 2), Lh = Math.abs((ix1 - ix0) - (iz1 - iz0)) / 2, yt = H + mh + up * hs;
+      frustum([ix0, ix1, iz0, iz1], (ix1 - ix0) >= (iz1 - iz0) ? [cx - Lh, cx + Lh, cz, cz] : [cx, cx, cz - Lh, cz + Lh], H + mh, yt, col.roof, null);
+      if (det) [0, 2].forEach((s) => {
+        const F = FAC[s];
+        for (let b = 0; b < t.nbx; b++) {
+          const bcx = (b + 0.5) * bw, gw = Math.min(1.1, bw * 0.4), v0 = H + 0.45, v1 = Math.min(H + mh - 0.35, v0 + 1.4), wf = -(v0 - 0.1 - H) / st + 0.05;
+          fbox(gW, F, bcx - gw / 2 - 0.12, bcx + gw / 2 + 0.12, v0 - 0.1, v1 + 0.15, -ins, wf, sh(col.roof, 0.9), 1);
+          fq(gG, F, bcx - gw / 2, v0, bcx + gw / 2, v1, wf + 0.01, glassCol(rng(hash(seedW, 5000 + s * 100 + b))(), 0.5));
+          fbox(gT, F, bcx - gw / 2 - 0.16, bcx + gw / 2 + 0.16, v1 + 0.15, v1 + 0.27, -ins, wf + 0.1, col.accent, 1);
+        }
+      });
+      /* Höhe des Daches über einem Punkt (Hotfix v0.13: Schornsteine stehen jetzt über dem oberen Dachteil) */
+      info.roofY = (x, z) => { const de = Math.min(W / 2 - Math.abs(x - cx), D / 2 - Math.abs(z - cz)); return de < ins ? H + st * Math.max(0, de) : Math.min(yt, H + mh + up * (de - ins)); };
+      info.eaves = [0, 1, 2, 3]; info.eaveY = yb; info.ohU = oh; return info;
+    }
+    if (rt === "tonne") {   /* Tonnendach: Kreisbogen über die Breite, First entlang Z */
+      const r = barrelRise(p, W), Rr = (W * W / 4 + r * r) / (2 * r), yc = H + r - Rr, n = det ? 16 : 9, oh = p.overhang, pts = [];
+      for (let k = 0; k <= n; k++) { const x = -W / 2 + W * k / n; pts.push([cx + x, yc + Math.sqrt(Math.max(0, Rr * Rr - x * x))]); }
+      for (let k = 0; k < n; k++) {
+        const a = pts[k], b = pts[k + 1], nd = [(a[0] + b[0]) / 2 - cx, (a[1] + b[1]) / 2 - yc, 0];
+        gR.quad([a[0], a[1], t.z1 + oh], [b[0], b[1], t.z1 + oh], [b[0], b[1], t.z0 - oh], [a[0], a[1], t.z0 - oh], col.roof, nd);
+      }
+      [t.z1, t.z0].forEach((z, i) => { const c = [cx, H, z]; for (let k = 0; k < n; k++) gW.tri(c, [pts[k][0], pts[k][1], z], [pts[k + 1][0], pts[k + 1][1], z], col.facade, [0, 0, i ? -1 : 1]); });
+      if (p.skylights > 0) {
+        const ls = (D - 2) * p.skylights, k0 = Math.floor(n / 2) - 1;
+        if (ls > 0.5) for (let k = k0; k < k0 + 2; k++) { const a = pts[k], b = pts[k + 1], nd = [(a[0] + b[0]) / 2 - cx, (a[1] + b[1]) / 2 - yc, 0], e = V.mul(V.norm(nd), 0.06); gG.quad([a[0] + e[0], a[1] + e[1], cz + ls / 2], [b[0] + e[0], b[1] + e[1], cz + ls / 2], [b[0] + e[0], b[1] + e[1], cz - ls / 2], [a[0] + e[0], a[1] + e[1], cz - ls / 2], sh(col.glass, 1.3), nd); }
+      }
+      info.roofY = (x) => yc + Math.sqrt(Math.max(0, Rr * Rr - (x - cx) * (x - cx))); info.eaves = [1, 3]; info.eaveY = H; return info;
+    }
+    if (rt === "shed") {   /* Sheddach: Zähne entlang Z, senkrechte Glasflächen nach hinten */
+      const n = Math.max(1, Math.round(D / bw)), dz = D / n, r = dz * tn;
+      for (let i = 0; i < n; i++) {
+        const za = t.z1 - i * dz, zb = za - dz;
+        gR.quad([t.x0, H, za], [t.x1, H, za], [t.x1, H + r, zb], [t.x0, H + r, zb], col.roof, [0, 1, 0.4]);
+        gG.quad([t.x0, H, zb], [t.x1, H, zb], [t.x1, H + r, zb], [t.x0, H + r, zb], sh(col.glass, 1.15), [0, 0, -1]);
+        if (det) for (let x = t.x0 + bw; x < t.x1 - 0.1; x += bw) gT.box(x - 0.04, H, zb - 0.06, x + 0.04, H + r, zb, col.frame, 0);
+        [t.x0, t.x1].forEach((x, j) => gW.tri([x, H, za], [x, H, zb], [x, H + r, zb], col.facade, [j ? 1 : -1, 0, 0]));
+      }
+      info.roofY = (x, z) => { const q = (t.z1 - z) / dz; return H + r * (q - Math.floor(q)); }; info.eaves = [1, 3]; info.eaveY = H; return info;
+    }
+    return info;
+  }
 
-  /* ---------- Feuerleiter ---------- */
+  /* ---------- Stufen bauen ---------- */
+  const ROOF = [];
+  T.forEach((t) => {
+    const FAC = facOf(t); t.FAC = FAC;
+    if (t.kind === "hall") hallBase(t, FAC);
+    else { if (t.i === 0) blockGF(t, FAC); blockUpper(t, FAC); }
+    if (t.i > 0) gW.quad([t.x0, t.y0 - 0.01, t.z1], [t.x1, t.y0 - 0.01, t.z1], [t.x1, t.y0 - 0.01, t.z0], [t.x0, t.y0 - 0.01, t.z0], sh(col.facade, 0.8), [0, -1, 0]);
+    if (t.top) ROOF[t.i] = roofTop(t, FAC);
+    else { flatRoof(t, FAC, p.terrace); ROOF[t.i] = { roofY: () => t.y1, eaves: [0, 1, 2, 3], eaveY: t.y1, ohU: 0, flat: true, terrace: true }; }
+  });
+
+  /* ---------- Feuerleiter (Block-Basis) ---------- */
   if (fireOn) {
-    const F = FAC[fireSide], u0 = fireSb * bw + 0.15, u1 = (fireSb + 2) * bw - 0.15, pd = 1.25, fc = col.fire;
+    const F = T0.FAC[fireSide], u0 = fireSb * bw + 0.15, u1 = (fireSb + 2) * bw - 0.15, pd = 1.25, fc = col.fire, NF = T0.nf;
+    HOLES[0][fireSide].push([u0 - 0.25, u1 + 0.25]);
     const lv = (f) => gfH + (f - 1) * fh;
     for (let f = 1; f < NF; f++) {
       const y = lv(f);
@@ -576,24 +789,57 @@ function build(p) {
       [wa, wb].forEach((w) => gM.beam(F.P(ua, yA, w), F.P(ub, yB, w), side, 0.04, 0.2, fc));
       if (det) {
         const n = Math.max(4, Math.round((yB - yA) / 0.22));
-        for (let k = 1; k < n; k++) { const t = k / n, u = ua + (ub - ua) * t, y = yA + (yB - yA) * t; fbox(gM, F, u - 0.11, u + 0.11, y - 0.03, y, wa, wb, fc, 1); }
+        for (let k = 1; k < n; k++) { const q = k / n, u = ua + (ub - ua) * q, y = yA + (yB - yA) * q; fbox(gM, F, u - 0.11, u + 0.11, y - 0.03, y, wa, wb, fc, 1); }
       } else gM.quad(F.P(ua, yA, wa), F.P(ub, yB, wa), F.P(ub, yB, wb), F.P(ua, yA, wb), fc, Y);
       gM.beam(F.P(ua, yA + 0.95, wb), F.P(ub, yB + 0.95, wb), side, 0.035, 0.035, fc);
     }
-    /* Leiter nach unten (endet über dem Gehweg) und zum Dach */
     const ladder = (u, ya, yb, w) => {
       [u - 0.22, u + 0.22].forEach((x) => fbox(gM, F, x - 0.02, x + 0.02, ya, yb, w - 0.02, w + 0.02, fc, 0));
       const n = Math.round((yb - ya) / (det ? 0.3 : 0.6)); for (let k = 1; k < n; k++) { const y = ya + (yb - ya) * k / n; fbox(gM, F, u - 0.22, u + 0.22, y - 0.015, y + 0.015, w - 0.015, w + 0.015, fc, 0); }
     };
     ladder(u0 + 0.6, Math.max(1.8, gfH - 2.0), gfH + 0.9, pd - 0.25);
-    if (rt === "flach") ladder(u1 - 0.6, lv(NF - 1), H + p.parapet + 0.9, pd * 0.25);
+    const R0 = ROOF[0];
+    if (R0.flat) ladder(u1 - 0.6, lv(NF - 1), T0.y1 + (R0.terrace && p.terrace !== "attika" ? 0 : p.parapet) + 0.9, pd * 0.25);
   }
 
-  /* ---------- Dach-Assets ---------- */
-  const RA = rng(hash(seedW, 9));
-  if (rt === "flach") {
-    const m = 0.9, gx0 = -W / 2 + m, gz0 = -D / 2 + m, cw = 0.5, nx = Math.max(0, Math.floor((W - 2 * m) / cw)), nz = Math.max(0, Math.floor((D - 2 * m) / cw));
+  /* ---------- Regenrinnen und Fallrohre (Hotfix v0.13: nur an freien Stellen, nie durch Fenster oder Türen) ---------- */
+  if (p.gutters) {
+    const pr = 0.055, n = det ? 6 : 4, mc = col.metal, pe = Math.round(p.pipeEvery);
+    const freeU = (hs, u, len, span) => {
+      const ok = (x) => x > 0.18 && x < len - 0.18 && !hs.some((h) => x + 0.1 > h[0] && x - 0.1 < h[1]);
+      if (ok(u)) return u;
+      for (let d = 0.05; d <= span + 1e-6; d += 0.05) { if (ok(u - d)) return u - d; if (ok(u + d)) return u + d; }
+      return null;
+    };
+    T.forEach((t) => {
+      const R = ROOF[t.i], base = t.i === 0 ? 0 : t.y0, below = T[t.i - 1];
+      for (let s = 0; s < 4; s++) {
+        if (R.eaves.indexOf(s) < 0) continue;
+        const F = t.FAC[s], nb = nbOf(t, s), len = F.len, cand = [], us = [];
+        if (!R.flat || s % 2 === 0) cand.push([0.32, 0.45], [len - 0.32, 0.45]);
+        if (pe > 0) for (let k = pe; k < nb; k += pe) cand.push([k * bw, bw * 0.48]);
+        cand.forEach(([u, span]) => { const v = freeU(HOLES[t.i][s], u, len, span); if (v != null && !us.some((q) => Math.abs(q - v) < 0.6)) us.push(v); });
+        const flat = R.flat, top = flat ? t.y1 - 0.3 : R.eaveY - 0.1, wt = flat ? 0.12 : R.ohU + 0.06;
+        if (!flat) fbox(gM, F, -R.ohU, len + R.ohU, R.eaveY - 0.15, R.eaveY - 0.02, R.ohU - 0.02, R.ohU + 0.13, mc, 0);
+        us.forEach((u) => {
+          let bot = base;
+          if (below) { const q = F.P(u, 0, 0.35); if (!(q[0] > below.x0 && q[0] < below.x1 && q[2] > below.z0 && q[2] < below.z1)) bot = 0; }
+          if (flat) fbox(gM, F, u - 0.16, u + 0.16, t.y1 - 0.3, t.y1 - 0.02, 0, 0.24, sh(mc, 0.9));
+          const pts = [F.P(u, top, wt), F.P(u, top - 0.35, 0.13), F.P(u, bot + 0.32, 0.13), F.P(u, bot + 0.06, 0.32)];
+          if (wt <= 0.14) pts.splice(0, 2, F.P(u, top, 0.13));
+          gM.pipe(pts, pr, n, mc);
+          if (det) for (let y = bot + 1.2; y < top - 0.6; y += 2.4) fbox(gM, F, u - 0.07, u + 0.07, y, y + 0.05, 0, 0.13, sh(mc, 0.8));
+        });
+      }
+    });
+  }
+
+  /* ---------- Dach-Assets (oberste Stufe) ---------- */
+  const RA = rng(hash(seedW, 9)), RT = ROOF[topT.i], blockTop = topT.kind === "block";
+  if (RT.flat) {
+    const m = 0.9, gx0 = topT.x0 + m, gz0 = topT.z0 + m, cw = 0.5, nx = Math.max(0, Math.floor((topT.W - 2 * m) / cw)), nz = Math.max(0, Math.floor((topT.D - 2 * m) / cw));
     const occ = new Uint8Array(nx * nz);
+    const mark = (ix, iz, ax, az) => { for (let a = 0; a < ax; a++) for (let c = 0; c < az; c++) occ[(iz + c) * nx + ix + a] = 1; };
     const place = (sx, sz, tries) => {
       const ax = Math.ceil(sx / cw), az = Math.ceil(sz / cw);
       if (ax > nx || az > nz) return null;
@@ -601,18 +847,19 @@ function build(p) {
         const ix = Math.floor(RA() * (nx - ax + 1)), iz = Math.floor(RA() * (nz - az + 1)); let ok = true;
         for (let a = 0; a < ax && ok; a++) for (let c = 0; c < az; c++) if (occ[(iz + c) * nx + ix + a]) { ok = false; break; }
         if (!ok) continue;
-        for (let a = 0; a < ax; a++) for (let c = 0; c < az; c++) occ[(iz + c) * nx + ix + a] = 1;
+        mark(ix, iz, ax, az);
         return [gx0 + (ix + ax / 2) * cw, gz0 + (iz + az / 2) * cw];
       }
       return null;
     };
-    const y0 = H;
-    if (p.roofHut) { const q = place(3.4, 2.8); if (q) {
+    const y0 = topT.y1;
+    if (p.spires > 0) { const ax = Math.ceil(2.4 / cw), sxs = p.spires > 1 ? [-topT.W * 0.22, topT.W * 0.22] : [0]; sxs.forEach((dx) => { const ix = Math.floor((topT.cx + dx - 1.2 - gx0) / cw), iz = Math.floor((topT.cz - 1.2 - gz0) / cw); if (ix >= 0 && iz >= 0 && ix + ax <= nx && iz + ax <= nz) mark(ix, iz, ax, ax); }); }
+    if (blockTop && p.roofHut) { const q = place(3.4, 2.8); if (q) {
       const [x, z] = q, hh = 2.7; gW.box(x - 1.5, y0, z - 1.2, x + 1.5, y0 + hh, z + 1.2, sh(col.facade, 0.95), 2);
       gT.box(x - 1.65, y0 + hh, z - 1.35, x + 1.65, y0 + hh + 0.14, z + 1.35, col.accent, 0);
       gT.box(x - 0.45, y0, z + 1.2, x + 0.45, y0 + 2.1, z + 1.24, col.door, 2);
     } }
-    if (p.waterTank) { const q = place(3.0, 3.0); if (q) {
+    if (blockTop && p.waterTank) { const q = place(3.0, 3.0); if (q) {
       const [x, z] = q, lh = 2.1, r = 1.3, th = 2.5, n = det ? 12 : 8;
       [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, c]) => gT.box(x + a * 0.95 - 0.08, y0, z + c * 0.95 - 0.08, x + a * 0.95 + 0.08, y0 + lh, z + c * 0.95 + 0.08, sh(WOOD, 0.7), 2));
       if (det) { gM.beam([x - 0.95, y0 + 0.3, z - 0.95], [x + 0.95, y0 + lh - 0.2, z + 0.95], [0, 1, 0], 0.04, 0.04, col.metal); gM.beam([x + 0.95, y0 + 0.3, z - 0.95], [x - 0.95, y0 + lh - 0.2, z + 0.95], [0, 1, 0], 0.04, 0.04, col.metal); }
@@ -621,6 +868,17 @@ function build(p) {
       if (det) [0.35, 1.25, 2.15].forEach((h) => gM.cyl([x, y0 + lh + 0.12 + h, z], [x, y0 + lh + 0.18 + h, z], r + 0.03, n, sh(col.metal, 0.6), false));
       gR.m.tube([[x, y0 + lh + 0.12 + th, z], [x, y0 + lh + 0.12 + th + 0.9, z]], [r + 0.1, 0.0], n, () => sh(WOOD, 0.75), { apex: true, cap: true });
     } }
+    if (!blockTop && p.skylights > 0) {   /* Lichtkuppeln auf dem Hallendach */
+      for (let x = topT.x0 + bw / 2; x < topT.x1 - 1; x += bw) for (let z = topT.z0 + 3; z < topT.z1 - 2; z += 4) {
+        if (RA() > p.skylights) continue;
+        const ix = Math.floor((x - 0.8 - gx0) / cw), iz = Math.floor((z - 0.8 - gz0) / cw); if (ix < 0 || iz < 0 || ix + 4 > nx || iz + 4 > nz) continue;
+        let free = true; for (let a = 0; a < 4 && free; a++) for (let c = 0; c < 4; c++) if (occ[(iz + c) * nx + ix + a]) { free = false; break; }
+        if (!free) continue; mark(ix, iz, 4, 4);
+        gT.box(x - 0.75, y0, z - 0.75, x + 0.75, y0 + 0.3, z + 0.75, col.accent, 2);
+        const a = [x - 0.7, y0 + 0.3, z - 0.7], b = [x + 0.7, y0 + 0.3, z - 0.7], c = [x + 0.7, y0 + 0.3, z + 0.7], d = [x - 0.7, y0 + 0.3, z + 0.7], tp = [x, y0 + 0.65, z], gc = sh(col.glass, 1.35);
+        gG.tri(a, b, tp, gc, [0, 1, -1]); gG.tri(b, c, tp, gc, [1, 1, 0]); gG.tri(c, d, tp, gc, [0, 1, 1]); gG.tri(d, a, tp, gc, [-1, 1, 0]);
+      }
+    }
     for (let i = 0; i < Math.round(p.acUnits); i++) { const q = place(1.5, 1.9); if (!q) break;
       const [x, z] = q, ac = sh(col.metal, 1.3), hh = 1.05;
       gM.box(x - 0.6, y0, z - 0.8, x + 0.6, y0 + hh, z + 0.8, ac, 2);
@@ -645,11 +903,12 @@ function build(p) {
     }
     if (p.solar > 0) {
       const tilt = 25 * DEG, pw = 1.0, pl = 1.65, ay = [0, Math.cos(tilt), -Math.sin(tilt)], az = [0, Math.sin(tilt), Math.cos(tilt)];
-      for (let iz = 0; iz + 4 <= nz; iz += 4) for (let ix = 0; ix + 2 <= nx; ix += 2) {
-        if (RA() > p.solar) continue;
+      /* Solarmodule in geschlossenen Reihen von hinten nach vorne, bis der gewünschte Anteil erreicht ist (seit v0.13) */
+      const target = Math.round(Math.floor(nz / 4) * Math.floor(nx / 2) * p.solar); let placed = 0;
+      for (let iz = 0; iz + 4 <= nz && placed < target; iz += 4) for (let ix = 0; ix + 2 <= nx && placed < target; ix += 2) {
         let free = true; for (let a = 0; a < 2 && free; a++) for (let c = 0; c < 4; c++) if (occ[(iz + c) * nx + ix + a]) { free = false; break; }
         if (!free) continue;
-        for (let a = 0; a < 2; a++) for (let c = 0; c < 4; c++) occ[(iz + c) * nx + ix + a] = 1;
+        mark(ix, iz, 2, 4); placed++;
         const x = gx0 + (ix + 1) * cw, z = gz0 + (iz + 2) * cw, c = [x, y0 + 0.45, z];
         gG.obox(c, [1, 0, 0], az, ay, pw / 2 - 0.03, 0.025, pl / 2, SOLAR, 0);
         if (det) { gM.box(x - 0.4, y0, z + 0.55, x - 0.35, y0 + 0.18, z + 0.6, col.metal, 2); gM.box(x + 0.35, y0, z + 0.55, x + 0.4, y0 + 0.18, z + 0.6, col.metal, 2); }
@@ -657,10 +916,22 @@ function build(p) {
     }
   }
   for (let i = 0; i < Math.round(p.chimneys); i++) {
-    const x = (RA() - 0.5) * Math.max(0, W - 2.4), z = (RA() - 0.5) * Math.max(0, D - 2.4), ry = Math.max(roofY(x - 0.35, z - 0.35), roofY(x + 0.35, z + 0.35), roofY(x - 0.35, z + 0.35), roofY(x + 0.35, z - 0.35));
-    const top = ry + (rt === "flach" ? 1.4 : 1.0), cc = sh(col.facade, 0.78);
-    gW.box(x - 0.35, H - 0.1, z - 0.35, x + 0.35, top, z + 0.35, cc, 2);
+    const x = topT.cx + (RA() - 0.5) * Math.max(0, topT.W - 2.4), z = topT.cz + (RA() - 0.5) * Math.max(0, topT.D - 2.4);
+    const ry = Math.max(RT.roofY(x - 0.35, z - 0.35), RT.roofY(x + 0.35, z + 0.35), RT.roofY(x - 0.35, z + 0.35), RT.roofY(x + 0.35, z - 0.35));
+    const top = ry + (RT.flat ? 1.4 : 1.0), cc = sh(col.facade, 0.78);
+    gW.box(x - 0.35, topT.y1 - 0.1, z - 0.35, x + 0.35, top, z + 0.35, cc, 2);
     gT.box(x - 0.42, top, z - 0.42, x + 0.42, top + 0.12, z + 0.42, col.accent, 0);
+  }
+  /* Antennenmasten auf der Spitze (seit v0.13) */
+  if (p.spires > 0) {
+    const xs = p.spires > 1 ? [-topT.W * 0.22, topT.W * 0.22] : [0], n = det ? 8 : 5;
+    xs.forEach((dx) => {
+      const x = topT.cx + dx, z = topT.cz, yb = RT.flat ? topT.y1 : RT.roofY(x, z) - 0.2, hh = p.spireH;
+      gM.box(x - 1.1, yb, z - 1.1, x + 1.1, yb + 1.2, z + 1.1, sh(col.metal, 0.7), 2);
+      gM.m.tube([[x, yb + 1.2, z], [x, yb + 1.2 + hh * 0.55, z], [x, yb + 1.2 + hh, z]], [Math.min(0.7, 0.08 + hh * 0.008), Math.min(0.4, 0.06 + hh * 0.005), 0.04], n, () => sh(col.metal, 1.15), { capEnd: true });
+      if (det) for (let k = 1; k < 5; k++) { const y = yb + 1.2 + hh * 0.18 * k; gM.cyl([x, y, z], [x, y + 0.25, z], Math.min(0.8, 0.14 + hh * 0.009) * (1 - 0.15 * k), n, sh(col.metal, 0.75), true); }
+      gT.box(x - 0.08, yb + 1.2 + hh, z - 0.08, x + 0.08, yb + 1.4 + hh, z + 0.08, hex2lin("#c0392b"), 0);
+    });
   }
 
   const parts = [
@@ -668,24 +939,37 @@ function build(p) {
     { name: "Glas", mesh: gG.m.finish(true), rough: 0.12, doubleSided: true },
     { name: "Rahmen und Details", mesh: gT.m.finish(true), rough: 0.75 },
     { name: "Dach", mesh: gR.m.finish(true), rough: 0.9, doubleSided: true },
-    { name: "Metall", mesh: gM.m.finish(true), rough: 0.45, metal: 0.35 }
+    { name: "Metall", mesh: gM.m.finish(true), rough: 0.45, metal: 0.35 },
+    { name: "Boden", mesh: gB.m.finish(true), rough: 0.95 }
   ];
   return { parts: parts.filter((q) => q.mesh.idx.length) };
 }
 
-/* Griffe in der 3D-Ansicht: hoch = Stockwerke, X = Breite, Z = Tiefe (in ganzen Achsen) */
+/* Griffe in der 3D-Ansicht: hoch = Stockwerke (bzw. Hallenhöhe), X = Breite, Z = Tiefe (in ganzen Achsen), je Stufe */
 function handles(p) {
-  const d = dims(p);
-  return [
-    { id: "floors", k: "floors", pos: [0, d.top + 0.5, 0], dir: [0, 1, 0], per: p.floorH, sym: false, color: 0x4f9a5b, l: L2("Stockwerke", "Floors") },
-    { id: "bays", k: "bays", pos: [d.W / 2 + 0.6, d.H, 0], dir: [1, 0, 0], per: p.bayW, sym: true, color: 0xc0574a, l: L2("Achsen Breite", "Bays width") },
-    { id: "baysZ", k: "baysZ", pos: [0, d.H, d.D / 2 + 0.6], dir: [0, 0, 1], per: p.bayW, sym: true, color: 0x4a74b8, l: L2("Achsen Tiefe", "Bays depth") }
-  ];
+  const L = layout(p), T = L.T, top = L.top, n = T.length - 1, out = [];
+  if (n > 0) out.push({ id: "floors", k: "t" + n + "F", pos: [top.cx, top.peak + 0.5, top.cz], dir: [0, 1, 0], per: p.floorH, sym: false, color: 0x4f9a5b, l: L2("Stockwerke Stufe " + n, "Floors setback " + n) });
+  else if (isHall(p)) out.push({ id: "floors", k: "hallH", pos: [0, top.peak + 0.5, 0], dir: [0, 1, 0], per: 0.5, step: 0.5, sym: false, color: 0x4f9a5b, l: L2("Hallenhöhe", "Hall height") });
+  else out.push({ id: "floors", k: "floors", pos: [0, top.peak + 0.5, 0], dir: [0, 1, 0], per: p.floorH, sym: false, color: 0x4f9a5b, l: L2("Stockwerke", "Floors") });
+  T.forEach((t) => {
+    const kx = t.i ? "t" + t.i + "X" : "bays", kz = t.i ? "t" + t.i + "Z" : "baysZ", lab = t.i ? " (" + t.i + ")" : "";
+    out.push({ id: kx, k: kx, pos: [t.x1 + 0.6, t.y1, t.cz], dir: [1, 0, 0], per: L.bw, sym: true, color: t.i ? 0xd98a7f : 0xc0574a, l: L2("Achsen Breite" + lab, "Bays width" + lab) });
+    out.push({ id: kz, k: kz, pos: [t.cx, t.y1, t.z1 + 0.6], dir: [0, 0, 1], per: L.bw, sym: true, color: t.i ? 0x86a5d6 : 0x4a74b8, l: L2("Achsen Tiefe" + lab, "Bays depth" + lab) });
+  });
+  return out;
+}
+
+/* Beim Wechsel des Haustyps passende Größen setzen (seit v0.13) */
+function onParam(k, p) {
+  if (k !== "btype") return false;
+  if (p.btype === "halle") Object.assign(p, { bayW: Math.max(p.bayW, 6), bays: Math.min(p.bays, 10), baysZ: Math.min(p.baysZ, 8), facade: "metall", tiers: 0 });
+  else if (p.bayW > 5) Object.assign(p, { bayW: 3.2, bays: 9, baysZ: 5 });
+  return true;
 }
 
 registerEditor({
-  id: "building", name: L2("Building Creator", "Building Creator"), version: "0.12",
-  desc: L2("Prozedurale Stadthäuser: Stockwerke und Achsen per Pfeil ziehen, Fassaden, Fenster, Balkone, Erdgeschoss, Dach, Regenrinnen, Feuerleitern.", "Procedural city buildings: drag arrows for floors and bays, facades, windows, balconies, ground floor, roof, gutters, fire escapes."),
+  id: "building", name: L2("Building Creator", "Building Creator"), version: "0.13",
+  desc: L2("Prozedurale Gebäude: Stadthäuser, Hochhäuser mit Abstufungen, Hallen und Hangars. Größe per Pfeil ziehen, Fassaden, Fenster, Balkone, Tore, Dach, Regenrinnen.", "Procedural buildings: city blocks, stepped high-rises, halls and hangars. Drag arrows for size, facades, windows, balconies, doors, roofs, gutters."),
   icon: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M10 58V14h30v44zM40 58V26h14v32z" fill="currentColor"/><g fill="var(--c-card)"><rect x="16" y="20" width="6" height="7" rx="1"/><rect x="28" y="20" width="6" height="7" rx="1"/><rect x="16" y="33" width="6" height="7" rx="1"/><rect x="28" y="33" width="6" height="7" rx="1"/><rect x="21" y="46" width="8" height="12" rx="1"/><rect x="44" y="32" width="6" height="6" rx="1"/><rect x="44" y="44" width="6" height="6" rx="1"/></g></svg>',
-  groups: [G.gen, G.size, G.fac, G.win, G.balc, G.gf, G.tech, G.roof, G.rass, G.col], params: PARAMS, presets: PRESETS, keep: ["seed", "detail"], build: build, handles: handles
+  groups: [G.gen, G.size, G.tiers, G.hall, G.fac, G.win, G.balc, G.gf, G.tech, G.roof, G.rass, G.col], params: PARAMS, presets: PRESETS, keep: ["seed", "detail"], build: build, handles: handles, onParam: onParam
 });
