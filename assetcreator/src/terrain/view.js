@@ -169,6 +169,6 @@ export function createTerrainView(host) {
     get painting() { return !!(drag && drag.mode === "paint"); },
     _cam(az, el, dist, t) { cam.az = az; cam.el = el; cam.dist = dist; if (t) cam.target.set(t[0], t[1], t[2]); updateCam(); },
     _project(x, y, z) { const v = new THREE.Vector3(lx(x), y, lz(z)).project(camera), r = cv.getBoundingClientRect(); return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height }; },
-    dispose() { disposed = true; cancelAnimationFrame(raf); ro.disconnect(); if (geo) geo.dispose(); mat.dispose(); renderer.dispose(); if (cv.parentNode) cv.parentNode.removeChild(cv); }
+    dispose() { disposed = true; cancelAnimationFrame(raf); ro.disconnect(); if (geo) geo.dispose(); mat.dispose(); renderer.dispose(); renderer.forceContextLoss();   /* Grafikspeicher sofort freigeben (seit v0.19) */ if (cv.parentNode) cv.parentNode.removeChild(cv); }
   });
 }

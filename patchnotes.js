@@ -1904,6 +1904,17 @@ window.PATCHNOTES = {
   ],
 
   assetcreator: [
+    { v: "0.19", t: "2026-12-15T17:35:00+01:00",
+      de: ["Schneller beim Wechseln: Wer ein Werkzeug verlässt, gibt jetzt alles frei – laufende Berechnungen (z. B. Erosion im Terrain Generator) werden sofort abgebrochen, die 3D-Ansicht samt Grafikspeicher wird geschlossen, Rückgängig-Verlauf, Zwischenergebnisse und Sitzungsdaten werden gelöscht. Danach läuft nichts mehr im Hintergrund, das nächste Werkzeug startet frisch.",
+        "Kein Zwischenspeichern mehr im Browser: Fortschritt lebt nur, solange das Werkzeug offen ist. Alte gespeicherte Stände früherer Versionen werden beim Start entfernt, eigene Vorlagen bleiben erhalten.",
+        "Speichern als Datei: „💾 Speichern“ legt den Stand auf deinem Computer ab (.acproject.json, beim Terrain Generator .acterrain.zip mit allen Kacheln, Pinseln und Masken), „📂 Laden“ holt ihn zurück. Der Terrain Generator hat die Knöpfe jetzt oben in der Leiste.",
+        "Beim Verlassen eines Werkzeugs mit ungespeicherten Änderungen erscheint eine Warnung mit drei Möglichkeiten: „Ohne Speichern schließen“, „Speichern und beenden“ oder „Abbrechen“ (auch Esc). Ohne Änderungen geht es direkt zurück ins Menü.",
+        "Auch beim Schließen oder Neuladen des Browser-Tabs warnt der Browser, solange etwas ungespeichert ist."],
+      en: ["Faster switching: leaving a tool now releases everything – running computations (e.g. erosion in the Terrain Generator) stop immediately, the 3D view and its graphics memory are closed, undo history, intermediate results and session data are cleared. Nothing keeps running in the background, the next tool starts fresh.",
+        "No more caching in the browser: progress only lives while the tool is open. Old saved states from earlier versions are removed on start, your own presets are kept.",
+        "Save as a file: \"💾 Save\" stores the state on your computer (.acproject.json, for the Terrain Generator .acterrain.zip with all tiles, brushes and masks), \"📂 Load\" brings it back. The Terrain Generator now has these buttons in the top bar.",
+        "When you leave a tool with unsaved changes, a warning offers three options: \"Close without saving\", \"Save and quit\" or \"Cancel\" (also Esc). Without changes you go straight back to the menu.",
+        "Closing or reloading the browser tab also warns while something is unsaved."] },
     { v: "0.18.5", t: "2026-12-15T15:45:00+01:00",
       de: ["Ganzer Asset Creator: Unten rechts ist nur noch ein Auge zu sehen. Ein Klick darauf zeigt Patchnotes und Bewertung, ein zweiter Klick klappt es wieder ein.",
         "Terrain Generator, Textur-Layer: Die Regler „Höhe ab“ und „Höhe bis“ reichen jetzt genau vom tiefsten bis zum höchsten Punkt des Geländes (bei 500 m Berg also bis 500 m) und haben feine Schritte. Ganz links bzw. ganz rechts bedeutet „keine Grenze“. Der Bereich passt sich an, wenn sich das Gelände ändert.",

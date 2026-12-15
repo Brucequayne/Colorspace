@@ -53,10 +53,8 @@ function defProject() {
     exp: { mesh: "1025", tex: 2048, offset: true, range: "projekt" }
   };
 }
-function loadProject() {
-  try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && o.v === 1 && Array.isArray(o.layers)) return Object.assign(defProject(), o); } catch (e) { /* leer */ }
-  return defProject();
-}
+/* Seit v0.19: kein Zwischenspeichern – jedes Öffnen startet neu, speichern = Projektdatei */
+function loadProject() { try { localStorage.removeItem(KEY); } catch (e) { /* leer */ } return defProject(); }
 
 let S = null;
 const tileKey = (t) => (t || S.P.tile).join(",");
@@ -141,7 +139,7 @@ async function evaluate() {
   S.busy = true; const t0 = performance.now();
   let lab = "";
   try {
-    const tick = async (f) => { status("⏳ " + T2("Berechne", "Computing") + " " + esc(lab) + " … " + Math.round(f * 100) + " %"); await new Promise((r) => setTimeout(r, 0)); if (my !== S.gen || !S) throw ABORT; };
+    const tick = async (f) => { if (!S || my !== S.gen) throw ABORT; status("⏳ " + T2("Berechne", "Computing") + " " + esc(lab) + " … " + Math.round(f * 100) + " %"); await new Promise((r) => setTimeout(r, 0)); if (!S || my !== S.gen) throw ABORT; };
     const res = await EN.evalStack(S.P.layers, { grid: S.grid, cache: S.cache, rasters: (id, kind) => rasterOrEmpty(kind, id, S.grid), version: verOf, tick: tick, label: (L) => { lab = L.name; } });
     if (my !== S.gen) throw ABORT;
     finish(res, performance.now() - t0);
@@ -182,13 +180,13 @@ function saveEdgesSoon() {
 }
 let projT = 0;
 function saveProjectSoon() { clearTimeout(projT); projT = setTimeout(saveProject, 300); }
-function saveProject() { if (!S) return; try { localStorage.setItem(KEY, JSON.stringify(S.P)); } catch (e) { toast(T2("Speichern im Browser fehlgeschlagen", "Saving in the browser failed"), true); } }
+function saveProject() { /* kein Zwischenspeichern mehr (seit v0.19); IndexedDB dient nur noch während der Sitzung für Nachbar-Kacheln */ }
 
 /* ---------- Rückgängig ---------- */
 const snapJ = () => JSON.stringify({ layers: S.P.layers, tlayers: S.P.tlayers, base: S.P.base, sizeX: S.P.sizeX, sizeZ: S.P.sizeZ, res: S.P.res, work: S.P.work, sel: S.P.sel });
 function commitJ() {
   const s = snapJ(); if (s === S.lastJ) return;
-  S.undo.push({ t: "json", a: S.lastJ, b: s }); S.redo = []; S.lastJ = s; trimUndo(); updUndo(); saveProjectSoon();
+  S.undo.push({ t: "json", a: S.lastJ, b: s }); S.redo = []; S.lastJ = s; S.changed = true; trimUndo(); updUndo(); saveProjectSoon();
 }
 function trimUndo() { let bytes = 0; for (let i = S.undo.length - 1; i >= 0; i--) { const u = S.undo[i]; bytes += u.t === "raster" ? u.old.byteLength + u.neu.byteLength : u.t === "all" ? (u.before ? u.before.byteLength : 0) + (u.after ? u.after.byteLength : 0) : 2000; if (bytes > 300e6 || S.undo.length - i > 80) { S.undo = S.undo.slice(i + 1); break; } } }
 function updUndo() { const r = S.root; r.querySelector("#tg-undo").disabled = !S.undo.length; r.querySelector("#tg-redo").disabled = !S.redo.length; }
@@ -323,7 +321,7 @@ function strokeEnd() {
   const data = raster(st.key.split(":")[0], st.key.split(":")[1]);
   if (st.created) S.undo.push({ t: "all", key: st.key, tile: tileKey(), w: g.nx, before: null, after: new data.constructor(data) });
   else S.undo.push({ t: "raster", key: st.key, tile: tileKey(), w: g.nx, R: st.R, old: st.created ? new data.constructor((st.R[2] - st.R[0] + 1) * (st.R[3] - st.R[1] + 1)) : subRect(st.old, g.nx, st.R), neu: subRect(data, g.nx, st.R), created: st.created });
-  S.redo = []; trimUndo(); updUndo();
+  S.redo = []; trimUndo(); updUndo(); S.changed = true;
   bump(st.key);
   if (st.tool !== "textur") evalSoon(350); else saveProjectSoon();
   if (st.created) render();
@@ -672,6 +670,7 @@ async function saveProjectFile() {
   const files = [{ name: "project.json", data: JSON.stringify({ format: "colorspace-terrain-project", v: 1, app: "Asset Creator " + AC.VERSION, project: S.P }, null, 1) }];
   try { const keys = await DB.keys(""); for (const k of keys) { const o = await DB.get(k); const meta = Object.assign({}, o); delete meta.data; delete meta.h; delete meta.n; delete meta.s; delete meta.w; delete meta.e; files.push({ name: "r/" + encodeURIComponent(k) + ".json", data: JSON.stringify(Object.assign(meta, { w: o.w, h: typeof o.h === "number" ? o.h : undefined })) }); ["data", "h", "n", "s", "w", "e"].forEach((f) => { if (o[f] instanceof ArrayBuffer) files.push({ name: "r/" + encodeURIComponent(k) + "." + f + ".bin", data: o[f] }); }); } } catch (e) { /* leer */ }
   Store.download(Store.safeName(S.P.name, "Terrain") + ".acterrain.zip", Store.zip(files), "application/zip");
+  if (S) { S.changed = false; toast(T2("Projekt gespeichert", "Project saved")); }
 }
 function unzip(buf) {
   const u8 = new Uint8Array(buf), dv = new DataView(buf), out = {}; let p = 0;
@@ -693,12 +692,13 @@ async function loadProjectFile(f) {
       ["data", "h", "n", "s", "w", "e"].forEach((fd) => { const b = files["r/" + m[1] + "." + fd + ".bin"]; if (b) o[fd] = b; });
       if (o.w && typeof o.w !== "number" && meta.w) o.w = o.w; await DB.put(k, o);
     }
-    S.P = Object.assign(defProject(), pj.project); saveProject();
+    S.P = Object.assign(defProject(), pj.project);
     await restart();
     toast(T2("Projekt geladen", "Project loaded"));
   } catch (e) { console.error(e); toast(T2("Datei konnte nicht gelesen werden", "File could not be read"), true); }
 }
 async function restart() {
+  S.changed = false;
   S.grid = gridFor(S.P); S.cache = new Map(); S.hasView = false; S.undo = []; S.redo = []; S.final = null; S.steps = []; S.lastJ = snapJ();
   S.root.querySelector("#tg-name").value = S.P.name || "";
   S.view.setWater(S.P.water.on, S.P.water.level); S.view.setWire(S.P.wire);
@@ -744,7 +744,7 @@ export function mount(host, api) {
   unmount();
   const st = document.createElement("style"); st.textContent = CSS; document.head.appendChild(st);
   host.innerHTML = '<div class="ace" style="height:100%"><header class="ac-top"><button type="button" class="acb gh" data-tgact="back">← <span>' + T2("Menü", "Menu") + '</span></button>' +
-    '<div class="ac-title"><div class="acm-ico">' + (api.icon || "") + '</div><span>Terrain Generator <small>Asset Creator v' + AC.VERSION + '</small></span></div><button type="button" class="acb pri" data-tgact="export">⬇ ' + T2("Exportieren", "Export") + '</button></header>' +
+    '<div class="ac-title"><div class="acm-ico">' + (api.icon || "") + '</div><span>Terrain Generator <small>Asset Creator v' + AC.VERSION + '</small></span></div><div style="display:flex;gap:8px"><button type="button" class="acb" data-pact="save" title="' + T2("Projekt als Datei speichern (.acterrain.zip)", "Save the project as a file (.acterrain.zip)") + '">💾 ' + T2("Speichern", "Save") + '</button><button type="button" class="acb" data-pact="load" title="' + T2("Projektdatei laden", "Load a project file") + '">📂 ' + T2("Laden", "Load") + '</button><button type="button" class="acb pri" data-tgact="export">⬇ ' + T2("Exportieren", "Export") + '</button></div></header>' +
     '<div class="ac-main"><aside class="ac-side"><div class="acp"><input type="text" id="tg-name" maxlength="60" placeholder="' + T2("Name des Geländes", "Terrain name") + '"><button type="button" class="acb" data-tgact="undo" id="tg-undo" title="Ctrl+Z">↶ ' + T2("Zurück", "Undo") + '</button><button type="button" class="acb" data-tgact="redo" id="tg-redo" title="Ctrl+Y">↷ ' + T2("Vor", "Redo") + '</button></div>' +
     '<div class="tg-tabs" role="tablist"><button type="button" data-ttab="geo">⛰ ' + T2("Gelände", "Terrain") + '</button><button type="button" data-ttab="tex">🎨 ' + T2("Texturen", "Textures") + '</button><button type="button" data-ttab="tile">▦ ' + T2("Kachel", "Tile") + '</button><button type="button" data-ttab="exp">⬇ ' + T2("Export", "Export") + '</button></div>' +
     '<div id="tg-panel"></div><input type="file" id="tg-file" accept=".zip,application/zip" hidden></aside><section class="ac-view"><div class="ac-cv" id="tg-cv"></div><div class="ac-tools"><button type="button" class="acb" data-tgact="fit">⌖ ' + T2("Ansicht", "View") + ' (F)</button></div>' +
@@ -754,19 +754,24 @@ export function mount(host, api) {
   view.onStroke = (ph, hit, ev) => { if (ph === "start") strokeStart(hit, ev); else if (ph === "move") strokeMove(hit); else strokeEnd(); };
   view.onHover = (hit) => { S.hover = hit; if (S.P.brush.tool && (S.P.tab === "geo" || S.P.tab === "tex")) S.view.setRing(hit, S.P.brush.r); else S.view.setRing(null); };
   host.addEventListener("click", onClick);
-  host.addEventListener("input", (e) => { if (e.target.id === "tg-name") { S.P.name = e.target.value; saveProjectSoon(); return; } onField(e.target, false); });
+  host.addEventListener("input", (e) => { if (e.target.id === "tg-name") { S.P.name = e.target.value; S.changed = true; return; } onField(e.target, false); });
   host.addEventListener("change", (e) => { if (e.target.id === "tg-file") { if (e.target.files[0]) loadProjectFile(e.target.files[0]); e.target.value = ""; return; } onField(e.target, true); });
   window.addEventListener("keydown", onKey);
-  restart();
+  DB.clear().catch(() => {}).then(() => { if (S) restart(); });   /* Reste einer alten Sitzung weg */
 }
+/* Verlassen (seit v0.19): Rechnungen abbrechen, Ansicht samt Grafikspeicher freigeben, Sitzungsdaten löschen */
 export function unmount() {
   if (!S) return;
-  clearTimeout(saveRT); clearTimeout(projT); clearTimeout(evalT); clearTimeout(edgeT);
-  saveRasters(); saveProject();
+  clearTimeout(saveRT); clearTimeout(projT); clearTimeout(evalT); clearTimeout(edgeT); clearTimeout(recT); clearTimeout(toastT);
+  S.gen++;
   window.removeEventListener("keydown", onKey);
   S.view.dispose(); if (S.style.parentNode) S.style.parentNode.removeChild(S.style);
-  S.host.innerHTML = ""; S = null;
+  S.host.innerHTML = ""; S.R.clear(); S.cache.clear(); S.undo = []; S.redo = []; S = null; ZERO = null;
+  EN.freeCaches();
+  DB.clear().catch(() => {}).then(() => { if (!S && DB.db) { DB.db.close(); DB.db = null; } });
+  try { localStorage.removeItem(KEY); } catch (e) { /* leer */ }
 }
-export function lastName() { try { const o = JSON.parse(localStorage.getItem(KEY)); return o ? o.name || "" : null; } catch (e) { return null; } }
+export function isDirty() { return !!(S && S.changed); }
+export function saveFile() { return S ? saveProjectFile() : Promise.resolve(); }
 export function _debug() { return S; }
 export const _api = { setLayers: (arr) => { S.P.layers = arr.map((q) => { const L = newLayer(q.type, q.seed); Object.assign(L.p, q.p || {}); if (q.blend) L.blend = q.blend; return L; }); S.P.sel.geo = S.P.layers[S.P.layers.length - 1].id; commitJ(); render(); return evaluate(); }, busy: () => S.busy, evaluate: () => evaluate(), exportHeights: () => exportHeights(), doExport: (k) => doExport(k), openTile: (t) => openTile(t), dab: (hit) => dab(hit), strokeStart: (h, e) => strokeStart(h, e || {}), strokeMove: (h) => strokeMove(h), strokeEnd: () => strokeEnd(), render: () => render(), history: (d) => history(d) };

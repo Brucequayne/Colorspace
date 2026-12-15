@@ -10,5 +10,5 @@ registerEditor({
   desc: L2("Gelände bis 8 × 8 km: Layer wie in Gaea (Gebirge, Dünen, Canyon, Erosion …), Pinsel, Texturen nach Hang, nahtlose Kacheln. Export als GLB, Höhenkarte und Texturen.",
     "Terrain up to 8 × 8 km: layers like in Gaea (mountains, dunes, canyon, erosion …), brushes, textures by slope, seamless tiles. Export as GLB, height map and textures."),
   params: [], groups: [],
-  app: { mount: (host, api) => App.mount(host, Object.assign({ icon: ICON }, api)), unmount: () => App.unmount(), lastName: () => App.lastName(), debug: () => ({ S: App._debug(), api: App._api }) }
+  app: { mount: (host, api) => App.mount(host, Object.assign({ icon: ICON }, api)), unmount: () => App.unmount(), isDirty: () => App.isDirty(), saveFile: () => App.saveFile(), debug: () => ({ S: App._debug(), api: App._api }) }
 });

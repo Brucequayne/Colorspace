@@ -8,6 +8,7 @@ import { L2, rng, hash, clamp, lerp } from "ac/core.js";
 const GR = [[1, 1], [-1, 1], [1, -1], [-1, -1], [1, 0], [-1, 0], [0, 1], [0, -1]];
 const F2 = 0.5 * (Math.sqrt(3) - 1), G2 = (3 - Math.sqrt(3)) / 6;
 const NOISE = new Map();
+export function freeCaches() { NOISE.clear(); }   /* beim Verlassen (seit v0.19) */
 export function simplex(seed) {
   seed = seed | 0; if (NOISE.has(seed)) return NOISE.get(seed);
   const r = rng(hash(seed, 9137)), a = new Uint8Array(256), p = new Uint8Array(512);

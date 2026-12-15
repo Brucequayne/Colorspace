@@ -11,8 +11,11 @@ import * as Store from "ac/store.js";
 addTexts({
   roll: L2("Würfeln", "Roll"), undo: L2("Rückgängig", "Undo"), redo: L2("Wiederholen", "Redo"), nw: L2("Neu", "New"),
   pname: L2("Asset-Name", "Asset name"), preset: L2("Vorlagen", "Presets"),
-  glb: L2("Als GLB exportieren", "Export as GLB"), psave: L2("Speichern", "Save"), pload: L2("Laden", "Load"),
+  glb: L2("Als GLB exportieren", "Export as GLB"), psave: L2("💾 Speichern", "💾 Save"), pload: L2("📂 Laden", "📂 Load"),
   psaveT: L2("Projekt als Datei speichern", "Save project as a file"), ploadT: L2("Projektdatei laden", "Load a project file"),
+  lvT: L2("Fortschritt verwerfen?", "Discard progress?"),
+  lvP: L2("Beim Verlassen wird nichts zwischengespeichert – deine Änderungen gehen verloren, wenn du sie nicht als Datei speicherst.", "Nothing is kept when you leave – your changes are lost unless you save them as a file."),
+  lvNo: L2("Ohne Speichern schließen", "Close without saving"), lvSave: L2("Speichern und beenden", "Save and quit"), lvCancel: L2("Abbrechen", "Cancel"),
   soon: L2("Kommt bald", "Coming soon"), start: L2("Starten", "Start"), last: L2("Zuletzt: {n}", "Last: {n}"), unnamed: L2("ohne Namen", "unnamed"),
   menu: L2("Menü", "Menu"), exit: L2("Color Space", "Color Space"),
   intro: L2("Baue eigene 3D-Assets mit Reglern und exportiere sie als GLB für Blender, Godot, Unity oder Unreal. Wähle einen Creator.", "Build your own 3D assets with sliders and export them as GLB for Blender, Godot, Unity or Unreal. Pick a creator."),
@@ -86,6 +89,10 @@ const CSS = `
 .ac-stat{position:absolute;left:10px;bottom:10px;font-size:12px;color:var(--c-soft);background:rgba(238,231,216,.88);padding:4px 11px;border-radius:999px;pointer-events:none}
 .ac-stat b{color:var(--c-ink);font-weight:600}.ac-stat .hot{color:var(--c-hot)}
 .ac-hint{position:absolute;left:12px;bottom:44px;font-size:12px;color:#6d6555;pointer-events:none;text-align:left;background:rgba(238,231,216,.7);padding:2px 9px;border-radius:999px}
+.acmodal{position:absolute;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(43,39,34,.38);padding:16px}
+.acmbox{background:var(--c-bg);border:1px solid var(--c-line);border-radius:18px;box-shadow:0 18px 50px rgba(0,0,0,.25);max-width:460px;width:100%;padding:20px 22px}
+.acmbox h3{margin:0 0 8px;font-size:19px}.acmbox p{margin:0 0 16px;color:var(--c-soft);font-size:14px;line-height:1.45}
+.acmbtns{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
 .ac-toast{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:var(--c-acc);color:var(--c-accink);font-weight:600;padding:7px 16px;border-radius:999px;opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap}
 .ac-toast.on{opacity:1}.ac-toast.err{background:var(--c-hot)}
 .acp{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px}
@@ -151,9 +158,8 @@ function shell() {
 }
 
 function menuHTML() {
-  const st = Store.load() || { projects: {} };
   const card = (e, ok) => {
-    const an = ok && e.app && e.app.lastName ? e.app.lastName() : null, pr = ok && (e.app ? (an != null ? { name: an } : null) : st.projects[e.id]), last = pr ? fmt(t("last"), { n: esc(pr.name || t("unnamed")) }) : "";
+    const last = "";
     return '<button type="button" class="acm-card"' + (ok ? ' data-open="' + e.id + '"' : " disabled") + '><div class="acm-ico">' + (e.icon || "") + '</div><h2>' + esc(tl(e.name)) + '</h2><p>' + esc(tl(e.desc || "")) + '</p>' +
       '<div class="acm-meta"><span>' + (ok ? last : "") + '</span>' + (ok ? '<span class="acm-go">' + t("start") + ' →</span>' : '<span class="acm-tag">' + t("soon") + '</span>') + '</div></button>';
   };
@@ -173,7 +179,7 @@ function toast(msg, err) {
 function snap() { return JSON.stringify(V.params); }
 function commit() {
   const s = snap(); if (V.hist[V.hi] === s) return;
-  V.hist = V.hist.slice(0, V.hi + 1); V.hist.push(s); if (V.hist.length > 120) V.hist.shift(); V.hi = V.hist.length - 1; updUndo();
+  V.hist = V.hist.slice(0, V.hi + 1); V.hist.push(s); V.dirty = true; if (V.hist.length > 120) V.hist.shift(); V.hi = V.hist.length - 1; updUndo();
 }
 function resetHist() { V.hist = [snap()]; V.hi = 0; updUndo(); }
 function updUndo() { V.root.querySelector("#ac-undo").disabled = V.hi <= 0; V.root.querySelector("#ac-redo").disabled = V.hi >= V.hist.length - 1; }
@@ -221,8 +227,9 @@ function rebuild(quick) {
   vp.setHandles(V.ed.handles ? V.ed.handles(V.params) : []);
   updBrush(); updExtras(); statLine(out.parts, performance.now() - t0, quick);
 }
-function saveNow() { if (!V || !V.ed || V.ed.app) return; const o = Store.load() || { projects: {} }; o.editor = V.ed.id; o.projects[V.ed.id] = { name: V.name, params: V.params }; if (!Store.save(o)) toast(t("nosave"), true); }
-function autosave() { clearTimeout(saveT); saveT = setTimeout(saveNow, 350); }
+/* Seit v0.19 kein Zwischenspeichern mehr: Fortschritt lebt nur im geöffneten Werkzeug, speichern = Projektdatei */
+function saveNow() { /* absichtlich leer */ }
+function autosave() { /* absichtlich leer */ }
 
 /* ---------- Griffe (seit v0.12) ---------- */
 function onHandle(h, d, ph) {
@@ -378,10 +385,12 @@ async function exportPack() {
 
 /* ---------- Bildschirme ---------- */
 function showMenu() {
-  closeApp();
-  if (V.ed && !V.ed.app) { clearTimeout(saveT); saveNow(); }
+  closeApp(); closeLeave();
   if (vp) { vp.dispose(); vp = null; }
-  V.ed = null; V.parts = null; panel = null; V.tool = null; V.meta = null; clearTimeout(V.finT);
+  /* alles vom Werkzeug freigeben (seit v0.19): nichts läuft im Hintergrund weiter */
+  clearTimeout(V.finT); V.pend = false;
+  V.ed = null; V.parts = null; panel = null; V.tool = null; V.meta = null; V.params = null; V.hist = []; V.hi = 0; V.pal = null; V.palAll = null; V.dirty = false;
+  const pv = V.root.querySelector("#ac-params"); if (pv) pv.innerHTML = "";
   const m = V.root.querySelector("#ac-menu"); m.innerHTML = menuHTML(); m.hidden = false; V.root.querySelector("#ac-edit").hidden = true;
 }
 /* App-Editoren (seit v0.18, z. B. Terrain Generator) bringen ihre eigene Oberfläche mit */
@@ -389,7 +398,7 @@ function openApp(ed) {
   V.root.querySelector("#ac-menu").hidden = true; V.root.querySelector("#ac-edit").hidden = true;
   let el = V.root.querySelector("#ac-app"); if (!el) { el = document.createElement("div"); el.id = "ac-app"; el.style.cssText = "flex:1;min-height:0;display:flex;flex-direction:column"; V.root.appendChild(el); }
   el.hidden = false; V.ed = ed; V.app = ed.app;
-  ed.app.mount(el, { back: showMenu, lang: AC.lang });
+  ed.app.mount(el, { back: () => requestLeave(), lang: AC.lang });
 }
 function closeApp() { if (!V.app) return; V.app.unmount(); V.app = null; const el = V.root.querySelector("#ac-app"); if (el) { el.hidden = true; el.innerHTML = ""; } }
 function openEditor(id, params, name) {
@@ -400,9 +409,8 @@ function openEditor(id, params, name) {
   if (!vp) vp = createViewport(V.root.querySelector("#ac-cv"));
   V.root.querySelectorAll("[data-opt]").forEach((c) => vp.setOpt(c.dataset.opt, c.checked));
   V.ed = ed;
-  const saved = (Store.load() || { projects: {} }).projects[id];
-  V.params = sanitize(ed, params || (saved && saved.params));
-  V.name = name != null ? name : (saved && saved.name) || "";
+  V.params = sanitize(ed, params || null);
+  V.name = name != null ? name : ""; V.dirty = false;
   V.root.querySelector("#ac-name").value = V.name;
   V.root.querySelector("#ac-title").innerHTML = '<div class="acm-ico">' + (ed.icon || "") + '</div><span>' + esc(tl(ed.name)) + ' <small>Asset Creator v' + AC.VERSION + '</small></span>';
   panel = createPanel(V.root.querySelector("#ac-params"), ed, V.params, {
@@ -439,7 +447,7 @@ async function doExport() {
   Store.download(fileBase() + ".glb", buf, "model/gltf-binary"); toast(t("exported") + " · " + (buf.byteLength / 1024).toFixed(0) + " KB");
 }
 function onAct(a) {
-  if (a === "menu") showMenu();
+  if (a === "menu") requestLeave();
   else if (a === "glb") doExport();
   else if (a === "undo") goHist(-1); else if (a === "redo") goHist(1);
   else if (a === "fit") vp && vp.fit();
@@ -450,9 +458,31 @@ function onAct(a) {
   else if (a === "palRoll") { V.pal.salt = 1 + Math.floor(Math.random() * 99999); schedule(); }
   else if (a === "palZip") exportPack();
   else if (a === "new") { V.params = defaultsOf(V.ed); panel.sync(V.params); commit(); schedule(); (V.fitNext = true); }
-  else if (a === "psave") Store.download(fileBase() + ".acproject.json", Store.projectText(V.ed.id, V.name, V.params, AC.VERSION), "application/json");
+  else if (a === "psave") saveFile();
   else if (a === "pload") V.root.querySelector("#ac-file").click();
 }
+function saveFile() { Store.download(fileBase() + ".acproject.json", Store.projectText(V.ed.id, V.name, V.params, AC.VERSION), "application/json"); V.dirty = false; toast(t("exported") + " · " + fileBase() + ".acproject.json"); }
+/* Werkzeug verlassen (seit v0.19): bei Änderungen fragen – ohne Speichern schließen, speichern und beenden, abbrechen */
+function isDirty() { if (!V || !V.ed) return false; if (V.app) return !!(V.app.isDirty && V.app.isDirty()); return !!V.dirty; }
+function closeLeave() { const m = V && V.root.querySelector("#ac-leave"); if (m) m.remove(); }
+function requestLeave(next) {
+  next = next || showMenu;
+  if (!isDirty()) { next(); return; }
+  closeLeave();
+  const m = document.createElement("div"); m.className = "acmodal"; m.id = "ac-leave"; m.setAttribute("role", "dialog"); m.setAttribute("aria-modal", "true");
+  m.innerHTML = '<div class="acmbox"><h3>' + t("lvT") + '</h3><p>' + t("lvP") + '</p><div class="acmbtns"><button type="button" class="acb" data-lv="cancel">' + t("lvCancel") + '</button><button type="button" class="acb" data-lv="no">' + t("lvNo") + '</button><button type="button" class="acb pri" data-lv="save">💾 ' + t("lvSave") + '</button></div></div>';
+  V.root.appendChild(m);
+  m.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-lv]"); if (!b && e.target !== m) return;
+    const a = b ? b.dataset.lv : "cancel";
+    if (a === "cancel") { closeLeave(); return; }
+    if (a === "save") { try { if (V.app) { if (V.app.saveFile) await V.app.saveFile(); } else saveFile(); } catch (er) { toast(String(er.message || er), true); return; } }
+    closeLeave(); next();
+  });
+  m.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); closeLeave(); } });
+  m.querySelector('[data-lv="save"]').focus();
+}
+function onUnload(e) { if (isDirty()) { e.preventDefault(); e.returnValue = ""; } }
 function loadFile(f) {
   if (!f) return;
   const rd = new FileReader();
@@ -461,8 +491,7 @@ function loadFile(f) {
     try {
       const o = Store.parseProject(String(rd.result));
       if (!editorById(o.editor)) { toast(fmt(t("badEd"), { e: o.editor }), true); return; }
-      if (V.ed) saveNow();
-      openEditor(o.editor, o.params, o.name); autosave();
+      openEditor(o.editor, o.params, o.name);
     } catch (e) { toast(t("badFile"), true); }
   };
   rd.readAsText(f);
@@ -506,17 +535,18 @@ export function mount(el, lang, stamp) {
     else if (k.indexOf("sp:") === 0) { V.pal.spread[k.slice(3)] = +e.target.value; const sp = e.target.parentNode.querySelector(".acpv"); if (sp) sp.textContent = e.target.value; }
     schedule();
   });
-  V.root.querySelector("#ac-name").addEventListener("input", (e) => { V.name = e.target.value; autosave(); });
+  V.root.querySelector("#ac-name").addEventListener("input", (e) => { V.name = e.target.value; V.dirty = true; });
   V.root.querySelector("#ac-upname").addEventListener("keydown", (e) => { if (e.key === "Enter") addUserPreset(); });
-  window.addEventListener("keydown", onKey);
+  window.addEventListener("keydown", onKey); window.addEventListener("beforeunload", onUnload);
+  /* alte Zwischenstände aus früheren Versionen entfernen (eigene Vorlagen bleiben) */
+  const old = Store.load(); if (old && (old.projects || old.editor)) { delete old.projects; delete old.editor; Store.save(old); }
   showMenu();
 }
 
 export function unmount() {
   if (!V) return;
   closeApp();
-  if (V.ed && !V.ed.app) { clearTimeout(saveT); saveNow(); }
-  window.removeEventListener("keydown", onKey);
+  window.removeEventListener("keydown", onKey); window.removeEventListener("beforeunload", onUnload);
   clearTimeout(saveT); clearTimeout(toastT); if (vp) vp.dispose(); vp = null; panel = null;
   if (V.style && V.style.parentNode) V.style.parentNode.removeChild(V.style);
   document.documentElement.style.overflow = V.ov || "";

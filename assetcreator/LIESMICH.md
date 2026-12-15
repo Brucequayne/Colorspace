@@ -113,3 +113,8 @@ Building Creator (modulare Häuser), Car Creator (aus Raycrr `carmesh.js`/`carba
 - **Terrain, Textur-Layer:** `heightRange()` liefert Bereich und Schrittweite aus dem aktuellen Gelände; „ab“ ganz links speichert −9999, „bis“ ganz rechts 9999 (= keine Grenze). Panel wird neu gezeichnet, wenn sich der Bereich ändert.
 - **Terrain, Wasserfluss (`waterDab`):** Tropfen werden nur verfolgt (Fluss-Menge `F`, Endpunkte `DEP`), dann wird `F` auf Rinnenbreite weichgezeichnet und als Abtrag `amt·(1−e^(−F·Breite/Sättigung))·Gefälle` abgezogen (Abtrag leicht geglättet); 55 % des Volumens landet als weicher Fächer an den Endpunkten.
 
+## v0.19 (15.12.2026): Freigeben beim Verlassen, Speichern nur als Datei
+- **Kein Autosave mehr:** `saveNow()`/`autosave()` in main.js sind leer; beim Start werden `projects`/`editor` aus `colorspace-assetcreator-v1` entfernt (eigene Vorlagen bleiben). Terrain: `loadProject()` startet immer neu, localStorage-Schlüssel wird gelöscht, IndexedDB nur noch während der Sitzung (Nachbar-Kacheln) und beim Öffnen/Verlassen geleert.
+- **Verlassen:** `requestLeave(next)` prüft `isDirty()` (`V.dirty` wird in `commit()` und beim Namen gesetzt, beim Speichern zurückgesetzt; App-Editoren liefern `app.isDirty()` und `app.saveFile()`). Dialog `#ac-leave` mit `data-lv="cancel|no|save"`, Esc = Abbrechen. `beforeunload` warnt bei ungespeicherten Änderungen.
+- **Freigeben:** `showMenu()` setzt Parameter, Verlauf, Palette auf null; beide Ansichten rufen nach `renderer.dispose()` auch `forceContextLoss()` (WebGL-Kontext sofort frei). Terrain-`unmount()` erhöht `S.gen` (laufende Auswertung bricht am nächsten Takt ab), leert Raster, Cache, Undo, `EN.freeCaches()`, schließt die Datenbank.
+
