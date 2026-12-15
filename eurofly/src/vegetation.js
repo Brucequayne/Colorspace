@@ -8,6 +8,7 @@ import { LODG, LOD_DATEI, lodLaden } from "ef/veglod.js";
 import { ProcVeg } from "ef/procveg.js";
 
 // sp = Mindestabstand, col = Kollisionsradius bei Größe 1 (0 = keine Kollision; bei Bäumen nur der Stamm), blades = Gras aus Halmen
+export const VEG_Q = { high: 1, mid: 0.6, low: 0.3 };   /* Grafikeinstellung Vegetationsdichte (v0.23): Anteil der Pflanzen, der gezeichnet wird */
 export const TYPES = {
   pine: { n: L2("Kiefer", "Pine"), sp: 2.6, shadow: true, sway: 1, col: 0.28 },
   fir: { n: L2("Tanne", "Fir"), sp: 2.4, shadow: true, sway: 0.8, col: 0.24 },
@@ -72,9 +73,13 @@ export class Vegetation {
     Object.keys(TYPES).forEach((t) => { this.inst[t] = []; });
     /* LOD (seit v0.15.5): Modus und Modelle; die Dateien laden im Hintergrund, danach werden betroffene Typen neu gebaut */
     this.proc = new ProcVeg(this, TYPES);   /* prozedurale Vegetation aus der Bodenart (v0.19) */
+    this.q = 1;   /* Vegetationsdichte der Grafikeinstellung (v0.23): 1 = Hoch (wie in der Karte), Mittel/Niedrig zeigen nur einen festen Anteil */
     this.lodMode = "mid"; this.lodD = { value: LOD_ENTF.mid }; this.lodReady = false; this.lodKey = null;
     lodLaden().then((n) => { this.lodReady = n > 0; this.proc.reset(); Object.keys(TYPES).forEach((t) => { if ((LODT[t] || TYPES[t].lodOnly) && this.inst[t].length) this.dirty[t] = true; }); });
   }
+  setQ(q) { q = clamp(+q || 1, 0.05, 1); if (q === this.q) return; this.q = q; this.refresh(true); this.proc.reset(); }
+  /* bleibt Instanz k bei der Dichte q sichtbar? Fester Zufall aus der Lage: beim Umschalten verschwinden immer dieselben Pflanzen */
+  keepI(a, k) { if (this.q >= 1) return true; const h = Math.sin(a[k] * 12.9898 + a[k + 1] * 78.233) * 43758.5453; return h - Math.floor(h) < this.q; }
   /* Objekt-Detail der Grafikeinstellung: low = nur LOD, mid = LOD ab 1 km, high = LOD ab 4 km */
   setLod(m) {
     if (!(m in LOD_ENTF)) m = "mid"; if (m === this.lodMode) return; this.lodMode = m; this.lodD.value = LOD_ENTF[m]; this.lodKey = null; this.culled = null;
@@ -237,9 +242,10 @@ export class Vegetation {
     if (!n) { this.meshes[t] = null; return; }
     if (TYPES[t].sp < BIG) { this.buildTiles(t); return; }
     if ((LODT[t] || TYPES[t].lodOnly) && (this.lodReady || TYPES[t].lodOnly)) { this.buildLod(t); return; }
-    const m = new THREE.InstancedMesh(this.geoOf(t), this.matOf(t), n), T = this.world.terrain, mx = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), sc = new THREE.Vector3(), p = new THREE.Vector3();
-    for (let i = 0; i < n; i++) {
-      const k = i * 4; orient(q, t, a[k + 2]); sc.setScalar(a[k + 3]);
+    const ks = []; for (let k = 0; k < a.length; k += 4) if (this.keepI(a, k)) ks.push(k); if (!ks.length) { this.meshes[t] = null; return; }
+    const m = new THREE.InstancedMesh(this.geoOf(t), this.matOf(t), ks.length), T = this.world.terrain, mx = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), sc = new THREE.Vector3(), p = new THREE.Vector3();
+    for (let i = 0; i < ks.length; i++) {
+      const k = ks[i]; orient(q, t, a[k + 2]); sc.setScalar(a[k + 3]);
       p.set(a[k], T.heightAt(a[k], a[k + 1]) - 0.08 * a[k + 3], a[k + 1]); mx.compose(p, q, sc); m.setMatrixAt(i, mx);
     }
     m.castShadow = TYPES[t].shadow; m.receiveShadow = true; m.computeBoundingSphere();
@@ -249,7 +255,7 @@ export class Vegetation {
   // Nur-LOD-Typen („_l“) und die Einstellung „niedrig“ bauen nur das LOD. Welches gezeigt wird, entscheidet cull() nach Kamera-Entfernung.
   buildLod(t, only, keep) {
     const a = this.inst[t], T = this.world.terrain, B = new Map(), list = keep ? keep.slice() : [], base = TYPES[t].lodOnly || t, nurLod = !!TYPES[t].lodOnly || this.lodMode === "low";
-    for (let k = 0; k < a.length; k += 4) { const key = this.tk(a[k], a[k + 1], LOD_TILE); if (only && !only.has(key)) continue; let l = B.get(key); if (!l) B.set(key, (l = [])); l.push(k); }
+    for (let k = 0; k < a.length; k += 4) { const key = this.tk(a[k], a[k + 1], LOD_TILE); if (only && !only.has(key)) continue; if (!this.keepI(a, k)) continue; let l = B.get(key); if (!l) B.set(key, (l = [])); l.push(k); }
     const mx = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3(), lg = LODG[base];
     B.forEach((l, key) => {
       const cx = (Math.floor(key / 1024) - 512 + 0.5) * LOD_TILE, cz = ((key % 1024) - 512 + 0.5) * LOD_TILE;
@@ -267,7 +273,7 @@ export class Vegetation {
   // Kleinkram in Kacheln (TILE × TILE m) bauen
   buildTiles(t, only, keep) {
     const a = this.inst[t], T = this.world.terrain, B = new Map(), out = keep ? keep.slice() : [];
-    for (let k = 0; k < a.length; k += 4) { const key = this.tk(a[k], a[k + 1], TILE); if (only && !only.has(key)) continue; let l = B.get(key); if (!l) B.set(key, (l = [])); l.push(k); }
+    for (let k = 0; k < a.length; k += 4) { const key = this.tk(a[k], a[k + 1], TILE); if (only && !only.has(key)) continue; if (!this.keepI(a, k)) continue; let l = B.get(key); if (!l) B.set(key, (l = [])); l.push(k); }
     const mx = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), sc = new THREE.Vector3(), p = new THREE.Vector3();
     B.forEach((l, key) => {
       const m = new THREE.InstancedMesh(this.geoOf(t), this.matOf(t), l.length), kk = [Math.floor(key / 1024) - 512, (key % 1024) - 512];

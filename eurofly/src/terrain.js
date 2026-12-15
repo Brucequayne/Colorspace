@@ -45,8 +45,9 @@ export class Terrain {
     this.waterU = { value: -1e9 };
     this.mat.onBeforeCompile = (sh) => {
       sh.uniforms.uWaterY = this.waterU;
-      sh.vertexShader = "varying float vWY;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvWY = (modelMatrix * vec4(transformed, 1.0)).y;");
-      sh.fragmentShader = "varying float vWY;\nuniform float uWaterY;\n" + sh.fragmentShader.replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\nif (vWY < uWaterY) discard;");
+      /* v0.23: Der Wasser-Test steht jetzt am Ende des Shaders und rechnet die Welthöhe aus vViewPosition. Stand er vorne (vor Licht/Schatten), fielen
+         mit Nebel + Schatten auf manchen Grafiktreibern ganze Geländeblöcke weg – aus großer Höhe fehlte z. B. fast die ganze Nordinsel von Noahs Hauptkarte. */
+      sh.fragmentShader = "uniform float uWaterY;\n" + sh.fragmentShader.replace("#include <dithering_fragment>", "#include <dithering_fragment>\nif (cameraPosition.y - (transpose(mat3(viewMatrix)) * vViewPosition).y < uWaterY) discard;");
     };
     this.carve = null;   // (x, z, grundhöhe, zellgröße) => gezeichnete Höhe (von der Welt, alle Straßen)
     this.patches = [];   // Detail-Flächen (seit v0.16.1): feineres Raster in Flughafen-Zonen
@@ -57,7 +58,7 @@ export class Terrain {
     if (this.meshed) { this.setStride(k, now); return; }
     this.meshed = true; this.stride = this.CH % k === 0 ? k : 1;
     for (let cz = 0; cz < this.nch; cz++) for (let cx = 0; cx < this.nch; cx++) {
-      const g = new THREE.BufferGeometry(), m = new THREE.Mesh(g, this.mat); m.renderOrder = -3; m.receiveShadow = true; m.castShadow = true; m.userData.terrain = true;   /* renderOrder: Stadtflächen (v0.17) zeichnen sich danach */ // seit v0.21.1: Hügel werfen Schatten
+      const g = new THREE.BufferGeometry(), m = new THREE.Mesh(g, this.mat); m.visible = false; m.renderOrder = -3;   /* unsichtbar, bis buildChunk sie füllt (v0.23) */ m.receiveShadow = true; m.castShadow = true; m.userData.terrain = true;   /* renderOrder: Stadtflächen (v0.17) zeichnen sich danach */ // seit v0.21.1: Hügel werfen Schatten
       this.group.add(m); this.chunks.push({ m: m, cx: cx, cz: cz, st: 0 });
     }
     if (now) this.chunks.forEach((c) => this.buildChunk(c)); else this.queue = this.chunks.slice();
@@ -158,9 +159,11 @@ export class Terrain {
   }
   patchAt(x, z) { for (const P of this.patches) if (x >= P.x0 && z >= P.z0 && x <= P.x0 + P.nx * P.c && z <= P.z0 + P.nz * P.c) return P; return null; }
   buildChunk(ch) {
-    const CH = this.CH, K = this.stride, NQ = CH / K, g = ch.m.geometry, nv = NQ * NQ * 6;
+    const CH = this.CH, K = this.stride, NQ = CH / K, nv = NQ * NQ * 6; let g = ch.m.geometry;
     if (ch.st !== K || !g.attributes.position) {   /* Größe passt nicht (anderer stride): Puffer neu */
-      g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(nv * 3), 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(nv * 3), 3)); g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(nv * 3), 3)); ch.st = K;
+      /* v0.23: immer eine ganz neue Geometrie statt neuer Attribute an der alten – manche Grafiktreiber zeichneten sonst mit veralteten Puffern weiter (fehlende Geländeblöcke) */
+      const g2 = new THREE.BufferGeometry(); g2.setAttribute("position", new THREE.BufferAttribute(new Float32Array(nv * 3), 3)); g2.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(nv * 3), 3)); g2.setAttribute("color", new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
+      g.dispose(); ch.m.geometry = g = g2; ch.st = K;
     }
     const P = g.attributes.position.array, N = g.attributes.normal.array, Co = g.attributes.color.array;
     const hr = this.hr, cell = this.cell, org = this.org, n = this.n;
@@ -186,7 +189,7 @@ export class Terrain {
       if (((i + j) / K) & 1) { tri(i, j, A, Cc, B, 0); tri(i, j, B, Cc, D, 1); } else { tri(i, j, A, Cc, D, 0); tri(i, j, A, D, B, 1); }
     }
     g.attributes.position.needsUpdate = true; g.attributes.normal.needsUpdate = true; g.attributes.color.needsUpdate = true;
-    g.computeBoundingSphere(); g.computeBoundingBox();
+    g.computeBoundingSphere(); g.computeBoundingBox(); ch.m.visible = true;
   }
   // Höhe genau auf dem Dreiecksnetz (wie gezeichnet). base = true: Grundhöhe ohne Straße
   heightAt(x, z, base) {

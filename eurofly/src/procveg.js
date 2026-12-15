@@ -36,15 +36,17 @@ const RULE = {
 };
 Object.keys(MIX).forEach((k) => { let s = 0; MIX[k].forEach((e) => { s += e[1]; e[2] = s; }); MIX[k].sum = s; });
 function pick(m, r) { const M = MIX[m], v = r * M.sum; for (let i = 0; i < M.length; i++) if (v <= M[i][2]) return M[i][0]; return M[M.length - 1][0]; }
+const STEIL = 0.82;   /* v0.23: ab ca. 35° Hangneigung (Normalen-y unter 0,82) wächst nichts mehr – auch keine Steine und Felsbrocken. Von Hand gesetzte bleiben. */
 const kk = (cx, cz) => (cx + 512) * 1024 + cz + 512, nk = (x, z) => (Math.floor(x / 32) + 1024) * 2048 + Math.floor(z / 32) + 1024;
 
 export class ProcVeg {
   constructor(veg, TYPES) {
-    this.veg = veg; this.TYPES = TYPES; this.on = false; this.d = 1; this.no = new Set(); this.cells = new Map(); this.group = new THREE.Group(); this.group.name = "procveg"; veg.group.add(this.group);
+    this.veg = veg; this.TYPES = TYPES; this.on = false; this.d = 1; this.wd = 1; this.no = new Set(); this.cells = new Map(); this.group = new THREE.Group(); this.group.name = "procveg"; veg.group.add(this.group);
     this.last = ""; this.aps = null; this.R = { b: 0, s: 0 };
   }
   setOn(v) { v = !!v; if (v !== this.on) { this.on = v; this.reset(); } }
   setD(d) { d = clamp(+d || 1, 0.1, 2); if (d !== this.d) { this.d = d; this.reset(); } }
+  setWD(d) { d = clamp(+d || 1, 0.1, 3); if (d !== this.wd) { this.wd = d; this.reset(); } }   /* Walddichte (v0.23): nur Bäume auf Waldboden, in der Karte gespeichert */
   /* alles verwerfen, wird in der Nähe der Kamera neu erzeugt (nach Import, Malen, Flughafen-Änderung) */
   reset() { this.cells.forEach((c) => this.drop(c)); this.cells.clear(); this.last = ""; this.aps = null; }
   drop(c) { c.meshes.forEach((m) => { this.group.remove(m); m.dispose(); }); }
@@ -55,8 +57,8 @@ export class ProcVeg {
     this.cells.forEach((c, key) => { if (Math.abs(c.x - x) < c.h + r && Math.abs(c.z - z) < c.h + r) { this.drop(c); this.cells.delete(key); } });
   }
   count() { let n = 0; this.cells.forEach((c) => { n += c.n; }); return n; }
-  toJSON() { return this.on || this.no.size ? { on: this.on ? 1 : 0, d: this.d, no: Array.from(this.no) } : undefined; }
-  fromJSON(o) { this.on = !!(o && o.on); this.d = clamp(o && o.d || 1, 0.1, 2); this.no = new Set(o && o.no || []); this.reset(); }
+  toJSON() { return this.on || this.no.size ? { on: this.on ? 1 : 0, d: this.d, wd: this.wd, no: Array.from(this.no) } : undefined; }
+  fromJSON(o) { this.on = !!(o && o.on); this.d = clamp(o && o.d || 1, 0.1, 2); this.wd = clamp(o && o.wd || 1, 0.1, 3); this.no = new Set(o && o.no || []); this.reset(); }
   airports() {
     if (this.aps) return this.aps;
     return (this.aps = (this.veg.world.airports || []).filter((a) => a.poly && a.poly.length >= 3).map((a) => {
@@ -80,7 +82,7 @@ export class ProcVeg {
     if (!this.on) { if (this.cells.size) this.reset(); return; }
     const gy = T.heightAt(clamp(cam.x, -T.size / 2, T.size / 2), clamp(cam.z, -T.size / 2, T.size / 2)), alt = cam.y - gy;
     const Rb = alt > 4500 ? 0 : 1600, Rs = alt > 700 ? 0 : V.limit ? Math.min(Math.max(V.dist.value, 120), 500) : 220;
-    const key = Math.round(cam.x / 24) + "," + Math.round(cam.z / 24) + "," + Rb + "," + Rs + "," + this.on + this.d;
+    const key = Math.round(cam.x / 24) + "," + Math.round(cam.z / 24) + "," + Rb + "," + Rs + "," + this.on + this.d + "," + this.wd + "," + (V.q || 1);
     if (key !== this.last) {
       this.last = key; this.R.b = Rb; this.R.s = Rs; this.todo = [];
       const want = (CS, R, kind) => {
@@ -102,7 +104,7 @@ export class ProcVeg {
   gen(q, cam) {
     const V = this.veg, W = V.world, T = W.terrain, R = rng(((q.a * 73856093) ^ (q.b * 19349663) ^ (q.kind * 83492791)) >>> 0), CS = q.CS, x0 = q.a * CS, z0 = q.b * CS;
     const by = {}, push = (t, x, y, z, rot, s) => { (by[t] || (by[t] = [])).push(x, y, z, rot, s); };
-    const wy = T.waterU.value, hand = V.hand, d = this.d, bigCls = q.kind === 0 ? 0 : 1;
+    const wy = T.waterU.value, hand = V.hand, d = this.d * (V.q || 1), wd = this.wd, bigCls = q.kind === 0 ? 0 : 1;
     /* Straße in der Nähe der Kachel? Nur dann wird je Pflanze gemessen */
     const cx = x0 + CS / 2, cz = z0 + CS / 2, rd0 = W.roadDist(cx, cz), nearRoad = rd0 < CS * 0.71 + 12, hasPl = W.houses && W.houses.length > 0, bt = W.bauten;
     const sp = q.kind === 0 ? SP_B : SP_S, n = Math.floor(CS / sp);
@@ -115,31 +117,36 @@ export class ProcVeg {
         const hc = hand.get((Math.floor(x / 64) + 512) * 1024 + Math.floor(z / 64) + 512); if (hc && hc[1] > 3) continue;
         if (this.no.has(nk(x, z))) continue;
         const y = T.heightAt(x, z); if (y < wy + 0.15) continue;
-        if (T.upAt(x, z) < 0.71) continue;
+        if (T.upAt(x, z) < STEIL) continue;
         if (nearRoad && W.roadDist(x, z) < 1.8) continue;
         push(pick(S.m, r2), x, y, z, r3 * 6.28, 0.8 + R() * 0.5);
       } else {   /* ---- Bäume, Büsche, Felsbrocken ---- */
         const hc = hand.get((Math.floor(x / 64) + 512) * 1024 + Math.floor(z / 64) + 512); if (hc && hc[0] > 3) continue;
         if (this.no.has(nk(x, z))) continue;
-        let m = null, p = 0, s0 = 0.85, s1 = 1.3;
+        let m = null, p = 0, s0 = 0.85, s1 = 1.3, nT = 1;
         const B = rule.b;
         if (B) {
           p = B.d * d / DENS_B;
           if (B.clump) { const c = fbm(x * 0.004, z * 0.004, 5, 3); if (c < 0.52) p = 0; else p *= Math.min(1, (c - 0.52) * 6) * 3; }
-          if (B.wald) { const c = fbm(x * 0.007, z * 0.007, 11, 3); p *= clamp((c - 0.3) / 0.18, 0, 1); }
+          if (B.wald) { const c = fbm(x * 0.007, z * 0.007, 11, 3); p *= clamp((c - 0.3) / 0.18, 0, 1) * wd; }
+          if (p > 1) { nT = Math.floor(p) + (r1 < p - Math.floor(p) ? 1 : 0); r1 = 0; }   /* dichter als das 9-m-Raster: mehrere Bäume je Rasterpunkt (Walddichte über 100 %) */
           if (r1 < p) { const h = T.heightAt(x, z); m = B.m || (h < 900 ? "laub" : h < 1800 ? "berg" : "hoch"); if (h > 1800 && r2 > 0.55) m = null; if (h > 2300) m = null; }
         }
         if (!m && rule.f && r1 > 0.5) {   /* Felsbrocken: eigener, grober Takt */
           if (((i * 7 + j * 13) % 4) === 0 && R() < rule.f * d / DENS_B * 8) m = "felsen";
         }
         if (!m) continue;
-        const y = T.heightAt(x, z); if (y < wy + 0.3) continue;
-        if (T.upAt(x, z) < (m === "felsen" ? 0.15 : 0.78)) continue;
-        if (nearRoad && W.roadDist(x, z) < 5.5) continue;
-        if (bt && bt.belegt(x, z, 2)) continue;
-        if (hasPl && W.onPlot(x, z, 2)) continue;
-        if (this.inAirport(x, z)) continue;
-        push(pick(m, r2), x, y, z, r3 * 6.28, m === "felsen" ? 0.8 + R() * 1.3 : s0 + R() * (s1 - s0));
+        for (let e = 0; e < nT; e++) {
+          const px = e ? x + (R() - 0.5) * sp : x, pz = e ? z + (R() - 0.5) * sp : z, rr = e ? R() : r2;
+          if (e && !T.inside(px, pz)) continue;
+          const y = T.heightAt(px, pz); if (y < wy + 0.3) continue;
+          if (T.upAt(px, pz) < STEIL) continue;   /* v0.23: gleiche Grenze für Bäume, Büsche und Felsbrocken */
+          if (nearRoad && W.roadDist(px, pz) < 5.5) continue;
+          if (bt && bt.belegt(px, pz, 2)) continue;
+          if (hasPl && W.onPlot(px, pz, 2)) continue;
+          if (this.inAirport(px, pz)) continue;
+          push(pick(m, rr), px, y, pz, (e ? R() : r3) * 6.28, m === "felsen" ? 0.8 + R() * 1.3 : s0 + R() * (s1 - s0));
+        }
       }
     }
     const meshes = [], mx = new THREE.Matrix4(), qq = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), sc = new THREE.Vector3(), p = new THREE.Vector3(); let total = 0;

@@ -8,8 +8,7 @@ import { Road, TYPEN, BREITE } from "ef/road.js";
 import { OBJEKTE, objName, istAuto, einrasten, KAM_DEF, kameraPose, kameraFokus } from "ef/objekte.js";
 import { spielAuto, farbName, SPIELAUTOS } from "ef/spielautos.js";
 import { GateMarkers, gateAt, normRace, raceOk } from "ef/race.js";   // Rennstrecke (seit Raycrr v0.12)
-import { download, loadText, autosave, loadStandard, STD_MAP } from "ef/sceneio.js";
-import { STRECKEN } from "ef/strecken.js";
+import { download, loadText, autosave, loadStandard, STD_MAP, STD_FILE } from "ef/sceneio.js";
 import { inPoly, KINDS, textSprite } from "ef/airport.js";   // Flughäfen (seit v0.16)
 import { WATER_DEF } from "ef/wasser.js";   // Wasserspiegel (seit v0.17.6)
 import { ImportUI } from "ef/importui.js";   /* Gelände-Import aus Höhenkarte + Biome-Maske (seit v0.19) */
@@ -99,8 +98,8 @@ addTexts({
   okInfo: L2("Fokus {d} m · scharf von ca. {a} bis {b} m", "Focus {d} m · sharp from approx. {a} to {b} m"), okView: L2("Durch die Kamera schauen (V)", "Look through the camera (V)"), okViewEnd: L2("Kamera-Vorschau beenden (V / Esc)", "End camera preview (V / Esc)"),
   okHint: L2("Kleine Blendenzahl (f/1,4) = wenig Schärfe, weicher Hintergrund. Lange Brennweite verstärkt das. Bildausschnitt in der Vorschau = dein Fenster; der gelbe Rahmen zeigt 16:9.", "Small f-number (f/1.4) = shallow focus, soft background. A long focal length increases it. Frame in the preview = your window; the yellow frame shows 16:9."),
   okLive: L2("Kamera-Vorschau · {mm} mm · f/{fs} · Fokus {d} m", "Camera preview · {mm} mm · f/{fs} · focus {d} m"),
-  fGame: L2("Aus dem Spiel laden", "Load from the game"), fGameH: L2("Lädt die Strecke oder Szene so, wie sie im Spiel ist. Danach bearbeiten und mit „Exportieren“ als .txt speichern.", "Loads the track or scene as it is in the game. Edit it, then save it as .txt with “Export”."),
-  fScMenu: L2("Szene: Hauptmenü", "Scene: main menu"), fScPick: L2("Szene: Auto-Wahl", "Scene: car selection"),
+  fGame: L2("Aus dem Spiel laden", "Load from the game"), fGameH: L2("Lädt die Testfläche so, wie sie im Spiel ist (Standardkarte beim Spielstart, solange die Hauptkarte in Arbeit ist). Danach bearbeiten und mit „Exportieren“ als .txt speichern.", "Loads the test area as it is in the game (the standard map at game start while the main map is in progress). Edit it, then save it as .txt with “Export”."),
+  fScStd: L2("Testfläche 24 km (Standard-Testkarte, 2 Flughäfen)", "Test area 24 km (standard test map, 2 airports)"),
   tObj: L2("Objekte", "Objects"), oAssets: L2("Assets", "Assets"), oRot: L2("Drehung (R)", "Rotation (R)"), oAuto: L2("Zur Straße ausrichten", "Face the road"),
   oCount: L2("{n} Objekte auf der Map", "{n} objects on the map"), oSel: L2("Gewähltes Objekt", "Selected object"), oDel: L2("Objekt löschen", "Delete object"),
   oHelp: L2("Klick ins Freie setzt das gewählte Asset (auf Straße und Gehweg in deren Höhe). Klick auf ein Objekt wählt es, Ziehen verschiebt es. R dreht um 15° (Umschalt: 90°), Entf löscht, Esc hebt die Auswahl auf. Laternen drehen ihren Ausleger automatisch zur nächsten Straße.", "Click on free ground places the selected asset (on roads and sidewalks at their height). Click an object to select it, drag to move it. R rotates by 15° (Shift: 90°), Del deletes, Esc deselects. Lamps turn their arm towards the nearest road automatically."),
@@ -253,7 +252,7 @@ export class Editor {
           '<div class="ef-btns"><button data-e="gdel">' + t("vDelG") + "</button></div></div>";
       }
       h += '<h4>' + (PR.lang === "en" ? "Procedural vegetation" : "Prozedurale Vegetation") + "</h4>" + chk("vproc", PR.lang === "en" ? "Grow plants from the ground texture (near the camera, not saved)" : "Pflanzen aus der Bodenart wachsen lassen (nur nahe der Kamera, wird nicht gespeichert)", V.proc.on) +
-        (V.proc.on ? '<label class="ef-row"><span>' + (PR.lang === "en" ? "Density %" : "Dichte %") + '</span><input type="text" inputmode="numeric" data-k="vprocd" value="' + Math.round(V.proc.d * 100) + '"></label><p class="ef-dim">' + (PR.lang === "en" ? "Hand-painted plants win: where more than 3 of the same size stand in a 64 m field, nothing is generated. The eraser blocks the area for good." : "Von Hand gemalte Pflanzen haben Vorrang: Stehen in einem 64-m-Feld mehr als 3 gleich große, wächst dort nichts dazu. Der Radierer sperrt die Fläche dauerhaft.") + "</p>" : "") +
+        (V.proc.on ? '<label class="ef-row"><span>' + (PR.lang === "en" ? "Density %" : "Dichte %") + '</span><input type="text" inputmode="numeric" data-k="vprocd" value="' + Math.round(V.proc.d * 100) + '"></label>' + sl("vprocw", PR.lang === "en" ? "Forest density" : "Walddichte", 10, 300, 5, Math.round(V.proc.wd * 100), " %") + '<p class="ef-dim">' + (PR.lang === "en" ? "Hand-painted plants win: where more than 3 of the same size stand in a 64 m field, nothing is generated. The eraser blocks the area for good." : "Von Hand gemalte Pflanzen haben Vorrang: Stehen in einem 64-m-Feld mehr als 3 gleich große, wächst dort nichts dazu. Der Radierer sperrt die Fläche dauerhaft.") + "</p>" : "") +
         '<p class="ef-dim">' + fmt(t("vCount"), { n: V.count() }) + "</p><p>" + t("hVeg") + "</p>";
     } else if (s.tool === "bau") {   /* Gebäude-Pinsel (seit v0.15) */
       const S = STILE.find((q) => q.id === s.bstil) || STILE[0], bw = s.bw || {}, rr = [0, 90, 180, 270].map((a) => (a + s.brot) % 360).join("°, ");
@@ -316,9 +315,9 @@ export class Editor {
     function fmtv(v, st) { return st < 1 ? (+v).toFixed(st < 0.1 ? 2 : 1) : v; }
   }
   status(msg) { const e = this.root.querySelector("#ef-st"); if (e) e.textContent = msg || ""; }
-  // Maps aus dem Spiel laden (seit v0.20): Rennstrecken und Szenen direkt aus dem Repo, zum Überarbeiten und neu Exportieren
+  // Maps aus dem Spiel laden (seit v0.20), zum Überarbeiten und neu Exportieren. v0.23: die 5 Raycrr-Maps (3 Rennstrecken, 2 Szenen) sind raus, hier steht nur noch die Standard-Testkarte
   spielMaps() {
-    const L = STRECKEN.filter((s) => s.file).map((s) => ["eurofly/strecken/" + s.file, tl(s.name)]).concat([["eurofly/szenen/hauptmenue.txt", t("fScMenu")], ["eurofly/szenen/autowahl.txt", t("fScPick")]]);
+    const L = [["eurofly/maps/" + STD_FILE, t("fScStd")]];
     return "<h4>" + t("fGame") + '</h4><div class="ef-btns ef-col">' + L.map((x) => '<button data-e="gload" data-f="' + esc(x[0]) + '">' + esc(x[1]) + "</button>").join("") + '</div><p class="ef-dim">' + t("fGameH") + "</p>";
   }
   // Map-Größe für „Neue leere Map“ (seit v0.17.1)
@@ -477,6 +476,7 @@ export class Editor {
     if (e.target.id === "ef-imp-h" || e.target.id === "ef-imp-b") { this.impFile(e.target, e.target.id === "ef-imp-h" ? "h" : "b"); return; }
     { const ik = e.target.getAttribute("data-impn"); if (ik) { this.impNum(ik, e.target.value); return; } }
     if (k === "vproc") { w.veg.proc.setOn(e.target.checked); autosave(w); this.panel(); return; }
+    if (k === "vprocw") { w.veg.proc.setWD(+e.target.value / 100); autosave(w); return; }   /* Walddichte (v0.23): nur Bäume auf Waldboden */
     if (k === "vprocd") { const v = parseFloat(String(e.target.value).replace(",", ".")); if (v === v) { w.veg.proc.setD(v / 100); autosave(w); } this.panel(); return; }
     if (k === "apname") { this.apTyping = false; autosave(w); this.apShow(); const bn = this.root.querySelector('[data-ap="sel"][data-i="' + this.apSel + '"]'); if (bn && w.airports[this.apSel]) bn.textContent = w.airports[this.apSel].name; return; }   /* Panel nicht neu zeichnen: sonst geht der Klick auf den nächsten Knopf verloren */
     if (e.target.id === "ef-file" && e.target.files[0]) {
@@ -1092,7 +1092,7 @@ export class Editor {
     cam.position.set(c.x + Math.sin(c.yaw) * cp * c.dist, c.y + Math.sin(c.pitch) * c.dist, c.z + Math.cos(c.yaw) * cp * c.dist);
     const gy = T.heightAt(cam.position.x, cam.position.z) + (c.dist < 30 ? 0.3 : 2); if (cam.position.y < gy) cam.position.y = gy;
     cam.lookAt(c.x, c.y, c.z);
-    { const need = c.dist * 2.6 + 3000, cm = this.eng.camera, fg = this.eng.scene.fog; if (cm.far < need) { cm.far = need; cm.near = clamp(need / 40000, 0.3, 1.2); cm.updateProjectionMatrix(); } if (fg) { fg.near = Math.max(fg.near, need * 0.7); fg.far = Math.max(fg.far, need * 0.95); } }   /* weit herauszoomen: Sichtweite und Nebel wachsen mit (v0.17.5) */ if (cam.fov !== 55) { cam.fov = 55; cam.updateProjectionMatrix(); }
+    { const need = c.dist * 2.6 + 3000, cm = this.eng.camera, fg = this.eng.scene.fog, agl = Math.max(0.3, cam.position.y - T.heightAt(cam.position.x, cam.position.z) - 40), nr = clamp(Math.min(c.dist, agl) * 0.08, 0.3, 4000); if (cm.far < need) cm.far = need; if (Math.abs(cm.near - nr) > nr * 0.02 || cm.far === need) { cm.near = nr; cm.updateProjectionMatrix(); } if (fg) { fg.near = Math.max(fg.near, need * 0.7); fg.far = Math.max(fg.far, need * 0.95); } }   /* v0.23: Nahebene wächst mit dem Abstand – sonst reicht die Tiefengenauigkeit aus 40 km Höhe nicht und das Wasser verdeckt flache Inselteile */   /* weit herauszoomen: Sichtweite und Nebel wachsen mit (v0.17.5) */ if (cam.fov !== 55) { cam.fov = 55; cam.updateProjectionMatrix(); }
     this.eng.focus(new THREE.Vector3(c.x, c.y, c.z));
     if (this.stG.visible) this.stG.traverse((o) => { if (o.userData.vh) o.scale.setScalar(clamp(o.position.distanceTo(cam.position) * 0.011, 0.5, 30)); });
     if (this.apG.visible) this.apG.traverse((o) => { const d = o.position.distanceTo(cam.position); if (o.userData.lab) o.scale.set(d * 0.1, d * 0.05, 1); else if (o.userData.vh) o.scale.setScalar(clamp(d * 0.011, 0.5, 30)); });

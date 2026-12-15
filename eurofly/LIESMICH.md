@@ -226,3 +226,11 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 
 ## v0.22.2: Vorschau-Hebel mit festen Stufen
 - `Bau.teileHtml`: statt der Regler `pv.f`/`pv.b` je ein Knopf pro Stufe (`data-cba="pvf_<i>"` / `pvb_<i>`, Beschriftung aus `STUFEN_TXT`), setzt `vorF`/`vorB` auf `STUFEN[typ][i]` (Hebelstellung wie im Flug) und ruft `teileVorschau()`. Der Regler-Pfad `pv.*` in `input()` bleibt, wird aber nicht mehr angezeigt.
+
+## v0.23: Fehlende Geländeflächen, Hangneigung, Walddichte, Vegetationsdichte
+- **Fehlende Flächen nach Import** (`terrain.js`): Chunks wurden angelegt und gezeichnet, bevor `buildChunk` sie gefüllt hatte; beim Stride-Wechsel bekamen sie neue Attribute an derselben `BufferGeometry`. Auf manchen Treibern blieben dabei veraltete Puffer am Zeichnen (ganze Blöcke fehlten, abhängig von Nebel/Schatten-Programm). Jetzt: Chunk-Mesh startet `visible = false`, `buildChunk` legt bei neuer Größe immer eine neue `BufferGeometry` an (alte `dispose()`), danach `visible = true`. Der Wasser-Test im Gelände-Shader steht am Ende (`dithering_fragment`) und rechnet die Welthöhe aus `vViewPosition` (`cameraPosition.y − (transpose(mat3(viewMatrix)) · vViewPosition).y`), kein eigenes `varying` mehr.
+- **Editor-Kamera** (`editor.js`): Nahebene `near = clamp(min(dist, Höhe über Grund) · 0,08, 0,3, 4000)` für bessere Tiefengenauigkeit beim weiten Herauszoomen.
+- **Hangneigung** (`procveg.js`): `STEIL = 0.82` (≈ 35°); Kleinkram, Bäume, Büsche und Felsbrocken brauchen `upAt ≥ STEIL`. Hand-Instanzen (`veg.inst`) unberührt.
+- **Walddichte** `proc.wd` (0,1–3, `setWD`, JSON `veg.proc.wd`): Faktor auf `p` bei Regel `wald` (Bodenart 2). `p > 1` → `nT = ⌊p⌋ (+1 mit Rest-Wahrscheinlichkeit)` Bäume je Rasterpunkt, weitere mit Versatz ±sp/2, jeder einzeln geprüft (Wasser, Neigung, Straße, Gebäude, Grundstück, Flughafen). Editor-Regler `vprocw` (change).
+- **Vegetationsdichte** (Einstellung `settings.vegDens` low/mid/high, `VEG_Q = { high: 1, mid: 0.6, low: 0.3 }`): `veg.setQ(q)`; Hand-Instanzen per `keepI` (fester Hash aus x/z, gleiche Pflanzen bleiben), prozedural `d · q`. Wirkt auch im Editor.
+- **Datei → Aus dem Spiel laden** zeigt nur `eurofly/maps/` + `STD_FILE` (Testfläche). Import `STRECKEN` aus `editor.js` und `strecken.js` aus der Modulliste entfernt (Datei bleibt im Repo, wird nicht mehr geladen).

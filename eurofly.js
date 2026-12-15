@@ -20,7 +20,6 @@
     "models.js",      // Low-Poly-Modelle: Bäume, Steine, Gras
     "vegetation.js",  // Vegetation
     "race.js",        // (aus Raycrr, vom Map-Editor gebraucht)
-    "strecken.js",    // (aus Raycrr, vom Map-Editor gebraucht)
     "fbxdaten.js",    // Noahs Blender-Modelle (Objekte im Map-Editor)
     "save.js", "items.js", "kleidung.js",   // (aus Raycrr, von Häusern/Objekten gebraucht)
     "car.js", "spielautos.js",              // (aus Raycrr, von Objekten im Map-Editor gebraucht)
