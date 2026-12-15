@@ -106,14 +106,18 @@ function matFuer(T, tex) {
   /* Glas ohne Umgebungsbild wird sonst fast schwarz: etwas rauer, kaum metallisch (Himmel-/Sonnenlicht trifft dann sichtbar) */
   return (MATC[k] = new THREE.MeshStandardMaterial({ vertexColors: true, map: tex || null, roughness: T.glas ? Math.max(T.rau, 0.28) : Math.max(T.rau, 0.45), metalness: T.glas ? 0 : Math.min(T.met, 0.15), side: T.zwei ? THREE.DoubleSide : THREE.FrontSide }));
 }
+// Fertiges mehrteiliges Modell (seit v0.25.1 auch für Objekte): glbTeile + Texturen entschlüsseln + geteilte Materialien → Promise { teile: [{ geo, mat }], bb }
+export function glbFertig(buf) {
+  const R = glbTeile(buf), bb = new THREE.Box3(); R.teile.forEach((q) => bb.union(q.geo.boundingBox));
+  return Promise.all(R.teile.map((q) => (q.bild ? texFuer(q.bild) : Promise.resolve(null)).then((tex) => ({ geo: q.geo, mat: matFuer(q, tex) })))).then((teile) => ({ teile: teile, bb: bb }));
+}
 const GEO = {}, LADEN = {};
 export function typLaden(id) {
   if (LADEN[id]) return LADEN[id]; const T = TYPEN[id]; if (!T) return Promise.resolve(null);
   return (LADEN[id] = fetch(T.url + (PR.stamp ? "?v=" + PR.stamp : "")).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((b) => {
     const info = (bb, teile) => (GEO[id] = { teile: teile, hx: (bb.max.x - bb.min.x) / 2, hz: (bb.max.z - bb.min.z) / 2, cx: (bb.max.x + bb.min.x) / 2, cz: (bb.max.z + bb.min.z) / 2, h: bb.max.y });
     if (!T.teile) { const g = glbLesen(b); return info(g.boundingBox, [{ geo: g, mat: MAT }]); }
-    const R = glbTeile(b), bb = new THREE.Box3(); R.teile.forEach((q) => bb.union(q.geo.boundingBox));
-    return Promise.all(R.teile.map((q) => (q.bild ? texFuer(q.bild) : Promise.resolve(null)).then((tex) => ({ geo: q.geo, mat: matFuer(q, tex) })))).then((teile) => info(bb, teile));
+    return glbFertig(b).then((R) => info(R.bb, R.teile));
   }).catch((e) => { console.warn("Haus " + id + " nicht geladen", e); return null; }));
 }
 export const typInfo = (id) => GEO[id] || null;

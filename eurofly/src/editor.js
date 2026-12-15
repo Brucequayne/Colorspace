@@ -5,7 +5,7 @@ import { t, addTexts, L2, tl, clamp, lerp, el, esc, fmt, store, KEYS, PR } from 
 import { LAYERS, rasterFuer, MAP_STD } from "ef/terrain.js";
 import { TYPES } from "ef/vegetation.js";
 import { Road, TYPEN, BREITE } from "ef/road.js";
-import { OBJEKTE, objName, istAuto, einrasten, KAM_DEF, kameraPose, kameraFokus } from "ef/objekte.js";
+import { OBJEKTE, objName, istAuto, einrasten, KAM_DEF, kameraPose, kameraFokus, objHoehe, hologramm, LOD_NAH, LOD_AUS } from "ef/objekte.js";
 import { spielAuto, farbName, SPIELAUTOS } from "ef/spielautos.js";
 import { GateMarkers, gateAt, normRace, raceOk } from "ef/race.js";   // Rennstrecke (seit Raycrr v0.12)
 import { download, loadText, autosave, loadStandard, STD_MAP, STD_FILE } from "ef/sceneio.js";
@@ -100,9 +100,9 @@ addTexts({
   okLive: L2("Kamera-Vorschau · {mm} mm · f/{fs} · Fokus {d} m", "Camera preview · {mm} mm · f/{fs} · focus {d} m"),
   fGame: L2("Aus dem Spiel laden", "Load from the game"), fGameH: L2("Lädt die Hauptkarte so, wie sie im Spiel ist (Standardkarte beim Spielstart). Danach bearbeiten und mit „Exportieren“ als .txt speichern.", "Loads the main map as it is in the game (the standard map at game start). Edit it, then save it as .txt with “Export”."),
   fScStd: L2("Hauptkarte (MAINMAP 0.11, 2 Flughäfen)", "Main map (MAINMAP 0.11, 2 airports)"),
-  tObj: L2("Objekte", "Objects"), oAssets: L2("Assets", "Assets"), oRot: L2("Drehung (R)", "Rotation (R)"), oAuto: L2("Zur Straße ausrichten", "Face the road"),
+  tObj: L2("Objekte", "Objects"), oAssets: L2("Assets", "Assets"), oRot: L2("Drehung (Q/E halten, R = 15°)", "Rotation (hold Q/E, R = 15°)"), oAuto: L2("Zur Straße ausrichten", "Face the road"),
   oCount: L2("{n} Objekte auf der Map", "{n} objects on the map"), oSel: L2("Gewähltes Objekt", "Selected object"), oDel: L2("Objekt löschen", "Delete object"),
-  oHelp: L2("Klick ins Freie setzt das gewählte Asset (auf Straße und Gehweg in deren Höhe). Klick auf ein Objekt wählt es, Ziehen verschiebt es. R dreht um 15° (Umschalt: 90°), Entf löscht, Esc hebt die Auswahl auf. Laternen drehen ihren Ausleger automatisch zur nächsten Straße.", "Click on free ground places the selected asset (on roads and sidewalks at their height). Click an object to select it, drag to move it. R rotates by 15° (Shift: 90°), Del deletes, Esc deselects. Lamps turn their arm towards the nearest road automatically."),
+  oHelp: L2("Mit dem Mauszeiger über die Karte fahren: Das Hologramm zeigt, wo das Objekt steht. Q und E drehen es (gehalten), Klick setzt es. Klick auf ein gesetztes Objekt wählt es (die Ränder leuchten), Ziehen verschiebt es. R dreht das gewählte Objekt um 15° (Umschalt: 90°), Entf löscht, Esc hebt die Auswahl auf. Bis 6 km sieht man das Modell, bis 16 km einen einfarbigen Quader, darüber nichts.", "Move the mouse over the map: the hologram shows where the object will stand. Q and E rotate it (hold), click places it. Click a placed object to select it (its edges glow), drag moves it. R rotates the selected object by 15° (Shift: 90°), Del deletes, Esc clears the selection. The model is shown up to 6 km, a single-colour box up to 16 km, nothing beyond."),
   hsList: L2("Platzierte Häuser", "Placed houses"), hsMove: L2("Verschieben (M)", "Move (M)"), hsMoving: L2("Haus hängt an der Maus: Klick setzt es ab, Esc bricht ab.", "House follows the mouse: click to drop it, Esc cancels."),
   hsGo: L2("Kamera hin", "Go to"), hsHomeTag: L2("Zuhause", "Home"),
   hsSel: L2("Gewähltes Haus", "Selected house"), hsRot: L2("Drehung", "Rotation"), hsY: L2("Höhe", "Height"), hsNum: L2("Genau (Enter)", "Exact (Enter)"), hsHome: L2("Zuhause (Spielstart)", "Home (game start)"), hsDel: L2("Haus löschen", "Delete house"), hsNone: L2("Kein Haus gewählt", "No house selected"),
@@ -134,7 +134,8 @@ export class Editor {
   constructor(app) {
     this.app = app; this.world = app.world; this.eng = app.engine;
     const u = store.get(KEYS.ui, {});
-    this.s = Object.assign({ tool: "terrain", tmode: "raise", tr: 22, ts: 0.5, layer: 0, pr: 12, psmin: 0, psmax: 90, vg: 0, vmode: "paint", vr: 18, vonly: false, rmode: "straight", rtyp: "zwei-gw", ok: "laterne", oa: 0, oauto: true, rterr: 1, rh: 0, bstil: "europa", bmode: "paint", br: 60, bgap: 4, bdens: 20, brot: 0, bsmin: 90, bsmax: 115, bonly: false, bw: {}, rhard: 60, stw: 45, hk: "starter", ha: 0, gk: "start" }, u.ed || {});
+    this.s = Object.assign({ tool: "terrain", tmode: "raise", tr: 22, ts: 0.5, layer: 0, pr: 12, psmin: 0, psmax: 90, vg: 0, vmode: "paint", vr: 18, vonly: false, rmode: "straight", rtyp: "zwei-gw", ok: "hangar1", oa: 0, oauto: true, rterr: 1, rh: 0, bstil: "europa", bmode: "paint", br: 60, bgap: 4, bdens: 20, brot: 0, bsmin: 90, bsmax: 115, bonly: false, bw: {}, rhard: 60, stw: 45, hk: "starter", ha: 0, gk: "start" }, u.ed || {});
+    if (!OBJEKTE[this.s.ok] || !OBJEKTE[this.s.ok].kat) this.s.ok = "hangar1";   /* alte Assets stehen nicht mehr zur Wahl (v0.25.1) */
     if (!this.s.pr20) { this.s.pr = Math.min(1600, (this.s.pr || 12) * 20); this.s.pr20 = 1; }   /* Bodenpinsel 20-mal so groß (v0.17.6), gespeicherten Wert einmal mit 20 malen */
     if (!this.s.vr2) { this.s.vr = Math.min(160, (this.s.vr || 18) * 2); this.s.vr2 = 1; }   /* Vegetationspinsel doppelt so groß (v0.17.6), gespeicherten Wert einmal verdoppeln */
     if (!TOOLS.some((x) => x[0] === this.s.tool)) this.s.tool = "terrain";   /* gespeicherte Werkzeuge, die es nicht mehr gibt */
@@ -174,7 +175,7 @@ export class Editor {
     const c = this.eng.renderer.domElement;
     c.removeEventListener("pointerdown", this.onDown); window.removeEventListener("pointermove", this.onMove); window.removeEventListener("pointerup", this.onUp);
     c.removeEventListener("wheel", this.onWheel); c.removeEventListener("contextmenu", this.onCtx);
-    this.setGhost(null);
+    this.setGhost(null); this.objAus();
     this.eng.dof = null; this.world.objs.zeigeHelfer(false, true);   // Szenen-Helfer nur im Editor (seit v0.17.1)
     this.world.focus = null; this.world.allTiles = false; this.world.veg.limit = true; if (this.selM) { this.eng.scene.remove(this.selM); this.selM.geometry.dispose(); }
     if (this.cutM) { this.eng.scene.remove(this.cutM); this.cutM.geometry.dispose(); }
@@ -233,10 +234,8 @@ export class Editor {
     } else if (s.tool === "obj") {
       const O = this.osel;
       h = "<h3>" + t("tObj") + '</h3><p class="ef-dim">' + fmt(t("oCount"), { n: w.objs.list.length }) + "</p><h4>" + t("oAssets") + '</h4><div class="ef-groups">' +
-        Object.keys(OBJEKTE).filter((k) => !istAuto(k) && !OBJEKTE[k].helper).map((k) => '<button data-seg="ok" data-v="' + k + '" aria-pressed="' + (s.ok === k) + '">' + esc(objName(k)) + "</button>").join("") + "</div>" +
-        "<h4>" + t("oAutos") + '</h4><div class="ef-groups">' + Object.keys(OBJEKTE).filter(istAuto).map((k) => { const A = spielAuto(OBJEKTE[k].auto); return '<button data-seg="ok" data-v="' + k + '" aria-pressed="' + (s.ok === k) + '">' + esc(objName(k)) + ' <small class="ef-dim">' + euro0(A.preis) + "</small></button>"; }).join("") + '</div><p class="ef-dim">' + t("oAnker") + "</p>" +
-        "<h4>" + t("oHelfer") + '</h4><div class="ef-groups">' + Object.keys(OBJEKTE).filter((k) => OBJEKTE[k].helper).map((k) => '<button data-seg="ok" data-v="' + k + '" aria-pressed="' + (s.ok === k) + '">' + esc(objName(k)) + "</button>").join("") + '</div><p class="ef-dim">' + t("oHelferH") + "</p>" +
-        chk("oauto", t("oAuto"), s.oauto) + sl("oa", t("oRot"), 0, 345, 15, s.oa, "°");
+        Object.keys(OBJEKTE).filter((k) => OBJEKTE[k].kat).map((k) => { const D = OBJEKTE[k].dim; return '<button data-seg="ok" data-v="' + k + '" aria-pressed="' + (s.ok === k) + '"><span>' + esc(objName(k)) + '<small class="ef-dim" style="display:block">' + Math.round(D[0]) + "×" + Math.round(D[1]) + "×" + Math.round(D[2]) + " m</small></span></button>"; }).join("") + "</div>" +
+        sl("oa", t("oRot"), 0, 359, 1, Math.round(s.oa), "°");
       if (O && OBJEKTE[O.e.k] && OBJEKTE[O.e.k].helper) h += '<div class="ef-box"><b>' + t("oSel") + '</b> <span class="ef-dim">' + esc(objName(O.e.k)) + "</span>" + this.helferUI(O, sl, chk) + '<div class="ef-btns"><button data-e="odel">' + t("oDel") + "</button></div></div>";
       else if (O) h += '<div class="ef-box"><b>' + t("oSel") + '</b> <span class="ef-dim">' + esc(objName(O.e.k)) + '</span>' + (istAuto(O.e.k) ? (() => { const A = spielAuto(OBJEKTE[O.e.k].auto); return '<p class="ef-dim">' + t("oLack") + '</p><div class="ef-lack">' + A.farben.map((f, i) => '<button data-olack="' + i + '" title="' + esc(farbName(A, i)) + '" aria-pressed="' + ((O.e.l || 0) === i) + '" style="background:' + f[1] + '"></button>').join("") + "</div>"; })() : "") + '<div class="ef-btns"><button data-e="odel">' + t("oDel") + "</button></div></div>";
       h += "<p>" + t("oHelp") + "</p>";
@@ -953,9 +952,10 @@ export class Editor {
       if (hit) { this.osel = hit; this.push(); this.odrag = { o: hit, moved: false }; this.panel(); return; }
       const A = OBJEKTE[s.ok]; if (!A) return; this.push();
       const fa = s.oauto && !A.noAuto ? w.objs.faceRoad(g.x, g.z) : null, en = { k: s.ok, x: g.x, z: g.z, y: A.noAuto && !A.helper ? w.terrain.heightAt(g.x, g.z, true) : w.objs.groundY(g.x, g.z), a: fa != null ? fa : s.oa };
+      if (A.kat) { en.a = Math.round(s.oa * 10) / 10; en.y = objHoehe(A, en, w); }
       if (s.ok === "autoplatz") { en.nr = 1 + w.objs.list.reduce((m, o) => (o.e.k === "autoplatz" ? Math.max(m, o.e.nr || 1) : m), 0); en.car = "faro"; }
       if (s.ok === "kamera") Object.assign(en, KAM_DEF);
-      if (!A.noAuto) einrasten(w, en); this.osel = w.objs.add(en); this.boxCheck(); this.panel(); autosave(w); return;
+      if (!A.noAuto) einrasten(w, en); this.osel = w.objs.add(en); this.vegNeu(); this.boxCheck(); this.panel(); autosave(w); return;
     }
     if (s.tool === "house") {
       if (this.hmove) { this.moveDrop(); return; }
@@ -975,7 +975,7 @@ export class Editor {
     }
   }
   move(e) {
-    this.cx = e.clientX; this.cy = e.clientY;
+    this.cx = e.clientX; this.cy = e.clientY; this.ptrCanvas = e.target === this.eng.renderer.domElement;
     if (this.apDrag && this.btn === 0) { this.apDragMove(e); return; }
     if (this.stDrag && this.btn === 0) { this.stDragMove(e); return; }
     if (this.stOn() && this.stNew && this.stDraw && this.stDraw.length && this.btn < 0) this.stHover(e);
@@ -994,7 +994,7 @@ export class Editor {
     }
     if (this.gdrag && this.btn === 0) { this.raceMove(e); return; }
     if (this.odrag && this.btn === 0) {
-      const g = this.groundHit(e.clientX, e.clientY); if (g) { const o = this.odrag.o, W = this.world, nA = (OBJEKTE[o.e.k] || {}).noAuto; o.e.x = g.x; o.e.z = g.z; const hp = (OBJEKTE[o.e.k] || {}).helper; o.e.y = nA && !hp ? W.terrain.heightAt(g.x, g.z, true) : W.objs.groundY(g.x, g.z); if (nA) { if (hp) { W.objs.neu(o); if (o.e.k === "autoplatz") this.kamerasNeu(); } else W.objs.place(o); this.odrag.moved = true; return; } if (this.s.oauto) { const fa = W.objs.faceRoad(g.x, g.z); if (fa != null) o.e.a = fa; } einrasten(W, o.e); W.objs.place(o); this.odrag.moved = true; }
+      const g = this.groundHit(e.clientX, e.clientY); if (g) { const o = this.odrag.o, W = this.world, nA = (OBJEKTE[o.e.k] || {}).noAuto; o.e.x = g.x; o.e.z = g.z; const hp = (OBJEKTE[o.e.k] || {}).helper; o.e.y = nA && !hp ? W.terrain.heightAt(g.x, g.z, true) : W.objs.groundY(g.x, g.z); if (OBJEKTE[o.e.k] && OBJEKTE[o.e.k].kat) o.e.y = objHoehe(OBJEKTE[o.e.k], o.e, W); if (nA) { if (hp) { W.objs.neu(o); if (o.e.k === "autoplatz") this.kamerasNeu(); } else W.objs.place(o); this.odrag.moved = true; return; } if (this.s.oauto) { const fa = W.objs.faceRoad(g.x, g.z); if (fa != null) o.e.a = fa; } einrasten(W, o.e); W.objs.place(o); this.odrag.moved = true; }
       return;
     }
     if (this.hmove && this.btn < 0) {   // Verschieben (seit v0.18): Haus folgt der Maus
@@ -1015,7 +1015,7 @@ export class Editor {
     if (this.apDrag) { if (this.apDrag.moved) { this.world.zonesChanged(); autosave(this.world); this.panel(); } else this.undo.pop(); this.apDrag = null; }
     if (this.btn === 2 && this.s.tool === "airport" && this.apNew && this.d0 && Math.hypot(e.clientX - this.d0[0], e.clientY - this.d0[1]) < 5) this.apClose();
     if (this.gdrag) { if (this.gdrag.moved) this.gateChanged(); else this.undo.pop(); this.gdrag = null; }
-    if (this.odrag) { if (this.odrag.moved) { this.boxCheck(); autosave(this.world); } else this.undo.pop(); this.odrag = null; }
+    if (this.odrag) { if (this.odrag.moved) { this.vegNeu(); this.boxCheck(); autosave(this.world); } else this.undo.pop(); this.odrag = null; }
     if (this.hdrag) { if (this.hdrag.moved) { this.world.housesChanged(); autosave(this.world); } else this.undo.pop(); this.hdrag = null; this.panel(); }
     if (this.drag) { if (this.drag.moved) this.roadEdit(true); else this.undo.pop(); this.drag = null; this.place = null; }
     // Rechtsklick ohne Ziehen beendet die Straße (wie Esc)
@@ -1041,7 +1041,7 @@ export class Editor {
     if (e.code === "KeyV" && !e.ctrlKey && !e.metaKey && (this.camView || this.s.tool !== "road")) { const o = this.camView ? null : this.osel && this.osel.e.k === "kamera" ? this.osel : this.world.objs.list.find((x) => x.e.k === "kamera"); if (this.camView || o) { this.camViewSet(o); return true; } }
     if (this.s.tool === "obj") {
       if ((e.code === "Delete" || e.code === "Backspace") && this.osel) { this.push(); this.world.objs.remove(this.osel); this.osel = null; this.boxCheck(); this.panel(); autosave(this.world); return true; }
-      if (e.code === "KeyR") { const st = e.shiftKey ? 90 : 15; if (this.osel) { this.push(); this.osel.e.a = ((this.osel.e.a || 0) + st) % 360; this.world.objs.place(this.osel); this.boxCheck(); autosave(this.world); } else { this.s.oa = (this.s.oa + st) % 360; } this.panel(); this.saveUI(); return true; }
+      if (e.code === "KeyR") { const st = e.shiftKey ? 90 : 15; if (this.osel) { this.push(); this.osel.e.a = ((this.osel.e.a || 0) + st) % 360; this.world.objs.place(this.osel); this.vegNeu(); this.boxCheck(); autosave(this.world); } else { this.s.oa = (this.s.oa + st) % 360; } this.panel(); this.saveUI(); return true; }
       if (e.code === "Escape" && this.osel) { this.osel = null; this.panel(); return true; }
     }
     if (this.s.tool === "house") {
@@ -1074,7 +1074,9 @@ export class Editor {
     if (!ae || !/INPUT|TEXTAREA|SELECT/.test(ae.tagName) || ae.type === "range" || ae.type === "checkbox") {
       const f = (inp.k("KeyW") ? 1 : 0) - (inp.k("KeyS") ? 1 : 0), s = (inp.k("KeyD") ? 1 : 0) - (inp.k("KeyA") ? 1 : 0);
       if (f || s) { const sx = Math.sin(c.yaw), sz = Math.cos(c.yaw); c.x += (-sx * f + sz * s) * sp; c.z += (-sz * f - sx * s) * sp; }
-      const rot = (inp.k("KeyQ") ? 1 : 0) - (inp.k("KeyE") ? 1 : 0); if (rot) c.yaw += rot * 1.9 * dt;   // Q/E halten: Kamera drehen (seit v0.17)
+      const rot = (inp.k("KeyQ") ? 1 : 0) - (inp.k("KeyE") ? 1 : 0);
+      if (rot && s0.tool === "obj" && OBJEKTE[s0.ok] && OBJEKTE[s0.ok].kat) { s0.oa = (((s0.oa + rot * (inp.k("ShiftLeft", "ShiftRight") ? 12 : 70) * dt) % 360) + 360) % 360; this.oaUI(); }   /* Objekt-Vorschau drehen (seit v0.25.1) */
+      else if (rot) c.yaw += rot * 1.9 * dt;   // Q/E halten: Kamera drehen (seit v0.17)
     }
     const lim = this.world.terrain.size / 2 + 20; c.x = clamp(c.x, -lim, lim); c.z = clamp(c.z, -lim, lim);
     if (this.camView) {   // Kamera-Vorschau (seit v0.17.1)
@@ -1099,6 +1101,7 @@ export class Editor {
     if (this.handles.visible && this.hm) for (const h of this.hm) { const m = h.m, k = clamp(m.position.distanceTo(cam.position) * 0.011, 0.5, 30) * m.userData.k; m.scale.setScalar(k); }
     if (!(s0.tool === "road" && (s0.rmode === "straight" || s0.rmode === "curve"))) this.gm.visible = this.gl.visible = this.mk.visible = this.pv.visible = false;
     if (s0.tool === "house") this.houseGhost();
+    this.objVisual();
     // Pinsel-Kreis
     const s = this.s, rad = s.tool === "terrain" ? s.tr : s.tool === "paint" ? s.pr : s.tool === "bau" ? s.br : s.vr, h = this.btn < 0 || this.btn === 0 ? this.groundHit(this.cx || 0, this.cy || 0) : null;
     if (this.ring.visible && h) {
@@ -1163,6 +1166,32 @@ Editor.prototype.houseGhost = function () {
   G.root.visible = !!g && !over && !this.hmove;
   if (g && !over) { G.e.x = g.x; G.e.z = g.z; G.e.y = this.world.terrain.heightAt(g.x, g.z); G.e.a = this.s.ha; G.place(); }
 };
+// Objekte (seit v0.25.1): Hologramm-Vorschau unter der Maus, Auswahl-Leuchten, Bäume im Grundriss weg
+Editor.prototype.objAus = function () {
+  if (this.ogh) { this.eng.scene.remove(this.ogh.g); this.ogh.g.traverse((m) => { if (m.isLine && m.geometry) m.geometry.dispose(); }); this.ogh = null; }
+  if (this.glowO) { this.world.objs.glow(this.glowO, false); this.glowO = null; }
+};
+Editor.prototype.oaUI = function () {
+  const a = Math.round(this.s.oa) % 360, r = this.root && this.root.querySelector('[data-k="oa"]'), em = this.root && this.root.querySelector("#pv-oa");
+  if (r) r.value = a; if (em) em.textContent = a + "°";
+};
+Editor.prototype.vegNeu = function () {
+  const w = this.world, o = this.osel, A = o && OBJEKTE[o.e.k];
+  if (A && A.kat) w.veg.eraseWhere(o.e.x, o.e.z, A.rad + 40, (vx, vz) => w.objs.belegt(vx, vz, 0.8));
+  if (w.veg.proc) w.veg.proc.reset();
+};
+Editor.prototype.objVisual = function () {
+  const s = this.s, w = this.world, on = s.tool === "obj" && !this.camView, want = on ? this.osel : null;
+  if (want !== this.glowO) { if (this.glowO) w.objs.glow(this.glowO, false); if (want && OBJEKTE[want.e.k] && OBJEKTE[want.e.k].kat) w.objs.glow(want, true); this.glowO = want; }
+  const A = on ? OBJEKTE[s.ok] : null;
+  if (!A || !A.kat) { if (this.ogh) this.ogh.g.visible = false; return; }
+  const key = s.ok + "|" + (A._m ? 1 : 0);
+  if (!this.ogh || this.ogh.key !== key) { this.objAus2(); this.ogh = { key: key, g: hologramm(A) }; this.ogh.g.rotation.order = "YXZ"; this.eng.scene.add(this.ogh.g); if (!A._m) A.laden(); }
+  const G = this.ogh.g, g = this.btn < 0 && this.ptrCanvas !== false ? this.groundHit(this.cx || 0, this.cy || 0) : null, over = g && w.objs.at(g.x, g.z, Math.max(1, this.cam.dist * 0.012));
+  G.visible = !!g && !over;
+  if (G.visible) { const e = { x: g.x, z: g.z, a: s.oa }; G.position.set(g.x, objHoehe(A, e, w), g.z); G.rotation.y = s.oa * Math.PI / 180; G.updateMatrixWorld(true); }
+};
+Editor.prototype.objAus2 = function () { if (this.ogh) { this.eng.scene.remove(this.ogh.g); this.ogh.g.traverse((m) => { if (m.isLine && m.geometry) m.geometry.dispose(); }); this.ogh = null; } };
 function confirmLite(msg) { try { return window.confirm(msg); } catch (e) { return true; } }
 Object.assign(Editor.prototype, ImportUI);
 Object.assign(Editor.prototype, StadtUI);   /* Infrastruktur / Stadtfläche (v0.17) */

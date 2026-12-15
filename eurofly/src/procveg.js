@@ -147,6 +147,7 @@ export class ProcVeg {
           if (T.upAt(px, pz) < STEIL) continue;   /* v0.23: gleiche Grenze für Bäume, Büsche und Felsbrocken */
           if (nearRoad && W.roadDist(px, pz) < 5.5) continue;
           if (bt && bt.belegt(px, pz, 2)) continue;
+          if (W.objs && W.objs.belegt(px, pz, 3)) continue;
           if (hasPl && W.onPlot(px, pz, 2)) continue;
           if (this.inAirport(px, pz)) continue;
           push(pick(m, rr), px, y, pz, (e ? R() : r3) * 6.28, m === "felsen" ? 0.8 + R() * 1.3 : (s0 + R() * (s1 - s0)) * (q.kind === 2 ? 1.5 : 1));

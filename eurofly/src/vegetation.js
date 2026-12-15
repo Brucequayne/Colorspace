@@ -170,7 +170,7 @@ export class Vegetation {
     return true;
   }
   // Liegt der Punkt dort, wo früher nicht gepflanzt werden durfte (Straße mit Abstand, Grundstück)? Solche Pflanzen sind „frei“ und bleiben beim Straßenbau stehen
-  blocked(g, x, z) { const w = this.world; return w.roadDist(x, z) < 1.3 + g.road || !!(w.onPlot && w.onPlot(x, z, 1)) || !!(w.bauten && w.bauten.belegt(x, z, 0.8)); }
+  blocked(g, x, z) { const w = this.world; return w.roadDist(x, z) < 1.3 + g.road || !!(w.onPlot && w.onPlot(x, z, 1)) || !!(w.bauten && w.bauten.belegt(x, z, 0.8)) || !!(w.objs && w.objs.belegt(x, z, 0.8)); }
   // Pinseln: Anzahl aus Dichte (je 100 m²) × Fläche × Zeit
   paint(g, x, z, r, dt, R) {
     this.acc = (this.acc || 0) + g.dens / 100 * Math.PI * r * r * dt * 1.4;
@@ -178,7 +178,8 @@ export class Vegetation {
     for (let i = 0; i < n; i++) {
       const a = R() * Math.PI * 2, d = Math.sqrt(R()) * r, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, t = this.pick(g, R);
       if (!t || !this.ok(g, px, pz, true) || !this.free(px, pz, TYPES[t].sp, g.sp == null ? 1 : g.sp)) continue;
-      if (this.world.bauten && this.world.bauten.belegt(px, pz, 0.8)) continue;   /* nicht in Gebäude (seit v0.15) */
+      if (this.world.bauten && this.world.bauten.belegt(px, pz, 0.8)) continue;
+      if (this.world.objs && this.world.objs.belegt(px, pz, 0.8)) continue;   /* nicht in Gebäude (seit v0.15) */
       const fre = this.blocked(g, px, pz) ? 1 : 0, seed = ROTMAX[TYPES[t].lodOnly || t] ? 1 + Math.floor(R() * 900) : 0;   // Steine: zufällige Raumdrehung bzw. Kippung (seit v0.20.1)
       this.add(t, px, pz, R() * 6.2 + TAU * (fre + 2 * seed), g.smin + R() * (g.smax - g.smin));
     }

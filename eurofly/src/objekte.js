@@ -4,12 +4,13 @@
 // dann build() durch ein geladenes, skaliertes und eingefärbtes Modell ersetzen.
 // Map-Eintrag: { k: Asset, x, z, y (Bodenhöhe), a (Drehung in Grad) } – gespeichert in der Map (eurofly-scene-v1 → objs).
 import * as THREE from "three";
-import { L2, tl } from "ef/core.js";
+import { L2, tl, PR } from "ef/core.js";
 import { part, merge, M } from "ef/models.js";
 import { fbxGeo } from "ef/fbxdaten.js";
 import { SPIELAUTOS, lackiert, spielAuto } from "ef/spielautos.js";
 import { carAusModell } from "ef/carmesh.js";
 import { normCar, mountOf } from "ef/car.js";
+import { glbFertig } from "ef/bauten.js";
 
 const MAT = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 const LIGHT = new THREE.MeshBasicMaterial({ color: 0xFFE6A8 });   // Leuchtfläche (unbeleuchtet hell)
@@ -221,7 +222,7 @@ export class Objekte {
   carve(x, z) { let best = null; for (const o of this.list) { const A = OBJEKTE[o.e.k]; if (!A || !A.carve) continue; const c = A.carve(o.e, x, z); if (c && (!best || c.w > best.w)) best = c; } return best; }
   place(o) { this.sync(o); const e = o.e; o.root.position.set(e.x, e.y, e.z); o.root.rotation.order = "YXZ"; o.root.rotation.set(-(e.p || 0) * Math.PI / 180, (e.a || 0) * Math.PI / 180, 0); o.root.updateMatrixWorld(true); }   /* p = Neigung nach vorne oben (Rampe im Autohaus) */
   neu(o) { const i = this.list.indexOf(o); if (i < 0) return; this.group.remove(o.root); o.root = OBJEKTE[o.e.k].build(o.e, this.world); this.place(o); this.group.add(o.root); this.helferSicht(o); }   /* nach Änderung (z. B. Lackfarbe) neu bauen */
-  remove(o) { const i = this.list.indexOf(o); if (i < 0) return; const A0 = OBJEKTE[o.e.k]; if (A0 && A0.unsync && this.world && !this.clearing && A0.unsync(o, this.world)) this.world.boxDirty = true; this.list.splice(i, 1); this.group.remove(o.root); if (!istAuto(o.e.k)) o.root.traverse((m) => { if (m.geometry) m.geometry.dispose(); }); }   /* Auto-Geometrien liegen im Zwischenspeicher von carmesh.js */
+  remove(o) { const i = this.list.indexOf(o); if (i < 0) return; const A0 = OBJEKTE[o.e.k]; if (A0 && A0.unsync && this.world && !this.clearing && A0.unsync(o, this.world)) this.world.boxDirty = true; this.list.splice(i, 1); this.group.remove(o.root); if (!istAuto(o.e.k) && !o.root.userData.kat) o.root.traverse((m) => { if (m.geometry) m.geometry.dispose(); }); }   /* Auto-Geometrien liegen im Zwischenspeicher von carmesh.js */
   clear() { this.clearing = true; this.list.slice().forEach((o) => this.remove(o)); this.clearing = false; }
   at(x, z, r) { let best = null, bd = r || 1; for (const o of this.list) { const A = OBJEKTE[o.e.k]; if (A && A.hit && A.hit(o.e, x, z) && bd > 0.5) { bd = 0.5; best = o; continue; } const d = Math.hypot(o.e.x - x, o.e.z - z); if (d < bd) { bd = d; best = o; } } return best; }
   // Kollision: Kreise (x, z, Radius) in der Nähe
@@ -245,6 +246,98 @@ export class Objekte {
     for (const r of this.world.roads) { if (r.S.length < 2) continue; const q = r.nearest(x, z); if (!q) continue; const d = Math.abs(q.d); if (d < bd) { bd = d; best = q; } }
     return best ? Math.atan2(best.cx - x, best.cz - z) * 180 / Math.PI : null;
   }
+  // ---------- Katalog-Objekte (seit v0.25.1): LOD, Auswahl-Leuchten, Kollision ----------
+  // LOD: bis LOD_NAH (6000 m) das echte Modell (wird erst dann geladen), bis LOD_AUS (16000 m) ein einfarbiger Quader in Größe und Hauptfarbe, darüber nichts.
+  lod(cam) {
+    GLOW.uniforms.uTime.value = HOLO.uniforms.uTime.value = performance.now() / 1000;
+    for (const o of this.list) {
+      const K = o.root.userData.kat; if (!K) continue;
+      const d = Math.hypot(cam.x - o.e.x, cam.y - o.e.y, cam.z - o.e.z), prev = K.st == null ? 1 : K.st; let st = prev;
+      if (prev === 0 && d > LOD_NAH * 1.02) st = 1; else if (prev >= 1 && d < LOD_NAH * 0.98) st = 0;
+      if (st === 1 && d > LOD_AUS * 1.02) st = 2; else if (st === 2 && d < LOD_AUS * 0.98) st = 1;
+      K.st = st;
+      if (st === 0 && !K.detail) { if (K.A._m) this.detailDran(o); else K.A.laden().then(() => { this.list.forEach((q) => { const k2 = q.root.userData.kat; if (k2 && k2.A === K.A && !k2.detail && k2.st === 0) this.detailDran(q); }); }); }
+      o.root.visible = st < 2; K.cube.visible = st === 1 || (st === 0 && !K.detail); if (K.detail) K.detail.visible = st === 0;
+    }
+  }
+  detailDran(o) {
+    const K = o.root.userData.kat; if (!K || K.detail || !K.A._m) return;
+    const g = new THREE.Group(); K.A._m.teile.forEach((q) => { const m = new THREE.Mesh(q.geo, q.mat); m.castShadow = true; m.receiveShadow = true; g.add(m); });
+    K.detail = g; o.root.add(g); if (K.glow) this.glow(o, true);
+  }
+  // Auswahl: Ränder leuchten leicht (Fresnel-Überzug über dem Modell und über dem Fern-Quader)
+  glow(o, an) {
+    const K = o.root.userData.kat; if (!K) return;
+    K.glow = !!an;
+    [K.gd, K.gc].forEach((q) => { if (q && q.parent) q.parent.remove(q); }); K.gd = K.gc = null;
+    if (!an) return;
+    const gc = new THREE.Mesh(KUB, GLOW); gc.renderOrder = 5; K.cube.add(gc); K.gc = gc;
+    if (K.detail) { const g = new THREE.Group(); K.A._m.teile.forEach((q) => { const m = new THREE.Mesh(q.geo, GLOW); m.renderOrder = 5; g.add(m); }); K.detail.add(g); K.gd = g; }
+  }
+  // Steht (x, z) in einem Katalog-Objekt? (Flugzeug, Pflanzen) y = null → nur Grundriss
+  belegt(x, z, rand, y) {
+    for (const o of this.list) {
+      const A = OBJEKTE[o.e.k]; if (!A || !A.kat) continue; const e = o.e, g = (rand || 0);
+      if (Math.abs(e.x - x) > A.rad + g || Math.abs(e.z - z) > A.rad + g) continue;
+      const a = (e.a || 0) * DEGR, dx = x - e.x, dz = z - e.z, lx = dx * Math.cos(a) - dz * Math.sin(a), lz = dx * Math.sin(a) + dz * Math.cos(a), b = A.box;
+      if (lx < b[0] - g || lx > b[1] + g || lz < b[3] - g || lz > b[4] + g) continue;
+      if (y == null || y < e.y + b[2]) return true;
+    }
+    return false;
+  }
   toJSON() { return this.list.filter((o) => !o.e.temp).map((o) => Object.assign({ k: o.e.k, x: Math.round(o.e.x * 100) / 100, z: Math.round(o.e.z * 100) / 100, y: Math.round(o.e.y * 100) / 100, a: Math.round((o.e.a || 0) * 10) / 10, l: o.e.l || undefined, p: o.e.p || undefined, rid: o.e.rid || undefined }, extraOut(o.e)));   /* temp = geparktes eigenes Auto im Spiel, nicht in der Map */ }
   fromJSON(a) { this.clear(); (Array.isArray(a) ? a : []).forEach((e) => { if (OBJEKTE[e.k]) this.add(Object.assign({}, e)); }); }
+}
+
+// ================= Katalog (seit v0.25.1): Noahs erste Objekte, Modelle als .glb in eurofly/assets/objekte/ =================
+// Die alten Assets (Laterne, Bushaltestelle, Box, Autos, Szenen-Helfer …) bleiben im Code, damit alte Maps laden, stehen aber nicht mehr im Editor (alt: true).
+// Je Objekt: box = [x min, x max, Höhe, z min, z max] (m, Boden bei y = 0, vorne = +z), farbe = häufigste Farbe (Fern-Quader). Beides aus der .glb berechnet.
+export const LOD_NAH = 6000, LOD_AUS = 16000;
+Object.keys(OBJEKTE).forEach((k) => { OBJEKTE[k].alt = true; });
+const KUB = new THREE.BoxGeometry(1, 1, 1);
+const SHADER_V = "varying vec3 vN; varying vec3 vV; varying vec3 vW; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); vW = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * mv; }";
+/* Auswahl-Leuchten: Fresnel, additiv, leicht pulsierend */
+export const GLOW = new THREE.ShaderMaterial({
+  uniforms: { uTime: { value: 0 }, uColor: { value: new THREE.Color(0xFF9A6B) } }, vertexShader: SHADER_V,
+  fragmentShader: "uniform float uTime; uniform vec3 uColor; varying vec3 vN; varying vec3 vV; varying vec3 vW; void main(){ float f = 1.0 - abs(dot(normalize(vN), normalize(vV))); float a = pow(f, 3.0) * 0.85 + 0.03; a *= 0.88 + 0.12 * sin(uTime * 3.0); gl_FragColor = vec4(uColor, a); }",
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
+});
+/* Hologramm der Platzier-Vorschau: Cyan, Fresnel-Rand, laufende Linien */
+export const HOLO = new THREE.ShaderMaterial({
+  uniforms: { uTime: { value: 0 }, uColor: { value: new THREE.Color(0x4FD8FF) } }, vertexShader: SHADER_V,
+  fragmentShader: "uniform float uTime; uniform vec3 uColor; varying vec3 vN; varying vec3 vV; varying vec3 vW; void main(){ float f = 1.0 - abs(dot(normalize(vN), normalize(vV))); float sc = 0.5 + 0.5 * sin(vW.y * 1.7 - uTime * 2.4); float a = 0.12 + 0.5 * pow(f, 1.5) + 0.1 * sc; gl_FragColor = vec4(uColor * (0.7 + 0.5 * f), a); }",
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide
+});
+const KAT = [
+  ["hangar1", L2("Hangar 1", "Hangar 1"), "Hangar_01"], ["hangar2", L2("Hangar 2", "Hangar 2"), "Hangar_02"], ["hangar3", L2("Hangar 3", "Hangar 3"), "Hangar_03"],
+  ["logistik1", L2("Logistikzentrum 1", "Logistics centre 1"), "Logistik_01"], ["logistik2", L2("Logistikzentrum 2", "Logistics centre 2"), "Logistik_02"]
+];
+const KATDATA = {"Hangar_01": {"box": [-24.86, 25.5, 21.19, -29.0, 29.0], "farbe": "#858D90"}, "Hangar_02": {"box": [-14.36, 15.0, 15.99, -22.0, 21.35], "farbe": "#858D90"}, "Hangar_03": {"box": [-10.86, 11.5, 12.26, -18.5, 17.85], "farbe": "#858D90"}, "Logistik_01": {"box": [-54.36, 55.0, 10.04, -31.0, 50.0], "farbe": "#7B7E80"}, "Logistik_02": {"box": [-27.36, 28.0, 9.38, -19.0, 38.0], "farbe": "#7B7E80"}};
+const cubeMats = {};
+KAT.forEach((q) => {
+  const D = KATDATA[q[2]], b = D.box, w = b[1] - b[0], dd = b[4] - b[3], h = b[2];
+  const A = OBJEKTE[q[0]] = {
+    n: q[1], kat: true, noAuto: true, col: 0, box: b, farbe: D.farbe, url: "eurofly/assets/objekte/" + q[2] + ".glb", rad: Math.hypot(w, dd) / 2 + Math.hypot((b[0] + b[1]) / 2, (b[3] + b[4]) / 2), dim: [w, dd, h],
+    laden() { return A._p || (A._p = fetch(A.url + (PR.stamp ? "?v=" + PR.stamp : "")).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(glbFertig).then((R) => (A._m = R)).catch((e) => { console.warn("Objekt " + q[0] + " nicht geladen", e); A._p = null; return null; })); },
+    hit(e, x, z) { const a = (e.a || 0) * DEGR, dx = x - e.x, dz = z - e.z, lx = dx * Math.cos(a) - dz * Math.sin(a), lz = dx * Math.sin(a) + dz * Math.cos(a); return lx > b[0] && lx < b[1] && lz > b[3] && lz < b[4]; },
+    build() {
+      const g = new THREE.Group(), mat = cubeMats[q[0]] || (cubeMats[q[0]] = new THREE.MeshLambertMaterial({ color: D.farbe })), c = new THREE.Mesh(KUB, mat);
+      c.scale.set(w, h, dd); c.position.set((b[0] + b[1]) / 2, h / 2, (b[3] + b[4]) / 2); g.add(c); g.userData.kat = { A: A, cube: c, detail: null, st: null }; return g;
+    }
+  };
+});
+// Höhe, auf der ein Katalog-Objekt steht: tiefster Punkt unter dem Grundriss (Mitte und Ecken), so steckt es am Hang im Boden statt zu schweben
+export function objHoehe(A, e, world) {
+  const b = A.box, a = (e.a || 0) * DEGR, c = Math.cos(a), s = Math.sin(a); let h = Infinity;
+  [[(b[0] + b[1]) / 2, (b[3] + b[4]) / 2], [b[0], b[3]], [b[1], b[3]], [b[0], b[4]], [b[1], b[4]]].forEach((q) => { h = Math.min(h, world.objs.groundY(e.x + q[0] * c + q[1] * s, e.z - q[0] * s + q[1] * c)); });
+  return h - 0.05;
+}
+// Hologramm-Vorschau (Editor): Modell, solange es noch lädt der Quader, dazu der Grundriss als Linie
+export function hologramm(A) {
+  const g = new THREE.Group(), b = A.box;
+  if (A._m) A._m.teile.forEach((q) => { const m = new THREE.Mesh(q.geo, HOLO); m.renderOrder = 6; g.add(m); });
+  else { const c = new THREE.Mesh(KUB, HOLO); c.scale.set(b[1] - b[0], b[2], b[4] - b[3]); c.position.set((b[0] + b[1]) / 2, b[2] / 2, (b[3] + b[4]) / 2); c.renderOrder = 6; g.add(c); }
+  const r = [[b[0], b[3]], [b[1], b[3]], [b[1], b[4]], [b[0], b[4]], [b[0], b[3]]].map((q) => new THREE.Vector3(q[0], 0.3, q[1]));
+  const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints(r), new THREE.LineBasicMaterial({ color: 0x4FD8FF, transparent: true, opacity: 0.9, depthTest: false })); ln.renderOrder = 7; g.add(ln);
+  return g;
 }
