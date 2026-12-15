@@ -1,36 +1,61 @@
-// ===== glb.js · eigener GLB-Export (glTF 2.0 binär): Positionen, Normalen, Vertex-Farben, ein Material je Teil =====
-export function buildGLB(parts, meta) {
+// ===== glb.js · eigener GLB-Export (glTF 2.0 binär): Positionen, Normalen, Vertex-Farben, UVs, Texturen, ein Material je Teil =====
+// Seit v0.14: Texturen (Farbe, Normal-Map) als eingebettete Bilder (Farbe JPEG, Normal-Map PNG), Transparenz (alphaMode BLEND), Wiederholung oder Rand-Klemmung je Textur.
+// Teil: { name, mesh:{pos,nor,col,idx,uv?}, doubleSided, rough, metal, alpha, tex:{ map: canvas, normal: canvas, wrap: "repeat"|"clamp", nscale } }
+/* Farbtexturen als JPEG (klein), Normal-Maps als PNG (verlustfrei) */
+function imgOf(canvas, mime) {
+  return new Promise((res, rej) => canvas.toBlob((b) => (b ? b.arrayBuffer().then(res, rej) : rej(new Error("img"))), mime, mime === "image/jpeg" ? 0.92 : undefined));
+}
+export async function buildGLB(parts, meta) {
   meta = meta || {};
   const used = parts.filter((p) => p.mesh && p.mesh.idx.length > 0);
   const chunks = [], views = [], accs = [], meshes = [], mats = [], nodes = [{ name: meta.name || "Asset", children: [] }];
+  const images = [], textures = [], samplers = [], canvIx = new Map();
   let off = 0;
-  function addView(arr, target) {
-    const bytes = new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength), pad = (4 - (bytes.length % 4)) % 4;
-    views.push({ buffer: 0, byteOffset: off, byteLength: bytes.length, target: target });
-    chunks.push(bytes); if (pad) chunks.push(new Uint8Array(pad));
+  function addBytes(bytes, target) {
+    const pad = (4 - (bytes.length % 4)) % 4, v = { buffer: 0, byteOffset: off, byteLength: bytes.length };
+    if (target) v.target = target;
+    views.push(v); chunks.push(bytes); if (pad) chunks.push(new Uint8Array(pad));
     off += bytes.length + pad; return views.length - 1;
   }
-  used.forEach((p, i) => {
-    const m = p.mesh, n = m.pos.length / 3;
+  const addView = (arr, target) => addBytes(new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength), target);
+  function sampler(wrap) { const w = wrap === "clamp" ? 33071 : 10497, k = samplers.findIndex((s) => s.wrapS === w); if (k >= 0) return k; samplers.push({ magFilter: 9729, minFilter: 9987, wrapS: w, wrapT: w }); return samplers.length - 1; }
+  async function texOf(canvas, wrap, mime) {
+    const key = canvas; if (canvIx.has(key)) return canvIx.get(key);
+    const bytes = new Uint8Array(await imgOf(canvas, mime));
+    images.push({ bufferView: addBytes(bytes), mimeType: mime });
+    textures.push({ sampler: sampler(wrap), source: images.length - 1 });
+    canvIx.set(key, textures.length - 1); return textures.length - 1;
+  }
+  for (let i = 0; i < used.length; i++) {
+    const p = used[i], m = p.mesh, n = m.pos.length / 3;
     const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
     for (let k = 0; k < m.pos.length; k += 3) for (let j = 0; j < 3; j++) { const v = m.pos[k + j]; if (v < mn[j]) mn[j] = v; if (v > mx[j]) mx[j] = v; }
-    const a0 = accs.length;
+    const a0 = accs.length, attr = { POSITION: a0, NORMAL: a0 + 1, COLOR_0: a0 + 2 };
     accs.push({ bufferView: addView(m.pos, 34962), componentType: 5126, count: n, type: "VEC3", min: mn, max: mx });
     accs.push({ bufferView: addView(m.nor, 34962), componentType: 5126, count: n, type: "VEC3" });
     accs.push({ bufferView: addView(m.col, 34962), componentType: 5126, count: n, type: "VEC3" });
-    accs.push({ bufferView: addView(m.idx, 34963), componentType: 5125, count: m.idx.length, type: "SCALAR" });
-    mats.push({ name: p.name, pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, 1], metallicFactor: p.metal || 0, roughnessFactor: p.rough != null ? p.rough : 0.9 }, doubleSided: !!p.doubleSided });
-    meshes.push({ name: p.name, primitives: [{ attributes: { POSITION: a0, NORMAL: a0 + 1, COLOR_0: a0 + 2 }, indices: a0 + 3, material: i, mode: 4 }] });
+    if (m.uv) { attr.TEXCOORD_0 = accs.length; accs.push({ bufferView: addView(m.uv, 34962), componentType: 5126, count: n, type: "VEC2" }); }
+    const ia = accs.length; accs.push({ bufferView: addView(m.idx, 34963), componentType: 5125, count: m.idx.length, type: "SCALAR" });
+    const alpha = p.alpha != null ? p.alpha : 1;
+    const mat = { name: p.name, pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, alpha], metallicFactor: p.metal || 0, roughnessFactor: p.rough != null ? p.rough : 0.9 }, doubleSided: !!p.doubleSided };
+    if (alpha < 1) mat.alphaMode = "BLEND";
+    if (p.tex && m.uv) {
+      if (p.tex.map) mat.pbrMetallicRoughness.baseColorTexture = { index: await texOf(p.tex.map, p.tex.wrap, "image/jpeg") };
+      if (p.tex.normal) mat.normalTexture = { index: await texOf(p.tex.normal, p.tex.wrap, "image/png"), scale: p.tex.nscale || 1 };
+    }
+    mats.push(mat);
+    meshes.push({ name: p.name, primitives: [{ attributes: attr, indices: ia, material: i, mode: 4 }] });
     nodes.push({ name: p.name, mesh: i }); nodes[0].children.push(nodes.length - 1);
-  });
+  }
   const json = { asset: { version: "2.0", generator: "Color Space Asset Creator " + (meta.version || "") }, scene: 0, scenes: [{ nodes: [0] }], nodes: nodes, meshes: meshes, materials: mats, accessors: accs, bufferViews: views, buffers: [{ byteLength: off }] };
+  if (images.length) { json.images = images; json.textures = textures; json.samplers = samplers; }
   let js = new TextEncoder().encode(JSON.stringify(json));
   const jpad = (4 - (js.length % 4)) % 4;
   if (jpad) { const t = new Uint8Array(js.length + jpad); t.set(js); t.fill(0x20, js.length); js = t; }
   const total = 12 + 8 + js.length + 8 + off, out = new ArrayBuffer(total), dv = new DataView(out), u8 = new Uint8Array(out);
   dv.setUint32(0, 0x46546C67, true); dv.setUint32(4, 2, true); dv.setUint32(8, total, true);
   dv.setUint32(12, js.length, true); dv.setUint32(16, 0x4E4F534A, true); u8.set(js, 20);
-  let p = 20 + js.length; dv.setUint32(p, off, true); dv.setUint32(p + 4, 0x004E4942, true); p += 8;
-  chunks.forEach((c) => { u8.set(c, p); p += c.length; });
+  let q = 20 + js.length; dv.setUint32(q, off, true); dv.setUint32(q + 4, 0x004E4942, true); q += 8;
+  chunks.forEach((c) => { u8.set(c, q); q += c.length; });
   return out;
 }

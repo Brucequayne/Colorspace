@@ -7,6 +7,7 @@
 // Fassaden haben ein eigenes Koordinatensystem: u = entlang der Fassade, v = Höhe, w = nach außen.
 import { L2, registerEditor, rng, hex2lin, clamp, hash } from "ac/core.js";
 import { MeshBuilder, V } from "ac/mesh.js";
+import { facadeTex, roofTex } from "ac/textures.js";
 
 const Y = [0, 1, 0], DEG = Math.PI / 180, MAXT = 4;
 const G = {
@@ -15,6 +16,7 @@ const G = {
   tiers: { id: "tiers", l: L2("Abstufungen (modular)", "Setbacks (modular)"), closed: true },
   hall: { id: "hall", l: L2("Halle und Tore", "Hall and doors"), closed: true },
   fac: { id: "fac", l: L2("Fassade", "Facade"), closed: true },
+  fdet: { id: "fdet", l: L2("Fassaden-Details (Textur, Ziegel)", "Facade details (texture, bricks)"), closed: true },
   win: { id: "win", l: L2("Fenster", "Windows"), closed: true },
   balc: { id: "balc", l: L2("Balkone", "Balconies"), closed: true },
   gf: { id: "gf", l: L2("Erdgeschoss", "Ground floor"), closed: true },
@@ -25,6 +27,8 @@ const G = {
 };
 /* Sichtbarkeit je Haustyp (seit v0.13) */
 const isHall = (p) => p.btype === "halle", isBlock = (p) => !isHall(p), hasT = (p) => Math.round(p.tiers) > 0, blocky = (p) => isBlock(p) || hasT(p);
+const hasBrick = (p) => p.facade === "ziegel" || (isBlock(p) && p.gfOwn && p.gfFacade === "ziegel"), hasStone = (p) => p.facade === "sandstein" || (isBlock(p) && p.gfOwn && p.gfFacade === "sandstein");
+const topRoof = (p) => (isHall(p) && !hasT(p) ? p.hallRoof : p.roof), pitched = (p) => ["sattel", "walm", "pult", "mansarde", "tonne"].indexOf(topRoof(p)) >= 0;
 const R = (k, g, de, en, min, max, step, def, u, show) => ({ k: k, g: g, type: "range", l: L2(de, en), min: min, max: max, step: step, def: def, u: u || "", show: show });
 const S = (k, g, de, en, def, opts, show) => ({ k: k, g: g, type: "select", l: L2(de, en), def: def, opts: opts.map((o) => ({ v: o[0], l: L2(o[1], o[2]) })), show: show });
 const B = (k, g, de, en, def, show) => ({ k: k, g: g, type: "bool", l: L2(de, en), def: def, show: show });
@@ -82,6 +86,20 @@ PARAMS.push(
   R("lisenen", "fac", "Lisenen alle n Achsen (0 = aus)", "Pilasters every n bays (0 = off)", 0, 6, 1, 0, "", blocky),
   B("cornice", "fac", "Kranzgesims oben", "Top cornice", true, blocky),
 
+  B("facTex", "fdet", "Fassadentextur (Ziegel, Quader, Holz, Putz …)", "Facade texture (bricks, blocks, wood, plaster …)", true),
+  S("texSize", "fdet", "Texturauflösung", "Texture resolution", "1024", [["512", "512 px (schnell)", "512 px (fast)"], ["1024", "1024 px", "1024 px"], ["2048", "2048 px (scharf)", "2048 px (sharp)"]], (p) => p.facTex),
+  S("bond", "fdet", "Ziegel: Verband", "Bricks: bond", "laeufer", [["laeufer", "Läuferverband", "Running bond"], ["block", "Blockverband", "English bond"], ["kreuz", "Kreuzverband", "Cross bond"], ["flaemisch", "Flämischer Verband", "Flemish bond"], ["wild", "Wilder Verband", "Random bond"]], (p) => p.facTex && hasBrick(p)),
+  R("brickL", "fdet", "Ziegel: Länge", "Bricks: length", 0.12, 0.5, 0.005, 0.24, " m", (p) => p.facTex && hasBrick(p)),
+  R("brickH", "fdet", "Ziegel: Höhe", "Bricks: height", 0.03, 0.16, 0.001, 0.071, " m", (p) => p.facTex && hasBrick(p)),
+  R("mortar", "fdet", "Fugenbreite", "Mortar joint", 0.003, 0.03, 0.001, 0.011, " m", (p) => p.facTex && (hasBrick(p) || hasStone(p))),
+  R("brickVar", "fdet", "Ziegel: Farbmischung", "Bricks: colour mix", 0, 1, 0.01, 0.55, "", (p) => p.facTex && hasBrick(p)),
+  R("brickChip", "fdet", "Ziegel: abgeschlagene Ecken", "Bricks: chipped corners", 0, 1, 0.01, 0.15, "", (p) => p.facTex && hasBrick(p)),
+  R("blockL", "fdet", "Quader: Länge", "Blocks: length", 0.3, 1.6, 0.01, 0.9, " m", (p) => p.facTex && hasStone(p)),
+  R("blockH", "fdet", "Quader: Höhe", "Blocks: height", 0.15, 0.8, 0.01, 0.42, " m", (p) => p.facTex && hasStone(p)),
+  R("boardW", "fdet", "Holz: Brettbreite", "Wood: board width", 0.08, 0.4, 0.005, 0.18, " m", (p) => p.facTex && (p.facade === "holz" || p.gfFacade === "holz")),
+  B("brick3D", "fdet", "3D-Struktur: jeder Ziegel / Quader als Körper", "3D structure: every brick / block as geometry", false, (p) => p.facTex && (hasBrick(p) || hasStone(p))),
+  R("brickDepth", "fdet", "Fugentiefe (3D)", "Joint depth (3D)", 0.003, 0.04, 0.001, 0.012, " m", (p) => p.facTex && p.brick3D && (hasBrick(p) || hasStone(p))),
+
   S("winType", "win", "Fenstertyp", "Window type", "einfach", [["einfach", "Einfach", "Simple"], ["sprossen", "Sprossen (Kreuz)", "Mullions (cross)"], ["hoch", "Hoch, zweiflügelig", "Tall, double"], ["band", "Fensterband", "Ribbon window"], ["bogen", "Rundbogen", "Arched"]], blocky),
   R("winW", "win", "Breite (Anteil der Achse)", "Width (share of bay)", 0.25, 0.95, 0.01, 0.48, "", blocky),
   R("winH", "win", "Höhe (Anteil des Geschosses)", "Height (share of floor)", 0.3, 0.9, 0.01, 0.56, "", blocky),
@@ -90,6 +108,8 @@ PARAMS.push(
   B("sills", "win", "Fensterbänke", "Sills", true, blocky),
   R("shutters", "win", "Fensterläden (Anteil)", "Shutters (share)", 0, 1, 0.01, 0, "", blocky),
   R("glassVar", "win", "Innenleben (Licht, Vorhänge)", "Interior (lights, curtains)", 0, 1, 0.01, 0.45),
+  B("interior", "win", "Durchsichtige Fenster mit Innenraum", "See-through windows with interior", false),
+  R("interiorDepth", "win", "Tiefe des Innenraums", "Interior depth", 0.3, 3, 0.05, 1.2, " m", (p) => p.interior),
 
   S("balcType", "balc", "Balkonart", "Balcony type", "krag", [["none", "Keine", "None"], ["krag", "Kragbalkon", "Cantilever"], ["franz", "Französischer Balkon", "French balcony"], ["galerie", "Durchgehend (Galerie)", "Continuous (gallery)"]], blocky),
   S("balcSides", "balc", "An welchen Seiten", "On which sides", "front", [["front", "Vorne", "Front"], ["frontback", "Vorne und hinten", "Front and back"], ["all", "Alle Seiten", "All sides"]], blocky),
@@ -121,6 +141,11 @@ PARAMS.push(
   R("pitch", "roof", "Dachneigung", "Roof pitch", 5, 60, 1, 35, "°"),
   R("overhang", "roof", "Dachüberstand", "Overhang", 0, 1.2, 0.01, 0.4, " m"),
   R("parapet", "roof", "Attika-Höhe (Flachdach)", "Parapet height (flat)", 0, 1.6, 0.01, 0.8, " m"),
+  S("roofCover", "roof", "Dacheindeckung (Schrägdach)", "Roof covering (pitched)", "biber", [["glatt", "Glatt (einfarbig)", "Plain"], ["biber", "Biberschwanz-Ziegel", "Plain clay tiles"], ["pfanne", "Dachpfannen", "Pantiles"], ["schiefer", "Schiefer", "Slate"], ["blech", "Blech (Stehfalz)", "Metal (standing seam)"]], pitched),
+  R("tileW", "roof", "Ziegel: Breite", "Tiles: width", 0.1, 0.6, 0.005, 0.18, " m", (p) => pitched(p) && p.roofCover !== "glatt"),
+  R("tileL", "roof", "Ziegel: sichtbare Länge", "Tiles: visible length", 0.08, 0.5, 0.005, 0.16, " m", (p) => pitched(p) && p.roofCover !== "glatt" && p.roofCover !== "blech"),
+  R("tileVar", "roof", "Ziegel: Farbmischung", "Tiles: colour mix", 0, 1, 0.01, 0.45, "", (p) => pitched(p) && p.roofCover !== "glatt"),
+  B("roof3D", "roof", "3D-Ziegel: jeder Ziegel als Körper", "3D tiles: every tile as geometry", false, (p) => pitched(p) && p.roofCover !== "glatt"),
 
   B("roofHut", "rass", "Treppenhaus-Aufbau", "Stair bulkhead", true, blocky),
   B("waterTank", "rass", "Wassertank", "Water tank", true, blocky),
@@ -138,7 +163,9 @@ PARAMS.push(
   C("doorColor", "Türen, Tore und Läden", "Doors, gates and shutters", "#3b2f27"), C("canopyColor", "Vordach und Markisen", "Canopy and awnings", "#2f5145"),
   C("balcColor", "Balkonplatten", "Balcony slabs", "#bdb5a6"), C("railColor", "Geländer", "Railings", "#2b2b2b"),
   C("roofColor", "Dach", "Roof", "#5b5550"), C("metalColor", "Rinnen und Technik", "Gutters and equipment", "#8d8f8f"),
-  C("fireColor", "Feuerleiter", "Fire escape", "#2a2826")
+  C("fireColor", "Feuerleiter", "Fire escape", "#2a2826"),
+  C("brick2Color", "Ziegel: Zweitfarbe", "Bricks: second colour", "#6a3326"), C("mortarColor", "Fugen", "Mortar", "#c3b8a6"),
+  C("roof2Color", "Dach: Zweitfarbe", "Roof: second colour", "#7a3a2a"), C("interiorColor", "Innenraum", "Interior", "#d8cfc0")
 );
 
 const HALL = { btype: "halle", bays: 8, baysZ: 6, bayW: 6, facade: "metall", tiers: 0, gutters: true, pipeEvery: 2, parapet: 0.7, overhang: 0.3, vents: 3, antennas: 0, chimneys: 0, spires: 0, roofHut: false, waterTank: false, glassVar: 0.15, reveal: 0.12 };
@@ -150,7 +177,7 @@ const PRESETS = [
     facadeColor: "#b9b3a6", accentColor: "#9d978c", plinthColor: "#7c776f", frameColor: "#e9e5dc", glassColor: "#3a4650", balcColor: "#a9a397", canopyColor: "#6b6a66", roofColor: "#6b6761" } },
   { id: "gruenderzeit", l: L2("Gründerzeit", "Wilhelminian"), v: { floors: 5, bays: 8, baysZ: 5, bayW: 3.3, floorH: 3.5, gfH: 4.4, facade: "putz", belts: true, lisenen: 0, cornice: true, winType: "sprossen", winW: 0.42, winH: 0.62, reveal: 0.22, surround: "rahmen", sills: true, shutters: 0, glassVar: 0.4,
     balcType: "krag", balcSides: "front", balcEvery: 3, balcChance: 0.9, balcFrom: 1, balcW: 0.9, balcD: 0.9, railType: "staebe", gfType: "laden", gfOwn: true, gfFacade: "sandstein", entrance: "mitte", canopy: "keine", plinth: 0.5, signs: true,
-    wallAC: 0, wallVents: 0.05, pipeEvery: 4, fire: "keine", roof: "mansarde", pitch: 28, overhang: 0.25, roofHut: false, waterTank: false, acUnits: 0, vents: 0, antennas: 1, chimneys: 4,
+    wallAC: 0, wallVents: 0.05, pipeEvery: 4, fire: "keine", roof: "mansarde", pitch: 28, overhang: 0.25, roofCover: "schiefer", tileW: 0.24, tileL: 0.17, roof2Color: "#3a3f44", roofHut: false, waterTank: false, acUnits: 0, vents: 0, antennas: 1, chimneys: 4,
     facadeColor: "#d8c6a2", accentColor: "#efe5d1", gfColor: "#bba57e", frameColor: "#ece6da", doorColor: "#4a3426", canopyColor: "#3b4b5c", roofColor: "#4f555a", railColor: "#262626" } },
   { id: "modern", l: L2("Modern Metall", "Modern metal"), v: { floors: 8, bays: 10, baysZ: 5, bayW: 3.4, floorH: 3.2, gfH: 4.6, facade: "metall", belts: false, cornice: false, winType: "band", winH: 0.52, reveal: 0.12, surround: "keine", sills: false, glassVar: 0.35,
     balcType: "galerie", balcSides: "front", balcFrom: 2, balcD: 1.4, railType: "glas", gfType: "laden", gfOwn: true, gfFacade: "beton", entrance: "rechts", canopy: "durchgehend", plinth: 0, gfBand: false, signs: false,
@@ -172,8 +199,8 @@ const PRESETS = [
     roof: "flach", parapet: 1.0, roofHut: true, waterTank: false, acUnits: 4, vents: 4, antennas: 2, solar: 0, tiers: 1, terrace: "gelaender", t1F: 3, t1X: 6, t1Z: 5, t1OX: 0, t1OZ: 0, spires: 1, spireH: 14,
     facadeColor: "#c9c4b8", accentColor: "#a9a397", gfColor: "#5a5752", frameColor: "#3f4245", glassColor: "#4a5a66", canopyColor: "#3f4245", railColor: "#3a3a3a", roofColor: "#77736c" } },
   { id: "hangar", l: L2("Hangar", "Hangar"), v: Object.assign({}, HALL, { bays: 6, baysZ: 8, bayW: 7, hallH: 12, hallRoof: "tonne", pitch: 32, hallPlinth: 0.8, hallBand: true, hangar: true, hangarW: 0.86, hangarH: 0.9, docks: 0, rollDoors: 0, smallDoors: 3, skylights: 0.5, acUnits: 0, solar: 0,
-    facadeColor: "#9aa3a6", accentColor: "#5f686c", plinthColor: "#8e8b84", doorColor: "#b4b9ba", frameColor: "#4c5458", glassColor: "#5f7f8f", roofColor: "#848c90", metalColor: "#8c9396", canopyColor: "#4c5458" }) },
-  { id: "lager", l: L2("Lagerhalle", "Warehouse"), v: Object.assign({}, HALL, { bays: 8, baysZ: 5, bayW: 6, hallH: 7, hallRoof: "sattel", pitch: 10, hallPlinth: 1.2, hallBand: true, hangar: false, docks: 0, rollDoors: 2, rollSide: "vorne", smallDoors: 3, skylights: 0.3, acUnits: 1, solar: 0,
+    roofCover: "blech", tileW: 0.5, roof2Color: "#7c8488", facadeColor: "#9aa3a6", accentColor: "#5f686c", plinthColor: "#8e8b84", doorColor: "#b4b9ba", frameColor: "#4c5458", glassColor: "#5f7f8f", roofColor: "#848c90", metalColor: "#8c9396", canopyColor: "#4c5458" }) },
+  { id: "lager", l: L2("Lagerhalle", "Warehouse"), v: Object.assign({}, HALL, { bays: 8, baysZ: 5, bayW: 6, hallH: 7, hallRoof: "sattel", pitch: 10, roofCover: "blech", tileW: 0.45, roof2Color: "#626364", hallPlinth: 1.2, hallBand: true, hangar: false, docks: 0, rollDoors: 2, rollSide: "vorne", smallDoors: 3, skylights: 0.3, acUnits: 1, solar: 0,
     facadeColor: "#b7b2a5", accentColor: "#6c6a64", plinthColor: "#8f8b83", doorColor: "#4f6f86", frameColor: "#4b4d4f", glassColor: "#5b7686", roofColor: "#6e6f70", canopyColor: "#4f6f86" }) },
   { id: "logistik", l: L2("Logistikhalle", "Logistics hall"), v: Object.assign({}, HALL, { bays: 14, baysZ: 9, bayW: 6, hallH: 11, hallRoof: "flach", parapet: 0.9, hallPlinth: 1.6, hallBand: true, hangar: false, docks: 10, dockSide: "vorne", dockCanopy: true, apron: true, rollDoors: 2, rollSide: "rechts", smallDoors: 3, skylights: 0.35, acUnits: 4, solar: 0.12,
     facadeColor: "#c9cdd0", accentColor: "#2f6f9f", plinthColor: "#8f8d88", doorColor: "#3c4f61", frameColor: "#3c4f61", glassColor: "#5d7a8c", roofColor: "#7b7e80", canopyColor: "#3c4f61" }) }
@@ -181,14 +208,17 @@ const PRESETS = [
 
 /* ---------- Grundformen ---------- */
 class Geo {
-  constructor() { this.m = new MeshBuilder(); }
+  /* uv = true: Texturkoordinaten über uvFn(Punkt) (seit v0.14) */
+  constructor(uv) { this.m = new MeshBuilder(uv); this.uvFn = null; }
   tri(a, b, c, col, nd) {
     if (nd) { const n = V.cross(V.sub(b, a), V.sub(c, a)); if (V.dot(n, nd) < 0) { const t = b; b = c; c = t; } }
-    this.m.triFlat(a, b, c, col);
+    const U = this.uvFn; if (U) this.m.triFlat(a, b, c, col, null, null, U(a), U(b), U(c)); else this.m.triFlat(a, b, c, col);
   }
   quad(a, b, c, d, col, nd) {
     if (nd) { const n = V.cross(V.sub(b, a), V.sub(c, a)); if (V.dot(n, nd) < 0) { const t = b; b = d; d = t; } }
-    this.m.triFlat(a, b, c, col); this.m.triFlat(a, c, d, col);
+    const U = this.uvFn;
+    if (U) { const ua = U(a), uc = U(c); this.m.triFlat(a, b, c, col, null, null, ua, U(b), uc); this.m.triFlat(a, c, d, col, null, null, ua, uc, U(d)); }
+    else { this.m.triFlat(a, b, c, col); this.m.triFlat(a, c, d, col); }
   }
   /* Quader aus 8 Ecken P(i,j,k). skip: 1 hinten(−w) 2 unten 4 oben 8 links(−u) 16 rechts(+u) 32 vorne(+w) */
   hexa(P, nu, nv, nw, col, skip) {
@@ -249,15 +279,25 @@ function layout(p) {
   return { T: T, top: top, bw: bw, fh: fh };
 }
 
-function build(p) {
-  const det = p.detail === "hi", seedW = hash(p.seed | 0, 4242), BR = rng(hash(seedW, 1));
+function build(p, ctx) {
+  const quick = !!(ctx && ctx.quick), det = p.detail === "hi", seedW = hash(p.seed | 0, 4242), BR = rng(hash(seedW, 1));
   const L = layout(p), T = L.T, bw = L.bw, fh = L.fh, gfH = p.gfH, T0 = T[0], topT = L.top;
   const col = {}; PARAMS.forEach((d) => { if (d.type === "color") col[d.k.replace("Color", "")] = hex2lin(p[d.k]); });
   col.shutter = col.door;
   const tint = 1 + (BR() - 0.5) * 0.24 * p.vary, tint2 = 1 + (BR() - 0.5) * 0.24 * p.vary;
   col.facade = sh(col.facade, tint); col.gf = sh(col.gf, tint2);
   const balcOff = Math.floor(BR() * Math.round(p.balcEvery)), signShift = Math.floor(BR() * 8);
-  const gW = new Geo(), gG = new Geo(), gT = new Geo(), gR = new Geo(), gM = new Geo(), gB = new Geo();
+  const gW = new Geo(), gG = new Geo(), gT = new Geo(), gR = new Geo(), gM = new Geo(), gB = new Geo(), gI = new Geo(), gS = new Geo();
+  /* Fassadentexturen (seit v0.14): eine Textur und ein Netz je Fassadenart und Farbe */
+  const texPx = quick ? Math.min(512, +p.texSize) : +p.texSize, TEXC = new Map();
+  const tOpt = { brickL: p.brickL, brickH: p.brickH, mortar: p.mortar, bond: p.bond, brickVar: p.brickVar, brickChip: p.brickChip, blockL: p.blockL, blockH: p.blockH, boardW: p.boardW, brick2: col.brick2, mortarCol: col.mortar, seed: p.seed | 0 };
+  const TNAME = { ziegel: "Ziegel", sandstein: "Sandstein", holz: "Holz", beton: "Beton", putz: "Putz", lehm: "Lehm", metall: "Metall" };
+  function facTexOf(m) {
+    if (!p.facTex || !TNAME[m.type]) return null;
+    const key = m.type + m.col.join(",");
+    if (!TEXC.has(key)) { const tx = facadeTex(m.type, m.col, tOpt, texPx), same = [...TEXC.values()].filter((q) => q.type === m.type).length; tx.geo = new Geo(true); tx.type = m.type; tx.name = "Fassade " + TNAME[m.type] + (same ? " " + (same + 1) : ""); TEXC.set(key, tx); }
+    return TEXC.get(key);
+  }
   const facOf = (t) => [frame([t.x0, 0, t.z1], [1, 0, 0], t.W), frame([t.x1, 0, t.z1], [0, 0, -1], t.D), frame([t.x1, 0, t.z0], [-1, 0, 0], t.W), frame([t.x0, 0, t.z0], [0, 0, 1], t.D)];
   const nbOf = (t, s) => (s % 2 === 0 ? t.nbx : t.nbz);
   const floorY = (t, li) => (t.i === 0 && t.kind === "block" ? (li === 0 ? 0 : gfH + (li - 1) * fh) : t.y0 + li * fh);
@@ -275,8 +315,33 @@ function build(p) {
   const fq = (g, F, u0, v0, u1, v1, w, c) => g.quad(F.P(u0, v0, w), F.P(u1, v0, w), F.P(u1, v1, w), F.P(u0, v1, w), c, F.N);
   const fbox = (g, F, u0, u1, v0, v1, w0, w1, c, skip) => g.hexa((i, j, k) => F.P(i ? u1 : u0, j ? v1 : v0, k ? w1 : w0), F.U, Y, F.N, c, skip == null ? 1 : skip);
 
+  /* 3D-Mauerwerk: Fugenebene zurückgesetzt, jeder Stein als Körper. Das Raster ist dasselbe wie in der Textur. */
+  function masonry3D(g, F, u0, v0, u1, v1, M, c) {
+    const dp = p.brickDepth, e = 1e-4;
+    fq(g, F, u0, v0, u1, v1, -dp, sh(c, 0.92));
+    for (let k = Math.floor(v0 / M.course); k * M.course < v1; k++) {
+      const by = k * M.course + M.m / 2, ty = by + M.H, a = Math.max(v0, by), b = Math.min(v1, ty); if (b - a < 0.003) continue;
+      const row = M.segs[((k % M.rows) + M.rows) % M.rows];
+      for (let n = Math.floor(u0 / M.W) - 1; n * M.W < u1 + M.W; n++) row.forEach((sg) => {
+        const bx = sg[0] + n * M.W, x0 = Math.max(u0, bx), x1 = Math.min(u1, bx + sg[1]); if (x1 - x0 < 0.003) return;
+        fq(g, F, x0, a, x1, b, 0, c);
+        if (x0 > u0 + e) g.quad(F.P(x0, a, 0), F.P(x0, a, -dp), F.P(x0, b, -dp), F.P(x0, b, 0), sh(c, 0.85), V.mul(F.U, -1));
+        if (x1 < u1 - e) g.quad(F.P(x1, a, 0), F.P(x1, a, -dp), F.P(x1, b, -dp), F.P(x1, b, 0), sh(c, 0.85), F.U);
+        if (a > v0 + e) g.quad(F.P(x0, a, 0), F.P(x1, a, 0), F.P(x1, a, -dp), F.P(x0, a, -dp), sh(c, 0.7), [0, -1, 0]);
+        if (b < v1 - e) g.quad(F.P(x0, b, 0), F.P(x1, b, 0), F.P(x1, b, -dp), F.P(x0, b, -dp), sh(c, 1.05), Y);
+      });
+    }
+  }
   function wallPiece(F, u0, v0, u1, v1, m, gf, r, fl) {
     if (u1 - u0 < 0.004 || v1 - v0 < 0.004) return;
+    const tx = facTexOf(m);
+    if (tx) {
+      const g = tx.geo, k = 1 + (r - 0.5) * 0.05, c = [k, k, k];
+      g.uvFn = (q) => [((q[0] - F.O[0]) * F.U[0] + (q[2] - F.O[2]) * F.U[2]) / tx.tw, q[1] / tx.th];
+      if (tx.masonry && p.brick3D && !quick) masonry3D(g, F, u0, v0, u1, v1, tx.masonry, c); else fq(g, F, u0, v0, u1, v1, 0, c);
+      if (m.type === "metall") for (let x = Math.ceil(u0 / 0.42) * 0.42; x < u1 - 0.03; x += 0.42) if (x - u0 > 0.03) fbox(gW, F, x - 0.025, x + 0.025, v0, v1, 0, 0.045, sh(m.col, 1.12));
+      return;
+    }
     const t = m.type, nAmt = t === "ziegel" || t === "lehm" ? 0.1 : t === "beton" ? 0.07 : 0.035;
     const c = sh(m.col, 1 + (r - 0.5) * nAmt);
     if (t === "holz") {
@@ -367,8 +432,10 @@ function build(p) {
       }
       if (ys - dt > 0.12) { fq(gG, F, x0, dt, x1, ys, gw, gc); fbox(gT, F, x0, x1, dt - 0.04, dt + 0.04, gw - 0.01, gw + 0.06, col.frame); }
     } else {
-      fq(gG, F, x0, y0, x1, ys, gw, gc);
-      if (arch) { const c0 = F.P(cx, ys, gw); for (let k = 0; k < AN; k++) gG.tri(c0, F.P(ap[k][0], ap[k][1], gw), F.P(ap[k + 1][0], ap[k + 1][1], gw), gc, F.N); }
+      const glc = p.interior ? col.glass : gc;
+      fq(gG, F, x0, y0, x1, ys, gw, glc);
+      if (arch) { const c0 = F.P(cx, ys, gw); for (let k = 0; k < AN; k++) gG.tri(c0, F.P(ap[k][0], ap[k][1], gw), F.P(ap[k + 1][0], ap[k + 1][1], gw), glc, F.N); }
+      if (p.interior) room(F, x0, x1, y0, y1, gw - 0.01, o.shop ? Math.max(p.interiorDepth, 2.5) : p.interiorDepth, o.r);
     }
     if ((det || o.shop) && !o.roll && !o.hangar) {
       const ft = o.shop ? 0.08 : 0.06, w0 = gw - 0.01, w1 = gw + 0.06, fc = o.shop ? sh(col.frame, 0.9) : col.frame;
@@ -408,6 +475,23 @@ function build(p) {
       for (let k = 0; k < half; k++) gW.tri(TL, F.P(ap[k][0], ap[k][1], 0), F.P(ap[k + 1][0], ap[k + 1][1], 0), c, F.N);
       for (let k = half; k < AN; k++) gW.tri(TR, F.P(ap[k][0], ap[k][1], 0), F.P(ap[k + 1][0], ap[k + 1][1], 0), c, F.N);
       gW.tri(TL, F.P(ap[half][0], ap[half][1], 0), TR, c, F.N);
+    }
+  }
+
+  /* Innenraum hinter durchsichtigem Glas (seit v0.14): flache Raumnische mit Rückwand, Boden, Decke, Seiten; Licht oder Vorhang je nach Zufall */
+  function room(F, x0, x1, y0, y1, wf, depth, r) {
+    const wb = wf - depth, base = col.interior, gv = p.glassVar, k = 0.55 + (r[1] || 0.5) * 0.45;
+    let back = sh(base, k);
+    if (r[0] < gv * 0.3) back = mixc(base, [0.95, 0.72, 0.4], 0.6);
+    gI.quad(F.P(x0, y0, wb), F.P(x1, y0, wb), F.P(x1, y1, wb), F.P(x0, y1, wb), back, F.N);
+    gI.quad(F.P(x0, y0, wf), F.P(x0, y0, wb), F.P(x0, y1, wb), F.P(x0, y1, wf), sh(back, 0.8), F.U);
+    gI.quad(F.P(x1, y0, wf), F.P(x1, y0, wb), F.P(x1, y1, wb), F.P(x1, y1, wf), sh(back, 0.8), V.mul(F.U, -1));
+    gI.quad(F.P(x0, y0, wf), F.P(x1, y0, wf), F.P(x1, y0, wb), F.P(x0, y0, wb), sh(base, 0.45), Y);
+    gI.quad(F.P(x0, y1, wf), F.P(x1, y1, wf), F.P(x1, y1, wb), F.P(x0, y1, wb), sh(back, 1.05), [0, -1, 0]);
+    if (r[0] >= gv * 0.3 && r[0] < gv * 0.65) {   /* Vorhänge links und rechts */
+      const cw = (x1 - x0) * (0.22 + (r[2] || 0.5) * 0.2), cc = sh(col.accent, 0.9);
+      gI.quad(F.P(x0, y0 + 0.05, wf - 0.06), F.P(x0 + cw, y0 + 0.05, wf - 0.06), F.P(x0 + cw, y1, wf - 0.06), F.P(x0, y1, wf - 0.06), cc, F.N);
+      gI.quad(F.P(x1 - cw, y0 + 0.05, wf - 0.06), F.P(x1, y0 + 0.05, wf - 0.06), F.P(x1, y1, wf - 0.06), F.P(x1 - cw, y1, wf - 0.06), cc, F.N);
     }
   }
 
@@ -457,7 +541,7 @@ function build(p) {
         if (p.facade === "glas") {   /* Vorhangfassade */
           const sp = Math.min(0.9, fh * 0.3), r = rng(hash(hash(seedW, 30000 + t.i * 10 + s), f));
           fq(gW, F, 0, f0, len, f0 + sp, 0, sh(col.facade, 1 + (r() - 0.5) * 0.05));
-          for (let b = 0; b < nb; b++) fq(gG, F, b * bw, f0 + sp, (b + 1) * bw, f1, -0.02, glassCol(r(), r()));
+          for (let b = 0; b < nb; b++) { const r1 = r(), r2 = r(); fq(gG, F, b * bw, f0 + sp, (b + 1) * bw, f1, -0.02, p.interior ? col.glass : glassCol(r1, r2)); if (p.interior) room(F, b * bw + 0.05, (b + 1) * bw - 0.05, f0 + sp, f1, -0.03, p.interiorDepth, [r1, r2, 0.5]); }
           const fc = col.frame;
           for (let b = 0; b <= nb; b++) { const x = clamp(b * bw, 0.04, len - 0.04); fbox(gT, F, x - 0.04, x + 0.04, f0 + sp, f1, -0.02, 0.06, fc); if (det && b < nb) fbox(gT, F, (b + 0.5) * bw - 0.025, (b + 0.5) * bw + 0.025, f0 + sp, f1, -0.02, 0.04, fc); }
           fbox(gT, F, 0, len, f0 + sp - 0.04, f0 + sp + 0.04, -0.02, 0.06, fc);
@@ -646,13 +730,47 @@ function build(p) {
 
   /* ---------- Dächer ---------- */
   const tn = Math.tan(p.pitch * DEG);
+  /* Dacheindeckung (seit v0.14): Textur in der Ebene jeder Dachfläche, optional jeder Ziegel als Körper */
+  const RTX = pitched(p) && p.roofCover !== "glatt" ? Object.assign(roofTex(p.roofCover, col.roof, col.roof2, { tileW: p.tileW, tileL: p.roofCover === "blech" ? Math.max(0.5, p.tileW) : p.tileL, tileVar: p.tileVar, seed: p.seed | 0 }, quick ? 512 : Math.min(1024, +p.texSize)), { geo: new Geo(true) }) : null;
+  const r3D = RTX && p.roof3D && !quick && p.roofCover !== "blech";
+  function sRange(P2, t) {
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < P2.length; i++) { const a = P2[i], b = P2[(i + 1) % P2.length]; if ((a[1] - t) * (b[1] - t) > 0 || a[1] === b[1]) continue; const s = a[0] + (b[0] - a[0]) * (t - a[1]) / (b[1] - a[1]); lo = Math.min(lo, s); hi = Math.max(hi, s); }
+    return lo <= hi ? [lo, hi] : null;
+  }
+  function roofFace(pts, nd, c, no3D) {
+    if (!RTX) { if (pts.length === 3) gR.tri(pts[0], pts[1], pts[2], c, nd); else gR.quad(pts[0], pts[1], pts[2], pts[3], c, nd); return; }
+    const a = pts[0], sA = V.norm(V.sub(pts[1], a)); let n = V.norm(V.cross(V.sub(pts[1], a), V.sub(pts[2], a))); if (V.dot(n, nd) < 0) n = V.mul(n, -1);
+    let tA = V.norm(V.cross(n, sA)); if (tA[1] < 0) tA = V.mul(tA, -1);
+    const g = RTX.geo; g.uvFn = (q) => { const d = V.sub(q, a); return [V.dot(d, sA) / RTX.tw, V.dot(d, tA) / RTX.th]; };
+    const k = c[0] / Math.max(1e-4, col.roof[0]), w = [k, k, k];
+    if (!r3D || no3D) { if (pts.length === 3) g.tri(pts[0], pts[1], pts[2], w, nd); else g.quad(pts[0], pts[1], pts[2], pts[3], w, nd); return; }
+    if (pts.length === 3) g.tri(pts[0], pts[1], pts[2], sh(w, 0.4), nd); else g.quad(pts[0], pts[1], pts[2], pts[3], sh(w, 0.4), nd);
+    const P2 = pts.map((q) => { const d = V.sub(q, a); return [V.dot(d, sA), V.dot(d, tA)]; }), tmax = Math.max(...P2.map((q) => q[1]));
+    const P3 = (s2, t2, l) => V.add(a, V.add(V.add(V.mul(sA, s2), V.mul(tA, t2)), V.mul(n, l)));
+    const Lr = p.tileL, Wt = p.tileW, th = Math.min(0.03, Lr * 0.18), ov = Math.min(0.04, Lr * 0.25), gap = p.roofCover === "pfanne" ? 0 : Math.min(0.008, Wt * 0.05);
+    for (let row = 0, t0 = 0; t0 < tmax - 0.02; row++, t0 += Lr) {
+      const t1 = Math.min(t0 + Lr, tmax), r0 = sRange(P2, t0 + 1e-3), r1 = sRange(P2, t1 - 1e-3); if (!r0 || !r1) continue;
+      const sl = Math.max(r0[0], r1[0]), sr = Math.min(r0[1], r1[1]); if (sr - sl < 0.03) continue;
+      const te = Math.min(tmax, t1 + ov), off = p.roofCover === "pfanne" ? 0 : (row % 2) * Wt / 2;
+      for (let x = Math.floor((sl - off) / Wt) * Wt + off; x < sr; x += Wt) {
+        const s0 = Math.max(sl, x + gap), s1 = Math.min(sr, x + Wt - gap); if (s1 - s0 < 0.01) continue;
+        g.quad(P3(s0, t0, th), P3(s1, t0, th), P3(s1, te, 0.004), P3(s0, te, 0.004), w, n);
+        g.quad(P3(s0, t0, 0), P3(s1, t0, 0), P3(s1, t0, th), P3(s0, t0, th), sh(w, 0.7), V.mul(tA, -1));
+      }
+    }
+  }
   function frustum(o, i, yb, yt, c, gable) {
     const P = [[o[0], yb, o[3]], [o[1], yb, o[3]], [o[1], yb, o[2]], [o[0], yb, o[2]]], Q = [[i[0], yt, i[3]], [i[1], yt, i[3]], [i[1], yt, i[2]], [i[0], yt, i[2]]];
     const N = [[0, 0.6, 1], [1, 0.6, 0], [0, 0.6, -1], [-1, 0.6, 0]];
     for (let s = 0; s < 4; s++) {
       if (gable === "x" && s % 2 === 1 || gable === "z" && s % 2 === 0) continue;
       const a = P[s], b = P[(s + 1) % 4], qa = Q[s], qb = Q[(s + 1) % 4];
-      if (V.len(V.sub(qa, qb)) < 1e-6) gR.tri(a, b, qa, c, N[s]); else gR.quad(a, b, qb, qa, c, N[s]);
+      if (V.len(V.sub(qa, qb)) < 1e-6) roofFace([a, b, qa], N[s], c); else roofFace([a, b, qb, qa], N[s], c);
+      if (RTX) {   /* Grat- und Firstabdeckung */
+        if (V.len(V.sub(a, qa)) > 0.05 && !(gable && (Math.abs(a[0] - qa[0]) < 1e-6 && gable === "x" || Math.abs(a[2] - qa[2]) < 1e-6 && gable === "z"))) gR.beam(a, qa, Y, 0.16, 0.08, sh(col.roof2, 0.8));
+        if (V.len(V.sub(qa, qb)) > 0.05 && s < 2) gR.beam(qa, qb, Y, 0.2, 0.1, sh(col.roof2, 0.8));
+      }
     }
   }
   /* Rand eines Flachdachs: Stück der Kante, das nicht von der nächsten Stufe überbaut ist */
@@ -705,7 +823,7 @@ function build(p) {
     }
     if (rt === "pult") {
       const oh = p.overhang, yf = H - tn * oh, yk = H + tn * (D + oh);
-      gR.quad([t.x0 - oh, yf, t.z1 + oh], [t.x1 + oh, yf, t.z1 + oh], [t.x1 + oh, yk, t.z0 - oh], [t.x0 - oh, yk, t.z0 - oh], col.roof, [0, 1, 0.3]);
+      roofFace([[t.x0 - oh, yf, t.z1 + oh], [t.x1 + oh, yf, t.z1 + oh], [t.x1 + oh, yk, t.z0 - oh], [t.x0 - oh, yk, t.z0 - oh]], [0, 1, 0.3], col.roof);
       [-1, 1].forEach((sg) => gW.tri([cx + sg * W / 2, H, t.z1], [cx + sg * W / 2, H, t.z0], [cx + sg * W / 2, H + tn * D, t.z0], col.facade, [sg, 0, 0]));
       gW.quad([t.x0, H, t.z0], [t.x1, H, t.z0], [t.x1, H + tn * D, t.z0], [t.x0, H + tn * D, t.z0], col.facade, [0, 0, -1]);
       info.roofY = (x, z) => H + tn * (t.z1 - z); info.eaves = [0]; info.eaveY = yf; info.ohU = oh; return info;
@@ -734,7 +852,7 @@ function build(p) {
       for (let k = 0; k <= n; k++) { const x = -W / 2 + W * k / n; pts.push([cx + x, yc + Math.sqrt(Math.max(0, Rr * Rr - x * x))]); }
       for (let k = 0; k < n; k++) {
         const a = pts[k], b = pts[k + 1], nd = [(a[0] + b[0]) / 2 - cx, (a[1] + b[1]) / 2 - yc, 0];
-        gR.quad([a[0], a[1], t.z1 + oh], [b[0], b[1], t.z1 + oh], [b[0], b[1], t.z0 - oh], [a[0], a[1], t.z0 - oh], col.roof, nd);
+        roofFace([[a[0], a[1], t.z1 + oh], [b[0], b[1], t.z1 + oh], [b[0], b[1], t.z0 - oh], [a[0], a[1], t.z0 - oh]], nd, col.roof, true);
       }
       [t.z1, t.z0].forEach((z, i) => { const c = [cx, H, z]; for (let k = 0; k < n; k++) gW.tri(c, [pts[k][0], pts[k][1], z], [pts[k + 1][0], pts[k + 1][1], z], col.facade, [0, 0, i ? -1 : 1]); });
       if (p.skylights > 0) {
@@ -822,8 +940,7 @@ function build(p) {
         const flat = R.flat, top = flat ? t.y1 - 0.3 : R.eaveY - 0.1, wt = flat ? 0.12 : R.ohU + 0.06;
         if (!flat) fbox(gM, F, -R.ohU, len + R.ohU, R.eaveY - 0.15, R.eaveY - 0.02, R.ohU - 0.02, R.ohU + 0.13, mc, 0);
         us.forEach((u) => {
-          let bot = base;
-          if (below) { const q = F.P(u, 0, 0.35); if (!(q[0] > below.x0 && q[0] < below.x1 && q[2] > below.z0 && q[2] < below.z1)) bot = 0; }
+          const bot = base;   /* Rohre einer Stufe enden auf dem Zwischendach bzw. am Fuß der Stufe (seit v0.14 auch bei überstehenden Stufen) */
           if (flat) fbox(gM, F, u - 0.16, u + 0.16, t.y1 - 0.3, t.y1 - 0.02, 0, 0.24, sh(mc, 0.9));
           const pts = [F.P(u, top, wt), F.P(u, top - 0.35, 0.13), F.P(u, bot + 0.32, 0.13), F.P(u, bot + 0.06, 0.32)];
           if (wt <= 0.14) pts.splice(0, 2, F.P(u, top, 0.13));
@@ -910,7 +1027,7 @@ function build(p) {
         if (!free) continue;
         mark(ix, iz, 2, 4); placed++;
         const x = gx0 + (ix + 1) * cw, z = gz0 + (iz + 2) * cw, c = [x, y0 + 0.45, z];
-        gG.obox(c, [1, 0, 0], az, ay, pw / 2 - 0.03, 0.025, pl / 2, SOLAR, 0);
+        gS.obox(c, [1, 0, 0], az, ay, pw / 2 - 0.03, 0.025, pl / 2, SOLAR, 0);
         if (det) { gM.box(x - 0.4, y0, z + 0.55, x - 0.35, y0 + 0.18, z + 0.6, col.metal, 2); gM.box(x + 0.35, y0, z + 0.55, x + 0.4, y0 + 0.18, z + 0.6, col.metal, 2); }
       }
     }
@@ -935,13 +1052,18 @@ function build(p) {
   }
 
   const parts = [
-    { name: "Fassade", mesh: gW.m.finish(true), rough: 0.92 },
-    { name: "Glas", mesh: gG.m.finish(true), rough: 0.12, doubleSided: true },
+    { name: "Fassade", mesh: gW.m.finish(true), rough: 0.92 }
+  ];
+  TEXC.forEach((tx) => parts.push({ name: tx.name, mesh: tx.geo.m.finish(true), rough: 0.9, tex: { map: tx.canvas, wrap: "repeat" } }));
+  if (RTX) parts.push({ name: "Dacheindeckung", mesh: RTX.geo.m.finish(true), rough: p.roofCover === "blech" ? 0.45 : 0.85, metal: p.roofCover === "blech" ? 0.3 : 0, doubleSided: true, tex: { map: RTX.canvas, wrap: "repeat" } });
+  parts.push(
+    { name: "Glas", mesh: gG.m.finish(true), rough: 0.05, doubleSided: true, alpha: p.interior ? 0.28 : 1 },
+    { name: "Innenraum", mesh: gI.m.finish(true), rough: 0.9 },
+    { name: "Solarmodule", mesh: gS.m.finish(true), rough: 0.15, metal: 0.2 },
     { name: "Rahmen und Details", mesh: gT.m.finish(true), rough: 0.75 },
     { name: "Dach", mesh: gR.m.finish(true), rough: 0.9, doubleSided: true },
     { name: "Metall", mesh: gM.m.finish(true), rough: 0.45, metal: 0.35 },
-    { name: "Boden", mesh: gB.m.finish(true), rough: 0.95 }
-  ];
+    { name: "Boden", mesh: gB.m.finish(true), rough: 0.95 });
   return { parts: parts.filter((q) => q.mesh.idx.length) };
 }
 
@@ -955,6 +1077,8 @@ function handles(p) {
     const kx = t.i ? "t" + t.i + "X" : "bays", kz = t.i ? "t" + t.i + "Z" : "baysZ", lab = t.i ? " (" + t.i + ")" : "";
     out.push({ id: kx, k: kx, pos: [t.x1 + 0.6, t.y1, t.cz], dir: [1, 0, 0], per: L.bw, sym: true, color: t.i ? 0xd98a7f : 0xc0574a, l: L2("Achsen Breite" + lab, "Bays width" + lab) });
     out.push({ id: kz, k: kz, pos: [t.cx, t.y1, t.z1 + 0.6], dir: [0, 0, 1], per: L.bw, sym: true, color: t.i ? 0x86a5d6 : 0x4a74b8, l: L2("Achsen Tiefe" + lab, "Bays depth" + lab) });
+    /* Versatz der Stufe: grüner Punkt (bei der obersten Stufe am Fuß des grünen Pfeils), auf der Ebene ziehen (seit v0.14) */
+    if (t.i) out.push({ id: "off" + t.i, planar: true, kx: "t" + t.i + "OX", kz: "t" + t.i + "OZ", pos: [t.cx, t.top ? top.peak + 0.5 : t.y1 + 0.3, t.cz], per: L.bw, step: 0.5, color: 0x4f9a5b, l: L2("Versatz Stufe " + t.i, "Offset setback " + t.i) });
   });
   return out;
 }
@@ -968,8 +1092,9 @@ function onParam(k, p) {
 }
 
 registerEditor({
-  id: "building", name: L2("Building Creator", "Building Creator"), version: "0.13",
+  id: "building", name: L2("Building Creator", "Building Creator"), version: "0.14", heavy: true,
   desc: L2("Prozedurale Gebäude: Stadthäuser, Hochhäuser mit Abstufungen, Hallen und Hangars. Größe per Pfeil ziehen, Fassaden, Fenster, Balkone, Tore, Dach, Regenrinnen.", "Procedural buildings: city blocks, stepped high-rises, halls and hangars. Drag arrows for size, facades, windows, balconies, doors, roofs, gutters."),
   icon: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M10 58V14h30v44zM40 58V26h14v32z" fill="currentColor"/><g fill="var(--c-card)"><rect x="16" y="20" width="6" height="7" rx="1"/><rect x="28" y="20" width="6" height="7" rx="1"/><rect x="16" y="33" width="6" height="7" rx="1"/><rect x="28" y="33" width="6" height="7" rx="1"/><rect x="21" y="46" width="8" height="12" rx="1"/><rect x="44" y="32" width="6" height="6" rx="1"/><rect x="44" y="44" width="6" height="6" rx="1"/></g></svg>',
-  groups: [G.gen, G.size, G.tiers, G.hall, G.fac, G.win, G.balc, G.gf, G.tech, G.roof, G.rass, G.col], params: PARAMS, presets: PRESETS, keep: ["seed", "detail"], build: build, handles: handles, onParam: onParam
+  groups: [G.gen, G.size, G.tiers, G.hall, G.fac, G.fdet, G.win, G.balc, G.gf, G.tech, G.roof, G.rass, G.col], params: PARAMS, presets: PRESETS, keep: ["seed", "detail"], build: build, handles: handles, onParam: onParam,
+  palette: [{ k: "floors", type: "int", l: L2("Stockwerke ±", "Floors ±"), def: 2, max: 12 }, { k: "bays", type: "int", l: L2("Achsen Breite ±", "Bays width ±"), def: 1, max: 6 }, { k: "baysZ", type: "int", l: L2("Achsen Tiefe ±", "Bays depth ±"), def: 1, max: 4 }, { k: "hallH", type: "pct", l: L2("Hallenhöhe ±", "Hall height ±"), def: 10, max: 40 }]
 });

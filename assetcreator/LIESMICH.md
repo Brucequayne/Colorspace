@@ -1,6 +1,6 @@
 # Asset Creator – Aufbau
 
-3D-Werkzeug von Color Space für eigene Assets mit GLB-Export. **v0.1** (15.12.2026): Grundstruktur + Tree Creator. **v0.12**: Building Creator. **v0.13**: Halle, Abstufungen, Hochhäuser.
+3D-Werkzeug von Color Space für eigene Assets mit GLB-Export. **v0.1** (15.12.2026): Grundstruktur + Tree Creator. **v0.12**: Building Creator. **v0.13**: Halle, Abstufungen, Hochhäuser. **v0.14**: Rock Creator, Paletten, Texturen.
 
 ## Dateien
 - `assetcreator.js` (Hauptordner): Lader, `window.AssetCreator.mount/unmount`, Modulliste `MODULES`, Import-Map `ac/…`.
@@ -11,7 +11,8 @@
 - `viewport.js`: three.js-Ansicht, Bahnkamera von Hand, Licht, Boden, Raster, Maßstab-Figur, Rendern nur bei Änderung.
 - `panel.js`: baut die Einstellungs-Leiste aus dem Parameter-Schema des Editors (range, select, color, bool, seed).
 - `main.js`: Hülle (Startmenü, Editor, Aufbau, Export, Rückgängig, Autospeicher, Creme-Design als CSS-Variablen `--c-*`).
-- `editors/index.js`: Liste der Editoren (+ `PLANNED` = Karten „Kommt bald“ im Startmenü). `editors/tree.js`: Tree Creator. `editors/building.js`: Building Creator.
+- `editors/index.js`: Liste der Editoren (+ `PLANNED` = Karten „Kommt bald“ im Startmenü). `editors/tree.js`: Tree Creator. `editors/building.js`: Building Creator. `editors/rock.js`: Rock Creator.
+- `textures.js`: prozedurale Kacheltexturen (Fassaden, Dächer) und das Mauerwerk-Raster (seit v0.14).
 
 ## Neuen Editor einbauen
 1. Datei `editors/<name>.js`: am Ende `registerEditor({ id, name, desc, icon, version, groups, params, presets, keep, build })`. `desc` und `icon` (SVG, `currentColor`) erscheinen auf der Karte im Startmenü.
@@ -63,3 +64,13 @@ Building Creator (modulare Häuser), Car Creator (aus Raycrr `carmesh.js`/`carba
 - **Mansarde** (Hotfix): `roofY` berechnet jetzt die echte Höhe (steiler Teil bis `ins`, darüber Walm).
 - **Panel:** Parameter können `show(p)` haben; Zeilen und leere Gruppen werden ausgeblendet. Editor kann `onParam(k, p)` haben (Haustyp-Wechsel setzt Größen). Griffe können `step` haben (Hallenhöhe in 0,5 m).
 - Kamera reicht jetzt bis 3 km Abstand (Wolkenkratzer).
+
+## v0.14 (15.12.2026): Rock Creator, Paletten, Texturen
+- **Kern:** `MeshBuilder(true)` führt UVs mit (`vert(p,n,c,uv)`, `triFlat(..., ta, tb, tc)`, `finish` kopiert sie). Teile können `tex: { map, normal, wrap, nscale }` (Canvas) und `alpha` haben.
+  `buildGLB` ist jetzt **async** (Bilder per `canvas.toBlob`): Farbe JPEG, Normal-Map PNG, Sampler Repeat oder Clamp, `alphaMode: BLEND`. `store.zip(files)` schreibt ein ZIP ohne Kompression.
+- **Schwere Editoren** (`heavy: true`): `build(p, { quick })`. Beim Ziehen/Malen baut `main` eine Vorschau (`quick`), 550 ms nach der letzten Änderung die volle Qualität (`finalBuild`). Export baut vorher immer voll.
+- **Pinsel:** Editor liefert `brushes`, `dab(p, meta, hit, tool)` → neue Strich-Liste (Parameter-Typ `strokes`, wird gespeichert und ist rückgängig machbar) und `brushRadius()`. `viewport.setPaint({ radius, onDab })`: links malen, rechts drehen, Ring als Cursor.
+- **Palette:** Editor liefert `palette: [{ k, type: pct|add|int, l, def, max }]`. Varianten = Kopie der Parameter + `rng(hash(salt, i))` (neuer Seed, Streuung). Vorschau im Raster (`arrange`), Export als ZIP (`exportPack`): jede Variante als GLB + `_Pack.glb`.
+- **Punkt-Griffe:** Griff mit `planar: true, kx, kz` wird auf der waagerechten Ebene gezogen (Building: Versatz der Stufen).
+- **Rock Creator** (`editors/rock.js`): Würfel-Kugel mit 6 × N × N (N = √(Dreiecke/12)), Radius als Funktion der Richtung (`makeField`): Ellipsoid + Bruchebenen (Soft-Min), Rauschbänder (ins Netz bis zur Netz-Auflösung, darüber in die Normal-Map), Risse, Poren, Schichten, flache Unterseite, Kerben (weich: Gauß-Mulde, hart: Schnitt mit geneigter Ebene). Textur-Atlas 3 × 2 Kacheln mit Rand, gleiche Abbildung für Netz-UVs und Backen. Moos-Polster als eigenes Teil.
+- **Building:** `textures.js` erzeugt Fassaden- und Dachtexturen; `masonry()` ist das gemeinsame Raster für Ziegel-Textur und 3D-Ziegel (`masonry3D`). Dachflächen laufen über `roofFace()` (Ebenen-Koordinaten s/t, Reihen, optional 3D-Ziegel). Innenraum über `room()`.

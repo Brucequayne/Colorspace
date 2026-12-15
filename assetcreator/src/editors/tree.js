@@ -244,5 +244,6 @@ registerEditor({
   id: "tree", name: L2("Tree Creator", "Tree Creator"), version: "0.11",
   desc: L2("Bäume und Büsche mit Reglern für Stamm, Äste, Wuchs und Blätter. Low, Mid und High Poly.", "Trees and bushes with sliders for trunk, branches, growth and leaves. Low, mid and high poly."),
   icon: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 5 48 27h-8l11 15H13l11-15h-8z" fill="currentColor"/><path d="M32 42v16M32 50l-7-5M32 47l6-4" stroke="currentColor" stroke-width="4" stroke-linecap="round" fill="none"/></svg>',
-  groups: [G.gen, G.trunk, G.br, G.grow, G.leaf], params: PARAMS, presets: PRESETS, keep: ["seed", "poly", "flat"], build: build
+  groups: [G.gen, G.trunk, G.br, G.grow, G.leaf], params: PARAMS, presets: PRESETS, keep: ["seed", "poly", "flat"], build: build,
+  palette: [{ k: "height", type: "pct", l: L2("Höhe ±", "Height ±"), def: 15, max: 60 }, { k: "branches", type: "int", l: L2("Äste am Stamm ±", "Branches ±"), def: 2, max: 10 }, { k: "leafCount", type: "pct", l: L2("Blattmenge ±", "Leaf amount ±"), def: 20, max: 80 }, { k: "lenRatio", type: "pct", l: L2("Astlänge ±", "Branch length ±"), def: 10, max: 40 }]
 });

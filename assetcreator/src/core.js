@@ -1,5 +1,5 @@
 // ===== core.js · Namensraum, Texte (L2), Zufall, Farben, Editor-Register =====
-export const AC = { lang: "de", VERSION: "0.13", stamp: "" };
+export const AC = { lang: "de", VERSION: "0.14", stamp: "" };
 export function L2(de, en) { return { de: de, en: en }; }
 export function tl(v) { return v && typeof v === "object" ? (v[AC.lang] || v.de) : v; }
 const TX = {};
@@ -30,13 +30,14 @@ export function hex2lin(hex) {
 export const EDITORS = [];
 export function registerEditor(def) { if (!EDITORS.some((e) => e.id === def.id)) EDITORS.push(def); }
 export function editorById(id) { return EDITORS.find((e) => e.id === id) || null; }
-export function defaultsOf(ed) { const o = {}; ed.params.forEach((p) => { o[p.k] = p.def; }); return o; }
+export function defaultsOf(ed) { const o = {}; ed.params.forEach((p) => { o[p.k] = Array.isArray(p.def) ? p.def.slice() : p.def; }); return o; }
 /* Fremde Werte (Autospeicher, Projektdatei) auf das Schema des Editors zurechtstutzen */
 export function sanitize(ed, src) {
   const o = defaultsOf(ed);
   if (!src || typeof src !== "object") return o;
   ed.params.forEach((p) => {
     const v = src[p.k]; if (v === undefined) return;
+    if (p.type === "strokes") { if (Array.isArray(v)) o[p.k] = v.filter((q) => q && Array.isArray(q.d) && q.d.length === 3).slice(0, 4000); return; }
     if (p.type === "range" || p.type === "seed") { const n = +v; if (isFinite(n)) o[p.k] = p.type === "seed" ? Math.round(clamp(n, 1, 999999)) : clamp(n, p.min, p.max); }
     else if (p.type === "select") { if (p.opts.some((q) => q.v === v)) o[p.k] = v; }
     else if (p.type === "bool") o[p.k] = !!v;

@@ -1,6 +1,7 @@
 // ===== main.js · Hülle des Asset Creators: Startmenü, Editor, Aufbau, Export, Autospeicher =====
 // Seit v0.11: eigenes Vollbild (ohne Color-Space-Kopfzeile), Startmenü mit allen Creators, Creme-Design.
-import { AC, EDITORS, L2, t, tl, addTexts, fmt, defaultsOf, sanitize, editorById } from "ac/core.js";
+import { AC, EDITORS, L2, t, tl, addTexts, fmt, defaultsOf, sanitize, editorById, rng, hash, clamp } from "ac/core.js";
+import { moved } from "ac/mesh.js";
 import { PLANNED } from "ac/editors/index.js";
 import { createViewport } from "ac/viewport.js";
 import { createPanel } from "ac/panel.js";
@@ -26,7 +27,15 @@ addTexts({
   upTitle: L2("Eigene Vorlagen", "Your presets"), upNew: L2("＋ Aktuelle Einstellungen als Vorlage", "＋ Save current settings as preset"),
   upName: L2("Name der Vorlage", "Preset name"), upSave: L2("Speichern", "Save"), upSaved: L2("Vorlage gespeichert", "Preset saved"),
   upDel: L2("Vorlage löschen", "Delete preset"), upEmpty: L2("Noch keine. Speichere deinen Stil hier und probiere dann neue Seeds.", "None yet. Save your style here, then try new seeds."),
-  upInfo: L2("Eine Vorlage merkt sich alle Einstellungen außer dem Seed.", "A preset keeps all settings except the seed.")
+  upInfo: L2("Eine Vorlage merkt sich alle Einstellungen außer dem Seed.", "A preset keeps all settings except the seed."),
+  brush: L2("Pinsel", "Brush"), bOff: L2("Drehen", "Orbit"), bHint: L2("Links auf dem Modell malen · rechts ziehen dreht · Rad zoomt", "Paint with left button · right-drag orbits · wheel zooms"),
+  clrK: L2("Alle Kerben löschen", "Clear all notches"), clrM: L2("Alles Moos löschen", "Clear all moss"),
+  pal: L2("Palette", "Palette"), palTitle: L2("Palette aus dem aktuellen Modell", "Palette from the current model"), palN: L2("Anzahl Varianten", "Number of variations"),
+  palSeeds: L2("Seeds variieren", "Vary seeds"), palRoll: L2("Neu würfeln", "Re-roll"), palZip: L2("Pack exportieren (ZIP)", "Export pack (ZIP)"), palDone: L2("Fertig", "Done"),
+  palPick: L2("Variante übernehmen:", "Take over variation:"), palInfo: L2("Variante 1 ist dein Modell. Der Pack enthält jede Variante als eigene GLB-Datei und alle zusammen in einer Datei.", "Variation 1 is your model. The pack contains each variation as its own GLB file plus all of them in one file."),
+  palWork: L2("Exportiere Variante {i} von {n} …", "Exporting variation {i} of {n} …"), palDoneT: L2("Pack exportiert", "Pack exported"),
+  fine: L2("Feinberechnung …", "Refining …"), preview: L2("Vorschau", "Preview"), exporting: L2("Exportiere …", "Exporting …"),
+  offset: L2("Versatz", "Offset")
 });
 
 let V = null, vp = null, panel = null, saveT = 0, toastT = 0;
@@ -88,6 +97,10 @@ const CSS = `
 .acup{display:inline-flex;align-items:stretch;border:1px solid var(--c-line);border-radius:999px;background:var(--c-card);overflow:hidden}.acup .acb{border:0;border-radius:0;background:transparent}.acup .acb+.acb{border-left:1px solid var(--c-line);padding:6px 9px;color:var(--c-soft)}
 .acupf{display:flex;gap:6px;margin:4px 0 8px}.acupf input{flex:1;min-width:0;background:var(--c-card);border:1px solid var(--c-line);border-radius:10px;padding:6px 10px;outline:none}.acupf input:focus{border-color:var(--c-acc)}
 .acsm{font-size:12px;color:var(--c-soft);margin:0 0 6px}
+.actool[aria-pressed=true],.ac-tools .acb.actool[aria-pressed=true]{background:var(--c-acc);border-color:var(--c-acc);color:var(--c-accink)}
+.acpal{background:var(--c-card);border:2px solid var(--c-acc);border-radius:var(--r);padding:6px 12px 10px;margin:8px 0}
+.acpv{width:42px;font-size:13px;text-align:right}
+.acbox{background:var(--c-card);border:1px solid var(--c-line);border-radius:var(--r);padding:4px 12px 8px;margin:8px 0}
 .acg{background:var(--c-card);border:1px solid var(--c-line);border-radius:var(--r);padding:4px 12px;margin:8px 0}
 .acg summary{cursor:pointer;font-weight:600;padding:8px 0;list-style:none;display:flex;align-items:center;gap:8px}
 .acg summary::-webkit-details-marker{display:none}
@@ -97,7 +110,7 @@ const CSS = `
 .acr{margin:8px 0}.acr label{display:block;font-size:13px;color:var(--c-soft);margin-bottom:3px}
 .acv{display:flex;align-items:center;gap:8px}
 .acv input[type=range]{flex:1;min-width:0;accent-color:var(--c-acc);height:18px}
-.acn{width:66px;background:var(--c-panel);border:1px solid var(--c-line);border-radius:8px;padding:4px 6px;font-size:13px;outline:none}.acn:focus{border-color:var(--c-acc)}.acseed{width:96px}
+.acn{width:74px;background:var(--c-panel);border:1px solid var(--c-line);border-radius:8px;padding:4px 6px;font-size:13px;outline:none}.acn:focus{border-color:var(--c-acc)}.acseed{width:96px}
 .acu{width:22px;font-size:12px;color:var(--c-soft)}
 .acrow{display:flex;align-items:center;justify-content:space-between}.acrow label{margin:0}
 .acrow input[type=checkbox]{width:18px;height:18px;accent-color:var(--c-acc)}
@@ -120,13 +133,15 @@ function shell() {
     '<div class="ac-main"><aside class="ac-side"><div class="acp"><input type="text" id="ac-name" maxlength="60" aria-label="' + t("pname") + '" placeholder="' + t("pname") + '">' +
     '<button type="button" class="acb" data-act="undo" id="ac-undo" title="Ctrl+Z">↶ ' + t("undo") + '</button><button type="button" class="acb" data-act="redo" id="ac-redo" title="Ctrl+Y">↷ ' + t("redo") + '</button><button type="button" class="acb" data-act="new">' + t("nw") + '</button>' +
     '<button type="button" class="acb" data-act="psave" title="' + t("psaveT") + '">' + t("psave") + '</button><button type="button" class="acb" data-act="pload" title="' + t("ploadT") + '">' + t("pload") + '</button><input type="file" id="ac-file" accept=".json,application/json" hidden></div>' +
+    '<div class="acpal" id="ac-pal" hidden></div>' +
+    '<div class="acbox" id="ac-brush" hidden><div class="acl">' + t("brush") + '</div><div class="acch" id="ac-tools"></div><p class="acsm">' + t("bHint") + '</p><div class="acch"><button type="button" class="acb" data-act="clrK">' + t("clrK") + '</button><button type="button" class="acb" data-act="clrM">' + t("clrM") + '</button></div></div>' +
     '<div class="acl">' + t("preset") + '</div><div class="acch" id="ac-presets"></div>' +
     '<div class="acl">' + t("upTitle") + '</div><div class="acch" id="ac-upresets"></div><button type="button" class="acb gh" data-act="upnew" style="padding-left:0">' + t("upNew") + '</button>' +
     '<div class="acupf" id="ac-upform" hidden><input type="text" id="ac-upname" maxlength="40" placeholder="' + t("upName") + '"><button type="button" class="acb pri" data-act="upsave">' + t("upSave") + '</button></div><p class="acsm" id="ac-upinfo" hidden>' + t("upInfo") + '</p>' +
     '<div id="ac-params"></div></aside>' +
     '<section class="ac-view"><div class="ac-cv" id="ac-cv"></div><div class="ac-tools">' +
     ["handles", "grid", "shadows", "wire", "scale"].map((k) => '<label class="ac-tg" data-tg="' + k + '"><input type="checkbox" data-opt="' + k + '"' + (k === "grid" || k === "shadows" || k === "handles" ? " checked" : "") + '>' + t({ handles: "vHandles", grid: "vGrid", shadows: "vShadow", wire: "vWire", scale: "vScale" }[k]) + '</label>').join("") +
-    '<button type="button" class="acb" data-act="seed">🎲 ' + t("seedNew") + '</button><button type="button" class="acb" data-act="fit">⌖ ' + t("vFit") + ' (F)</button></div>' +
+    '<button type="button" class="acb" data-act="pal" id="ac-palbtn">▦ ' + t("pal") + '</button><button type="button" class="acb" data-act="seed">🎲 ' + t("seedNew") + '</button><button type="button" class="acb" data-act="fit">⌖ ' + t("vFit") + ' (F)</button></div>' +
     '<div class="ac-stat" id="ac-stat"></div><div class="ac-hint" id="ac-hint">' + t("hint") + '</div><div class="ac-toast" id="ac-toast"></div></section></div></div></div>';
 }
 
@@ -158,17 +173,34 @@ function commit() {
 function resetHist() { V.hist = [snap()]; V.hi = 0; updUndo(); }
 function updUndo() { V.root.querySelector("#ac-undo").disabled = V.hi <= 0; V.root.querySelector("#ac-redo").disabled = V.hi >= V.hist.length - 1; }
 function goHist(d) { const i = V.hi + d; if (i < 0 || i >= V.hist.length) return; V.hi = i; V.params = JSON.parse(V.hist[i]); panel.sync(V.params); updUndo(); schedule(); }
-function setParam(k, v) { V.params[k] = v; if (V.ed.onParam && V.ed.onParam(k, V.params)) panel.sync(V.params); schedule(); }
-function schedule() { if (V.pend) return; V.pend = true; requestAnimationFrame(() => { if (!V) return; V.pend = false; if (V.ed && vp) { rebuild(); autosave(); } }); }
-
-function rebuild() {
+function setParam(k, v) { V.params[k] = v; if (V.ed.onParam && V.ed.onParam(k, V.params)) panel.sync(V.params); updBrush(); schedule(); }
+/* Aufbau: schwere Editoren (Steine, Ziegel in 3D) bauen beim Ziehen eine schnelle Vorschau und kurz danach die volle Qualität (seit v0.14) */
+function schedule() { if (V.pend) return; V.pend = true; requestAnimationFrame(runBuild); }
+function runBuild() {
+  if (!V) return; V.pend = false; if (!V.ed || !vp) return;
+  const heavy = !!V.ed.heavy && !(V.pal && V.pal.on);
+  rebuild(heavy || (V.pal && V.pal.on)); autosave();
+  clearTimeout(V.finT); if (heavy) V.finT = setTimeout(finalBuild, 550);
+}
+function finalBuild() {
+  if (!V || !V.ed || !vp || (V.pal && V.pal.on)) return;
+  if (vp.painting || vp.dragging) { V.finT = setTimeout(finalBuild, 300); return; }
+  const st = V.root.querySelector("#ac-stat"); if (st) st.innerHTML += " · " + t("fine");
+  setTimeout(() => { if (V && V.ed && vp && V.quick) rebuild(false); }, 30);
+}
+function statLine(parts, ms, quick) {
+  const loc = AC.lang === "en" ? "en-US" : "de-DE"; let tr = 0, vt = 0;
+  parts.forEach((p) => { tr += p.mesh.idx.length / 3; vt += p.mesh.pos.length / 3; });
+  V.root.querySelector("#ac-stat").innerHTML = t("tris") + ' <b class="' + (tr > 150000 ? "hot" : "") + '">' + tr.toLocaleString(loc) + '</b> · ' + t("verts") + ' <b>' + vt.toLocaleString(loc) + '</b> · ' + Math.round(ms) + ' ms' + (quick ? " · " + t("preview") : "");
+}
+function rebuild(quick) {
+  if (V.pal && V.pal.on) return rebuildPalette();
   const t0 = performance.now(); let out;
-  try { out = V.ed.build(V.params); } catch (e) { console.error(e); toast(String(e.message || e), true); return; }
-  V.parts = out.parts; vp.setParts(out.parts);
+  try { out = V.ed.build(V.params, { quick: !!quick }); } catch (e) { console.error(e); toast(String(e.message || e), true); return; }
+  V.parts = out.parts; V.meta = out.meta || null; V.quick = !!quick; vp.setParts(out.parts);
+  if (V.fitNext) { V.fitNext = false; vp.fit(); }
   vp.setHandles(V.ed.handles ? V.ed.handles(V.params) : []);
-  const ms = performance.now() - t0, loc = AC.lang === "en" ? "en-US" : "de-DE"; let tr = 0, vt = 0;
-  out.parts.forEach((p) => { tr += p.mesh.idx.length / 3; vt += p.mesh.pos.length / 3; });
-  V.root.querySelector("#ac-stat").innerHTML = t("tris") + ' <b class="' + (tr > 150000 ? "hot" : "") + '">' + tr.toLocaleString(loc) + '</b> · ' + t("verts") + ' <b>' + vt.toLocaleString(loc) + '</b> · ' + Math.round(ms) + ' ms';
+  updBrush(); statLine(out.parts, performance.now() - t0, quick);
 }
 function saveNow() { if (!V || !V.ed) return; const o = Store.load() || { projects: {} }; o.editor = V.ed.id; o.projects[V.ed.id] = { name: V.name, params: V.params }; if (!Store.save(o)) toast(t("nosave"), true); }
 function autosave() { clearTimeout(saveT); saveT = setTimeout(saveNow, 350); }
@@ -176,6 +208,15 @@ function autosave() { clearTimeout(saveT); saveT = setTimeout(saveNow, 350); }
 /* ---------- Griffe (seit v0.12) ---------- */
 function onHandle(h, d, ph) {
   if (!V || !V.ed) return;
+  if (h.planar) {   /* Punkt-Griff: Versatz in X und Z (seit v0.14) */
+    if (ph === "start") { V.hStart = { x: V.params[h.kx], z: V.params[h.kz] }; return; }
+    const dx = V.ed.params.find((q) => q.k === h.kx), dz = V.ed.params.find((q) => q.k === h.kz), st = h.step || 0.5;
+    const vx = clamp(V.hStart.x + Math.round(d.x / h.per / st) * st, dx.min, dx.max), vz = clamp(V.hStart.z + Math.round(d.z / h.per / st) * st, dz.min, dz.max);
+    if (vx !== V.params[h.kx] || vz !== V.params[h.kz]) { V.params[h.kx] = vx; V.params[h.kz] = vz; panel.sync(V.params); schedule(); }
+    toast(tl(h.l) + ": X " + vx + " · Z " + vz);
+    if (ph === "end") commit();
+    return;
+  }
   if (ph === "start") { V.hStart = V.params[h.k]; return; }
   const def = V.ed.params.find((q) => q.k === h.k); if (!def) return;
   const st = h.step || 1, v = Math.max(def.min, Math.min(def.max, V.hStart + Math.round(d * (h.sym ? 2 : 1) / h.per) * st));
@@ -199,14 +240,103 @@ function addUserPreset() {
 }
 function applyUserPreset(id) {
   const u = userPresets().find((x) => x.id === id); if (!u) return;
-  V.params = sanitize(V.ed, Object.assign({}, u.v, { seed: V.params.seed })); panel.sync(V.params); commit(); schedule(); setTimeout(() => vp && vp.fit(), 30);
+  V.params = sanitize(V.ed, Object.assign({}, u.v, { seed: V.params.seed })); panel.sync(V.params); commit(); schedule(); (V.fitNext = true);
+}
+
+/* ---------- Pinsel (seit v0.14) ---------- */
+function renderTools() {
+  const box = V.root.querySelector("#ac-brush"), list = V.ed.brushes || [];
+  box.hidden = !list.length || (V.pal && V.pal.on); if (!list.length) return;
+  V.root.querySelector("#ac-tools").innerHTML = '<button type="button" class="acb actool" data-tool="" aria-pressed="' + !V.tool + '">↻ ' + t("bOff") + '</button>' +
+    list.map((b) => '<button type="button" class="acb actool" data-tool="' + b.id + '" aria-pressed="' + (V.tool === b.id) + '">' + esc(tl(b.l)) + '</button>').join("");
+}
+function setTool(id) {
+  V.tool = id || null; renderTools();
+  if (!vp) return;
+  vp.setPaint(V.tool ? { radius: V.ed.brushRadius ? V.ed.brushRadius(V.params, V.meta, V.tool) : 0.2, onDab: onDab } : null);
+  vp.setOpt("handles", !V.tool && V.root.querySelector('[data-opt="handles"]').checked);
+}
+function updBrush() { if (V && V.tool && vp && V.ed.brushRadius) vp.setBrushRadius(V.ed.brushRadius(V.params, V.meta, V.tool)); }
+function onDab(hit, ph) {
+  if (!V || !V.ed || !V.ed.dab) return;
+  if (ph === "end") { commit(); schedule(); return; }
+  const s = V.ed.dab(V.params, V.meta, hit, V.tool); if (!s) return;
+  V.params.strokes = s; schedule();
+}
+
+/* ---------- Palette (seit v0.14): bis zu 12 Varianten aus dem aktuellen Modell, Export als ZIP ---------- */
+function palState() {
+  if (!V.palAll) V.palAll = {};
+  if (!V.palAll[V.ed.id]) { const sp = {}; (V.ed.palette || []).forEach((s) => { sp[s.k] = s.def; }); V.palAll[V.ed.id] = { on: false, n: 6, seeds: true, spread: sp, salt: 1 + Math.floor(Math.random() * 99999) }; }
+  return V.palAll[V.ed.id];
+}
+function variantParams(i) {
+  const q = JSON.parse(JSON.stringify(V.params)); if (i === 0) return q;
+  const r = rng(hash(V.pal.salt, i));
+  if (V.pal.seeds && "seed" in q) q.seed = 1 + Math.floor(r() * 99999);
+  (V.ed.palette || []).forEach((s) => {
+    const def = V.ed.params.find((x) => x.k === s.k); if (!def) return;
+    const a = V.pal.spread[s.k] != null ? V.pal.spread[s.k] : s.def, u = r() * 2 - 1; let v = q[s.k];
+    if (s.type === "pct") v = v * (1 + u * a / 100); else if (s.type === "add") v = v + u * a; else v = Math.round(v + u * a);
+    v = clamp(v, def.min, def.max); if (def.step >= 1) v = Math.round(v); q[s.k] = v;
+  });
+  return q;
+}
+function footprint(parts) {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  parts.forEach((p) => { const a = p.mesh.pos; for (let i = 0; i < a.length; i += 3) { if (a[i] < x0) x0 = a[i]; if (a[i] > x1) x1 = a[i]; if (a[i + 2] < z0) z0 = a[i + 2]; if (a[i + 2] > z1) z1 = a[i + 2]; } });
+  return isFinite(x0) ? { x0: x0, x1: x1, z0: z0, z1: z1 } : { x0: -1, x1: 1, z0: -1, z1: 1 };
+}
+/* Varianten im Raster nebeneinander: liefert verschobene Teile */
+function arrange(list) {
+  const fps = list.map(footprint), cell = Math.max(...fps.map((f) => Math.max(f.x1 - f.x0, f.z1 - f.z0))) * 1.3, cols = Math.ceil(Math.sqrt(list.length)), all = [];
+  list.forEach((parts, i) => {
+    const f = fps[i], cx = (i % cols - (cols - 1) / 2) * cell - (f.x0 + f.x1) / 2, cz = (Math.floor(i / cols) - (Math.ceil(list.length / cols) - 1) / 2) * cell - (f.z0 + f.z1) / 2;
+    parts.forEach((p) => all.push(Object.assign({}, p, { name: "V" + String(i + 1).padStart(2, "0") + " " + p.name, mesh: moved(p.mesh, cx, 0, cz) })));
+  });
+  return all;
+}
+function rebuildPalette() {
+  const t0 = performance.now(), list = [];
+  for (let i = 0; i < V.pal.n; i++) { try { list.push(V.ed.build(variantParams(i), { quick: true }).parts); } catch (e) { console.error(e); } }
+  const all = arrange(list); V.parts = null; V.quick = true; vp.setParts(all, true); vp.setHandles([]);
+  if (V.fitNext) { V.fitNext = false; vp.fit(); }
+  statLine(all, performance.now() - t0, true);
+}
+function renderPal() {
+  const box = V.root.querySelector("#ac-pal"), P = V.pal; box.hidden = !P.on;
+  V.root.querySelector("#ac-palbtn").setAttribute("aria-pressed", String(P.on)); V.root.querySelector("#ac-palbtn").classList.toggle("actool", true);
+  if (!P.on) return;
+  const sl = (key, min, max, step, val, lab) => '<div class="acr"><label>' + esc(lab) + '</label><div class="acv"><input type="range" data-pal="' + key + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + val + '"><span class="acpv">' + val + '</span></div></div>';
+  box.innerHTML = '<div class="acl">' + t("palTitle") + '</div>' + sl("n", 2, 12, 1, P.n, t("palN")) +
+    '<div class="acr acrow"><label>' + t("palSeeds") + '</label><input type="checkbox" data-pal="seeds"' + (P.seeds ? " checked" : "") + '></div>' +
+    (V.ed.palette || []).map((s) => sl("sp:" + s.k, 0, s.max, s.type === "pct" ? 1 : s.type === "add" ? 0.01 : 1, P.spread[s.k] != null ? P.spread[s.k] : s.def, tl(s.l))).join("") +
+    '<div class="acch"><button type="button" class="acb" data-act="palRoll">🎲 ' + t("palRoll") + '</button><button type="button" class="acb pri" data-act="palZip">⬇ ' + t("palZip") + '</button><button type="button" class="acb" data-act="pal">' + t("palDone") + '</button></div>' +
+    '<p class="acsm">' + t("palPick") + '</p><div class="acch">' + Array.from({ length: P.n }, (_, i) => '<button type="button" class="acb" data-palpick="' + i + '">' + (i + 1) + '</button>').join("") + '</div><p class="acsm">' + t("palInfo") + '</p>';
+}
+function togglePal(on) {
+  V.pal = palState(); V.pal.on = on == null ? !V.pal.on : on;
+  if (V.pal.on && V.tool) setTool(null);
+  renderPal(); renderTools(); schedule(); (V.fitNext = true);
+}
+async function exportPack() {
+  const n = V.pal.n, files = [], built = [], base = fileBase();
+  for (let i = 0; i < n; i++) {
+    toast(fmt(t("palWork"), { i: i + 1, n: n }));
+    await new Promise((r) => setTimeout(r, 20));
+    const out = V.ed.build(variantParams(i), { quick: false }); built.push(out.parts);
+    files.push({ name: base + "_" + String(i + 1).padStart(2, "0") + ".glb", data: await buildGLB(out.parts, { name: base + " " + (i + 1), version: AC.VERSION }) });
+  }
+  files.push({ name: base + "_Pack.glb", data: await buildGLB(arrange(built), { name: base + " Pack", version: AC.VERSION }) });
+  Store.download(base + "_Pack.zip", Store.zip(files), "application/zip");
+  toast(t("palDoneT") + " · " + n + " × GLB");
 }
 
 /* ---------- Bildschirme ---------- */
 function showMenu() {
   if (V.ed) { clearTimeout(saveT); saveNow(); }
   if (vp) { vp.dispose(); vp = null; }
-  V.ed = null; V.parts = null; panel = null;
+  V.ed = null; V.parts = null; panel = null; V.tool = null; V.meta = null; clearTimeout(V.finT);
   const m = V.root.querySelector("#ac-menu"); m.innerHTML = menuHTML(); m.hidden = false; V.root.querySelector("#ac-edit").hidden = true;
 }
 function openEditor(id, params, name) {
@@ -231,6 +361,8 @@ function openEditor(id, params, name) {
   V.root.querySelector("#ac-hint").textContent = ed.handles ? t("hintH") + " · " + t("hint") : t("hint");
   V.root.querySelector("#ac-upform").hidden = true; V.root.querySelector("#ac-upinfo").hidden = true;
   renderUserPresets();
+  V.tool = null; V.meta = null; V.pal = palState(); V.pal.on = false; renderPal(); renderTools(); vp.setPaint(null);
+  V.root.querySelector("#ac-palbtn").hidden = !ed.palette;
   resetHist(); schedule(); requestAnimationFrame(() => { if (vp) { vp.resize(); vp.fit(); } });
 }
 
@@ -238,14 +370,17 @@ function applyPreset(id) {
   const pr = V.ed.presets.find((p) => p.id === id); if (!pr) return;
   const keep = {}; (V.ed.keep || []).forEach((k) => { keep[k] = V.params[k]; });
   V.params = sanitize(V.ed, Object.assign(defaultsOf(V.ed), pr.v, keep));
-  panel.sync(V.params); commit(); schedule(); setTimeout(() => vp && vp.fit(), 30);
+  panel.sync(V.params); commit(); schedule(); (V.fitNext = true);
 }
 
 /* ---------- Aktionen ---------- */
 function fileBase() { return Store.safeName(V.name, tl(V.ed.name)); }
-function doExport() {
+async function doExport() {
+  if (V.pal && V.pal.on) return exportPack();
+  if (V.quick) { clearTimeout(V.finT); rebuild(false); }
   if (!V.parts || !V.parts.some((p) => p.mesh.idx.length)) { toast(t("empty"), true); return; }
-  const buf = buildGLB(V.parts, { name: V.name || tl(V.ed.name), version: AC.VERSION });
+  toast(t("exporting"));
+  const buf = await buildGLB(V.parts, { name: V.name || tl(V.ed.name), version: AC.VERSION });
   Store.download(fileBase() + ".glb", buf, "model/gltf-binary"); toast(t("exported") + " · " + (buf.byteLength / 1024).toFixed(0) + " KB");
 }
 function onAct(a) {
@@ -256,7 +391,11 @@ function onAct(a) {
   else if (a === "seed") { V.params.seed = 1 + Math.floor(Math.random() * 99999); panel.sync(V.params); commit(); schedule(); }
   else if (a === "upnew") { const f = V.root.querySelector("#ac-upform"); f.hidden = !f.hidden; V.root.querySelector("#ac-upinfo").hidden = f.hidden; if (!f.hidden) V.root.querySelector("#ac-upname").focus(); }
   else if (a === "upsave") addUserPreset();
-  else if (a === "new") { V.params = defaultsOf(V.ed); panel.sync(V.params); commit(); schedule(); setTimeout(() => vp && vp.fit(), 30); }
+  else if (a === "pal") togglePal();
+  else if (a === "palRoll") { V.pal.salt = 1 + Math.floor(Math.random() * 99999); schedule(); }
+  else if (a === "palZip") exportPack();
+  else if (a === "clrK" || a === "clrM") { const k = a === "clrK" ? "kerbe" : "moos"; V.params.strokes = (V.params.strokes || []).filter((s) => s.k !== k); commit(); schedule(); }
+  else if (a === "new") { V.params = defaultsOf(V.ed); panel.sync(V.params); commit(); schedule(); (V.fitNext = true); }
   else if (a === "psave") Store.download(fileBase() + ".acproject.json", Store.projectText(V.ed.id, V.name, V.params, AC.VERSION), "application/json");
   else if (a === "pload") V.root.querySelector("#ac-file").click();
 }
@@ -279,7 +418,9 @@ function onClick(e) {
   const a = e.target.closest("[data-act]"); if (a) { onAct(a.dataset.act); return; }
   const p = e.target.closest("[data-preset]"); if (p) { applyPreset(p.dataset.preset); return; }
   const up = e.target.closest("[data-upreset]"); if (up) { applyUserPreset(up.dataset.upreset); return; }
-  const ud = e.target.closest("[data-updel]"); if (ud) { saveUserPresets(userPresets().filter((u) => u.id !== ud.dataset.updel)); renderUserPresets(); }
+  const ud = e.target.closest("[data-updel]"); if (ud) { saveUserPresets(userPresets().filter((u) => u.id !== ud.dataset.updel)); renderUserPresets(); return; }
+  const tb = e.target.closest("[data-tool]"); if (tb) { setTool(tb.dataset.tool); return; }
+  const pk = e.target.closest("[data-palpick]"); if (pk) { V.params = sanitize(V.ed, variantParams(+pk.dataset.palpick)); panel.sync(V.params); commit(); togglePal(false); }
 }
 function onKey(e) {
   if (!V || !V.ed) return; const tg = e.target, tag = tg && tg.tagName;
@@ -288,6 +429,7 @@ function onKey(e) {
   if ((e.ctrlKey || e.metaKey) && k === "z") { e.preventDefault(); goHist(e.shiftKey ? 1 : -1); }
   else if ((e.ctrlKey || e.metaKey) && k === "y") { e.preventDefault(); goHist(1); }
   else if (k === "f" && !e.ctrlKey && !e.metaKey && !e.altKey) vp && vp.fit();
+  else if (k === "escape" && V.tool) setTool(null);
 }
 
 export function mount(el, lang, stamp) {
@@ -298,7 +440,14 @@ export function mount(el, lang, stamp) {
   V = { host: el, root: el.querySelector("#ac-root"), style: st, params: null, parts: null, hist: [], hi: 0, pend: false, ed: null, name: "", ov: document.documentElement.style.overflow };
   document.documentElement.style.overflow = "hidden";
   V.root.addEventListener("click", onClick);
-  V.root.addEventListener("change", (e) => { const o = e.target.dataset && e.target.dataset.opt; if (o && vp) vp.setOpt(o, e.target.checked); if (e.target.id === "ac-file") { loadFile(e.target.files[0]); e.target.value = ""; } });
+  V.root.addEventListener("change", (e) => { const o = e.target.dataset && e.target.dataset.opt; if (o && vp) vp.setOpt(o, o === "handles" ? e.target.checked && !V.tool : e.target.checked); if (e.target.id === "ac-file") { loadFile(e.target.files[0]); e.target.value = ""; } });
+  V.root.addEventListener("input", (e) => {
+    const k = e.target.dataset && e.target.dataset.pal; if (!k || !V.pal) return;
+    if (k === "n") { V.pal.n = +e.target.value; renderPal(); }
+    else if (k === "seeds") V.pal.seeds = e.target.checked;
+    else if (k.indexOf("sp:") === 0) { V.pal.spread[k.slice(3)] = +e.target.value; const sp = e.target.parentNode.querySelector(".acpv"); if (sp) sp.textContent = e.target.value; }
+    schedule();
+  });
   V.root.querySelector("#ac-name").addEventListener("input", (e) => { V.name = e.target.value; autosave(); });
   V.root.querySelector("#ac-upname").addEventListener("keydown", (e) => { if (e.key === "Enter") addUserPreset(); });
   window.addEventListener("keydown", onKey);
@@ -315,4 +464,4 @@ export function unmount() {
   V.host.innerHTML = ""; V = null;
 }
 
-export function _debug() { return { get V() { return V; }, get vp() { return vp; }, buildGLB: buildGLB, EDITORS: EDITORS }; }
+export function _debug() { return { get V() { return V; }, get vp() { return vp; }, buildGLB: buildGLB, EDITORS: EDITORS, setTool: setTool, togglePal: togglePal, exportPack: exportPack, zip: Store.zip }; }

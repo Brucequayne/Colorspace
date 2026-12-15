@@ -32,15 +32,16 @@ export function icosa(sub) {
 }
 
 export class MeshBuilder {
-  constructor() { this.pos = []; this.nor = []; this.col = []; this.idx = []; }
+  /* uv = true: Texturkoordinaten mitführen (seit v0.14) */
+  constructor(uv) { this.pos = []; this.nor = []; this.col = []; this.idx = []; this.uv = uv ? [] : null; }
   get vcount() { return this.pos.length / 3; }
   get tcount() { return this.idx.length / 3; }
-  vert(p, n, c) { this.pos.push(p[0], p[1], p[2]); this.nor.push(n[0], n[1], n[2]); this.col.push(c[0], c[1], c[2]); return this.pos.length / 3 - 1; }
+  vert(p, n, c, t) { this.pos.push(p[0], p[1], p[2]); this.nor.push(n[0], n[1], n[2]); this.col.push(c[0], c[1], c[2]); if (this.uv) this.uv.push(t ? t[0] : 0, t ? t[1] : 0); return this.pos.length / 3 - 1; }
   tri(a, b, c) { this.idx.push(a, b, c); }
   /* einzelnes Dreieck mit eigener Flächennormale (für Blätter und Facetten) */
-  triFlat(a, b, c, col, c2, c3) {
+  triFlat(a, b, c, col, c2, c3, ta, tb, tc) {
     const n = V.norm(V.cross(V.sub(b, a), V.sub(c, a)));
-    const i = this.vert(a, n, col); this.vert(b, n, c2 || col); this.vert(c, n, c3 || col);
+    const i = this.vert(a, n, col, ta); this.vert(b, n, c2 || col, tb); this.vert(c, n, c3 || col, tc);
     this.idx.push(i, i + 1, i + 2);
   }
   /* Röhre entlang einer Linie (Stamm, Ast). pts = Punkte, rad = Radius je Punkt, n = Ecken im Querschnitt.
@@ -78,15 +79,22 @@ export class MeshBuilder {
   }
   /* fertige Daten für Viewport und Export. flat = jede Fläche bekommt eigene Normalen (Low-Poly-Look) */
   finish(flat) {
-    if (!flat) return { pos: new Float32Array(this.pos), nor: new Float32Array(this.nor), col: new Float32Array(this.col), idx: new Uint32Array(this.idx) };
-    const N = this.idx.length, pos = new Float32Array(N * 3), nor = new Float32Array(N * 3), col = new Float32Array(N * 3), idx = new Uint32Array(N);
+    if (!flat) { const o = { pos: new Float32Array(this.pos), nor: new Float32Array(this.nor), col: new Float32Array(this.col), idx: new Uint32Array(this.idx) }; if (this.uv) o.uv = new Float32Array(this.uv); return o; }
+    const N = this.idx.length, pos = new Float32Array(N * 3), nor = new Float32Array(N * 3), col = new Float32Array(N * 3), idx = new Uint32Array(N), UV = this.uv, uv = UV ? new Float32Array(N * 2) : null;
     const P = this.pos, C = this.col;
     for (let t = 0; t < N; t += 3) {
       const a = this.idx[t] * 3, b = this.idx[t + 1] * 3, c = this.idx[t + 2] * 3;
       const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
       let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
-      [a, b, c].forEach((s, j) => { const o = (t + j) * 3; pos[o] = P[s]; pos[o + 1] = P[s + 1]; pos[o + 2] = P[s + 2]; nor[o] = nx; nor[o + 1] = ny; nor[o + 2] = nz; col[o] = C[s]; col[o + 1] = C[s + 1]; col[o + 2] = C[s + 2]; idx[t + j] = t + j; });
+      [a, b, c].forEach((s, j) => { const o = (t + j) * 3; pos[o] = P[s]; pos[o + 1] = P[s + 1]; pos[o + 2] = P[s + 2]; nor[o] = nx; nor[o + 1] = ny; nor[o + 2] = nz; col[o] = C[s]; col[o + 1] = C[s + 1]; col[o + 2] = C[s + 2]; idx[t + j] = t + j; if (uv) { uv[(t + j) * 2] = UV[s / 3 * 2]; uv[(t + j) * 2 + 1] = UV[s / 3 * 2 + 1]; } });
     }
-    return { pos: pos, nor: nor, col: col, idx: idx };
+    const o = { pos: pos, nor: nor, col: col, idx: idx }; if (uv) o.uv = uv; return o;
   }
+}
+
+/* Netz verschieben (Kopie), z. B. für Paletten nebeneinander (seit v0.14) */
+export function moved(mesh, dx, dy, dz) {
+  const pos = new Float32Array(mesh.pos);
+  for (let i = 0; i < pos.length; i += 3) { pos[i] += dx; pos[i + 1] += dy; pos[i + 2] += dz; }
+  return Object.assign({}, mesh, { pos: pos });
 }
