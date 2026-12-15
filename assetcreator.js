@@ -1,4 +1,4 @@
-/* Asset Creator – Lader (seit v0.1; seit v0.11 Vollbild mit Startmenü, steht in FULL der Startseite; seit v0.12 mit Building Creator, seit v0.13 mit Hallen und Abstufungen, seit v0.14 mit Rock Creator und Paletten, seit v0.15 mit prozeduralem Ziegel-Material, seit v0.16 mit Detail-Painter für Efeu und Brüche, seit v0.17 mit Fabriken und Rohren).
+/* Asset Creator – Lader (seit v0.1; seit v0.11 Vollbild mit Startmenü, steht in FULL der Startseite; seit v0.12 mit Building Creator, seit v0.13 mit Hallen und Abstufungen, seit v0.14 mit Rock Creator und Paletten, seit v0.15 mit prozeduralem Ziegel-Material, seit v0.16 mit Detail-Painter für Efeu und Brüche, seit v0.17 mit Fabriken und Rohren, seit v0.18 mit Terrain Generator).
    3D-Werkzeug für eigene Assets mit GLB-Export. Jeder Editor (Tree Creator, später Building Creator, Auto …) ist eine eigene Datei
    in assetcreator/src/editors/. Die Startseite lädt nur diese Datei; die Module liegen im Ordner assetcreator/ und Three.js kommt aus lib/three/.
    Import-Map gemeinsam mit den anderen 3D-Apps (window.CSImport): jedes Modul ("ac/…") bekommt den Cache-Stempel der Startseite.
@@ -17,6 +17,11 @@
     "editors/tree.js",     // Tree Creator (seit v0.1)
     "editors/building.js", // Building Creator (seit v0.12)
     "editors/rock.js",     // Rock Creator (seit v0.14)
+    "terrain/engine.js",   // Terrain Generator: Rauschen, Layer, Erosion, Texturen, PNG (seit v0.18)
+    "terrain/brushes.js",  // Terrain Generator: Pinsel (seit v0.18)
+    "terrain/view.js",     // Terrain Generator: 3D-Ansicht des Höhenfelds (seit v0.18)
+    "terrain/app.js",      // Terrain Generator: Oberfläche, Kacheln, Speicher, Export (seit v0.18)
+    "editors/terrain.js",  // Terrain Generator (seit v0.18)
     "editors/index.js",    // Liste der Editoren
     "main.js"              // Hülle: Leiste, Editor-Wechsel, Export, Autospeicher
   ];

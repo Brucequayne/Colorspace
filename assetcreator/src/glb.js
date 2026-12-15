@@ -33,7 +33,7 @@ export async function buildGLB(parts, meta) {
     const a0 = accs.length, attr = { POSITION: a0, NORMAL: a0 + 1, COLOR_0: a0 + 2 };
     accs.push({ bufferView: addView(m.pos, 34962), componentType: 5126, count: n, type: "VEC3", min: mn, max: mx });
     accs.push({ bufferView: addView(m.nor, 34962), componentType: 5126, count: n, type: "VEC3" });
-    accs.push({ bufferView: addView(m.col, 34962), componentType: 5126, count: n, type: "VEC3" });
+    if (m.col) accs.push({ bufferView: addView(m.col, 34962), componentType: 5126, count: n, type: "VEC3" }); else delete attr.COLOR_0;   /* Farben optional (seit v0.18, Gelände) */
     if (m.uv) { attr.TEXCOORD_0 = accs.length; accs.push({ bufferView: addView(m.uv, 34962), componentType: 5126, count: n, type: "VEC2" }); }
     const ia = accs.length; accs.push({ bufferView: addView(m.idx, 34963), componentType: 5125, count: m.idx.length, type: "SCALAR" });
     const alpha = p.alpha != null ? p.alpha : 1;

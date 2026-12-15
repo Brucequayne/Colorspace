@@ -153,7 +153,7 @@ function shell() {
 function menuHTML() {
   const st = Store.load() || { projects: {} };
   const card = (e, ok) => {
-    const pr = ok && st.projects[e.id], last = pr ? fmt(t("last"), { n: esc(pr.name || t("unnamed")) }) : "";
+    const an = ok && e.app && e.app.lastName ? e.app.lastName() : null, pr = ok && (e.app ? (an != null ? { name: an } : null) : st.projects[e.id]), last = pr ? fmt(t("last"), { n: esc(pr.name || t("unnamed")) }) : "";
     return '<button type="button" class="acm-card"' + (ok ? ' data-open="' + e.id + '"' : " disabled") + '><div class="acm-ico">' + (e.icon || "") + '</div><h2>' + esc(tl(e.name)) + '</h2><p>' + esc(tl(e.desc || "")) + '</p>' +
       '<div class="acm-meta"><span>' + (ok ? last : "") + '</span>' + (ok ? '<span class="acm-go">' + t("start") + ' →</span>' : '<span class="acm-tag">' + t("soon") + '</span>') + '</div></button>';
   };
@@ -221,7 +221,7 @@ function rebuild(quick) {
   vp.setHandles(V.ed.handles ? V.ed.handles(V.params) : []);
   updBrush(); updExtras(); statLine(out.parts, performance.now() - t0, quick);
 }
-function saveNow() { if (!V || !V.ed) return; const o = Store.load() || { projects: {} }; o.editor = V.ed.id; o.projects[V.ed.id] = { name: V.name, params: V.params }; if (!Store.save(o)) toast(t("nosave"), true); }
+function saveNow() { if (!V || !V.ed || V.ed.app) return; const o = Store.load() || { projects: {} }; o.editor = V.ed.id; o.projects[V.ed.id] = { name: V.name, params: V.params }; if (!Store.save(o)) toast(t("nosave"), true); }
 function autosave() { clearTimeout(saveT); saveT = setTimeout(saveNow, 350); }
 
 /* ---------- Griffe (seit v0.12) ---------- */
@@ -378,13 +378,24 @@ async function exportPack() {
 
 /* ---------- Bildschirme ---------- */
 function showMenu() {
-  if (V.ed) { clearTimeout(saveT); saveNow(); }
+  closeApp();
+  if (V.ed && !V.ed.app) { clearTimeout(saveT); saveNow(); }
   if (vp) { vp.dispose(); vp = null; }
   V.ed = null; V.parts = null; panel = null; V.tool = null; V.meta = null; clearTimeout(V.finT);
   const m = V.root.querySelector("#ac-menu"); m.innerHTML = menuHTML(); m.hidden = false; V.root.querySelector("#ac-edit").hidden = true;
 }
+/* App-Editoren (seit v0.18, z. B. Terrain Generator) bringen ihre eigene Oberfläche mit */
+function openApp(ed) {
+  V.root.querySelector("#ac-menu").hidden = true; V.root.querySelector("#ac-edit").hidden = true;
+  let el = V.root.querySelector("#ac-app"); if (!el) { el = document.createElement("div"); el.id = "ac-app"; el.style.cssText = "flex:1;min-height:0;display:flex;flex-direction:column"; V.root.appendChild(el); }
+  el.hidden = false; V.ed = ed; V.app = ed.app;
+  ed.app.mount(el, { back: showMenu, lang: AC.lang });
+}
+function closeApp() { if (!V.app) return; V.app.unmount(); V.app = null; const el = V.root.querySelector("#ac-app"); if (el) { el.hidden = true; el.innerHTML = ""; } }
 function openEditor(id, params, name) {
   const ed = editorById(id); if (!ed) return;
+  if (ed.app) { if (vp) { vp.dispose(); vp = null; } openApp(ed); return; }
+  closeApp();
   V.root.querySelector("#ac-menu").hidden = true; V.root.querySelector("#ac-edit").hidden = false;
   if (!vp) vp = createViewport(V.root.querySelector("#ac-cv"));
   V.root.querySelectorAll("[data-opt]").forEach((c) => vp.setOpt(c.dataset.opt, c.checked));
@@ -470,7 +481,7 @@ function onClick(e) {
   const pk = e.target.closest("[data-palpick]"); if (pk) { V.params = sanitize(V.ed, variantParams(+pk.dataset.palpick)); panel.sync(V.params); commit(); togglePal(false); }
 }
 function onKey(e) {
-  if (!V || !V.ed) return; const tg = e.target, tag = tg && tg.tagName;
+  if (!V || !V.ed || V.app) return; const tg = e.target, tag = tg && tg.tagName;
   if (tag === "TEXTAREA" || tag === "SELECT" || (tag === "INPUT" && /^(text|number)$/.test(tg.type))) return;
   const k = e.key.toLowerCase();
   if ((e.ctrlKey || e.metaKey) && k === "z") { e.preventDefault(); goHist(e.shiftKey ? 1 : -1); }
@@ -503,7 +514,8 @@ export function mount(el, lang, stamp) {
 
 export function unmount() {
   if (!V) return;
-  if (V.ed) { clearTimeout(saveT); saveNow(); }
+  closeApp();
+  if (V.ed && !V.ed.app) { clearTimeout(saveT); saveNow(); }
   window.removeEventListener("keydown", onKey);
   clearTimeout(saveT); clearTimeout(toastT); if (vp) vp.dispose(); vp = null; panel = null;
   if (V.style && V.style.parentNode) V.style.parentNode.removeChild(V.style);
@@ -511,4 +523,4 @@ export function unmount() {
   V.host.innerHTML = ""; V = null;
 }
 
-export function _debug() { return { get V() { return V; }, get vp() { return vp; }, buildGLB: buildGLB, EDITORS: EDITORS, setTool: setTool, setTab: setTab, togglePal: togglePal, exportPack: exportPack, zip: Store.zip }; }
+export function _debug() { return { get V() { return V; }, get vp() { return vp; }, get app() { return V && V.app && V.app.debug ? V.app.debug() : null; }, buildGLB: buildGLB, EDITORS: EDITORS, setTool: setTool, setTab: setTab, togglePal: togglePal, exportPack: exportPack, zip: Store.zip }; }
