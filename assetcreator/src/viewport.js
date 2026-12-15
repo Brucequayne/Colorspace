@@ -120,7 +120,9 @@ export function createViewport(host) {
     setRay(e); const hit = ray.intersectObjects(picks, false)[0];
     return hit ? hit.object.userData.g : null;
   }
+  const GPLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), GHIT = new THREE.Vector3();
   function hitModel(e) {
+    if (paint && paint.ground) { setRay(e); return ray.ray.intersectPlane(GPLANE, GHIT) ? { p: [GHIT.x, 0, GHIT.z], n: [0, 1, 0] } : null; }   /* Boden-Pinsel (seit v0.20, Grundriss-Raster) */
     setRay(e); const hit = ray.intersectObjects(group.children, false).find((h) => h.object.material.opacity >= 1);
     if (!hit) return null;
     const n = hit.face ? hit.face.normal.clone() : new THREE.Vector3(0, 1, 0);

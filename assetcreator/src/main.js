@@ -195,7 +195,7 @@ function updExtras() {
 function doExtra(id) {
   const x = (V.ed.extras || []).find((q) => q.id === id); if (!x) return;
   if (V.quick) { clearTimeout(V.finT); rebuild(false); }
-  const out = V.parts && x.make(V.params, V.parts, fileBase());
+  const out = V.parts && x.make(V.params, exportParts(), fileBase());
   if (!out) { toast(t("empty"), true); return; }
   Store.download(out.name, out.data, out.mime || "text/plain"); toast(t("exported") + " · " + out.name);
 }
@@ -221,11 +221,12 @@ function statLine(parts, ms, quick) {
 function rebuild(quick) {
   if (V.pal && V.pal.on) return rebuildPalette();
   const t0 = performance.now(); let out;
-  try { out = V.ed.build(V.params, { quick: !!quick }); } catch (e) { console.error(e); toast(String(e.message || e), true); return; }
+  try { out = V.ed.build(V.params, { quick: !!quick, tab: V.tab }); } catch (e) { console.error(e); toast(String(e.message || e), true); return; }
   V.parts = out.parts; V.meta = out.meta || null; V.quick = !!quick; vp.setParts(out.parts);
   if (V.fitNext) { V.fitNext = false; vp.fit(); }
   vp.setHandles(V.ed.handles ? V.ed.handles(V.params) : []);
   updBrush(); updExtras(); statLine(out.parts, performance.now() - t0, quick);
+  if (out.meta && out.meta.info) { const st = V.root.querySelector("#ac-stat"); if (st) st.innerHTML += " · " + esc(out.meta.info); }
 }
 /* Seit v0.19 kein Zwischenspeichern mehr: Fortschritt lebt nur im geöffneten Werkzeug, speichern = Projektdatei */
 function saveNow() { /* absichtlich leer */ }
@@ -280,19 +281,23 @@ function renderTabs() {
   V.root.querySelector("#ac-pre").hidden = !!tabs.length && brushTab();
 }
 function setTab(id) {
-  if (!V.ed.tabs || !V.ed.tabs.some((q) => q.id === id)) return;
+  if (!V.ed.tabs || !V.ed.tabs.some((q) => q.id === id) || id === V.tab) return;
   const was = brushTab(); V.tab = id; const now = brushTab();
   if (panel) panel.setTab(id, V.params);
   renderTabs();
-  if (now && !was && !(V.pal && V.pal.on)) setTool(V.lastTool || (V.ed.brushes || [])[0].id);
+  const tabBr = tabBrushes();
+  if (now && !(V.pal && V.pal.on)) { if (V.tool && !was) V.lastTool = V.tool; const keep = tabBr.find((b) => b.id === V.tool) || tabBr.find((b) => b.id === V.lastTool) || tabBr[0]; setTool(keep ? keep.id : null); }
   else if (!now && was) { if (V.tool) V.lastTool = V.tool; setTool(null); }
   else renderTools();
   V.root.querySelector(".ac-side").scrollTop = 0;
+  if (V.ed.tabBuild) schedule();   /* Editor zeigt je Reiter etwas anderes (Building: Grundriss-Raster, seit v0.20) */
 }
 
 /* ---------- Pinsel (seit v0.14) ---------- */
+/* Pinsel je Reiter (seit v0.20): Pinsel mit tab erscheinen nur in diesem Reiter, ohne tab in allen Pinsel-Reitern ohne eigene Pinsel */
+function tabBrushes() { const all = V.ed.brushes || [], own = all.filter((b) => b.tab === V.tab); return own.length ? own : all.filter((b) => !b.tab); }
 function renderTools() {
-  const box = V.root.querySelector("#ac-brush"), list = V.ed.brushes || [];
+  const box = V.root.querySelector("#ac-brush"), list = tabBrushes();
   box.hidden = !list.length || (V.pal && V.pal.on) || !brushTab(); if (!list.length) return;
   V.root.querySelector("#ac-tools").innerHTML = '<button type="button" class="acb actool" data-tool="" aria-pressed="' + !V.tool + '">↻ ' + t("bOff") + '</button>' +
     list.map((b) => '<button type="button" class="acb actool" data-tool="' + b.id + '" aria-pressed="' + (V.tool === b.id) + '">' + esc(tl(b.l)) + '</button>').join("");
@@ -304,7 +309,8 @@ function renderTools() {
 function setTool(id) {
   V.tool = id || null; if (V.tool) V.lastTool = V.tool; renderTools();
   if (!vp) return;
-  vp.setPaint(V.tool ? { radius: V.ed.brushRadius ? V.ed.brushRadius(V.params, V.meta, V.tool) : 0.2, onDab: onDab } : null);
+  const bd = (V.ed.brushes || []).find((b) => b.id === V.tool);
+  vp.setPaint(V.tool ? { radius: V.ed.brushRadius ? V.ed.brushRadius(V.params, V.meta, V.tool) : 0.2, onDab: onDab, ground: !!(bd && bd.ground) } : null);
   vp.setOpt("handles", !V.tool && V.root.querySelector('[data-opt="handles"]').checked);
 }
 function updBrush() { if (V && V.tool && vp && V.ed.brushRadius) vp.setBrushRadius(V.ed.brushRadius(V.params, V.meta, V.tool)); }
@@ -312,6 +318,7 @@ function onDab(hit, ph) {
   if (!V || !V.ed || !V.ed.dab) return;
   if (ph === "end") { commit(); schedule(); return; }
   const s = V.ed.dab(V.params, V.meta, hit, V.tool, ph); if (!s) return;   /* ph: start | move (seit v0.17, z. B. Rohr = ein Punkt je Klick) */
+  if (!Array.isArray(s) && s.set) { Object.assign(V.params, s.set); panel.sync(V.params); updBrush(); schedule(); return; }   /* beliebige Parameter setzen (seit v0.20, z. B. Grundriss-Zellen) */
   V.params.strokes = s; schedule();
 }
 
@@ -438,12 +445,19 @@ function applyPreset(id) {
 
 /* ---------- Aktionen ---------- */
 function fileBase() { return Store.safeName(V.name, tl(V.ed.name)); }
+/* Export ohne Hilfsteile (seit v0.20): zeigt die Ansicht gerade nur Hilfen (z. B. Grundriss-Raster), wird das Modell voll gebaut */
+function exportParts() {
+  if (!V.parts) return null;
+  if (V.meta && V.meta.helper) { try { return V.ed.build(V.params, { quick: false }).parts.filter((q) => !q.helper); } catch (e) { console.error(e); return null; } }
+  return V.parts.filter((q) => !q.helper);
+}
 async function doExport() {
   if (V.pal && V.pal.on) return exportPack();
   if (V.quick) { clearTimeout(V.finT); rebuild(false); }
-  if (!V.parts || !V.parts.some((p) => p.mesh.idx.length)) { toast(t("empty"), true); return; }
+  const parts = exportParts();
+  if (!parts || !parts.some((p) => p.mesh.idx.length)) { toast(t("empty"), true); return; }
   toast(t("exporting"));
-  const buf = await buildGLB(V.parts, { name: V.name || tl(V.ed.name), version: AC.VERSION });
+  const buf = await buildGLB(parts, { name: V.name || tl(V.ed.name), version: AC.VERSION });
   Store.download(fileBase() + ".glb", buf, "model/gltf-binary"); toast(t("exported") + " · " + (buf.byteLength / 1024).toFixed(0) + " KB");
 }
 function onAct(a) {
@@ -503,7 +517,7 @@ function onClick(e) {
   const up = e.target.closest("[data-upreset]"); if (up) { applyUserPreset(up.dataset.upreset); return; }
   const ud = e.target.closest("[data-updel]"); if (ud) { saveUserPresets(userPresets().filter((u) => u.id !== ud.dataset.updel)); renderUserPresets(); return; }
   const tb = e.target.closest("[data-tool]"); if (tb) { setTool(tb.dataset.tool); return; }
-  const tt = e.target.closest("[data-tab]"); if (tt) { setTab(tt.dataset.tab); return; }
+  const tt = e.target.closest('#ac-tabs [data-tab]'); if (tt) { setTab(tt.dataset.tab); return; }   /* v0.20: nur die Reiter-Knöpfe (die Gruppen im Panel tragen auch data-tab, das setzte bei jedem Klick die Liste nach oben) */
   const ba = e.target.closest("[data-bact]"); if (ba) { if (V.ed.brushAct && V.ed.brushAct(ba.dataset.bact, V.params)) { panel.sync(V.params); commit(); schedule(); toast(ba.textContent.replace(/^＋\s*/, "")); } return; }
   const cb = e.target.closest("[data-clr]"); if (cb) { V.params.strokes = (V.params.strokes || []).filter((s) => s.k !== cb.dataset.clr); commit(); schedule(); return; }
   const xb = e.target.closest("[data-extra]"); if (xb) { doExtra(xb.dataset.extra); return; }

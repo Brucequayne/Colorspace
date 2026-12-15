@@ -30,12 +30,15 @@ const G = {
   pbr: { id: "pbr", l: L2("Pinsel", "Brush"), tab: "paint" },
   pipe: { id: "pipe", l: L2("Rohre", "Pipes"), tab: "paint" },
   ivy: { id: "ivy", l: L2("Efeu", "Ivy"), tab: "paint" },
-  brk: { id: "brk", l: L2("Brüche und Löcher", "Breaks and holes"), tab: "paint" }
+  brk: { id: "brk", l: L2("Brüche und Löcher", "Breaks and holes"), tab: "paint" },
+  grid: { id: "grid", l: L2("Grundriss-Raster", "Floor-plan grid"), tab: "grid" }
 };
 /* Sichtbarkeit je Haustyp (seit v0.13) */
 const isHall = (p) => p.btype === "halle" || p.btype === "fabrik", isFab = (p) => p.btype === "fabrik", isBlock = (p) => !isHall(p), hasT = (p) => Math.round(p.tiers) > 0, blocky = (p) => isBlock(p) || hasT(p);
 const hasBrick = (p) => p.facade === "ziegel" || (isBlock(p) && p.gfOwn && p.gfFacade === "ziegel"), hasStone = (p) => p.facade === "sandstein" || (isBlock(p) && p.gfOwn && p.gfFacade === "sandstein");
 const procOn = (p) => p.facTex && hasBrick(p) && p.brickMode === "proc", imgOn = (p) => p.facTex && hasBrick(p) && p.brickMode !== "proc";
+const hasFw = (p) => p.facade === "fachwerk" || (isBlock(p) && p.gfOwn && p.gfFacade === "fachwerk");   /* Fachwerk (seit v0.20) */
+const gridOn = (p) => isBlock(p) && p.form === "grid", planOn = (p) => p.interior && p.intPlan === "plan" && isBlock(p);
 const plastery = (p) => p.facade === "putz" || p.facade === "lehm" || (isBlock(p) && p.gfOwn && (p.gfFacade === "putz" || p.gfFacade === "lehm"));
 const topRoof = (p) => (isHall(p) && !hasT(p) ? p.hallRoof : p.roof), pitched = (p) => ["sattel", "walm", "pult", "mansarde", "tonne"].indexOf(topRoof(p)) >= 0;
 const R = (k, g, de, en, min, max, step, def, u, show) => ({ k: k, g: g, type: "range", l: L2(de, en), min: min, max: max, step: step, def: def, u: u || "", show: show });
@@ -43,7 +46,7 @@ const S = (k, g, de, en, def, opts, show) => ({ k: k, g: g, type: "select", l: L
 const B = (k, g, de, en, def, show) => ({ k: k, g: g, type: "bool", l: L2(de, en), def: def, show: show });
 const C = (k, de, en, def) => ({ k: k, g: "col", type: "color", l: L2(de, en), def: def });
 
-const FACADES = [["ziegel", "Ziegel", "Brick"], ["beton", "Beton", "Concrete"], ["sandstein", "Sandstein", "Sandstone"], ["putz", "Putz", "Plaster"], ["glas", "Glas", "Glass"], ["metall", "Metall", "Metal"], ["lehm", "Lehm", "Clay"], ["holz", "Holz", "Wood"]];
+const FACADES = [["ziegel", "Ziegel", "Brick"], ["beton", "Beton", "Concrete"], ["sandstein", "Sandstein", "Sandstone"], ["putz", "Putz", "Plaster"], ["glas", "Glas", "Glass"], ["metall", "Metall", "Metal"], ["lehm", "Lehm", "Clay"], ["holz", "Holz", "Wood"], ["fachwerk", "Fachwerk (Balken und Putz)", "Half-timbered (beams and plaster)"]];
 const SIDES = [["vorne", "Vorne", "Front"], ["rechts", "Rechts", "Right"], ["hinten", "Hinten", "Back"], ["links", "Links", "Left"]];
 const SIDE_IX = { vorne: 0, rechts: 1, hinten: 2, links: 3 };
 const TDEF = [[8, 7, 4], [6, 5, 3], [4, 3, 3], [3, 2, 2]];
@@ -53,20 +56,24 @@ const PARAMS = [
   S("btype", "gen", "Haustyp", "Building type", "block", [["block", "Block (Stadthaus, Hochhaus)", "Block (city building, tower)"], ["halle", "Halle (Lager, Hangar, Logistik)", "Hall (warehouse, hangar, logistics)"], ["fabrik", "Fabrik (Industrie, Schornsteine)", "Factory (industry, smokestacks)"]]),
   S("detail", "gen", "Detailgrad der Bauteile", "Detail of parts", "hi", [["lo", "Einfach", "Simple"], ["hi", "Detailliert", "Detailed"]]),
   R("vary", "gen", "Seed-Variation", "Seed variation", 0, 1, 0.01, 0.45),
+  /* seit v0.20: der Seed verändert auch Grundform, Stockwerke und Maße (ältere Projektdateien: aus, damit sie gleich bleiben) */
+  Object.assign(B("seedForm", "gen", "Seed verändert Grundform, Stockwerke und Maße", "Seed changes footprint, floors and size", true), { legacy: false }),
+  R("seedFormAmt", "gen", "Stärke dieser Variation", "Strength of this variation", 0, 1, 0.01, 0.5, "", (p) => p.seedForm),
 
+  S("form", "size", "Grundform", "Footprint", "rect", [["rect", "Rechteck aus Achsen (oder Seed-Form)", "Rectangle from bays (or seed shape)"], ["grid", "Eigener Grundriss (Raster im Reiter „Grundriss“ markieren)", "Own floor plan (mark grid in the “Floor plan” tab)"]], isBlock),
   R("floors", "size", "Stockwerke (mit EG)", "Floors (incl. ground)", 2, 60, 1, 7, "", isBlock),
   R("hallH", "size", "Hallenhöhe (Traufe)", "Hall height (eaves)", 4, 24, 0.5, 9, " m", isHall),
-  R("bays", "size", "Achsen Breite (X)", "Bays width (X)", 2, 24, 1, 9),
-  R("baysZ", "size", "Achsen Tiefe (Z)", "Bays depth (Z)", 2, 16, 1, 5),
+  R("bays", "size", "Achsen Breite (X)", "Bays width (X)", 2, 24, 1, 9, "", (p) => !gridOn(p)),
+  R("baysZ", "size", "Achsen Tiefe (Z)", "Bays depth (Z)", 2, 16, 1, 5, "", (p) => !gridOn(p)),
   R("bayW", "size", "Achsbreite", "Bay width", 2.4, 12, 0.1, 3.2, " m"),
   R("floorH", "size", "Geschosshöhe", "Floor height", 2.6, 4.5, 0.05, 3.1, " m", blocky),
   R("gfH", "size", "Höhe Erdgeschoss", "Ground floor height", 2.8, 8, 0.05, 4.3, " m", isBlock),
 
-  R("tiers", "tiers", "Anzahl Abstufungen", "Number of setbacks", 0, MAXT, 1, 0),
+  R("tiers", "tiers", "Anzahl Abstufungen", "Number of setbacks", 0, MAXT, 1, 0, "", (p) => !gridOn(p)),
   S("terrace", "tiers", "Rand der Zwischendächer", "Edge of intermediate roofs", "attika", [["attika", "Attika (Brüstung)", "Parapet"], ["gelaender", "Geländer (Dachterrasse)", "Railing (roof terrace)"], ["gesims", "Nur Gesims", "Cornice only"]], hasT)
 ];
 for (let i = 1; i <= MAXT; i++) {
-  const vis = (p) => Math.round(p.tiers) >= i, d = TDEF[i - 1];
+  const vis = (p) => Math.round(p.tiers) >= i && !gridOn(p), d = TDEF[i - 1];
   PARAMS.push(
     R("t" + i + "F", "tiers", "Stufe " + i + ": Stockwerke", "Setback " + i + ": floors", 1, 60, 1, d[0], "", vis),
     R("t" + i + "X", "tiers", "Stufe " + i + ": Achsen Breite (X)", "Setback " + i + ": bays width (X)", 1, 24, 1, d[1], "", vis),
@@ -104,6 +111,8 @@ PARAMS.push(
   B("belts", "fac", "Geschossbänder", "Floor bands", true, blocky),
   R("lisenen", "fac", "Lisenen alle n Achsen (0 = aus)", "Pilasters every n bays (0 = off)", 0, 6, 1, 0, "", blocky),
   B("cornice", "fac", "Kranzgesims oben", "Top cornice", true, blocky),
+  S("fwStyle", "fac", "Fachwerk: Muster", "Half-timbering: pattern", "mann", [["mann", "Mann-Figur (Streben zum Pfosten)", "Man figure (braces to the post)"], ["kreuz", "Andreaskreuze unter den Fenstern", "St Andrew's crosses below windows"], ["streben", "Kurze Fußstreben", "Short foot braces"], ["schlicht", "Schlicht (nur Riegel)", "Plain (rails only)"]], hasFw),
+  R("fwBeam", "fac", "Fachwerk: Balkenbreite", "Half-timbering: beam width", 0.1, 0.3, 0.005, 0.17, " m", hasFw),
 
   B("facTex", "fdet", "Fassadentextur (Ziegel, Quader, Holz, Putz …)", "Facade texture (bricks, blocks, wood, plaster …)", true),
   S("texSize", "fdet", "Texturauflösung", "Texture resolution", "1024", [["512", "512 px (schnell)", "512 px (fast)"], ["1024", "1024 px", "1024 px"], ["2048", "2048 px (scharf)", "2048 px (sharp)"]], (p) => p.facTex),
@@ -139,7 +148,11 @@ PARAMS.push(
   R("shutters", "win", "Fensterläden (Anteil)", "Shutters (share)", 0, 1, 0.01, 0, "", blocky),
   R("glassVar", "win", "Innenleben (Licht, Vorhänge)", "Interior (lights, curtains)", 0, 1, 0.01, 0.45),
   B("interior", "win", "Durchsichtige Fenster mit Innenraum", "See-through windows with interior", false),
-  R("interiorDepth", "win", "Tiefe des Innenraums", "Interior depth", 0.3, 3, 0.05, 1.2, " m", (p) => p.interior),
+  S("intPlan", "win", "Innenraum-Art", "Interior type", "nische", [["nische", "Fake-Räume hinter jedem Fenster", "Fake rooms behind each window"], ["plan", "Ganzes Stockwerk mit Innenwänden und Räumen", "Whole floor with inner walls and rooms"]], (p) => p.interior),
+  R("interiorDepth", "win", "Tiefe des Innenraums", "Interior depth", 0.3, 3, 0.05, 1.2, " m", (p) => p.interior && !planOn(p)),
+  R("intRoom", "win", "Raumgröße (Achsen je Raum, höchstens)", "Room size (bays per room, max.)", 1, 5, 1, 2, "", planOn),
+  B("intCorr", "win", "Flur in der Mitte (ab 8 m Tiefe)", "Central corridor (from 8 m depth)", true, planOn),
+  B("intFurn", "win", "Einfache Möbel und Lampen", "Simple furniture and lamps", true, planOn),
 
   S("balcType", "balc", "Balkonart", "Balcony type", "krag", [["none", "Keine", "None"], ["krag", "Kragbalkon", "Cantilever"], ["franz", "Französischer Balkon", "French balcony"], ["galerie", "Durchgehend (Galerie)", "Continuous (gallery)"]], blocky),
   S("balcSides", "balc", "An welchen Seiten", "On which sides", "front", [["front", "Vorne", "Front"], ["frontback", "Vorne und hinten", "Front and back"], ["all", "Alle Seiten", "All sides"]], blocky),
@@ -196,6 +209,7 @@ PARAMS.push(
   C("fireColor", "Feuerleiter", "Fire escape", "#2a2826"),
   C("brick2Color", "Ziegel: Zweitfarbe", "Bricks: second colour", "#6a3326"), C("mortarColor", "Fugen", "Mortar", "#c3b8a6"),
   C("roof2Color", "Dach: Zweitfarbe", "Roof: second colour", "#7a3a2a"), C("stackColor", "Fabrik-Schornstein", "Factory smokestack", "#8a4a36"), C("interiorColor", "Innenraum", "Interior", "#d8cfc0"),
+  C("floorColor", "Innenraum: Böden", "Interior: floors", "#8f7a60"), C("timberColor", "Fachwerk-Balken", "Half-timber beams", "#3b2819"),
 
   /* ---------- Detail-Painter (seit v0.16) ---------- */
   R("paintR", "pbr", "Pinselgröße (Radius)", "Brush size (radius)", 0.1, 4, 0.05, 0.7, " m"),
@@ -226,13 +240,23 @@ PARAMS.push(
   R("breakLoose", "brk", "Lose und überstehende Steine", "Loose and protruding bricks", 0, 1, 0.01, 0.45),
   R("breakDebris", "brk", "Schutt am Boden", "Rubble on the ground", 0, 1, 0.01, 0.5),
   { k: "breakCore", g: "brk", type: "color", l: L2("Putz in der Tiefe", "Plaster in the depth"), def: "#c4bba9" },
-  { k: "breakBrick", g: "brk", type: "color", l: L2("Mauerwerk unter dem Putz", "Masonry under the render"), def: "#8e4f39", show: plastery }
+  { k: "breakBrick", g: "brk", type: "color", l: L2("Mauerwerk unter dem Putz", "Masonry under the render"), def: "#8e4f39", show: plastery },
+  /* ---------- Grundriss-Raster (seit v0.20): Zellen = Achse × Achse, (i, j) mit x = i · Achsbreite, z = j · Achsbreite ---------- */
+  R("gridBrush", "grid", "Pinselgröße (Zellen)", "Brush size (cells)", 1, 5, 1, 1),
+  { k: "cells", g: "hid", type: "cells", l: L2("Grundriss-Zellen", "Floor-plan cells"), def: [] }
 );
 const PAINT_KEYS = PARAMS.filter((d) => G[d.g] && G[d.g].tab === "paint").map((d) => d.k);
 
 const HALL = { btype: "halle", bays: 8, baysZ: 6, bayW: 6, facade: "metall", tiers: 0, gutters: true, pipeEvery: 2, parapet: 0.7, overhang: 0.3, vents: 3, antennas: 0, chimneys: 0, spires: 0, roofHut: false, waterTank: false, glassVar: 0.15, reveal: 0.12 };
 const PRESETS = [
   { id: "ziegel", l: L2("Ziegel-Block", "Brick block"), v: {} },
+  /* Fachwerkhaus (seit v0.20): Balken vor hellem Putz, Sockel aus Bruchstein, steiles Satteldach mit Biberschwanz */
+  { id: "fachwerk", l: L2("Fachwerkhaus", "Half-timbered house"), v: { floors: 3, bays: 6, baysZ: 4, bayW: 2.5, floorH: 2.75, gfH: 2.9, facade: "fachwerk", fwStyle: "mann", fwBeam: 0.17, belts: false, lisenen: 0, cornice: false,
+    winType: "sprossen", winW: 0.4, winH: 0.5, reveal: 0.12, surround: "keine", sills: true, shutters: 0.55, glassVar: 0.4,
+    balcType: "none", gfType: "wieoben", gfOwn: false, gfAllSides: false, entrance: "mitte", canopy: "eingang", plinth: 0.55, gfBand: false, signs: false,
+    wallAC: 0, wallVents: 0, gutters: true, pipeEvery: 0, fire: "keine", roof: "sattel", pitch: 50, overhang: 0.35, roofCover: "biber", tileW: 0.17, tileL: 0.15, tileVar: 0.5,
+    roofHut: false, waterTank: false, acUnits: 0, vents: 0, antennas: 0, solar: 0, chimneys: 1, spires: 0,
+    facadeColor: "#ebe3d0", timberColor: "#3b2819", accentColor: "#d9cfba", plinthColor: "#7d7466", frameColor: "#efeae0", glassColor: "#34424a", doorColor: "#3f5a3c", canopyColor: "#5a3b26", roofColor: "#8c3f2c", roof2Color: "#6b2c20", metalColor: "#8a7d6c" } },
   { id: "platte", l: L2("Plattenbau", "Panel block"), v: { floors: 11, bays: 14, baysZ: 4, bayW: 3.0, floorH: 2.8, gfH: 2.9, facade: "beton", belts: false, cornice: false, winType: "einfach", winW: 0.5, winH: 0.5, reveal: 0.1, surround: "keine", sills: false, glassVar: 0.5,
     balcType: "krag", balcSides: "frontback", balcEvery: 2, balcChance: 1, balcFrom: 1, balcW: 0.9, balcD: 1.2, railType: "massiv", gfType: "wieoben", gfOwn: false, entrance: "mitte", canopy: "eingang", plinth: 0.6, gfBand: false, signs: false,
     wallAC: 0.03, wallVents: 0.1, pipeEvery: 0, fire: "keine", roof: "flach", parapet: 0.45, roofHut: true, waterTank: false, acUnits: 0, vents: 6, antennas: 3, solar: 0,
@@ -347,8 +371,8 @@ function layout(p) {
   return { T: T, top: top, bw: bw, fh: fh };
 }
 
-function build(p, ctx) {
-  const quick = !!(ctx && ctx.quick), det = p.detail === "hi", seedW = hash(p.seed | 0, 4242), BR = rng(hash(seedW, 1));
+function buildOne(p, ctx) {
+  const quick = !!(ctx && ctx.quick), det = p.detail === "hi", seedW = hash(p.seed | 0, 4242), BR = rng(hash(seedW, 1)), PLAN = planOn(p);
   const L = layout(p), T = L.T, bw = L.bw, fh = L.fh, gfH = p.gfH, T0 = T[0], topT = L.top;
   const col = {}; PARAMS.forEach((d) => { if (d.type === "color") col[d.k.replace("Color", "")] = hex2lin(p[d.k]); });
   col.shutter = col.door;
@@ -899,7 +923,7 @@ function build(p, ctx) {
       const glc = p.interior ? col.glass : gc;
       fq(gG, F, x0, y0, x1, ys, gw, glc);
       if (arch) { const c0 = F.P(cx, ys, gw); for (let k = 0; k < AN; k++) gG.tri(c0, F.P(ap[k][0], ap[k][1], gw), F.P(ap[k + 1][0], ap[k + 1][1], gw), glc, F.N); }
-      if (p.interior) room(F, x0, x1, y0, y1, gw - 0.01, o.shop ? Math.max(p.interiorDepth, 2.5) : p.interiorDepth, o.r);
+      if (p.interior) { if (PLAN) (F.ops || (F.ops = [])).push([x0, x1, y0, y1]); else room(F, x0, x1, y0, y1, gw - 0.01, o.shop ? Math.max(p.interiorDepth, 2.5) : p.interiorDepth, o.r); }
     }
     if ((det || o.shop) && !o.roll && !o.hangar) {
       const ft = o.shop ? 0.08 : 0.06, w0 = gw - 0.01, w1 = gw + 0.06, fc = o.shop ? sh(col.frame, 0.9) : col.frame;
@@ -998,6 +1022,47 @@ function build(p, ctx) {
     return rng(hash(seedW, 70000 + t.i * 5000 + s * 1000 + b))() < p.balcChance ? p.balcType : null;
   }
 
+  /* ---------- Fachwerk (seit v0.20): Balken liegen vor der Putzfläche (Teil „Rahmen und Details“) ----------
+     Je Achse: Eckpfosten bzw. Bundpfosten an den Achsgrenzen, Schwelle unten, Rähm oben, Fensterpfosten, Brüstungs- und Sturzriegel,
+     Streben in den Feldern neben dem Fenster (Mann-Figur: oben am Bundpfosten, unten am Fensterpfosten). */
+  const FW = p.fwBeam, fwC = col.timber;
+  function fwBox(F, u0, u1, v0, v1) { if (u1 - u0 > 0.01 && v1 - v0 > 0.01) fbox(gT, F, u0, u1, v0, v1, 0, 0.045, sh(fwC, 0.93 + pr01(u0 * 3.1 + F.O[0], v0 * 1.7 + F.O[2]) * 0.14)); }
+  function fwDiag(F, ua, va, ub, vb) { if (Math.hypot(ub - ua, vb - va) > FW * 1.5) gT.beam(F.P(ua, va, 0.0225), F.P(ub, vb, 0.0225), F.N, 0.045, FW * 0.85, sh(fwC, 0.9)); }
+  function fwBay(F, b0, b1, f0, f1, x0, x1, y0, y1, len) {
+    const hp = FW / 2, first = b0 < 0.01, last = b1 > len - 0.01, st = p.fwStyle;
+    const L0 = first ? FW : b0 + hp, R0 = last ? len - FW : b1 - hp, va = f0 + FW, vb = f1 - FW;
+    fwBox(F, first ? 0 : b0 - hp, first ? FW : b0 + hp, f0, f1);
+    if (last) fwBox(F, len - FW, len, f0, f1);
+    fwBox(F, b0, b1, f0, va); fwBox(F, b0, b1, vb, f1);
+    const win = x1 - x0 > 0.2 && y1 - y0 > 0.2;
+    if (win) {
+      const wa = Math.max(L0, x0 - FW), wb = Math.min(R0, x1 + FW);
+      if (x0 - FW > L0 + 0.02) fwBox(F, x0 - FW, x0, va, vb);
+      if (x1 + FW < R0 - 0.02) fwBox(F, x1, x1 + FW, va, vb);
+      if (y0 - va > FW * 1.5) fwBox(F, wa, wb, y0 - FW, y0);
+      if (vb - y1 > FW * 1.2) fwBox(F, wa, wb, y1, y1 + FW);
+      const lf = [L0, x0 - FW], rf = [x1 + FW, R0], mid = (va + vb) / 2;
+      if (st === "schlicht") { [lf, rf].forEach((q) => { if (q[1] - q[0] > 0.15) fwBox(F, q[0], q[1], mid - hp, mid + hp); }); }
+      else {
+        const top = st === "streben" ? mid : vb;
+        if (lf[1] - lf[0] > 0.22) fwDiag(F, lf[0], top, lf[1], va);
+        if (rf[1] - rf[0] > 0.22) fwDiag(F, rf[0], va, rf[1], top);
+      }
+      if (st === "kreuz" && y0 - FW - va > 0.35 && x1 - x0 > 0.3) { fwDiag(F, x0, va, x1, y0 - FW); fwDiag(F, x0, y0 - FW, x1, va); }
+    } else if (R0 - L0 > 0.3) {
+      if (st === "kreuz") { fwDiag(F, L0, va, R0, vb); fwDiag(F, L0, vb, R0, va); }
+      else if (st === "schlicht") fwBox(F, L0, R0, (va + vb) / 2 - hp, (va + vb) / 2 + hp);
+      else fwDiag(F, L0, vb, R0, va);
+    }
+  }
+  /* Giebeldreieck mit Fachwerk: Mittelpfosten, Kehlriegel, zwei Stiele */
+  function fwGable(F, len, H, yt) {
+    const mid = len / 2, k = (yt - H) / Math.max(0.1, len / 2), hp = FW / 2;
+    fwBox(F, mid - hp, mid + hp, H, yt - 0.12);
+    const vc = H + (yt - H) * 0.45, hw = (yt - vc) / k;
+    if (hw > 0.4) { fwBox(F, mid - hw + 0.05, mid + hw - 0.05, vc - hp, vc + hp); [-1, 1].forEach((sg) => { const u = mid + sg * hw * 0.6; fwBox(F, u - hp, u + hp, H, vc - hp); fwDiag(F, mid + sg * hw * 0.95, H + 0.02, mid + sg * hw * 0.62, vc - hp); }); }
+  }
+
   /* ---------- Obergeschosse einer Block-Stufe ---------- */
   function blockUpper(t, FAC) {
     for (let s = 0; s < 4; s++) {
@@ -1007,7 +1072,7 @@ function build(p, ctx) {
         if (p.facade === "glas") {   /* Vorhangfassade */
           const sp = Math.min(0.9, fh * 0.3), r = rng(hash(hash(seedW, 30000 + t.i * 10 + s), f));
           fq(gW, F, 0, f0, len, f0 + sp, 0, sh(col.facade, 1 + (r() - 0.5) * 0.05));
-          for (let b = 0; b < nb; b++) { const r1 = r(), r2 = r(); fq(gG, F, b * bw, f0 + sp, (b + 1) * bw, f1, -0.02, p.interior ? col.glass : glassCol(r1, r2)); if (p.interior) room(F, b * bw + 0.05, (b + 1) * bw - 0.05, f0 + sp, f1, -0.03, p.interiorDepth, [r1, r2, 0.5]); }
+          for (let b = 0; b < nb; b++) { const r1 = r(), r2 = r(); fq(gG, F, b * bw, f0 + sp, (b + 1) * bw, f1, -0.02, p.interior ? col.glass : glassCol(r1, r2)); if (p.interior) { if (PLAN) (F.ops || (F.ops = [])).push([b * bw, (b + 1) * bw, f0 + sp, f1]); else room(F, b * bw + 0.05, (b + 1) * bw - 0.05, f0 + sp, f1, -0.03, p.interiorDepth, [r1, r2, 0.5]); } }
           const fc = col.frame;
           for (let b = 0; b <= nb; b++) { const x = clamp(b * bw, 0.04, len - 0.04); fbox(gT, F, x - 0.04, x + 0.04, f0 + sp, f1, -0.02, 0.06, fc); if (det && b < nb) fbox(gT, F, (b + 0.5) * bw - 0.025, (b + 0.5) * bw + 0.025, f0 + sp, f1, -0.02, 0.04, fc); }
           fbox(gT, F, 0, len, f0 + sp - 0.04, f0 + sp + 0.04, -0.02, 0.06, fc);
@@ -1029,6 +1094,7 @@ function build(p, ctx) {
             wallPiece(F, x0, f0, x1, y0, mat, false, R6[4], true);
             if (!(p.winType === "bogen" && !door)) wallPiece(F, x0, y1, x1, f1, mat, false, R6[5], false);
             opening(F, x0, x1, y0, y1, { type: door ? "hoch" : p.winType, door: false, balconyDoor: door, mat: mat, r: R6, shutter: R6[6] < p.shutters, wallTop: f1, mull: band && det ? [cx] : null });
+            if (mat.type === "fachwerk") fwBay(F, b0, b1, f0, f1, x0, x1, y0, y1, len);
             if (!door && R6[7] < p.wallAC && y0 - f0 > 0.75) {
               const a0 = cx - 0.34, a1 = cx + 0.34, v1 = y0 - 0.12, v0 = v1 - 0.45, ac = sh(col.metal, 1.25);
               fbox(gM, F, a0, a1, v0, v1, 0, 0.38, ac);
@@ -1109,6 +1175,7 @@ function build(p, ctx) {
         wallPiece(F, x0, 0, x1, y0, gfMat, true, R6[2], true);
         if (!(o.type === "bogen" && !o.door && !o.shop)) wallPiece(F, x0, y1, x1, gfH, gfMat, true, R6[3], false);
         opening(F, x0, x1, y0, y1, o);
+        if (gfMat.type === "fachwerk") fwBay(F, b0, b1, Math.min(pl, gfH - 1), gfH, x0, x1, y0, y1, len);
         if (y0 > pl + 0.01) plinthSeg(pa, pb); else { plinthSeg(pa, x0); plinthSeg(x1, pb); }
       }
       if (p.gfBand) cutU(F, -0.08, len + 0.08, gfH - 0.04).forEach((q) => fbox(gT, F, q[0], q[1], gfH - 0.14, gfH + 0.06, 0, 0.1, col.accent));
@@ -1276,16 +1343,17 @@ function build(p, ctx) {
   }
   function roofTop(t, FAC) {
     const rt = t.roof, H = t.y1, W = t.W, D = t.D, cx = t.cx, cz = t.cz, hall = t.kind === "hall", info = { roofY: () => H, eaves: [], eaveY: H, ohU: 0 };
-    const alongX = hall ? false : W >= D, span = alongX ? D : W;
+    const alongX = t.alongX != null ? t.alongX : hall ? false : W >= D, span = alongX ? D : W;
     if (rt === "flach") { flatRoof(t, FAC, "attika"); info.eaves = [0, 1, 2, 3]; info.flat = true; return info; }
     if (rt === "sattel" || rt === "walm") {
       const oh = p.overhang, yb = H - tn * oh, yt = H + tn * (rt === "walm" ? Math.min(W, D) : span) / 2, x0 = t.x0 - oh, x1 = t.x1 + oh, z0 = t.z0 - oh, z1 = t.z1 + oh;
-      const Lh = rt === "walm" ? Math.abs(W - D) / 2 : null, wx = rt === "walm" ? W >= D : alongX;
+      const Lh = rt === "walm" ? Math.abs(W - D) / 2 : null, wx = rt === "walm" ? (t.alongX != null ? t.alongX : W >= D) : alongX;
       const inner = rt === "sattel" ? (alongX ? [x0, x1, cz, cz] : [cx, cx, z0, z1]) : (wx ? [cx - Lh, cx + Lh, cz, cz] : [cx, cx, cz - Lh, cz + Lh]);
       frustum([x0, x1, z0, z1], inner, yb, yt, col.roof, rt === "sattel" ? (alongX ? "x" : "z") : null);
       if (rt === "sattel") {
         if (alongX) [-1, 1].forEach((sg) => gW.tri([cx + sg * W / 2, H, t.z0], [cx + sg * W / 2, H, t.z1], [cx + sg * W / 2, yt, cz], col.facade, [sg, 0, 0]));
         else [-1, 1].forEach((sg) => gW.tri([t.x0, H, cz + sg * D / 2], [t.x1, H, cz + sg * D / 2], [cx, yt, cz + sg * D / 2], col.facade, [0, 0, sg]));
+        if (!hall && p.facade === "fachwerk") (alongX ? [1, 3] : [0, 2]).forEach((s) => fwGable(FAC[s], FAC[s].len, H, yt));
         info.roofY = alongX ? (x, z) => yt - tn * Math.abs(z - cz) : (x, z) => yt - tn * Math.abs(x - cx);
         info.eaves = alongX ? [0, 2] : [1, 3];
         if (hall && p.skylights > 0) {   /* Lichtfirst */
@@ -1359,8 +1427,87 @@ function build(p, ctx) {
     if (t.kind === "hall") hallBase(t, FAC);
     else { if (t.i === 0) blockGF(t, FAC); blockUpper(t, FAC); }
     if (t.i > 0) gW.quad([t.x0, t.y0 - 0.01, t.z1], [t.x1, t.y0 - 0.01, t.z1], [t.x1, t.y0 - 0.01, t.z0], [t.x0, t.y0 - 0.01, t.z0], sh(col.facade, 0.8), [0, -1, 0]);
-    if (t.top) ROOF[t.i] = roofTop(t, FAC);
+    if (t.top) {
+      /* Flügel eines Grundrisses (seit v0.20): Satteldach/Walmdach läuft bis zum First des Nachbarflügels weiter, so entstehen echte Kehlen */
+      let rt0 = t, rf = FAC; const X = p._wing && p._wing.ext;
+      if (X && X.length && t.i === 0 && (t.roof === "sattel" || t.roof === "walm")) {
+        rt0 = Object.assign({}, t, { alongX: t.W >= t.D });
+        X.forEach((q) => { if (q[0] === 0) rt0.z1 += q[1]; else if (q[0] === 1) rt0.x1 += q[1]; else if (q[0] === 2) rt0.z0 -= q[1]; else rt0.x0 -= q[1]; });
+        rt0.W = rt0.x1 - rt0.x0; rt0.D = rt0.z1 - rt0.z0; rt0.cx = (rt0.x0 + rt0.x1) / 2; rt0.cz = (rt0.z0 + rt0.z1) / 2; rf = facOf(rt0);
+      }
+      ROOF[t.i] = roofTop(rt0, rf);
+    }
     else { flatRoof(t, FAC, p.terrace); ROOF[t.i] = { roofY: () => t.y1, eaves: [0, 1, 2, 3], eaveY: t.y1, ohU: 0, flat: true, terrace: true }; }
+  });
+
+  /* ---------- Innenraum als ganzes Stockwerk (seit v0.20) ----------
+     Je Block-Stufe und Geschoss: Boden, Decke, Innenseite der Außenwand (mit Löchern an den Fenstern), Innenwände.
+     Grundriss je Stufe aus dem Seed: Flur in der Mitte entlang der langen Seite (ab 8 m Tiefe), links und rechts Räume aus 1 … n Achsen,
+     Trennwände immer auf Achsgrenzen (also zwischen den Fenstern), Türen zum Flur. Erdgeschoss mit Läden: größere Räume ohne Flur. */
+  if (PLAN) T.forEach((t) => {
+    if (t.kind !== "block") return;
+    const d = p.reveal + 0.012, X0 = t.x0 + d, X1 = t.x1 - d, Z0 = t.z0 + d, Z1 = t.z1 - d, ax = t.W >= t.D;
+    const LA = ax ? X1 - X0 : Z1 - Z0, LB = ax ? Z1 - Z0 : X1 - X0, nA = ax ? t.nbx : t.nbz;
+    const W3 = (a, b, y) => (ax ? [X0 + a, y, Z0 + b] : [X0 + b, y, Z0 + a]);
+    const box = (a0, a1, b0, b1, y0, y1, c) => { const A = W3(a0, b0, 0), B = W3(a1, b1, 0); gI.box(Math.min(A[0], B[0]), y0, Math.min(A[2], B[2]), Math.max(A[0], B[0]), y1, Math.max(A[2], B[2]), c); };
+    const rect = (a0, a1, b0, b1, y, c, up) => { const q = [W3(a0, b0, y), W3(a1, b0, y), W3(a1, b1, y), W3(a0, b1, y)]; gI.quad(q[0], q[1], q[2], q[3], c, up ? Y : [0, -1, 0]); };
+    const TH = 0.05, DW = 0.9, wallC = sh(col.interior, 0.97);
+    /* Wand entlang a (bei festem b) oder entlang b (bei festem a), mit Türlücken */
+    const wall = (alongA, fix, s0, s1, doors, y0, y1) => {
+      if (s1 - s0 < 0.05) return;
+      const dh = Math.min(2.1, y1 - y0 - 0.15), cuts = (doors || []).map((c) => [clamp(c - DW / 2, s0, s1), clamp(c + DW / 2, s0, s1)]).filter((c) => c[1] - c[0] > 0.3).sort((m, n) => m[0] - n[0]);
+      const seg = (a, b, v0, v1) => { if (b - a > 0.01 && v1 - v0 > 0.01) { if (alongA) box(a, b, fix - TH, fix + TH, v0, v1, wallC); else box(fix - TH, fix + TH, a, b, v0, v1, wallC); } };
+      let u = s0; cuts.forEach((c) => { seg(u, c[0], y0, y1); seg(c[0], c[1], y0 + dh, y1); u = Math.max(u, c[1]); }); seg(u, s1, y0, y1);
+    };
+    const plans = {};
+    const planOf = (gf) => {
+      const key = gf ? "gf" : "up"; if (plans[key]) return plans[key];
+      const R = rng(hash(seedW, 123000 + t.i * 97 + (gf ? 1 : 0))), shop = gf && p.gfType === "laden", kmax = shop ? Math.max(2, Math.round(p.intRoom) + 1) : Math.max(1, Math.round(p.intRoom));
+      const corr = p.intCorr && !shop && LB >= 8, cw = 1.7, cb = corr ? clamp(LB / 2 + (R() - 0.5) * 1.2, 2.6 + cw / 2, LB - 2.6 - cw / 2) : 0;
+      const bands = corr ? [[0, cb - cw / 2], [cb + cw / 2, LB]] : [[0, LB]], rooms = [];
+      bands.forEach((B, bi) => {
+        let k0 = 0;
+        while (k0 < nA) {
+          const k = Math.min(nA - k0, (shop ? 2 : 1) + Math.floor(R() * kmax)), a0 = k0 === 0 ? 0 : k0 * bw - d, a1 = k0 + k >= nA ? LA : (k0 + k) * bw - d;
+          rooms.push({ a0: a0, a1: a1, b0: B[0], b1: B[1], band: bi, r: [R(), R(), R(), R()] }); k0 += k;
+        }
+      });
+      return (plans[key] = { corr: corr, cb: cb, cw: cw, rooms: rooms, doorB: 0.25 + R() * 0.5 });
+    };
+    const furnOK = det && p.intFurn && !quick && t.nf * nA < 900;
+    for (let li = 0; li < t.nf; li++) {
+      const f0 = floorY(t, li), f1 = li === t.nf - 1 ? t.y1 : floorY(t, li + 1), y0 = f0 + 0.02, yc = f1 - 0.04, PL = planOf(t.i === 0 && li === 0);
+      /* Böden je Raum (Farbe leicht verschieden), Flur, Decken */
+      PL.rooms.forEach((rm) => rect(rm.a0, rm.a1, rm.b0, rm.b1, y0, sh(col.floor, 0.85 + rm.r[0] * 0.3), true));
+      if (PL.corr) rect(0, LA, PL.cb - PL.cw / 2, PL.cb + PL.cw / 2, y0, sh(col.floor, 0.72), true);
+      rect(0, LA, 0, LB, yc, sh(col.interior, 1.08), false);
+      /* Flurwände mit Türen in jeden Raum */
+      if (PL.corr) [0, 1].forEach((bi) => { const fix = bi ? PL.cb + PL.cw / 2 : PL.cb - PL.cw / 2; wall(true, fix, 0, LA, PL.rooms.filter((rm) => rm.band === bi && rm.a1 - rm.a0 > 1.2).map((rm) => (rm.a0 + rm.a1) / 2 + (rm.r[1] - 0.5) * Math.max(0, rm.a1 - rm.a0 - 2)), y0, yc); });
+      /* Trennwände zwischen den Räumen (ohne Flur mit Tür) */
+      PL.rooms.forEach((rm) => { if (rm.a1 < LA - 0.01) wall(false, rm.a1, rm.b0, rm.b1, PL.corr ? null : [rm.b0 + (rm.b1 - rm.b0) * PL.doorB], y0, yc); });
+      /* Lampe und einfache Möbel */
+      PL.rooms.forEach((rm) => {
+        const ca = (rm.a0 + rm.a1) / 2, cb = (rm.b0 + rm.b1) / 2, lit = rm.r[2] < 0.25 + p.glassVar * 0.5;
+        if (p.intFurn) rect(ca - 0.3, ca + 0.3, cb - 0.3, cb + 0.3, yc - 0.01, lit ? [1, 0.86, 0.58] : sh(col.interior, 1.15), false);
+        if (!furnOK || rm.a1 - rm.a0 < 1.6 || rm.b1 - rm.b0 < 1.6) return;
+        const wc = sh(WOOD, 0.8 + rm.r[3] * 0.5), ty = y0 + 0.74;
+        box(ca - 0.55, ca + 0.55, cb - 0.35, cb + 0.35, ty - 0.05, ty, wc); box(ca - 0.06, ca + 0.06, cb - 0.06, cb + 0.06, y0, ty - 0.05, sh(wc, 0.7));
+        const sa = rm.r[3] < 0.5 ? rm.a0 + 0.12 : rm.a1 - 0.52, sb = rm.r[1] < 0.5 ? rm.b0 + 0.35 : rm.b1 - 1.35;
+        if (sb > rm.b0 && sb + 1 < rm.b1) box(sa, sa + 0.4, sb, sb + 1.0, y0, Math.min(yc - 0.2, y0 + 1.8), sh(wc, 0.9));
+      });
+      /* Innenseite der Außenwände mit Löchern an den Fenstern */
+      t.FAC.forEach((F) => {
+        const hs = (F.ops || []).filter((h) => (h[2] + h[3]) / 2 > f0 && (h[2] + h[3]) / 2 < f1), u0 = d - 0.012, u1 = F.len - d + 0.012, nI = V.mul(F.N, -1), lc = sh(col.interior, 0.92);
+        const xs = new Set([u0, u1]); hs.forEach((h) => { if (h[0] > u0 && h[0] < u1) xs.add(h[0]); if (h[1] > u0 && h[1] < u1) xs.add(h[1]); });
+        const X = [...xs].sort((m, n) => m - n);
+        const pc = (a, b, v0, v1) => { if (b - a > 0.004 && v1 - v0 > 0.004) gI.quad(F.P(a, v0, -d), F.P(b, v0, -d), F.P(b, v1, -d), F.P(a, v1, -d), lc, nI); };
+        for (let k = 0; k < X.length - 1; k++) {
+          const a = X[k], b = X[k + 1], mid = (a + b) / 2;
+          const cov = hs.filter((h) => h[0] <= mid && h[1] >= mid).map((h) => [Math.max(f0, h[2]), Math.min(f1, h[3])]).sort((m, n) => m[0] - n[0]);
+          let y = f0; cov.forEach((c) => { if (c[0] > y) pc(a, b, y, c[0]); y = Math.max(y, c[1]); }); if (y < f1) pc(a, b, y, f1);
+        }
+      });
+    }
   });
 
   /* Brüche erst jetzt bauen: alle Wandstücke einer Fassade sind bekannt (Nachbarn über Fenster und Geschosse hinweg) */
@@ -1700,8 +1847,188 @@ function build(p, ctx) {
   return { parts: parts.filter((q) => q.mesh.idx.length), meta: { facades: facades } };
 }
 
+
+/* ===================== Grundform (seit v0.20) =====================
+   Der Grundriss ist eine Menge von Rasterzellen (Achse × Achse). Er kommt entweder vom Seed (Rechteck, L, T, U, versetzt)
+   oder aus dem Reiter „Grundriss“ (eigene Markierung). Die Zellen werden in möglichst große Rechtecke (Flügel) zerlegt,
+   jeder Flügel wird mit buildOne() wie ein normales Haus gebaut, danach verschoben und zusammengeführt. Dreiecke, die ganz
+   im Inneren eines anderen Flügels liegen (gemeinsame Wände, Attika, Rinnen, Balkone dort), fallen weg. */
+const SHAPE_N = { rect: L2("Rechteck", "rectangle"), L: L2("L-Form", "L shape"), T: L2("T-Form", "T shape"), U: L2("U-Form", "U shape"), Z: L2("versetzt", "offset"), grid: L2("eigener Grundriss", "own floor plan") };
+const tlx = (o) => (o ? o.de : "");
+function shapeCells(kind, W, D, R) {
+  const rI = (a, b) => (b <= a ? a : a + Math.floor(R() * (b - a + 1))), cut = [];
+  if (kind === "L") { const a = rI(Math.ceil(W * 0.35), W - 2), c = rI(Math.ceil(D * 0.35), D - 2), left = R() < 0.5; cut.push([left ? 0 : W - a, 0, a, c]); }
+  else if (kind === "T") { const c1 = rI(2, D - 2), a = rI(2, W - 2), s0 = Math.floor((W - a) / 2); cut.push([0, 0, s0, D - c1], [s0 + a, 0, W - s0 - a, D - c1]); }
+  else if (kind === "U") { const a = rI(1, W - 4), c = rI(1, D - 2), s0 = Math.floor((W - a) / 2); cut.push([s0, 0, a, c]); }
+  else if (kind === "Z") { const a = rI(1, Math.max(1, Math.floor(W / 2) - 1)), c = rI(1, Math.max(1, Math.floor(D / 2) - 1)); cut.push([0, 0, a, c], [W - a, D - c, a, c]); }
+  const out = [];
+  for (let i = 0; i < W; i++) for (let j = 0; j < D; j++) if (!cut.some((q) => i >= q[0] && i < q[0] + q[2] && j >= q[1] && j < q[1] + q[3])) out.push([i, j]);
+  return out;
+}
+/* Zellen → möglichst große Rechtecke (gierig: immer das größte, das noch ganz frei ist) */
+function decompose(cells) {
+  const S = new Set(cells.map((c) => c[0] + "," + c[1])), has = (i, j) => S.has(i + "," + j), out = [];
+  while (S.size) {
+    let best = null;
+    S.forEach((k) => {
+      const q = k.split(","), i0 = +q[0], j0 = +q[1]; if (has(i0 - 1, j0) && has(i0, j0 - 1)) return;
+      let w = 0; while (has(i0 + w, j0)) w++;
+      for (let ww = w; ww >= 1; ww--) { let d = 1; for (;;) { let ok = true; for (let i = i0; i < i0 + ww; i++) if (!has(i, j0 + d)) { ok = false; break; } if (!ok) break; d++; } const A = ww * d; if (!best || A > best.A || (A === best.A && (j0 + d > best.j + best.d))) best = { i: i0, j: j0, w: ww, d: d, A: A }; }
+    });
+    if (!best) break;
+    for (let i = best.i; i < best.i + best.w; i++) for (let j = best.j; j < best.j + best.d; j++) S.delete(i + "," + j);
+    out.push(best);
+  }
+  return out;
+}
+/* Wirksame Werte: Seed-Variation von Stockwerken und Maßen, Grundform. Ergebnis: { p, rects | null, gx, gz, kind } */
+function effective(p) {
+  const q = Object.assign({}, p), R = rng(hash(p.seed | 0, 51515)), amt = p.seedFormAmt, grid = gridOn(p);
+  const vi = (v, f, mn, mx) => clamp(Math.round(v + (R() * 2 - 1) * amt * f), mn, mx);
+  let kind = "rect";
+  const rf = R(), rk = R();   /* immer gleich viele Zufallszahlen ziehen: gleicher Seed = gleiche Form */
+  if (p.seedForm) {
+    if (isBlock(p)) q.floors = vi(p.floors, Math.max(1.4, p.floors * 0.3), 2, 60);
+    else q.hallH = clamp(Math.round(p.hallH * (1 + (R() * 2 - 1) * amt * 0.25) * 2) / 2, 4, 24);
+    if (!grid) { q.bays = vi(p.bays, Math.max(1.4, p.bays * 0.3), 2, 24); q.baysZ = vi(p.baysZ, Math.max(1.4, p.baysZ * 0.3), 2, 16); }
+    if (!grid && isBlock(p) && !hasT(p) && rf < 0.1 + amt * 0.75) {
+      const W = Math.round(q.bays), D = Math.round(q.baysZ);
+      kind = rk < 0.35 ? "L" : rk < 0.55 ? "T" : rk < 0.75 ? "U" : "Z";
+      if (W < 4 || D < 4 || (kind === "U" && W < 5)) kind = W >= 3 && D >= 3 ? "L" : "rect";
+      if (kind === "L" && (W < 3 || D < 3)) kind = "rect";
+    }
+  }
+  if (grid && p.cells && p.cells.length) { q.tiers = 0; return { p: q, rects: decompose(p.cells), gx: 0, gz: 0, kind: "grid" }; }
+  if (kind === "rect") return { p: q, rects: null, kind: kind };
+  const W = Math.round(q.bays), D = Math.round(q.baysZ), RS = rng(hash(p.seed | 0, 61616));
+  return { p: q, rects: decompose(shapeCells(kind, W, D, RS)), gx: -W / 2 * q.bayW, gz: -D / 2 * q.bayW, kind: kind, W: W, D: D };
+}
+function infoOf(E, p) {
+  const q = E.p, parts = [];
+  if (isBlock(p)) parts.push(Math.round(q.floors) + " Stockwerke"); else parts.push("Höhe " + q.hallH + " m");
+  if (E.kind === "grid") parts.push(E.rects.length + (E.rects.length === 1 ? " Flügel" : " Flügel") + " aus dem Raster");
+  else parts.push(Math.round(q.bays) + " × " + Math.round(q.baysZ) + " Achsen" + (E.kind !== "rect" ? ", " + tlx(SHAPE_N[E.kind]) : ""));
+  return (p.seedForm ? "Seed: " : "") + parts.join(", ");
+}
+/* Raster-Zellen der aktuellen Form (zum Übernehmen in den eigenen Grundriss) */
+function cellsOf(p) {
+  const E = effective(Object.assign({}, p, { form: "rect" })), W = Math.round(E.p.bays), D = Math.round(E.p.baysZ), oi = -Math.floor(W / 2), oj = -Math.floor(D / 2);
+  const list = E.rects ? [] : null;
+  if (E.rects) E.rects.forEach((r) => { for (let i = r.i; i < r.i + r.w; i++) for (let j = r.j; j < r.j + r.d; j++) list.push([i + oi, j + oj]); });
+  else { const out = []; for (let i = 0; i < W; i++) for (let j = 0; j < D; j++) out.push([i + oi, j + oj]); return out; }
+  return list;
+}
+
+function build(p, ctx) {
+  if (ctx && ctx.tab === "grid") return gridView(p);
+  const E = effective(p);
+  if (!E.rects) { const out = buildOne(E.p, ctx); out.meta = Object.assign(out.meta || {}, { info: infoOf(E, p) }); return out; }
+  return buildWings(E, p, ctx);
+}
+function wingsOf(E) {
+  const bw = E.p.bayW;
+  const W = E.rects.map((r) => ({ r: r, x0: E.gx + r.i * bw, x1: E.gx + (r.i + r.w) * bw, z0: E.gz + r.j * bw, z1: E.gz + (r.j + r.d) * bw, A: r.w * r.d }));
+  W.sort((a, b) => b.A - a.A || b.z1 - a.z1);
+  return W;
+}
+function buildWings(E, p0, ctx) {
+  const q = E.p, bw = q.bayW, WG = wingsOf(E), roof = q.roof, pit = roof === "sattel" || roof === "walm";
+  /* Dach-Verlängerung: ein Flügel, dessen First auf einen breiteren (oder gleich breiten) Nachbarn zuläuft, verlängert sein Dach bis zu dessen First */
+  WG.forEach((A, k) => {
+    A.ext = []; if (!pit) return;
+    const aw = A.x1 - A.x0, ad = A.z1 - A.z0, ax = aw >= ad, spanA = ax ? ad : aw, e = 0.01;
+    WG.forEach((N, m) => {
+      if (m === k) return;
+      const nw = N.x1 - N.x0, nd = N.z1 - N.z0, nx = nw >= nd, spanN = nx ? nd : nw;
+      if (ax && !nx && spanN + e >= spanA && N.z0 <= A.z0 + e && N.z1 >= A.z1 - e) {   /* A läuft in X auf N zu, N hat First in Z */
+        if (Math.abs(N.x0 - A.x1) < e) A.ext.push([1, nw / 2]); else if (Math.abs(N.x1 - A.x0) < e) A.ext.push([3, nw / 2]);
+      }
+      if (!ax && nx && spanN + e >= spanA && N.x0 <= A.x0 + e && N.x1 >= A.x1 - e) {
+        if (Math.abs(N.z0 - A.z1) < e) A.ext.push([0, nd / 2]); else if (Math.abs(N.z1 - A.z0) < e) A.ext.push([2, nd / 2]);
+      }
+    });
+  });
+  const H0 = layout(Object.assign({}, q, { tiers: 0 })).T[0].y1, flat = !pit && roof !== "pult" && roof !== "mansarde";
+  const yTop = H0 + (flat ? p0.parapet + 0.4 : 0.06);
+  const inW = (W, x, y, z) => x > W.x0 - 0.035 && x < W.x1 + 0.035 && z > W.z0 - 0.035 && z < W.z1 + 0.035 && y > -0.6 && y < yTop;
+  const merged = new Map(), facades = [];
+  WG.forEach((A, k) => {
+    const pk = Object.assign({}, q, { bays: A.r.w, baysZ: A.r.d, tiers: 0, _wing: { ext: A.ext, k: k } });
+    pk.strokes = (p0.strokes || []).filter((st) => st.t === k).map((st) => Object.assign({}, st, { t: 0 }));
+    if (k > 0) Object.assign(pk, { fire: "keine", roofHut: false, waterTank: false, spires: 0, antennas: 0, acUnits: Math.round(q.acUnits * A.A / WG[0].A), chimneys: Math.floor(q.chimneys * A.A / WG[0].A), solar: q.solar });
+    const out = buildOne(pk, ctx), ox = (A.x0 + A.x1) / 2, oz = (A.z0 + A.z1) / 2, others = WG.filter((_, m) => m !== k);
+    out.parts.forEach((part) => {
+      const M = part.mesh, P = M.pos, n = M.idx.length, keep = [];
+      for (let t = 0; t < n; t += 3) {
+        let inside = true;
+        for (let j = 0; j < 3 && inside; j++) { const o = (t + j) * 3, x = P[o] + ox, y = P[o + 1], z = P[o + 2] + oz; if (!others.some((W) => inW(W, x, y, z))) inside = false; }
+        if (!inside) keep.push(t);
+      }
+      let g = merged.get(part.name);
+      if (!g) { g = { part: Object.assign({}, part), chunks: [] }; merged.set(part.name, g); }
+      g.chunks.push({ M: M, keep: keep, ox: ox, oz: oz });
+    });
+    if (out.meta && out.meta.facades) out.meta.facades.forEach((fc) => facades.push(Object.assign({}, fc, { t: k, O: [fc.O[0] + ox, fc.O[1], fc.O[2] + oz] })));
+  });
+  const parts = [];
+  merged.forEach((g) => {
+    let N = 0; g.chunks.forEach((c) => { N += c.keep.length * 3; });
+    const uv = g.chunks[0].M.uv ? new Float32Array(N * 2) : null, pos = new Float32Array(N * 3), nor = new Float32Array(N * 3), col = new Float32Array(N * 3), idx = new Uint32Array(N);
+    let v = 0;
+    g.chunks.forEach((c) => c.keep.forEach((t) => {
+      for (let j = 0; j < 3; j++, v++) {
+        const s3 = (t + j) * 3, d3 = v * 3;
+        pos[d3] = c.M.pos[s3] + c.ox; pos[d3 + 1] = c.M.pos[s3 + 1]; pos[d3 + 2] = c.M.pos[s3 + 2] + c.oz;
+        nor[d3] = c.M.nor[s3]; nor[d3 + 1] = c.M.nor[s3 + 1]; nor[d3 + 2] = c.M.nor[s3 + 2];
+        col[d3] = c.M.col[s3]; col[d3 + 1] = c.M.col[s3 + 1]; col[d3 + 2] = c.M.col[s3 + 2];
+        if (uv && c.M.uv) { uv[v * 2] = c.M.uv[(t + j) * 2]; uv[v * 2 + 1] = c.M.uv[(t + j) * 2 + 1]; }
+        idx[v] = v;
+      }
+    }));
+    const mesh = { pos: pos, nor: nor, col: col, idx: idx }; if (uv) mesh.uv = uv;
+    g.part.mesh = mesh; if (N) parts.push(g.part);
+  });
+  return { parts: parts, meta: { facades: facades, info: infoOf(E, p0) } };
+}
+
+/* Reiter „Grundriss“: Raster am Boden, markierte Zellen, darüber die Flügel als durchsichtige Körper */
+const GRID_N = 14;
+function gridView(p) {
+  const bw = p.bayW, gL = new Geo(), gC = new Geo(), gH = new Geo(), lc = hex2lin("#9c9078"), cc = hex2lin("#5b8a86"), hc = hex2lin("#c9a46a");
+  const E = effective(Object.assign({}, p, { form: "grid" })), q = E.p, H = isBlock(p) ? layout(Object.assign({}, q, { tiers: 0 })).T[0].y1 : q.hallH;
+  const ext = GRID_N * bw, lw = Math.max(0.03, bw * 0.012);
+  for (let k = -GRID_N; k <= GRID_N; k++) {
+    const x = k * bw, strong = k === 0 ? 2.2 : 1;
+    gL.quad([x - lw * strong, 0.006, -ext], [x + lw * strong, 0.006, -ext], [x + lw * strong, 0.006, ext], [x - lw * strong, 0.006, ext], k === 0 ? sh(lc, 0.7) : lc, Y);
+    gL.quad([-ext, 0.006, x - lw * strong], [ext, 0.006, x - lw * strong], [ext, 0.006, x + lw * strong], [-ext, 0.006, x + lw * strong], k === 0 ? sh(lc, 0.7) : lc, Y);
+  }
+  /* Pfeil zur Vorderseite (+Z, dort sind Eingang und Läden) */
+  const fz = ext + bw * 0.4; gL.tri([-bw * 0.6, 0.006, fz], [bw * 0.6, 0.006, fz], [0, 0.006, fz + bw * 0.8], sh(cc, 0.8), Y);
+  const cells = gridOn(p) && p.cells && p.cells.length ? p.cells : cellsOf(p);
+  cells.forEach((c) => { const x0 = c[0] * bw + lw * 2, x1 = (c[0] + 1) * bw - lw * 2, z0 = c[1] * bw + lw * 2, z1 = (c[1] + 1) * bw - lw * 2; gC.quad([x0, 0.012, z1], [x1, 0.012, z1], [x1, 0.012, z0], [x0, 0.012, z0], sh(cc, 0.9 + ((c[0] + c[1]) & 1) * 0.12), Y); });
+  /* Flügel als Körper (zeigen, wie der Grundriss in Rechtecke zerlegt wird) */
+  const rects = decompose(cells);
+  rects.forEach((r, k) => { const g = 0.05, x0 = r.i * bw + g, x1 = (r.i + r.w) * bw - g, z0 = r.j * bw + g, z1 = (r.j + r.d) * bw - g; gH.box(x0, 0.02, z0, x1, H, z1, sh(hc, 0.85 + (k % 3) * 0.1)); });
+  return { parts: [
+    { name: "Raster", mesh: gL.m.finish(true), rough: 1, helper: true },
+    { name: "Zellen", mesh: gC.m.finish(true), rough: 1, helper: true },
+    { name: "Flügel", mesh: gH.m.finish(true), rough: 0.9, alpha: 0.32, helper: true }
+  ], meta: { helper: true, info: (gridOn(p) ? "" : "Noch Rechteck/Seed-Form – Malen übernimmt sie als eigenen Grundriss. ") + cells.length + " Zellen, " + rects.length + " Flügel" } };
+}
+
 /* ---------- Detail-Painter: Pinseltupfer auf die getroffene Fassade (seit v0.16) ---------- */
 function dab(p, meta, hit, tool, ph) {
+  if (tool === "zelle" || tool === "zweg") {   /* Grundriss-Raster (seit v0.20): Zellen setzen oder löschen */
+    if (!hit || !isBlock(p)) return null;
+    const bw = p.bayW, ci = Math.floor(hit.p[0] / bw), cj = Math.floor(hit.p[2] / bw), n = Math.round(p.gridBrush), h = Math.floor((n - 1) / 2);
+    const base = gridOn(p) && p.cells && p.cells.length ? p.cells : cellsOf(p), S = new Map(base.map((c) => [c[0] + "," + c[1], c]));
+    let ch = !gridOn(p);
+    for (let i = ci - h; i < ci - h + n; i++) for (let j = cj - h; j < cj - h + n; j++) {
+      if (Math.abs(i) > GRID_N || Math.abs(j) > GRID_N) continue; const k = i + "," + j;
+      if (tool === "zelle" && !S.has(k)) { S.set(k, [i, j]); ch = true; } else if (tool === "zweg" && S.has(k)) { S.delete(k); ch = true; }
+    }
+    return ch ? { set: { form: "grid", cells: [...S.values()] } } : null;
+  }
   if (!meta || !meta.facades || !hit) return null;
   if (tool === "rohr" && ph !== "start") return null;   /* Rohr: ein Punkt je Klick */
   const list = (p.strokes || []).slice();
@@ -1729,7 +2056,12 @@ function dab(p, meta, hit, tool, ph) {
 
 /* Griffe in der 3D-Ansicht: hoch = Stockwerke (bzw. Hallenhöhe), X = Breite, Z = Tiefe (in ganzen Achsen), je Stufe */
 function handles(p) {
-  const L = layout(p), T = L.T, top = L.top, n = T.length - 1, out = [];
+  const E = effective(p);
+  if (E.rects) {   /* Grundriss aus Flügeln (seit v0.20): nur der Stockwerk-Griff */
+    const W = wingsOf(E), A = W[0], Lw = layout(Object.assign({}, E.p, { bays: A.r.w, baysZ: A.r.d, tiers: 0 }));
+    return isBlock(p) ? [{ id: "floors", k: "floors", pos: [(A.x0 + A.x1) / 2, Lw.top.peak + 0.5, (A.z0 + A.z1) / 2], dir: [0, 1, 0], per: p.floorH, sym: false, color: 0x4f9a5b, l: L2("Stockwerke", "Floors") }] : [];
+  }
+  const L = layout(E.p), T = L.T, top = L.top, n = T.length - 1, out = [];
   if (n > 0) out.push({ id: "floors", k: "t" + n + "F", pos: [top.cx, top.peak + 0.5, top.cz], dir: [0, 1, 0], per: p.floorH, sym: false, color: 0x4f9a5b, l: L2("Stockwerke Stufe " + n, "Floors setback " + n) });
   else if (isHall(p)) out.push({ id: "floors", k: "hallH", pos: [0, top.peak + 0.5, 0], dir: [0, 1, 0], per: 0.5, step: 0.5, sym: false, color: 0x4f9a5b, l: L2("Hallenhöhe", "Hall height") });
   else out.push({ id: "floors", k: "floors", pos: [0, top.peak + 0.5, 0], dir: [0, 1, 0], per: p.floorH, sym: false, color: 0x4f9a5b, l: L2("Stockwerke", "Floors") });
@@ -1745,6 +2077,7 @@ function handles(p) {
 
 /* Beim Wechsel des Haustyps passende Größen setzen (seit v0.13) */
 function onParam(k, p) {
+  if (k === "form" && p.form === "grid" && !(p.cells && p.cells.length)) { p.cells = cellsOf(Object.assign({}, p, { form: "rect" })); return true; }   /* eigener Grundriss startet mit der aktuellen Form (seit v0.20) */
   if (k === "pipeD") { p.strokes = (p.strokes || []).map((s) => (s.k === "rohr" && s.d && (s.d[2] | 0) === p.pipeId ? Object.assign({}, s, { r: p.pipeD }) : s)); return false; }
   if (k !== "btype") return false;
   if (p.btype === "fabrik") Object.assign(p, { bayW: Math.max(p.bayW, 5), bays: Math.min(p.bays, 10), baysZ: Math.min(p.baysZ, 8), facade: "ziegel", hallRoof: "shed", hallBand: false, tiers: 0 });
@@ -1754,20 +2087,26 @@ function onParam(k, p) {
 }
 
 registerEditor({
-  id: "building", name: L2("Building Creator", "Building Creator"), version: "0.17", heavy: true,
-  desc: L2("Prozedurale Gebäude: Stadthäuser, Hochhäuser mit Abstufungen, Hallen, Hangars und Fabriken. Größe per Pfeil ziehen, Fassaden, Fenster, Balkone, Tore, Dach, Regenrinnen.", "Procedural buildings: city blocks, stepped high-rises, halls, hangars and factories. Drag arrows for size, facades, windows, balconies, doors, roofs, gutters."),
+  id: "building", name: L2("Building Creator", "Building Creator"), version: "0.20", heavy: true, tabBuild: true,
+  desc: L2("Prozedurale Gebäude: Stadthäuser, Fachwerkhäuser, Hochhäuser mit Abstufungen, Hallen, Hangars und Fabriken. Eigener Grundriss per Raster. Größe per Pfeil ziehen, Fassaden, Fenster, Balkone, Tore, Dach, Regenrinnen.", "Procedural buildings: city blocks, stepped high-rises, halls, hangars and factories. Drag arrows for size, facades, windows, balconies, doors, roofs, gutters."),
   icon: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M10 58V14h30v44zM40 58V26h14v32z" fill="currentColor"/><g fill="var(--c-card)"><rect x="16" y="20" width="6" height="7" rx="1"/><rect x="28" y="20" width="6" height="7" rx="1"/><rect x="16" y="33" width="6" height="7" rx="1"/><rect x="28" y="33" width="6" height="7" rx="1"/><rect x="21" y="46" width="8" height="12" rx="1"/><rect x="44" y="32" width="6" height="6" rx="1"/><rect x="44" y="44" width="6" height="6" rx="1"/></g></svg>',
-  groups: [G.gen, G.size, G.tiers, G.hall, G.fac, G.fdet, G.win, G.balc, G.gf, G.tech, G.roof, G.rass, G.col, G.fab, G.pbr, G.pipe, G.ivy, G.brk], params: PARAMS, presets: PRESETS, keep: ["seed", "detail", "pipeId"].concat(PAINT_KEYS), build: build, handles: handles, onParam: onParam,
+  groups: [G.gen, G.size, G.tiers, G.hall, G.fac, G.fdet, G.win, G.balc, G.gf, G.tech, G.roof, G.rass, G.col, G.fab, G.pbr, G.pipe, G.ivy, G.brk, G.grid], params: PARAMS, presets: PRESETS, keep: ["seed", "detail", "pipeId"].concat(PAINT_KEYS), build: build, handles: handles, onParam: onParam,
   /* Detail-Painter (seit v0.16): eigener Reiter mit Pinseln für Efeu und Brüche */
-  tabs: [{ id: "param", l: L2("Parameter", "Parameters") }, { id: "paint", l: L2("Detail-Painter", "Detail painter"), brush: true }],
+  tabs: [{ id: "param", l: L2("Parameter", "Parameters") }, { id: "paint", l: L2("Detail-Painter", "Detail painter"), brush: true }, { id: "grid", l: L2("Grundriss", "Floor plan"), brush: true }],
   brushes: [{ id: "efeu", l: L2("🌿 Efeu", "🌿 Ivy"), clr: L2("Allen Efeu löschen", "Clear all ivy") }, { id: "bruch", l: L2("🧱 Bruch", "🧱 Break"), clr: L2("Alle Brüche löschen", "Clear all breaks") },
     { id: "rohr", l: L2("🔧 Rohr", "🔧 Pipe"), clr: L2("Alle Rohre löschen", "Clear all pipes"),
       hint: L2("Rohr: Punkte nacheinander auf die Fassade klicken. Das Rohr läuft im rechten Winkel (erst waagerecht, dann senkrecht), auch um Hausecken herum. Enden gehen in die Wand, tiefe Punkte in den Boden. Rechts ziehen dreht.", "Pipe: click points one after another on the facade. The pipe runs at right angles (first horizontal, then vertical), around building corners too. Ends go into the wall, low points into the ground. Right-drag orbits."),
-      acts: [{ id: "pipeNew", l: L2("＋ Neues Rohr beginnen", "＋ Start a new pipe") }, { id: "pipeUndo", l: L2("Letzten Punkt entfernen", "Remove last point") }] }, { id: "weg", l: L2("Radierer", "Eraser") }],
+      acts: [{ id: "pipeNew", l: L2("＋ Neues Rohr beginnen", "＋ Start a new pipe") }, { id: "pipeUndo", l: L2("Letzten Punkt entfernen", "Remove last point") }] }, { id: "weg", l: L2("Radierer", "Eraser") },
+    /* Grundriss (seit v0.20): Zellen auf dem Boden-Raster markieren */
+    { id: "zelle", tab: "grid", ground: true, l: L2("▦ Zellen markieren", "▦ Mark cells"), hint: L2("Links auf das Raster am Boden malen: jede Zelle ist eine Achse breit und tief. Das Gebäude wächst in der Form der markierten Zellen (mehrere Flügel mit eigenen Dächern). Der Pfeil zeigt nach vorne (Eingang, Läden). Rechts ziehen dreht.", "Paint on the ground grid with the left button: every cell is one bay wide and deep. The building grows in the shape of the marked cells (several wings with their own roofs). The arrow points to the front (entrance, shops). Right-drag orbits."),
+      acts: [{ id: "cellsRect", l: L2("Aus Achsen/Seed-Form neu anlegen", "Recreate from bays/seed shape") }, { id: "cellsClear", l: L2("Raster leeren (zurück zum Rechteck)", "Clear grid (back to rectangle)") }] },
+    { id: "zweg", tab: "grid", ground: true, l: L2("Zellen löschen", "Erase cells"), hint: L2("Links über markierte Zellen ziehen löscht sie. Ein Loch in der Mitte ergibt einen Innenhof. Rechts ziehen dreht.", "Drag over marked cells with the left button to erase them. A hole in the middle makes a courtyard. Right-drag orbits.") }],
   brushHint: L2("Links auf die Fassade malen · rechts ziehen dreht · Rad zoomt. Efeu wächst von unten in die gemalte Fläche, Brüche nehmen ganze Steine heraus.", "Paint on the facade with the left button · right-drag orbits · wheel zooms. Ivy grows up into the painted area, breaks remove whole bricks."),
-  dab: dab, brushRadius: (p, meta, tool) => (tool === "rohr" ? Math.max(0.12, p.pipeD * 0.6) : p.paintR),
+  dab: dab, brushRadius: (p, meta, tool) => (tool === "zelle" || tool === "zweg" ? p.bayW * Math.round(p.gridBrush) * 0.5 : tool === "rohr" ? Math.max(0.12, p.pipeD * 0.6) : p.paintR),
   /* Knöpfe im Pinsel-Kasten (seit v0.17): neues Rohr, letzten Punkt weg */
   brushAct: (id, p) => {
+    if (id === "cellsRect") { p.cells = cellsOf(Object.assign({}, p, { form: "rect" })); p.form = "grid"; return true; }
+    if (id === "cellsClear") { p.cells = []; p.form = "rect"; return true; }
     const rs = (p.strokes || []).filter((s) => s.k === "rohr");
     if (id === "pipeNew") { const used = rs.map((s) => s.d[2] | 0); p.pipeId = rs.length ? Math.max(...used) + 1 : 0; return true; }
     if (id === "pipeUndo") {

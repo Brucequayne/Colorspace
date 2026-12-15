@@ -1,5 +1,5 @@
 // ===== core.js · Namensraum, Texte (L2), Zufall, Farben, Editor-Register =====
-export const AC = { lang: "de", VERSION: "0.19", stamp: "" };
+export const AC = { lang: "de", VERSION: "0.20", stamp: "" };
 export function L2(de, en) { return { de: de, en: en }; }
 export function tl(v) { return v && typeof v === "object" ? (v[AC.lang] || v.de) : v; }
 const TX = {};
@@ -38,11 +38,14 @@ export function sanitize(ed, src) {
   ed.params.forEach((p) => {
     const v = src[p.k]; if (v === undefined) return;
     if (p.type === "strokes") { if (Array.isArray(v)) o[p.k] = v.filter((q) => q && Array.isArray(q.d) && q.d.length === 3).slice(0, 4000); return; }
+    if (p.type === "cells") { if (Array.isArray(v)) o[p.k] = v.filter((q) => Array.isArray(q) && q.length === 2 && isFinite(q[0]) && isFinite(q[1])).map((q) => [Math.round(clamp(+q[0], -40, 40)), Math.round(clamp(+q[1], -40, 40))]).slice(0, 3000); return; }   /* Raster-Zellen (seit v0.20, Grundriss) */
     if (p.type === "range" || p.type === "seed") { const n = +v; if (isFinite(n)) o[p.k] = p.type === "seed" ? Math.round(clamp(n, 1, 999999)) : clamp(n, p.min, p.max); }
     else if (p.type === "select") { if (p.opts.some((q) => q.v === v)) o[p.k] = v; }
     else if (p.type === "bool") o[p.k] = !!v;
     else if (p.type === "color") { if (/^#[0-9a-fA-F]{6}$/.test(v)) o[p.k] = v; }
   });
+  /* legacy (seit v0.20): Wert für ältere Projektdateien und eigene Vorlagen, in denen der Schalter noch fehlt (damit sie gleich aussehen wie vorher) */
+  ed.params.forEach((p) => { if (p.legacy !== undefined && src[p.k] === undefined) o[p.k] = p.legacy; });
   return o;
 }
 
