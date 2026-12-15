@@ -117,7 +117,9 @@ const CSS = `
 .ac select{width:100%;background:var(--c-panel);border:1px solid var(--c-line);border-radius:10px;padding:6px 8px;outline:none}
 .ac input[type=color]{width:46px;height:28px;border:1px solid var(--c-line);border-radius:8px;background:var(--c-panel);padding:2px;cursor:pointer}
 .ac :focus-visible{outline:2px solid var(--c-acc);outline-offset:2px}
+#ac-extras:empty{display:none}
 @media(max-width:760px){
+  #ac-extras{display:none}
   .ac{overflow-y:auto}.ace{flex:none}.ac-main{flex-direction:column-reverse}.ac-view{flex:none;height:56vh;min-height:300px}
   .ac-side{width:100%;max-width:none;overflow:visible}.ac-hint{display:none}.ac-tools{flex-wrap:nowrap;overflow-x:auto;align-items:flex-start;scrollbar-width:none}.ac-tg,.ac-tools .acb{flex:none;white-space:nowrap}
   .ac-top .acb span{display:none}
@@ -129,7 +131,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 function shell() {
   return '<div class="ac" id="ac-root"><div class="acm" id="ac-menu"></div>' +
     '<div class="ace" id="ac-edit" hidden><header class="ac-top"><button type="button" class="acb gh" data-act="menu">← <span>' + t("menu") + '</span></button>' +
-    '<div class="ac-title" id="ac-title"></div><button type="button" class="acb pri" data-act="glb">⬇ ' + t("glb") + '</button></header>' +
+    '<div class="ac-title" id="ac-title"></div><span id="ac-extras"></span><button type="button" class="acb pri" data-act="glb">⬇ ' + t("glb") + '</button></header>' +
     '<div class="ac-main"><aside class="ac-side"><div class="acp"><input type="text" id="ac-name" maxlength="60" aria-label="' + t("pname") + '" placeholder="' + t("pname") + '">' +
     '<button type="button" class="acb" data-act="undo" id="ac-undo" title="Ctrl+Z">↶ ' + t("undo") + '</button><button type="button" class="acb" data-act="redo" id="ac-redo" title="Ctrl+Y">↷ ' + t("redo") + '</button><button type="button" class="acb" data-act="new">' + t("nw") + '</button>' +
     '<button type="button" class="acb" data-act="psave" title="' + t("psaveT") + '">' + t("psave") + '</button><button type="button" class="acb" data-act="pload" title="' + t("ploadT") + '">' + t("pload") + '</button><input type="file" id="ac-file" accept=".json,application/json" hidden></div>' +
@@ -172,8 +174,22 @@ function commit() {
 }
 function resetHist() { V.hist = [snap()]; V.hi = 0; updUndo(); }
 function updUndo() { V.root.querySelector("#ac-undo").disabled = V.hi <= 0; V.root.querySelector("#ac-redo").disabled = V.hi >= V.hist.length - 1; }
-function goHist(d) { const i = V.hi + d; if (i < 0 || i >= V.hist.length) return; V.hi = i; V.params = JSON.parse(V.hist[i]); panel.sync(V.params); updUndo(); schedule(); }
-function setParam(k, v) { V.params[k] = v; if (V.ed.onParam && V.ed.onParam(k, V.params)) panel.sync(V.params); updBrush(); schedule(); }
+function goHist(d) { const i = V.hi + d; if (i < 0 || i >= V.hist.length) return; V.hi = i; V.params = JSON.parse(V.hist[i]); panel.sync(V.params); updUndo(); updExtras(); schedule(); }
+function setParam(k, v) { V.params[k] = v; if (V.ed.onParam && V.ed.onParam(k, V.params)) panel.sync(V.params); updBrush(); updExtras(); schedule(); }
+/* Zusatz-Exporte eines Editors (seit v0.15, z. B. Blender-Material) */
+function updExtras() {
+  if (!V || !V.ed) return;
+  const box = V.root.querySelector("#ac-extras"), list = (V.ed.extras || []).filter((x) => !x.show || x.show(V.params));
+  const html = list.map((x) => '<button type="button" class="acb" data-extra="' + x.id + '" style="margin-right:8px">⬇ ' + esc(tl(x.l)) + '</button>').join("");
+  if (box.innerHTML !== html) box.innerHTML = html;
+}
+function doExtra(id) {
+  const x = (V.ed.extras || []).find((q) => q.id === id); if (!x) return;
+  if (V.quick) { clearTimeout(V.finT); rebuild(false); }
+  const out = V.parts && x.make(V.params, V.parts, fileBase());
+  if (!out) { toast(t("empty"), true); return; }
+  Store.download(out.name, out.data, out.mime || "text/plain"); toast(t("exported") + " · " + out.name);
+}
 /* Aufbau: schwere Editoren (Steine, Ziegel in 3D) bauen beim Ziehen eine schnelle Vorschau und kurz danach die volle Qualität (seit v0.14) */
 function schedule() { if (V.pend) return; V.pend = true; requestAnimationFrame(runBuild); }
 function runBuild() {
@@ -200,7 +216,7 @@ function rebuild(quick) {
   V.parts = out.parts; V.meta = out.meta || null; V.quick = !!quick; vp.setParts(out.parts);
   if (V.fitNext) { V.fitNext = false; vp.fit(); }
   vp.setHandles(V.ed.handles ? V.ed.handles(V.params) : []);
-  updBrush(); statLine(out.parts, performance.now() - t0, quick);
+  updBrush(); updExtras(); statLine(out.parts, performance.now() - t0, quick);
 }
 function saveNow() { if (!V || !V.ed) return; const o = Store.load() || { projects: {} }; o.editor = V.ed.id; o.projects[V.ed.id] = { name: V.name, params: V.params }; if (!Store.save(o)) toast(t("nosave"), true); }
 function autosave() { clearTimeout(saveT); saveT = setTimeout(saveNow, 350); }
@@ -363,7 +379,7 @@ function openEditor(id, params, name) {
   renderUserPresets();
   V.tool = null; V.meta = null; V.pal = palState(); V.pal.on = false; renderPal(); renderTools(); vp.setPaint(null);
   V.root.querySelector("#ac-palbtn").hidden = !ed.palette;
-  resetHist(); schedule(); requestAnimationFrame(() => { if (vp) { vp.resize(); vp.fit(); } });
+  updExtras(); resetHist(); schedule(); requestAnimationFrame(() => { if (vp) { vp.resize(); vp.fit(); } });
 }
 
 function applyPreset(id) {
@@ -420,6 +436,7 @@ function onClick(e) {
   const up = e.target.closest("[data-upreset]"); if (up) { applyUserPreset(up.dataset.upreset); return; }
   const ud = e.target.closest("[data-updel]"); if (ud) { saveUserPresets(userPresets().filter((u) => u.id !== ud.dataset.updel)); renderUserPresets(); return; }
   const tb = e.target.closest("[data-tool]"); if (tb) { setTool(tb.dataset.tool); return; }
+  const xb = e.target.closest("[data-extra]"); if (xb) { doExtra(xb.dataset.extra); return; }
   const pk = e.target.closest("[data-palpick]"); if (pk) { V.params = sanitize(V.ed, variantParams(+pk.dataset.palpick)); panel.sync(V.params); commit(); togglePal(false); }
 }
 function onKey(e) {

@@ -1,6 +1,6 @@
 # Asset Creator – Aufbau
 
-3D-Werkzeug von Color Space für eigene Assets mit GLB-Export. **v0.1** (15.12.2026): Grundstruktur + Tree Creator. **v0.12**: Building Creator. **v0.13**: Halle, Abstufungen, Hochhäuser. **v0.14**: Rock Creator, Paletten, Texturen.
+3D-Werkzeug von Color Space für eigene Assets mit GLB-Export. **v0.1** (15.12.2026): Grundstruktur + Tree Creator. **v0.12**: Building Creator. **v0.13**: Halle, Abstufungen, Hochhäuser. **v0.14**: Rock Creator, Paletten, Texturen. **v0.15**: prozedurales Ziegel-Material.
 
 ## Dateien
 - `assetcreator.js` (Hauptordner): Lader, `window.AssetCreator.mount/unmount`, Modulliste `MODULES`, Import-Map `ac/…`.
@@ -12,6 +12,7 @@
 - `panel.js`: baut die Einstellungs-Leiste aus dem Parameter-Schema des Editors (range, select, color, bool, seed).
 - `main.js`: Hülle (Startmenü, Editor, Aufbau, Export, Rückgängig, Autospeicher, Creme-Design als CSS-Variablen `--c-*`).
 - `editors/index.js`: Liste der Editoren (+ `PLANNED` = Karten „Kommt bald“ im Startmenü). `editors/tree.js`: Tree Creator. `editors/building.js`: Building Creator. `editors/rock.js`: Rock Creator.
+- `procedural.js`: prozedurale Materialien (seit v0.15): Ziegel wie Blenders Brick Texture als JS-Formel, GLSL-Shader und Blender-Skript.
 - `textures.js`: prozedurale Kacheltexturen (Fassaden, Dächer) und das Mauerwerk-Raster (seit v0.14).
 
 ## Neuen Editor einbauen
@@ -74,3 +75,10 @@ Building Creator (modulare Häuser), Car Creator (aus Raycrr `carmesh.js`/`carba
 - **Punkt-Griffe:** Griff mit `planar: true, kx, kz` wird auf der waagerechten Ebene gezogen (Building: Versatz der Stufen).
 - **Rock Creator** (`editors/rock.js`): Würfel-Kugel mit 6 × N × N (N = √(Dreiecke/12)), Radius als Funktion der Richtung (`makeField`): Ellipsoid + Bruchebenen (Soft-Min), Rauschbänder (ins Netz bis zur Netz-Auflösung, darüber in die Normal-Map), Risse, Poren, Schichten, flache Unterseite, Kerben (weich: Gauß-Mulde, hart: Schnitt mit geneigter Ebene). Textur-Atlas 3 × 2 Kacheln mit Rand, gleiche Abbildung für Netz-UVs und Backen. Moos-Polster als eigenes Teil.
 - **Building:** `textures.js` erzeugt Fassaden- und Dachtexturen; `masonry()` ist das gemeinsame Raster für Ziegel-Textur und 3D-Ziegel (`masonry3D`). Dachflächen laufen über `roofFace()` (Ebenen-Koordinaten s/t, Reihen, optional 3D-Ziegel). Innenraum über `room()`.
+
+## v0.15 (15.12.2026): prozedurales Ziegel-Material
+- `procedural.js`: `brick(x, y, P)` ist die Cycles-Formel von Blenders Brick Texture (Reihen, Versatz/Frequenz, Stauchung/Frequenz, Fuge mit weichem Rand, Zufallsfarbe über `brick_noise` mit 32-Bit-Ganzzahlen).
+  Dieselbe Formel als GLSL in `applyBrickShader(mat, P)` (onBeforeCompile, `USE_UV`, Relief über Ableitungen) und in `blenderScript()` (legt TexCoord → Mapping → Brick Texture → Bump an; Mapping rechnet glTF-UV mit gespiegeltem V wieder in Meter um).
+- Teil mit `proc: P` (P.tile = Kachelgröße in Metern): Die Ansicht nutzt den Shader, der GLB bekommt das eingebackene Bild (`bakeBrick`, Steinnummern periodisch gemacht, damit die Kachel nahtlos ist).
+- Building: `brickMode` (`proc` | `bild`), Parameter `pbW, pbH, pbMortar, pbSmooth, pbOff, pbOffF, pbSq, pbSqF, pbBias, pbBump`. `brickProc3D()` baut 3D-Ziegel aus `brickRow()` (gleiche Reihen wie der Shader).
+- Kern: Editor kann `extras: [{ id, l, show(p), make(p, parts, base) → { name, data, mime } }]` liefern; `main` zeigt dafür Knöpfe neben dem GLB-Export.

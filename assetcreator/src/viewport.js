@@ -1,6 +1,7 @@
 // ===== viewport.js · 3D-Ansicht: Bahnkamera, Licht, Boden, Raster, Maßstab-Figur =====
 // Seit v0.14: Texturen und Transparenz je Teil, Pinsel-Modus (Malen auf dem Modell), Punkt-Griffe zum Verschieben auf der Ebene.
 import * as THREE from "three";
+import { applyBrickShader } from "ac/procedural.js";
 
 export function createViewport(host) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -80,7 +81,8 @@ export function createViewport(host) {
       if (p.mesh.uv) g.setAttribute("uv", new THREE.BufferAttribute(p.mesh.uv, 2));
       const alpha = p.alpha != null ? p.alpha : 1;
       const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: p.rough != null ? p.rough : 0.9, metalness: p.metal || 0, side: p.doubleSided ? THREE.DoubleSide : THREE.FrontSide, wireframe: opt.wire, transparent: alpha < 1, opacity: alpha, depthWrite: alpha >= 1 });
-      if (p.tex && p.mesh.uv) {
+      if (p.proc && p.mesh.uv) applyBrickShader(mat, p.proc);   /* prozedurales Material (seit v0.15): Muster live im Shader statt Bild */
+      else if (p.tex && p.mesh.uv) {
         if (p.tex.map) mat.map = texOf(cache, p.tex.map, p.tex.wrap, true);
         if (p.tex.normal) { mat.normalMap = texOf(cache, p.tex.normal, p.tex.wrap, false); const ns = p.tex.nscale || 1; mat.normalScale = new THREE.Vector2(ns, -ns); }
       }

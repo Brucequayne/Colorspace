@@ -8,6 +8,7 @@
 import { L2, registerEditor, rng, hex2lin, clamp, hash } from "ac/core.js";
 import { MeshBuilder, V } from "ac/mesh.js";
 import { facadeTex, roofTex } from "ac/textures.js";
+import { brick as brickFn, brickRow, brickTile, bakeBrick, blenderScript } from "ac/procedural.js";
 
 const Y = [0, 1, 0], DEG = Math.PI / 180, MAXT = 4;
 const G = {
@@ -28,6 +29,7 @@ const G = {
 /* Sichtbarkeit je Haustyp (seit v0.13) */
 const isHall = (p) => p.btype === "halle", isBlock = (p) => !isHall(p), hasT = (p) => Math.round(p.tiers) > 0, blocky = (p) => isBlock(p) || hasT(p);
 const hasBrick = (p) => p.facade === "ziegel" || (isBlock(p) && p.gfOwn && p.gfFacade === "ziegel"), hasStone = (p) => p.facade === "sandstein" || (isBlock(p) && p.gfOwn && p.gfFacade === "sandstein");
+const procOn = (p) => p.facTex && hasBrick(p) && p.brickMode === "proc", imgOn = (p) => p.facTex && hasBrick(p) && p.brickMode !== "proc";
 const topRoof = (p) => (isHall(p) && !hasT(p) ? p.hallRoof : p.roof), pitched = (p) => ["sattel", "walm", "pult", "mansarde", "tonne"].indexOf(topRoof(p)) >= 0;
 const R = (k, g, de, en, min, max, step, def, u, show) => ({ k: k, g: g, type: "range", l: L2(de, en), min: min, max: max, step: step, def: def, u: u || "", show: show });
 const S = (k, g, de, en, def, opts, show) => ({ k: k, g: g, type: "select", l: L2(de, en), def: def, opts: opts.map((o) => ({ v: o[0], l: L2(o[1], o[2]) })), show: show });
@@ -88,16 +90,27 @@ PARAMS.push(
 
   B("facTex", "fdet", "Fassadentextur (Ziegel, Quader, Holz, Putz …)", "Facade texture (bricks, blocks, wood, plaster …)", true),
   S("texSize", "fdet", "Texturauflösung", "Texture resolution", "1024", [["512", "512 px (schnell)", "512 px (fast)"], ["1024", "1024 px", "1024 px"], ["2048", "2048 px (scharf)", "2048 px (sharp)"]], (p) => p.facTex),
-  S("bond", "fdet", "Ziegel: Verband", "Bricks: bond", "laeufer", [["laeufer", "Läuferverband", "Running bond"], ["block", "Blockverband", "English bond"], ["kreuz", "Kreuzverband", "Cross bond"], ["flaemisch", "Flämischer Verband", "Flemish bond"], ["wild", "Wilder Verband", "Random bond"]], (p) => p.facTex && hasBrick(p)),
-  R("brickL", "fdet", "Ziegel: Länge", "Bricks: length", 0.12, 0.5, 0.005, 0.24, " m", (p) => p.facTex && hasBrick(p)),
-  R("brickH", "fdet", "Ziegel: Höhe", "Bricks: height", 0.03, 0.16, 0.001, 0.071, " m", (p) => p.facTex && hasBrick(p)),
-  R("mortar", "fdet", "Fugenbreite", "Mortar joint", 0.003, 0.03, 0.001, 0.011, " m", (p) => p.facTex && (hasBrick(p) || hasStone(p))),
-  R("brickVar", "fdet", "Ziegel: Farbmischung", "Bricks: colour mix", 0, 1, 0.01, 0.55, "", (p) => p.facTex && hasBrick(p)),
-  R("brickChip", "fdet", "Ziegel: abgeschlagene Ecken", "Bricks: chipped corners", 0, 1, 0.01, 0.15, "", (p) => p.facTex && hasBrick(p)),
+  S("brickMode", "fdet", "Ziegel: Art", "Bricks: kind", "proc", [["proc", "Material (prozedural wie Blender Brick)", "Material (procedural like Blender Brick)"], ["bild", "Bildtextur mit Verbänden", "Image texture with bonds"]], (p) => p.facTex && hasBrick(p)),
+  R("pbW", "fdet", "Ziegelbreite (mit Fuge)", "Brick width (incl. joint)", 0.05, 1, 0.005, 0.25, " m", procOn),
+  R("pbH", "fdet", "Reihenhöhe (mit Fuge)", "Row height (incl. joint)", 0.02, 0.4, 0.001, 0.0775, " m", procOn),
+  R("pbMortar", "fdet", "Fugengröße", "Mortar size", 0, 0.05, 0.0005, 0.005, " m", procOn),
+  R("pbSmooth", "fdet", "Fugen weich", "Mortar smooth", 0, 1, 0.01, 0.1, "", procOn),
+  R("pbOff", "fdet", "Versatz", "Offset", 0, 1, 0.01, 0.5, "", procOn),
+  R("pbOffF", "fdet", "Versatz: jede n-te Reihe", "Offset: every n-th row", 1, 10, 1, 2, "", procOn),
+  R("pbSq", "fdet", "Stauchung", "Squash", 0.1, 3, 0.01, 1, "", procOn),
+  R("pbSqF", "fdet", "Stauchung: jede n-te Reihe", "Squash: every n-th row", 1, 10, 1, 2, "", procOn),
+  R("pbBias", "fdet", "Farbverteilung (Bias)", "Colour bias", -1, 1, 0.01, 0, "", procOn),
+  R("pbBump", "fdet", "Fugen-Relief im Material", "Joint relief in material", 0, 3, 0.01, 1, "", procOn),
+  S("bond", "fdet", "Ziegel: Verband", "Bricks: bond", "laeufer", [["laeufer", "Läuferverband", "Running bond"], ["block", "Blockverband", "English bond"], ["kreuz", "Kreuzverband", "Cross bond"], ["flaemisch", "Flämischer Verband", "Flemish bond"], ["wild", "Wilder Verband", "Random bond"]], imgOn),
+  R("brickL", "fdet", "Ziegel: Länge", "Bricks: length", 0.12, 0.5, 0.005, 0.24, " m", imgOn),
+  R("brickH", "fdet", "Ziegel: Höhe", "Bricks: height", 0.03, 0.16, 0.001, 0.071, " m", imgOn),
+  R("mortar", "fdet", "Fugenbreite", "Mortar joint", 0.003, 0.03, 0.001, 0.011, " m", (p) => imgOn(p) || (p.facTex && hasStone(p))),
+  R("brickVar", "fdet", "Ziegel: Farbmischung", "Bricks: colour mix", 0, 1, 0.01, 0.55, "", imgOn),
+  R("brickChip", "fdet", "Ziegel: abgeschlagene Ecken", "Bricks: chipped corners", 0, 1, 0.01, 0.15, "", imgOn),
   R("blockL", "fdet", "Quader: Länge", "Blocks: length", 0.3, 1.6, 0.01, 0.9, " m", (p) => p.facTex && hasStone(p)),
   R("blockH", "fdet", "Quader: Höhe", "Blocks: height", 0.15, 0.8, 0.01, 0.42, " m", (p) => p.facTex && hasStone(p)),
   R("boardW", "fdet", "Holz: Brettbreite", "Wood: board width", 0.08, 0.4, 0.005, 0.18, " m", (p) => p.facTex && (p.facade === "holz" || p.gfFacade === "holz")),
-  B("brick3D", "fdet", "3D-Struktur: jeder Ziegel / Quader als Körper", "3D structure: every brick / block as geometry", false, (p) => p.facTex && (hasBrick(p) || hasStone(p))),
+  B("brick3D", "fdet", "High Detail: 3D-Ziegel / Quader (folgt dem Material)", "High detail: 3D bricks / blocks (follows the material)", false, (p) => p.facTex && (hasBrick(p) || hasStone(p))),
   R("brickDepth", "fdet", "Fugentiefe (3D)", "Joint depth (3D)", 0.003, 0.04, 0.001, 0.012, " m", (p) => p.facTex && p.brick3D && (hasBrick(p) || hasStone(p))),
 
   S("winType", "win", "Fenstertyp", "Window type", "einfach", [["einfach", "Einfach", "Simple"], ["sprossen", "Sprossen (Kreuz)", "Mullions (cross)"], ["hoch", "Hoch, zweiflügelig", "Tall, double"], ["band", "Fensterband", "Ribbon window"], ["bogen", "Rundbogen", "Arched"]], blocky),
@@ -295,6 +308,12 @@ function build(p, ctx) {
   function facTexOf(m) {
     if (!p.facTex || !TNAME[m.type]) return null;
     const key = m.type + m.col.join(",");
+    if (!TEXC.has(key) && m.type === "ziegel" && p.brickMode === "proc") {   /* prozedurales Ziegel-Material (seit v0.15) */
+      const P = { w: p.pbW, h: p.pbH, mortar: p.pbMortar, smooth: p.pbSmooth, bias: p.pbBias, off: p.pbOff, offF: Math.round(p.pbOffF), sq: p.pbSq, sqF: Math.round(p.pbSqF), bump: p.brick3D && !quick ? 0 : p.pbBump, c1: m.col, c2: col.brick2, cm: col.mortar };
+      const T = brickTile(P); P.tile = [T.tw, T.th];
+      const bk = bakeBrick(P, quick ? Math.min(512, texPx) : texPx), same = [...TEXC.values()].filter((q) => q.type === "ziegel").length;
+      TEXC.set(key, { canvas: bk.canvas, tw: T.tw, th: T.th, proc: P, geo: new Geo(true), type: "ziegel", name: "Fassade Ziegel" + (same ? " " + (same + 1) : "") });
+    }
     if (!TEXC.has(key)) { const tx = facadeTex(m.type, m.col, tOpt, texPx), same = [...TEXC.values()].filter((q) => q.type === m.type).length; tx.geo = new Geo(true); tx.type = m.type; tx.name = "Fassade " + TNAME[m.type] + (same ? " " + (same + 1) : ""); TEXC.set(key, tx); }
     return TEXC.get(key);
   }
@@ -332,13 +351,30 @@ function build(p, ctx) {
       });
     }
   }
+  /* 3D-Ziegel nach dem prozeduralen Material: gleiche Reihen, Breiten, Versätze und Fugen wie im Shader (seit v0.15) */
+  function brickProc3D(g, F, u0, v0, u1, v1, P, c) {
+    const dp = p.brickDepth, ms = Math.max(0.0005, P.mortar), e = 1e-4;
+    fq(g, F, u0, v0, u1, v1, -dp, sh(c, 0.92));
+    for (let k = Math.floor(v0 / P.h); k * P.h < v1; k++) {
+      const Rw = brickRow(P, k), a = Math.max(v0, k * P.h + ms), b = Math.min(v1, (k + 1) * P.h - ms); if (b - a < 0.002) continue;
+      for (let n = Math.floor((u0 + Rw.off) / Rw.w); n * Rw.w - Rw.off < u1; n++) {
+        const bx0 = n * Rw.w - Rw.off + ms, bx1 = (n + 1) * Rw.w - Rw.off - ms, x0 = Math.max(u0, bx0), x1 = Math.min(u1, bx1); if (x1 - x0 < 0.002) continue;
+        fq(g, F, x0, a, x1, b, 0, c);
+        if (x0 > u0 + e) g.quad(F.P(x0, a, 0), F.P(x0, a, -dp), F.P(x0, b, -dp), F.P(x0, b, 0), sh(c, 0.85), V.mul(F.U, -1));
+        if (x1 < u1 - e) g.quad(F.P(x1, a, 0), F.P(x1, a, -dp), F.P(x1, b, -dp), F.P(x1, b, 0), sh(c, 0.85), F.U);
+        if (a > v0 + e) g.quad(F.P(x0, a, 0), F.P(x1, a, 0), F.P(x1, a, -dp), F.P(x0, a, -dp), sh(c, 0.7), [0, -1, 0]);
+        if (b < v1 - e) g.quad(F.P(x0, b, 0), F.P(x1, b, 0), F.P(x1, b, -dp), F.P(x0, b, -dp), sh(c, 1.05), Y);
+      }
+    }
+  }
   function wallPiece(F, u0, v0, u1, v1, m, gf, r, fl) {
     if (u1 - u0 < 0.004 || v1 - v0 < 0.004) return;
     const tx = facTexOf(m);
     if (tx) {
       const g = tx.geo, k = 1 + (r - 0.5) * 0.05, c = [k, k, k];
       g.uvFn = (q) => [((q[0] - F.O[0]) * F.U[0] + (q[2] - F.O[2]) * F.U[2]) / tx.tw, q[1] / tx.th];
-      if (tx.masonry && p.brick3D && !quick) masonry3D(g, F, u0, v0, u1, v1, tx.masonry, c); else fq(g, F, u0, v0, u1, v1, 0, c);
+      if (tx.proc && p.brick3D && !quick) brickProc3D(g, F, u0, v0, u1, v1, tx.proc, c);
+      else if (tx.masonry && p.brick3D && !quick) masonry3D(g, F, u0, v0, u1, v1, tx.masonry, c); else fq(g, F, u0, v0, u1, v1, 0, c);
       if (m.type === "metall") for (let x = Math.ceil(u0 / 0.42) * 0.42; x < u1 - 0.03; x += 0.42) if (x - u0 > 0.03) fbox(gW, F, x - 0.025, x + 0.025, v0, v1, 0, 0.045, sh(m.col, 1.12));
       return;
     }
@@ -1054,7 +1090,7 @@ function build(p, ctx) {
   const parts = [
     { name: "Fassade", mesh: gW.m.finish(true), rough: 0.92 }
   ];
-  TEXC.forEach((tx) => parts.push({ name: tx.name, mesh: tx.geo.m.finish(true), rough: 0.9, tex: { map: tx.canvas, wrap: "repeat" } }));
+  TEXC.forEach((tx) => parts.push({ name: tx.name, mesh: tx.geo.m.finish(true), rough: 0.9, tex: { map: tx.canvas, wrap: "repeat" }, proc: tx.proc || undefined }));
   if (RTX) parts.push({ name: "Dacheindeckung", mesh: RTX.geo.m.finish(true), rough: p.roofCover === "blech" ? 0.45 : 0.85, metal: p.roofCover === "blech" ? 0.3 : 0, doubleSided: true, tex: { map: RTX.canvas, wrap: "repeat" } });
   parts.push(
     { name: "Glas", mesh: gG.m.finish(true), rough: 0.05, doubleSided: true, alpha: p.interior ? 0.28 : 1 },
@@ -1092,9 +1128,14 @@ function onParam(k, p) {
 }
 
 registerEditor({
-  id: "building", name: L2("Building Creator", "Building Creator"), version: "0.14", heavy: true,
+  id: "building", name: L2("Building Creator", "Building Creator"), version: "0.15", heavy: true,
   desc: L2("Prozedurale Gebäude: Stadthäuser, Hochhäuser mit Abstufungen, Hallen und Hangars. Größe per Pfeil ziehen, Fassaden, Fenster, Balkone, Tore, Dach, Regenrinnen.", "Procedural buildings: city blocks, stepped high-rises, halls and hangars. Drag arrows for size, facades, windows, balconies, doors, roofs, gutters."),
   icon: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M10 58V14h30v44zM40 58V26h14v32z" fill="currentColor"/><g fill="var(--c-card)"><rect x="16" y="20" width="6" height="7" rx="1"/><rect x="28" y="20" width="6" height="7" rx="1"/><rect x="16" y="33" width="6" height="7" rx="1"/><rect x="28" y="33" width="6" height="7" rx="1"/><rect x="21" y="46" width="8" height="12" rx="1"/><rect x="44" y="32" width="6" height="6" rx="1"/><rect x="44" y="44" width="6" height="6" rx="1"/></g></svg>',
   groups: [G.gen, G.size, G.tiers, G.hall, G.fac, G.fdet, G.win, G.balc, G.gf, G.tech, G.roof, G.rass, G.col], params: PARAMS, presets: PRESETS, keep: ["seed", "detail"], build: build, handles: handles, onParam: onParam,
+  /* Zusatz-Export: Blender-Skript für das prozedurale Ziegel-Material (seit v0.15) */
+  extras: [{ id: "blend", l: L2("Blender-Material (.py)", "Blender material (.py)"), show: procOn, make: (p, parts, base) => {
+    const list = parts.filter((q) => q.proc).map((q) => ({ name: q.name, P: q.proc }));
+    return list.length ? { name: base + "_Ziegel_Blender.py", data: blenderScript(list, base), mime: "text/x-python" } : null;
+  } }],
   palette: [{ k: "floors", type: "int", l: L2("Stockwerke ±", "Floors ±"), def: 2, max: 12 }, { k: "bays", type: "int", l: L2("Achsen Breite ±", "Bays width ±"), def: 1, max: 6 }, { k: "baysZ", type: "int", l: L2("Achsen Tiefe ±", "Bays depth ±"), def: 1, max: 4 }, { k: "hallH", type: "pct", l: L2("Hallenhöhe ±", "Hall height ±"), def: 10, max: 40 }]
 });
