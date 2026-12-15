@@ -16,7 +16,7 @@ export function createPanel(host, ed, params, cb) {
       if (p.type === "seed") return '<div class="acr"><label for="' + id + '">' + lab + '</label><div class="acv"><input type="number" class="acn acseed" id="' + id + '" data-k="' + p.k + '" min="1" max="999999" step="1"><button type="button" class="acb" data-roll="' + p.k + '">🎲 ' + esc(t("roll")) + '</button></div></div>';
       return "";
     }).join("");
-    return '<details class="acg" data-g="' + g.id + '"' + (open[g.id] === false ? "" : " open") + '><summary>' + esc(tl(g.l)) + '</summary>' + rows + '</details>';
+    return '<details class="acg" data-g="' + g.id + '"' + ((open[ed.id + g.id] != null ? open[ed.id + g.id] : !g.closed) ? " open" : "") + '><summary>' + esc(tl(g.l)) + '</summary>' + rows + '</details>';
   }).join("");
   host.innerHTML = html;
 
@@ -48,7 +48,7 @@ export function createPanel(host, ed, params, cb) {
   });
   host.addEventListener("change", () => cb.commit());
   host.addEventListener("click", (e) => { const b = e.target.closest("[data-roll]"); if (b) cb.roll(b.dataset.roll); });
-  host.addEventListener("toggle", (e) => { const g = e.target.dataset && e.target.dataset.g; if (g) open[g] = e.target.open; }, true);
+  host.addEventListener("toggle", (e) => { const g = e.target.dataset && e.target.dataset.g; if (g) open[ed.id + g] = e.target.open; }, true);
   sync(params);
   return { sync: sync };
 }

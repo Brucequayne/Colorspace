@@ -1,6 +1,6 @@
 # Asset Creator – Aufbau
 
-3D-Werkzeug von Color Space für eigene Assets mit GLB-Export. **v0.1** (15.12.2026): Grundstruktur + erster Editor (Tree Creator).
+3D-Werkzeug von Color Space für eigene Assets mit GLB-Export. **v0.1** (15.12.2026): Grundstruktur + Tree Creator. **v0.12**: Building Creator.
 
 ## Dateien
 - `assetcreator.js` (Hauptordner): Lader, `window.AssetCreator.mount/unmount`, Modulliste `MODULES`, Import-Map `ac/…`.
@@ -11,7 +11,7 @@
 - `viewport.js`: three.js-Ansicht, Bahnkamera von Hand, Licht, Boden, Raster, Maßstab-Figur, Rendern nur bei Änderung.
 - `panel.js`: baut die Einstellungs-Leiste aus dem Parameter-Schema des Editors (range, select, color, bool, seed).
 - `main.js`: Hülle (Startmenü, Editor, Aufbau, Export, Rückgängig, Autospeicher, Creme-Design als CSS-Variablen `--c-*`).
-- `editors/index.js`: Liste der Editoren (+ `PLANNED` = Karten „Kommt bald“ im Startmenü). `editors/tree.js`: Tree Creator.
+- `editors/index.js`: Liste der Editoren (+ `PLANNED` = Karten „Kommt bald“ im Startmenü). `editors/tree.js`: Tree Creator. `editors/building.js`: Building Creator.
 
 ## Neuen Editor einbauen
 1. Datei `editors/<name>.js`: am Ende `registerEditor({ id, name, desc, icon, version, groups, params, presets, keep, build })`. `desc` und `icon` (SVG, `currentColor`) erscheinen auf der Karte im Startmenü.
@@ -43,3 +43,14 @@ Building Creator (modulare Häuser), Car Creator (aus Raycrr `carmesh.js`/`carba
   Astverteilung: `attachJitter` (Höhe und Drehung), `lenVar`, `prune` (Ast fällt weg, Zufall vorher gezogen). Stammgabelung: `forks`, `forkAt`, `forkAngle` (Stamm-Unterteil mit `capEnd`, Leittriebe als Ebene 0 mit `zone.fork`).
   Zufall: `hsh(seed, i)` gibt jedem Ast, jeder Gabel und jedem Blattbüschel einen eigenen `rng`-Strom.
 - Vorlagen neu: Knorrige Eiche (`eiche`), Windflüchter (`wind`).
+
+## v0.12 (15.12.2026): Building Creator
+- **Datei** `editors/building.js`. Haustyp über Parameter `btype` (bisher nur `block`); neue Typen kommen als weitere Option dazu und teilen sich Fassaden-, Fenster-, Balkon-, EG-, Dach- und Technik-Code.
+- **Aufbau:** Haus mittig auf (0,0,0), Breite = `bays × bayW` (X), Tiefe = `baysZ × bayW` (Z), Höhe = `gfH + (floors − 1) × floorH`. Vier Fassaden als `frame(O, U, len)` mit eigenem System u (entlang), v (Höhe), w (außen); N = U × Y.
+  Fassaden sind Flächen (keine Wandstärke), Fensteröffnungen echte Löcher mit Laibung (`reveal`). Wandstücke je Achse und Geschoss über `wallPiece()` (Muster je Fassadenart), Öffnungen über `opening()`.
+- **Netze/Materialien:** `Geo`-Helfer (quad mit Wunsch-Normale, hexa/box/obox/beam/cyl/pipe). Fünf Teile: Fassade, Glas (doppelseitig), Rahmen und Details, Dach (doppelseitig), Metall (`metal: 0.35`). Alles Flat Shading, Vertex-Farben.
+- **Zufall:** `hash(seed, …)` je Fenster (`s·100000 + f·1000 + b`), je Balkon-Spalte, je EG-Achse, Dach-Assets (`9`). `vary` steuert Farbschwankung, Schilderfarben, Balkon-Versatz.
+- **Dach:** `frustum(außen, innen, yb, yt)` baut Walm/Sattel/Mansarde, Giebeldreiecke separat. `roofY(x,z)` für Schornsteine. Dach-Assets nur auf Flachdach, Platzsuche über ein 0,5-m-Raster (`place()`).
+- **Griffe (neu im Kern):** Editor liefert `handles(params)` → `[{ id, k, pos, dir, per, sym, color, l }]`. `viewport.setHandles()` zeichnet Pfeile (immer sichtbar), Ziehen projiziert die Maus auf die Bildschirm-Achse; `main.onHandle()` rechnet `start + Weg × (sym ? 2 : 1) / per` in ganze Schritte um.
+- **Eigene Vorlagen (neu im Kern):** im Autospeicher unter `userPresets[editorId]`, speichern alle Parameter außer `seed`. Knopf „Neuer Seed“ in der Ansicht.
+- Panel-Gruppen können mit `closed: true` eingeklappt starten. GLB schreibt `metallicFactor` aus `part.metal`.

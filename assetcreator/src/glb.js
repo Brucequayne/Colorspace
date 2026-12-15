@@ -19,7 +19,7 @@ export function buildGLB(parts, meta) {
     accs.push({ bufferView: addView(m.nor, 34962), componentType: 5126, count: n, type: "VEC3" });
     accs.push({ bufferView: addView(m.col, 34962), componentType: 5126, count: n, type: "VEC3" });
     accs.push({ bufferView: addView(m.idx, 34963), componentType: 5125, count: m.idx.length, type: "SCALAR" });
-    mats.push({ name: p.name, pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, 1], metallicFactor: 0, roughnessFactor: p.rough != null ? p.rough : 0.9 }, doubleSided: !!p.doubleSided });
+    mats.push({ name: p.name, pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, 1], metallicFactor: p.metal || 0, roughnessFactor: p.rough != null ? p.rough : 0.9 }, doubleSided: !!p.doubleSided });
     meshes.push({ name: p.name, primitives: [{ attributes: { POSITION: a0, NORMAL: a0 + 1, COLOR_0: a0 + 2 }, indices: a0 + 3, material: i, mode: 4 }] });
     nodes.push({ name: p.name, mesh: i }); nodes[0].children.push(nodes.length - 1);
   });

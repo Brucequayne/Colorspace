@@ -20,7 +20,13 @@ addTexts({
   tris: L2("Dreiecke", "Triangles"), verts: L2("Punkte", "Vertices"), nosave: L2("Speichern im Browser nicht möglich", "Cannot save in the browser"),
   badFile: L2("Das ist keine Asset-Creator-Projektdatei.", "This is not an Asset Creator project file."), badEd: L2("Dieser Editor ist in dieser Version nicht vorhanden: {e}", "This editor is not available in this version: {e}"),
   exported: L2("GLB exportiert", "GLB exported"), empty: L2("Nichts zu exportieren.", "Nothing to export."),
-  hint: L2("Ziehen: drehen · Rechtsklick/Shift: verschieben · Rad: zoomen", "Drag: rotate · right-click/Shift: pan · wheel: zoom")
+  hint: L2("Ziehen: drehen · Rechtsklick/Shift: verschieben · Rad: zoomen", "Drag: rotate · right-click/Shift: pan · wheel: zoom"),
+  hintH: L2("Pfeile ziehen: Größe ändern", "Drag arrows: change size"),
+  vHandles: L2("Pfeile", "Arrows"), seedNew: L2("Neuer Seed", "New seed"),
+  upTitle: L2("Eigene Vorlagen", "Your presets"), upNew: L2("＋ Aktuelle Einstellungen als Vorlage", "＋ Save current settings as preset"),
+  upName: L2("Name der Vorlage", "Preset name"), upSave: L2("Speichern", "Save"), upSaved: L2("Vorlage gespeichert", "Preset saved"),
+  upDel: L2("Vorlage löschen", "Delete preset"), upEmpty: L2("Noch keine. Speichere deinen Stil hier und probiere dann neue Seeds.", "None yet. Save your style here, then try new seeds."),
+  upInfo: L2("Eine Vorlage merkt sich alle Einstellungen außer dem Seed.", "A preset keeps all settings except the seed.")
 });
 
 let V = null, vp = null, panel = null, saveT = 0, toastT = 0;
@@ -71,7 +77,7 @@ const CSS = `
 .ac-tools .acb{border-radius:999px;background:rgba(238,231,216,.9)}
 .ac-stat{position:absolute;left:10px;bottom:10px;font-size:12px;color:var(--c-soft);background:rgba(238,231,216,.88);padding:4px 11px;border-radius:999px;pointer-events:none}
 .ac-stat b{color:var(--c-ink);font-weight:600}.ac-stat .hot{color:var(--c-hot)}
-.ac-hint{position:absolute;right:12px;top:14px;font-size:12px;color:#6d6555;pointer-events:none;text-align:right}
+.ac-hint{position:absolute;left:12px;bottom:44px;font-size:12px;color:#6d6555;pointer-events:none;text-align:left;background:rgba(238,231,216,.7);padding:2px 9px;border-radius:999px}
 .ac-toast{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:var(--c-acc);color:var(--c-accink);font-weight:600;padding:7px 16px;border-radius:999px;opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap}
 .ac-toast.on{opacity:1}.ac-toast.err{background:var(--c-hot)}
 .acp{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px}
@@ -79,6 +85,9 @@ const CSS = `
 .acp input[type=text]:focus{border-color:var(--c-acc)}
 .acl{font-size:11px;font-weight:600;color:var(--c-soft);margin:12px 0 6px;text-transform:uppercase;letter-spacing:.8px}
 .acch{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}.acch .acb{border-radius:999px}
+.acup{display:inline-flex;align-items:stretch;border:1px solid var(--c-line);border-radius:999px;background:var(--c-card);overflow:hidden}.acup .acb{border:0;border-radius:0;background:transparent}.acup .acb+.acb{border-left:1px solid var(--c-line);padding:6px 9px;color:var(--c-soft)}
+.acupf{display:flex;gap:6px;margin:4px 0 8px}.acupf input{flex:1;min-width:0;background:var(--c-card);border:1px solid var(--c-line);border-radius:10px;padding:6px 10px;outline:none}.acupf input:focus{border-color:var(--c-acc)}
+.acsm{font-size:12px;color:var(--c-soft);margin:0 0 6px}
 .acg{background:var(--c-card);border:1px solid var(--c-line);border-radius:var(--r);padding:4px 12px;margin:8px 0}
 .acg summary{cursor:pointer;font-weight:600;padding:8px 0;list-style:none;display:flex;align-items:center;gap:8px}
 .acg summary::-webkit-details-marker{display:none}
@@ -111,11 +120,14 @@ function shell() {
     '<div class="ac-main"><aside class="ac-side"><div class="acp"><input type="text" id="ac-name" maxlength="60" aria-label="' + t("pname") + '" placeholder="' + t("pname") + '">' +
     '<button type="button" class="acb" data-act="undo" id="ac-undo" title="Ctrl+Z">↶ ' + t("undo") + '</button><button type="button" class="acb" data-act="redo" id="ac-redo" title="Ctrl+Y">↷ ' + t("redo") + '</button><button type="button" class="acb" data-act="new">' + t("nw") + '</button>' +
     '<button type="button" class="acb" data-act="psave" title="' + t("psaveT") + '">' + t("psave") + '</button><button type="button" class="acb" data-act="pload" title="' + t("ploadT") + '">' + t("pload") + '</button><input type="file" id="ac-file" accept=".json,application/json" hidden></div>' +
-    '<div class="acl">' + t("preset") + '</div><div class="acch" id="ac-presets"></div><div id="ac-params"></div></aside>' +
+    '<div class="acl">' + t("preset") + '</div><div class="acch" id="ac-presets"></div>' +
+    '<div class="acl">' + t("upTitle") + '</div><div class="acch" id="ac-upresets"></div><button type="button" class="acb gh" data-act="upnew" style="padding-left:0">' + t("upNew") + '</button>' +
+    '<div class="acupf" id="ac-upform" hidden><input type="text" id="ac-upname" maxlength="40" placeholder="' + t("upName") + '"><button type="button" class="acb pri" data-act="upsave">' + t("upSave") + '</button></div><p class="acsm" id="ac-upinfo" hidden>' + t("upInfo") + '</p>' +
+    '<div id="ac-params"></div></aside>' +
     '<section class="ac-view"><div class="ac-cv" id="ac-cv"></div><div class="ac-tools">' +
-    ["grid", "shadows", "wire", "scale"].map((k) => '<label class="ac-tg"><input type="checkbox" data-opt="' + k + '"' + (k === "grid" || k === "shadows" ? " checked" : "") + '>' + t({ grid: "vGrid", shadows: "vShadow", wire: "vWire", scale: "vScale" }[k]) + '</label>').join("") +
-    '<button type="button" class="acb" data-act="fit">⌖ ' + t("vFit") + ' (F)</button></div>' +
-    '<div class="ac-stat" id="ac-stat"></div><div class="ac-hint">' + t("hint") + '</div><div class="ac-toast" id="ac-toast"></div></section></div></div></div>';
+    ["handles", "grid", "shadows", "wire", "scale"].map((k) => '<label class="ac-tg" data-tg="' + k + '"><input type="checkbox" data-opt="' + k + '"' + (k === "grid" || k === "shadows" || k === "handles" ? " checked" : "") + '>' + t({ handles: "vHandles", grid: "vGrid", shadows: "vShadow", wire: "vWire", scale: "vScale" }[k]) + '</label>').join("") +
+    '<button type="button" class="acb" data-act="seed">🎲 ' + t("seedNew") + '</button><button type="button" class="acb" data-act="fit">⌖ ' + t("vFit") + ' (F)</button></div>' +
+    '<div class="ac-stat" id="ac-stat"></div><div class="ac-hint" id="ac-hint">' + t("hint") + '</div><div class="ac-toast" id="ac-toast"></div></section></div></div></div>';
 }
 
 function menuHTML() {
@@ -153,12 +165,42 @@ function rebuild() {
   const t0 = performance.now(); let out;
   try { out = V.ed.build(V.params); } catch (e) { console.error(e); toast(String(e.message || e), true); return; }
   V.parts = out.parts; vp.setParts(out.parts);
+  vp.setHandles(V.ed.handles ? V.ed.handles(V.params) : []);
   const ms = performance.now() - t0, loc = AC.lang === "en" ? "en-US" : "de-DE"; let tr = 0, vt = 0;
   out.parts.forEach((p) => { tr += p.mesh.idx.length / 3; vt += p.mesh.pos.length / 3; });
   V.root.querySelector("#ac-stat").innerHTML = t("tris") + ' <b class="' + (tr > 150000 ? "hot" : "") + '">' + tr.toLocaleString(loc) + '</b> · ' + t("verts") + ' <b>' + vt.toLocaleString(loc) + '</b> · ' + Math.round(ms) + ' ms';
 }
 function saveNow() { if (!V || !V.ed) return; const o = Store.load() || { projects: {} }; o.editor = V.ed.id; o.projects[V.ed.id] = { name: V.name, params: V.params }; if (!Store.save(o)) toast(t("nosave"), true); }
 function autosave() { clearTimeout(saveT); saveT = setTimeout(saveNow, 350); }
+
+/* ---------- Griffe (seit v0.12) ---------- */
+function onHandle(h, d, ph) {
+  if (!V || !V.ed) return;
+  if (ph === "start") { V.hStart = V.params[h.k]; return; }
+  const def = V.ed.params.find((q) => q.k === h.k); if (!def) return;
+  const v = Math.max(def.min, Math.min(def.max, Math.round(V.hStart + d * (h.sym ? 2 : 1) / h.per)));
+  if (v !== V.params[h.k]) { V.params[h.k] = v; panel.sync(V.params); schedule(); }
+  toast(tl(h.l || def.l) + ": " + v);
+  if (ph === "end") commit();
+}
+
+/* ---------- Eigene Vorlagen (seit v0.12): alle Einstellungen außer dem Seed, je Editor im Browser ---------- */
+function userPresets() { const o = Store.load() || {}; return ((o.userPresets || {})[V.ed.id]) || []; }
+function saveUserPresets(list) { const o = Store.load() || { projects: {} }; o.userPresets = o.userPresets || {}; o.userPresets[V.ed.id] = list; if (!Store.save(o)) toast(t("nosave"), true); }
+function renderUserPresets() {
+  const list = userPresets(), el = V.root.querySelector("#ac-upresets");
+  el.innerHTML = list.length ? list.map((u) => '<span class="acup"><button type="button" class="acb" data-upreset="' + u.id + '">' + esc(u.name) + '</button><button type="button" class="acb" data-updel="' + u.id + '" title="' + t("upDel") + '" aria-label="' + t("upDel") + '">×</button></span>').join("") : '<p class="acsm">' + t("upEmpty") + '</p>';
+}
+function addUserPreset() {
+  const inp = V.root.querySelector("#ac-upname"), name = inp.value.trim().slice(0, 40) || tl(V.ed.name) + " " + (userPresets().length + 1);
+  const v = Object.assign({}, V.params); delete v.seed;
+  const list = userPresets().filter((u) => u.name !== name); list.push({ id: "u" + Date.now().toString(36), name: name, v: v }); saveUserPresets(list);
+  inp.value = ""; V.root.querySelector("#ac-upform").hidden = true; V.root.querySelector("#ac-upinfo").hidden = true; renderUserPresets(); toast(t("upSaved"));
+}
+function applyUserPreset(id) {
+  const u = userPresets().find((x) => x.id === id); if (!u) return;
+  V.params = sanitize(V.ed, Object.assign({}, u.v, { seed: V.params.seed })); panel.sync(V.params); commit(); schedule(); setTimeout(() => vp && vp.fit(), 30);
+}
 
 /* ---------- Bildschirme ---------- */
 function showMenu() {
@@ -183,6 +225,12 @@ function openEditor(id, params, name) {
     roll: (k) => { V.params[k] = 1 + Math.floor(Math.random() * 99999); panel.sync(V.params); commit(); schedule(); }
   });
   V.root.querySelector("#ac-presets").innerHTML = (ed.presets || []).map((p) => '<button type="button" class="acb" data-preset="' + p.id + '">' + esc(tl(p.l)) + '</button>').join("");
+  vp.onHandle = onHandle;
+  V.root.querySelector('[data-tg="handles"]').hidden = !ed.handles;
+  V.root.querySelector('[data-act="seed"]').hidden = !ed.params.some((q) => q.k === "seed");
+  V.root.querySelector("#ac-hint").textContent = ed.handles ? t("hintH") + " · " + t("hint") : t("hint");
+  V.root.querySelector("#ac-upform").hidden = true; V.root.querySelector("#ac-upinfo").hidden = true;
+  renderUserPresets();
   resetHist(); schedule(); requestAnimationFrame(() => { if (vp) { vp.resize(); vp.fit(); } });
 }
 
@@ -205,6 +253,9 @@ function onAct(a) {
   else if (a === "glb") doExport();
   else if (a === "undo") goHist(-1); else if (a === "redo") goHist(1);
   else if (a === "fit") vp && vp.fit();
+  else if (a === "seed") { V.params.seed = 1 + Math.floor(Math.random() * 99999); panel.sync(V.params); commit(); schedule(); }
+  else if (a === "upnew") { const f = V.root.querySelector("#ac-upform"); f.hidden = !f.hidden; V.root.querySelector("#ac-upinfo").hidden = f.hidden; if (!f.hidden) V.root.querySelector("#ac-upname").focus(); }
+  else if (a === "upsave") addUserPreset();
   else if (a === "new") { V.params = defaultsOf(V.ed); panel.sync(V.params); commit(); schedule(); setTimeout(() => vp && vp.fit(), 30); }
   else if (a === "psave") Store.download(fileBase() + ".acproject.json", Store.projectText(V.ed.id, V.name, V.params, AC.VERSION), "application/json");
   else if (a === "pload") V.root.querySelector("#ac-file").click();
@@ -226,7 +277,9 @@ function loadFile(f) {
 function onClick(e) {
   const o = e.target.closest("[data-open]"); if (o) { openEditor(o.dataset.open); return; }
   const a = e.target.closest("[data-act]"); if (a) { onAct(a.dataset.act); return; }
-  const p = e.target.closest("[data-preset]"); if (p) applyPreset(p.dataset.preset);
+  const p = e.target.closest("[data-preset]"); if (p) { applyPreset(p.dataset.preset); return; }
+  const up = e.target.closest("[data-upreset]"); if (up) { applyUserPreset(up.dataset.upreset); return; }
+  const ud = e.target.closest("[data-updel]"); if (ud) { saveUserPresets(userPresets().filter((u) => u.id !== ud.dataset.updel)); renderUserPresets(); }
 }
 function onKey(e) {
   if (!V || !V.ed) return; const tg = e.target, tag = tg && tg.tagName;
@@ -247,6 +300,7 @@ export function mount(el, lang, stamp) {
   V.root.addEventListener("click", onClick);
   V.root.addEventListener("change", (e) => { const o = e.target.dataset && e.target.dataset.opt; if (o && vp) vp.setOpt(o, e.target.checked); if (e.target.id === "ac-file") { loadFile(e.target.files[0]); e.target.value = ""; } });
   V.root.querySelector("#ac-name").addEventListener("input", (e) => { V.name = e.target.value; autosave(); });
+  V.root.querySelector("#ac-upname").addEventListener("keydown", (e) => { if (e.key === "Enter") addUserPreset(); });
   window.addEventListener("keydown", onKey);
   showMenu();
 }

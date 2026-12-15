@@ -1,5 +1,5 @@
 // ===== core.js · Namensraum, Texte (L2), Zufall, Farben, Editor-Register =====
-export const AC = { lang: "de", VERSION: "0.11", stamp: "" };
+export const AC = { lang: "de", VERSION: "0.12", stamp: "" };
 export function L2(de, en) { return { de: de, en: en }; }
 export function tl(v) { return v && typeof v === "object" ? (v[AC.lang] || v.de) : v; }
 const TX = {};
@@ -44,3 +44,6 @@ export function sanitize(ed, src) {
   });
   return o;
 }
+
+/* Ganzzahl-Hash: eigener Zufallsstrom je Bauteil (seit v0.12 hier zentral) */
+export function hash(a, b) { let h = Math.imul((a | 0) ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul((b | 0) + 0x632be5ab, 0xc2b2ae35); h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; return h | 0; }

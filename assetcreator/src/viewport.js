@@ -19,6 +19,10 @@ export function createViewport(host) {
   const fig = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 1.36, 4, 12), new THREE.MeshStandardMaterial({ color: 0x8a7f70, roughness: 0.8 }));
   fig.position.y = 0.9; fig.castShadow = true; fig.visible = false; scene.add(fig);
   const group = new THREE.Group(); scene.add(group);
+  /* Griffe (seit v0.12): Pfeile zum Ziehen, z. B. Stockwerke und Achsen im Building Creator */
+  const hGroup = new THREE.Group(); hGroup.renderOrder = 999; scene.add(hGroup);
+  const ray = new THREE.Raycaster(), picks = [];
+  let drag = null, hoverG = null, onHandle = null;
 
   const opt = { grid: true, shadows: true, wire: false, scale: false };
   const cam = { az: 0.7, el: 0.28, dist: 14, target: new THREE.Vector3(0, 4, 0) };
@@ -28,8 +32,9 @@ export function createViewport(host) {
   function updateCam() {
     const ce = Math.cos(cam.el);
     camera.position.set(cam.target.x + Math.sin(cam.az) * ce * cam.dist, cam.target.y + Math.sin(cam.el) * cam.dist, cam.target.z + Math.cos(cam.az) * ce * cam.dist);
-    camera.lookAt(cam.target); dirty = true;
+    camera.lookAt(cam.target); scaleHandles(); dirty = true;
   }
+  function scaleHandles() { const k = cam.dist * 0.075; hGroup.children.forEach((g) => g.scale.setScalar(k)); }
   function resize() {
     const w = Math.max(1, host.clientWidth), h = Math.max(1, host.clientHeight);
     renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); dirty = true;
@@ -61,7 +66,7 @@ export function createViewport(host) {
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.BufferAttribute(p.mesh.pos, 3)); g.setAttribute("normal", new THREE.BufferAttribute(p.mesh.nor, 3)); g.setAttribute("color", new THREE.BufferAttribute(p.mesh.col, 3));
       g.setIndex(new THREE.BufferAttribute(p.mesh.idx, 1));
-      const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: p.rough != null ? p.rough : 0.9, metalness: 0, side: p.doubleSided ? THREE.DoubleSide : THREE.FrontSide, wireframe: opt.wire }));
+      const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: p.rough != null ? p.rough : 0.9, metalness: p.metal || 0, side: p.doubleSided ? THREE.DoubleSide : THREE.FrontSide, wireframe: opt.wire }));
       m.castShadow = true; m.receiveShadow = true; group.add(m);
     });
     bbox.setFromObject(group); if (bbox.isEmpty()) bbox.set(new THREE.Vector3(-1, 0, -1), new THREE.Vector3(1, 2, 1));
@@ -69,8 +74,37 @@ export function createViewport(host) {
     if (!hasFit) { hasFit = true; fit(); }
     dirty = true;
   }
+  function clearHandles() { hGroup.children.slice().forEach((g) => { hGroup.remove(g); g.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }); picks.length = 0; hoverG = null; }
+  /* list: [{ id, pos:[x,y,z], dir:[x,y,z], color }] */
+  function setHandles(list) {
+    clearHandles();
+    (list || []).forEach((h) => {
+      const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ color: h.color, depthTest: false, depthWrite: false, transparent: true, opacity: 0.92 });
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1, 8), mat); shaft.position.y = 0.5;
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.36, 14), mat); cone.position.y = 1.15;
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), mat);
+      const pick = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 1.5, 8), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, depthTest: false })); pick.position.y = 0.7;
+      [shaft, cone, ball, pick].forEach((m) => { m.renderOrder = 999; g.add(m); });
+      g.position.set(h.pos[0], h.pos[1], h.pos[2]);
+      g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(h.dir[0], h.dir[1], h.dir[2]).normalize());
+      g.userData.h = h; g.userData.mat = mat; pick.userData.g = g; picks.push(pick); hGroup.add(g);
+    });
+    hGroup.visible = opt.handles !== false; scaleHandles(); dirty = true;
+  }
+  function hitHandle(e) {
+    if (!picks.length || !hGroup.visible) return null;
+    const r = cv.getBoundingClientRect(), nd = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(nd, camera); const hit = ray.intersectObjects(picks, false)[0];
+    return hit ? hit.object.userData.g : null;
+  }
+  function screenOf(v) { const r = cv.getBoundingClientRect(), p = v.clone().project(camera); return [(p.x + 1) / 2 * r.width, (1 - p.y) / 2 * r.height]; }
+  function setHover(g) {
+    if (hoverG === g) return; if (hoverG) hoverG.userData.mat.opacity = 0.92; hoverG = g; if (g) g.userData.mat.opacity = 1;
+    hGroup.children.forEach((c) => c.scale.setScalar(cam.dist * 0.075 * (c === g ? 1.18 : 1))); cv.style.cursor = g ? "grab" : ""; dirty = true;
+  }
   function setOpt(k, v) {
     opt[k] = v;
+    if (k === "handles") hGroup.visible = v;
     if (k === "grid" && grid) grid.visible = v;
     if (k === "shadows") { sun.castShadow = v; ground.receiveShadow = v; group.children.forEach((m) => { m.material.needsUpdate = true; }); }
     if (k === "wire") group.children.forEach((m) => { m.material.wireframe = v; });
@@ -81,9 +115,25 @@ export function createViewport(host) {
   /* Maus und Touch: links drehen, rechts / Shift verschieben, Rad / zwei Finger zoomen */
   const ptr = new Map(); let pinch = 0;
   cv.addEventListener("contextmenu", (e) => e.preventDefault());
-  cv.addEventListener("pointerdown", (e) => { cv.setPointerCapture(e.pointerId); ptr.set(e.pointerId, { x: e.clientX, y: e.clientY, b: e.button, sh: e.shiftKey }); if (ptr.size === 2) pinch = 0; cv.focus(); });
+  cv.addEventListener("pointerdown", (e) => {
+    if (e.button === 0 && !drag) {
+      const g = hitHandle(e);
+      if (g) {
+        const h = g.userData.h, p0 = new THREE.Vector3(...h.pos), a = screenOf(p0), b = screenOf(p0.clone().add(new THREE.Vector3(...h.dir)));
+        drag = { id: e.pointerId, h: h, sx: e.clientX, sy: e.clientY, ax: b[0] - a[0], ay: b[1] - a[1], d: 0 };
+        cv.setPointerCapture(e.pointerId); cv.style.cursor = "grabbing"; if (onHandle) onHandle(h, 0, "start"); return;
+      }
+    }
+    cv.setPointerCapture(e.pointerId); ptr.set(e.pointerId, { x: e.clientX, y: e.clientY, b: e.button, sh: e.shiftKey }); if (ptr.size === 2) pinch = 0; cv.focus(); });
   cv.addEventListener("pointermove", (e) => {
-    const p = ptr.get(e.pointerId); if (!p) return;
+    if (drag) {
+      if (e.pointerId !== drag.id) return;
+      const l2 = drag.ax * drag.ax + drag.ay * drag.ay || 1;
+      drag.d = ((e.clientX - drag.sx) * drag.ax + (e.clientY - drag.sy) * drag.ay) / l2;
+      if (onHandle) onHandle(drag.h, drag.d, "move"); return;
+    }
+    const p = ptr.get(e.pointerId);
+    if (!p) { if (e.pointerType === "mouse") setHover(hitHandle(e)); return; }
     const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
     if (ptr.size === 2) {
       const a = [...ptr.values()], d = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y);
@@ -95,7 +145,7 @@ export function createViewport(host) {
     } else { cam.az -= dx * 0.0069; cam.el = Math.min(Math.max(cam.el + dy * 0.0069, -0.2), 1.5); }
     updateCam();
   });
-  const up = (e) => { ptr.delete(e.pointerId); pinch = 0; };
+  const up = (e) => { if (drag && e.pointerId === drag.id) { const d = drag; drag = null; cv.style.cursor = ""; if (onHandle) onHandle(d.h, d.d, "end"); return; } ptr.delete(e.pointerId); pinch = 0; };
   cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
   cv.addEventListener("wheel", (e) => { e.preventDefault(); cam.dist = Math.min(Math.max(cam.dist * Math.exp(e.deltaY * 0.0012), 0.3), 300); updateCam(); }, { passive: false });
   cv.tabIndex = 0;
@@ -104,8 +154,8 @@ export function createViewport(host) {
   resize(); updateCam(); loop();
 
   return {
-    setParts: setParts, setOpt: setOpt, fit: fit, resize: resize, opt: opt, canvas: cv,
+    setParts: setParts, setOpt: setOpt, setHandles: setHandles, set onHandle(f) { onHandle = f; }, get dragging() { return !!drag; }, _handleScreen(id) { const g = hGroup.children.find((c) => c.userData.h.id === id); if (!g) return null; const r = cv.getBoundingClientRect(), a = screenOf(g.position.clone()), b = screenOf(g.position.clone().add(new THREE.Vector3(...g.userData.h.dir).multiplyScalar(cam.dist * 0.075 * 1.1))); return { x: r.left + b[0], y: r.top + b[1], ax: b[0] - a[0], ay: b[1] - a[1] }; }, fit: fit, resize: resize, opt: opt, canvas: cv,
     render() { renderer.render(scene, camera); },
-    dispose() { disposed = true; cancelAnimationFrame(raf); ro.disconnect(); clear(); if (grid) { grid.geometry.dispose(); grid.material.dispose(); } renderer.dispose(); if (cv.parentNode) cv.parentNode.removeChild(cv); }
+    dispose() { disposed = true; cancelAnimationFrame(raf); ro.disconnect(); clear(); clearHandles(); if (grid) { grid.geometry.dispose(); grid.material.dispose(); } renderer.dispose(); if (cv.parentNode) cv.parentNode.removeChild(cv); }
   };
 }
