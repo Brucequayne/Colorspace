@@ -1,4 +1,4 @@
-/* Asset Creator – Lader (seit v0.1; seit v0.11 Vollbild mit Startmenü, steht in FULL der Startseite; seit v0.12 mit Building Creator, seit v0.13 mit Hallen und Abstufungen, seit v0.14 mit Rock Creator und Paletten, seit v0.15 mit prozeduralem Ziegel-Material, seit v0.16 mit Detail-Painter für Efeu und Brüche).
+/* Asset Creator – Lader (seit v0.1; seit v0.11 Vollbild mit Startmenü, steht in FULL der Startseite; seit v0.12 mit Building Creator, seit v0.13 mit Hallen und Abstufungen, seit v0.14 mit Rock Creator und Paletten, seit v0.15 mit prozeduralem Ziegel-Material, seit v0.16 mit Detail-Painter für Efeu und Brüche, seit v0.17 mit Fabriken und Rohren).
    3D-Werkzeug für eigene Assets mit GLB-Export. Jeder Editor (Tree Creator, später Building Creator, Auto …) ist eine eigene Datei
    in assetcreator/src/editors/. Die Startseite lädt nur diese Datei; die Module liegen im Ordner assetcreator/ und Three.js kommt aus lib/three/.
    Import-Map gemeinsam mit den anderen 3D-Apps (window.CSImport): jedes Modul ("ac/…") bekommt den Cache-Stempel der Startseite.

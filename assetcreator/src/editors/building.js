@@ -16,6 +16,7 @@ const G = {
   size: { id: "size", l: L2("Größe", "Size") },
   tiers: { id: "tiers", l: L2("Abstufungen (modular)", "Setbacks (modular)"), closed: true },
   hall: { id: "hall", l: L2("Halle und Tore", "Hall and doors"), closed: true },
+  fab: { id: "fab", l: L2("Fabrik: Fenster und Schornsteine", "Factory: windows and smokestacks") },
   fac: { id: "fac", l: L2("Fassade", "Facade"), closed: true },
   fdet: { id: "fdet", l: L2("Fassaden-Details (Textur, Ziegel)", "Facade details (texture, bricks)"), closed: true },
   win: { id: "win", l: L2("Fenster", "Windows"), closed: true },
@@ -27,11 +28,12 @@ const G = {
   col: { id: "col", l: L2("Farben", "Colours"), closed: true },
   /* Detail-Painter (seit v0.16): eigener Reiter, die Parameter-Gruppen sind dort ausgeblendet */
   pbr: { id: "pbr", l: L2("Pinsel", "Brush"), tab: "paint" },
+  pipe: { id: "pipe", l: L2("Rohre", "Pipes"), tab: "paint" },
   ivy: { id: "ivy", l: L2("Efeu", "Ivy"), tab: "paint" },
   brk: { id: "brk", l: L2("Brüche und Löcher", "Breaks and holes"), tab: "paint" }
 };
 /* Sichtbarkeit je Haustyp (seit v0.13) */
-const isHall = (p) => p.btype === "halle", isBlock = (p) => !isHall(p), hasT = (p) => Math.round(p.tiers) > 0, blocky = (p) => isBlock(p) || hasT(p);
+const isHall = (p) => p.btype === "halle" || p.btype === "fabrik", isFab = (p) => p.btype === "fabrik", isBlock = (p) => !isHall(p), hasT = (p) => Math.round(p.tiers) > 0, blocky = (p) => isBlock(p) || hasT(p);
 const hasBrick = (p) => p.facade === "ziegel" || (isBlock(p) && p.gfOwn && p.gfFacade === "ziegel"), hasStone = (p) => p.facade === "sandstein" || (isBlock(p) && p.gfOwn && p.gfFacade === "sandstein");
 const procOn = (p) => p.facTex && hasBrick(p) && p.brickMode === "proc", imgOn = (p) => p.facTex && hasBrick(p) && p.brickMode !== "proc";
 const plastery = (p) => p.facade === "putz" || p.facade === "lehm" || (isBlock(p) && p.gfOwn && (p.gfFacade === "putz" || p.gfFacade === "lehm"));
@@ -48,7 +50,7 @@ const TDEF = [[8, 7, 4], [6, 5, 3], [4, 3, 3], [3, 2, 2]];
 
 const PARAMS = [
   { k: "seed", g: "gen", type: "seed", l: L2("Startwert (Seed)", "Seed"), def: 1 },
-  S("btype", "gen", "Haustyp", "Building type", "block", [["block", "Block (Stadthaus, Hochhaus)", "Block (city building, tower)"], ["halle", "Halle (Lager, Hangar, Logistik)", "Hall (warehouse, hangar, logistics)"]]),
+  S("btype", "gen", "Haustyp", "Building type", "block", [["block", "Block (Stadthaus, Hochhaus)", "Block (city building, tower)"], ["halle", "Halle (Lager, Hangar, Logistik)", "Hall (warehouse, hangar, logistics)"], ["fabrik", "Fabrik (Industrie, Schornsteine)", "Factory (industry, smokestacks)"]]),
   S("detail", "gen", "Detailgrad der Bauteile", "Detail of parts", "hi", [["lo", "Einfach", "Simple"], ["hi", "Detailliert", "Detailed"]]),
   R("vary", "gen", "Seed-Variation", "Seed variation", 0, 1, 0.01, 0.45),
 
@@ -87,6 +89,16 @@ PARAMS.push(
   S("rollSide", "hall", "Seite der Rolltore", "Roller door side", "rechts", SIDES, (p) => isHall(p) && p.rollDoors > 0),
   R("smallDoors", "hall", "Kleine Eingänge", "Small entrances", 0, 10, 1, 2, "", isHall),
   R("skylights", "hall", "Oberlichter", "Skylights", 0, 1, 0.01, 0.3, "", isHall),
+  /* Fabrik (seit v0.17) */
+  S("fabWin", "fab", "Fabrikfenster", "Factory windows", "bogen", [["bogen", "Rundbogen mit Sprossen", "Arched with glazing bars"], ["raster", "Sprossenraster (eckig)", "Grid of glazing bars"], ["keine", "Keine (nur Lichtband)", "None (band only)"]], isFab),
+  R("fabWinW", "fab", "Fensterbreite (Anteil der Achse)", "Window width (share of bay)", 0.25, 0.9, 0.01, 0.55, "", (p) => isFab(p) && p.fabWin !== "keine"),
+  R("fabWinH", "fab", "Fensterhöhe (Anteil der Wand)", "Window height (share of wall)", 0.25, 0.85, 0.01, 0.6, "", (p) => isFab(p) && p.fabWin !== "keine"),
+  R("fabStacks", "fab", "Schornsteine", "Smokestacks", 0, 4, 1, 1, "", isFab),
+  S("stackPos", "fab", "Schornstein-Platz", "Smokestack position", "hinten", [["hinten", "Frei stehend hinter der Halle", "Free-standing behind the hall"], ["seite", "Frei stehend rechts daneben", "Free-standing to the right"], ["dach", "Auf dem Dach", "On the roof"]], (p) => isFab(p) && p.fabStacks > 0),
+  S("stackStyle", "fab", "Schornstein-Art", "Smokestack type", "ziegel", [["ziegel", "Backstein, verjüngt", "Brick, tapered"], ["beton", "Beton mit Warnringen", "Concrete with warning bands"], ["metall", "Stahlrohr", "Steel tube"]], (p) => isFab(p) && p.fabStacks > 0),
+  R("stackH", "fab", "Schornstein-Höhe", "Smokestack height", 6, 90, 0.5, 30, " m", (p) => isFab(p) && p.fabStacks > 0),
+  R("stackR", "fab", "Schornstein-Radius unten", "Smokestack radius at the base", 0.4, 4, 0.05, 1.3, " m", (p) => isFab(p) && p.fabStacks > 0),
+  B("stackBands", "fab", "Zierringe / Warnringe", "Decorative / warning bands", true, (p) => isFab(p) && p.fabStacks > 0 && p.stackStyle !== "metall"),
 
   S("facade", "fac", "Fassadenart", "Facade type", "ziegel", FACADES),
   B("belts", "fac", "Geschossbänder", "Floor bands", true, blocky),
@@ -183,10 +195,17 @@ PARAMS.push(
   C("roofColor", "Dach", "Roof", "#5b5550"), C("metalColor", "Rinnen und Technik", "Gutters and equipment", "#8d8f8f"),
   C("fireColor", "Feuerleiter", "Fire escape", "#2a2826"),
   C("brick2Color", "Ziegel: Zweitfarbe", "Bricks: second colour", "#6a3326"), C("mortarColor", "Fugen", "Mortar", "#c3b8a6"),
-  C("roof2Color", "Dach: Zweitfarbe", "Roof: second colour", "#7a3a2a"), C("interiorColor", "Innenraum", "Interior", "#d8cfc0"),
+  C("roof2Color", "Dach: Zweitfarbe", "Roof: second colour", "#7a3a2a"), C("stackColor", "Fabrik-Schornstein", "Factory smokestack", "#8a4a36"), C("interiorColor", "Innenraum", "Interior", "#d8cfc0"),
 
   /* ---------- Detail-Painter (seit v0.16) ---------- */
   R("paintR", "pbr", "Pinselgröße (Radius)", "Brush size (radius)", 0.1, 4, 0.05, 0.7, " m"),
+  R("pipeD", "pipe", "Durchmesser (aktuelles Rohr)", "Diameter (current pipe)", 0.04, 1.5, 0.01, 0.3, " m"),
+  R("pipeGap", "pipe", "Abstand zur Wand", "Distance from the wall", 0.03, 1.2, 0.01, 0.22, " m"),
+  S("pipeStyle", "pipe", "Art", "Type", "stahl", [["stahl", "Stahl (Farbe wählbar)", "Steel (colour below)"], ["isoliert", "Isoliert (Alu-Mantel)", "Insulated (aluminium jacket)"], ["rost", "Rostig", "Rusty"]]),
+  B("pipeFlanges", "pipe", "Flansche", "Flanges", true),
+  B("pipeBrackets", "pipe", "Wandhalter", "Wall brackets", true),
+  { k: "pipeColor", g: "pipe", type: "color", l: L2("Rohrfarbe (Stahl)", "Pipe colour (steel)"), def: "#8a9296", show: (p) => p.pipeStyle === "stahl" },
+  { k: "pipeId", g: "hid", type: "range", l: L2("Aktives Rohr", "Active pipe"), min: 0, max: 999, step: 1, def: 0 },
   { k: "strokes", g: "pbr", type: "strokes", l: L2("Pinselstriche", "Brush strokes"), def: [] },
   R("ivyDensity", "ivy", "Ranken je Meter", "Stems per metre", 0.3, 5, 0.1, 1.6),
   R("ivyLeaf", "ivy", "Blattgröße", "Leaf size", 0.03, 0.25, 0.005, 0.08, " m"),
@@ -245,6 +264,12 @@ const PRESETS = [
     roofCover: "blech", tileW: 0.5, roof2Color: "#7c8488", facadeColor: "#9aa3a6", accentColor: "#5f686c", plinthColor: "#8e8b84", doorColor: "#b4b9ba", frameColor: "#4c5458", glassColor: "#5f7f8f", roofColor: "#848c90", metalColor: "#8c9396", canopyColor: "#4c5458" }) },
   { id: "lager", l: L2("Lagerhalle", "Warehouse"), v: Object.assign({}, HALL, { bays: 8, baysZ: 5, bayW: 6, hallH: 7, hallRoof: "sattel", pitch: 10, roofCover: "blech", tileW: 0.45, roof2Color: "#626364", hallPlinth: 1.2, hallBand: true, hangar: false, docks: 0, rollDoors: 2, rollSide: "vorne", smallDoors: 3, skylights: 0.3, acUnits: 1, solar: 0,
     facadeColor: "#b7b2a5", accentColor: "#6c6a64", plinthColor: "#8f8b83", doorColor: "#4f6f86", frameColor: "#4b4d4f", glassColor: "#5b7686", roofColor: "#6e6f70", canopyColor: "#4f6f86" }) },
+  { id: "fabrik", l: L2("Backsteinfabrik", "Brick factory"), v: Object.assign({}, HALL, { btype: "fabrik", bays: 7, baysZ: 4, bayW: 5, hallH: 9, hallRoof: "shed", pitch: 30, facade: "ziegel", hallPlinth: 0.6, hallBand: false, fabWin: "bogen", fabWinW: 0.55, fabWinH: 0.62,
+    docks: 0, rollDoors: 1, rollSide: "vorne", smallDoors: 2, skylights: 0, acUnits: 0, solar: 0, vents: 2, fabStacks: 1, stackPos: "hinten", stackStyle: "ziegel", stackH: 32, stackR: 1.4, stackBands: true, pipeEvery: 3,
+    facadeColor: "#8a4b36", accentColor: "#cdbfa6", plinthColor: "#6f6a63", frameColor: "#2f3a3f", glassColor: "#4f6670", doorColor: "#3d4a45", roofColor: "#4f4c4a", metalColor: "#6d7173", stackColor: "#86452f", canopyColor: "#3d4a45" }) },
+  { id: "werk", l: L2("Industriewerk", "Industrial plant"), v: Object.assign({}, HALL, { btype: "fabrik", bays: 9, baysZ: 6, bayW: 6, hallH: 12, hallRoof: "sattel", pitch: 8, roofCover: "blech", tileW: 0.45, roof2Color: "#6f7375", facade: "metall", hallPlinth: 1.4, hallBand: true, fabWin: "raster", fabWinW: 0.6, fabWinH: 0.35,
+    docks: 2, dockSide: "rechts", rollDoors: 2, rollSide: "vorne", smallDoors: 3, skylights: 0.2, acUnits: 3, vents: 4, fabStacks: 2, stackPos: "seite", stackStyle: "beton", stackH: 40, stackR: 1.6, stackBands: true,
+    facadeColor: "#a7aeb0", accentColor: "#3f6f8f", plinthColor: "#8f8d88", doorColor: "#3f6f8f", frameColor: "#3c4a52", glassColor: "#5d7a8c", roofColor: "#7b7e80", metalColor: "#8c9396", stackColor: "#b9b6ae", canopyColor: "#3f6f8f" }) },
   { id: "logistik", l: L2("Logistikhalle", "Logistics hall"), v: Object.assign({}, HALL, { bays: 14, baysZ: 9, bayW: 6, hallH: 11, hallRoof: "flach", parapet: 0.9, hallPlinth: 1.6, hallBand: true, hangar: false, docks: 10, dockSide: "vorne", dockCanopy: true, apron: true, rollDoors: 2, rollSide: "rechts", smallDoors: 3, skylights: 0.35, acUnits: 4, solar: 0.12,
     facadeColor: "#c9cdd0", accentColor: "#2f6f9f", plinthColor: "#8f8d88", doorColor: "#3c4f61", frameColor: "#3c4f61", glassColor: "#5d7a8c", roofColor: "#7b7e80", canopyColor: "#3c4f61" }) }
 ];
@@ -888,6 +913,7 @@ function build(p, ctx) {
         else if (o.type === "hoch" || o.type === "bogen") { mul(cx); if (o.type === "hoch" && ys - y0 > 1.4) tra(ys - (ys - y0) * 0.22); }
         else if (o.type === "einfach" && ys - y0 > 1.3) tra(ys - (ys - y0) * 0.26);
         if (o.mull) o.mull.forEach(mul);
+        if (o.trans) o.trans.forEach(tra);
       }
     }
     if (p.sills && !o.door && !o.shop && !o.balconyDoor && !o.noSill) fbox(gT, F, x0 - 0.06, x1 + 0.06, y0 - 0.06, y0, -d + 0.02, 0.07, col.accent);
@@ -910,10 +936,11 @@ function build(p, ctx) {
       });
     }
     if (arch && o.wallTop > y1 + 0.004) {
-      const c = sh(m.col, 1 + (o.r[2] - 0.5) * 0.06), TL = F.P(x0, o.wallTop, 0), TR = F.P(x1, o.wallTop, 0), half = AN / 2;
-      for (let k = 0; k < half; k++) gW.tri(TL, F.P(ap[k][0], ap[k][1], 0), F.P(ap[k + 1][0], ap[k + 1][1], 0), c, F.N);
-      for (let k = half; k < AN; k++) gW.tri(TR, F.P(ap[k][0], ap[k][1], 0), F.P(ap[k + 1][0], ap[k + 1][1], 0), c, F.N);
-      gW.tri(TL, F.P(ap[half][0], ap[half][1], 0), TR, c, F.N);
+      const tx = facTexOf(m), g = tx ? tx.geo : gW, kk = 1 + (o.r[2] - 0.5) * 0.05, c = tx ? [kk, kk, kk] : sh(m.col, 1 + (o.r[2] - 0.5) * 0.06), TL = F.P(x0, o.wallTop, 0), TR = F.P(x1, o.wallTop, 0), half = AN / 2;
+      if (tx) g.uvFn = (q) => [((q[0] - F.O[0]) * F.U[0] + (q[2] - F.O[2]) * F.U[2]) / tx.tw, q[1] / tx.th];   /* Zwickel über dem Bogen mit Fassadentextur (seit v0.17) */
+      for (let k = 0; k < half; k++) g.tri(TL, F.P(ap[k][0], ap[k][1], 0), F.P(ap[k + 1][0], ap[k + 1][1], 0), c, F.N);
+      for (let k = half; k < AN; k++) g.tri(TR, F.P(ap[k][0], ap[k][1], 0), F.P(ap[k + 1][0], ap[k + 1][1], 0), c, F.N);
+      g.tri(TL, F.P(ap[half][0], ap[half][1], 0), TR, c, F.N);
     }
   }
 
@@ -1118,6 +1145,10 @@ function build(p, ctx) {
     const order = [0, 2, 1, 3];
     for (let i = 0; i < Math.round(p.smallDoors); i++) { const s = order[i % 4], u = slot(s, 1.1, 0.02, 2.25, 1.0, false); if (u != null) holes[s].push({ u0: u, u1: u + 1.1, v0: 0.02, v1: 2.25, k: "small" }); }
     const bv1 = H - 0.9, bv0 = Math.max(H - 2.3, pl + 0.6);
+    if (isFab(p) && p.fabWin !== "keine") {   /* große Fabrikfenster je Achse (seit v0.17) */
+      const fv0 = pl + 0.45, fh0 = Math.max(1, (H - pl - 0.9) * p.fabWinH), fv1 = Math.min(H - 0.5, fv0 + fh0 + (H - pl - 0.9 - fh0) * 0.3);
+      for (let s = 0; s < 4; s++) for (let b = 0; b < nbOf(t, s); b++) { const ww = bw * p.fabWinW, u0 = b * bw + (bw - ww) / 2, u1 = u0 + ww; if (fv1 - fv0 > 0.8 && fits(s, u0, u1, fv0, fv1, 0.25)) holes[s].push({ u0: u0, u1: u1, v0: fv0, v1: fv1, k: "fab" }); }
+    }
     if (p.hallBand && bv1 - bv0 > 0.6) for (let s = 0; s < 4; s++) for (let b = 0; b < nbOf(t, s); b++) { const u0 = b * bw + 0.3, u1 = (b + 1) * bw - 0.3; if (u1 - u0 > 0.8 && fits(s, u0, u1, bv0, bv1, 0.25)) holes[s].push({ u0: u0, u1: u1, v0: bv0, v1: bv1, k: "band" }); }
 
     for (let s = 0; s < 4; s++) {
@@ -1126,6 +1157,13 @@ function build(p, ctx) {
       holes[s].forEach((h, n) => {
         const R6 = (() => { const r = rng(hash(seedW, 120000 + s * 1000 + n)); return [r(), r(), r(), r(), r(), r()]; })();
         const o = { mat: h.v0 < pl ? plMat : mat, r: R6, noSurround: true, noSill: true };
+        if (h.k === "fab") {
+          const nm = Math.max(1, Math.round((h.u1 - h.u0) / 0.6)), nt = Math.max(1, Math.round((h.v1 - h.v0) / 0.55)), arch = p.fabWin === "bogen";
+          o.type = arch ? "bogen" : "einfach"; o.noSill = false; o.wallTop = h.v1;
+          o.mull = det ? Array.from({ length: nm - 1 }, (_, k) => h.u0 + (h.u1 - h.u0) * (k + 1) / nm) : null;
+          o.trans = det ? Array.from({ length: nt - 1 }, (_, k) => h.v0 + (h.v1 - h.v0) * (k + 1) / nt).filter((v) => !arch || v < h.v1 - (h.u1 - h.u0) / 2) : null;
+          opening(F, h.u0, h.u1, h.v0, arch ? h.v1 - 0.012 : h.v1, o); return;
+        }
         if (h.k === "band") { o.type = "einfach"; o.mull = det ? Array.from({ length: Math.max(0, Math.floor((h.u1 - h.u0) / 1.4)) }, (_, k) => h.u0 + (h.u1 - h.u0) * (k + 1) / (Math.floor((h.u1 - h.u0) / 1.4) + 1)) : null; opening(F, h.u0, h.u1, h.v0, h.v1, o); return; }
         o.door = true;
         if (h.k === "hangar") o.hangar = true;
@@ -1493,6 +1531,145 @@ function build(p, ctx) {
     });
   }
 
+
+  /* ---------- Fabrik-Schornsteine (seit v0.17): frei stehend hinter/neben der Halle oder auf dem Dach ---------- */
+  const gC = new Geo(), gP = new Geo();
+  if (isFab(p) && Math.round(p.fabStacks) > 0) {
+    const n = Math.round(p.fabStacks), R0 = p.stackR, st = p.stackStyle, NS = det ? 18 : 10, sc = col.stack;
+    const stack = (x, z, yb, i) => {
+      const RS = rng(hash(seedW, 31000 + i)), hh = p.stackH * (1 + (RS() - 0.5) * 0.25 * p.vary), onRoof = yb > 0.01;
+      let y0 = yb;
+      if (!onRoof) {   /* Sockel */
+        const s = R0 * 1.25 + 0.3, bh = Math.min(4, 1.2 + hh * 0.08);
+        gC.box(x - s, 0, z - s, x + s, bh, z + s, sh(sc, 0.82), 2); gC.box(x - s - 0.12, bh, z - s - 0.12, x + s + 0.12, bh + 0.3, z + s + 0.12, sh(col.accent, 0.9), 0);
+        y0 = bh + 0.3;
+      }
+      const metal = st === "metall", r0 = metal ? R0 * 0.55 : R0, r1 = metal ? r0 : R0 * (st === "ziegel" ? 0.58 : 0.7), top = y0 + hh;
+      const rAt = (y) => r0 + (r1 - r0) * clamp((y - y0) / hh, 0, 1), soot = DARK;
+      const ring = (y, h, k, c) => gC.cyl([x, y, z], [x, y + h, z], rAt(y) * k, NS, c, true);
+      const nSeg = metal ? 2 : 8, pts = [], rad = [];
+      for (let k = 0; k <= nSeg; k++) { const y = y0 + hh * k / nSeg; pts.push([x, y, z]); rad.push(rAt(y)); }
+      gC.m.tube(pts, rad, NS, (t) => mixc(metal ? sh(col.metal, 1.05) : sc, soot, Math.max(0, (t - 0.8) / 0.2) * 0.55), { capEnd: true });
+      gC.cyl([x, top - 0.01, z], [x, top + 0.02, z], r1 * 0.82, NS, DARK, true);   /* dunkle Öffnung */
+      if (metal) {
+        for (let y = y0 + 4; y < top - 0.5; y += 4) ring(y, 0.12, 1.12, sh(col.metal, 0.75));
+        ring(top - 0.25, 0.25, 1.15, sh(col.metal, 0.6));
+      } else {
+        ring(top - 0.9, 0.9, 1.13, mixc(sc, soot, 0.45)); ring(top - 1.05, 0.15, 1.08, mixc(sc, soot, 0.3));
+        if (p.stackBands) {
+          if (st === "beton") for (let k = 0; k < 4; k++) ring(top - 1.1 - (k + 1) * hh * 0.035, hh * 0.035, 1.01, k % 2 ? hex2lin("#e8e4dc") : hex2lin("#b5362b"));
+          else [0.62, 0.78].forEach((f) => ring(y0 + hh * f, 0.35, 1.06, sh(sc, 0.75)));
+        }
+      }
+      if (det) {   /* Steigleiter vorne */
+        const ys = y0 + 2.2, yt = top - 0.3, d = 0.18;
+        [-0.2, 0.2].forEach((dx) => gM.beam([x + dx, ys, z + rAt(ys) + d], [x + dx, yt, z + rAt(yt) + d], [1, 0, 0], 0.03, 0.03, col.metal));
+        for (let y = ys + 0.2; y < yt; y += 0.45) { const zz = z + rAt(y) + d; gM.box(x - 0.2, y - 0.012, zz - 0.012, x + 0.2, y + 0.012, zz + 0.012, col.metal, 0); }
+      }
+    };
+    const clear = (si) => (p.docks > 0 && SIDE_IX[p.dockSide] === si ? (p.dockCanopy ? 4.6 : 1.5) + (p.apron ? 19 : 0) : 0);   /* Platz vor Rampen und Vordach lassen */
+    for (let i = 0; i < n; i++) {
+      if (p.stackPos === "dach") {
+        const x = topT.cx + (i - (n - 1) / 2) * Math.min(topT.W / n, Math.max(R0 * 4, topT.W * 0.25)), z = topT.cz + (i % 2 ? 1 : -1) * Math.min(topT.D * 0.15, 3) * (n > 1 ? 1 : 0);
+        const yb = Math.max(RT.roofY(x - R0, z - R0), RT.roofY(x + R0, z + R0), RT.roofY(x - R0, z + R0), RT.roofY(x + R0, z - R0), RT.roofY(x, z)) - 0.15;
+        stack(x, z, yb, i);
+      } else if (p.stackPos === "seite") {
+        const z = T0.cz + (i - (n - 1) / 2) * Math.max(R0 * 4, T0.D / (n + 0.5)), x = T0.x1 + R0 * 1.25 + 3 + clear(1);
+        stack(x, z, 0, i);
+      } else {
+        const x = T0.cx + (i - (n - 1) / 2) * Math.max(R0 * 4, T0.W / (n + 0.5)), z = T0.z0 - R0 * 1.25 - 3 - clear(2);
+        stack(x, z, 0, i);
+      }
+    }
+  }
+
+  /* ---------- Rohre (seit v0.17): im Detail-Painter Punkt für Punkt gesetzt ----------
+     Jeder Punkt: { k: "rohr", t, s, d: [u, v, Rohr-Nr.], r: Durchmesser }. Zwischen zwei Punkten läuft das Rohr erst waagerecht
+     an der Wand entlang (über Ecken hinweg auf dem kürzeren Weg, außen um die Ecke gebogen), dann senkrecht. Enden gehen in die Wand
+     oder, wenn sie tief liegen, in den Boden. Knicke werden mit Bögen gerundet. */
+  const PIPES = new Map();
+  (p.strokes || []).forEach((s) => { if (s && s.k === "rohr" && s.d && T[s.t]) { const id = s.d[2] | 0; if (!PIPES.has(id)) PIPES.set(id, []); PIPES.get(id).push(s); } });
+  const pst = p.pipeStyle, PN = det ? 12 : 8;
+  const pipeCol = pst === "isoliert" ? hex2lin("#c9ced1") : pst === "rost" ? hex2lin("#7a4a30") : col.pipe;
+  PIPES.forEach((list, id) => {
+    const t = T[list[0].t], FAC = t.FAC, L = list.filter((q) => q.t === list[0].t), cum = [0];
+    FAC.forEach((F) => cum.push(cum[cum.length - 1] + F.len));
+    const Lp = cum[4], R = Math.max(0.02, (+L[0].r || p.pipeD) / 2), w = p.pipeGap + R;
+    const toP = (q) => cum[q.s] + clamp(q.d[0], 0, FAC[q.s].len);
+    const side = (P) => { P = ((P % Lp) + Lp) % Lp; let s = 0; while (s < 3 && P >= cum[s + 1]) s++; return [s, P - cum[s]]; };
+    const at = (P, v, ww) => { const q = side(P); return FAC[q[0]].P(q[1], v, ww); };
+    /* Knoten im Fassaden-Raum (P = Umfang, fortlaufend, v = Höhe) */
+    const nodes = [[toP(L[0]), Math.max(0, L[0].d[1])]];
+    for (let i = 1; i < L.length; i++) {
+      const A = nodes[nodes.length - 1], bv = Math.max(0, L[i].d[1]);
+      let d = toP(L[i]) - (((A[0] % Lp) + Lp) % Lp); if (d > Lp / 2) d -= Lp; if (d < -Lp / 2) d += Lp;
+      if (Math.abs(d) < 0.06) d = 0;
+      if (d !== 0 && Math.abs(bv - A[1]) > 0.06) nodes.push([A[0] + d, A[1]]);
+      if (d !== 0 || Math.abs(bv - A[1]) > 0.06) nodes.push([A[0] + d, Math.abs(bv - A[1]) > 0.06 ? bv : A[1]]);
+    }
+    const lowS = nodes[0][1] < 0.4, lowE = nodes[nodes.length - 1][1] < 0.4 && nodes.length > 1;
+    if (lowS) nodes[0][1] = 0; if (lowE) nodes[nodes.length - 1][1] = 0;
+    /* 3D-Linie */
+    const pts = [];
+    const push = (q) => { const l = pts[pts.length - 1]; if (!l || V.len(V.sub(q, l)) > 1e-4) pts.push(q); };
+    if (!lowS) push(at(nodes[0][0], nodes[0][1], -0.05));
+    push(at(nodes[0][0], nodes[0][1], w));
+    for (let i = 1; i < nodes.length; i++) {
+      const A = nodes[i - 1], B = nodes[i];
+      if (A[0] !== B[0]) {   /* waagerecht, Ecken außen umrunden */
+        const dir = B[0] > A[0] ? 1 : -1, lo = Math.min(A[0], B[0]), hi = Math.max(A[0], B[0]), cs = [];
+        for (let m = Math.floor(lo / Lp) - 1; m <= Math.ceil(hi / Lp) + 1; m++) for (let k = 1; k <= 4; k++) { const c = m * Lp + cum[k]; if (c > lo + 1e-4 && c < hi - 1e-4) cs.push(c); }
+        cs.sort((a, b) => (a - b) * dir);
+        cs.forEach((c) => {
+          const kk = c - Math.floor(c / Lp) * Lp, s = [1, 2, 3, 4].findIndex((k) => Math.abs(cum[k] - kk) < 1e-3 || (k === 4 && Math.abs(kk) < 1e-3));
+          if (s < 0) return;
+          const F = FAC[s], corner = F.P(F.len, A[1], 0), N1 = F.N, U1 = F.U, NA = det ? 7 : 4;
+          for (let j = 0; j <= NA; j++) { const a = (dir > 0 ? j : NA - j) / NA * Math.PI / 2; push(V.add(corner, V.mul(V.add(V.mul(N1, Math.cos(a)), V.mul(U1, Math.sin(a))), w))); }
+        });
+        push(at(B[0], A[1], w));
+      }
+      if (A[1] !== B[1]) push(at(B[0], B[1], w));
+    }
+    const lastN = nodes[nodes.length - 1];
+    if (nodes.length === 1 && !lowS) push(at(lastN[0], lastN[1], w + R * 0.2));
+    else if (!lowE) push(at(lastN[0], lastN[1], -0.05));
+    if (lowS) pts.unshift(V.add(pts[0], [0, -0.15, 0])); if (lowE && nodes.length > 1) pts.push(V.add(pts[pts.length - 1], [0, -0.15, 0]));
+    if (pts.length < 2) return;
+    /* Knicke runden */
+    const rb = Math.max(R * 1.8, 0.1), out = [pts[0]];
+    for (let i = 1; i < pts.length - 1; i++) {
+      const a = pts[i - 1], b = pts[i], c = pts[i + 1], d1 = V.sub(b, a), d2 = V.sub(c, b), l1 = V.len(d1), l2 = V.len(d2);
+      if (V.dot(d1, d2) / (l1 * l2) > 0.9) { out.push(b); continue; }
+      const e = Math.min(rb, l1 * 0.48, l2 * 0.48), p0 = V.sub(b, V.mul(d1, e / l1)), p2 = V.add(b, V.mul(d2, e / l2)), NB = det ? 7 : 4;
+      for (let j = 0; j <= NB; j++) { const q = j / NB; out.push(V.add(V.add(V.mul(p0, (1 - q) * (1 - q)), V.mul(b, 2 * q * (1 - q))), V.mul(p2, q * q))); }
+    }
+    out.push(pts[pts.length - 1]);
+    const RP = rng(hash(PSEED, 77000 + id));
+    gP.m.tube(out, out.map(() => R), PN, () => (pst === "rost" ? mixc(pipeCol, hex2lin("#a0603a"), RP() * 0.6) : pipeCol), { capEnd: true, cap: true });
+    /* Flansche, Bänder und Halter auf geraden Stücken */
+    const ringAt = (q, dvec, rr, len, c) => gP.cyl(V.sub(q, V.mul(dvec, len / 2)), V.add(q, V.mul(dvec, len / 2)), rr, PN, c, true);
+    const flC = sh(pipeCol, 0.8), step = pst === "isoliert" ? 1.0 : 3.0;
+    for (let i = 0; i < out.length - 1; i++) {
+      const a = out[i], b = out[i + 1], dv = V.sub(b, a), l = V.len(dv); if (l < 0.6) continue;
+      const u = V.mul(dv, 1 / l);
+      if (p.pipeFlanges || pst === "isoliert") for (let s = step / 2; s < l - 0.25; s += step) if (s > 0.25) ringAt(V.add(a, V.mul(u, s)), u, R * (pst === "isoliert" ? 1.04 : 1.3), pst === "isoliert" ? 0.025 : 0.07, pst === "isoliert" ? sh(pipeCol, 0.85) : flC);
+    }
+    if (p.pipeBrackets) for (let i = 1; i < nodes.length; i++) {
+      const A = nodes[i - 1], B = nodes[i], horiz = A[0] !== B[0], len = horiz ? Math.abs(B[0] - A[0]) : Math.abs(B[1] - A[1]);
+      for (let s = 0.8; s < len - 0.4; s += 1.6) {
+        const P = horiz ? A[0] + Math.sign(B[0] - A[0]) * s : A[0], v = horiz ? A[1] : A[1] + Math.sign(B[1] - A[1]) * s, q = side(P), F = FAC[q[0]];
+        if (q[1] < 0.2 || q[1] > F.len - 0.2) continue;
+        fbox(gP, F, q[1] - 0.025, q[1] + 0.025, v - 0.025, v + 0.025, 0, w, sh(col.metal, 0.7), 0);
+        ringAt(F.P(q[1], v, w), horiz ? F.U : Y, R * 1.1, 0.05, sh(col.metal, 0.7));
+      }
+    }
+    /* Wandplatten an den Enden */
+    if (!lowS) gP.cyl(at(nodes[0][0], nodes[0][1], 0), at(nodes[0][0], nodes[0][1], 0.03), R * 1.7, PN, flC, true);
+    if (!lowE && nodes.length > 1) gP.cyl(at(lastN[0], lastN[1], 0), at(lastN[0], lastN[1], 0.03), R * 1.7, PN, flC, true);
+    if (lowS) { const q = at(nodes[0][0], 0, w); gP.cyl(q, V.add(q, [0, 0.06, 0]), R * 1.6, PN, flC, true); }
+    if (lowE && nodes.length > 1) { const q = at(lastN[0], 0, w); gP.cyl(q, V.add(q, [0, 0.06, 0]), R * 1.6, PN, flC, true); }
+  });
+
   /* ---------- Efeu (seit v0.16) ---------- */
   T.forEach((t) => t.FAC.forEach((F) => {
     const Rf = ROOF[t.i], topY = t.y1 + (Rf && Rf.flat && (!Rf.terrace || p.terrace === "attika") ? p.parapet * 0.95 : 0);
@@ -1514,7 +1691,9 @@ function build(p, ctx) {
     { name: "Boden", mesh: gB.m.finish(true), rough: 0.95 },
     { name: "Bruchstellen", mesh: gK.m.finish(true), rough: 0.95 },
     { name: "Schutt", mesh: gD.m.finish(true), rough: 0.95 },
-    { name: "Efeu", mesh: gV.m.finish(true), rough: 0.6, doubleSided: true });
+    { name: "Efeu", mesh: gV.m.finish(true), rough: 0.6, doubleSided: true },
+    { name: "Schornsteine", mesh: gC.m.finish(true), rough: 0.9 },
+    { name: "Rohre", mesh: gP.m.finish(true), rough: pst === "rost" ? 0.85 : pst === "isoliert" ? 0.35 : 0.45, metal: pst === "rost" ? 0.2 : 0.6 });
   /* Fassaden für den Detail-Painter: Pinseltupfer werden auf u/v der getroffenen Fassade umgerechnet */
   const facades = [];
   T.forEach((t) => t.FAC.forEach((F, s) => facades.push({ t: t.i, s: s, O: F.O, U: F.U, N: F.N, len: F.len, base: F.base, top: F.paintTop })));
@@ -1522,8 +1701,9 @@ function build(p, ctx) {
 }
 
 /* ---------- Detail-Painter: Pinseltupfer auf die getroffene Fassade (seit v0.16) ---------- */
-function dab(p, meta, hit, tool) {
+function dab(p, meta, hit, tool, ph) {
   if (!meta || !meta.facades || !hit) return null;
+  if (tool === "rohr" && ph !== "start") return null;   /* Rohr: ein Punkt je Klick */
   const list = (p.strokes || []).slice();
   let best = null, bs = 9;
   meta.facades.forEach((f) => {
@@ -1534,9 +1714,15 @@ function dab(p, meta, hit, tool) {
   });
   if (!best || bs > 1.6) return null;
   const R = p.paintR, f = best.f;
-  if (tool === "weg") return list.filter((s) => !(s.t === f.t && s.s === f.s && Math.hypot(s.d[0] - best.u, s.d[1] - best.v) < R + s.d[2] * 0.5));
-  if (list.length >= 4000 || (tool !== "efeu" && tool !== "bruch")) return list;
+  if (tool === "weg") return list.filter((s) => !(s.t === f.t && s.s === f.s && Math.hypot(s.d[0] - best.u, s.d[1] - best.v) < R + (s.k === "rohr" ? 0 : s.d[2] * 0.5)));
   const r3 = (x) => Math.round(x * 1000) / 1000;
+  if (tool === "rohr") {
+    const mine = list.filter((s) => s.k === "rohr" && (s.d[2] | 0) === p.pipeId);
+    if (mine.length && mine[0].t !== f.t) return null;   /* ein Rohr bleibt auf einer Stufe */
+    list.push({ k: "rohr", t: f.t, s: f.s, d: [r3(clamp(best.u, 0, f.len)), r3(Math.max(0, best.v)), p.pipeId], r: p.pipeD });
+    return list;
+  }
+  if (list.length >= 4000 || (tool !== "efeu" && tool !== "bruch")) return list;
   list.push({ k: tool, t: f.t, s: f.s, d: [r3(clamp(best.u, 0, f.len)), r3(best.v), r3(R)] });
   return list;
 }
@@ -1559,22 +1745,37 @@ function handles(p) {
 
 /* Beim Wechsel des Haustyps passende Größen setzen (seit v0.13) */
 function onParam(k, p) {
+  if (k === "pipeD") { p.strokes = (p.strokes || []).map((s) => (s.k === "rohr" && s.d && (s.d[2] | 0) === p.pipeId ? Object.assign({}, s, { r: p.pipeD }) : s)); return false; }
   if (k !== "btype") return false;
-  if (p.btype === "halle") Object.assign(p, { bayW: Math.max(p.bayW, 6), bays: Math.min(p.bays, 10), baysZ: Math.min(p.baysZ, 8), facade: "metall", tiers: 0 });
+  if (p.btype === "fabrik") Object.assign(p, { bayW: Math.max(p.bayW, 5), bays: Math.min(p.bays, 10), baysZ: Math.min(p.baysZ, 8), facade: "ziegel", hallRoof: "shed", hallBand: false, tiers: 0 });
+  else if (p.btype === "halle") Object.assign(p, { bayW: Math.max(p.bayW, 6), bays: Math.min(p.bays, 10), baysZ: Math.min(p.baysZ, 8), facade: "metall", tiers: 0 });
   else if (p.bayW > 5) Object.assign(p, { bayW: 3.2, bays: 9, baysZ: 5 });
   return true;
 }
 
 registerEditor({
-  id: "building", name: L2("Building Creator", "Building Creator"), version: "0.16", heavy: true,
-  desc: L2("Prozedurale Gebäude: Stadthäuser, Hochhäuser mit Abstufungen, Hallen und Hangars. Größe per Pfeil ziehen, Fassaden, Fenster, Balkone, Tore, Dach, Regenrinnen.", "Procedural buildings: city blocks, stepped high-rises, halls and hangars. Drag arrows for size, facades, windows, balconies, doors, roofs, gutters."),
+  id: "building", name: L2("Building Creator", "Building Creator"), version: "0.17", heavy: true,
+  desc: L2("Prozedurale Gebäude: Stadthäuser, Hochhäuser mit Abstufungen, Hallen, Hangars und Fabriken. Größe per Pfeil ziehen, Fassaden, Fenster, Balkone, Tore, Dach, Regenrinnen.", "Procedural buildings: city blocks, stepped high-rises, halls, hangars and factories. Drag arrows for size, facades, windows, balconies, doors, roofs, gutters."),
   icon: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M10 58V14h30v44zM40 58V26h14v32z" fill="currentColor"/><g fill="var(--c-card)"><rect x="16" y="20" width="6" height="7" rx="1"/><rect x="28" y="20" width="6" height="7" rx="1"/><rect x="16" y="33" width="6" height="7" rx="1"/><rect x="28" y="33" width="6" height="7" rx="1"/><rect x="21" y="46" width="8" height="12" rx="1"/><rect x="44" y="32" width="6" height="6" rx="1"/><rect x="44" y="44" width="6" height="6" rx="1"/></g></svg>',
-  groups: [G.gen, G.size, G.tiers, G.hall, G.fac, G.fdet, G.win, G.balc, G.gf, G.tech, G.roof, G.rass, G.col, G.pbr, G.ivy, G.brk], params: PARAMS, presets: PRESETS, keep: ["seed", "detail"].concat(PAINT_KEYS), build: build, handles: handles, onParam: onParam,
+  groups: [G.gen, G.size, G.tiers, G.hall, G.fac, G.fdet, G.win, G.balc, G.gf, G.tech, G.roof, G.rass, G.col, G.fab, G.pbr, G.pipe, G.ivy, G.brk], params: PARAMS, presets: PRESETS, keep: ["seed", "detail", "pipeId"].concat(PAINT_KEYS), build: build, handles: handles, onParam: onParam,
   /* Detail-Painter (seit v0.16): eigener Reiter mit Pinseln für Efeu und Brüche */
   tabs: [{ id: "param", l: L2("Parameter", "Parameters") }, { id: "paint", l: L2("Detail-Painter", "Detail painter"), brush: true }],
-  brushes: [{ id: "efeu", l: L2("🌿 Efeu", "🌿 Ivy"), clr: L2("Allen Efeu löschen", "Clear all ivy") }, { id: "bruch", l: L2("🧱 Bruch", "🧱 Break"), clr: L2("Alle Brüche löschen", "Clear all breaks") }, { id: "weg", l: L2("Radierer", "Eraser") }],
+  brushes: [{ id: "efeu", l: L2("🌿 Efeu", "🌿 Ivy"), clr: L2("Allen Efeu löschen", "Clear all ivy") }, { id: "bruch", l: L2("🧱 Bruch", "🧱 Break"), clr: L2("Alle Brüche löschen", "Clear all breaks") },
+    { id: "rohr", l: L2("🔧 Rohr", "🔧 Pipe"), clr: L2("Alle Rohre löschen", "Clear all pipes"),
+      hint: L2("Rohr: Punkte nacheinander auf die Fassade klicken. Das Rohr läuft im rechten Winkel (erst waagerecht, dann senkrecht), auch um Hausecken herum. Enden gehen in die Wand, tiefe Punkte in den Boden. Rechts ziehen dreht.", "Pipe: click points one after another on the facade. The pipe runs at right angles (first horizontal, then vertical), around building corners too. Ends go into the wall, low points into the ground. Right-drag orbits."),
+      acts: [{ id: "pipeNew", l: L2("＋ Neues Rohr beginnen", "＋ Start a new pipe") }, { id: "pipeUndo", l: L2("Letzten Punkt entfernen", "Remove last point") }] }, { id: "weg", l: L2("Radierer", "Eraser") }],
   brushHint: L2("Links auf die Fassade malen · rechts ziehen dreht · Rad zoomt. Efeu wächst von unten in die gemalte Fläche, Brüche nehmen ganze Steine heraus.", "Paint on the facade with the left button · right-drag orbits · wheel zooms. Ivy grows up into the painted area, breaks remove whole bricks."),
-  dab: dab, brushRadius: (p) => p.paintR,
+  dab: dab, brushRadius: (p, meta, tool) => (tool === "rohr" ? Math.max(0.12, p.pipeD * 0.6) : p.paintR),
+  /* Knöpfe im Pinsel-Kasten (seit v0.17): neues Rohr, letzten Punkt weg */
+  brushAct: (id, p) => {
+    const rs = (p.strokes || []).filter((s) => s.k === "rohr");
+    if (id === "pipeNew") { const used = rs.map((s) => s.d[2] | 0); p.pipeId = rs.length ? Math.max(...used) + 1 : 0; return true; }
+    if (id === "pipeUndo") {
+      let i = -1; (p.strokes || []).forEach((s, j) => { if (s.k === "rohr") i = j; }); if (i < 0) return false;
+      p.strokes = p.strokes.slice(0, i).concat(p.strokes.slice(i + 1)); return true;
+    }
+    return false;
+  },
   /* Zusatz-Export: Blender-Skript für das prozedurale Ziegel-Material (seit v0.15) */
   extras: [{ id: "blend", l: L2("Blender-Material (.py)", "Blender material (.py)"), show: procOn, make: (p, parts, base) => {
     const list = parts.filter((q) => q.proc).map((q) => ({ name: q.name, P: q.proc }));

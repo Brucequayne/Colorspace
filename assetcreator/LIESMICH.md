@@ -92,3 +92,11 @@ Building Creator (modulare Häuser), Car Creator (aus Raycrr `carmesh.js`/`carba
   Dahinter Höhenfeld aus Putz (`zEnd` bis Bruchtiefe, ab `wallT` offen → `cavity()`), Beton mit Bewehrung, lose (`breakLoose`) und halb herausgezogene Steine, Schutt (`debris()`, landet auf der Stufe darunter oder am Boden). Bänder und Gesimse laufen über `cutU/cutV`.
 - **Efeu** (`ivyOn`): Ranken starten am unteren Rand der Maske je Spalte, Zufallsweg nach oben mit Ausweichen und Verzweigung, Blätter (6 Dreiecke, gewölbt) mit Abstand bis `ivyDepth`. Obergrenzen: 24 000 Blätter, Ranken-Röhren bis ca. 70 000 Dreiecke.
 - Neue Teile: „Bruchstellen“, „Schutt“, „Efeu“ (doppelseitig). Testhilfe `viewport._cam(az, el, dist, ziel)`.
+
+## v0.17 (15.12.2026): Fabrik, Schornsteine, Rohre
+- **Fabrik** (`btype: "fabrik"`): `isHall()` gilt auch für Fabriken (gleiche Basis `hallBase`, Stufe `kind: "hall"`), `isFab()` für das Eigene. Fenster als Löcher `k: "fab"` je Achse (`fabWin`: `bogen` | `raster` | `keine`, `fabWinW`, `fabWinH`); `opening()` kennt jetzt `o.trans` (waagerechte Sprossen). Zwickel über Rundbögen laufen über die Fassadentextur.
+- **Schornsteine** (`fabStacks`, `stackPos` hinten/seite/dach, `stackStyle` ziegel/beton/metall, `stackH`, `stackR`, `stackBands`, Farbe `stackColor`): Sockel, Schaft als `tube` mit Verjüngung und Ruß-Verlauf, Kopf, Ringe, Leiter. Frei stehende halten Abstand zu Rampen/Vordach/Vorplatz. Teil „Schornsteine“.
+- **Rohre** (Pinsel `rohr`): Punkte `{ k: "rohr", t, s, d: [u, v, Rohr-Nr.], r: Durchmesser }`, aktives Rohr in `pipeId` (Parameter ohne Gruppe, nicht im Panel). Weg im Umfangs-Raum P (Summe der Fassadenlängen einer Stufe): erst waagerecht auf dem kürzeren Weg, dann senkrecht; an Hausecken Viertelkreis mit Radius = Wandabstand (N der einen Seite = U der vorherigen).
+  Danach Knicke als Bézier-Bögen, Enden in die Wand (Wandplatte) oder unter 0,4 m in den Boden. Flansche/Alu-Bänder, Halter alle 1,6 m. Teil „Rohre“.
+- **Kern:** `dab(p, meta, hit, tool, ph)` bekommt die Phase (start | move). Pinsel können `hint` und `acts: [{ id, l }]` haben; der Editor wertet sie in `brushAct(id, p)` aus (true = geändert).
+

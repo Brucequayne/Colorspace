@@ -289,8 +289,10 @@ function renderTools() {
   box.hidden = !list.length || (V.pal && V.pal.on) || !brushTab(); if (!list.length) return;
   V.root.querySelector("#ac-tools").innerHTML = '<button type="button" class="acb actool" data-tool="" aria-pressed="' + !V.tool + '">↻ ' + t("bOff") + '</button>' +
     list.map((b) => '<button type="button" class="acb actool" data-tool="' + b.id + '" aria-pressed="' + (V.tool === b.id) + '">' + esc(tl(b.l)) + '</button>').join("");
-  V.root.querySelector("#ac-bhint").textContent = V.ed.brushHint ? tl(V.ed.brushHint) : t("bHint");
-  V.root.querySelector("#ac-clr").innerHTML = list.filter((b) => b.clr).map((b) => '<button type="button" class="acb" data-clr="' + b.id + '">' + esc(tl(b.clr)) + '</button>').join("");
+  const cur = list.find((b) => b.id === V.tool);
+  V.root.querySelector("#ac-bhint").textContent = cur && cur.hint ? tl(cur.hint) : V.ed.brushHint ? tl(V.ed.brushHint) : t("bHint");
+  V.root.querySelector("#ac-clr").innerHTML = (cur && cur.acts ? cur.acts.map((a) => '<button type="button" class="acb pri" data-bact="' + a.id + '">' + esc(tl(a.l)) + '</button>').join("") : "") +
+    list.filter((b) => b.clr).map((b) => '<button type="button" class="acb" data-clr="' + b.id + '">' + esc(tl(b.clr)) + '</button>').join("");
 }
 function setTool(id) {
   V.tool = id || null; if (V.tool) V.lastTool = V.tool; renderTools();
@@ -302,7 +304,7 @@ function updBrush() { if (V && V.tool && vp && V.ed.brushRadius) vp.setBrushRadi
 function onDab(hit, ph) {
   if (!V || !V.ed || !V.ed.dab) return;
   if (ph === "end") { commit(); schedule(); return; }
-  const s = V.ed.dab(V.params, V.meta, hit, V.tool); if (!s) return;
+  const s = V.ed.dab(V.params, V.meta, hit, V.tool, ph); if (!s) return;   /* ph: start | move (seit v0.17, z. B. Rohr = ein Punkt je Klick) */
   V.params.strokes = s; schedule();
 }
 
@@ -462,6 +464,7 @@ function onClick(e) {
   const ud = e.target.closest("[data-updel]"); if (ud) { saveUserPresets(userPresets().filter((u) => u.id !== ud.dataset.updel)); renderUserPresets(); return; }
   const tb = e.target.closest("[data-tool]"); if (tb) { setTool(tb.dataset.tool); return; }
   const tt = e.target.closest("[data-tab]"); if (tt) { setTab(tt.dataset.tab); return; }
+  const ba = e.target.closest("[data-bact]"); if (ba) { if (V.ed.brushAct && V.ed.brushAct(ba.dataset.bact, V.params)) { panel.sync(V.params); commit(); schedule(); toast(ba.textContent.replace(/^＋\s*/, "")); } return; }
   const cb = e.target.closest("[data-clr]"); if (cb) { V.params.strokes = (V.params.strokes || []).filter((s) => s.k !== cb.dataset.clr); commit(); schedule(); return; }
   const xb = e.target.closest("[data-extra]"); if (xb) { doExtra(xb.dataset.extra); return; }
   const pk = e.target.closest("[data-palpick]"); if (pk) { V.params = sanitize(V.ed, variantParams(+pk.dataset.palpick)); panel.sync(V.params); commit(); togglePal(false); }
