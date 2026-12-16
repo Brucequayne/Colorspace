@@ -5,7 +5,7 @@
 //  · Reifen (Gummi): jede Landung kostet Profil, je schneller man aufsetzt, desto mehr. Gedacht: alle 3 bis 8 Landungen neue Reifen.
 //    Abgefahrene Reifen haften schlechter (Bremsen und Seitenführung), bei 0 % sind sie geplatzt.
 //  · Bremsen (Scheiben, Leertaste): konstant 1,85 % pro Sekunde, solange sie bremsen. Bei 0 % bremsen sie nicht mehr. Umkehrschub schont sie.
-//  · Triebwerke: jedes einzeln (1L, 1R, bei vier Triebwerken auch 2L, 2R). Normaler Verschleiß 0,01 %/s im Leerlauf bis 0,03 %/s bei 95 % N1.
+//  · Triebwerke: jedes einzeln (1L, 1R, bei vier Triebwerken auch 2L, 2R). Normaler Verschleiß 0,002 %/s im Leerlauf bis 0,006 %/s bei 95 % N1 (v0.27: 1/5 von vorher).
 //    Über 95 % N1 läuft ein Timer: nach 30 s Volllast kommt die Warnung und es gibt 1 % Verschleiß pro Sekunde. Unter 95 % kühlt der Timer wieder ab.
 //    Bei 0 % fällt das Triebwerk aus; ab 30 % lässt die Leistung langsam nach.
 // Werte pro Flugzeug (Name) im Browser gespeichert; Wartung (kostenlos, später mit Economy) setzt alles auf 100 %.
@@ -22,8 +22,8 @@ addTexts({
 });
 
 export const BREMS_RATE = 1.85;           /* % pro Sekunde, solange gebremst wird */
-export const TW_LEER = 0.01, TW_95 = 0.03;   /* % pro Sekunde: Leerlauf, 95 % N1 */
-export const TW_HEISS = 1.0, HEISS_T = 30, HEISS_P = 0.95;   /* ab 30 s über 95 % N1: 1 % pro Sekunde */
+export const TW_LEER = 0.002, TW_95 = 0.006;   /* % pro Sekunde: Leerlauf, 95 % N1 (v0.27: nur noch 1/5 der früheren 0,01 und 0,03) */
+export const TW_HEISS = 0.2, HEISS_T = 30, HEISS_P = 0.95;   /* ab 30 s über 95 % N1: 0,2 % pro Sekunde (v0.27, vorher 1 %) */
 /* Federung: Sinkrate beim Aufsetzen (m/s) → Schaden (%). Schmiegt sich linear zwischen den Punkten an; über 7 m/s bleibt es bei 50 %. */
 export const SINK_CRASH = 10;   /* m/s: ab dieser Sinkrate hält kein Fahrwerk mehr (Absturz) */
 export const SINK_TAB = [[0, 1], [0.8, 1], [2, 5], [3.5, 15], [5, 30], [7, 50]];

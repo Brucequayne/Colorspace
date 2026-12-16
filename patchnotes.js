@@ -501,6 +501,17 @@ window.PATCHNOTES = {
       en: ["WeFX is here: a new video tool for creative effects, built like Frame Painter (large preview, player with I/O range, fullscreen, foldable bar)", "Effect chain: effects work one after another from top to bottom, each gets the result of the one before. Change the order by drag and drop on the handle or with the arrow keys", "Every effect has its own sliders, a mix slider for its strength, and can be switched off, duplicated and reset", "First three effects: wave, RGB split and pixel (blocks or dot grid)", "Export as Full HD MP4 at 24, 25, 30 or 60 frames per second, with sound and only inside the I/O range, plus single frame as PNG", "Each effect lives in its own file, so effects can grow as deep as needed later without making the tool shaky"] }
   ],
   eurofly: [
+    { v: "0.27", t: "2026-12-16T04:20:00+01:00",
+      de: ["Dein Style aus dem Style Editor („Mein Style“) ist jetzt der Standard-Look des Spiels und beim ersten Start dieser Version automatisch eingeschaltet. Danach gilt, was du im Style Editor änderst. Neu in „Vorlagen“: „Standard-Look“ stellt ihn wieder her.",
+           "Wasser: deine Einstellungen (Ozean, Wellen, Seeschaum) sind die neuen Standardwerte und stehen in der Karte.",
+           "Karte: Hauptkarte ist jetzt MAINMAP 0.16.",
+           "Behoben: Flackern des Landes in flachen, niedrigen Gebieten. Ursache: in der Ferne ist der Tiefenpuffer so grob, dass Wasser und Land knapp über dem Wasserstand um dieselbe Tiefe stritten (der Schaum blitzte dann durch). Das Wasser wird jetzt in der Tiefe entlang des Sehstrahls zurückgesetzt, je weiter weg, desto mehr.",
+           "Balance: Triebwerksverschleiß nur noch 1/5 der bisherigen Geschwindigkeit (Leerlauf 0,002 %/s, bei 95 % N1 0,006 %/s, Überhitzung 0,2 %/s)."],
+      en: ["Your style from the Style Editor (\"Mein Style\") is now the game's default look and switches on automatically the first time you start this version. After that, whatever you change in the Style Editor applies. New in \"Presets\": \"Standard-Look\" restores it.",
+           "Water: your settings (ocean, waves, sea foam) are the new defaults and are stored in the map.",
+           "Map: the main map is now MAINMAP 0.16.",
+           "Fixed: flickering land in flat, low-lying areas. Cause: far away the depth buffer is so coarse that water and land just above sea level fought over the same depth (the foam flashed through). The water is now pushed back in depth along the view ray, more the farther away it is.",
+           "Balance: engine wear is now only 1/5 of the previous rate (idle 0.002 %/s, at 95 % N1 0.006 %/s, overheating 0.2 %/s)."] },
     { v: "0.26", t: "2026-12-16T03:12:00+01:00",
       de: ["Neu: Replay-Editor im Pausenmenü (🎬 Replay). Der Testflug nimmt die letzten 5 Minuten auf (30 Bilder/s). Abspielen, Pause, ±5 s, Zeitleiste zum Springen, Tempo 0,1× bis 4×. Klappen, Fahrwerk, Federung, Fans und Kondensstreifen laufen mit.",
            "Replay-Kameras: Spielkamera (Mausrad = Abstand), Cockpit (Mausrad = Zoom) und Free Cam: mit W/A/S/D, Q/E (runter/hoch) und Umschalt frei über die Map fahren, die Kamera bleibt dort stehen, wo du sie lässt. Der Blick folgt dem Flugzeug (abschaltbar, dann mit der Maus frei drehen), Mausrad = Zoom. Regler „Glättung“ für weiche Bewegung und weichen Zoom. Tasten 1/2/3 wechseln die Kamera.",

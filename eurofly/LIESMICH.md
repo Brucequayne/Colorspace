@@ -305,3 +305,9 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **`styleui.js`** (neu): `StyleEditor` (über `app.styleEditor`, Knopf im Replay). Schema-gesteuert (`SCHEMA`, `ART_P`), Pfade `pre.x`, `L.x` (gewählter Layer), `Lk.i.x`, `art.p.id.x`, `L.amt.id`. Reiter: Licht & Szene, Farbe, Kamera, Retro, Art-Styles, Layer, Vorlagen. Export `EuroFly_Style_<Name>.json`.
 - **`engine.js`**: `render()` nimmt `this.style.render()`, wenn aktiv; Flares × `flareK`.
 - Noahs Export → Standard: Inhalt als Style setzen (`styleNorm`) und `imSpiel` als Standard einschalten.
+
+## v0.27 · Standard-Look, Wasser-Defaults, Flackern, Verschleiß
+- **`stilstd.js`** (neu): Noahs Style-Export als `STD_STYLE`. `StyleSystem` lädt ihn einmal pro `STD_STYLE_VER` (localStorage `eurofly-style-v1-std`) und schaltet `imSpiel` ein. Vorlage „Standard-Look“ im Style Editor. Neue Datei muss in `eurofly.js` (MODULES) stehen.
+- **`wasser.js`**: `WATER_DEF` = Noahs Werte (ohne wOn/wY/wBX/wBZ/wBake); Fragment-Shader schreibt `gl_FragDepth` entlang des Sehstrahls um `0.4 + d²·uDB` m nach hinten (`uDB = 3 / (near · 2^24)`) – gegen Tiefen-Streit mit flachem Land knapp über dem Wasser.
+- **`zustand.js`**: Triebwerksverschleiß ×1/5 (`TW_LEER` 0,002, `TW_95` 0,006, `TW_HEISS` 0,2 %/s).
+- **Karte**: `eurofly/maps/MainMap.txt` = MAINMAP 0.16 (Env mit Wasser-Werten).

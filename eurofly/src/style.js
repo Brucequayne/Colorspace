@@ -12,6 +12,7 @@
 // Pre-Effekte: alle beleuchteten Materialien der Szene bekommen einmal einen kleinen Shader-Zusatz (onBeforeCompile).
 // Licht, Nebel, Himmel und Kamera werden nur für das Rendern verändert und danach zurückgesetzt.
 import * as THREE from "three";
+import { STD_STYLE, STD_STYLE_VER } from "ef/stilstd.js";
 import { store, clamp } from "ef/core.js";
 import { StylePost } from "ef/stylepost.js";
 
@@ -110,6 +111,7 @@ export const FILME = {
 export function vorlagen() {
   const V = [];
   const mk = (id, n, f) => { const S = styleNeu(); S.name = n; f(S); V.push({ id: id, n: n, s: S }); };
+  V.push({ id: "std", n: "Standard-Look", s: styleNorm(STD_STYLE) });
   mk("kino", "Kino warm", (S) => { Object.assign(S.L[0], { con: 12, tmp: 10, sat: -6, split: 30, splitT: "#2c6e86", splitL: "#e8a76f", splitB: -10 }); Object.assign(S.cam, { vig: 30, grain: 20, hal: 20, bloom: 20 }); S.grade.tm = "aces"; });
   mk("comic", "Comic", (S) => { S.pre.toon = 4; S.pre.rim = 30; S.L[0].amt.comic = 100; S.L[0].sat = 20; });
   mk("oel", "Ölgemälde", (S) => { S.L[0].amt.oil = 100; S.L[0].amt.paper = 60; S.art.p.paper.type = "leinwand"; S.L[0].sat = 15; S.L[0].con = 8; });
@@ -189,6 +191,7 @@ export class StyleSystem {
   constructor(engine) {
     this.engine = engine; this.post = null; this.vorschau = false; this.t0 = performance.now(); this.scanT = 0; this.flatAn = false;
     this.S = styleNorm(store.get(STYLE_KEY, null)); this.imSpiel = !!store.get(STYLE_KEY + "-on", false); this.ctx = {};
+    if (store.get(STYLE_KEY + "-std", null) !== STD_STYLE_VER) { this.S = styleNorm(STD_STYLE); this.imSpiel = true; this.speichern(); store.set(STYLE_KEY + "-on", true); store.set(STYLE_KEY + "-std", STD_STYLE_VER); }   /* v0.27: Standard-Look einmal pro Version laden und einschalten */
     this.tmp = { c: new THREE.Color(), c2: new THREE.Color() };
   }
   aktiv() { return this.vorschau || this.imSpiel; }

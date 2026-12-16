@@ -8,10 +8,10 @@
 import * as THREE from "three";
 
 export const WATER_DEF = {
-  wOn: false, wY: 0, wCol: "#2E6F8E", wRef: 60,
-  wBake: true, wBakeRes: 512, wBX: null, wBZ: null,
-  wvAmp: 50, wvLen: 30, wvSpd: 100, wvDir: 40, wvChop: 50, wvDet: 40, wvFade: 3000, wvTint: 40,
-  fmOn: true, fmW: 20, fmStr: 80, fmLen: 10, fmSpd: 100, fmNoise: 6, fmEdge: 2, fmCol: "#FFFFFF", fmFade: 4000, fmShallow: 40
+  wOn: false, wY: 0, wCol: "#2E6F8E", wRef: 34,
+  wBake: true, wBakeRes: 2048, wBX: null, wBZ: null,
+  wvAmp: 65, wvLen: 78, wvSpd: 100, wvDir: 278, wvChop: 98, wvDet: 42, wvFade: 9800, wvTint: 44,
+  fmOn: true, fmW: 70, fmStr: 27, fmLen: 39, fmSpd: 100, fmNoise: 19.5, fmEdge: 10, fmCol: "#FFFFFF", fmFade: 11700, fmShallow: 100
 };
 /* Welche Felder zum Export gehören (Wasser-Einstellungen für die Standardkarte) */
 export const WATER_KEYS = Object.keys(WATER_DEF);
@@ -29,6 +29,7 @@ const FS = `
 uniform vec3 uCol; uniform vec3 uZen; uniform vec3 uHor; uniform vec3 uSun; uniform float uRef; uniform float uLight; uniform float uGlint; uniform float uT;
 uniform samplerCube uEnv; uniform float uEnvOn;
 uniform sampler2D uShore; uniform vec4 uWin; uniform float uShoreOn;
+uniform float uDB; uniform mat4 uVP;   /* Tiefen-Zuschlag */
 uniform vec4 uWv; uniform vec4 uWv2;   /* Amp, Länge, Tempo, Richtung(rad) | Chaos, Detail, Fade, Farbvariation */
 uniform vec4 uFm; uniform vec4 uFm2; uniform vec3 uFmCol;   /* Breite, Stärke, Linienabstand, Tempo | Körnung, Kante, Sichtweite, Flachwasser-Tönung */
 varying vec3 vW;
@@ -101,6 +102,9 @@ void main() {
   col += vec3(1.0, 0.93, 0.78) * g * uRef * uGlint;
   col = mix(col, uFmCol * (0.25 + 0.75 * uLight), foam);
   gl_FragColor = vec4(col, 1.0);
+  /* v0.27: Wasser-Tiefe entlang des Sehstrahls nach hinten schieben, wachsend mit dem Quadrat der Entfernung (so grob ist der Tiefenpuffer dort).
+     Sonst streiten sich Wasser und flaches Land knapp über dem Wasserstand und flackern. */
+  { vec4 cp = uVP * vec4(vW + (vW - cameraPosition) / max(dc, 0.001) * (0.4 + dc * dc * uDB), 1.0); gl_FragDepth = clamp(cp.z / cp.w * 0.5 + 0.5, 0.0, 1.0); }
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   #include <fog_fragment>
@@ -119,7 +123,7 @@ export class Wasser {
       vertexShader: VS, fragmentShader: FS, fog: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8,   /* Wasser nach hinten schieben: am Ufer gewinnt das Gelände (das unter Wasser wird im Gelände-Shader weggelassen, siehe terrain.js) */
       uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
         uCol: { value: new THREE.Color() }, uZen: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uRef: { value: 0.6 }, uLight: { value: 1 }, uGlint: { value: 1 }, uT: { value: 0 },
-        uEnv: { value: null }, uEnvOn: { value: 0 }, uShore: { value: this.shore }, uWin: V4(), uShoreOn: { value: 0 }, uWv: V4(), uWv2: V4(), uFm: V4(), uFm2: V4(), uFmCol: { value: new THREE.Color("#ffffff") }
+        uEnv: { value: null }, uEnvOn: { value: 0 }, uShore: { value: this.shore }, uWin: V4(), uShoreOn: { value: 0 }, uDB: { value: 0 }, uVP: { value: new THREE.Matrix4() }, uWv: V4(), uWv2: V4(), uFm: V4(), uFm2: V4(), uFmCol: { value: new THREE.Color("#ffffff") }
       }])
     });
     this.mat.uniforms.uShore.value = this.shore;   /* UniformsUtils.merge klont Texturen: die echte einsetzen */
@@ -129,7 +133,7 @@ export class Wasser {
       m.position.x = cam.position.x; m.position.z = cam.position.z; m.scale.setScalar(Math.max(2000, cam.far * 1.5)); m.updateMatrixWorld();
       if (e.skyZen) { u.uZen.value.copy(e.skyZen); u.uHor.value.copy(e.skyHor); }
       u.uSun.value.copy(e.sunDir); u.uLight.value = Math.min(1, 0.18 + 0.82 * Math.min(1, e.sun.intensity / 2.2)); u.uGlint.value = e.night ? 0.25 : 1;
-      u.uT.value = performance.now() / 1000 % 3600;
+      u.uT.value = performance.now() / 1000 % 3600; u.uVP.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); u.uDB.value = 3 / (Math.max(0.2, cam.near) * 16777216);
     };
     parent.add(this.mesh);
   }
