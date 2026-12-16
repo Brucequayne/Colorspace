@@ -345,3 +345,6 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **`planemesh.js`**: `neuesTeil` legt Querruder außen an die Flügel-Hinterkante, Höhenruder an die Hinterkante des Höhenleitwerks; Höhenruder ohne Flügelbiegung.
 - **`flight.js`**: `ruderR`/`ruderP` = kommandierte Roll-/Nickrate (normiert), weich nachgeführt (`ailS`/`elvS`); Taste P = Parkbremse. **`replay.js`**: zeichnet beide Werte mit auf (W = 18 + Beine·3).
 - **`planebau.js`**: `sec()` (aufklappbare Abschnitte, Zustand in `KEYS.ui.cbSec`), neue Reihenfolge in `panelHtml`, Teile-Liste nach Art, `popup()`/`popupWeg()` (Teil-Fenster `.ef-ptpop`, verschiebbar). **`planeeditor.js`**: ruft `bau.popup()`, Klicks im Teil-Fenster gehen an `bau.click`.
+
+## v0.29.1 · Loch füllen (F)
+- **`planebau.js`**: `fuellen()` – Randkanten (genau eine Fläche, Kanten auf der Mittelebene zählen bei gespiegelten Teilen nicht) als Graph; Bestandteil mit einem gewählten Punkt muss ein Ring sein oder eine Kette, deren beide Enden auf x = 0 liegen. Eine n-Eck-Fläche (Ear Clipping in `dreiecke`), Normale weg von der Teil-Mitte, Eigenschaften der Nachbarfläche; Taste F und Knopf „Loch füllen“.

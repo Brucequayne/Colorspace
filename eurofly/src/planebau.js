@@ -24,7 +24,10 @@ addTexts({
   cbEdit: L2("Bearbeiten", "Edit"), cbBody: L2("Rumpf", "Fuselage"), cbWing: L2("Flügel", "Wing"), cbHT: L2("Höhenleitwerk", "Horizontal tail"), cbVT: L2("Seitenleitwerk", "Vertical tail"), cbEng: L2("Triebwerk", "Engine"), cbTF: L2("Bugrad", "Nose wheel"), cbTR: L2("Hauptrad", "Main wheel"),
   cbSel: L2("Auswahl", "Selection"), cbV: L2("1 Punkte", "1 Vertices"), cbE: L2("2 Kanten", "2 Edges"), cbF: L2("3 Flächen", "3 Faces"), cbN: L2("{n} ausgewählt", "{n} selected"),
   cbTools: L2("Werkzeuge", "Tools"), cbLoop: L2("Loop Cut", "Loop cut"), cbExt: L2("Extrudieren", "Extrude"), cbMove: L2("Verschieben", "Move"), cbScale: L2("Skalieren", "Scale"), cbDel: L2("Löschen", "Delete"),
-  cbAll: L2("Alles", "All"), cbFlip: L2("Normalen umdrehen", "Flip normals"),
+  cbAll: L2("Alles", "All"), cbFlip: L2("Normalen umdrehen", "Flip normals"), cbFill: L2("Loch füllen", "Fill hole"),
+  cbFillNeed: L2("Erst einen Punkt oder eine Kante am Rand des Lochs wählen (Modus 1 oder 2), dann F.", "First select a vertex or edge on the rim of the hole (mode 1 or 2), then F."),
+  cbFillNone: L2("Kein geschlossener Rand gefunden. Der Rand muss einen Ring ergeben (bei gespiegelten Teilen darf er an der Mitte offen sein).", "No closed rim found. The rim must form a ring (on mirrored parts it may be open at the centre."),
+  cbFillOk: L2("Loch gefüllt ({n} Fläche)", "Hole filled ({n} face)"),
   cbProp: L2("Proportional", "Proportional"), cbPropOn: L2("An", "On"), cbPropOff: L2("Aus", "Off"), cbPropR: L2("Einflussbereich", "Influence radius"), cbPropH: L2("Härte des Abfalls", "Falloff hardness"),
   cbPropHint: L2("Wie Proportional Editing in Blender: Beim Verschieben (G) und Skalieren (S) werden Punkte im Kreis mitgenommen, zum Rand hin immer schwächer. Härte 0 % = weicher Abfall über den ganzen Kreis, 100 % = fast alles im Kreis voll. Taste O schaltet an/aus, Mausrad oder Bild ↑/↓ während G/S ändert den Bereich.", "Like proportional editing in Blender: when moving (G) and scaling (S), points inside the circle follow, weaker towards the edge. Hardness 0 % = soft falloff across the whole circle, 100 % = almost everything inside at full strength. O toggles, mouse wheel or Page Up/Down during G/S changes the radius."),
   cbPropS: L2("Proportional {r} m", "Proportional {r} m"), cbPropKey: L2("Taste O", "key O"),
@@ -60,7 +63,7 @@ addTexts({
   cbReset: L2("Teil neu (Grundform)", "New part (basic shape)"), cbResetQ: L2("Dieses Teil wirklich durch die Grundform ersetzen?", "Really replace this part with the basic shape?"),
   cbInfo: L2("Länge {l} · Spannweite {b} · Höhe {h} · Abstand Bug–Hauptfahrwerk {w} · {n} Triebwerke", "Length {l} · span {b} · height {h} · nose–main gear {w} · {n} engines"),
   cbRoadHint: L2("Weiße Linien: Landebahn, 45 m breit (Raster 10 m). Rotes Kreuz = Schwerpunkt (knapp vor dem Hauptfahrwerk). Fahrwerk ist hier ausgefahren und ungefedert.", "White lines: runway, 45 m wide (10 m grid). Red cross = centre of gravity (just ahead of the main gear). Gear is shown extended and unloaded."),
-  cbStat: L2("1/2/3 Auswahlmodus · G verschieben · S skalieren · E extrudieren · Strg+R Loop Cut · X löschen · Rechte Maus: drehen · Umschalt+rechte Maus: verschieben · Rad: Zoom", "1/2/3 select mode · G move · S scale · E extrude · Ctrl+R loop cut · X delete · Right mouse: orbit · Shift+right mouse: pan · Wheel: zoom"),
+  cbStat: L2("1/2/3 Auswahlmodus · G verschieben · S skalieren · E extrudieren · Strg+R Loop Cut · X löschen · F Loch füllen · Rechte Maus: drehen · Umschalt+rechte Maus: verschieben · Rad: Zoom", "1/2/3 select mode · G move · S scale · E extrude · Ctrl+R loop cut · X delete · F fill hole · Right mouse: orbit · Shift+right mouse: pan · Wheel: zoom"),
   cbOpG: L2("Verschieben", "Move"), cbOpS: L2("Skalieren", "Scale"), cbOpE: L2("Extrudieren", "Extrude"), cbFree: L2("frei", "free"), cbNorm: L2("Normale", "normal"),
   cbOpHint: L2("Klick/Enter: fertig · Rechtsklick/Esc: abbrechen · X/Y/Z oder Mausrad ziehen: Achse", "Click/Enter: done · Right-click/Esc: cancel · X/Y/Z or MMB drag: axis"),
   cbLoopHint: L2("Loop Cut: auf eine Kante zeigen · Mausrad: Anzahl {n} · Klick: schneiden · Esc: abbrechen", "Loop cut: point at an edge · Wheel: count {n} · Click: cut · Esc: cancel"),
@@ -448,6 +451,41 @@ export class Bau {
     if (this.modus !== 3 || !this.sel.size) { this.ed.app.toast(t("cbNeedF")); return; }
     this.snap(); loescheFlaechen(this.mesh, Array.from(this.sel)); this.sel = new Set(); this.fertig(); this.ed.panel();
   }
+  /* v0.29.1: Loch füllen (F). Ein Punkt oder eine Kante am Rand eines Lochs genügt: der ganze Randring wird gesucht und als eine Fläche geschlossen.
+     Bei gespiegelten Teilen (Rumpf, Flügel …) darf der Rand an der Mittelebene (x = 0) offen sein – die Fläche schließt dort, die Spiegelung ergänzt die andere Hälfte.
+     Die Fläche zeigt nach außen (weg von der Mitte des Teils) und übernimmt Farbe und Material der Nachbarfläche. */
+  fuellen() {
+    const M = this.mesh, sel = Array.from(this.selVerts());
+    if (!sel.length) { this.ed.app.toast(t("cbFillNeed")); return; }
+    const E = kantenMap(M), mid = (i) => this.mirror && Math.abs(M.p[i][0]) < EPS_X, nb = new Map(), kante = new Map();
+    E.forEach((e, k) => { if (e.f.length !== 1 || (mid(e.a) && mid(e.b))) return; [[e.a, e.b], [e.b, e.a]].forEach((q) => { if (!nb.has(q[0])) nb.set(q[0], []); nb.get(q[0]).push(q[1]); }); kante.set(k, e.f[0]); });
+    const fertigRinge = [], besucht = new Set();
+    sel.forEach((s0) => {
+      if (!nb.has(s0) || besucht.has(s0)) return;
+      const komp = new Set([s0]), st = [s0]; while (st.length) { const a = st.pop(); nb.get(a).forEach((b) => { if (!komp.has(b)) { komp.add(b); st.push(b); } }); }
+      komp.forEach((a) => besucht.add(a));
+      if (Array.from(komp).some((a) => nb.get(a).length > 2)) return;   /* verzweigter Rand: nicht eindeutig */
+      const enden = Array.from(komp).filter((a) => nb.get(a).length === 1);
+      if (enden.length && !(enden.length === 2 && enden.every(mid))) return;   /* offener Rand, der nicht an der Mitte endet */
+      let a = enden.length ? enden[0] : s0, prev = -1; const ring = [a];
+      while (true) { const n = nb.get(a).find((b) => b !== prev && (ring.length < 2 || b !== ring[ring.length - 2])); if (n == null || n === ring[0]) break; if (ring.indexOf(n) >= 0) break; ring.push(n); prev = a; a = n; }
+      if (ring.length < 3) return;
+      const k0 = kante.get(ekey(ring[0], ring[1])), nach = k0 != null ? M.f[k0] : M.f[0];
+      fertigRinge.push({ v: ring, props: nach });
+    });
+    if (!fertigRinge.length) { this.ed.app.toast(t("cbFillNone")); return; }
+    this.snap();
+    const c = [0, 0, 0]; M.p.forEach((q) => { c[0] += q[0] / M.p.length; c[1] += q[1] / M.p.length; c[2] += q[2] / M.p.length; }); if (this.mirror) c[0] = 0;
+    const neu = [];
+    fertigRinge.forEach((R) => {
+      const f = { v: R.v.slice(), c: R.props.c || "#D9DADC", r: R.props.r == null ? 0.4 : R.props.r, m: R.props.m == null ? 0.3 : R.props.m, t: "" }, n = flNormal(M, f), fm = flMitte(M, f);
+      let w = [fm[0] - c[0], fm[1] - c[1], fm[2] - c[2]]; if (this.mirror) w[0] = Math.max(0, w[0]);
+      if (n[0] * w[0] + n[1] * w[1] + n[2] * w[2] < 0) f.v.reverse();
+      M.f.push(f); neu.push(M.f.length - 1);
+    });
+    this.modus = 3; this.sel = new Set(neu); this.fertig(); this.ed.panel(); this.ed.status();
+    this.ed.app.toast(t("cbFillOk").replace("{n}", neu.length));
+  }
   umdrehen() { if (this.modus !== 3 || !this.sel.size) { this.ed.app.toast(t("cbNeedF")); return; } this.snap(); this.sel.forEach((fi) => this.mesh.f[fi].v.reverse()); this.fertig(); }
   // ---------- Loop Cut ----------
   loopStart() { this.cancel(); this.op = { type: "loop", n: 1, ring: null }; this.ed.status(); }
@@ -585,6 +623,7 @@ export class Bau {
     if (ctrl) return false;
     if (c === "Digit1" || c === "Digit2" || c === "Digit3") { this.setModus(+c.slice(5)); return true; }
     if (c === "KeyG") { this.start("G"); return true; } if (c === "KeyS") { this.start("S"); return true; } if (c === "KeyE") { this.extrudieren(); return true; }
+    if (c === "KeyF") { this.fuellen(); return true; }   /* v0.29.1: Loch füllen */
     if (c === "KeyX" || c === "Delete") { this.loeschen(); return true; } if (c === "KeyA") { if (e.altKey) { this.sel = new Set(); this.kaefig(); this.ed.panel(); } else this.alles(); return true; }
     return false;
   }
@@ -614,7 +653,7 @@ export class Bau {
     /* 2. Bewegliche Teile: Liste je Art, Hinzufügen, Vorschau. Einstellungen eines Teils im eigenen Fenster */
     h += this.sec("parts", this.teileHtml(seg, btn, sl), t("ptH2"), ' <small class="ef-dim">' + teile(m).length + "</small>");
     /* 3. Auswahl und Werkzeuge */
-    h += this.sec("tools", seg("cbm", [[1, "cbV"], [2, "cbE"], [3, "cbF"]], this.modus) + '<div class="ef-cbtools">' + btn("loop", "cbLoop", "Strg+R") + btn("ext", "cbExt", "E") + btn("move", "cbMove", "G") + btn("scale", "cbScale", "S") + btn("del", "cbDel", "X") + btn("all", "cbAll", "A") + btn("flip", "cbFlip") + "</div>" +
+    h += this.sec("tools", seg("cbm", [[1, "cbV"], [2, "cbE"], [3, "cbF"]], this.modus) + '<div class="ef-cbtools">' + btn("loop", "cbLoop", "Strg+R") + btn("ext", "cbExt", "E") + btn("move", "cbMove", "G") + btn("scale", "cbScale", "S") + btn("del", "cbDel", "X") + btn("all", "cbAll", "A") + btn("flip", "cbFlip") + btn("fill", "cbFill", "F") + "</div>" +
       '<p class="ef-dim ef-cbp">' + t("cbAxis") + "</p>", t("secTools"), ' <small class="ef-dim">' + t("cbN").replace("{n}", this.sel.size) + "</small>");
     /* 4. Fläche und Material */
     const fs = this.modus === 3 ? Array.from(this.sel).map((i) => M.f[i]).filter(Boolean) : [], f0 = fs[0];
@@ -786,7 +825,7 @@ export class Bau {
     const b = e.target.closest("[data-cba]"); if (!b) return false; const a = b.getAttribute("data-cba");
     if (a === "loop") this.loopStart(); else if (a === "ext") this.extrudieren(); else if (a === "move") { this.mouse = { x: this.rect().left + this.rect().width / 2, y: this.rect().top + this.rect().height / 2 }; this.start("G"); }
     else if (a === "scale") { this.mouse = { x: this.rect().left + this.rect().width * 0.65, y: this.rect().top + this.rect().height / 2 }; this.start("S"); }
-    else if (a === "del") this.loeschen(); else if (a === "all") this.alles(); else if (a === "flip") this.umdrehen(); else if (a === "undo") this.undo(); else if (a === "redo") this.redo();
+    else if (a === "del") this.loeschen(); else if (a === "all") this.alles(); else if (a === "flip") this.umdrehen(); else if (a === "fill") this.fuellen(); else if (a === "undo") this.undo(); else if (a === "redo") this.redo();
     else if (a === "art_turbine" || a === "art_prop") {
       const prop = a === "art_prop"; if (prop === istProp(this.m)) return true; this.snap(); const n = anzahlTriebwerke(this.m);
       this.m.art = prop ? "prop" : "turbine"; setzeAnzahl(this.m, prop ? (n === 1 ? 1 : n) : n === 1 ? 2 : n); this.engI = 0;
