@@ -23,11 +23,11 @@ float lw1(vec4 L, float d, float h) { if (L.w < 0.5) return 0.0; float v = L.w <
 /* v0.27.1: Layer-Gewichte aus dem NÄCHSTEN Pixel der Umgebung (Radius ~4 px) statt aus dem eigenen. An Rändern von Vordergrund-Objekten (Flugzeug) liefert der Tiefenpuffer
    sonst Zwischenwerte aus Flugzeug und Hintergrund; dort griffen die hinteren Layer (Öl, Aquarell …) ins Flugzeug und gaben fransige Pixel. So bleibt der Rand sauber. */
 vec2 nearUv(vec2 uv) {
-  vec2 tx = 4.0 / uRes, best = uv; float bd = dRaw(uv);
+  /* v0.27.2: nur noch ~1,2 Pixel (vorher 4): so bleibt der Saum ohne Fern-Effekt kaum sichtbar, die Fransen-Pixel (Mischwerte am Rand) sind trotzdem abgedeckt */
+  vec2 tx = 1.2 / uRes, best = uv; float bd = dRaw(uv);
   for (int i = 0; i < 8; i++) {
     float a = float(i) * 0.7853982; vec2 q = uv + vec2(cos(a), sin(a)) * tx; float d = dRaw(q);
     if (d < bd) { bd = d; best = q; }
-    q = uv + vec2(cos(a), sin(a)) * tx * 0.5; d = dRaw(q); if (d < bd) { bd = d; best = q; }
   }
   return best;
 }

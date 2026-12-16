@@ -314,3 +314,8 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 
 ## v0.27.1 · Sauberer Rand um Vordergrund
 - **`stylepost.js`**: `nearUv()` (nächster Tiefenwert im Umkreis von 4 px); `lwAt()` und die Luftperspektive/der Höhennebel im GRADE-Pass benutzen ihn. Hintergrund-Layer (Art-Styles, Dunst) reichen so nicht mehr in Flugzeug-Kanten.
+
+## v0.27.2 · Rand, Fern-Schatten, Handbremse, Mausrad-Kamera
+- **`stylepost.js`**: `nearUv()` Radius 4 → 1,2 px (nur noch 8 Taps).
+- **`fernschatten.js`** (neu, in MODULES): `FernSchatten` rendert nur Gelände (Ebene 2, `userData.terrain`) per Ortho-Kamera entlang der Sonne in eine Tiefentextur (2048/4096, Halbbreite = `engine.sh.half × FERN_FAKTOR` = 8). Neu gerendert, wenn man sich >7 % der Halbbreite bewegt, die Sonne wandert oder das Gelände neu gebaut wird (`dirty()`, aus `world.js`), höchstens alle 400 ms. `FS_U`/`FS_DECL`/`FS_FRAG` werden in `terrain.js` ins Gelände-Material gepatcht (`reflectedLight.directDiffuse *= fsVis(...)` vor `aomap_fragment`); dort, wo die normale Sonnenschattenkarte (`uNSMat`) greift, wirkt sie allein, außerhalb die Fernkarte (weicher Übergang). Ohne Schatten (Einstellung aus) ist sie aus.
+- **`flight.js`**: `handbrake` (Strg+Leertaste, `key()`), HUD „HANDBREMSE“; Mausrad-Klick: `mousedown`/`auxclick` `preventDefault`, `setPointerCapture`, Nick-Grenze Außenkamera ±1,3.

@@ -3,6 +3,7 @@
 // h = Grundhöhe (was du formst), hr = gezeichnete Höhe = Grundhöhe mit eingebetteter Straße (die Straße drückt das Gelände weg).
 // Gezeichnet wird in 10 × 10 Kacheln, damit beim Pinseln nur die betroffenen Kacheln neu gebaut werden.
 import * as THREE from "three";
+import { FS_U, FS_DECL, FS_FRAG } from "ef/fernschatten.js";
 import { clamp, lerp, hash2, b64, unb64, L2, tl } from "ef/core.js";
 
 export const LAYERS = [
@@ -47,7 +48,8 @@ export class Terrain {
       sh.uniforms.uWaterY = this.waterU;
       /* v0.23: Der Wasser-Test steht jetzt am Ende des Shaders und rechnet die Welthöhe aus vViewPosition. Stand er vorne (vor Licht/Schatten), fielen
          mit Nebel + Schatten auf manchen Grafiktreibern ganze Geländeblöcke weg – aus großer Höhe fehlte z. B. fast die ganze Nordinsel von Noahs Hauptkarte. */
-      sh.fragmentShader = "uniform float uWaterY;\n" + sh.fragmentShader.replace("#include <dithering_fragment>", "#include <dithering_fragment>\nif (cameraPosition.y - (transpose(mat3(viewMatrix)) * vViewPosition).y < uWaterY) discard;");
+      Object.keys(FS_U).forEach((k) => { sh.uniforms[k] = FS_U[k]; });   /* Fern-Schatten (v0.27.2) */
+      sh.fragmentShader = "uniform float uWaterY;\n" + FS_DECL + sh.fragmentShader.replace("#include <aomap_fragment>", FS_FRAG).replace("#include <dithering_fragment>", "#include <dithering_fragment>\nif (cameraPosition.y - (transpose(mat3(viewMatrix)) * vViewPosition).y < uWaterY) discard;");
     };
     this.carve = null;   // (x, z, grundhöhe, zellgröße) => gezeichnete Höhe (von der Welt, alle Straßen)
     this.patches = [];   // Detail-Flächen (seit v0.16.1): feineres Raster in Flughafen-Zonen

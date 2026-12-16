@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { clamp, lerp, DEG } from "ef/core.js";
 import { LookPass } from "ef/post.js";
+import { FernSchatten } from "ef/fernschatten.js";   /* Fern-Schatten des Geländes (seit v0.27.2) */
 import { StyleSystem } from "ef/style.js";   /* Style-System (seit v0.26) */
 
 const C = (h) => new THREE.Color(h);
@@ -218,6 +219,8 @@ export class Engine {
   render() {
     this.place(); const r = this.renderer;
     if (!this.style) this.style = new StyleSystem(this);
+    if (!this.fern) this.fern = new FernSchatten(this);
+    this.fern.update(this.focusAt);
     if (this.style.aktiv()) { this.style.render(); if (this.flare()) { r.autoClear = false; r.clearDepth(); r.render(this.flareScene, this.flareCam); r.autoClear = true; } return; }
     this.flareK = 1;
     if (this.look) { this.renderLook(); if (this.flare()) { r.autoClear = false; r.clearDepth(); r.render(this.flareScene, this.flareCam); r.autoClear = true; } return; }
@@ -228,7 +231,7 @@ export class Engine {
   }
   dispose() {
     this.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach((m) => m.dispose()); });
-    if (this.dofRT) { this.dofRT.dispose(); this.dofRT.depthTexture.dispose(); } if (this.dofOut) this.dofOut.dispose(); if (this.lookPass) this.lookPass.dispose(); if (this.style) this.style.dispose();
+    if (this.dofRT) { this.dofRT.dispose(); this.dofRT.depthTexture.dispose(); } if (this.dofOut) this.dofOut.dispose(); if (this.lookPass) this.lookPass.dispose(); if (this.style) this.style.dispose(); if (this.fern) this.fern.dispose();
     this.renderer.dispose(); this.renderer.domElement.remove();
   }
 }

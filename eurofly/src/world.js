@@ -25,7 +25,7 @@ export class World {
     this.terrain = new Terrain();
     this.roads = []; this.roadGroup = new THREE.Group();
     this.airports = []; this.apInfo = []; this.apGroup = new THREE.Group(); this.roadGroup.add(this.apGroup);   // Flughafen-Zonen, Auswertung, aufgemalte Nummern (v0.16)
-    this.water = new Wasser(engine, this.roadGroup); this.water.hAt = (x, z) => this.terrain.heightAt(x, z); this.stadt = new Stadt(this); this.roadGroup.add(this.stadt.group); this.terrain.onRebuild = () => { this.stadt.dirty(); this.water.dirty(); };   /* kosmetische Städte (v0.17) */
+    this.water = new Wasser(engine, this.roadGroup); this.water.hAt = (x, z) => this.terrain.heightAt(x, z); this.stadt = new Stadt(this); this.roadGroup.add(this.stadt.group); this.terrain.onRebuild = () => { this.stadt.dirty(); this.water.dirty(); this.engine.fern && this.engine.fern.dirty(); };   /* kosmetische Städte (v0.17) */
     this.junctions = []; [this.jmesh, this.jwmesh] = junctionMeshes(); this.roadGroup.add(this.jmesh); this.roadGroup.add(this.jwmesh);   // Kreuzungen (seit v0.19.8)
     this.veg = new Vegetation(this);
     this.bauten = new Bauten(this);
@@ -194,18 +194,18 @@ export class World {
   toTiled() {
     if (this.tiled) return this.terrain;
     const T0 = this.terrain, vis = T0.group.visible; this.engine.scene.remove(T0.group); T0.chunks.forEach((c) => c.m.geometry.dispose()); T0.mat.dispose();
-    const W = this.terrain = new Welt((x, z, b, c) => this.carve(x, z, b, c), () => { this.stadt.dirty(); this.water.dirty(); }); W.waterU.value = this.env.wOn ? +this.env.wY || 0 : -1e9; W.group.visible = vis; this.engine.scene.add(W.group); return W;
+    const W = this.terrain = new Welt((x, z, b, c) => this.carve(x, z, b, c), () => { this.stadt.dirty(); this.water.dirty(); this.engine.fern && this.engine.fern.dirty(); }); W.waterU.value = this.env.wOn ? +this.env.wY || 0 : -1e9; W.group.visible = vis; this.engine.scene.add(W.group); return W;
   }
   toSingle(size, res) {
     if (!this.tiled) return;
     const W = this.terrain, vis = W.group.visible; this.engine.scene.remove(W.group); W.leeren();
-    const T = this.terrain = new Terrain(size || MAP_STD, res || MAP_STD / 4); T.carve = (x, z, b, c) => this.carve(x, z, b, c); T.onRebuild = () => { this.stadt.dirty(); this.water.dirty(); }; T.waterU.value = this.env.wOn ? +this.env.wY || 0 : -1e9; T.group.visible = vis; this.engine.scene.add(T.group);
+    const T = this.terrain = new Terrain(size || MAP_STD, res || MAP_STD / 4); T.carve = (x, z, b, c) => this.carve(x, z, b, c); T.onRebuild = () => { this.stadt.dirty(); this.water.dirty(); this.engine.fern && this.engine.fern.dirty(); }; T.waterU.value = this.env.wOn ? +this.env.wY || 0 : -1e9; T.group.visible = vis; this.engine.scene.add(T.group);
   }
   setTerrain(size, res) {
     if (this.tiled) this.toSingle(size, res);
     const T0 = this.terrain; if (T0.size === size && T0.res === res) return false;
     const vis = T0.group.visible; this.engine.scene.remove(T0.group); T0.chunks.forEach((c) => c.m.geometry.dispose()); T0.mat.dispose();
-    const T = this.terrain = new Terrain(size, res); T.carve = (x, z, b, c) => this.carve(x, z, b, c); T.onRebuild = () => { this.stadt.dirty(); this.water.dirty(); }; T.waterU.value = this.env.wOn ? +this.env.wY || 0 : -1e9; T.group.visible = vis; this.engine.scene.add(T.group);
+    const T = this.terrain = new Terrain(size, res); T.carve = (x, z, b, c) => this.carve(x, z, b, c); T.onRebuild = () => { this.stadt.dirty(); this.water.dirty(); this.engine.fern && this.engine.fern.dirty(); }; T.waterU.value = this.env.wOn ? +this.env.wY || 0 : -1e9; T.group.visible = vis; this.engine.scene.add(T.group);
     return true;
   }
   // Leere Fläche (size in Metern, seit v0.17.1; ohne Angabe die bisherige Größe)
