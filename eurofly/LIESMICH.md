@@ -352,3 +352,7 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 ## v0.29.2 · Kopien verschiebbar, x-Achse
 - **`planebau.js`**: `op.ganz` (alle Punkte des Netzes gewählt) → kein Gleiten beim Verschieben; Gleiten-Hinweis in Abschnitt-Kopf und Statuszeile; Regler `pt.xi`/`pt.xo`.
 - **`klappen.js`**: Achse optional mit `xi`/`xo` (absolut in `ax`, als Anteile der Teilbreite in `ar`); ohne Angabe wie bisher die Teilbreite.
+
+## v0.29.3 · Neues TESTFLUGZEUG
+- **`standardflugzeuge.js`**: einziger Eintrag jetzt `ef-std-4` (Export aus dem Flugzeug-Ersteller: neues Modell mit 8 Teilen, Werte `roll` 21, `brake` 305, `steer` 39, `steerFast` 5, `steerRate` 13; `snd` unverändert) mit `ersetzt: ["Neues Flugzeug 3 2", "TESTFLUGZEUG"]`.
+
