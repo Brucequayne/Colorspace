@@ -28,15 +28,18 @@ export function teilBox(pt) { let z0 = 1e9, z1 = -1e9, y0 = 1e9, y1 = -1e9; pt.p
 export function achseFest(pt) {
   const A = pt.ax || achseAuto(pt), b = teilBox(pt), dz = Math.max(1e-3, b.z1 - b.z0), dy = Math.max(1e-3, b.y1 - b.y0);
   pt.ar = { zi: (A.zi - b.z0) / dz, zo: (A.zo - b.z0) / dz, yi: (A.yi - b.y0) / dy, yo: (A.yo - b.y0) / dy };
+  if (A.xi != null || A.xo != null) { const x = teilX(pt), dx = Math.max(1e-3, x[1] - x[0]); pt.ar.xi = ((A.xi != null ? A.xi : x[0]) - x[0]) / dx; pt.ar.xo = ((A.xo != null ? A.xo : x[1]) - x[0]) / dx; }   /* v0.29.2: dritte Achse (x) */
 }
 /* Achse in absoluten Werten (festgelegt: aus den Anteilen und dem aktuellen Kasten) */
 export function achseAbs(pt) {
   if (!pt.ar) return pt.ax || achseAuto(pt);
-  const b = teilBox(pt), r = pt.ar, dz = b.z1 - b.z0, dy = b.y1 - b.y0; return { zi: b.z0 + r.zi * dz, zo: b.z0 + r.zo * dz, yi: b.y0 + r.yi * dy, yo: b.y0 + r.yo * dy };
+  const b = teilBox(pt), r = pt.ar, dz = b.z1 - b.z0, dy = b.y1 - b.y0, o = { zi: b.z0 + r.zi * dz, zo: b.z0 + r.zo * dz, yi: b.y0 + r.yi * dy, yo: b.y0 + r.yo * dy };
+  if (r.xi != null) { const x = teilX(pt), dx = x[1] - x[0]; o.xi = x[0] + r.xi * dx; o.xo = x[0] + r.xo * dx; }
+  return o;
 }
 export function achse(pt) {
   const x = teilX(pt), A = achseAbs(pt);
-  return { P: [x[0], A.yi, A.zi], Q: [x[1], A.yo, A.zo] };
+  return { P: [A.xi != null ? A.xi : x[0], A.yi, A.zi], Q: [A.xo != null ? A.xo : x[1], A.yo, A.zo] };   /* x der Achsenenden seit v0.29.2 einstellbar (Standard: Teilbreite) */
 }
 /* Standard-Achse: vordere Kante des Teils (größtes z) an beiden Enden, Höhe = Mitte der Punkte dort */
 export function achseAuto(pt) {

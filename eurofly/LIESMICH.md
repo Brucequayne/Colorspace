@@ -348,3 +348,7 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 
 ## v0.29.1 · Loch füllen (F)
 - **`planebau.js`**: `fuellen()` – Randkanten (genau eine Fläche, Kanten auf der Mittelebene zählen bei gespiegelten Teilen nicht) als Graph; Bestandteil mit einem gewählten Punkt muss ein Ring sein oder eine Kette, deren beide Enden auf x = 0 liegen. Eine n-Eck-Fläche (Ear Clipping in `dreiecke`), Normale weg von der Teil-Mitte, Eigenschaften der Nachbarfläche; Taste F und Knopf „Loch füllen“.
+
+## v0.29.2 · Kopien verschiebbar, x-Achse
+- **`planebau.js`**: `op.ganz` (alle Punkte des Netzes gewählt) → kein Gleiten beim Verschieben; Gleiten-Hinweis in Abschnitt-Kopf und Statuszeile; Regler `pt.xi`/`pt.xo`.
+- **`klappen.js`**: Achse optional mit `xi`/`xo` (absolut in `ax`, als Anteile der Teilbreite in `ar`); ohne Angabe wie bisher die Teilbreite.

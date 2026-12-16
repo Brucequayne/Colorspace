@@ -16,7 +16,7 @@ import { RIM_STILE, RIM_DEF, istFelgenFlaeche, flMitte, ekey, EPS_X, kantenMap, 
 import { jetPreset } from "ef/jetsound.js";
 import { Flex, flexHinges, halbSpann, loopStellen, flexAuto, flexHinzu, nachgiebig } from "ef/wingflex.js";
 import { reifenGruppen, istProp, propParams, propOffset, propGeo, propNode, setzeAnzahl, PROP_DEF, glatt, RIM_FAN, ENG_X, fanFlaecheGedreht, beinLage, einfahrLage, EIN_BUG, EIN_HAUPT, startRumpf, startFluegel, startTriebwerk, rundeModell, gedreht, istFanFlaeche, triebwerkGeo, alleTriebwerke, alleBeine, masse, beinGeo, BEIN_MAT, anzahlTriebwerke, neuesTeil } from "ef/planemesh.js";
-import { teile, teilPruefen, achse, achseAuto, achseFest, achseAbs, winkel, TeilAnim, STUFEN, STUFEN_TXT, WINKEL_DEF, WINKEL_MAX, TYPEN, TEIL_NAME, istSteuer } from "ef/klappen.js";
+import { teile, teilPruefen, teilX as teilXB, achse, achseAuto, achseFest, achseAbs, winkel, TeilAnim, STUFEN, STUFEN_TXT, WINKEL_DEF, WINKEL_MAX, TYPEN, TEIL_NAME, istSteuer } from "ef/klappen.js";
 import { verschiebbar, platzieren } from "ef/popup.js";
 const specAusModell = () => null;   /* Flugzeug: keine Auto-Physikwerte aus dem Modell */
 
@@ -24,7 +24,7 @@ addTexts({
   cbEdit: L2("Bearbeiten", "Edit"), cbBody: L2("Rumpf", "Fuselage"), cbWing: L2("Flügel", "Wing"), cbHT: L2("Höhenleitwerk", "Horizontal tail"), cbVT: L2("Seitenleitwerk", "Vertical tail"), cbEng: L2("Triebwerk", "Engine"), cbTF: L2("Bugrad", "Nose wheel"), cbTR: L2("Hauptrad", "Main wheel"),
   cbSel: L2("Auswahl", "Selection"), cbV: L2("1 Punkte", "1 Vertices"), cbE: L2("2 Kanten", "2 Edges"), cbF: L2("3 Flächen", "3 Faces"), cbN: L2("{n} ausgewählt", "{n} selected"),
   cbTools: L2("Werkzeuge", "Tools"), cbLoop: L2("Loop Cut", "Loop cut"), cbExt: L2("Extrudieren", "Extrude"), cbMove: L2("Verschieben", "Move"), cbScale: L2("Skalieren", "Scale"), cbDel: L2("Löschen", "Delete"),
-  cbAll: L2("Alles", "All"), cbFlip: L2("Normalen umdrehen", "Flip normals"), cbFill: L2("Loch füllen", "Fill hole"),
+  cbAll: L2("Alles", "All"), cbFlip: L2("Normalen umdrehen", "Flip normals"), cbFill: L2("Loch füllen", "Fill hole"), ptXi: L2("Achse innen: links/rechts (x)", "Axis inner end: left/right (x)"), ptXo: L2("Achse außen: links/rechts (x)", "Axis outer end: left/right (x)"), cbGlideAn: L2("Gleiten AN (K)", "Glide ON (K)"),
   cbFillNeed: L2("Erst einen Punkt oder eine Kante am Rand des Lochs wählen (Modus 1 oder 2), dann F.", "First select a vertex or edge on the rim of the hole (mode 1 or 2), then F."),
   cbFillNone: L2("Kein geschlossener Rand gefunden. Der Rand muss einen Ring ergeben (bei gespiegelten Teilen darf er an der Mitte offen sein).", "No closed rim found. The rim must form a ring (on mirrored parts it may be open at the centre."),
   cbFillOk: L2("Loch gefüllt ({n} Fläche)", "Hole filled ({n} face)"),
@@ -379,7 +379,7 @@ export class Bau {
   start(type, axis) {
     const vs = this.selVerts(); if (!vs.size) { this.ed.app.toast(t("cbNeedSel")); return false; }
     const o = this.off(), piv = new THREE.Vector3(); vs.forEach((i) => piv.add(this.W(i, o))); piv.multiplyScalar(1 / vs.size);
-    this.op = { type: type, axis: axis == null ? null : axis, vs: Array.from(vs), orig: Array.from(vs).map((i) => this.mesh.p[i].slice()), piv: piv, m0: { x: this.mouse.x, y: this.mouse.y }, ps: this.scr(piv), undo: JSON.stringify(this.m), val: 0 };
+    this.op = { type: type, axis: axis == null ? null : axis, vs: Array.from(vs), orig: Array.from(vs).map((i) => this.mesh.p[i].slice()), piv: piv, m0: { x: this.mouse.x, y: this.mouse.y }, ps: this.scr(piv), undo: JSON.stringify(this.m), val: 0, ganz: vs.size >= this.mesh.p.length };
     if (this.prop && (type === "G" || type === "S")) this.op.pv = this.propWeights(vs).map((q) => ({ i: q.i, w: q.w, orig: this.mesh.p[q.i].slice() }));   // Proportional Editing
     this.zeigeAchse(); this.ed.status(); return true;
   }
@@ -403,7 +403,7 @@ export class Bau {
       op.dlt = dlt;
       op.vs.forEach((i, j) => { const q = op.orig[j], p = [q[0] + dlt.x, q[1] + dlt.y, q[2] + dlt.z]; if (mir) p[0] = Math.abs(q[0]) < EPS_X ? 0 : Math.max(0, p[0]); M.p[i] = p; });
       if (op.pv) op.pv.forEach((v) => { const q = v.orig, p = [q[0] + dlt.x * v.w, q[1] + dlt.y * v.w, q[2] + dlt.z * v.w]; if (mir) p[0] = Math.abs(q[0]) < EPS_X ? 0 : Math.max(0, p[0]); M.p[v.i] = p; });
-      if (op.type === "G" && this.gleiten) {
+      if (op.type === "G" && this.gleiten && !op.ganz) {   /* v0.29.2: ist das ganze Teil gewählt, nicht gleiten (sonst klebt eine Kopie auf ihrer eigenen alten Form fest) */
         if (!op.tris) op.tris = this.flaechenTris(this.zielMesh(JSON.parse(op.undo)));
         const glei = (i, q) => { const p = this.aufFlaeche(M.p[i], op.tris); if (mir) p[0] = Math.abs(q[0]) < EPS_X ? 0 : Math.max(0, p[0]); M.p[i] = p; };
         op.vs.forEach((i, j) => glei(i, op.orig[j])); if (op.pv) op.pv.forEach((v) => glei(v.i, v.orig));
@@ -628,12 +628,12 @@ export class Bau {
     return false;
   }
   statusText() {
-    const op = this.op; if (!op) return t("cbStat");
+    const op = this.op, gl = this.gleiten ? t("cbGlideAn") + " · " : ""; if (!op) return gl + t("cbStat");
     if (op.type === "loop") return t("cbLoopHint").replace("{n}", op.n); if (op.type === "slide") return t("cbSlide");
     if (op.type === "place") return t("cbPlaceHint").replace("{a}", t(op.eng ? "cbEng" : this.ziel === "tr" ? "cbTR" : this.ziel === "tf" ? "cbTF" : "cbWheels"));
     const ax = op.axis == null ? t("cbFree") : op.axis instanceof THREE.Vector3 ? t("cbNorm") : AXN[op.axis];
     const v = op.type === "S" ? "×" + (op.val || 1).toFixed(2) : op.dlt ? "Δ " + (op.axis == null ? op.dlt.length() : op.val).toFixed(2) + " m" : "";
-    return t(op.type === "G" ? "cbOpG" : op.type === "S" ? "cbOpS" : "cbOpE") + " · " + ax + " · " + v + (op.pv ? " · " + t("cbPropS").replace("{r}", this.propR.toFixed(2)) : "") + " · " + t("cbOpHint");
+    return gl + t(op.type === "G" ? "cbOpG" : op.type === "S" ? "cbOpS" : "cbOpE") + " · " + ax + " · " + v + (op.pv ? " · " + t("cbPropS").replace("{r}", this.propR.toFixed(2)) : "") + " · " + t("cbOpHint");
   }
   // ---------- Seitenleiste ----------
   /* v0.29: aufklappbarer Abschnitt; der Titel ist das erste <h4> im Inhalt (oder title), Zustand bleibt gespeichert */
@@ -654,7 +654,7 @@ export class Bau {
     h += this.sec("parts", this.teileHtml(seg, btn, sl), t("ptH2"), ' <small class="ef-dim">' + teile(m).length + "</small>");
     /* 3. Auswahl und Werkzeuge */
     h += this.sec("tools", seg("cbm", [[1, "cbV"], [2, "cbE"], [3, "cbF"]], this.modus) + '<div class="ef-cbtools">' + btn("loop", "cbLoop", "Strg+R") + btn("ext", "cbExt", "E") + btn("move", "cbMove", "G") + btn("scale", "cbScale", "S") + btn("del", "cbDel", "X") + btn("all", "cbAll", "A") + btn("flip", "cbFlip") + btn("fill", "cbFill", "F") + "</div>" +
-      '<p class="ef-dim ef-cbp">' + t("cbAxis") + "</p>", t("secTools"), ' <small class="ef-dim">' + t("cbN").replace("{n}", this.sel.size) + "</small>");
+      '<p class="ef-dim ef-cbp">' + t("cbAxis") + "</p>", t("secTools"), (this.gleiten ? ' <small class="ef-glon">' + t("cbGlideAn") + "</small>" : "") + ' <small class="ef-dim">' + t("cbN").replace("{n}", this.sel.size) + "</small>");
     /* 4. Fläche und Material */
     const fs = this.modus === 3 ? Array.from(this.sel).map((i) => M.f[i]).filter(Boolean) : [], f0 = fs[0];
     let fh = "";
@@ -762,7 +762,9 @@ export class Bau {
     let h = "<h4>" + t("ptTyp") + "</h4>" + art;
     if (this.achsNur) {   /* Achse festlegen (v0.22.1): Flugzeug ausgeblendet, Achse über vier Regler, danach bestätigen */
       const A = q.ax || achseAuto(q), bb = bodyBox(q), z0 = Math.floor((bb.z0 - 3) * 10) / 10, z1 = Math.ceil((bb.z1 + 3) * 10) / 10, y0 = Math.floor((bb.y0 - 1.5) * 10) / 10, y1 = Math.ceil((bb.y1 + 1.5) * 10) / 10;
-      h += "<h4>" + t("ptAx") + '</h4><p class="ef-cbp">' + t("ptAxHint") + "</p>" + sl("pt.zi", "ptZi", z0, z1, 0.02, A.zi, " m") + sl("pt.zo", "ptZo", z0, z1, 0.02, A.zo, " m") + sl("pt.yi", "ptYi", y0, y1, 0.02, A.yi, " m") + sl("pt.yo", "ptYo", y0, y1, 0.02, A.yo, " m") + '<div class="ef-cbtools">' + btn("ptauto", "ptAuto") + btn("ptfest", "ptFest") + "</div>";
+      const tx = teilXB(q), x0 = Math.floor(Math.max(0, tx[0] - 2) * 10) / 10, x1 = Math.ceil((tx[1] + 2) * 10) / 10;
+      h += "<h4>" + t("ptAx") + '</h4><p class="ef-cbp">' + t("ptAxHint") + "</p>" + sl("pt.zi", "ptZi", z0, z1, 0.02, A.zi, " m") + sl("pt.zo", "ptZo", z0, z1, 0.02, A.zo, " m") + sl("pt.yi", "ptYi", y0, y1, 0.02, A.yi, " m") + sl("pt.yo", "ptYo", y0, y1, 0.02, A.yo, " m") +
+        sl("pt.xi", "ptXi", x0, x1, 0.02, A.xi != null ? A.xi : tx[0], " m") + sl("pt.xo", "ptXo", x0, x1, 0.02, A.xo != null ? A.xo : tx[1], " m") + '<div class="ef-cbtools">' + btn("ptauto", "ptAuto") + btn("ptfest", "ptFest") + "</div>";
       if (steuer) h += this.steuerVor(q.t === "ail" ? "pv.a" : "pv.e", q.t === "ail" ? "ptVorA" : "ptVorE", q.t === "ail" ? this.vorA : this.vorE, q.t === "ail" ? "ptLinks" : "ptRunter", q.t === "ail" ? "ptRechts" : "ptHoch");
       return h;
     }
@@ -853,7 +855,7 @@ export class Bau {
     else if (a === "pttyp") { const q = this.teil; if (q) { this.snap(); q.t = q.t === "flap" ? "brake" : "flap"; q.a = WINKEL_DEF[q.t].slice(); q.s = []; teilPruefen(q); q.n = (q.t === "flap" ? "Klappe " : "Airbrake ") + (+this.ziel.slice(2) + 1); this.fertig(); this.ed.panel(); } }
     else if (a === "ptauto") { const q = this.teil; if (q) { this.snap(); q.ax = achseAuto(q); delete q.ar; this.fertig(); this.ed.panel(); } }
     else if (a === "ptfest") { if (this.teil) { this.snap(); this.achseBestaetigen(); this.fertig(); this.ed.panel(); } }
-    else if (a === "ptedit") { const q = this.teil; if (q) { this.snap(); const A = achseAbs(q); q.ax = { zi: Math.round(A.zi * 100) / 100, zo: Math.round(A.zo * 100) / 100, yi: Math.round(A.yi * 100) / 100, yo: Math.round(A.yo * 100) / 100 }; delete q.ar; this.achsMod = true; this.fertig(); this.ed.panel(); } }
+    else if (a === "ptedit") { const q = this.teil; if (q) { this.snap(); const A = achseAbs(q); q.ax = { zi: Math.round(A.zi * 100) / 100, zo: Math.round(A.zo * 100) / 100, yi: Math.round(A.yi * 100) / 100, yo: Math.round(A.yo * 100) / 100 }; if (A.xi != null) { q.ax.xi = Math.round(A.xi * 100) / 100; q.ax.xo = Math.round(A.xo * 100) / 100; } delete q.ar; this.achsMod = true; this.fertig(); this.ed.panel(); } }
     else if (/^fxs_\d+$/.test(a)) { this.flexSel = +a.slice(4); this.kaefig(); this.ed.panel(); }
     else if (/^fxv_/.test(a)) { this.flexVor = a.slice(4); this.flexVorschau(); this.ed.panel(); }
     else if (a === "fxadd") {
@@ -896,7 +898,7 @@ export class Bau {
     }
     if (k.indexOf("pt.") === 0 || k.indexOf("pv.") === 0) {   /* Klappen und Luftbremsen (v0.22): Achse, Winkel, Vorschau ohne neues Netz */
       if (k === "pv.f") this.vorF = v / 100; else if (k === "pv.b") this.vorB = v / 100; else if (k === "pv.a") this.vorA = v / 100; else if (k === "pv.e") this.vorE = v / 100;
-      else { const q = this.teil; if (!q) return true; if (!this.inputUndo) { this.snap(); this.inputUndo = true; } clearTimeout(this.inT); this.inT = setTimeout(() => { this.inputUndo = false; }, 600); const kk = k.slice(3); if (/^a\d+$/.test(kk)) q.a[+kk.slice(1)] = v; else if (/^s\d+$/.test(kk)) q.s[+kk.slice(1)] = v; else { if (!q.ax) q.ax = achseAuto(q); q.ax[kk] = v; } this.teilObjs.forEach((an) => an.init()); this.kaefig(); this.ed.modellGeaendert(true); }
+      else { const q = this.teil; if (!q) return true; if (!this.inputUndo) { this.snap(); this.inputUndo = true; } clearTimeout(this.inT); this.inT = setTimeout(() => { this.inputUndo = false; }, 600); const kk = k.slice(3); if (/^a\d+$/.test(kk)) q.a[+kk.slice(1)] = v; else if (/^s\d+$/.test(kk)) q.s[+kk.slice(1)] = v; else { if (!q.ax) q.ax = achseAuto(q); if ((kk === "xi" || kk === "xo") && q.ax.xi == null) { const tx = teilXB(q); q.ax.xi = tx[0]; q.ax.xo = tx[1]; } q.ax[kk] = v; } this.teilObjs.forEach((an) => an.init()); this.kaefig(); this.ed.modellGeaendert(true); }
       if (/^pv\./.test(k)) this.ed.root.querySelectorAll('[data-cb="' + k + '"]').forEach((i) => { if (i !== e.target) i.value = v; });   /* Vorschau-Regler gibt es im Panel und im Teil-Fenster */
       this.ed.root.querySelectorAll('[id="cbv-' + k + '"]').forEach((em5) => { em5.textContent = /^pv\./.test(k) ? Math.round(v) + " %" : /^pt\.a/.test(k) ? fmt(v, 0.5) + "°" : /^pt\.s/.test(k) ? fmt(v, 0.01) + " m" : fmt(v, 0.02) + " m"; });
       this.teileVorschau(); return true;
