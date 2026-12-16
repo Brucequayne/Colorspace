@@ -155,7 +155,10 @@ export class Flight {
     this.sb += clamp(this.sbL - this.sb, -dt / 1.2, dt / 1.2);
     this.gear += clamp(this.gearL - this.gear, -dt / d.gearTime, dt / d.gearTime);
     // Luft
-    const vf = va.dot(f), vu = va.dot(u), vl = va.dot(l);
+    /* v0.28.1: Stehen alle Räder am Boden, halten die Reifen seitlich fest: Seitenwind, Seitenböen und Turbulenz schieben das Flugzeug dann nicht seitlich
+       und drehen es nicht in den Wind. Seitlich zählt dann nur die Bewegung über Grund (wie vor v0.28); Auftrieb und Widerstand rechnen weiter mit der Luft. */
+    const allOn = this.legs.length > 0 && this.legs.every((S) => S.on);
+    const vf = va.dot(f), vu = va.dot(u), vl = allOn ? v.dot(l) : va.dot(l);
     const alpha = V > 2 ? Math.atan2(-vu, Math.max(0.5, vf)) / DEG : 0, beta = V > 2 ? Math.atan2(vl, Math.max(0.5, Math.abs(vf))) : 0;
     const st = d.stall - this.flaps * 1.5;
     let c = (alpha + 2) / 10;
@@ -201,7 +204,7 @@ export class Flight {
       const N = Fs, mu = (gr.mu || 1) * 0.62 * this.z.haftung(), vlong = vp.dot(fw), vlat = vp.dot(lat);
       let Fl = -N * 0.012 * clamp(vlong / 0.3, -1, 1);
       if (!nose && ctl.brake > 0) Fl += -clamp(ctl.brake * d.brake * 1000 / 2 * this.z.bremse(), 0, N * mu) * clamp(vlong / 0.25, -1, 1);
-      const Fq = -N * mu * clamp(vlat / 0.35, -1, 1);
+      const Fq = -N * mu * clamp(vlat / 0.08, -1, 1);   /* v0.28.1: steifer Seitengrip (vorher 0,35 m/s Schlupf) – kein Wegrutschen im Stand oder beim Rollen */
       const Ft = (T.Ft || (T.Ft = v3())).copy(u).multiplyScalar(Fs).addScaledVector(fw, Fl).addScaledVector(lat, Fq);
       F.add(Ft); tq.add((T.cr || (T.cr = v3())).crossVectors(r, Ft));
       S.spin += vlong / Lg.R * dt;

@@ -329,3 +329,7 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **`planemesh.js`**: Drehgestell-Gelenk `leg.bog` (Räder mit z-Abstand > 0,3 m), `BOGIE_LUFT`.
 - **`flugzeug.js`**: `hoehenAnteil`, `schubFaktor` ×(1 + 0,2·h), `verbrauchFaktor` ×(1 − 0,2·h); Widerstand weiter mit `schubFaktor0` geeicht.
 - **`atc.js`**: Pistenlänge, „Andere Piste verwenden“ (`waehle`), kleinere Beschriftung im Raum.
+
+## v0.28.1 · Parkposition-Absturz, Wind am Boden
+- **`objekte.js`**: `hoehenRaster(A)` (Zellen 1,5 m, größte Dreieckshöhe, flach < 0,4 m ignoriert, Wände entlang der Kanten); `belegt()` nutzt es für bewegte Körper (`y` gesetzt), der Quader bleibt nur fürs Platzieren (`y == null`). Ohne geladenes Modell: nachladen, solange keine Kollision.
+- **`flight.js`**: `allOn` (alle Räder am Boden) → seitlich Bewegung über Grund statt Luft (kein Seitenwind-Schieben, kein Wetterfahnen-Effekt); Reifen-Seitengrip `vlat / 0.08` statt `/ 0.35`.

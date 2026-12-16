@@ -281,7 +281,11 @@ export class Objekte {
       if (Math.abs(e.x - x) > A.rad + g || Math.abs(e.z - z) > A.rad + g) continue;
       const a = (e.a || 0) * DEGR, dx = x - e.x, dz = z - e.z, lx = dx * Math.cos(a) - dz * Math.sin(a), lz = dx * Math.sin(a) + dz * Math.cos(a), b = A.box;
       if (lx < b[0] - g || lx > b[1] + g || lz < b[3] - g || lz > b[4] + g) continue;
-      if (y == null || y < e.y + b[2]) return true;
+      if (y == null) return true;
+      /* v0.28.1: Kollision mit der echten Form (Höhenraster aus dem Modell) statt mit dem umschließenden Quader. Der Quader einer Halle schließt
+         z. B. Vorplatz und Einbuchtungen mit ein – ein Flugzeug auf einer Parkposition daneben „steckte“ darin und stürzte im Stand ab. */
+      if (A._m) { const hr = A._hr || (A._hr = hoehenRaster(A)); if (y < e.y + hr.at(lx, lz, g)) return true; continue; }
+      if (A.laden) A.laden();   /* Modell noch nicht da: nachladen; bis dahin keine Kollision für bewegte Körper */
     }
     return false;
   }
@@ -291,6 +295,31 @@ export class Objekte {
 
 // ================= Katalog (seit v0.25.1): Noahs erste Objekte, Modelle als .glb in eurofly/assets/objekte/ =================
 // Die alten Assets (Laterne, Bushaltestelle, Box, Autos, Szenen-Helfer …) bleiben im Code, damit alte Maps laden, stehen aber nicht mehr im Editor (alt: true).
+/* Höhenraster eines Katalog-Modells (Zellen 1,5 m): je Zelle die größte Höhe der Dreiecke, die darüber liegen. Flache Teile (unter 0,4 m, z. B. Vorplatz,
+   Markierungen) zählen nicht. Senkrechte Wände (in der Draufsicht fast keine Fläche) markieren die Zellen entlang ihrer Grundlinie. */
+function hoehenRaster(A) {
+  const b = A.box, C = 1.5, x0 = b[0] - C, z0 = b[3] - C, nx = Math.ceil((b[1] - b[0]) / C) + 3, nz = Math.ceil((b[4] - b[3]) / C) + 3, H = new Float32Array(nx * nz);
+  const setz = (i, j, h) => { if (i < 0 || j < 0 || i >= nx || j >= nz) return; const k = j * nx + i; if (h > H[k]) H[k] = h; };
+  A._m.teile.forEach((q) => {
+    const P = q.geo.attributes.position, I = q.geo.index, n = I ? I.count : P.count, gv = (k) => (I ? I.getX(k) : k);
+    for (let t = 0; t + 2 < n; t += 3) {
+      const a = gv(t), bb = gv(t + 1), c = gv(t + 2), ax = P.getX(a), ay = P.getY(a), az = P.getZ(a), bx = P.getX(bb), by = P.getY(bb), bz = P.getZ(bb), cx = P.getX(c), cy = P.getY(c), cz = P.getZ(c);
+      const hmax = Math.max(ay, by, cy); if (hmax < 0.4) continue;
+      const i0 = Math.floor((Math.min(ax, bx, cx) - x0) / C), i1 = Math.floor((Math.max(ax, bx, cx) - x0) / C), j0 = Math.floor((Math.min(az, bz, cz) - z0) / C), j1 = Math.floor((Math.max(az, bz, cz) - z0) / C);
+      const area = (bx - ax) * (cz - az) - (cx - ax) * (bz - az);
+      if (Math.abs(area) < C * C * 0.3 || (i1 - i0 <= 1 && j1 - j0 <= 1)) {   /* Wand oder kleines Dreieck: entlang der Kanten markieren */
+        [[ax, az, bx, bz], [bx, bz, cx, cz], [cx, cz, ax, az]].forEach((s) => { const L = Math.hypot(s[2] - s[0], s[3] - s[1]), N = Math.max(1, Math.ceil(L / (C * 0.5))); for (let k = 0; k <= N; k++) { const u = k / N; setz(Math.floor((s[0] + (s[2] - s[0]) * u - x0) / C), Math.floor((s[1] + (s[3] - s[1]) * u - z0) / C), hmax); } });
+        continue;
+      }
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {   /* Zellmitte im Dreieck (Draufsicht)? */
+        const px = x0 + (i + 0.5) * C, pz = z0 + (j + 0.5) * C;
+        const w0 = ((bx - px) * (cz - pz) - (cx - px) * (bz - pz)) / area, w1 = ((cx - px) * (az - pz) - (ax - px) * (cz - pz)) / area, w2 = 1 - w0 - w1;
+        if (w0 >= -0.15 && w1 >= -0.15 && w2 >= -0.15) setz(i, j, hmax);
+      }
+    }
+  });
+  return { at(lx, lz, g) { const r = Math.ceil((g || 0) / C), ci = Math.floor((lx - x0) / C), cj = Math.floor((lz - z0) / C); let h = 0; for (let j = cj - r; j <= cj + r; j++) for (let i = ci - r; i <= ci + r; i++) if (i >= 0 && j >= 0 && i < nx && j < nz) h = Math.max(h, H[j * nx + i]); return h; } };
+}
 // Je Objekt: box = [x min, x max, Höhe, z min, z max] (m, Boden bei y = 0, vorne = +z), farbe = häufigste Farbe (Fern-Quader). Beides aus der .glb berechnet.
 Object.keys(OBJEKTE).forEach((k) => { OBJEKTE[k].alt = true; });
 const KUB = new THREE.BoxGeometry(1, 1, 1);
