@@ -20,7 +20,19 @@ vec3 wPos(vec2 uv) { vec4 c = vec4(uv * 2.0 - 1.0, dRaw(uv) * 2.0 - 1.0, 1.0); v
 bool isSky(vec2 uv) { return dRaw(uv) >= 0.99999; }
 float dist(vec2 uv) { return isSky(uv) ? uFar : distance(wPos(uv), uCam); }
 float lw1(vec4 L, float d, float h) { if (L.w < 0.5) return 0.0; float v = L.w < 1.5 ? d : h; float s = max(L.z, 0.01); return smoothstep(L.x - s, L.x + s, v) * (1.0 - smoothstep(L.y - s, L.y + s, v)); }
-vec4 lwAt(vec2 uv) {
+/* v0.27.1: Layer-Gewichte aus dem NÄCHSTEN Pixel der Umgebung (Radius ~4 px) statt aus dem eigenen. An Rändern von Vordergrund-Objekten (Flugzeug) liefert der Tiefenpuffer
+   sonst Zwischenwerte aus Flugzeug und Hintergrund; dort griffen die hinteren Layer (Öl, Aquarell …) ins Flugzeug und gaben fransige Pixel. So bleibt der Rand sauber. */
+vec2 nearUv(vec2 uv) {
+  vec2 tx = 4.0 / uRes, best = uv; float bd = dRaw(uv);
+  for (int i = 0; i < 8; i++) {
+    float a = float(i) * 0.7853982; vec2 q = uv + vec2(cos(a), sin(a)) * tx; float d = dRaw(q);
+    if (d < bd) { bd = d; best = q; }
+    q = uv + vec2(cos(a), sin(a)) * tx * 0.5; d = dRaw(q); if (d < bd) { bd = d; best = q; }
+  }
+  return best;
+}
+vec4 lwAt(vec2 uv0) {
+  vec2 uv = nearUv(uv0);
   bool sk = isSky(uv); vec3 p = wPos(uv); float d = sk ? uFar : distance(p, uCam), h = sk ? 1e5 : p.y;
   float a = lw1(uLy[1], d, h), b = lw1(uLy[2], d, h), c = lw1(uLy[3], d, h);
   float w3 = c, w2 = b * (1.0 - c), w1 = a * (1.0 - b) * (1.0 - c); return vec4(1.0 - w1 - w2 - w3, w1, w2, w3);
@@ -261,7 +273,7 @@ void main() {
     if (sharp > 0.0) c = max(c + (c - nb) * sharp * 2.5, 0.0);
     else { vec3 nb2 = (tex(vUv + tx * 1.7) + tex(vUv - tx * 1.7) + tex(vUv + tx * vec2(1.7, -1.7)) + tex(vUv + tx * vec2(-1.7, 1.7))) * 0.25; c = mix(c, (nb + nb2) * 0.5, -sharp); }
   }
-  bool sk = isSky(vUv); vec3 wp = wPos(vUv); float d = sk ? uFar : distance(wp, uCam);
+  vec2 nu = nearUv(vUv); bool sk = isSky(nu); vec3 wp = wPos(nu); float d = sk ? uFar : distance(wp, uCam);   /* Nächster Pixel der Umgebung: sauberer Rand um Vordergrund (v0.27.1) */
   if (uAer > 0.0) c = mix(c, uAerCol, (1.0 - exp(-d / max(uAerD, 1.0))) * uAer);
   if (uHf > 0.0) {
     vec3 dir = normalize(wp - uCam); float acc = 0.0;

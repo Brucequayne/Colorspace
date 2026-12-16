@@ -311,3 +311,6 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **`wasser.js`**: `WATER_DEF` = Noahs Werte (ohne wOn/wY/wBX/wBZ/wBake); Fragment-Shader schreibt `gl_FragDepth` entlang des Sehstrahls um `0.4 + d²·uDB` m nach hinten (`uDB = 3 / (near · 2^24)`) – gegen Tiefen-Streit mit flachem Land knapp über dem Wasser.
 - **`zustand.js`**: Triebwerksverschleiß ×1/5 (`TW_LEER` 0,002, `TW_95` 0,006, `TW_HEISS` 0,2 %/s).
 - **Karte**: `eurofly/maps/MainMap.txt` = MAINMAP 0.16 (Env mit Wasser-Werten).
+
+## v0.27.1 · Sauberer Rand um Vordergrund
+- **`stylepost.js`**: `nearUv()` (nächster Tiefenwert im Umkreis von 4 px); `lwAt()` und die Luftperspektive/der Höhennebel im GRADE-Pass benutzen ihn. Hintergrund-Layer (Art-Styles, Dunst) reichen so nicht mehr in Flugzeug-Kanten.
