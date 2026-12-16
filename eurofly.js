@@ -8,6 +8,8 @@
     "core.js",        // Namensraum, Texte (L2), Speicher (IndexedDB für große Daten), Mathe, Zufall, Rauschen
     "engine.js",      // Renderer, Kamera, Himmel, Sonne/Licht, Nebel, Schatten
     "post.js",        // Look / Nachbearbeitung
+    "stylepost.js",   // Style-Nachbearbeitung (seit v0.26)
+    "style.js",       // Style-System: Daten, Pre-Effekte, Kamera-Look (seit v0.26)
     "terrain.js",     // Gelände (bis 24 × 24 km)
     "road.js",        // Straßen = Landebahnen und Rollwege
     "airport.js",     // Flughäfen: Zonen, Pisten- und Parkplatz-Namen (seit v0.16)
@@ -16,6 +18,8 @@
     "atc.js",         // Flughafen im Flug: Punkte, Info-Fenster, Landeerlaubnis (seit v0.16)
     "junction.js",    // Kreuzungen und Einmündungen
     "contrail.js",   // Kondensstreifen (seit v0.25.6)
+    "replay.js",      // Aufnahme und Replay-Editor (seit v0.26)
+    "styleui.js",     // Style Editor (seit v0.26)
     "veglod.js",      // Low-Detail-Modelle für Bäume und Steine (seit v0.15.5)
     "bauten.js",      // Gebäude-Pinsel: Häuser aus .glb (Stile, Instancing, Kollision)
     "models.js",      // Low-Poly-Modelle: Bäume, Steine, Gras

@@ -19,6 +19,8 @@ import { Atc } from "ef/atc.js";   // Flughafen im Flug (seit v0.16)
 import { JetSound, audioCtx, jetOf, masterOut, setVolume } from "ef/jetsound.js";   // Triebwerk-Sound (seit v0.11)
 import { Zustand, zustandHtml, zustandWarnungen, triebwerkNamen, SINK_CRASH } from "ef/zustand.js";   // Zustand und Verschleiß (seit v0.18)
 import { Contrails, ctStaerke } from "ef/contrail.js";   /* Kondensstreifen (seit v0.25.6) */
+import { Recorder, Replay } from "ef/replay.js";   /* Replay-Editor (seit v0.26) */
+import { StyleEditor } from "ef/styleui.js";   /* Style Editor (seit v0.26) */
 import { verschiebbar, platzieren } from "ef/popup.js";   // frei verschiebbare Fenster (seit v0.18)
 import { istProp, propParams, propOffset, flugzeugAusModell, beinStellen, anzahlTriebwerke, alleTriebwerke, fluegelFlaeche } from "ef/planemesh.js";
 
@@ -50,7 +52,7 @@ export class Flight {
     this.app = app; this.world = app.world; this.eng = app.engine; this.opts = opts || {}; this.inp = app.input;
     this.d = normPlane(this.opts.planeDef || aktuellesFlugzeug());
     this.nEng = Math.max(1, anzahlTriebwerke(this.d.mdl));
-    const P = flugzeugAusModell(this.d, this.eng.renderer); this.P = P; this.M = P.M; this.eng.scene.add(P.group);
+    const P = flugzeugAusModell(this.d, this.eng.renderer); this.P = P; this.M = P.M; this.eng.scene.add(P.group); this.rec = new Recorder(P.legs.length); this.simT = 0;
     // Rest-Szene: weite Sicht für die 24-km-Fläche, Kamera-Nahbereich größer (Tiefenpuffer)
     this.envAlt = Object.assign({}, this.world.env); this.world.setEnv({ view: Math.max(this.world.env.view || 0, 16000), fog: Math.min(this.world.env.fog == null ? 30 : this.world.env.fog, 18) });
     this.nearAlt = this.eng.camera.near; this.eng.camera.near = 0.8; this.eng.camera.updateProjectionMatrix();
@@ -71,10 +73,10 @@ export class Flight {
     this.sndAn = app.settings.efSnd !== false; this.tonStart();
     this.buildUI(); this.atc = new Atc(this); this.reset();
     const c = this.eng.renderer.domElement;
-    this.onDown = (e) => { if (e.button === 2 || e.button === 1) { this.look.drag = { x: e.clientX, y: e.clientY }; e.preventDefault(); } };
-    this.onMove = (e) => { const d = this.look.drag; if (!d) return; this.look.yaw -= (e.clientX - d.x) * 0.006; this.look.pitch = clamp(this.look.pitch + (e.clientY - d.y) * 0.004, -1.2, 1.2); d.x = e.clientX; d.y = e.clientY; this.look.t = 0; };
-    this.onUp = () => { if (this.look.drag) this.look.drag = null; };
-    this.onWheel = (e) => { e.preventDefault(); this.camDist = clamp(this.camDist * Math.exp(e.deltaY * 0.001), 8, 400); };
+    this.onDown = (e) => { if (this.rp && this.rp.down(e)) return; if (e.button === 2 || e.button === 1) { this.look.drag = { x: e.clientX, y: e.clientY }; e.preventDefault(); } };
+    this.onMove = (e) => { if (this.rp && this.rp.drag) { this.rp.move(e); return; } const d = this.look.drag; if (!d) return; this.look.yaw -= (e.clientX - d.x) * 0.006; this.look.pitch = clamp(this.look.pitch + (e.clientY - d.y) * 0.004, -1.2, 1.2); d.x = e.clientX; d.y = e.clientY; this.look.t = 0; };
+    this.onUp = () => { if (this.rp) this.rp.up(); if (this.look.drag) this.look.drag = null; };
+    this.onWheel = (e) => { e.preventDefault(); if (this.rp) { this.rp.wheel(e); return; } this.camDist = clamp(this.camDist * Math.exp(e.deltaY * 0.001), 8, 400); };
     this.onCtx = (e) => e.preventDefault();
     c.addEventListener("pointerdown", this.onDown); window.addEventListener("pointermove", this.onMove); window.addEventListener("pointerup", this.onUp); c.addEventListener("wheel", this.onWheel, { passive: false }); c.addEventListener("contextmenu", this.onCtx);
   }
@@ -105,7 +107,7 @@ export class Flight {
     this.thr = 0; this.revOk = false; this.revDep = 0; this.alleRaeder = true; this.n = 0; this.flapI = 0; this.flaps = 0; this.sbL = 0; this.sb = 0; this.gearL = 1; this.gear = 1; this.brakes = 0;
     this.fuel = this.fuelSet != null ? this.fuelSet : this.d.tank * clamp(this.d.fuelStart, 1, 100) / 100; this.crashed = false; this.air = false; this.airT = 0; this.hold = null; if (!this.ap) this.ap = { on: false, spd: 400, hdg: 0, alt: 1000, set: false }; this.ap.on = false; this.yIn = 0; this.rIn = 0; this.pIn = 0;
     this.legs = this.P.legs.map(() => ({ c: 0, cd: 0, on: false, spin: 0, steer: 0 }));
-    if (this.ct) this.ct.clear(); this.root.querySelector(".ef-crash").hidden = true; this.P.group.visible = true; if (this.atc) this.atc.reset();
+    if (this.ct) this.ct.clear(); if (this.rec) this.rec.clear(); this.root.querySelector(".ef-crash").hidden = true; this.P.group.visible = true; if (this.atc) this.atc.reset();
     for (let i = 0; i < 240; i++) this.schritt(1 / 240, { pitch: 0, roll: 0, yaw: 0, brake: 1 });   // einfedern lassen
     this.v.set(0, 0, 0); this.w.set(0, 0, 0); this.sinkMax = 0; this.hebel();
   }
@@ -304,6 +306,7 @@ export class Flight {
   }
   key(e) {
     if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && e.target.type !== "range") return false;
+    if (this.rp) return this.rp.key(e);
     const c = e.code;
     if (c === "Escape") { this.pause(!this.paused); return true; }
     if (this.paused) return false;
@@ -330,7 +333,7 @@ export class Flight {
       '<div class="ef-vol"><button data-fp="vol" title="' + t("volT") + '">🔊</button><div class="ef-volsl" hidden><input type="range" data-vol min="0" max="100" step="1"><em></em></div></div>' +
       '<button class="ef-gwbtn ef-zsbtn" data-fp="zs">' + t("zsBtn") + '</button><div class="ef-zspan" hidden><h4>' + t("zsTitle") + '</h4><div class="ef-zsbody"></div><div class="ef-zsfoot"><button data-fp="zswart">' + t("zsService") + '</button><p class="ef-dim">' + t("zsServiceHint") + '</p></div></div>' +
       '<div class="ef-crash" hidden><h2>' + t("fCrash") + "</h2><p>" + t("fCrashT") + "</p></div>" +
-      '<div class="ef-fpause" hidden><div><h2>' + t("fPause") + '</h2><button data-fp="go" class="ef-pri">' + t("fGo") + '</button><button data-fp="restart">' + t("fRestart") + '</button><button data-fp="planes">' + t("fPlanes") + '</button><button data-fp="editor">' + t("fEditor") + '</button><button data-fp="menu">' + t("fMenu") + "</button></div></div>";
+      '<div class="ef-fpause" hidden><div><h2>' + t("fPause") + '</h2><button data-fp="go" class="ef-pri">' + t("fGo") + '</button><button data-fp="replay">' + t("rpBtn") + '</button><button data-fp="restart">' + t("fRestart") + '</button><button data-fp="planes">' + t("fPlanes") + '</button><button data-fp="editor">' + t("fEditor") + '</button><button data-fp="menu">' + t("fMenu") + "</button></div></div>";
     this.app.ui.appendChild(r);
     this.cv = r.querySelector(".ef-pfd"); this.cx = this.cv.getContext("2d");
     verschiebbar(r.querySelector(".ef-gwpan"), "h4", "gw"); verschiebbar(r.querySelector(".ef-zspan"), "h4", "zs"); verschiebbar(r.querySelector(".ef-appan"), "h4", "ap");   /* geöffnete Fenster lassen sich an der Kopfzeile verschieben (v0.18) */
@@ -342,6 +345,7 @@ export class Flight {
       if (a === "aptog") { this.apSchalten(); return; }
       if (a === "vol") { const q = r.querySelector(".ef-volsl"); q.hidden = !q.hidden; return; }
       if (a === "zswart") { if (!this.air && this.v.length() < 1 && !this.crashed) { this.z.wartung(); this.zsPanel(true); } return; }
+      if (a === "replay") { this.replayStart(); return; }
       if (a === "go") this.pause(false); else if (a === "restart") { this.pause(false); this.reset(); } else if (a === "planes") this.app.go("planes"); else if (a === "editor") this.app.go("editor"); else if (a === "menu") this.app.go("menu");
     });
     {   /* Lautstärke (v0.25.5) */
@@ -424,6 +428,16 @@ export class Flight {
     ctl.pitch = clamp((gT - this.gamma) * 4, -0.7, 0.7);
     /* Schub: Geschwindigkeitsfehler → Hebel (langsam nachführen) */
     const e = A.spd - ias; this.thr = clamp(this.thr + clamp(e * 0.0012, -0.12, 0.12) * dt * 3, 0, 1); this.revOk = false; this.hebel();
+  }
+  // Replay (v0.26): aus dem Pausenmenü
+  replayStart() {
+    if (!this.rec || this.rec.n < 10) { this.toast(t("rpNone")); return; }
+    if (!this.app.styleEditor) this.app.styleEditor = new StyleEditor(this.app);
+    this.rp = new Replay(this);
+  }
+  replayEnde() {
+    if (!this.rp) return; if (this.app.styleEditor) this.app.styleEditor.toggle(false);
+    this.rp.ende(); this.rp = null; this.pause(true);
   }
   // Zustands-Fenster (v0.18): Werte aller Teile; Wartung nur im Stand
   zsPanel(neu) {
@@ -516,9 +530,11 @@ export class Flight {
   // ---------- Schleife ----------
   update(dt) {
     this.dtAnz = Math.min(dt, 0.1);
+    if (this.rp) { this.rp.update(Math.min(dt, 0.1)); return; }
     if (!this.paused) {
       const ctl = this.steuer(dt); this.brakes = ctl.brake;
       if (!this.crashed) { const h = dt / SUB; for (let i = 0; i < SUB; i++) this.schritt(h, ctl); }
+      this.simT += dt; this.rec.push(this.simT, this);   /* Aufnahme fürs Replay (v0.26) */
       if (this.td && this.td.age >= 0.35) this.tdAuswerten();
       {   /* Verschleiß (v0.18): Leistung N1, rollende Hauptfahrwerke bremsen */
         const run = this.fuel > 0 && !this.crashed, idl = this.d.idle / 100, rolling = this.legs.some((S, i) => S.on && !this.P.legs[i].nose) && this.v.length() > 0.5;
@@ -528,10 +544,18 @@ export class Flight {
       const kmh = this.v.length() * 3.6, sMax = lerp(this.d.steer, this.d.steerFast, clamp((kmh - 10) / 50, 0, 1)) * DEG;
       this.legs.forEach((S, i) => { if (this.P.legs[i].nose) S.steer = -ctl.yaw * sMax; });
     }
-    // Darstellung
+    this.darstellen(dt, this.paused ? 0 : (this.dtAnz || 0.016));
+    this.kameraStellen(dt); this.ton(); this.quietschen();
+    if (!this.paused) this.atc.update(dt);
+    this.anzeigen();
+    if (this.gwAuf && (this.gwT = (this.gwT || 0) + dt) > 0.5) { this.gwT = 0; this.gwPanel(false); }
+    if (this.zsAuf && (this.zsT = (this.zsT || 0) + dt) > 0.25) { this.zsT = 0; this.zsPanel(false); }
+  }
+  /* Darstellung des Flugzeugs (Lage, Fans, Klappen, Federung, Kondensstreifen); auch vom Replay benutzt (v0.26) */
+  darstellen(dt, ctDt) {
     const P = this.P, q = this.q;
     P.group.position.copy(this.p); P.group.quaternion.copy(q);
-    if (this.ct) { this.ctLoc.forEach((l, i) => this.ctPos[i].copy(l).applyQuaternion(q).add(this.p)); this.ct.update(this.paused ? 0 : (this.dtAnz || 0.016), this.ctPos, ctStaerke(this.p.y), this.fuel > 0 && !this.crashed && this.n > 0.25); }
+    if (this.ct) { this.ctLoc.forEach((l, i) => this.ctPos[i].copy(l).applyQuaternion(q).add(this.p)); this.ct.update(ctDt, this.ctPos, ctStaerke(this.p.y), this.fuel > 0 && !this.crashed && this.n > 0.25); }
     if (P.fans && P.fans.length) {   /* Turbinen-Fans drehen (seit v0.15.4): Drehzahl folgt dem Triebwerk; bei hoher Drehzahl gedeckelt, sonst „rückwärts“ durch das Bildtempo */
       const wf = this.fuel > 0 && !this.crashed ? 1.5 + 13 * this.n : 0; this.fanW = (this.fanW || 0) + (wf - (this.fanW || 0)) * Math.min(1, dt * (wf > this.fanW ? 0.7 : 0.35));
       P.fans.forEach((F) => { F.a += F.dir * this.fanW * dt; F.node.rotation.z = F.a; });
@@ -548,12 +572,8 @@ export class Flight {
     P.legs.forEach((L, i) => { const S = this.legs[i]; if (!S.on) S.c = Math.max(0, S.c - dt * 0.6); beinStellen(L, Math.min(S.c, L.nose ? this.d.travelNose : this.d.travelMain), 1 - this.gear, S.steer, S.spin); });
     this.fwdFlat = (this.fwdFlat || v3()).set(0, 0, 1).applyQuaternion(q); this.fwdFlat.y = 0; if (this.fwdFlat.lengthSq() < 1e-6) this.fwdFlat.set(0, 0, 1); this.fwdFlat.normalize();
     this.hoehe = Math.max(0, this.p.y - this.M.cg[1] - this.world.ground(this.p.x, this.p.z, this.tmp.gh || (this.tmp.gh = {})).h);
-    this.kameraStellen(dt); this.ton(); this.quietschen();
-    if (!this.paused) this.atc.update(dt);
-    this.anzeigen();
-    if (this.gwAuf && (this.gwT = (this.gwT || 0) + dt) > 0.5) { this.gwT = 0; this.gwPanel(false); }
-    if (this.zsAuf && (this.zsT = (this.zsT || 0) + dt) > 0.25) { this.zsT = 0; this.zsPanel(false); }
   }
+
   kameraStellen(dt) {
     const cam = this.eng.camera, q = this.q, L = this.look;   /* seit v0.11: der eingestellte Blick bleibt, kein automatisches Zurückdrehen (Pos1 = zurück) */
     if (this.camMode === 1) {   // Cockpit: vorne oben im Rumpf, Blick in Flugrichtung
@@ -575,6 +595,7 @@ export class Flight {
       if (cam.fov !== 55) { cam.fov = 55; cam.updateProjectionMatrix(); }
     }
     this.eng.focus(this.p);
+    if (this.eng.style) this.eng.style.ctx.fokus = cam.position.distanceTo(this.p);
   }
   // Triebwerk-Sound: Fan-Drehzahl (n), Umkehrschub, Fahrtwind, Cockpit gedämpft
   /* Abstand Kamera ↔ Flugzeug (seit v0.15.2): Sound sitzt am Flugzeug. Beim Standard-Abstand wie bisher, weiter weg leiser (1/Abstand)
@@ -589,6 +610,7 @@ export class Flight {
     this.js.set(this.fuel > 0 && !this.crashed ? this.n : 0, this.sndAn && !this.paused && !this.crashed, { rev: this.revDep, wind: 0, kabine: this.camMode === 1, pegel: A.k, lp: A.lp });
   }
   dispose() {
+    if (this.rp) { if (this.rp.ui) this.rp.ui.remove(); this.rp = null; } if (this.app.styleEditor) this.app.styleEditor.toggle(false);
     if (this.ct) { this.ct.dispose(); this.ct = null; }
     const c = this.eng.renderer.domElement; c.removeEventListener("pointerdown", this.onDown); window.removeEventListener("pointermove", this.onMove); window.removeEventListener("pointerup", this.onUp); c.removeEventListener("wheel", this.onWheel); c.removeEventListener("contextmenu", this.onCtx);
     this.z.speichern(true); this.atc.dispose(); this.tonStop(); this.eng.scene.remove(this.P.group); this.world.setEnv({ view: this.envAlt.view, fog: this.envAlt.fog });

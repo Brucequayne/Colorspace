@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { clamp, lerp, DEG } from "ef/core.js";
 import { LookPass } from "ef/post.js";
+import { StyleSystem } from "ef/style.js";   /* Style-System (seit v0.26) */
 
 const C = (h) => new THREE.Color(h);
 // Schatten-Stufen (seit Raycrr v0.17.2). map = Auflösung der Schattenkarte, half = halbe Breite des Schattenbereichs (m), nb = Versatz gegen Flimmern,
@@ -130,7 +131,7 @@ export class Engine {
     if (this.flareVis < 0.01) return false;
     const asp = c.aspect; this.flareCam.left = -asp; this.flareCam.right = asp; this.flareCam.updateProjectionMatrix();
     const sx = v.x * asp, sy = v.y;
-    this.flares.forEach((f) => { const k = 1 - f.t; f.m.position.set(sx * k, sy * k, 0); f.m.scale.setScalar(f.s); f.m.material.opacity = f.o * this.flareVis; });
+    this.flares.forEach((f) => { const k = 1 - f.t; f.m.position.set(sx * k, sy * k, 0); f.m.scale.setScalar(f.s); f.m.material.opacity = f.o * this.flareVis * (this.flareK == null ? 1 : this.flareK); });
     return true;
   }
   quality(q) {
@@ -216,6 +217,9 @@ export class Engine {
   }
   render() {
     this.place(); const r = this.renderer;
+    if (!this.style) this.style = new StyleSystem(this);
+    if (this.style.aktiv()) { this.style.render(); if (this.flare()) { r.autoClear = false; r.clearDepth(); r.render(this.flareScene, this.flareCam); r.autoClear = true; } return; }
+    this.flareK = 1;
     if (this.look) { this.renderLook(); if (this.flare()) { r.autoClear = false; r.clearDepth(); r.render(this.flareScene, this.flareCam); r.autoClear = true; } return; }
     if (this.lookPass) this.lookPass.hasPrev = false;
     if (this.dof) { this.renderDOF(); return; }
@@ -224,7 +228,7 @@ export class Engine {
   }
   dispose() {
     this.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach((m) => m.dispose()); });
-    if (this.dofRT) { this.dofRT.dispose(); this.dofRT.depthTexture.dispose(); } if (this.dofOut) this.dofOut.dispose(); if (this.lookPass) this.lookPass.dispose();
+    if (this.dofRT) { this.dofRT.dispose(); this.dofRT.depthTexture.dispose(); } if (this.dofOut) this.dofOut.dispose(); if (this.lookPass) this.lookPass.dispose(); if (this.style) this.style.dispose();
     this.renderer.dispose(); this.renderer.domElement.remove();
   }
 }
