@@ -25,7 +25,7 @@ export class World {
     this.terrain = new Terrain();
     this.roads = []; this.roadGroup = new THREE.Group();
     this.airports = []; this.apInfo = []; this.apGroup = new THREE.Group(); this.roadGroup.add(this.apGroup);   // Flughafen-Zonen, Auswertung, aufgemalte Nummern (v0.16)
-    this.water = new Wasser(engine, this.roadGroup); this.stadt = new Stadt(this); this.roadGroup.add(this.stadt.group); this.terrain.onRebuild = () => this.stadt.dirty();   /* kosmetische Städte (v0.17) */
+    this.water = new Wasser(engine, this.roadGroup); this.water.hAt = (x, z) => this.terrain.heightAt(x, z); this.stadt = new Stadt(this); this.roadGroup.add(this.stadt.group); this.terrain.onRebuild = () => { this.stadt.dirty(); this.water.dirty(); };   /* kosmetische Städte (v0.17) */
     this.junctions = []; [this.jmesh, this.jwmesh] = junctionMeshes(); this.roadGroup.add(this.jmesh); this.roadGroup.add(this.jwmesh);   // Kreuzungen (seit v0.19.8)
     this.veg = new Vegetation(this);
     this.bauten = new Bauten(this);
@@ -170,7 +170,7 @@ export class World {
     this.roadChanged(); this.bauten.dirty = true;
   }
   rebuildAll() { this.veg.proc.reset(); this.zonePatches(); this.buildRoads(); this.terrain.recalc(); this.terrain.rebuild(); this.veg.rebuildGrid(); this.veg.refresh(true); this.setEnv(); this.bauten.dirty = true; }
-  update(dt) { this.ledT = (this.ledT || 0) + dt; ledTick(this.ledT); if (this.terrain.update) { const f = this.focus || this.engine.camera.position; this.terrain.update(f.x, f.z, this.env.view || 16000, !!this.allTiles, 6); }   /* Kachel-Netze nach Kamera (v0.20) */
+  update(dt) { this.ledT = (this.ledT || 0) + dt; ledTick(this.ledT); this.water.tick(dt, this.engine.camera.position); if (this.terrain.update) { const f = this.focus || this.engine.camera.position; this.terrain.update(f.x, f.z, this.env.view || 16000, !!this.allTiles, 6); }   /* Kachel-Netze nach Kamera (v0.20) */
     this.veg.update(dt, this.env.wind / 100, this.env.windDir); this.veg.cull(this.engine.camera.position); this.houses.forEach((h) => h.update(dt, this.sensor)); this.bauten.update(); this.objs.lod(this.engine.camera.position); }
   // road = Hauptstrecke (für ältere Versionen), roads = alle Straßen
   toJSON() { const rs = this.roads.filter((r) => r.pts.length > 1); return { v: 1, std: this.std || undefined, name: this.name, env: this.env, terrain: this.tiled ? undefined : this.terrain.toJSON(), welt: this.tiled ? this.terrain.toJSON() : undefined, road: this.road.toJSON(), roads: rs.map((r) => r.toJSON()), veg: this.veg.toJSON(), objs: this.objs.toJSON(), houses: this.houses.map((h) => houseOut(h.e)), bauten: this.bauten.count() ? this.bauten.toJSON() : undefined, airports: this.airports.length ? this.airports.map(airportOut) : undefined, stadt: this.stadt.isEmpty() ? undefined : this.stadt.toJSON(), race: raceOut(this.race) }; }
@@ -194,18 +194,18 @@ export class World {
   toTiled() {
     if (this.tiled) return this.terrain;
     const T0 = this.terrain, vis = T0.group.visible; this.engine.scene.remove(T0.group); T0.chunks.forEach((c) => c.m.geometry.dispose()); T0.mat.dispose();
-    const W = this.terrain = new Welt((x, z, b, c) => this.carve(x, z, b, c), () => this.stadt.dirty()); W.waterU.value = this.env.wOn ? +this.env.wY || 0 : -1e9; W.group.visible = vis; this.engine.scene.add(W.group); return W;
+    const W = this.terrain = new Welt((x, z, b, c) => this.carve(x, z, b, c), () => { this.stadt.dirty(); this.water.dirty(); }); W.waterU.value = this.env.wOn ? +this.env.wY || 0 : -1e9; W.group.visible = vis; this.engine.scene.add(W.group); return W;
   }
   toSingle(size, res) {
     if (!this.tiled) return;
     const W = this.terrain, vis = W.group.visible; this.engine.scene.remove(W.group); W.leeren();
-    const T = this.terrain = new Terrain(size || MAP_STD, res || MAP_STD / 4); T.carve = (x, z, b, c) => this.carve(x, z, b, c); T.onRebuild = () => this.stadt.dirty(); T.waterU.value = this.env.wOn ? +this.env.wY || 0 : -1e9; T.group.visible = vis; this.engine.scene.add(T.group);
+    const T = this.terrain = new Terrain(size || MAP_STD, res || MAP_STD / 4); T.carve = (x, z, b, c) => this.carve(x, z, b, c); T.onRebuild = () => { this.stadt.dirty(); this.water.dirty(); }; T.waterU.value = this.env.wOn ? +this.env.wY || 0 : -1e9; T.group.visible = vis; this.engine.scene.add(T.group);
   }
   setTerrain(size, res) {
     if (this.tiled) this.toSingle(size, res);
     const T0 = this.terrain; if (T0.size === size && T0.res === res) return false;
     const vis = T0.group.visible; this.engine.scene.remove(T0.group); T0.chunks.forEach((c) => c.m.geometry.dispose()); T0.mat.dispose();
-    const T = this.terrain = new Terrain(size, res); T.carve = (x, z, b, c) => this.carve(x, z, b, c); T.onRebuild = () => this.stadt.dirty(); T.waterU.value = this.env.wOn ? +this.env.wY || 0 : -1e9; T.group.visible = vis; this.engine.scene.add(T.group);
+    const T = this.terrain = new Terrain(size, res); T.carve = (x, z, b, c) => this.carve(x, z, b, c); T.onRebuild = () => { this.stadt.dirty(); this.water.dirty(); }; T.waterU.value = this.env.wOn ? +this.env.wY || 0 : -1e9; T.group.visible = vis; this.engine.scene.add(T.group);
     return true;
   }
   // Leere Fläche (size in Metern, seit v0.17.1; ohne Angabe die bisherige Größe)

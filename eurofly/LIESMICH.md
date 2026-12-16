@@ -287,3 +287,13 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **`standardflugzeuge.js`**: neue id `ef-std-3` (nur `mdl` neu, Sound `snd` unverändert), ersetzt „TESTFLUGZEUG“ in der Liste.
 - **`maps/MainMap.txt`** = MAINMAP 0.15.
 - **`veglod.js`**: `nadelGruen()` für die LODs von Tanne und Kiefer: Sättigung × `NADEL_SAT` (0,5), Helligkeit × `NADEL_HELL` (0,8).
+
+## v0.25.6: Contrails, Wasser (Spiegelung, Schaum, Wellen)
+- **`contrail.js`** (neu, in `eurofly.js` in der Modulliste): `Contrails` = Ring-Puffer (7000) aus Billboard-Quads (`InstancedBufferGeometry`, alles im Shader). `ctStaerke(h)` linear von `CT_AB` = 1000 m (0) bis `CT_VOLL` = 11000 m (1) über Meeresspiegel (`p.y`). Stärke steuert Dichte (Abstand 14 → 6 m), Lebensdauer (14 → 64 s), Größe und Alpha. `flight.js`: `ctLoc` (Auslass je Triebwerk: `alleTriebwerke` − `cg`, 2,2·`engR` nach hinten; Propeller-Flugzeuge leer), Update nach dem Positionsabgleich, `clear()` bei `reset()`.
+- **`wasser.js`** neu geschrieben: `WATER_DEF` (alle Felder, `WATER_KEYS` für den Export).
+  - Spiegelung: `bake(x, z)` rendert per `CubeCamera` (Auflösung `wBakeRes`) Himmel und Landschaft von (x, Wasserhöhe+3, z) mit Wasser und Sonnenscheibe ausgeblendet; der Shader liest `textureCube(uEnv, R)`. Auto-Backen 3,5 s nach dem ersten Sichtbarwerden (an `wBX/wBZ` oder der Kamera), neu per `requestBake` (Editor-Knopf, Auflösungswechsel).
+  - Küstenschaum: Uferkarte `uShore` (1024², 6144 m Fenster um die Kamera, Half-Float, Wert = Gelände − Wasserhöhe, −16…48 m), gefüllt in `tick()` zeilenweise (96 Zeilen/Bild); neu bei Kamera > 1500 m aus der Mitte oder `dirty()` (Gelände geändert, `world.js`: `onRebuild`). Im Shader: Abstand zum Ufer = Tiefe / Neigung; Schaumlinien (`fract`), Körnung (fbm), Kante, Flachwasser-Aufhellung.
+  - Fake-Wellen: 5 Sinus-Wellen + 2 Rausch-Ebenen + feines Kräuseln → Normale `N`; verzerrt Spiegel-Lookup, Sonnenglanz und Helligkeit.
+  - Hinweis: `THREE.UniformsUtils.merge` klont Texturen, deshalb wird `uShore` danach neu gesetzt.
+- **`editor.js`**: Umgebung-Reiter mit Abschnitten Spiegelung / Fake-Wellen / Küstenschaum (Schlüssel `wx_<Feld>`), Knöpfe „Spiegelung jetzt backen“, „Wasser-Einstellungen exportieren“ (JSON `EuroFly_Wasser_Einstellungen.json`), „Wasser zurücksetzen“.
+- **`world.js`**: `water.hAt`, `water.tick(dt, cam)` in `update`, `water.dirty()` bei Geländeänderung.

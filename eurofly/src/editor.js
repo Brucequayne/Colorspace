@@ -10,7 +10,7 @@ import { spielAuto, farbName, SPIELAUTOS } from "ef/spielautos.js";
 import { GateMarkers, gateAt, normRace, raceOk } from "ef/race.js";   // Rennstrecke (seit Raycrr v0.12)
 import { download, loadText, autosave, loadStandard, STD_MAP, STD_FILE } from "ef/sceneio.js";
 import { inPoly, KINDS, textSprite } from "ef/airport.js";   // Flughäfen (seit v0.16)
-import { WATER_DEF } from "ef/wasser.js";   // Wasserspiegel (seit v0.17.6)
+import { WATER_DEF, WATER_KEYS } from "ef/wasser.js";   // Wasserspiegel (seit v0.17.6)
 import { ImportUI } from "ef/importui.js";   /* Gelände-Import aus Höhenkarte + Biome-Maske (seit v0.19) */
 import { StadtUI } from "ef/stadtui.js";   // Infrastruktur- und Stadtflächen-Werkzeug (seit v0.17)
 import { HOUSES } from "ef/haeuser.js";
@@ -114,6 +114,18 @@ addTexts({
 // Vorschau-Farben (Palette): Stein = auf dem Gelände, Stahlblau = aufgeschüttet/schwebt, Koralle = im Boden, Petrol = Brücke, Gelb = kreuzt zu niedrig
 const GC = { on: "#C6C5B9", up: "#4A6D7C", down: "#ED6A5E", br: "#62929E", x: "#F2C14E" };
 const GCc = {}; Object.keys(GC).forEach((k) => { GCc[k] = new THREE.Color(GC[k]); });
+addTexts({
+  wxRefl: L2("Spiegelung (gebacken)", "Reflection (baked)"), wxBake: L2("Gebackene Spiegelung verwenden", "Use baked reflection"), wxBakeBtn: L2("Spiegelung jetzt backen (an der Kamera)", "Bake reflection now (at the camera)"),
+  wxBakeRes: L2("Auflösung der Spiegelung", "Reflection resolution"), wxBakeNote: L2("Die Spiegelung wird einmal gerendert (Himmel und Landschaft um die Kamera) und dann nur noch abgespielt, das spart Leistung. Nach Änderungen an Gelände, Pflanzen oder Tageszeit neu backen. Der Backpunkt wird in der Map gespeichert.", "The reflection is rendered once (sky and landscape around the camera) and then only played back to save performance. Bake again after changes to terrain, plants or time of day. The bake point is saved in the map."),
+  wxBaked: L2("Gebacken bei x {x}, z {z}", "Baked at x {x}, z {z}"),
+  wxWaves: L2("Fake-Wellen (Fläche bleibt eben)", "Fake waves (surface stays flat)"), wxAmp: L2("Stärke", "Strength"), wxLen: L2("Wellenlänge", "Wavelength"), wxSpd: L2("Tempo", "Speed"), wxDir: L2("Richtung", "Direction"), wxChop: L2("Unruhe (Chaos)", "Choppiness"),
+  wxDet: L2("Feines Kräuseln", "Fine ripples"), wxFade: L2("Ausblenden mit Entfernung", "Fade with distance"), wxTint: L2("Helligkeits-Variation", "Brightness variation"),
+  wxFoam: L2("Küstenschaum", "Coast foam"), wxFmOn: L2("Schaum an Küsten", "Foam on coasts"), wxFmW: L2("Breite des Schaums", "Foam width"), wxFmStr: L2("Stärke des Schaums", "Foam strength"), wxFmLen: L2("Abstand der Schaumlinien", "Spacing of foam lines"),
+  wxFmSpd: L2("Tempo der Schaumlinien", "Speed of foam lines"), wxFmNoise: L2("Körnung (Größe der Flecken)", "Grain (blob size)"), wxFmEdge: L2("Schaumkante am Ufer", "Shore edge foam"), wxFmCol: L2("Schaumfarbe", "Foam colour"),
+  wxFmFade: L2("Sichtweite des Schaums", "Foam visibility range"), wxFmShallow: L2("Flachwasser aufhellen", "Lighten shallow water"),
+  wxExp: L2("Wasser-Einstellungen exportieren", "Export water settings"), wxReset: L2("Wasser zurücksetzen", "Reset water"), wxExpDone: L2("Wasser-Einstellungen exportiert: {f}", "Water settings exported: {f}"),
+  wxNote: L2("Der Schaum folgt der Küste in einem Fenster von 6 km um die Kamera. Ändere ich etwas am Gelände, rechnet er sich nach einem Moment neu.", "The foam follows the coast in a 6 km window around the camera. After terrain edits it recalculates after a moment.")
+});
 addTexts({
   tAirport: L2("FLUGHAFEN", "AIRPORT"), apNew: L2("+ Neue Zone", "+ New zone"), apNewOn: L2("Zone zeichnen … (Esc bricht ab)", "Drawing zone … (Esc cancels)"),
   apHelp: L2("Markiert Gelände als Flughafen. „Neue Zone“ wählen, Punkte setzen; Klick auf den ersten Punkt, Enter oder Rechtsklick schließt die Zone. Sonst wählt ein Klick in eine Zone sie aus, ihre Punkte lassen sich ziehen. Pisten (Mitte in der Zone) und Parkspots (freies Ende in der Zone) darin werden automatisch benannt und nummeriert.", "Marks terrain as an airport. Choose “New zone” and place points; clicking the first point, Enter or right click closes the zone. Otherwise a click inside a zone selects it and its points can be dragged. Runways (centre inside the zone) and parking stands (free end inside the zone) are named and numbered automatically."),
@@ -282,7 +294,15 @@ export class Editor {
       const E = w.env, WD = Object.assign({}, WATER_DEF, E);
       h = "<h3>" + t("tEnv") + "</h3>" + sl("etime", t("envTime"), 0, 24, 0.25, E.time, " h") + sl("efog", t("envFog"), 0, 100, 1, E.fog, " %") + sl("eview", t("envView"), 4000, 40000, 500, E.view, " m") +
         sl("ewind", t("envWind"), 0, 100, 1, E.wind, " %") + sl("ewdir", t("envWindDir"), 0, 359, 1, E.windDir, "°") +
-        "<h4>" + t("envWater") + "</h4>" + chk("ewon", t("envWOn"), WD.wOn) + '<label class="ef-row"><span>' + t("envWY") + '</span><input type="number" step="0.5" data-k="ewy" value="' + WD.wY + '"></label>' + '<label class="ef-row"><span>' + t("envWC") + '</span><input type="color" data-k="ewc" value="' + esc(WD.wCol) + '"></label>' + sl("ewr", t("envWR"), 0, 100, 1, WD.wRef, " %") + '<p class="ef-dim">' + t("envWNote") + "</p>" + '<p class="ef-dim">' + t("envNote") + "</p>";
+        "<h4>" + t("envWater") + "</h4>" + chk("ewon", t("envWOn"), WD.wOn) + '<label class="ef-row"><span>' + t("envWY") + '</span><input type="number" step="0.5" data-k="ewy" value="' + WD.wY + '"></label>' + '<label class="ef-row"><span>' + t("envWC") + '</span><input type="color" data-k="ewc" value="' + esc(WD.wCol) + '"></label>' + sl("ewr", t("envWR"), 0, 100, 1, WD.wRef, " %") + '<p class="ef-dim">' + t("envWNote") + "</p>" +
+        "<h4>" + t("wxRefl") + "</h4>" + chk("wx_wBake", t("wxBake"), WD.wBake) + '<label class="ef-row"><span>' + t("wxBakeRes") + '</span><select data-k="wx_wBakeRes">' + [256, 512, 1024, 2048].map((r) => '<option value="' + r + '"' + (+WD.wBakeRes === r ? " selected" : "") + ">" + r + "</option>").join("") + "</select></label>" +
+        '<div class="ef-btns"><button data-e="wbake">' + t("wxBakeBtn") + '</button></div><p class="ef-dim" id="ef-wbaked">' + (WD.wBX != null ? fmt(t("wxBaked"), { x: Math.round(WD.wBX), z: Math.round(WD.wBZ) }) : "") + "</p><p class=\"ef-dim\">" + t("wxBakeNote") + "</p>" +
+        "<h4>" + t("wxWaves") + "</h4>" + sl("wx_wvAmp", t("wxAmp"), 0, 100, 1, WD.wvAmp, " %") + sl("wx_wvLen", t("wxLen"), 2, 200, 1, WD.wvLen, " m") + sl("wx_wvSpd", t("wxSpd"), 0, 300, 5, WD.wvSpd, " %") + sl("wx_wvDir", t("wxDir"), 0, 359, 1, WD.wvDir, "°") +
+        sl("wx_wvChop", t("wxChop"), 0, 100, 1, WD.wvChop, " %") + sl("wx_wvDet", t("wxDet"), 0, 100, 1, WD.wvDet, " %") + sl("wx_wvFade", t("wxFade"), 200, 20000, 100, WD.wvFade, " m") + sl("wx_wvTint", t("wxTint"), 0, 100, 1, WD.wvTint, " %") +
+        "<h4>" + t("wxFoam") + "</h4>" + chk("wx_fmOn", t("wxFmOn"), WD.fmOn) + sl("wx_fmW", t("wxFmW"), 0, 120, 1, WD.fmW, " m") + sl("wx_fmStr", t("wxFmStr"), 0, 100, 1, WD.fmStr, " %") + sl("wx_fmLen", t("wxFmLen"), 2, 60, 0.5, WD.fmLen, " m") + sl("wx_fmSpd", t("wxFmSpd"), 0, 300, 5, WD.fmSpd, " %") +
+        sl("wx_fmNoise", t("wxFmNoise"), 1, 40, 0.5, WD.fmNoise, " m") + sl("wx_fmEdge", t("wxFmEdge"), 0, 10, 0.1, WD.fmEdge, " m") + '<label class="ef-row"><span>' + t("wxFmCol") + '</span><input type="color" data-k="wx_fmCol" value="' + esc(WD.fmCol) + '"></label>' +
+        sl("wx_fmFade", t("wxFmFade"), 500, 20000, 100, WD.fmFade, " m") + sl("wx_fmShallow", t("wxFmShallow"), 0, 100, 1, WD.fmShallow, " %") + '<p class="ef-dim">' + t("wxNote") + '</p>' +
+        '<div class="ef-btns"><button data-e="wexp">' + t("wxExp") + '</button><button data-e="wreset">' + t("wxReset") + "</button></div> " + '<p class="ef-dim">' + t("envNote") + "</p>";
     } else if (s.tool === "race") {   // Rennstrecke (seit Raycrr v0.12)
       const R = w.race || { mode: "lap", laps: 3, start: null, finish: null, cps: [] }, lap = R.mode === "lap", gs = this.gsel;
       if (!lap || s.gk !== "finish") {} else s.gk = "cp";
@@ -415,6 +435,9 @@ export class Editor {
     else if (a === "gnew") { const G = w.veg.groups; G.push({ id: "g" + Date.now(), n: t("vNew") + " " + (G.length + 1), items: [{ t: "bush", p: 100 }], dens: 3, smin: 0.8, smax: 1.2, slope: 35, road: 2 }); this.s.vg = G.length - 1; this.panel(); autosave(w); }
     else if (a === "gdel") { const G = w.veg.groups; if (G.length > 1) { G.splice(this.s.vg, 1); this.s.vg = 0; this.panel(); autosave(w); } }
     else if (/^gix\d+$/.test(a)) { const g = w.veg.groups[this.s.vg]; g.items.splice(+a.slice(3), 1); this.panel(); autosave(w); }
+    else if (a === "wbake") { const cx = this.cam.x, cz = this.cam.z; w.setEnv({ wBX: cx, wBZ: cz }); w.water.requestBake(cx, cz); const el2 = this.root.querySelector("#ef-wbaked"); if (el2) el2.textContent = fmt(t("wxBaked"), { x: Math.round(cx), z: Math.round(cz) }); }
+    else if (a === "wexp") { const o = {}; WATER_KEYS.forEach((k) => { o[k] = w.env[k] !== undefined ? w.env[k] : WATER_DEF[k]; }); const f = "EuroFly_Wasser_Einstellungen.json", bl = new Blob([JSON.stringify(o, null, 1)], { type: "application/json" }), url = URL.createObjectURL(bl), an = document.createElement("a"); an.href = url; an.download = f; document.body.appendChild(an); an.click(); an.remove(); setTimeout(() => URL.revokeObjectURL(url), 15000); this.app.toast(fmt(t("wxExpDone"), { f: f })); }
+    else if (a === "wreset") { const o = {}; WATER_KEYS.forEach((k) => { if (k !== "wOn" && k !== "wY") o[k] = WATER_DEF[k]; }); w.setEnv(o); this.panel(); }
     else if (a === "export") { const f = download(w, w.name); this.app.toast(fmt(t("fDone"), { f: f })); }
     else if (a === "import") this.root.querySelector("#ef-file").click();
     else if (a === "gload") {
@@ -466,10 +489,13 @@ export class Editor {
     if (k === "gname" && g) { g.n = v; return; }
     if (/^gi\d+$/.test(k) && g) { g.items[+k.slice(2)].p = v; lab.textContent = v + " %"; return; }
     if (g && /^g(dens|sp|smin|smax|slope|slopeMin|road)$/.test(k)) { g[k.slice(1)] = v; return; }
+    if (/^wx_/.test(k)) { const key = k.slice(3), val = (key === "fmCol") ? String(v) : (typeof v === "boolean" ? v : parseFloat(String(v))); if (typeof val === "number" && !isFinite(val)) return; if (key === "wBakeRes" && e.target.tagName === "SELECT") return this.wxSet(key, val); this.wxSet(key, val); return; }
     if (/^ew(on|y|c|r)$/.test(k)) { const m = { ewon: "wOn", ewy: "wY", ewc: "wCol", ewr: "wRef" }, val = k === "ewon" ? !!v : k === "ewc" ? String(v) : parseFloat(String(v).replace(",", ".")); if (typeof val === "number" && !isFinite(val)) return; w.setEnv({ [m[k]]: val }); return; }
     if (/^e(time|fog|view|wind|wdir)$/.test(k)) { const m = { etime: "time", efog: "fog", eview: "view", ewind: "wind", ewdir: "windDir" }; w.setEnv({ [m[k]]: v }); return; }
     if (k === "fname") { w.name = v; this.root.querySelector("#ef-ename").textContent = v; }
   }
+  /* Wasser-Einstellung setzen (v0.25.6); Änderung der Auflösung backt neu */
+  wxSet(key, val) { const w = this.world; w.setEnv({ [key]: val }); if (key === "wBakeRes" || (key === "wBake" && val)) w.water.requestBake(isFinite(+w.env.wBX) && w.env.wBX != null ? +w.env.wBX : this.cam.x, isFinite(+w.env.wBZ) && w.env.wBZ != null ? +w.env.wBZ : this.cam.z); }
   change(e) {
     const w = this.world, k = e.target.getAttribute("data-k");
     if (e.target.id === "ef-imp-h" || e.target.id === "ef-imp-b") { this.impFile(e.target, e.target.id === "ef-imp-h" ? "h" : "b"); return; }

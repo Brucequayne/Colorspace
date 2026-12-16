@@ -18,6 +18,7 @@ import { TYPEN } from "ef/road.js";
 import { Atc } from "ef/atc.js";   // Flughafen im Flug (seit v0.16)
 import { JetSound, audioCtx, jetOf, masterOut, setVolume } from "ef/jetsound.js";   // Triebwerk-Sound (seit v0.11)
 import { Zustand, zustandHtml, zustandWarnungen, triebwerkNamen, SINK_CRASH } from "ef/zustand.js";   // Zustand und Verschleiß (seit v0.18)
+import { Contrails, ctStaerke } from "ef/contrail.js";   /* Kondensstreifen (seit v0.25.6) */
 import { verschiebbar, platzieren } from "ef/popup.js";   // frei verschiebbare Fenster (seit v0.18)
 import { istProp, propParams, propOffset, flugzeugAusModell, beinStellen, anzahlTriebwerke, alleTriebwerke, fluegelFlaeche } from "ef/planemesh.js";
 
@@ -59,6 +60,8 @@ export class Flight {
     this.hull = this.huellPunkte();
     this.engX = alleTriebwerke(this.d.mdl).map((e) => e.p[0] - this.M.cg[0]);   /* Seitenlage je Triebwerk (x = links) für Namen 1L/1R/2L/2R und das Giermoment bei ungleicher Leistung */
     this.z = new Zustand(this.d.name, triebwerkNamen(this.engX));
+    this.ctLoc = istProp(this.d.mdl) ? [] : alleTriebwerke(this.d.mdl).map((e) => new THREE.Vector3(e.p[0] - this.M.cg[0], e.p[1] - this.M.cg[1], e.p[2] - this.M.cg[2] - (this.M.engR || 1) * 2.2));   /* Auslass je Triebwerk (hinter der Gondel) */
+    this.ct = new Contrails(this.eng.scene, this.eng); this.ctPos = this.ctLoc.map(() => new THREE.Vector3());
     // Seit v0.12: Auftrieb aus der Flügelfläche (Grundriss); Bezugs-Geschwindigkeit = Tempo, bei dem voll beladen c = 1 (α 8°) trägt
     this.S = fluegelFlaeche(this.d.mdl); this.vrRef = Math.sqrt((this.d.mtow || this.d.mass + this.d.tank * KEROSIN) * G / auftriebK(this.d, this.S, RHO0));
     this.kD0 = widerstandK(this.d, this.nEng); this.atm = atmo(0); this.mach = 0; this.lps = 0; this.quiet = [];
@@ -102,7 +105,7 @@ export class Flight {
     this.thr = 0; this.revOk = false; this.revDep = 0; this.alleRaeder = true; this.n = 0; this.flapI = 0; this.flaps = 0; this.sbL = 0; this.sb = 0; this.gearL = 1; this.gear = 1; this.brakes = 0;
     this.fuel = this.fuelSet != null ? this.fuelSet : this.d.tank * clamp(this.d.fuelStart, 1, 100) / 100; this.crashed = false; this.air = false; this.airT = 0; this.hold = null; if (!this.ap) this.ap = { on: false, spd: 400, hdg: 0, alt: 1000, set: false }; this.ap.on = false; this.yIn = 0; this.rIn = 0; this.pIn = 0;
     this.legs = this.P.legs.map(() => ({ c: 0, cd: 0, on: false, spin: 0, steer: 0 }));
-    this.root.querySelector(".ef-crash").hidden = true; this.P.group.visible = true; if (this.atc) this.atc.reset();
+    if (this.ct) this.ct.clear(); this.root.querySelector(".ef-crash").hidden = true; this.P.group.visible = true; if (this.atc) this.atc.reset();
     for (let i = 0; i < 240; i++) this.schritt(1 / 240, { pitch: 0, roll: 0, yaw: 0, brake: 1 });   // einfedern lassen
     this.v.set(0, 0, 0); this.w.set(0, 0, 0); this.sinkMax = 0; this.hebel();
   }
@@ -512,6 +515,7 @@ export class Flight {
   }
   // ---------- Schleife ----------
   update(dt) {
+    this.dtAnz = Math.min(dt, 0.1);
     if (!this.paused) {
       const ctl = this.steuer(dt); this.brakes = ctl.brake;
       if (!this.crashed) { const h = dt / SUB; for (let i = 0; i < SUB; i++) this.schritt(h, ctl); }
@@ -527,6 +531,7 @@ export class Flight {
     // Darstellung
     const P = this.P, q = this.q;
     P.group.position.copy(this.p); P.group.quaternion.copy(q);
+    if (this.ct) { this.ctLoc.forEach((l, i) => this.ctPos[i].copy(l).applyQuaternion(q).add(this.p)); this.ct.update(this.paused ? 0 : (this.dtAnz || 0.016), this.ctPos, ctStaerke(this.p.y), this.fuel > 0 && !this.crashed && this.n > 0.25); }
     if (P.fans && P.fans.length) {   /* Turbinen-Fans drehen (seit v0.15.4): Drehzahl folgt dem Triebwerk; bei hoher Drehzahl gedeckelt, sonst „rückwärts“ durch das Bildtempo */
       const wf = this.fuel > 0 && !this.crashed ? 1.5 + 13 * this.n : 0; this.fanW = (this.fanW || 0) + (wf - (this.fanW || 0)) * Math.min(1, dt * (wf > this.fanW ? 0.7 : 0.35));
       P.fans.forEach((F) => { F.a += F.dir * this.fanW * dt; F.node.rotation.z = F.a; });
@@ -584,6 +589,7 @@ export class Flight {
     this.js.set(this.fuel > 0 && !this.crashed ? this.n : 0, this.sndAn && !this.paused && !this.crashed, { rev: this.revDep, wind: 0, kabine: this.camMode === 1, pegel: A.k, lp: A.lp });
   }
   dispose() {
+    if (this.ct) { this.ct.dispose(); this.ct = null; }
     const c = this.eng.renderer.domElement; c.removeEventListener("pointerdown", this.onDown); window.removeEventListener("pointermove", this.onMove); window.removeEventListener("pointerup", this.onUp); c.removeEventListener("wheel", this.onWheel); c.removeEventListener("contextmenu", this.onCtx);
     this.z.speichern(true); this.atc.dispose(); this.tonStop(); this.eng.scene.remove(this.P.group); this.world.setEnv({ view: this.envAlt.view, fog: this.envAlt.fog });
     this.eng.camera.near = this.nearAlt; this.eng.camera.updateProjectionMatrix();

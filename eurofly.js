@@ -15,6 +15,7 @@
     "stadt.js",       // Kosmetische Städte: Straßenmuster (einzeln, Raster, Voronoi) und graue Stadtflächen (seit v0.17)
     "atc.js",         // Flughafen im Flug: Punkte, Info-Fenster, Landeerlaubnis (seit v0.16)
     "junction.js",    // Kreuzungen und Einmündungen
+    "contrail.js",   // Kondensstreifen (seit v0.25.6)
     "veglod.js",      // Low-Detail-Modelle für Bäume und Steine (seit v0.15.5)
     "bauten.js",      // Gebäude-Pinsel: Häuser aus .glb (Stile, Instancing, Kollision)
     "models.js",      // Low-Poly-Modelle: Bäume, Steine, Gras
