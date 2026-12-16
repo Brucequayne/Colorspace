@@ -36,9 +36,9 @@ addTexts({
   apHint: L2("Werte eintippen oder mit den Pfeilen ändern. Z schaltet den Autopiloten ein und aus, jede Steuereingabe (Rollen, Nicken, Schub) schaltet ihn ab.", "Type values or use the arrows. Z switches the autopilot on and off; any control input (roll, pitch, thrust) switches it off."),
   volT: L2("Lautstärke", "Volume"),
   fHelp: L2("W/S Nase runter/hoch · A/D rollen · Q/E Seitenruder/Bugrad · Umschalt/X (oder Bild↑/↓) Schub +/−, bei Leerlauf X neu drücken = Umkehrschub · F/V Klappen aus/ein · B Luftbremsen · G Fahrwerk · Leertaste Radbremsen · C Kamera · J Kamera mitdrehen/starr · Pos1 Blick zurück · rechte Maus umschauen · Mausrad Abstand · Z Autopilot · M Sound · Mausrad gedrückt Kamera drehen · R Neustart · Esc Pause",
-    "W/S nose down/up · A/D roll · Q/E rudder/nose wheel · Shift/X (or Page Up/Down) thrust +/−, at idle press X again = reverse thrust · F/V flaps out/in · B airbrakes · G gear · Space wheel brakes, Ctrl+Space parking brake · C camera · J camera follows/fixed · Home reset view · right mouse look around · Wheel distance · M sound · R restart · Esc pause"),
+    "W/S nose down/up · A/D roll · Q/E rudder/nose wheel · Shift/X (or Page Up/Down) thrust +/−, at idle press X again = reverse thrust · F/V flaps out/in · B airbrakes · G gear · Space wheel brakes, P parking brake · C camera · J camera follows/fixed · Home reset view · right mouse look around · Wheel distance · M sound · R restart · Esc pause"),
   fThr: L2("Schub", "Thrust"), fFlaps: L2("Klappen", "Flaps"), fSb: L2("Luftbr.", "Airbrake"), fGear: L2("Fahrwerk", "Gear"), fUp: L2("UP", "UP"), fDn: L2("DOWN", "DOWN"),
-  fFuel: L2("Kerosin", "Fuel"), fStall: L2("STALL", "STALL"), fBrk: L2("BREMSEN", "BRAKES"), fHand: L2("HANDBREMSE", "PARKING BRAKE"), fHandOn: L2("Handbremse AN (Strg+Leertaste)", "Parking brake ON (Ctrl+Space)"), fHandOff: L2("Handbremse AUS", "Parking brake OFF"), fGearUnsafe: L2("FAHRWERK!", "GEAR!"),
+  fFuel: L2("Kerosin", "Fuel"), fStall: L2("STALL", "STALL"), fBrk: L2("BREMSEN", "BRAKES"), fHand: L2("PARKBREMSE", "PARKING BRAKE"), fHandOn: L2("Parkbremse AN (P)", "Parking brake ON (P)"), fHandOff: L2("Parkbremse AUS", "Parking brake OFF"), fGearUnsafe: L2("FAHRWERK!", "GEAR!"),
   fCrash: L2("Absturz", "Crash"), fCrashT: L2("R = neu starten · Esc = Menü", "R = restart · Esc = menu"), fHard: L2("Harte Landung ({v} m/s)", "Hard landing ({v} m/s)"), fLand: L2("Aufgesetzt mit {v} m/s", "Touchdown at {v} m/s"),
   fEmpty: L2("Tank leer – Triebwerke aus", "Out of fuel – engines off"), fGearWow: L2("Fahrwerk lässt sich am Boden nicht einfahren.", "The gear can't retract on the ground."),
   fPause: L2("Pause", "Paused"), fGo: L2("Weiterfliegen", "Continue"), fRestart: L2("Neu starten", "Restart"), fPlanes: L2("Flugzeug-Ersteller", "Aircraft creator"), fEditor: L2("Map-Editor", "Map editor"), fMenu: L2("Hauptmenü", "Main menu"),
@@ -238,6 +238,7 @@ export class Flight {
       else if (this.hold) this.hold.b = null;
     } else this.hold = null;
     if (tx == null) tx = -pIn * d.pitch * DEG; if (tz == null) tz = rIn * d.roll * DEG;
+    this.ruderR = clamp(tz / Math.max(1e-3, d.roll * DEG), -1, 1); this.ruderP = clamp(-tx / Math.max(1e-3, d.pitch * DEG), -1, 1);   /* v0.29: Steuerklappen zeigen die tatsächlich kommandierte Roll-/Nickrate (auch Fly-by-Wire und Autopilot) */
     let ty = -yIn * d.yaw * DEG + beta * 1.6;
     if (this.air) ty -= G * Math.sin(bank) / Math.max(30, V) * Math.cos(pitchA);   // koordinierte Kurve: Nase folgt der Querneigung
     const kr = clamp(dt / Math.max(0.05, d.resp) * 3, 0, 1) * e;
@@ -345,7 +346,7 @@ export class Flight {
     if ((c === "KeyX" || c === "PageDown" || c === "NumpadSubtract") && !e.repeat && this.thr <= 0) this.revOk = true;   /* neu drücken an der Leerlauf-Raste = Umkehrschub */
     if (c === "KeyJ") { this.kameraBezug(); return true; } if (c === "Home") { this.look.yaw = 0; this.look.pitch = 0; return true; }
     if (c === "KeyM") { this.sndAn = !this.sndAn; const S = this.app.settings; S.efSnd = this.sndAn; store.set(KEYS.settings, S); if (this.sndAn) this.tonStart(); else this.tonStop(); this.toast(t(this.sndAn ? "fSndOn" : "fSndOff")); return true; }
-    if (c === "Space" && e.ctrlKey) { if (!e.repeat) { this.handbrake = !this.handbrake; this.toast(t(this.handbrake ? "fHandOn" : "fHandOff")); } return true; }   /* Strg+Leertaste = Handbremse an/aus */
+    if ((c === "Space" && e.ctrlKey) || (c === "KeyP" && !e.ctrlKey && !e.metaKey)) { if (!e.repeat) { this.handbrake = !this.handbrake; this.toast(t(this.handbrake ? "fHandOn" : "fHandOff")); } return true; }   /* P (v0.29) oder Strg+Leertaste = Parkbremse an/aus */
     if (c === "KeyZ") { this.apSchalten(); return true; }
     if (c === "KeyB") { this.luftbremse(); return true; } if (c === "KeyG") { this.fahrwerk(); return true; } if (c === "KeyC") { this.kamera(); return true; }
     return /^(Space|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|KeyW|KeyS|KeyA|KeyD|KeyQ|KeyE|KeyX|PageUp|PageDown|NumpadAdd|NumpadSubtract)$/.test(c);
@@ -618,7 +619,10 @@ export class Flight {
       const wz = this.fuel > 0 && !this.crashed ? 5 + 60 * this.n : 0; this.propW = (this.propW || 0) + (wz - (this.propW || 0)) * Math.min(1, dt * 0.8);
       P.props.forEach((pp) => { pp.a += pp.dir * this.propW * dt; pp.rotor.rotation.z = pp.a; pp.disc.material.opacity = clamp((this.propW - 18) / 30, 0, 1) * 0.3; });
     }
-    if (P.teile) P.teile.forEach((q) => q.setze(q.pt.t === "flap" ? this.flaps : this.sb));   /* Klappen und Luftbremsen (v0.22) */
+    {   /* Klappen und Luftbremsen (v0.22), Querruder und Höhenruder (v0.29, Stellmotor: weich, ~0,15 s) */
+      const kk = 1 - Math.exp(-Math.max(0, dt) * 7); this.ailS = (this.ailS || 0) + ((this.crashed ? 0 : this.ruderR || 0) - (this.ailS || 0)) * kk; this.elvS = (this.elvS || 0) + ((this.crashed ? 0 : this.ruderP || 0) - (this.elvS || 0)) * kk;
+      if (P.teile) P.teile.forEach((q) => { const ty = q.pt.t; q.setze(ty === "flap" ? this.flaps : ty === "brake" ? this.sb : ty === "ail" ? this.ailS : this.elvS); });
+    }
     if (P.flex) {   /* Flügelbiegung (v0.21): nur Optik. Auf den Rädern trägt der Rumpf, in der Luft folgt das Gewicht des Flügels dem Lastvielfachen */
       const gf = this.legs.reduce((q, S) => q + (S.on ? 1 : 0), 0) / Math.max(1, this.legs.length), nA = this.crashed ? 0 : clamp(this.nA || 0, -2, 6);
       /* v0.28: Trägheit beim Aufsetzen. Bremst das Fahrwerk den Rumpf nach unten ab (Beschleunigung nach oben), drücken die Flügel mit ihrem Gewicht

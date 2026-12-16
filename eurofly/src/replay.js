@@ -19,7 +19,7 @@ addTexts({
 
 const HZ = 30, CAP = HZ * 60 * 5 + 30;   /* 5 Minuten */
 export class Recorder {
-  constructor(nLegs) { this.nL = nLegs; this.W = 16 + nLegs * 3; this.a = new Float32Array(CAP * this.W); this.n = 0; this.head = 0; this.last = -1e9; }
+  constructor(nLegs) { this.nL = nLegs; this.W = 18 + nLegs * 3;   /* v0.29: + Querruder, Höhenruder */ this.a = new Float32Array(CAP * this.W); this.n = 0; this.head = 0; this.last = -1e9; }
   clear() { this.n = 0; this.head = 0; this.last = -1e9; }
   push(time, F) {
     if (time - this.last < 1 / HZ - 1e-4) return; this.last = time;
@@ -27,6 +27,7 @@ export class Recorder {
     a[o] = time; a[o + 1] = p.x; a[o + 2] = p.y; a[o + 3] = p.z; a[o + 4] = q.x; a[o + 5] = q.y; a[o + 6] = q.z; a[o + 7] = q.w;
     a[o + 8] = F.flaps; a[o + 9] = F.sb; a[o + 10] = F.gear; a[o + 11] = F.n; a[o + 12] = F.fuel > 0 ? 1 : 0; a[o + 13] = F.crashed ? 1 : 0; a[o + 14] = F.nA || 0; a[o + 15] = F.air ? 1 : 0;
     F.legs.forEach((S, i) => { a[o + 16 + i * 3] = S.c; a[o + 17 + i * 3] = S.steer; a[o + 18 + i * 3] = S.spin; });
+    a[o + 16 + this.nL * 3] = F.ruderR || 0; a[o + 17 + this.nL * 3] = F.ruderP || 0;
     this.head = (this.head + 1) % CAP; this.n = Math.min(CAP, this.n + 1);
   }
   idx(k) { return ((this.head - this.n + k) % CAP + CAP) % CAP; }   /* k = 0 älteste Aufnahme */
@@ -43,6 +44,7 @@ export class Recorder {
     qa.set(a[A + 4], a[A + 5], a[A + 6], a[A + 7]); qb.set(a[B + 4], a[B + 5], a[B + 6], a[B + 7]); F.q.copy(qa).slerp(qb, f);
     F.flaps = L(8); F.sb = L(9); F.gear = L(10); F.n = L(11); F.crashed = a[A + 13] > 0.5; F.nA = L(14); F.air = a[A + 15] > 0.5;
     F.legs.forEach((S, i) => { S.c = L(16 + i * 3); S.steer = L(17 + i * 3); S.spin = L(18 + i * 3); S.on = S.c > 0.001; });
+    F.ruderR = L(16 + this.nL * 3); F.ruderP = L(17 + this.nL * 3);
   }
 }
 

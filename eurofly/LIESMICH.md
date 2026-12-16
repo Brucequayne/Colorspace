@@ -339,3 +339,9 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **`replay.js`**: ruft `replayEffekte` vor `darstellen`; Schnappschuss enthält jetzt `v`; Effekte werden bei Start/Ende/Sprung geleert.
 - **`flugzeug.js`/`planeeditor.js`**: neues Feld `steerRate` (Standard 25 °/s, Regler 2–120).
 - **`stilstd.js`**: neuer Standard-Look, `STD_STYLE_VER = "0.28.2"`.
+
+## v0.29 · Querruder, Höhenruder, Editor-Ordnung, Parkbremse P
+- **`klappen.js`**: Typen `ail` (Querruder) und `elev` (Höhenruder), `a = [oben°, unten°]`, Steuerwert −1…+1; neuer Uniform `uAngR` (rechte Seite eigener Winkel → Querruder gegenläufig). `TYPEN`, `TEIL_NAME`, `istSteuer`.
+- **`planemesh.js`**: `neuesTeil` legt Querruder außen an die Flügel-Hinterkante, Höhenruder an die Hinterkante des Höhenleitwerks; Höhenruder ohne Flügelbiegung.
+- **`flight.js`**: `ruderR`/`ruderP` = kommandierte Roll-/Nickrate (normiert), weich nachgeführt (`ailS`/`elvS`); Taste P = Parkbremse. **`replay.js`**: zeichnet beide Werte mit auf (W = 18 + Beine·3).
+- **`planebau.js`**: `sec()` (aufklappbare Abschnitte, Zustand in `KEYS.ui.cbSec`), neue Reihenfolge in `panelHtml`, Teile-Liste nach Art, `popup()`/`popupWeg()` (Teil-Fenster `.ef-ptpop`, verschiebbar). **`planeeditor.js`**: ruft `bau.popup()`, Klicks im Teil-Fenster gehen an `bau.click`.

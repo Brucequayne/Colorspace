@@ -82,7 +82,7 @@ export class PlaneEditor {
   }
   dispose() {
     const c = this.eng.renderer.domElement; c.removeEventListener("pointerdown", this.onDown); window.removeEventListener("pointermove", this.onMove); window.removeEventListener("pointerup", this.onUp); c.removeEventListener("wheel", this.onWheel); c.removeEventListener("contextmenu", this.onCtx);
-    clearTimeout(this.saveT); savePlanes(this.C); this.bau.dispose(); this.snd.dispose();
+    clearTimeout(this.saveT); savePlanes(this.C); this.bau.popupWeg(); this.bau.dispose(); this.snd.dispose();
     this.stage.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); this.eng.scene.remove(this.stage); this.hid.forEach((h) => { h[0].visible = h[1]; });
     this.eng.setEnv({ view: this.envAlt.view, fog: this.envAlt.fog });
     this.root.remove();
@@ -114,7 +114,8 @@ export class PlaneEditor {
     const P = this.root.querySelector("#ef-cepanel"), sc = P.scrollTop;
     this.root.querySelectorAll("[data-tab]").forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute("data-tab") === this.tab)));
     P.classList.toggle("ef-cbpanel", this.tab === "modell");
-    if (this.tab === "modell") { P.innerHTML = this.bau.panelHtml((v, st) => this.fmt(v, st)); P.scrollTop = sc; return; }
+    if (this.tab === "modell") { P.innerHTML = this.bau.panelHtml((v, st) => this.fmt(v, st)); P.scrollTop = sc; this.bau.popup(this.root); return; }
+    this.bau.popup(null, true);
     if (this.tab === "sound") { P.innerHTML = this.snd.html(); P.scrollTop = sc; this.snd.nachPanel(); return; }
     const row = (q) => {
       const k = q[0], lab = esc(tl(q[1])), v = this.get(k);
@@ -150,7 +151,7 @@ export class PlaneEditor {
   }
   click(e) {
     const tb = e.target.closest("[data-tab]"); if (tb) { this.bau.cancel(); this.snd.stop(); this.tab = tb.getAttribute("data-tab"); this.panel(); this.status(); return; }
-    if (this.tab === "modell" && e.target.closest("#ef-cepanel") && this.bau.click(e)) return;
+    if (this.tab === "modell" && e.target.closest("#ef-cepanel, .ef-ptpop") && this.bau.click(e)) return;   /* v0.29: auch im Teil-Fenster */
     if (this.tab === "sound" && e.target.closest("#ef-cepanel") && this.snd.click(e)) return;
     const g = e.target.closest("summary"); if (g) { const dd = g.parentNode, i = +dd.getAttribute("data-gr"); setTimeout(() => { this.open[i] = dd.open; }, 0); return; }
     const cb = e.target.closest("[data-car]"); if (cb) { this.snd.stop(); this.C.cur = +cb.getAttribute("data-car"); savePlanes(this.C); this.bau.reset(); this.liste(); this.panel(); return; }

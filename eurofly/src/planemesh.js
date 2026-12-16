@@ -13,7 +13,7 @@
 // (p' = [z, y, −x]), die Felge dort gebaut und das Ergebnis zurückgedreht. So schaut der „Fan“ nach vorne.
 import * as THREE from "three";
 import { Flex, flexHinges, halbSpann } from "ef/wingflex.js";
-import { TeilAnim, teile, teilPruefen, achseAuto } from "ef/klappen.js";
+import { TeilAnim, teile, teilPruefen, achseAuto, TEIL_NAME } from "ef/klappen.js";
 import { flNormal, meshTris, bodyGeo, tireGeo, geoAus, cylTire, reifenMass, bodyBox, istFelgenFlaeche, feinReifen, cloneMesh, felgeTris } from "ef/carmesh.js";
 
 const r3 = (v) => Math.round(v * 1000) / 1000;
@@ -84,17 +84,18 @@ export function startModell() {
 }
 /* Neue Klappe oder Luftbremse (seit v0.22): flacher Kasten auf dem Flügel, folgt Hinterkante (Klappe) oder Oberseite (Luftbremse) */
 export function neuesTeil(m, typ, nr) {
-  const flap = typ === "flap", b2 = halbSpann(m), cl = {};
-  m.wing.p.forEach((q) => { const k = Math.round(q[0] * 10) / 10, c = cl[k] || (cl[k] = { x: q[0], z0: 1e9, z1: -1e9, y0: 1e9, y1: -1e9 }); c.z0 = Math.min(c.z0, q[2]); c.z1 = Math.max(c.z1, q[2]); c.y0 = Math.min(c.y0, q[1]); c.y1 = Math.max(c.y1, q[1]); });
+  /* v0.29: Querruder (außen an der Flügel-Hinterkante) und Höhenruder (Hinterkante des Höhenleitwerks) kommen dazu */
+  const elev = typ === "elev", ail = typ === "ail", flap = typ === "flap" || ail || elev, src = elev ? m.htail : m.wing, b2 = elev ? Math.max(0.5, src.p.reduce((q, a) => Math.max(q, a[0]), 0)) : halbSpann(m), cl = {};
+  src.p.forEach((q) => { const k = Math.round(q[0] * 10) / 10, c = cl[k] || (cl[k] = { x: q[0], z0: 1e9, z1: -1e9, y0: 1e9, y1: -1e9 }); c.z0 = Math.min(c.z0, q[2]); c.z1 = Math.max(c.z1, q[2]); c.y0 = Math.min(c.y0, q[1]); c.y1 = Math.max(c.y1, q[1]); });
   const L = Object.keys(cl).map((k) => cl[k]).sort((a, b) => a.x - b.x), at = (x, key) => {
     if (x <= L[0].x) return L[0][key]; for (let i = 1; i < L.length; i++) if (x <= L[i].x) { const u = (x - L[i - 1].x) / Math.max(1e-6, L[i].x - L[i - 1].x); return L[i - 1][key] + (L[i][key] - L[i - 1][key]) * u; } return L[L.length - 1][key];
   };
-  const k = (nr || 0) % 2, x0 = b2 * (flap ? 0.15 + 0.37 * k : 0.45 + 0.1 * k), x1 = x0 + b2 * (flap ? 0.33 : 0.22), P = { c: flap ? "#C9CDD2" : "#B4BAC2", r: 0.5, m: 0.3 }, e = (x) => {
-    const ch = at(x, "z1") - at(x, "z0"), len = Math.min(flap ? 1.8 : 1.5, 0.3 * ch), zb = flap ? at(x, "z0") : at(x, "z0") + 0.35 * ch, ym = (at(x, "y0") + at(x, "y1")) / 2;
+  const k = (nr || 0) % 2, x0 = elev ? b2 * 0.14 : ail ? b2 * (0.7 + 0.04 * k) : b2 * (flap ? 0.15 + 0.37 * k : 0.45 + 0.1 * k), x1 = elev ? b2 * 0.94 : ail ? b2 * 0.94 : x0 + b2 * (flap ? 0.33 : 0.22), P = { c: flap ? "#C9CDD2" : "#B4BAC2", r: 0.5, m: 0.3 }, e = (x) => {
+    const ch = at(x, "z1") - at(x, "z0"), len = Math.min(flap ? 1.8 : 1.5, (elev ? 0.32 : ail ? 0.24 : 0.3) * ch), zb = flap ? at(x, "z0") : at(x, "z0") + 0.35 * ch, ym = (at(x, "y0") + at(x, "y1")) / 2;
     return flap ? { zb: zb, zf: zb + len, ya: ym - 0.07, yb: ym + 0.07 } : { zb: zb, zf: zb + len, ya: at(x, "y1") + 0.005, yb: at(x, "y1") + 0.09 };
   }, a = e(x0), b = e(x1), pt = { p: [[x0, a.ya, a.zb], [x1, b.ya, b.zb], [x1, b.yb, b.zb], [x0, a.yb, a.zb], [x0, a.ya, a.zf], [x1, b.ya, b.zf], [x1, b.yb, b.zf], [x0, a.yb, a.zf]], f: [] };
   face(pt, [1, 2, 6, 5], [1, 0, 0], P); face(pt, [3, 7, 6, 2], [0, 1, 0], P); face(pt, [0, 1, 5, 4], [0, -1, 0], P); face(pt, [4, 5, 6, 7], [0, 0, 1], P); face(pt, [0, 3, 2, 1], [0, 0, -1], P);
-  pt.t = typ; pt.n = (flap ? "Klappe " : "Airbrake ") + ((nr || 0) + 1); pt.ax = achseAuto(pt); return teilPruefen(pt);
+  pt.t = typ; pt.n = TEIL_NAME[typ] + " " + ((nr || 0) + 1); pt.ax = achseAuto(pt); return teilPruefen(pt);
 }
 export function normModell(m) {
   if (!m || !m.body) return startModell();
@@ -267,7 +268,7 @@ export function flugzeugAusModell(d, renderer) {
   if (fx) { const wo = new THREE.Mesh(c.wing.geo, fx.macheMats(c.wing.mats)); wo.position.set(-cg[0], -cg[1], -cg[2]); wo.castShadow = true; wo.receiveShadow = true; wo.customDepthMaterial = fx.tiefe(); g.add(wo); } else add(c.wing, -cg[0], -cg[1], -cg[2]);
   add(c.htail, -cg[0], -cg[1], -cg[2]); add(c.vtail, -cg[0], -cg[1], -cg[2]);
   const teileAn = teile(m).map((q, i) => {   /* Klappen und Luftbremsen (v0.22): eigene Material-Kopien, Drehung im Shader */
-    const an = new TeilAnim(q, fx ? fx.uni : null), G = c.parts[i], o = new THREE.Mesh(G.geo, an.macheMats(G.mats)); o.position.set(-cg[0], -cg[1], -cg[2]); o.castShadow = true; o.receiveShadow = true; o.customDepthMaterial = an.tiefe(); g.add(o); return an;
+    const an = new TeilAnim(q, fx && q.t !== "elev" ? fx.uni : null), G = c.parts[i], o = new THREE.Mesh(G.geo, an.macheMats(G.mats)); o.position.set(-cg[0], -cg[1], -cg[2]); o.castShadow = true; o.receiveShadow = true; o.customDepthMaterial = an.tiefe(); g.add(o); return an;
   });
   const engs = [], props = [], fans = [], pr = propParams(m), po = propOffset(m);
   alleTriebwerke(m).forEach((e) => {
