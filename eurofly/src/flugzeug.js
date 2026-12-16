@@ -49,6 +49,7 @@ export const PLANE_DEF = {
   brake: 240,         // Radbremsen gesamt (kN)
   steer: 65,          // Bugradlenkung (° im Stand)
   steerFast: 7,       // Bugradlenkung bei Tempo (° ab 60 km/h, Pedale)
+  steerRate: 25,      // Lenkgeschwindigkeit des Bugrads (°/s, seit v0.28.2)
   snd: null,         // Triebwerk-Sound (jetsound.js), null = Preset Turbofan
   mdl: null
 };

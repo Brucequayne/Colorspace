@@ -333,3 +333,9 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 ## v0.28.1 · Parkposition-Absturz, Wind am Boden
 - **`objekte.js`**: `hoehenRaster(A)` (Zellen 1,5 m, größte Dreieckshöhe, flach < 0,4 m ignoriert, Wände entlang der Kanten); `belegt()` nutzt es für bewegte Körper (`y` gesetzt), der Quader bleibt nur fürs Platzieren (`y == null`). Ohne geladenes Modell: nachladen, solange keine Kollision.
 - **`flight.js`**: `allOn` (alle Räder am Boden) → seitlich Bewegung über Grund statt Luft (kein Seitenwind-Schieben, kein Wetterfahnen-Effekt); Reifen-Seitengrip `vlat / 0.08` statt `/ 0.35`.
+
+## v0.28.2 · Effekte im Replay, Bugrad-Lenkgeschwindigkeit, Standard-Look
+- **`flight.js`**: `rauchAusstoss(dt)` (gemeinsam für Flug und Replay), `replayEffekte(adv, sprung)` (v aus Positionen, Aufsetzen der Hauptfahrwerke → Rauch); Bugrad dreht mit `d.steerRate` (°/s).
+- **`replay.js`**: ruft `replayEffekte` vor `darstellen`; Schnappschuss enthält jetzt `v`; Effekte werden bei Start/Ende/Sprung geleert.
+- **`flugzeug.js`/`planeeditor.js`**: neues Feld `steerRate` (Standard 25 °/s, Regler 2–120).
+- **`stilstd.js`**: neuer Standard-Look, `STD_STYLE_VER = "0.28.2"`.

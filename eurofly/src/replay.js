@@ -53,7 +53,7 @@ export class Replay {
     this.F = F; const R = F.rec; this.t = Math.max(R.t0, R.t1 - 0.01); this.playing = false; this.speed = 1; this.cam = "spiel"; this.glatt = 50;
     /* Zustand merken, damit der Flug beim Beenden unverändert weitergeht */
     this.snap = {
-      p: F.p.clone(), q: F.q.clone(), flaps: F.flaps, sb: F.sb, gear: F.gear, n: F.n, crashed: F.crashed, nA: F.nA, air: F.air, camMode: F.camMode, camDist: F.camDist, camQ: F.camQ.clone(), camPF: F.camPF,
+      p: F.p.clone(), q: F.q.clone(), v: F.v.clone(), flaps: F.flaps, sb: F.sb, gear: F.gear, n: F.n, crashed: F.crashed, nA: F.nA, air: F.air, camMode: F.camMode, camDist: F.camDist, camQ: F.camQ.clone(), camPF: F.camPF,
       look: { yaw: F.look.yaw, pitch: F.look.pitch }, legs: F.legs.map((S) => Object.assign({}, S)), fov: F.eng.camera.fov
     };
     this.t = R.t0; this.distT = F.camDist; this.zoom = 1; this.zoomT = 1;
@@ -143,6 +143,7 @@ export class Replay {
     R.apply(this.t, F);
     const k = 1 - Math.exp(-dt * (30 - 28.5 * this.glatt / 100)), jump = this.sprung; this.sprung = false;
     this.zoom += (this.zoomT - this.zoom) * (jump ? 1 : k);
+    if (F.replayEffekte) F.replayEffekte(adv, jump || this.erst !== false); this.erst = false;   /* v0.28.2: Reifenrauch und Wirbelschleppen auch im Replay */
     F.darstellen(adv, adv);
     if (this.cam === "frei") {
       const I = F.inp, fast = I.k("ShiftLeft", "ShiftRight") ? 8 : 1, v = 45 * fast * dt, fw = new THREE.Vector3(-Math.sin(this.fc.yaw), 0, -Math.cos(this.fc.yaw)), rt = new THREE.Vector3(-fw.z, 0, fw.x);
@@ -170,7 +171,7 @@ export class Replay {
   }
   ende() {
     const F = this.F, s = this.snap;
-    F.p.copy(s.p); F.q.copy(s.q); F.flaps = s.flaps; F.sb = s.sb; F.gear = s.gear; F.n = s.n; F.crashed = s.crashed; F.nA = s.nA; F.air = s.air; F.camMode = s.camMode; F.camDist = s.camDist; F.camQ.copy(s.camQ); F.camPF = s.camPF;
+    F.p.copy(s.p); F.q.copy(s.q); F.v.copy(s.v); if (F.rauch) { F.rauch.clear(); F.wb.clear(); F.legs.forEach((S) => { S.smk = null; }); } F.rpOn = null; F.flaps = s.flaps; F.sb = s.sb; F.gear = s.gear; F.n = s.n; F.crashed = s.crashed; F.nA = s.nA; F.air = s.air; F.camMode = s.camMode; F.camDist = s.camDist; F.camQ.copy(s.camQ); F.camPF = s.camPF;
     F.look.yaw = s.look.yaw; F.look.pitch = s.look.pitch; F.legs.forEach((S, i) => Object.assign(S, s.legs[i]));
     const cam = F.eng.camera; cam.userData.zoom = 1; if (cam.fov !== s.fov) { cam.fov = s.fov; cam.updateProjectionMatrix(); }
     if (F.ct) F.ct.clear(); F.root.classList.remove("ef-rpmode"); this.ui.remove(); this.ui = null;

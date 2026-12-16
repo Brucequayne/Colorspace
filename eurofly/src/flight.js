@@ -583,13 +583,7 @@ export class Flight {
       }
       if (!this.crashed) { const h = dt / SUB; for (let i = 0; i < SUB; i++) this.schritt(h, ctl); }
       this.simT += dt; this.rec.push(this.simT, this);   /* Aufnahme fürs Replay (v0.26) */
-      this.legs.forEach((S, i) => {   /* Reifenrauch (v0.28): 0,35 s lang an der Aufsetzstelle, bei Jets danach ein senkrechter Wirbel durch den Triebwerksstrahl */
-        const R = S.smk; if (!R) return; R.t -= dt;
-        if (S.cp && R.t > 0) { R.acc += dt * 130 * R.k; const n = Math.floor(R.acc); R.acc -= n; if (n) { this.rauch.emit(S.cp, this.v, R.k, n); R.c.addScaledVector(S.cp, n); R.n += n; } R.ct = (R.ct || 0) + dt; }
-        /* Jets: alle ~0,12 s Rauch-Strecke ein eigener Wirbel, alle setzen etwa 0,45 s nach dem Aufsetzen ein (Strahl der Triebwerke zieht durch) */
-        if (this.jet && R.n && (R.ct >= 0.12 || R.t <= 0)) { this.rauch.wirbel(R.c.multiplyScalar(1 / R.n), this.P.legs[i].sx ? -1 : 1, R.k, Math.max(0.1, 0.45 - (0.35 - Math.max(0, R.t)))); R.c.set(0, 0, 0); R.n = 0; R.ct = 0; }
-        if (R.t <= 0) S.smk = null;
-      });
+      this.rauchAusstoss(dt);
       if (this.td && this.td.age >= 0.35) this.tdAuswerten();
       {   /* Verschleiß (v0.18): Leistung N1, rollende Hauptfahrwerke bremsen */
         const run = this.fuel > 0 && !this.crashed, idl = this.d.idle / 100, rolling = this.legs.some((S, i) => S.on && !this.P.legs[i].nose) && this.v.length() > 0.5;
@@ -597,7 +591,8 @@ export class Flight {
       }
       // Lenkwinkel Bugrad (Tempo-abhängig: Lenkrad im Stand, Pedale bei Tempo)
       const kmh = this.v.length() * 3.6, sMax = lerp(this.d.steer, this.d.steerFast, clamp((kmh - 10) / 50, 0, 1)) * DEG;
-      this.legs.forEach((S, i) => { if (this.P.legs[i].nose) S.steer = -ctl.yaw * sMax; });
+      const sR = clamp(this.d.steerRate || 25, 1, 400) * DEG * dt;   /* v0.28.2: Lenkgeschwindigkeit des Bugrads (°/s, in den Flugzeug-Daten einstellbar) */
+      this.legs.forEach((S, i) => { if (this.P.legs[i].nose) { const z = -ctl.yaw * sMax; S.steer = (S.steer || 0) + clamp(z - (S.steer || 0), -sR, sR); } });
     }
     this.darstellen(dt, this.paused ? 0 : (this.dtAnz || 0.016));
     this.kameraStellen(dt); this.ton(); this.quietschen();
@@ -667,6 +662,31 @@ export class Flight {
       }
       B.node.rotation.x = B.a;
     });
+  }
+  /* Reifenrauch (v0.28): 0,35 s lang an der Aufsetzstelle, bei Jets danach senkrechte Wirbel durch den Triebwerksstrahl. Läuft im Flug und im Replay. */
+  rauchAusstoss(dt) {
+    this.legs.forEach((S, i) => {
+      const R = S.smk; if (!R) return; R.t -= dt;
+      if (S.cp && R.t > 0) { R.acc += dt * 130 * R.k; const n = Math.floor(R.acc); R.acc -= n; if (n) { this.rauch.emit(S.cp, this.v, R.k, n); R.c.addScaledVector(S.cp, n); R.n += n; } R.ct = (R.ct || 0) + dt; }
+      /* Jets: alle ~0,12 s Rauch-Strecke ein eigener Wirbel, alle setzen etwa 0,45 s nach dem Aufsetzen ein (Strahl der Triebwerke zieht durch) */
+      if (this.jet && R.n && (R.ct >= 0.12 || R.t <= 0)) { this.rauch.wirbel(R.c.multiplyScalar(1 / R.n), this.P.legs[i].sx ? -1 : 1, R.k, Math.max(0.1, 0.45 - (0.35 - Math.max(0, R.t)))); R.c.set(0, 0, 0); R.n = 0; R.ct = 0; }
+      if (R.t <= 0) S.smk = null;
+    });
+  }
+  /* Replay (v0.28.2): Geschwindigkeit aus den Positionen, Aufsetzen der Hauptfahrwerke erkennen → Rauch; Wirbelschleppen laufen über darstellen() */
+  replayEffekte(adv, sprung) {
+    const T = this.tmp, pl = T.rpP || (T.rpP = v3().copy(this.p));
+    if (sprung) { this.rauch.clear(); this.wb.clear(); this.legs.forEach((S) => { S.smk = null; }); this.rpOn = null; }
+    if (adv > 0) { this.v.copy(this.p).sub(pl).multiplyScalar(1 / adv); if (this.v.length() > 400) this.v.set(0, 0, 0); }
+    pl.copy(this.p); this.Vair = this.v.length();
+    const on = this.legs.map((S) => S.on), q = this.q, u = (T.rpU || (T.rpU = v3())).set(0, 1, 0).applyQuaternion(q);
+    if (this.rpOn && adv > 0) this.legs.forEach((S, i) => {
+      const Lg = this.P.legs[i]; if (Lg.nose) return;
+      if (on[i] && !this.rpOn[i] && Math.hypot(this.v.x, this.v.z) > 20) { const A = (T.rpA || (T.rpA = v3())).set(Lg.A[0], Lg.A[1], Lg.A[2]).applyQuaternion(q).add(this.p), gr = this.world.ground(A.x, A.z, T.rpG || (T.rpG = {}), A.y); if (gr.kind && gr.kind !== "terrain") S.smk = { t: 0.35, k: clamp(Math.hypot(this.v.x, this.v.z) / 70, 0.45, 1), n: 0, c: v3(), acc: 0 }; }
+      if (S.smk) { const A = (T.rpA || (T.rpA = v3())).set(Lg.A[0], Lg.A[1], Lg.A[2]).applyQuaternion(q).add(this.p); (S.cp || (S.cp = v3())).copy(A).addScaledVector(u, -(Lg.Lr - S.c) - Lg.R); }
+    });
+    this.rpOn = on;
+    this.rauchAusstoss(adv); const wB = this.windB; this.rauch.update(adv, (p, o) => o.copy(wB));
   }
   /* Overspeed (v0.28): unter 3000 m und ab 60 % der Höchstgeschwindigkeit (IAS) → Warnung und Klacker-Ton */
   overspeed() { const ias = this.Vair * 3.6 * Math.sqrt(this.atm ? this.atm.sigma : 1), alt = this.p.y - this.M.cg[1]; return !this.crashed && this.air && alt < 3000 && ias >= 0.6 * this.d.vmax; }
