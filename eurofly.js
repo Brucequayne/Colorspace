@@ -19,7 +19,7 @@
     "junction.js",    // Kreuzungen und Einmündungen
     "contrail.js",   // Kondensstreifen (seit v0.25.6)
     "replay.js",      // Aufnahme und Replay-Editor (seit v0.26)
-    "styleui.js", "stilstd.js", "fernschatten.js",     // Style Editor (seit v0.26)
+    "styleui.js", "stilstd.js", "fernschatten.js", "wind.js", "effekte.js", "flugschatten.js", "minimap.js",     // Style Editor (seit v0.26)
     "veglod.js",      // Low-Detail-Modelle für Bäume und Steine (seit v0.15.5)
     "bauten.js",      // Gebäude-Pinsel: Häuser aus .glb (Stile, Instancing, Kollision)
     "models.js",      // Low-Poly-Modelle: Bäume, Steine, Gras

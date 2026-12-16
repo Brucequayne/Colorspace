@@ -1,0 +1,118 @@
+// ===== minimap.js · Karte im Testflug (seit v0.28) =====
+// 4. Knopf unten links öffnet ein verschiebbares Fenster mit einer Karte von oben (Norden oben, wie der Kurs im PFD: 0° = +Z).
+// Zu sehen: Gelände (Farbe der Bodenschicht, Hang-Schattierung, Wasser), Flughäfen mit Pisten und Namen, das eigene Flugzeug als roter Pfeil
+// in Flugrichtung und die geflogene Strecke als Linie. Mausrad zoomt (um den Mauszeiger), Ziehen verschiebt die Karte.
+// Nach dem Verschieben folgt die Karte dem Flugzeug nicht mehr; der Knopf ⌖ (oder Doppelklick) zentriert wieder und folgt.
+// Das Kartenbild wird beim ersten Öffnen in Häppchen gerechnet (einige Zeilen pro Bild), damit nichts ruckelt.
+import * as THREE from "three";
+import { t, addTexts, L2, clamp } from "ef/core.js";
+import { LAYER_COL } from "ef/terrain.js";
+import { verschiebbar, platzieren } from "ef/popup.js";
+
+addTexts({ mmBtn: L2("🗺 Karte", "🗺 Map"), mmTitle: L2("Karte", "Map"), mmCenter: L2("Zentrieren und folgen", "Centre and follow"), mmHint: L2("Mausrad zoomen · ziehen verschieben · Doppelklick zentrieren", "Wheel zoom · drag to pan · double-click to centre"), mmBuild: L2("Karte wird gezeichnet …", "Drawing map …") });
+
+const IMG = 512, CW = 340, CH = 300;
+export class Minimap {
+  constructor(fl) {
+    this.fl = fl; this.world = fl.world; this.auf = false; this.follow = true; this.track = []; this.trT = 0; this.cx = 0; this.cz = 0; this.mpp = 40; this.row = 0; this.img = null;
+    const r = fl.root;
+    this.btn = document.createElement("button"); this.btn.className = "ef-gwbtn ef-mmbtn"; this.btn.textContent = t("mmBtn"); r.appendChild(this.btn);
+    this.pan = document.createElement("div"); this.pan.className = "ef-mmpan"; this.pan.hidden = true;
+    this.pan.innerHTML = "<h4>" + t("mmTitle") + '<button data-mm="c" title="' + t("mmCenter") + '">⌖</button></h4><canvas></canvas><p class="ef-dim">' + t("mmHint") + "</p>";
+    r.appendChild(this.pan); verschiebbar(this.pan, "h4", "map");
+    this.cv = this.pan.querySelector("canvas"); this.cx2 = this.cv.getContext("2d");
+    this.btn.addEventListener("click", (e) => { e.stopPropagation(); this.toggle(); });
+    this.pan.querySelector('[data-mm="c"]').addEventListener("click", (e) => { e.stopPropagation(); this.follow = true; });
+    this.bounds();
+    const cv = this.cv;
+    cv.addEventListener("wheel", (e) => {
+      e.preventDefault(); e.stopPropagation(); const b = cv.getBoundingClientRect(), mx = e.clientX - b.left - CW / 2, my = e.clientY - b.top - CH / 2;
+      const wx = this.cx - mx * this.mpp, wz = this.cz - my * this.mpp, f = Math.exp(e.deltaY * 0.0015);
+      this.mpp = clamp(this.mpp * f, 4, this.maxMpp); if (!this.follow) { this.cx = wx + mx * this.mpp; this.cz = wz + my * this.mpp; }
+    }, { passive: false });
+    cv.addEventListener("pointerdown", (e) => { if (e.button !== 0) return; e.preventDefault(); e.stopPropagation(); cv.setPointerCapture(e.pointerId); this.drag = { x: e.clientX, y: e.clientY }; });
+    cv.addEventListener("pointermove", (e) => { const d = this.drag; if (!d) return; const dx = e.clientX - d.x, dy = e.clientY - d.y; if (this.follow && Math.hypot(dx, dy) < 3) return; this.follow = false; this.cx += dx * this.mpp; this.cz += dy * this.mpp; d.x = e.clientX; d.y = e.clientY; });
+    cv.addEventListener("pointerup", () => { this.drag = null; });
+    cv.addEventListener("dblclick", (e) => { e.stopPropagation(); this.follow = true; });
+  }
+  /* Ausdehnung der Karte (eine Fläche oder mehrere Welt-Kacheln) */
+  bounds() {
+    const T = this.world.terrain; let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
+    if (T.tiles && T.tiles.size) T.tiles.forEach((k) => { x0 = Math.min(x0, k.ox - k.size / 2); x1 = Math.max(x1, k.ox + k.size / 2); z0 = Math.min(z0, k.oz - k.size / 2); z1 = Math.max(z1, k.oz + k.size / 2); });
+    else { const ox = T.ox || 0, oz = T.oz || 0, h = (T.size || 24000) / 2; x0 = ox - h; x1 = ox + h; z0 = oz - h; z1 = oz + h; }
+    const s = Math.max(x1 - x0, z1 - z0); this.B = { x0: (x0 + x1) / 2 - s / 2, z0: (z0 + z1) / 2 - s / 2, s: s }; this.maxMpp = s / Math.min(CW, CH) * 1.3; this.mpp = Math.min(this.maxMpp, Math.max(8, s / 12 / CW));
+  }
+  toggle(on) {
+    this.auf = on != null ? on : !this.auf; this.pan.hidden = !this.auf; this.btn.classList.toggle("ef-auf", this.auf);
+    if (this.auf) { platzieren(this.pan, "map"); if (!this.img) this.startBild(); }
+  }
+  /* Bild-Auftrag: Ausschnitt (x0, z0, Seite s) mit N × N Punkten, wird zeilenweise gerechnet */
+  auftrag(x0, z0, sz, N) { const c = document.createElement("canvas"); c.width = N; c.height = N; const cx = c.getContext("2d"); return { x0: x0, z0: z0, s: sz, N: N, c: c, ctx: cx, data: cx.createImageData(N, N), hs: new Float32Array((N + 1) * (N + 1)), row: 0, fertig: false }; }
+  startBild() { const B = this.B; this.basis = this.auftrag(B.x0, B.z0, B.s, IMG); this.img = this.basis.c; this.detail = null; this.dNeu = null; }
+  /* einige Zeilen des Kartenbilds rechnen (Höhen mit einer Zeile Vorlauf für die Hang-Schattierung) */
+  rechne(J, ms) {
+    if (!J || J.fertig) return;
+    const T = this.world.terrain, IMG = J.N, st = J.s / IMG, env = this.world.env || {}, wY = env.wOn ? +env.wY || 0 : -1e9, D = J.data.data, H = J.hs, n = IMG + 1, t0 = performance.now();
+    const B = { x0: J.x0, z0: J.z0 }, wc = new THREE.Color(env.wCol || "#2E6F8E"), col = new THREE.Color();
+    while (J.row < IMG && performance.now() - t0 < ms) {
+      const j = J.row;
+      if (j === 0) for (let i = 0; i < n; i++) H[i] = T.heightAt(B.x0 + i * st, B.z0);
+      for (let i = 0; i < n; i++) H[(j + 1) * n + i] = T.heightAt(B.x0 + i * st, B.z0 + (j + 1) * st);
+      for (let i = 0; i < IMG; i++) {
+        const h = H[j * n + i], hx = H[j * n + i + 1] - h, hz = H[(j + 1) * n + i] - h, x = B.x0 + (i + 0.5) * st, z = B.z0 + (j + 0.5) * st, o = ((IMG - 1 - j) * IMG + (IMG - 1 - i)) * 4;   /* Norden (+Z) oben, +X links – wie man von oben auf die 3D-Welt schaut */
+        if (h < wY) { col.copy(wc).multiplyScalar(0.85 + 0.15 * clamp(1 + (h - wY) / 60, 0, 1)); }
+        else { const L = T.layerAt(x, z); col.copy(LAYER_COL[L] || LAYER_COL[0]); const shade = clamp(1 + (hx * 0.7 - hz * 0.7) / st * 0.9, 0.55, 1.35); col.multiplyScalar(shade); }
+        D[o] = clamp(col.r, 0, 1) ** (1 / 2.2) * 255; D[o + 1] = clamp(col.g, 0, 1) ** (1 / 2.2) * 255; D[o + 2] = clamp(col.b, 0, 1) ** (1 / 2.2) * 255; D[o + 3] = 255;
+      }
+      J.row++;
+    }
+    J.ctx.putImageData(J.data, 0, 0); if (J.row >= IMG) J.fertig = true;
+  }
+  /* Basisbild zuerst; beim Hineinzoomen zusätzlich ein feines Bild nur für den sichtbaren Ausschnitt */
+  bildSchritt() {
+    const Bb = this.basis; if (!Bb) return; if (!Bb.fertig) { this.rechne(Bb, 6); return; }
+    const basePx = this.B.s / IMG; if (this.mpp > basePx * 0.75) return;
+    const want = Math.max(CW, CH) * this.mpp * 1.6, D = this.detail, N = this.dNeu;
+    const passt = (J) => J && Math.abs(J.s - want) / want < 0.35 && Math.abs(J.x0 + J.s / 2 - this.cx) < J.s * 0.22 && Math.abs(J.z0 + J.s / 2 - this.cz) < J.s * 0.22;
+    if (N) { if (!passt(N) && N.row < N.N * 0.5) this.dNeu = null; else { this.rechne(N, 5); if (N.fertig) { this.detail = N; this.dNeu = null; } return; } }
+    if (!passt(D)) this.dNeu = this.auftrag(this.cx - want / 2, this.cz - want / 2, want, 320);
+  }
+  /* Welt → Bildschirm (Norden oben; +X nach links, damit Kurven wie im Bild aussehen) */
+  sx(x) { return CW / 2 - (x - this.cx) / this.mpp; }
+  sy(z) { return CH / 2 - (z - this.cz) / this.mpp; }
+  update(dt) {
+    const fl = this.fl, p = fl.p;
+    /* Strecke: alle 1 s oder 120 m einen Punkt (höchstens 4000) */
+    this.trT += dt; const L = this.track, last = L[L.length - 1];
+    if (!fl.paused && (!last || (this.trT > 1 && Math.hypot(p.x - last[0], p.z - last[1]) > 25) || Math.hypot(p.x - last[0], p.z - last[1]) > 120)) { if (last && Math.hypot(p.x - last[0], p.z - last[1]) > 3000) L.length = 0; L.push([p.x, p.z]); this.trT = 0; if (L.length > 4000) L.splice(0, 1000); }
+    if (!this.auf) return;
+    this.bildSchritt();
+    if (this.follow) { this.cx = p.x; this.cz = p.z; }
+    const cv = this.cv, dpr = Math.min(2, window.devicePixelRatio || 1); if (cv.width !== CW * dpr) { cv.width = CW * dpr; cv.height = CH * dpr; cv.style.width = CW + "px"; cv.style.height = CH + "px"; }
+    const c = this.cx2; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = "#1B2B33"; c.fillRect(0, 0, CW, CH);
+    const B = this.B;
+    if (this.img) {   /* Bild: Pixel (0,0) = Nordost-Ecke (x1, z1) */
+      [this.basis, this.detail].forEach((J) => { if (!J || (J !== this.basis && !J.fertig)) return; const s = J.s / this.mpp, X = this.sx(J.x0 + J.s), Y = this.sy(J.z0 + J.s); c.imageSmoothingEnabled = true; c.drawImage(J.c, X, Y, s, s); });
+      if (!this.basis.fertig) { c.fillStyle = "rgba(14,15,17,.7)"; c.fillRect(0, CH - 22, CW, 22); c.fillStyle = "#C6C5B9"; c.font = "600 11px system-ui,sans-serif"; c.textAlign = "left"; c.fillText(t("mmBuild") + " " + Math.round(this.basis.row / IMG * 100) + " %", 8, CH - 7); }
+    }
+    /* Flughäfen: Pisten als Linien, Name */
+    c.lineCap = "round"; c.font = "600 11px system-ui,sans-serif"; c.textAlign = "center";
+    (this.world.apInfo || []).forEach((f) => {
+      f.rwys.forEach((rw) => { const a = rw.ends[0], b = rw.ends[1]; if (!a || !b) return; c.strokeStyle = "#E9E6DA"; c.lineWidth = Math.max(2, rw.w / this.mpp); c.beginPath(); c.moveTo(this.sx(a.T.x), this.sy(a.T.z)); c.lineTo(this.sx(b.T.x), this.sy(b.T.z)); c.stroke(); });
+      const X = this.sx(f.cx), Y = this.sy(f.cz); if (X < -60 || X > CW + 60 || Y < -20 || Y > CH + 20) return;
+      c.fillStyle = "#4FD8E8"; c.beginPath(); c.arc(X, Y, 4, 0, Math.PI * 2); c.fill();
+      c.fillStyle = "#fff"; c.strokeStyle = "rgba(0,0,0,.7)"; c.lineWidth = 3; c.strokeText(f.ap.name, X, Y - 9); c.fillText(f.ap.name, X, Y - 9);
+    });
+    /* geflogene Strecke */
+    if (L.length > 1) { c.strokeStyle = "rgba(237,106,94,.85)"; c.lineWidth = 2; c.setLineDash([5, 4]); c.beginPath(); L.forEach((q, i) => { const X = this.sx(q[0]), Y = this.sy(q[1]); if (i) c.lineTo(X, Y); else c.moveTo(X, Y); }); c.lineTo(this.sx(p.x), this.sy(p.z)); c.stroke(); c.setLineDash([]); }
+    /* eigenes Flugzeug: roter Pfeil in Flugrichtung */
+    const f = fl.fwdFlat || new THREE.Vector3(0, 0, 1), X = this.sx(p.x), Y = this.sy(p.z), ang = Math.atan2(-f.x, f.z);   /* Bildschirm: rechts = −X, oben = +Z; Pfeil zeigt bei Drehung 0 nach oben */
+    c.save(); c.translate(clamp(X, 8, CW - 8), clamp(Y, 8, CH - 8)); c.rotate(ang); c.fillStyle = "#ED3B2E"; c.strokeStyle = "#fff"; c.lineWidth = 1.5;
+    c.beginPath(); c.moveTo(0, -11); c.lineTo(7, 8); c.lineTo(0, 4); c.lineTo(-7, 8); c.closePath(); c.fill(); c.stroke(); c.restore();
+    /* Maßstab und Nordpfeil */
+    const nice = [50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000], m = nice.find((v) => v / this.mpp > 60) || 50000, w = m / this.mpp;
+    c.fillStyle = "rgba(14,15,17,.7)"; c.fillRect(8, 8, w + 16, 22); c.strokeStyle = "#fff"; c.lineWidth = 2; c.beginPath(); c.moveTo(16, 22); c.lineTo(16 + w, 22); c.stroke(); c.fillStyle = "#fff"; c.textAlign = "center"; c.fillText(m >= 1000 ? m / 1000 + " km" : m + " m", 16 + w / 2, 18);
+    c.fillText("N", CW - 16, 20); c.beginPath(); c.moveTo(CW - 16, 24); c.lineTo(CW - 20, 34); c.lineTo(CW - 12, 34); c.closePath(); c.fill();
+  }
+  dispose() { this.btn.remove(); this.pan.remove(); }
+}

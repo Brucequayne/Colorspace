@@ -99,8 +99,12 @@ export function atmo(h) {
   if (h < 11000) { T = 288.15 - 0.0065 * h; rho = RHO0 * Math.pow(T / 288.15, 4.2559); } else { T = 216.65; rho = 0.36391 * Math.exp(-(h - 11000) / 6341.6); }
   return { rho: rho, sigma: rho / RHO0, a: 20.05 * Math.sqrt(T) };
 }
-export const schubFaktor = (sig, M) => Math.pow(sig, 0.8) * (1 - 0.25 * Math.min(1, M));
-export const verbrauchFaktor = (sig, M) => Math.pow(sig, 0.8) * (1 + 0.45 * Math.min(1, M));
+/* v0.28: Höhen-Anteil 0 (Meereshöhe) … 1 (ab 11 km, σ ≈ 0,297). Damit: in der Höhe +20 % Schub (Triebwerke verlieren weniger Leistung) und
+   20 % weniger Verbrauch (mehr Ersparnis durch Höhe). Der Luftwiderstand bleibt auf die alte Schubkurve geeicht (schubFaktor0), damit vmax am Boden gleich bleibt. */
+export const hoehenAnteil = (sig) => Math.max(0, Math.min(1, (1 - sig) / (1 - 0.2971)));
+export const schubFaktor0 = (sig, M) => Math.pow(sig, 0.8) * (1 - 0.25 * Math.min(1, M));
+export const schubFaktor = (sig, M) => schubFaktor0(sig, M) * (1 + 0.2 * hoehenAnteil(sig));
+export const verbrauchFaktor = (sig, M) => Math.pow(sig, 0.8) * (1 + 0.45 * Math.min(1, M)) * (1 - 0.2 * hoehenAnteil(sig));
 export const wellenWiderstand = (M) => (M > 0.78 ? 1 + 30 * (M - 0.78) * (M - 0.78) : 1);
 export const auftrieb = (alpha) => (alpha + 2) / 10;   // Auftriebsbeiwert c(α): 0 bei −2°, 1 bei 8° (wie echte Flügel, ≈ 0,1 pro Grad)
 // Auftrieb L = ½ · ρ · v² · Flügelfläche · c(α) · Auftrieb-Faktor
@@ -108,7 +112,7 @@ export function auftriebK(d, S, rho) { return 0.5 * rho * Math.max(1, S) * (d.li
 // Luftwiderstand (seit v0.12): kD0 · σ · v² · Wellenwiderstand. kD0 so, dass das Flugzeug mit vollem Schub in 11 km Höhe genau vmax fliegt
 // (vorher am Boden – damit war es in Reiseflughöhe viel zu bremsig). Am Boden ergibt sich mit vollem Schub ein ähnliches Tempo wie vorher.
 export const H_REF = 11000;
-export function widerstandK(d, nEng) { const A = atmo(H_REF), V = d.vmax / 3.6, M = V / A.a; return d.thrust * 1000 * nEng * schubFaktor(A.sigma, M) / (A.sigma * V * V * wellenWiderstand(M)); }
+export function widerstandK(d, nEng) { const A = atmo(H_REF), V = d.vmax / 3.6, M = V / A.a; return d.thrust * 1000 * nEng * schubFaktor0(A.sigma, M) / (A.sigma * V * V * wellenWiderstand(M)); }
 export const lpH = (d, n, nEng) => (d.burnIdle + (d.burn - d.burnIdle) * n) * nEng;   // l/h am Boden bei Fan-Stellung n
 // Reiseflug-Rechner: Waagrechtflug bei Schub thr (0…1) in Höhe h: Geschwindigkeit, Verbrauch, Flugzeit, Reichweite (Tank tankL Liter)
 export function reise(d, nEng, S, thr, h, tankL) {

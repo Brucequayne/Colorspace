@@ -12,7 +12,9 @@ addTexts({
   atMin: L2("Minimieren", "Minimise"), atAsk: L2("Nach Landeerlaubnis fragen", "Request landing clearance"), atAsk2: L2("Erneut nach Landeerlaubnis fragen", "Request clearance again"), atShow: L2("H · Piste zeigen", "H · Show runway"),
   atRw: L2("Pisten", "Runways"), atNoRw: L2("Keine Piste in dieser Flughafen-Zone.", "No runway inside this airport zone."), atPk: L2("Parkplätze: {n}", "Parking stands: {n}"), atDist: L2("{d} km entfernt", "{d} km away"),
   atNone: L2("Noch keine Freigabe.", "No clearance yet."),
-  atClear: L2("Landeerlaubnis erteilt: Piste {r}. Anflug aus {s}. Taste H zeigt die Piste.", "Cleared to land: runway {r}. Approach from the {s}. Press H to show the runway."),
+  atClear: L2("Landeerlaubnis erteilt: Piste {r} ({l} m). Anflug aus {s}. Taste H zeigt die Piste.", "Cleared to land: runway {r} ({l} m). Approach from the {s}. Press H to show the runway."),
+  atOther: L2("Andere Piste verwenden:", "Use another runway:"), atRwBtn: L2("Piste {r} · {l} m", "Runway {r} · {l} m"), atToastSwitch: L2("Neue Freigabe: Piste {r} ({l} m), Anflug aus {s}", "New clearance: runway {r} ({l} m), approach from the {s}"),
+  atLen: L2("Länge", "Length"), atWid: L2("Breite", "Width"),
   atContact: L2("Bodenkontakt: {s} von 10 s", "Ground contact: {s} of 10 s"),
   atTaxi: L2("Rollen Sie zu Parkplatz {n}.", "Taxi to parking stand {n}."), atNoPark: L2("Gelandet. In dieser Zone gibt es keinen Parkplatz.", "Landed. There is no parking stand in this zone."),
   atArr: L2("Angekommen auf Parkplatz {n}.", "Arrived at parking stand {n}."),
@@ -22,18 +24,19 @@ addTexts({
 });
 
 const v3 = () => new THREE.Vector3();
+const lang = (n) => Math.round(n).toLocaleString(PR.lang === "en" ? "en" : "de");
 const num = (n, d) => String(+n.toFixed(d)).replace(".", PR.lang === "en" ? "." : ",");
 export class Atc {
   constructor(fl) {
     this.fl = fl; this.world = fl.world; this.st = null; this.open = -1; this.showT = 0; this.vis = null; this.beacon = null; this.txT = 0;
     const r = this.root = el("div", "ef-atc"); fl.root.appendChild(r);
-    r.innerHTML = '<div class="ef-atcdots"></div><div class="ef-atcpan" hidden><div class="ef-atch"><b class="ef-atcn"></b><button data-a="min" title="' + t("atMin") + '">–</button></div><div class="ef-atck"></div><div class="ef-atcr"></div><div class="ef-atcs"></div><div class="ef-atcb"><button data-a="ask" class="ef-pri"></button><button data-a="show">' + t("atShow") + "</button></div></div>";
+    r.innerHTML = '<div class="ef-atcdots"></div><div class="ef-atcpan" hidden><div class="ef-atch"><b class="ef-atcn"></b><button data-a="min" title="' + t("atMin") + '">–</button></div><div class="ef-atck"></div><div class="ef-atcr"></div><div class="ef-atcs"></div><div class="ef-atcalt" hidden></div><div class="ef-atcb"><button data-a="ask" class="ef-pri"></button><button data-a="show">' + t("atShow") + "</button></div></div>";
     this.dots = r.querySelector(".ef-atcdots"); this.pan = r.querySelector(".ef-atcpan"); verschiebbar(this.pan, ".ef-atch", "atc");
     (this.world.apInfo || []).forEach((f, i) => { const b = el("button", "ef-atcdot"); b.setAttribute("data-i", i); b.title = f.ap.name; b.innerHTML = "<i></i><span>" + f.ap.name.replace(/</g, "&lt;") + "</span>"; this.dots.appendChild(b); f.gy = this.world.terrain.heightAt(f.cx, f.cz); });
     this.onClick = (e) => {
       const d = e.target.closest(".ef-atcdot"); if (d) { this.open = +d.getAttribute("data-i"); this.fill(true); e.stopPropagation(); return; }
       const b = e.target.closest("[data-a]"); if (!b) return; const a = b.getAttribute("data-a");
-      if (a === "min") { this.open = -1; this.pan.hidden = true; } else if (a === "ask") this.ask(); else if (a === "show") this.zeige();
+      if (a === "min") { this.open = -1; this.pan.hidden = true; } else if (a === "ask") this.ask(); else if (a === "show") this.zeige(); else if (a === "rw") { const k = b.getAttribute("data-rw").split(",").map(Number); this.waehle(k[0], k[1]); }
       e.stopPropagation();
     };
     r.addEventListener("click", this.onClick);
@@ -46,14 +49,20 @@ export class Atc {
     const f = this.info(); this.pan.hidden = !f; if (!f) return; if (full) platzieren(this.pan, "atc");
     const q = this.pan.querySelector.bind(this.pan), p = this.fl.p, dist = Math.hypot(f.cx - p.x, f.cz - p.z) / 1000, st = this.st && this.st.i === this.open ? this.st : null;
     q(".ef-atcn").textContent = f.ap.name; q(".ef-atck").textContent = t("atKind_" + f.ap.kind) + " · " + fmt(t("atDist"), { d: num(dist, 1) });
-    if (full) q(".ef-atcr").innerHTML = (f.rwys.length ? "<b>" + t("atRw") + "</b>" + f.rwys.map((r) => "<div>" + r.name + " · " + num(r.len, 0) + " m × " + num(r.w, 0) + " m</div>").join("") : '<div class="ef-dim">' + t("atNoRw") + "</div>") + "<div>" + fmt(t("atPk"), { n: f.park.length }) + "</div>";
-    let s = t("atNone");
+    if (full) q(".ef-atcr").innerHTML = (f.rwys.length ? "<b>" + t("atRw") + "</b>" + f.rwys.map((r) => '<div class="ef-atcrw"><b>' + r.name + "</b><span>" + t("atLen") + " <b>" + lang(r.len) + " m</b> · " + t("atWid") + " " + num(r.w, 0) + " m</span></div>").join("") : '<div class="ef-dim">' + t("atNoRw") + "</div>") + "<div>" + fmt(t("atPk"), { n: f.park.length }) + "</div>";
+    let s = t("atNone"), altH = "";
     if (st) {
       const rn = st.e.name, side = dir8((hdgOf(st.e.u.x, st.e.u.z) + 180) % 360, PR.lang);
-      if (st.phase === "clear") s = fmt(t("atClear"), { r: rn, s: side }) + (st.contact > 0.2 ? "<br>" + fmt(t("atContact"), { s: Math.min(10, Math.floor(st.contact)) }) : "");
+      if (st.phase === "clear") {
+        s = fmt(t("atClear"), { r: rn, s: side, l: lang(st.rw.len) }) + (st.contact > 0.2 ? "<br>" + fmt(t("atContact"), { s: Math.min(10, Math.floor(st.contact)) }) : "");
+        /* v0.28: andere Piste (oder andere Richtung) wählen */
+        const alt = []; f.rwys.forEach((rw, ri) => rw.ends.forEach((e, ei) => { if (e !== st.e) alt.push('<button data-a="rw" data-rw="' + ri + "," + ei + '">' + fmt(t("atRwBtn"), { r: e.name, l: lang(rw.len) }) + "</button>"); }));
+        altH = alt.length ? "<span>" + t("atOther") + "</span>" + alt.join("") : "";
+      }
       else if (st.phase === "taxi") s = fmt(t("atTaxi"), { n: st.park.nr }); else if (st.phase === "arrived") s = fmt(t("atArr"), { n: st.park.nr }); else s = t("atNoPark");
     }
-    q(".ef-atcs").innerHTML = s; q('[data-a="ask"]').textContent = t(st ? "atAsk2" : "atAsk");
+    if (this.lastS !== s || full) { this.lastS = s; q(".ef-atcs").innerHTML = s; }
+    if (this.lastAlt !== altH || full) { this.lastAlt = altH; const A = q(".ef-atcalt"); A.innerHTML = altH; A.hidden = !altH; }   /* Pisten-Knöpfe nur bei Änderung neu (sonst gehen Klicks verloren) */ q('[data-a="ask"]').textContent = t(st ? "atAsk2" : "atAsk");
   }
   // ---------- Landeerlaubnis ----------
   ask() {
@@ -67,8 +76,14 @@ export class Atc {
     }));
     this.clearBeacon(); this.st = { i: this.open, f: f, rw: best.rw, e: best.e, phase: "clear", contact: 0, gap: 0, still: 0, park: null };
     const side = dir8((hdgOf(best.e.u.x, best.e.u.z) + 180) % 360, PR.lang);
-    this.fl.toast(fmt(t("atToastClear"), { r: best.e.name, s: side })); this.ev("clearance", { airport: f.ap.name, runway: best.e.name });
+    this.fl.toast(fmt(t("atToastClear"), { r: best.e.name, s: side }) + " · " + lang(best.rw.len) + " m"); this.ev("clearance", { airport: f.ap.name, runway: best.e.name });
     this.fill(); this.zeige();
+  }
+  /* v0.28: bestimmte Piste/Richtung als Freigabe setzen */
+  waehle(ri, ei) {
+    const st = this.st, f = st ? st.f : null; if (!f || st.phase !== "clear") return; const rw = f.rwys[ri], e = rw && rw.ends[ei]; if (!e) return;
+    st.rw = rw; st.e = e; st.contact = 0; st.gap = 0; const side = dir8((hdgOf(e.u.x, e.u.z) + 180) % 360, PR.lang);
+    this.fl.toast(fmt(t("atToastSwitch"), { r: e.name, s: side, l: lang(rw.len) })); this.ev("clearance", { airport: f.ap.name, runway: e.name }); this.fill(); this.zeige();
   }
   // ---------- Piste zeigen (H): 5 s lang Piste und Anflug-Tore ----------
   zeige() {
@@ -111,7 +126,7 @@ export class Atc {
       b.style.display = on ? "" : "none"; if (on) b.style.transform = "translate(" + ((tmp.x * 0.5 + 0.5) * W).toFixed(1) + "px," + ((-tmp.y * 0.5 + 0.5) * H).toFixed(1) + "px)";
     });
     /* Beschriftungen im Raum bleiben gleich groß am Bildschirm */
-    [this.vis, this.beacon].forEach((G) => { if (G) G.traverse((o) => { if (o.userData.lab) { const d = o.getWorldPosition(tmp).distanceTo(cam.position); o.scale.set(d * 0.2, d * 0.1, 1); } }); });
+    [this.vis, this.beacon].forEach((G) => { if (G) G.traverse((o) => { if (o.userData.lab) { const d = o.getWorldPosition(tmp).distanceTo(cam.position), k = Math.min(0.2, 0.055 + 12 / Math.max(1, d)); o.scale.set(d * k, d * k * 0.5, 1); }   /* v0.28: kleiner, besonders aus der Ferne (vorher 0,2 × Abstand = riesig) */ }); });
     if (this.showT > 0) {
       this.showT -= dt; const k = clamp(this.showT / 1, 0, 1); if (this.vmats) this.vmats.forEach((m) => { m[0].opacity = m[1] * k; }); if (this.showT <= 0) this.clearVis();
     }

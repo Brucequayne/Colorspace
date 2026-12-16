@@ -319,3 +319,13 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **`stylepost.js`**: `nearUv()` Radius 4 → 1,2 px (nur noch 8 Taps).
 - **`fernschatten.js`** (neu, in MODULES): `FernSchatten` rendert nur Gelände (Ebene 2, `userData.terrain`) per Ortho-Kamera entlang der Sonne in eine Tiefentextur (2048/4096, Halbbreite = `engine.sh.half × FERN_FAKTOR` = 8). Neu gerendert, wenn man sich >7 % der Halbbreite bewegt, die Sonne wandert oder das Gelände neu gebaut wird (`dirty()`, aus `world.js`), höchstens alle 400 ms. `FS_U`/`FS_DECL`/`FS_FRAG` werden in `terrain.js` ins Gelände-Material gepatcht (`reflectedLight.directDiffuse *= fsVis(...)` vor `aomap_fragment`); dort, wo die normale Sonnenschattenkarte (`uNSMat`) greift, wirkt sie allein, außerhalb die Fernkarte (weicher Übergang). Ohne Schatten (Einstellung aus) ist sie aus.
 - **`flight.js`**: `handbrake` (Strg+Leertaste, `key()`), HUD „HANDBREMSE“; Mausrad-Klick: `mousedown`/`auxclick` `preventDefault`, `setPointerCapture`, Nick-Grenze Außenkamera ±1,3.
+
+## v0.28 · Wind, Wirbel, Rauch, Drehgestelle, Flugzeugschatten, Karte
+- **`wind.js`** (neu): `Wind` (Feld `at(p, agl, out)`; Grundwind mit Höhenprofil, Böen, Seitenböen, Turbulenz als räumliches Sinus-Feld, Scherung unter `shearH` mit Fallwind; Einstellungen in `settings.efWind`), `WindUI` (Knopf `.ef-wibtn` oben rechts, Fenster `.ef-wipan`, Vorlagen).
+- **`flight.js`**: Physik mit Luftgeschwindigkeit `va = v − windV` (Auftrieb, Widerstand, α, β, Ruderwirkung, Mach); `Vair` für IAS. Bodenlenkung (Gierrate = v·tan(Lenkwinkel)/Radstand, volle Haftung < 50 km/h). Flügel: `nI = nA·(1−gf) + gf·(1 + aUp/g·1,4)`. `drehgestelle()` (Feder + Bodenbedingung). OVERSPEED (< 3000 m, IAS ≥ 0,6·vmax) mit Klacker. PFD mit festem Horizont + Wind-Pfeil. Knöpfe `ef-auf` (blau).
+- **`effekte.js`** (neu): `Wirbel` (Band je Flügelspitze, Noise ab 0,2 s, Drift im Windfeld, Absinken), `ReifenRauch` (Puffs; `wirbel()` = senkrechter Wirbel mit Drehung, Sog, Aufwind).
+- **`flugschatten.js`** (neu): eigene Tiefenkarte nur fürs Flugzeug (Ebene 3, eng ums Flugzeug, 1024/2048/4096); alle beleuchteten Materialien bekommen `psVis` aufs direkte Licht; das Flugzeug wirft nicht mehr in die normale Karte.
+- **`minimap.js`** (neu): Karte mit Basisbild (512², häppchenweise) + Detailbild beim Zoomen, Flughäfen, Strecke, Pfeil. Norden (+Z) oben, +X links (wie die 3D-Welt von oben).
+- **`planemesh.js`**: Drehgestell-Gelenk `leg.bog` (Räder mit z-Abstand > 0,3 m), `BOGIE_LUFT`.
+- **`flugzeug.js`**: `hoehenAnteil`, `schubFaktor` ×(1 + 0,2·h), `verbrauchFaktor` ×(1 − 0,2·h); Widerstand weiter mit `schubFaktor0` geeicht.
+- **`atc.js`**: Pistenlänge, „Andere Piste verwenden“ (`waehle`), kleinere Beschriftung im Raum.

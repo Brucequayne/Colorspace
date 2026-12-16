@@ -281,9 +281,15 @@ export function flugzeugAusModell(d, renderer) {
     const node = new THREE.Group(); node.position.set(b.x - cg[0], m.gy - cg[1], b.z - cg[2]); g.add(node);
     const steer = new THREE.Group(); node.add(steer);
     const strut = new THREE.Mesh(c.leg, BEIN_MAT); strut.castShadow = true; strut.position.x = b.sx ? b.hw * 0.9 : -b.hw * 0.9; if (b.nose && Math.abs(b.x) < ENG_X) strut.position.x = 0; steer.add(strut);
-    const wheel = new THREE.Group(), tyres = c[b.k].map((W) => { const G = W.g[b.sx ? 1 : 0], o = new THREE.Mesh(G.geo, G.mats); o.position.set(W.c[0], W.c[1], W.c[2]); o.castShadow = true; wheel.add(o); return { m: o, R: W.R }; }), tm = tyres[0].m; steer.add(wheel);
+    /* v0.28: Drehgestell (Bogie). Hat ein Hauptfahrwerk Räder hintereinander (z-Abstand über 0,3 m), hängen sie an einem Gelenk in ihrer Mitte
+       und können wippen: in der Luft hängen die hinteren Räder tiefer, beim Aufsetzen kommen sie zuerst auf, dann legt sich das Gestell flach. */
+    const zs = c[b.k].map((W) => W.c[2]), zMin = Math.min.apply(null, zs), zMax = Math.max.apply(null, zs), bogie = !b.nose && c[b.k].length > 1 && zMax - zMin > 0.3;
+    const wheel = new THREE.Group(); let piv = wheel, pc = [0, 0, 0];
+    if (bogie) { pc = [0, c[b.k].reduce((q, W) => q + W.c[1], 0) / c[b.k].length, (zMin + zMax) / 2]; piv = new THREE.Group(); piv.position.set(0, pc[1], pc[2]); wheel.add(piv); }
+    const tyres = c[b.k].map((W) => { const G = W.g[b.sx ? 1 : 0], o = new THREE.Mesh(G.geo, G.mats); o.position.set(W.c[0] - pc[0], W.c[1] - pc[1], W.c[2] - pc[2]); o.castShadow = true; piv.add(o); return { m: o, R: W.R }; }), tm = tyres[0].m; steer.add(wheel);
     const Lr = Math.max(0.2, m.gy - b.R);
-    return { node: node, steer: steer, strut: strut, wheel: wheel, tyre: tm, tyres: tyres, A: [b.x - cg[0], m.gy - cg[1], b.z - cg[2]], R: b.R, nose: b.nose, Lr: Lr, spin: 0, ein: einfahrLage(m, b.nose), sx: b.sx && !(b.nose && Math.abs(b.x) < ENG_X), x: b.x };
+    const bog = bogie ? { node: piv, pc: pc, pts: c[b.k].map((W) => ({ y: W.c[1] - pc[1], z: W.c[2] - pc[2], R: W.R })), a: BOGIE_LUFT, v: 0 } : null;
+    return { node: node, steer: steer, strut: strut, wheel: wheel, tyre: tm, tyres: tyres, bog: bog, A: [b.x - cg[0], m.gy - cg[1], b.z - cg[2]], R: b.R, nose: b.nose, Lr: Lr, spin: 0, ein: einfahrLage(m, b.nose), sx: b.sx && !(b.nose && Math.abs(b.x) < ENG_X), x: b.x };
   });
   if (fx) fx.boden();
   return { group: g, legs: legs, engs: engs, props: props, fans: fans, M: M, flex: fx, teile: teileAn };
@@ -296,6 +302,8 @@ export function propNode(G, pr, sx, pos, par) {
   disc.position.z = 0.01; node.add(disc);
   return { node: node, rotor: rotor, disc: disc, dir: sx ? -1 : 1, a: Math.random() * 6 };
 }
+/* Drehgestell-Winkel in der Luft (rad, um die Querachse): negativ = hintere Räder tiefer (v0.28) */
+export const BOGIE_LUFT = -0.17;
 // Bein zeichnen: Federweg c (m, eingefedert), Einfahren e (0 = draußen … 1 = drinnen), Lenkwinkel, Raddrehung
 export function beinStellen(L, c, e, steer, spin) {
   const len = Math.max(0.05, L.Lr - c);
@@ -303,6 +311,6 @@ export function beinStellen(L, c, e, steer, spin) {
   L.node.visible = !P.hide;
   L.node.position.set(L.A[0] + P.d[0], L.A[1] + P.d[1], L.A[2] + P.d[2]);
   L.steer.rotation.y = steer || 0;
-  L.strut.scale.y = len; L.wheel.position.y = -len; if (L.tyres) L.tyres.forEach((W) => { W.m.rotation.x = (spin || 0) * L.R / W.R; }); else L.tyre.rotation.x = spin || 0;   /* jedes Rad dreht um seine eigene Achse (v0.15.4) */
+  L.strut.scale.y = len; L.wheel.position.y = -len; if (L.bog) L.bog.node.rotation.x = L.bog.a; if (L.tyres) L.tyres.forEach((W) => { W.m.rotation.x = (spin || 0) * L.R / W.R; }); else L.tyre.rotation.x = spin || 0;   /* jedes Rad dreht um seine eigene Achse (v0.15.4) */
 }
 export { cloneMesh };
