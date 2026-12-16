@@ -356,3 +356,11 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 ## v0.29.3 · Neues TESTFLUGZEUG
 - **`standardflugzeuge.js`**: einziger Eintrag jetzt `ef-std-4` (Export aus dem Flugzeug-Ersteller: neues Modell mit 8 Teilen, Werte `roll` 21, `brake` 305, `steer` 39, `steerFast` 5, `steerRate` 13; `snd` unverändert) mit `ersetzt: ["Neues Flugzeug 3 2", "TESTFLUGZEUG"]`.
 
+## v0.29.4 · Kamera versetzen, Free Cam mitfliegen, Verschleiß, Flughafen-Vegetation, Wasser
+- **`flight.js`**: `pan {x, y}` (Meter in Kamera-Achsen). Mittlere Maus = `look.drag.pan` → `pan`, rechte Maus dreht wie bisher. `kameraStellen` verschiebt die fertige Kamera um `pan` (Verfolger nach `lookAt`, Cockpit nach der Drehung), Boden-Grenze bleibt. Pos1 und Kamerawechsel setzen `pan` zurück.
+- **`replay.js`**: Free Cam: mittlere Maus verschiebt `fc.pos` entlang der Kamera-Achsen; Häkchen `data-rp="carry"` → `carry`/`carryP`, pro Bild wird die Flugzeug-Verschiebung auf `fc.pos` und `sp` addiert (Blickrichtung bleibt, Offset bleibt in Weltachsen). `setCam` setzt `F.pan` zurück.
+- **`zustand.js`**: `TW_LEER` 0,0001 und `TW_95` 0,0003 %/s (vorher 0,002 / 0,006); Speichern der Triebwerke mit 4 Nachkommastellen.
+- **`procveg.js`**: `inAirport` jetzt auch im Kleinzeug-Zweig (Gras, Blumen), nicht nur bei Bäumen.
+- **`wasser.js`**: Fragment mit Uferkarte-Höhe `d0 > 0,5 m` (Land) wird verworfen; Schaum × `1 − smoothstep(−0,02, 0,12, d0)`; Tiefen-Zuschlag `1,0 + dc² · uDB` m, `uDB` = 4 Tiefenschritte (vorher 0,4 m und 3).
+- **`terrain.js`**: Wasser-Verwurf des Geländes mit Spielraum `0,03 + 4·10⁻⁶ · Abstand` m (Land genau auf Wasserhöhe flackert nicht mehr).
+

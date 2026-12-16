@@ -124,6 +124,7 @@ export class ProcVeg {
         const S = rule.s; if (!S || r1 > S.d * d / DENS_S) continue;
         const hc = hand.get((Math.floor(x / 64) + 512) * 1024 + Math.floor(z / 64) + 512); if (hc && hc[1] > 3) continue;
         if (this.no.has(nk(x, z))) continue;
+        if (this.inAirport(x, z)) continue;   /* v0.29.4: im Flughafen-Gebiet auch kein prozedurales Gras und Kleinzeug */
         const y = T.heightAt(x, z); if (y < wy + 0.15) continue;
         if (T.upAt(x, z) < STEIL) continue;
         if (nearRoad && W.roadDist(x, z) < 1.8) continue;

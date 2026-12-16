@@ -49,7 +49,7 @@ export class Terrain {
       /* v0.23: Der Wasser-Test steht jetzt am Ende des Shaders und rechnet die Welthöhe aus vViewPosition. Stand er vorne (vor Licht/Schatten), fielen
          mit Nebel + Schatten auf manchen Grafiktreibern ganze Geländeblöcke weg – aus großer Höhe fehlte z. B. fast die ganze Nordinsel von Noahs Hauptkarte. */
       Object.keys(FS_U).forEach((k) => { sh.uniforms[k] = FS_U[k]; });   /* Fern-Schatten (v0.27.2) */
-      sh.fragmentShader = "uniform float uWaterY;\n" + FS_DECL + sh.fragmentShader.replace("#include <aomap_fragment>", FS_FRAG).replace("#include <dithering_fragment>", "#include <dithering_fragment>\nif (cameraPosition.y - (transpose(mat3(viewMatrix)) * vViewPosition).y < uWaterY) discard;");
+      sh.fragmentShader = "uniform float uWaterY;\n" + FS_DECL + sh.fragmentShader.replace("#include <aomap_fragment>", FS_FRAG).replace("#include <dithering_fragment>", "#include <dithering_fragment>\n{ float wyF = cameraPosition.y - (transpose(mat3(viewMatrix)) * vViewPosition).y; if (wyF < uWaterY - (0.03 + length(vViewPosition) * 4.0e-6)) discard; }   /* v0.29.4: Spielraum, damit Land genau auf Wasserhöhe nicht pro Pixel zwischen Land und Wasser springt */");
     };
     this.carve = null;   // (x, z, grundhöhe, zellgröße) => gezeichnete Höhe (von der Welt, alle Straßen)
     this.patches = [];   // Detail-Flächen (seit v0.16.1): feineres Raster in Flughafen-Zonen

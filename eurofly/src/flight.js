@@ -35,8 +35,8 @@ addTexts({
   apSt0: L2("AUS", "OFF"), apSt1: L2("BEREIT – schaltet sich in der Luft zu", "ARMED – engages once airborne"), apSt2: L2("AKTIV", "ACTIVE"), apTog: L2("Ein / Aus (Z)", "On / Off (Z)"),
   apHint: L2("Werte eintippen oder mit den Pfeilen ändern. Z schaltet den Autopiloten ein und aus, jede Steuereingabe (Rollen, Nicken, Schub) schaltet ihn ab.", "Type values or use the arrows. Z switches the autopilot on and off; any control input (roll, pitch, thrust) switches it off."),
   volT: L2("Lautstärke", "Volume"),
-  fHelp: L2("W/S Nase runter/hoch · A/D rollen · Q/E Seitenruder/Bugrad · Umschalt/X (oder Bild↑/↓) Schub +/−, bei Leerlauf X neu drücken = Umkehrschub · F/V Klappen aus/ein · B Luftbremsen · G Fahrwerk · Leertaste Radbremsen · C Kamera · J Kamera mitdrehen/starr · Pos1 Blick zurück · rechte Maus umschauen · Mausrad Abstand · Z Autopilot · M Sound · Mausrad gedrückt Kamera drehen · R Neustart · Esc Pause",
-    "W/S nose down/up · A/D roll · Q/E rudder/nose wheel · Shift/X (or Page Up/Down) thrust +/−, at idle press X again = reverse thrust · F/V flaps out/in · B airbrakes · G gear · Space wheel brakes, P parking brake · C camera · J camera follows/fixed · Home reset view · right mouse look around · Wheel distance · M sound · R restart · Esc pause"),
+  fHelp: L2("W/S Nase runter/hoch · A/D rollen · Q/E Seitenruder/Bugrad · Umschalt/X (oder Bild↑/↓) Schub +/−, bei Leerlauf X neu drücken = Umkehrschub · F/V Klappen aus/ein · B Luftbremsen · G Fahrwerk · Leertaste Radbremsen · C Kamera · J Kamera mitdrehen/starr · Pos1 Blick zurück · rechte Maus umschauen · Mausrad Abstand · Z Autopilot · M Sound · Mausrad gedrückt Kamera seitlich verschieben · R Neustart · Esc Pause",
+    "W/S nose down/up · A/D roll · Q/E rudder/nose wheel · Shift/X (or Page Up/Down) thrust +/−, at idle press X again = reverse thrust · F/V flaps out/in · B airbrakes · G gear · Space wheel brakes, P parking brake · C camera · J camera follows/fixed · Home reset view · right mouse look around · hold wheel button: shift camera · Wheel distance · M sound · R restart · Esc pause"),
   fThr: L2("Schub", "Thrust"), fFlaps: L2("Klappen", "Flaps"), fSb: L2("Luftbr.", "Airbrake"), fGear: L2("Fahrwerk", "Gear"), fUp: L2("UP", "UP"), fDn: L2("DOWN", "DOWN"),
   fFuel: L2("Kerosin", "Fuel"), fStall: L2("STALL", "STALL"), fBrk: L2("BREMSEN", "BRAKES"), fHand: L2("PARKBREMSE", "PARKING BRAKE"), fHandOn: L2("Parkbremse AN (P)", "Parking brake ON (P)"), fHandOff: L2("Parkbremse AUS", "Parking brake OFF"), fGearUnsafe: L2("FAHRWERK!", "GEAR!"),
   fCrash: L2("Absturz", "Crash"), fCrashT: L2("R = neu starten · Esc = Menü", "R = restart · Esc = menu"), fHard: L2("Harte Landung ({v} m/s)", "Hard landing ({v} m/s)"), fLand: L2("Aufgesetzt mit {v} m/s", "Touchdown at {v} m/s"),
@@ -73,7 +73,7 @@ export class Flight {
     this.S = fluegelFlaeche(this.d.mdl); this.vrRef = Math.sqrt((this.d.mtow || this.d.mass + this.d.tank * KEROSIN) * G / auftriebK(this.d, this.S, RHO0));
     this.kD0 = widerstandK(this.d, this.nEng); this.atm = atmo(0); this.mach = 0; this.lps = 0; this.quiet = [];
     this.camRef = (app.settings.camRef === "welt") ? "welt" : "flug"; this.camPF = 0;   /* J (seit v0.11): Kamera dreht mit dem Flugzeug („flug“) oder bleibt an den Welt-Achsen („welt“) */
-    this.camMode = 0; this.camDist = this.camDist0 = Math.max(25, L * 1.25 + S * 0.25); this.look = { yaw: 0, pitch: 0, drag: null }; this.camQ = new THREE.Quaternion();
+    this.camMode = 0; this.camDist = this.camDist0 = Math.max(25, L * 1.25 + S * 0.25); this.look = { yaw: 0, pitch: 0, drag: null }; this.pan = { x: 0, y: 0 }; this.camQ = new THREE.Quaternion();
     this.tmp = {}; this.paused = false;
     this.sndAn = app.settings.efSnd !== false; this.tonStart();
     this.wind = new Wind(app); this.windV = v3(); this.windB = v3(); this.Vair = 0; this.aUp = 0;   /* Wind (v0.28): windV am Flugzeug, windB in Bodennähe (für Rauch) */
@@ -87,9 +87,9 @@ export class Flight {
     }
     this.buildUI(); this.windUI = new WindUI(this); this.mm = new Minimap(this); this.atc = new Atc(this); this.reset();
     const c = this.eng.renderer.domElement;
-    this.onDown = (e) => { if (this.rp && this.rp.down(e)) return; if (e.button === 2 || e.button === 1) { this.look.drag = { x: e.clientX, y: e.clientY }; e.preventDefault(); try { e.target.setPointerCapture(e.pointerId); } catch (er) {} } };
+    this.onDown = (e) => { if (this.rp && this.rp.down(e)) return; if (e.button === 2 || e.button === 1) { this.look.drag = { x: e.clientX, y: e.clientY, pan: e.button === 1 }; e.preventDefault(); try { e.target.setPointerCapture(e.pointerId); } catch (er) {} } };
     this.onMouseDown = (e) => { if (e.button === 1) e.preventDefault(); };   /* Mausrad-Klick: kein Autoscroll-Symbol des Browsers (v0.27.2) */
-    this.onMove = (e) => { if (this.rp && this.rp.drag) { this.rp.move(e); return; } const d = this.look.drag; if (!d) return; this.look.yaw -= (e.clientX - d.x) * 0.006; this.look.pitch = clamp(this.look.pitch + (e.clientY - d.y) * 0.004, this.camMode === 1 ? -1.2 : -1.3, this.camMode === 1 ? 1.2 : 1.3); d.x = e.clientX; d.y = e.clientY; this.look.t = 0; };
+    this.onMove = (e) => { if (this.rp && this.rp.drag) { this.rp.move(e); return; } const d = this.look.drag; if (!d) return; if (d.pan) { const k = this.camMode === 1 ? 0.012 : this.camDist * 0.0014, P = this.pan, mx = this.camMode === 1 ? 4 : this.camDist * 2.5; P.x = clamp(P.x - (e.clientX - d.x) * k, -mx, mx); P.y = clamp(P.y + (e.clientY - d.y) * k, -mx, mx); d.x = e.clientX; d.y = e.clientY; return; } this.look.yaw -= (e.clientX - d.x) * 0.006; this.look.pitch = clamp(this.look.pitch + (e.clientY - d.y) * 0.004, this.camMode === 1 ? -1.2 : -1.3, this.camMode === 1 ? 1.2 : 1.3); d.x = e.clientX; d.y = e.clientY; this.look.t = 0; };
     this.onUp = () => { if (this.rp) this.rp.up(); if (this.look.drag) this.look.drag = null; };
     this.onWheel = (e) => { e.preventDefault(); if (this.rp) { this.rp.wheel(e); return; } this.camDist = clamp(this.camDist * Math.exp(e.deltaY * 0.001), 8, 400); };
     this.onCtx = (e) => e.preventDefault();
@@ -305,7 +305,7 @@ export class Flight {
     if (up && this.legs.some((s) => s.on)) { this.toast(t("fGearWow")); return; }   // Sperre: nicht mit Gewicht auf den Rädern
     this.gearL = up ? 0 : 1; this.hebel();
   }
-  kamera() { this.camMode = (this.camMode + 1) % 2; this.look.yaw = 0; this.look.pitch = 0; this.camPF = 0; }
+  kamera() { this.camMode = (this.camMode + 1) % 2; this.look.yaw = 0; this.look.pitch = 0; this.pan.x = this.pan.y = 0; this.camPF = 0; }
   // J: Verfolger-Kamera dreht mit dem Flugzeug oder bleibt starr an den Welt-Achsen; der Blick springt beim Umschalten nicht
   kameraBezug() {
     if (this.camMode === 1) { this.toast(t("fCamCockpit")); return; }
@@ -344,7 +344,7 @@ export class Flight {
     if (c === "KeyR") { this.reset(); return true; } if (c === "KeyH") { this.atc.zeige(); return true; }
     if (c === "KeyF") { this.klappen(1); return true; } if (c === "KeyV") { this.klappen(-1); return true; }
     if ((c === "KeyX" || c === "PageDown" || c === "NumpadSubtract") && !e.repeat && this.thr <= 0) this.revOk = true;   /* neu drücken an der Leerlauf-Raste = Umkehrschub */
-    if (c === "KeyJ") { this.kameraBezug(); return true; } if (c === "Home") { this.look.yaw = 0; this.look.pitch = 0; return true; }
+    if (c === "KeyJ") { this.kameraBezug(); return true; } if (c === "Home") { this.look.yaw = 0; this.look.pitch = 0; this.pan.x = this.pan.y = 0; return true; }
     if (c === "KeyM") { this.sndAn = !this.sndAn; const S = this.app.settings; S.efSnd = this.sndAn; store.set(KEYS.settings, S); if (this.sndAn) this.tonStart(); else this.tonStop(); this.toast(t(this.sndAn ? "fSndOn" : "fSndOff")); return true; }
     if ((c === "Space" && e.ctrlKey) || (c === "KeyP" && !e.ctrlKey && !e.metaKey)) { if (!e.repeat) { this.handbrake = !this.handbrake; this.toast(t(this.handbrake ? "fHandOn" : "fHandOff")); } return true; }   /* P (v0.29) oder Strg+Leertaste = Parkbremse an/aus */
     if (c === "KeyZ") { this.apSchalten(); return true; }
@@ -707,6 +707,7 @@ export class Flight {
       cam.position.copy(off.applyQuaternion(q).add(this.p));
       const lq = new THREE.Quaternion().setFromEuler(new THREE.Euler(-L.pitch, Math.PI + L.yaw, 0, "YXZ"));
       cam.quaternion.copy(q).multiply(lq);
+      if (this.pan.x || this.pan.y) { const P = this.pan; cam.position.addScaledVector(new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion), P.x); cam.position.addScaledVector(new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion), P.y); }   /* v0.29.4: Mausrad gedrückt = Kamera seitlich versetzen */
       if (cam.fov !== 62) { cam.fov = 62; cam.updateProjectionMatrix(); }
     } else {   // Verfolger: „flug“ = folgt dem Kurs (in der Luft auch halb dem Nicken), „welt“ = starr an den Welt-Achsen (Blick 0 = Richtung +Z)
       this.camQ.slerp(q, Math.min(1, dt * 2.2));
@@ -718,6 +719,7 @@ export class Flight {
       cam.position.copy(tgt).add(off);
       const gh = this.world.ground(cam.position.x, cam.position.z, this.tmp.gc || (this.tmp.gc = {})).h + 1.5; if (cam.position.y < gh) cam.position.y = gh;
       cam.lookAt(tgt);
+      if (this.pan.x || this.pan.y) { const P = this.pan; cam.position.addScaledVector(new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion), P.x).addScaledVector(new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion), P.y); if (cam.position.y < gh) cam.position.y = gh; }   /* v0.29.4: Kamera versetzen, Blickrichtung bleibt */
       if (cam.fov !== 55) { cam.fov = 55; cam.updateProjectionMatrix(); }
     }
     this.eng.focus(this.p);

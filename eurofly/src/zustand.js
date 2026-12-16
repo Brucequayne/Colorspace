@@ -5,7 +5,7 @@
 //  · Reifen (Gummi): jede Landung kostet Profil, je schneller man aufsetzt, desto mehr. Gedacht: alle 3 bis 8 Landungen neue Reifen.
 //    Abgefahrene Reifen haften schlechter (Bremsen und Seitenführung), bei 0 % sind sie geplatzt.
 //  · Bremsen (Scheiben, Leertaste): konstant 1,85 % pro Sekunde, solange sie bremsen. Bei 0 % bremsen sie nicht mehr. Umkehrschub schont sie.
-//  · Triebwerke: jedes einzeln (1L, 1R, bei vier Triebwerken auch 2L, 2R). Normaler Verschleiß 0,002 %/s im Leerlauf bis 0,006 %/s bei 95 % N1 (v0.27: 1/5 von vorher).
+//  · Triebwerke: jedes einzeln (1L, 1R, bei vier Triebwerken auch 2L, 2R). Normaler Verschleiß 0,0001 %/s im Leerlauf bis 0,0003 %/s bei 95 % N1 (v0.27: 1/5 von vorher, v0.29.4: nochmal 1/20).
 //    Über 95 % N1 läuft ein Timer: nach 30 s Volllast kommt die Warnung und es gibt 1 % Verschleiß pro Sekunde. Unter 95 % kühlt der Timer wieder ab.
 //    Bei 0 % fällt das Triebwerk aus; ab 30 % lässt die Leistung langsam nach.
 // Werte pro Flugzeug (Name) im Browser gespeichert; Wartung (kostenlos, später mit Economy) setzt alles auf 100 %.
@@ -22,7 +22,7 @@ addTexts({
 });
 
 export const BREMS_RATE = 1.85;           /* % pro Sekunde, solange gebremst wird */
-export const TW_LEER = 0.002, TW_95 = 0.006;   /* % pro Sekunde: Leerlauf, 95 % N1 (v0.27: nur noch 1/5 der früheren 0,01 und 0,03) */
+export const TW_LEER = 0.0001, TW_95 = 0.0003;   /* % pro Sekunde: Leerlauf, 95 % N1 (v0.27: 1/5 der früheren 0,01 und 0,03; v0.29.4: nochmal 1/20 davon) */
 export const TW_HEISS = 0.2, HEISS_T = 30, HEISS_P = 0.95;   /* ab 30 s über 95 % N1: 0,2 % pro Sekunde (v0.27, vorher 1 %) */
 /* Federung: Sinkrate beim Aufsetzen (m/s) → Schaden (%). Schmiegt sich linear zwischen den Punkten an; über 7 m/s bleibt es bei 50 %. */
 export const SINK_CRASH = 10;   /* m/s: ab dieser Sinkrate hält kein Fahrwerk mehr (Absturz) */
@@ -65,7 +65,7 @@ export class Zustand {
   speichern(jetzt) {
     if (!jetzt) { if (!this.dirty) return; }
     this.dirty = false;
-    try { const all = store.get(KEYS.zustand, {}) || {}; all[this.name] = { fed: r2(this.fed), reif: r2(this.reif), brem: r2(this.brem), tw: this.tw.map(r2) }; store.set(KEYS.zustand, all); } catch (e) {}
+    try { const all = store.get(KEYS.zustand, {}) || {}; all[this.name] = { fed: r2(this.fed), reif: r2(this.reif), brem: r2(this.brem), tw: this.tw.map((v) => Math.round(v * 10000) / 10000) }; store.set(KEYS.zustand, all); } catch (e) {}
   }
   // Landung: Sinkrate (m/s), Bodentempo (m/s), Quergeschwindigkeit (m/s), Referenztempo (m/s). Gibt { f, r, absturz } zurück.
   landung(sink, speed, lat, vref) {

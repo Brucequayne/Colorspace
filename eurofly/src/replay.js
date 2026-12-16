@@ -10,11 +10,11 @@ import { t, addTexts, L2, clamp, el } from "ef/core.js";
 addTexts({
   rpBtn: L2("🎬 Replay", "🎬 Replay"), rpNone: L2("Noch keine Aufnahme – erst ein Stück fliegen.", "No recording yet – fly a bit first."),
   rpCamGame: L2("Spielkamera", "Game camera"), rpCamCock: L2("Cockpit", "Cockpit"), rpCamFree: L2("Free Cam", "Free cam"),
-  rpSmooth: L2("Glättung", "Smoothing"), rpFollow: L2("Blick folgt dem Flugzeug", "Look follows the aircraft"), rpToPlane: L2("Free Cam ans Flugzeug", "Free cam to aircraft"),
+  rpSmooth: L2("Glättung", "Smoothing"), rpFollow: L2("Blick folgt dem Flugzeug", "Look follows the aircraft"), rpToPlane: L2("Free Cam ans Flugzeug", "Free cam to aircraft"), rpCarry: L2("Mit Flugzeug fliegen", "Fly along with the aircraft"),
   rpStyle: L2("🎨 Style Editor", "🎨 Style editor"), rpExit: L2("✕ Replay beenden", "✕ Exit replay"), rpSpeed: L2("Tempo", "Speed"), rpZoom: L2("Zoom", "Zoom"),
-  rpHintGame: L2("Mausrad: Abstand · rechte Maus: umschauen · Leertaste: Play/Pause · ←/→: 5 s · 1/2/3: Kamera · Esc: zurück", "Wheel: distance · right mouse: look around · Space: play/pause · ←/→: 5 s · 1/2/3: camera · Esc: back"),
-  rpHintCock: L2("Mausrad: Zoom · rechte Maus: umschauen · Leertaste: Play/Pause · ←/→: 5 s · 1/2/3: Kamera · Esc: zurück", "Wheel: zoom · right mouse: look around · Space: play/pause · ←/→: 5 s · 1/2/3: camera · Esc: back"),
-  rpHintFree: L2("Free Cam: W/A/S/D fahren, Q/E runter/hoch, Umschalt schnell · Maus ziehen: drehen (schaltet „Blick folgt“ aus) · Mausrad: Zoom · die Kamera bleibt stehen, wo du sie loslässt", "Free cam: W/A/S/D move, Q/E down/up, Shift fast · drag mouse: rotate (turns off “look follows”) · wheel: zoom · the camera stays where you leave it")
+  rpHintGame: L2("Mausrad: Abstand · rechte Maus: umschauen · Mausrad gedrückt: Kamera versetzen · Leertaste: Play/Pause · ←/→: 5 s · 1/2/3: Kamera · Esc: zurück", "Wheel: distance · right mouse: look around · hold wheel button: shift camera · Space: play/pause · ←/→: 5 s · 1/2/3: camera · Esc: back"),
+  rpHintCock: L2("Mausrad: Zoom · rechte Maus: umschauen · Mausrad gedrückt: Kamera versetzen · Leertaste: Play/Pause · ←/→: 5 s · 1/2/3: Kamera · Esc: zurück", "Wheel: zoom · right mouse: look around · hold wheel button: shift camera · Space: play/pause · ←/→: 5 s · 1/2/3: camera · Esc: back"),
+  rpHintFree: L2("Free Cam: W/A/S/D fahren, Q/E runter/hoch, Umschalt schnell · Maus ziehen: drehen (schaltet „Blick folgt“ aus) · Mausrad gedrückt: Kamera seitlich verschieben · Mausrad: Zoom · die Kamera bleibt stehen, wo du sie loslässt", "Free cam: W/A/S/D move, Q/E down/up, Shift fast · drag mouse: rotate (turns off “look follows”) · hold wheel button: shift camera sideways · wheel: zoom · the camera stays where you leave it")
 });
 
 const HZ = 30, CAP = HZ * 60 * 5 + 30;   /* 5 Minuten */
@@ -72,7 +72,7 @@ export class Replay {
       '<label class="ef-rxsel">' + t("rpSpeed") + ' <select data-rp="speed">' + [0.1, 0.25, 0.5, 1, 2, 4].map((v) => '<option value="' + v + '"' + (v === 1 ? " selected" : "") + ">" + String(v).replace(".", ",") + "×</option>").join("") + "</select></label></div>" +
       '<div class="ef-rxrow"><div class="ef-rxseg">' + [["spiel", "rpCamGame"], ["cockpit", "rpCamCock"], ["frei", "rpCamFree"]].map((c, i) => '<button data-rpcam="' + c[0] + '"><kbd>' + (i + 1) + "</kbd> " + t(c[1]) + "</button>").join("") + "</div>" +
       '<label class="ef-rxsl">' + t("rpSmooth") + ' <input type="range" data-rp="glatt" min="0" max="100" step="1" value="' + this.glatt + '"><em>' + this.glatt + " %</em></label>" +
-      '<label class="ef-rxchk ef-rxfree"><input type="checkbox" data-rp="follow" checked> ' + t("rpFollow") + '</label><button data-rp="toplane" class="ef-rxfree">' + t("rpToPlane") + "</button>" +
+      '<label class="ef-rxchk ef-rxfree"><input type="checkbox" data-rp="follow" checked> ' + t("rpFollow") + '</label><label class="ef-rxchk ef-rxfree"><input type="checkbox" data-rp="carry"> ' + t("rpCarry") + '</label><button data-rp="toplane" class="ef-rxfree">' + t("rpToPlane") + "</button>" +
       '<span class="ef-rxzoom"></span><span class="ef-rxgap"></span><button data-rp="style" class="ef-rxstyle">' + t("rpStyle") + '</button><button data-rp="exit">' + t("rpExit") + "</button></div>" +
       '<p class="ef-rxhint"></p>';
     this.F.app.ui.appendChild(u);
@@ -83,6 +83,7 @@ export class Replay {
       if (k === "speed") this.speed = +e.target.value;
       else if (k === "glatt") { this.glatt = +e.target.value; e.target.nextElementSibling.textContent = this.glatt + " %"; }
       else if (k === "follow") this.fc.follow = e.target.checked;
+      else if (k === "carry") { this.carry = e.target.checked; this.carryP = null; }
     });
     u.addEventListener("click", (e) => {
       const b = e.target.closest("button"); if (!b) return; const a = b.getAttribute("data-rp"), c = b.getAttribute("data-rpcam");
@@ -97,7 +98,7 @@ export class Replay {
   setCam(c) {
     const F = this.F, cam = F.eng.camera;
     if (c === "frei" && this.cam !== "frei") { this.fc.pos.copy(cam.position); const e = new THREE.Euler().setFromQuaternion(cam.quaternion, "YXZ"); this.fc.yaw = e.y; this.fc.pitch = e.x; this.sp.copy(cam.position); this.sq.copy(cam.quaternion); }
-    this.cam = c; F.camMode = c === "cockpit" ? 1 : 0; F.look.yaw = 0; F.look.pitch = 0; this.zoomT = 1; this.zoom = 1; this.sprung = true; this.anzeige();
+    this.cam = c; F.camMode = c === "cockpit" ? 1 : 0; F.look.yaw = 0; F.look.pitch = 0; F.pan.x = F.pan.y = 0; this.carryP = null; this.zoomT = 1; this.zoom = 1; this.sprung = true; this.anzeige();
   }
   freiAnsFlugzeug() {
     const F = this.F, d = Math.max(30, F.camDist0 * 1.6), fw = new THREE.Vector3(0, 0, 1).applyQuaternion(F.q); fw.y = 0; if (fw.lengthSq() < 1e-6) fw.set(0, 0, 1); fw.normalize();
@@ -121,9 +122,13 @@ export class Replay {
     if (this.cam === "spiel") this.distT = clamp(this.distT * k, 6, 800); else this.zoomT = clamp(this.zoomT / k, 1, 12);
     this.anzeige();
   }
-  down(e) { if (this.cam !== "frei") return false; this.drag = { x: e.clientX, y: e.clientY }; e.preventDefault(); return true; }
+  down(e) { if (this.cam !== "frei") return false; this.drag = { x: e.clientX, y: e.clientY, pan: e.button === 1 }; e.preventDefault(); return true; }
   move(e) {
     const d = this.drag; if (!d) return; const dx = e.clientX - d.x, dy = e.clientY - d.y; d.x = e.clientX; d.y = e.clientY;
+    if (d.pan) {   /* v0.29.4: Mausrad gedrückt = Free Cam seitlich/hoch-runter versetzen, Blickrichtung bleibt */
+      const cam = this.F.eng.camera, k = Math.max(8, cam.position.distanceTo(this.F.p)) * 0.0014 / this.zoomT;
+      this.fc.pos.addScaledVector(new THREE.Vector3(1, 0, 0).applyQuaternion(this.sq), -dx * k).addScaledVector(new THREE.Vector3(0, 1, 0).applyQuaternion(this.sq), dy * k); return;
+    }
     if (this.fc.follow && Math.abs(dx) + Math.abs(dy) > 0) { const cam = this.F.eng.camera, el2 = new THREE.Euler().setFromQuaternion(cam.quaternion, "YXZ"); this.fc.yaw = el2.y; this.fc.pitch = el2.x; this.fc.follow = false; const cb = this.ui.querySelector('[data-rp="follow"]'); if (cb) cb.checked = false; }
     const z = 1 / this.zoomT; this.fc.yaw -= dx * 0.005 * z; this.fc.pitch = clamp(this.fc.pitch - dy * 0.004 * z, -1.5, 1.5);
   }
@@ -148,6 +153,10 @@ export class Replay {
     if (F.replayEffekte) F.replayEffekte(adv, jump || this.erst !== false); this.erst = false;   /* v0.28.2: Reifenrauch und Wirbelschleppen auch im Replay */
     F.darstellen(adv, adv);
     if (this.cam === "frei") {
+      if (this.carry) {   /* v0.29.4: Free Cam fliegt mit dem Flugzeug (Position wird mitgenommen, Blickrichtung bleibt) */
+        if (this.carryP) { const dx = F.p.x - this.carryP.x, dy = F.p.y - this.carryP.y, dz = F.p.z - this.carryP.z; this.fc.pos.x += dx; this.fc.pos.y += dy; this.fc.pos.z += dz; this.sp.x += dx; this.sp.y += dy; this.sp.z += dz; }
+        (this.carryP || (this.carryP = new THREE.Vector3())).copy(F.p);
+      }
       const I = F.inp, fast = I.k("ShiftLeft", "ShiftRight") ? 8 : 1, v = 45 * fast * dt, fw = new THREE.Vector3(-Math.sin(this.fc.yaw), 0, -Math.cos(this.fc.yaw)), rt = new THREE.Vector3(-fw.z, 0, fw.x);
       if (I.k("KeyW")) this.fc.pos.addScaledVector(fw, v); if (I.k("KeyS")) this.fc.pos.addScaledVector(fw, -v);
       if (I.k("KeyD")) this.fc.pos.addScaledVector(rt, v); if (I.k("KeyA")) this.fc.pos.addScaledVector(rt, -v);

@@ -76,6 +76,7 @@ void main() {
     float inw = smoothstep(0.0, 0.05, uv.x) * smoothstep(0.0, 0.05, 1.0 - uv.x) * smoothstep(0.0, 0.05, uv.y) * smoothstep(0.0, 0.05, 1.0 - uv.y);
     if (inw > 0.0) {
       float e = uWin.z / ${SHORE_N}.0 * 1.5, d0 = texture2D(uShore, uv).r, depth = max(-d0, 0.0);
+      if (inw > 0.99 && d0 > 0.5) discard;   /* v0.29.4: über Land (laut Uferkarte klar über dem Wasserstand) wird kein Wasser gezeichnet: kein Tiefenstreit, kein Schaum auf dem Land */
       float gx = (texture2D(uShore, uv + vec2(e / uWin.z, 0.0)).r - texture2D(uShore, uv - vec2(e / uWin.z, 0.0)).r) / (2.0 * e);
       float gz = (texture2D(uShore, uv + vec2(0.0, e / uWin.z)).r - texture2D(uShore, uv - vec2(0.0, e / uWin.z)).r) / (2.0 * e);
       float dist = min(depth / max(length(vec2(gx, gz)), 0.012), 500.0);   /* Abstand zum Ufer in m (aus Tiefe und Neigung) */
@@ -90,7 +91,7 @@ void main() {
         stripe *= smoothstep(0.30, 0.65, n + 0.45 * env0) * env0;
         float sw = uFm2.y * (0.65 + 0.35 * sin(uT * uFm.w * 0.12 * 6.2831 + n * 6.0));
         float edge = (1.0 - smoothstep(0.0, max(sw, 0.01), dist)) * (0.6 + 0.4 * n);
-        foam = clamp(stripe + edge, 0.0, 1.0) * uFm.y * vis;
+        foam = clamp(stripe + edge, 0.0, 1.0) * uFm.y * vis * (1.0 - smoothstep(-0.02, 0.12, d0));   /* v0.29.4: Schaum nur auf Wasser */
       }
     }
   }
@@ -104,7 +105,7 @@ void main() {
   gl_FragColor = vec4(col, 1.0);
   /* v0.27: Wasser-Tiefe entlang des Sehstrahls nach hinten schieben, wachsend mit dem Quadrat der Entfernung (so grob ist der Tiefenpuffer dort).
      Sonst streiten sich Wasser und flaches Land knapp über dem Wasserstand und flackern. */
-  { vec4 cp = uVP * vec4(vW + (vW - cameraPosition) / max(dc, 0.001) * (0.4 + dc * dc * uDB), 1.0); gl_FragDepth = clamp(cp.z / cp.w * 0.5 + 0.5, 0.0, 1.0); }
+  { vec4 cp = uVP * vec4(vW + (vW - cameraPosition) / max(dc, 0.001) * (1.0 + dc * dc * uDB), 1.0); gl_FragDepth = clamp(cp.z / cp.w * 0.5 + 0.5, 0.0, 1.0); }
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   #include <fog_fragment>
@@ -133,7 +134,7 @@ export class Wasser {
       m.position.x = cam.position.x; m.position.z = cam.position.z; m.scale.setScalar(Math.max(2000, cam.far * 1.5)); m.updateMatrixWorld();
       if (e.skyZen) { u.uZen.value.copy(e.skyZen); u.uHor.value.copy(e.skyHor); }
       u.uSun.value.copy(e.sunDir); u.uLight.value = Math.min(1, 0.18 + 0.82 * Math.min(1, e.sun.intensity / 2.2)); u.uGlint.value = e.night ? 0.25 : 1;
-      u.uT.value = performance.now() / 1000 % 3600; u.uVP.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); u.uDB.value = 3 / (Math.max(0.2, cam.near) * 16777216);
+      u.uT.value = performance.now() / 1000 % 3600; u.uVP.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); u.uDB.value = 4 / (Math.max(0.2, cam.near) * 16777216);
     };
     parent.add(this.mesh);
   }
