@@ -279,3 +279,11 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 
 ## v0.25.4: Büro-LOD weiter
 - **`bauten.js`**: neue Konstanten `BUERO_NAH = 10000`, `BUERO_AUS = 24000` nur für die Büros; `LOD_NAH`/`LOD_AUS` (6000/16000) gelten weiter für Objekte. Gezeichnet wird trotzdem nur, was in die Kamera-Sichtweite (`env.view × 1,3`) passt.
+
+## v0.25.5: Gewicht ohne Limit, Lautstärke, Autopilot, neues Flugzeugmodell, Map 0.15
+- **`flight.js` `gwSetzen`**: weder Höchstzuladung noch `UEBER_MAX` (115 %) kappen mehr; Fracht-Regler bis `max(maxPayload, 1,5·MTOW − Leergewicht)`. `UEBER_MAX` gilt nur noch im Flugzeug-Ersteller.
+- **Lautstärke**: `jetsound.js` `masterOut(c)` / `setVolume(v)` (ein GainNode vor `destination`, nur für den echten AudioContext); Triebwerk und Reifen laufen darüber. Einstellung `efVol` (0–1). UI `.ef-vol` unten rechts (Hebel dafür 44 px höher).
+- **Autopilot**: Knopf `.ef-apbtn` (unten links, dritter), Fenster `.ef-appan` (verschiebbar, Schlüssel `ap`), Taste Z (`apSchalten`). Zustand `this.ap = { on, spd, hdg, alt, set }`. `apRegeln(dt, ctl)` in `steuer()`: Kurs → Soll-Querneigung (max. 25°, positive Querneigung = Linkskurve, daher Vorzeichen −1) → `ctl.roll`; Höhe → Soll-Bahnwinkel (max. ±7°, bei IAS < 0,9·Vr kein Steigen) → `ctl.pitch`; IAS → Schubhebel. Wirkt nur in der Luft (`air`, `airT > 1`), Steuertasten/Schub schalten ihn ab.
+- **`standardflugzeuge.js`**: neue id `ef-std-3` (nur `mdl` neu, Sound `snd` unverändert), ersetzt „TESTFLUGZEUG“ in der Liste.
+- **`maps/MainMap.txt`** = MAINMAP 0.15.
+- **`veglod.js`**: `nadelGruen()` für die LODs von Tanne und Kiefer: Sättigung × `NADEL_SAT` (0,5), Helligkeit × `NADEL_HELL` (0,8).

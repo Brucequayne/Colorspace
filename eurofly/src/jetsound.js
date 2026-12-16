@@ -10,6 +10,10 @@
 // Format im Flugzeug: def.snd = { v: 1, preset, vol, cut, cutMax, q, verz, rev, wind, kabine, osc: [ { typ, vol, fIdle, fMax, kurve, peak, breite, det,
 //   fTyp, fOrd, fQ, lTyp, lZiel, lHz, lTiefe } ] }   (peak/breite in % Schub, kurve = Tonhöhen-Verlauf: 1 = gerade, < 1 = schnell hoch)
 let CTX = null;
+/* Gesamtlautstärke (seit v0.25.5): alles im Flug läuft über einen Master-Regler; Wert 0–1 steht in den Einstellungen (efVol) */
+let MASTER = null, VOL = 1;
+export function masterOut(c) { if (c !== CTX) return c.destination; if (!MASTER || MASTER.context !== c) { MASTER = c.createGain(); MASTER.gain.value = VOL; MASTER.connect(c.destination); } return MASTER; }
+export function setVolume(v) { VOL = Math.max(0, Math.min(1, v)); if (MASTER) { try { MASTER.gain.setTargetAtTime(VOL, MASTER.context.currentTime, 0.02); } catch (e) { MASTER.gain.value = VOL; } } }
 export function audioCtx() { if (!CTX) { try { CTX = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { CTX = null; } } if (CTX && CTX.state === "suspended") CTX.resume(); return CTX; }
 
 const S = (typ, vol, fIdle, fMax, peak, breite, x) => Object.assign({ typ: typ, vol: vol, fIdle: fIdle, fMax: fMax, kurve: 1, peak: peak, breite: breite, det: 0, fTyp: "aus", fOrd: 2, fQ: 1, lTyp: "aus", lZiel: "vol", lHz: 6, lTiefe: 0.2 }, x || {});
@@ -62,7 +66,7 @@ export class JetSound {
     this.out = c.createGain(); this.out.gain.value = 0;
     this.comp = c.createDynamicsCompressor(); this.comp.threshold.value = -12; this.comp.ratio.value = 3.5;
     this.kab = c.createBiquadFilter(); this.kab.type = "lowpass"; this.kab.frequency.value = 20000;   // Cockpit-Dämpfung
-    this.out.connect(this.kab); this.kab.connect(this.comp); this.comp.connect(ziel || c.destination);
+    this.out.connect(this.kab); this.kab.connect(this.comp); this.comp.connect(ziel || masterOut(c));
     this.mix = c.createGain(); this.ws = c.createWaveShaper(); this.ws.curve = kurveVerz(s.verz); this.lp = c.createBiquadFilter(); this.lp.type = "lowpass";
     this.mix.connect(this.ws); this.ws.connect(this.lp); this.lp.connect(this.out);
     // Fahrtwind: Rauschen im Bandpass, wird mit der Geschwindigkeit lauter und heller

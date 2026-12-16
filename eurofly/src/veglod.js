@@ -28,9 +28,16 @@ export function anpassen(typ, lod, art) {
   LOD_MASS[typ] = { sx: +sx.toFixed(2), sy: +sy.toFixed(2), sz: +sz.toFixed(2) };
   return lod;
 }
+/* v0.25.5: Das Grün der Nadelbaum-LODs war zu grell: weniger Sättigung, etwas dunkler */
+export const NADEL_SAT = 0.5, NADEL_HELL = 0.8;
+function nadelGruen(g) {
+  const c = g.attributes.color; if (!c) return; const C = new THREE.Color(), h = { h: 0, s: 0, l: 0 };
+  for (let i = 0; i < c.count; i++) { C.setRGB(c.getX(i), c.getY(i), c.getZ(i)); C.getHSL(h); C.setHSL(h.h, h.s * NADEL_SAT, h.l * NADEL_HELL); c.setXYZ(i, C.r, C.g, C.b); }
+  c.needsUpdate = true;
+}
 let LADEN = null;
 export function lodLaden() {
   if (LADEN) return LADEN;
   return (LADEN = Promise.all(Object.keys(LOD_DATEI).map((t) => fetch("eurofly/assets/vegetation/lod/" + LOD_DATEI[t][0] + "_LOD.glb" + (PR.stamp ? "?v=" + PR.stamp : "")).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
-    .then((b) => { LODG[t] = anpassen(t, glbLesen(b), LOD_DATEI[t][1]); }).catch((e) => { console.warn("LOD " + t + " nicht geladen", e); }))).then(() => Object.keys(LODG).length));
+    .then((b) => { LODG[t] = anpassen(t, glbLesen(b), LOD_DATEI[t][1]); if (t === "pine" || t === "fir") nadelGruen(LODG[t]); }).catch((e) => { console.warn("LOD " + t + " nicht geladen", e); }))).then(() => Object.keys(LODG).length));
 }

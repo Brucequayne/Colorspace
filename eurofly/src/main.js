@@ -693,7 +693,7 @@ button.ef-slot2.ef-wot{width:auto;height:auto;min-height:72px;flex-direction:col
 /* Euro Flight Simulator v0.1: Testflug – Hebel, PFD, Warnungen */
 .ef-flight{position:absolute;inset:0;pointer-events:none}.ef-flight>*{pointer-events:auto}
 .ef-pfd{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);border:1px solid #2E3035}
-.ef-levers{position:absolute;right:14px;bottom:58px;display:flex;gap:8px;background:rgba(22,23,26,.82);border:1px solid #2E3035;padding:10px 12px}
+.ef-levers{position:absolute;right:14px;bottom:102px;display:flex;gap:8px;background:rgba(22,23,26,.82);border:1px solid #2E3035;padding:10px 12px}
 .ef-lev{display:flex;flex-direction:column;align-items:center;gap:6px;width:74px;user-select:none;touch-action:none;cursor:ns-resize}
 .ef-lev b{font-size:12px;color:#C6C5B9}.ef-lev em{white-space:pre-line;font-size:11px;color:#fff;font-weight:700;min-height:28px;text-align:center;line-height:1.25}
 .ef-lslot{position:relative;width:12px;height:150px;background:#0E0F11;border:1px solid #44474D;margin:14px 0 10px}
@@ -715,11 +715,17 @@ button.ef-slot2.ef-wot{width:auto;height:auto;min-height:72px;flex-direction:col
 .ef-cestats .ef-gwleg span,.ef-gwleg span{color:#C6C5B9;display:inline-flex;align-items:center;gap:5px}.ef-gwleg b{width:10px;height:10px;display:inline-block}
 .ef-gwsum{font-size:12px;color:#C6C5B9;margin:6px 0 0}.ef-gwwarn{color:#ED6A5E;font-weight:700}
 .ef-gwbtn{position:absolute;left:14px;bottom:14px;padding:9px 14px!important;background:rgba(22,23,26,.88)!important;border:1px solid #44474D!important;color:#fff;font-weight:700}
-.ef-gwpan,.ef-zspan{position:absolute;left:14px;bottom:102px;width:min(380px,calc(100vw - 28px));background:rgba(22,23,26,.92);border-left:4px solid #ED6A5E;padding:10px 12px;color:#C6C5B9;font-size:12px}
-.ef-zspan{left:min(410px,max(14px,calc(100vw - 394px)));border-left-color:#62929E}
+.ef-gwpan,.ef-zspan,.ef-appan{position:absolute;left:14px;bottom:146px;width:min(380px,calc(100vw - 28px));background:rgba(22,23,26,.92);border-left:4px solid #ED6A5E;padding:10px 12px;color:#C6C5B9;font-size:12px}
+.ef-gwpan{left:min(322px,max(14px,calc(100vw - 408px)))}.ef-zspan{left:min(714px,max(14px,calc(100vw - 394px)));border-left-color:#62929E}
 .ef-gwpan[hidden],.ef-zspan[hidden]{display:none!important}.ef-gwpan h4,.ef-zspan h4{margin:0 0 4px;color:#fff}.ef-gwpan .ef-row{margin:6px 0}
 .ef-drag h4,.ef-drag .ef-atch{cursor:move;user-select:none;touch-action:none}.ef-drag h4::after{content:"⠿";float:right;color:#8A8E96;font-weight:400}.ef-dragging{outline:1px solid #62929E}
-.ef-zsbtn{bottom:58px}
+.ef-zsbtn{bottom:58px}.ef-apbtn{bottom:102px}.ef-apbtn.ef-apon{border-color:#5FCB6E!important;color:#9BE7A5}
+.ef-appan{left:14px;border-left:4px solid #5FCB6E;width:min(300px,calc(100vw - 28px));background:rgba(22,23,26,.92);padding:10px 12px;color:#C6C5B9;font-size:12px}
+.ef-appan[hidden]{display:none!important}.ef-appan h4{margin:0 0 4px;color:#fff}.ef-appan .ef-row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 0}.ef-appan input[type=number]{width:84px;background:#0E0F11;border:1px solid #44474D;color:#fff;padding:4px 6px;font:inherit}
+.ef-aptog{width:100%;margin-top:6px;padding:7px!important;background:#2A2C30!important;border:1px solid #44474D!important;color:#fff;font-weight:700}.ef-aptog.ef-on{background:#2F6B3A!important;border-color:#5FCB6E!important}.ef-apst{margin:6px 0 0;font-weight:700;color:#9BE7A5}
+.ef-vol{position:absolute;right:14px;bottom:54px;display:flex;flex-direction:row-reverse;align-items:center;gap:8px;z-index:3}
+.ef-vol>button{width:36px;height:36px;padding:0!important;background:rgba(22,23,26,.88)!important;border:1px solid #44474D!important;color:#fff;font-size:17px;line-height:1}
+.ef-volsl{display:flex;align-items:center;gap:8px;background:rgba(22,23,26,.88);border:1px solid #44474D;padding:7px 10px}.ef-volsl[hidden]{display:none!important}.ef-volsl input{width:130px}.ef-volsl em{font-style:normal;color:#fff;font-weight:700;min-width:42px;text-align:right;font-size:12px}
 .ef-zsrow{display:grid;grid-template-columns:92px 1fr 56px;align-items:center;gap:8px;margin:5px 0}.ef-zsrow span{color:#C6C5B9}.ef-zsrow b{text-align:right}
 .ef-zsbar{height:10px;background:#15181A;border:1px solid #33363B}.ef-zsbar i{display:block;height:100%}
 .ef-zsx{grid-column:2/4;font-style:normal;font-size:11px;color:#8A8E96;margin-top:-3px}.ef-zsr{text-decoration:none;color:#ED6A5E;font-weight:700}
