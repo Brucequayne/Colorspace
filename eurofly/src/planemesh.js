@@ -14,6 +14,7 @@
 import * as THREE from "three";
 import { Flex, flexHinges, halbSpann } from "ef/wingflex.js";
 import { TeilAnim, teile, teilPruefen, achseAuto, TEIL_NAME } from "ef/klappen.js";
+import { rumpfMitOeffnungen, hatOeffnungen, fensterReihen, tuerReihen, fenPruefen, tuerPruefen, tuerStellen, tuerTris } from "ef/fenster.js";
 import { flNormal, meshTris, bodyGeo, tireGeo, geoAus, cylTire, reifenMass, bodyBox, istFelgenFlaeche, feinReifen, cloneMesh, felgeTris } from "ef/carmesh.js";
 
 const r3 = (v) => Math.round(v * 1000) / 1000;
@@ -105,6 +106,8 @@ export function normModell(m) {
   if (!o.vtail || !o.vtail.p) o.vtail = startSeitenleitwerk(bodyBox(o.body));
   if (!Array.isArray(o.wf)) o.wf = S.wf; if (!Array.isArray(o.wr)) o.wr = S.wr; if (!(o.gy > 0)) o.gy = S.gy;
   o.parts = (Array.isArray(o.parts) ? o.parts : []).filter((q) => q && Array.isArray(q.p) && Array.isArray(q.f)).map(teilPruefen); if (!o.parts.length) delete o.parts;   /* Klappen und Luftbremsen (v0.22) */
+  o.fen = fensterReihen(o).filter((q) => q && typeof q === "object").map(fenPruefen); if (!o.fen.length) delete o.fen;   /* Fenster und Türen (v0.30) */
+  o.tuer = tuerReihen(o).filter((q) => q && typeof q === "object").map(tuerPruefen); if (!o.tuer.length) delete o.tuer;
   if (!Array.isArray(o.engs)) o.engs = S.engs; o.engs = o.engs.filter((e) => Array.isArray(e) && e.length === 3);
   return o;
 }
@@ -249,6 +252,8 @@ export function reifenTeile(mesh) {
   });
   return out;
 }
+/* Rumpf fürs Rendern (v0.30): mit Fenstern und Türen als Boolean-Schnitt, sonst wie bisher */
+export function rumpfGeo(m, renderer) { return hatOeffnungen(m) ? glatt(geoAus(rumpfMitOeffnungen(m).tris, renderer)) : glatt(bodyGeo({ body: m.body, archOn: false }, renderer)); }
 // ---------- Fertiges Flugzeug fürs Spiel ----------
 // group liegt im Schwerpunkt (Modell-Koordinaten minus cg). legs[i]: { node (oben am Anschlag), strut, wheel (Gruppe mit Reifen), A: Anschlag
 // relativ zum Schwerpunkt, R, nose, Lr: Beinlänge ungefedert (Anschlag → Radmitte) }.
@@ -258,8 +263,9 @@ export function flugzeugAusModell(d, renderer) {
   let c = CACHE.get(key);
   if (!c) {
     const rad = (t, N) => reifenTeile(t).map((w) => ({ c: w.c, R: w.R, g: [tireGeo(feinReifen(w.t, N), renderer, false), tireGeo(feinReifen(w.t, N), renderer, true)] })), tf = rad(m.tf, 32), tr = rad(m.tr, 48);
-    c = { prop: istProp(m) ? [propGeo(propParams(m), renderer, false), propGeo(propParams(m), renderer, true)] : null, body: glatt(bodyGeo({ body: m.body, archOn: false }, renderer)), wing: glatt(bodyGeo({ body: m.wing, archOn: false }, renderer)), htail: glatt(bodyGeo({ body: m.htail, archOn: false }, renderer)), vtail: glatt(bodyGeo({ body: m.vtail, archOn: false }, renderer)), eng: [glatt(triebwerkGeo(m.eng, renderer, false, istProp(m) ? true : "weg")), glatt(triebwerkGeo(m.eng, renderer, true, istProp(m) ? true : "weg"))], fans: istProp(m) ? [[], []] : [triebwerkFans(m.eng, renderer, false), triebwerkFans(m.eng, renderer, true)],
-      tf: tf, tr: tr, leg: beinGeo(), parts: teile(m).map((q) => glatt(bodyGeo({ body: q, archOn: false }, renderer))) };
+    c = { prop: istProp(m) ? [propGeo(propParams(m), renderer, false), propGeo(propParams(m), renderer, true)] : null, body: rumpfGeo(m, renderer), wing: glatt(bodyGeo({ body: m.wing, archOn: false }, renderer)), htail: glatt(bodyGeo({ body: m.htail, archOn: false }, renderer)), vtail: glatt(bodyGeo({ body: m.vtail, archOn: false }, renderer)), eng: [glatt(triebwerkGeo(m.eng, renderer, false, istProp(m) ? true : "weg")), glatt(triebwerkGeo(m.eng, renderer, true, istProp(m) ? true : "weg"))], fans: istProp(m) ? [[], []] : [triebwerkFans(m.eng, renderer, false), triebwerkFans(m.eng, renderer, true)],
+      tf: tf, tr: tr, leg: beinGeo(), parts: teile(m).map((q) => glatt(bodyGeo({ body: q, archOn: false }, renderer))),
+      tueren: hatOeffnungen(m) ? rumpfMitOeffnungen(m).tueren.map((D) => ({ D: D, g: [glatt(geoAus(tuerTris(D, false), renderer)), glatt(geoAus(tuerTris(D, true), renderer))] })) : [] };
     CACHE.set(key, c); if (CACHE.size > 4) CACHE.delete(CACHE.keys().next().value);
   }
   const g = new THREE.Group(), add = (G, x, y, z, par) => { const o = new THREE.Mesh(G.geo, G.mats); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; (par || g).add(o); return o; };
@@ -292,8 +298,10 @@ export function flugzeugAusModell(d, renderer) {
     const bog = bogie ? { node: piv, pc: pc, pts: c[b.k].map((W) => ({ y: W.c[1] - pc[1], z: W.c[2] - pc[2], R: W.R })), a: BOGIE_LUFT, v: 0 } : null;
     return { node: node, steer: steer, strut: strut, wheel: wheel, tyre: tm, tyres: tyres, bog: bog, A: [b.x - cg[0], m.gy - cg[1], b.z - cg[2]], R: b.R, nose: b.nose, Lr: Lr, spin: 0, ein: einfahrLage(m, b.nose), sx: b.sx && !(b.nose && Math.abs(b.x) < ENG_X), x: b.x };
   });
+  const tueren = [];   /* Türen (v0.30): Knoten am Gelenk, Türblatt um −Gelenk versetzt; geschlossen gestellt */
+  if (c.tueren.length) { const tg = new THREE.Group(); tg.position.set(-cg[0], -cg[1], -cg[2]); g.add(tg); c.tueren.forEach((T) => [false, true].forEach((sx) => { const n = new THREE.Group(); tg.add(n); add(T.g[sx ? 1 : 0], 0, 0, 0, n); tuerStellen(n, T.D, 0, 0, sx); tueren.push({ node: n, D: T.D, sx: sx }); })); }
   if (fx) fx.boden();
-  return { group: g, legs: legs, engs: engs, props: props, fans: fans, M: M, flex: fx, teile: teileAn };
+  return { group: g, legs: legs, engs: engs, props: props, fans: fans, M: M, flex: fx, teile: teileAn, tueren: tueren };
 }
 // Propeller-Knoten: drehender Rotor + halbdurchsichtige Scheibe (Bewegungsunschärfe bei hoher Drehzahl)
 export function propNode(G, pr, sx, pos, par) {

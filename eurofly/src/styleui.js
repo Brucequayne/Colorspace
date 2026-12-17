@@ -3,7 +3,7 @@
 // Farbe, Dunst, Schärfe und die Stärke jedes Art-Styles gelten für den gewählten Layer, alles andere global.
 // Export/Import als JSON (Noah schickt die Datei, sie wird als Standard eingebaut), eigene Vorlagen im Browser.
 import { PR, clamp, el, esc, store } from "ef/core.js";
-import { styleNeu, styleNorm, zufall, vorlagen, FILME, ART_IDS, LAYER_DEF, STYLE_PRESETS_KEY } from "ef/style.js";
+import { styleNeu, styleNorm, zufall, vorlagen, FILME, ART_IDS, LAYER_DEF, LAYER_MAX, STYLE_PRESETS_KEY } from "ef/style.js";
 
 const T = (x) => (PR.lang === "en" ? x[1] : x[0]);
 const ART_N = {
@@ -169,7 +169,7 @@ export class StyleEditor {
     for (let i = 1; i <= 3; i++) {
       const L = this.S.L[i], hm = L.mode === "hoehe";
       h += '<div class="ef-seart' + (L.on ? " ef-seon" : "") + '"><h4>Layer ' + i + "</h4>" + this.item(["b", "Lk." + i + ".on", ["An", "On"]]) + this.item(["s", "Lk." + i + ".mode", ["Bereich nach", "Range by"], [["dist", ["Abstand zur Kamera", "Distance from camera"]], ["hoehe", ["Höhe über dem Meer", "Height above sea level"]]]]) +
-        this.item(["r", "Lk." + i + ".from", ["Von", "From"], hm ? -500 : 0, hm ? 9000 : 40000, hm ? 5 : 10, " m"]) + this.item(["r", "Lk." + i + ".to", ["Bis", "To"], hm ? -500 : 0, hm ? 9000 : 40000, hm ? 5 : 10, " m"]) + this.item(["r", "Lk." + i + ".soft", ["Weicher Übergang", "Soft transition"], 1, hm ? 1000 : 5000, 1, " m"]) +
+        this.item(["r", "Lk." + i + ".from", ["Von", "From"], hm ? -500 : 0, hm ? 9000 : LAYER_MAX, hm ? 5 : 10, " m"]) + this.item(["r", "Lk." + i + ".to", ["Bis", "To"], hm ? -500 : 0, hm ? 9000 : LAYER_MAX, hm ? 5 : 10, " m"]) + this.item(["r", "Lk." + i + ".soft", ["Weicher Übergang", "Soft transition"], 1, hm ? 1000 : 5000, 1, " m"]) +
         '<div class="ef-btns"><button data-sely="' + i + '">' + T(["Diesen Layer bearbeiten", "Edit this layer"]) + '</button><button data-secopy="' + i + '">' + T(["Farben von Basis übernehmen", "Copy colours from base"]) + "</button></div></div>";
     }
     return h;

@@ -26,7 +26,8 @@ import { Wirbel, ReifenRauch } from "ef/effekte.js";   /* Wirbelschleppen, Reife
 import { FlugSchatten } from "ef/flugschatten.js";   /* scharfer Flugzeugschatten (seit v0.28) */
 import { Minimap } from "ef/minimap.js";   /* Karte (seit v0.28) */
 import { BOGIE_LUFT } from "ef/planemesh.js";
-import { verschiebbar, platzieren } from "ef/popup.js";   // frei verschiebbare Fenster (seit v0.18)
+import { verschiebbar, platzieren } from "ef/popup.js";
+import { tuerStand, tuerStellen, tuerDauer } from "ef/fenster.js";   /* Türen (seit v0.30) */   // frei verschiebbare Fenster (seit v0.18)
 import { istProp, propParams, propOffset, flugzeugAusModell, beinStellen, anzahlTriebwerke, alleTriebwerke, fluegelFlaeche } from "ef/planemesh.js";
 
 addTexts({
@@ -35,9 +36,10 @@ addTexts({
   apSt0: L2("AUS", "OFF"), apSt1: L2("BEREIT – schaltet sich in der Luft zu", "ARMED – engages once airborne"), apSt2: L2("AKTIV", "ACTIVE"), apTog: L2("Ein / Aus (Z)", "On / Off (Z)"),
   apHint: L2("Werte eintippen oder mit den Pfeilen ändern. Z schaltet den Autopiloten ein und aus, jede Steuereingabe (Rollen, Nicken, Schub) schaltet ihn ab.", "Type values or use the arrows. Z switches the autopilot on and off; any control input (roll, pitch, thrust) switches it off."),
   volT: L2("Lautstärke", "Volume"),
-  fHelp: L2("W/S Nase runter/hoch · A/D rollen · Q/E Seitenruder/Bugrad · Umschalt/X (oder Bild↑/↓) Schub +/−, bei Leerlauf X neu drücken = Umkehrschub · F/V Klappen aus/ein · B Luftbremsen · G Fahrwerk · Leertaste Radbremsen · C Kamera · J Kamera mitdrehen/starr · Pos1 Blick zurück · rechte Maus umschauen · Mausrad Abstand · Z Autopilot · M Sound · Mausrad gedrückt Kamera seitlich verschieben · R Neustart · Esc Pause",
-    "W/S nose down/up · A/D roll · Q/E rudder/nose wheel · Shift/X (or Page Up/Down) thrust +/−, at idle press X again = reverse thrust · F/V flaps out/in · B airbrakes · G gear · Space wheel brakes, P parking brake · C camera · J camera follows/fixed · Home reset view · right mouse look around · hold wheel button: shift camera · Wheel distance · M sound · R restart · Esc pause"),
+  fHelp: L2("W/S Nase runter/hoch · A/D rollen · Q/E Seitenruder/Bugrad · Umschalt/X (oder Bild↑/↓) Schub +/−, bei Leerlauf X neu drücken = Umkehrschub · F/V Klappen aus/ein · B Luftbremsen · G Fahrwerk · Leertaste Radbremsen · C Kamera · J Kamera mitdrehen/starr · Pos1 Blick zurück · rechte Maus umschauen · Mausrad Abstand · Z Autopilot · T Türen · M Sound · Mausrad gedrückt Kamera seitlich verschieben · R Neustart · Esc Pause",
+    "W/S nose down/up · A/D roll · Q/E rudder/nose wheel · Shift/X (or Page Up/Down) thrust +/−, at idle press X again = reverse thrust · F/V flaps out/in · B airbrakes · G gear · Space wheel brakes, P parking brake · C camera · J camera follows/fixed · Home reset view · right mouse look around · hold wheel button: shift camera · Wheel distance · T doors · M sound · R restart · Esc pause"),
   fThr: L2("Schub", "Thrust"), fFlaps: L2("Klappen", "Flaps"), fSb: L2("Luftbr.", "Airbrake"), fGear: L2("Fahrwerk", "Gear"), fUp: L2("UP", "UP"), fDn: L2("DOWN", "DOWN"),
+  fDoorOpen: L2("Türen öffnen (T)", "Opening doors (T)"), fDoorClose: L2("Türen schließen (T)", "Closing doors (T)"), fDoorNone: L2("Dieses Flugzeug hat keine Türen", "This aircraft has no doors"), fDoorMove: L2("Türen nur im Stand", "Doors only when stopped"),
   fFuel: L2("Kerosin", "Fuel"), fStall: L2("STALL", "STALL"), fBrk: L2("BREMSEN", "BRAKES"), fHand: L2("PARKBREMSE", "PARKING BRAKE"), fHandOn: L2("Parkbremse AN (P)", "Parking brake ON (P)"), fHandOff: L2("Parkbremse AUS", "Parking brake OFF"), fGearUnsafe: L2("FAHRWERK!", "GEAR!"),
   fCrash: L2("Absturz", "Crash"), fCrashT: L2("R = neu starten · Esc = Menü", "R = restart · Esc = menu"), fHard: L2("Harte Landung ({v} m/s)", "Hard landing ({v} m/s)"), fLand: L2("Aufgesetzt mit {v} m/s", "Touchdown at {v} m/s"),
   fEmpty: L2("Tank leer – Triebwerke aus", "Out of fuel – engines off"), fGearWow: L2("Fahrwerk lässt sich am Boden nicht einfahren.", "The gear can't retract on the ground."),
@@ -119,7 +121,7 @@ export class Flight {
     const s = this.startPlatz(), g = this.world.ground(s.x, s.z, {});
     this.p = new THREE.Vector3(s.x, g.h + this.M.cg[1] - 0.05, s.z); this.v = v3(); this.w = v3();
     this.q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), s.hdg); this.camQ.copy(this.q);
-    this.thr = 0; this.revOk = false; this.revDep = 0; this.alleRaeder = true; this.n = 0; this.flapI = 0; this.flaps = 0; this.sbL = 0; this.sb = 0; this.gearL = 1; this.gear = 1; this.brakes = 0; this.handbrake = false;
+    this.thr = 0; this.revOk = false; this.revDep = 0; this.alleRaeder = true; this.n = 0; this.flapI = 0; this.flaps = 0; this.sbL = 0; this.sb = 0; this.gearL = 1; this.gear = 1; this.brakes = 0; this.handbrake = false; this.doorZ = false; this.doorT = 0;
     this.fuel = this.fuelSet != null ? this.fuelSet : this.d.tank * clamp(this.d.fuelStart, 1, 100) / 100; this.crashed = false; this.air = false; this.airT = 0; this.hold = null; if (!this.ap) this.ap = { on: false, spd: 400, hdg: 0, alt: 1000, set: false }; this.ap.on = false; this.yIn = 0; this.rIn = 0; this.pIn = 0;
     this.legs = this.P.legs.map(() => ({ c: 0, cd: 0, on: false, spin: 0, steer: 0 }));
     if (this.ct) this.ct.clear(); if (this.rec) this.rec.clear(); if (this.wb) this.wb.clear(); if (this.rauch) this.rauch.clear(); if (this.mm) this.mm.track.length = 0; this.root.querySelector(".ef-crash").hidden = true; this.P.group.visible = true; if (this.atc) this.atc.reset();
@@ -154,6 +156,7 @@ export class Flight {
     this.flaps += clamp(FLAP_POS[this.flapI] - this.flaps, -dt / d.flapTime, dt / d.flapTime);
     this.sb += clamp(this.sbL - this.sb, -dt / 1.2, dt / 1.2);
     this.gear += clamp(this.gearL - this.gear, -dt / d.gearTime, dt / d.gearTime);
+    if (this.P.tueren && this.P.tueren.length) { const Tm = this.doorMax || (this.doorMax = Math.max.apply(null, this.P.tueren.map((T) => tuerDauer(T.D)))); this.doorT = clamp((this.doorT || 0) + (this.doorZ ? dt : -dt), 0, Tm); }   /* Türen (v0.30) */
     // Luft
     /* v0.28.1: Stehen alle Räder am Boden, halten die Reifen seitlich fest: Seitenwind, Seitenböen und Turbulenz schieben das Flugzeug dann nicht seitlich
        und drehen es nicht in den Wind. Seitlich zählt dann nur die Bewegung über Grund (wie vor v0.28); Auftrieb und Widerstand rechnen weiter mit der Luft. */
@@ -348,8 +351,15 @@ export class Flight {
     if (c === "KeyM") { this.sndAn = !this.sndAn; const S = this.app.settings; S.efSnd = this.sndAn; store.set(KEYS.settings, S); if (this.sndAn) this.tonStart(); else this.tonStop(); this.toast(t(this.sndAn ? "fSndOn" : "fSndOff")); return true; }
     if ((c === "Space" && e.ctrlKey) || (c === "KeyP" && !e.ctrlKey && !e.metaKey)) { if (!e.repeat) { this.handbrake = !this.handbrake; this.toast(t(this.handbrake ? "fHandOn" : "fHandOff")); } return true; }   /* P (v0.29) oder Strg+Leertaste = Parkbremse an/aus */
     if (c === "KeyZ") { this.apSchalten(); return true; }
+    if (c === "KeyT") { if (!e.repeat) this.tueren(); return true; }   /* Türen (v0.30) */
     if (c === "KeyB") { this.luftbremse(); return true; } if (c === "KeyG") { this.fahrwerk(); return true; } if (c === "KeyC") { this.kamera(); return true; }
     return /^(Space|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|KeyW|KeyS|KeyA|KeyD|KeyQ|KeyE|KeyX|PageUp|PageDown|NumpadAdd|NumpadSubtract)$/.test(c);
+  }
+  /* Türen öffnen/schließen (v0.30): Zeit seit „öffnen“ läuft vor (öffnen) oder zurück (schließen), jede Tür rechnet daraus ihre beiden Schritte */
+  tueren() {
+    const L = this.P.tueren || []; if (!L.length) { this.toast(t("fDoorNone")); return; }
+    if (!this.doorZ && (this.air || this.v.length() > 3)) { this.toast(t("fDoorMove")); return; }
+    this.doorZ = !this.doorZ; this.toast(t(this.doorZ ? "fDoorOpen" : "fDoorClose"));
   }
   pause(on) { this.paused = on; if (this.js) this.js.set(0, !on && this.sndAn, {}); this.root.querySelector(".ef-fpause").hidden = !on; }
   // ---------- Oberfläche: Hebel und HUD ----------
@@ -631,6 +641,7 @@ export class Flight {
       const nIn = 1 + clamp(this.aUp / G * 1.4, -1, 5);
       P.flex.step(Math.min(dt, 0.1), nA, nA * (1 - gf) + gf * nIn, this.masse, this.fuel * KEROSIN);
     }
+    if (P.tueren) P.tueren.forEach((T) => { const st = tuerStand(T.D, this.doorT || 0); tuerStellen(T.node, T.D, st[0], st[1], T.sx); });   /* Türen (v0.30) */
     P.legs.forEach((L, i) => { const S = this.legs[i]; if (!S.on) S.c = Math.max(0, S.c - dt * 0.6); beinStellen(L, Math.min(S.c, L.nose ? this.d.travelNose : this.d.travelMain), 1 - this.gear, S.steer, S.spin); });
     this.drehgestelle(dt);
     if (this.wb) {   /* Wirbelschleppen (v0.28): Sinkflug, Schub unter 20 %, Klappen draußen, unter 750 m über Grund */

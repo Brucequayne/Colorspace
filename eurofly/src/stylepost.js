@@ -430,7 +430,7 @@ export class StylePost {
     if (!this.hasPrev) { this.prevVP.copy(vp); this.hasPrev = true; }
     r.setRenderTarget(this.sRT); r.render(scene, camera); r.setRenderTarget(null);
     CU.tDep.value = this.sRT.depthTexture; CU.uRes.value.set(w, h); CU.uTime.value = time; CU.uFar.value = camera.far * 0.98; CU.uInvVP.value.copy(vp).invert(); CU.uCam.value.copy(camera.position);
-    S.L.forEach((L, i) => { CU.uLy.value[i].set(+L.from || 0, +L.to || 0, Math.max(0.01, +L.soft || 0), i > 0 && L.on ? (L.mode === "hoehe" ? 2 : 1) : 0); });
+    S.L.forEach((L, i) => { CU.uLy.value[i].set(+L.from || 0, L.mode !== "hoehe" && +L.to >= 127999 ? 1e9 : +L.to || 0, Math.max(0.01, +L.soft || 0), i > 0 && L.on ? (L.mode === "hoehe" ? 2 : 1) : 0); });
     let cur = this.sRT.texture;
     // Bewegungsunschärfe
     if (C.mb > 0) { const m = this.mat("mb", MB, { uPrevVP: { value: new THREE.Matrix4() }, uMB: { value: 0 } }); m.uniforms.uPrevVP.value.copy(this.prevVP); m.uniforms.uMB.value = C.mb / 100 * 1.5; cur = this.step(r, m, cur); }

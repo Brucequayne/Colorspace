@@ -24,6 +24,7 @@ export const PRE_DEF = {
   fogDens: 100, fogStart: 100, fogColMix: 0, fogCol: "#c9d6e3", hfog: 0, hfogH: 150, hfogFall: 80, hfogCol: "#d6dee8", aerial: 0, aerialCol: "#8fb2dc", aerialDist: 6000,
   skyOn: false, skyZen: "#2f6db0", skyHor: "#d3e4f2", sunSize: 100, sunGlow: 100
 };
+export const LAYER_MAX = 128000;   /* v0.30: größter Abstand eines Layers (128 km). „Bis“ ganz rechts = ohne Ende, auch hinter der Sichtweite und im Himmel */
 export const LAYER_DEF = {
   on: false, mode: "dist", from: 0, to: 2000, soft: 300,
   exp: 0, con: 0, hi: 0, sh: 0, wh: 0, bl: 0, tmp: 0, tint: 0, hue: 0, sat: 0, vib: 0, sharp: 0,
@@ -77,7 +78,7 @@ function mergeDef(def, o) {
   return r;
 }
 export function styleNeu() {
-  const L = [0, 1, 2, 3].map((i) => { const l = clone(LAYER_DEF); l.on = i === 0; l.from = [0, 0, 1500, 6000][i]; l.to = [1e6, 1500, 6000, 40000][i]; return l; });
+  const L = [0, 1, 2, 3].map((i) => { const l = clone(LAYER_DEF); l.on = i === 0; l.from = [0, 0, 1500, 6000][i]; l.to = [1e6, 1500, 6000, LAYER_MAX][i]; return l; });
   return { v: 1, name: "Mein Style", pre: clone(PRE_DEF), L: L, grade: clone(GRADE_DEF), cam: clone(CAM_DEF), retro: clone(RETRO_DEF), art: { order: ART_IDS.slice(), p: clone(ART_DEF) }, ab: { on: false, pos: 50 } };
 }
 /* Fremdes/altes JSON auf den aktuellen Aufbau bringen (fehlende Felder = Standard) */
@@ -85,7 +86,7 @@ export function styleNorm(o) {
   const S = styleNeu(); if (!o || typeof o !== "object") return S;
   if (typeof o.name === "string") S.name = o.name.slice(0, 60);
   S.pre = mergeDef(PRE_DEF, o.pre); S.grade = mergeDef(GRADE_DEF, o.grade); S.cam = mergeDef(CAM_DEF, o.cam); S.retro = mergeDef(RETRO_DEF, o.retro);
-  if (Array.isArray(o.L)) S.L = S.L.map((l, i) => { const n = mergeDef(LAYER_DEF, o.L[i]); n.amt = Object.assign({}, (o.L[i] && o.L[i].amt) || {}); if (i === 0) n.on = true; return n; });
+  if (Array.isArray(o.L)) S.L = S.L.map((l, i) => { const n = mergeDef(LAYER_DEF, o.L[i]); n.amt = Object.assign({}, (o.L[i] && o.L[i].amt) || {}); if (i === 0) n.on = true; if (i > 0 && n.mode !== "hoehe" && n.to >= 40000 && n.to < LAYER_MAX) n.to = LAYER_MAX; return n; });   /* v0.30: alte Höchststellung 40 km = „bis ganz hinten“ */
   if (o.art) {
     const ord = Array.isArray(o.art.order) ? o.art.order.filter((id) => ART_IDS.includes(id)) : [];
     S.art.order = ord.concat(ART_IDS.filter((id) => !ord.includes(id)));

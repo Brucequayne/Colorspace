@@ -11,8 +11,10 @@
 // danach weich (smoothstep) auf 0 am Rand. Mausrad / Bild ↑↓ während G/S ändert den Radius. Kreis = Einflussbereich um die Auswahl.
 // Die Karosserie ist gespiegelt (nur die linke Hälfte x ≥ 0 wird bearbeitet, Punkte auf der Mitte bleiben auf der Mitte).
 import * as THREE from "three";
-import { t, L2, addTexts, esc, clamp, store, KEYS } from "ef/core.js";
-import { RIM_STILE, RIM_DEF, istFelgenFlaeche, flMitte, ekey, EPS_X, kantenMap, kantenRing, loopCut, extrude, loescheFlaechen, dreiecke, flNormal, reifenMass, bodyBox, bodyGeo, tireGeo, cloneMesh } from "ef/carmesh.js";
+import { t, L2, addTexts, esc, clamp, store, KEYS, PR } from "ef/core.js";
+const PR_LANG = () => PR.lang;
+import { RIM_STILE, RIM_DEF, istFelgenFlaeche, flMitte, ekey, EPS_X, kantenMap, kantenRing, loopCut, extrude, loescheFlaechen, dreiecke, flNormal, reifenMass, bodyBox, bodyGeo, tireGeo, cloneMesh, geoAus } from "ef/carmesh.js";
+import { FEN_TYPEN, TUER_STILE, fensterReihen, tuerReihen, neueFensterReihe, neueTuerReihe, fenPruefen, tuerPruefen, rumpfMitOeffnungen, hatOeffnungen, tuerStand, tuerStellen, tuerTris, tuerDauer } from "ef/fenster.js";
 import { jetPreset } from "ef/jetsound.js";
 import { Flex, flexHinges, halbSpann, loopStellen, flexAuto, flexHinzu, nachgiebig } from "ef/wingflex.js";
 import { reifenGruppen, istProp, propParams, propOffset, propGeo, propNode, setzeAnzahl, PROP_DEF, glatt, RIM_FAN, ENG_X, fanFlaecheGedreht, beinLage, einfahrLage, EIN_BUG, EIN_HAUPT, startRumpf, startFluegel, startTriebwerk, rundeModell, gedreht, istFanFlaeche, triebwerkGeo, alleTriebwerke, alleBeine, masse, beinGeo, BEIN_MAT, anzahlTriebwerke, neuesTeil } from "ef/planemesh.js";
@@ -95,6 +97,17 @@ addTexts({
   ptUp: L2("Ausschlag nach oben", "Deflection up"), ptDown: L2("Ausschlag nach unten", "Deflection down"), ptWinC: L2("Hinterkante. Im Flug folgt das Ruder der Steuerung (auch Fly-by-Wire und Autopilot): Querruder links und rechts gegenläufig, Höhenruder beide gleich. Querruder biegen mit dem Flügel, Höhenruder nicht.", "Trailing edge. In flight the surface follows the controls (incl. fly-by-wire and autopilot): ailerons left and right opposite, elevators both the same. Ailerons bend with the wing, elevators don't."),
   ptMax: L2("Größte Ausschläge", "Maximum deflections"), ptPop: L2("Teil", "Part"), ptClose: L2("Schließen", "Close"), ptOpenHint: L2("Ein Teil anklicken öffnet seine Einstellungen in einem eigenen Fenster.", "Click a part to open its settings in its own window."),
   secPart: L2("Bauteil", "Component"), secTools: L2("Auswahl und Werkzeuge", "Selection and tools"), secHelp: L2("Gleiten und Proportional", "Glide and proportional"), secAntrieb: L2("Antrieb", "Propulsion"),
+  /* v0.30: Fenster und Türen */
+  ftH: L2("Fenster und Türen", "Windows and doors"), ftFen: L2("Fensterreihen", "Window rows"), ftTuer: L2("Türen", "Doors"), ftNewF: L2("+ Fensterreihe", "+ Window row"), ftNewT: L2("+ Tür-Reihe", "+ Door row"),
+  ftReihe: L2("Reihe {i} · {n}×", "Row {i} · {n}×"), ftHint: L2("Wie der Array-Modifier in Blender: Anzahl, Startstelle und Abstand. Jede Öffnung schneidet ein Loch in den Rumpf (Boolean, beide Seiten). Türen haben Vorrang: Fenster zu nah an einer Tür entfallen. Eine Reihe anklicken zeigt ihre Einstellungen.", "Like the array modifier in Blender: count, start position and spacing. Each opening cuts a hole into the fuselage (boolean, both sides). Doors take priority: windows too close to a door are skipped. Click a row to show its settings."),
+  ftStat: L2("{f} Fenster · {t} Türen je Seite", "{f} windows · {t} doors per side"), ftWeg: L2("{n} Fenster wegen Türen ausgelassen", "{n} windows skipped because of doors"), ftFehl: L2("{n} Öffnungen liegen nicht ganz auf der Rumpfseite und fehlen", "{n} openings are not fully on the fuselage side and are missing"),
+  ftTyp: L2("Typ", "Type"), ftStil: L2("Stil", "Style"), ftN: L2("Anzahl (Array)", "Count (array)"), ftZ: L2("Erste Öffnung: vor/zurück (z)", "First opening: fore/aft (z)"), ftDZ: L2("Abstand (nach hinten)", "Spacing (towards the tail)"),
+  ftY: L2("Höhe der Mitte (y)", "Height of centre (y)"), ftW: L2("Breite", "Width"), ftHh: L2("Höhe", "Height"), ftR: L2("Rundung der Ecken", "Corner rounding"), ftD: L2("Tiefe des Schnitts", "Cut depth"), ftGap: L2("Abstand zu Türen", "Gap to doors"),
+  ftDup: L2("Duplizieren", "Duplicate"), ftDel: L2("Reihe löschen", "Delete row"), ftTFen: L2("Fenster in der Tür", "Window in the door"),
+  ftAn: L2("Tür-Animation", "Door animation"), ftS1: L2("Schritt 1: nach außen", "Step 1: outwards"), ftO: L2("Nach außen", "Outwards"), ftU: L2("Nach oben", "Upwards"), ftT1: L2("Dauer Schritt 1", "Duration step 1"),
+  ftS2: L2("Schritt 2: um das Gelenk drehen", "Step 2: swing around the hinge"), ftHg: L2("Gelenk", "Hinge"), ftHgV: L2("vorne", "front"), ftHgH: L2("hinten", "rear"), ftHx: L2("Gelenk: Abstand nach außen", "Hinge: distance outwards"), ftHz: L2("Gelenk: über die Türkante hinaus", "Hinge: beyond the door edge"),
+  ftWk: L2("Winkel", "Angle"), ftT2: L2("Dauer Schritt 2", "Duration step 2"), ftAnHint: L2("Eine Airliner-Tür hat Tiefe und kann nicht direkt schräg drehen: Schritt 1 schiebt sie aus dem Rumpf, Schritt 2 dreht sie um das Gelenk (magenta Linie). Im Testflug öffnet und schließt T alle Türen (nur im Stand).", "An airliner door has depth and can't swing straight away: step 1 pushes it out of the fuselage, step 2 swings it around the hinge (magenta line). In the test flight T opens and closes all doors (only when stopped)."),
+  ftVor: L2("Vorschau Türen", "Door preview"), ftZu: L2("Zu", "Closed"), ftNach1: L2("Nach Schritt 1", "After step 1"), ftOffen: L2("Offen", "Open"),
   fxH: L2("Flügelbiegung", "Wing flex"), fxN: L2("{n} Biegepunkte", "{n} hinges"),
   fxHint: L2("Der Flügel bleibt ein Netz, wird aber an den Biegepunkten in Abschnitte geteilt. Jeder Punkt hat eine größte Biegung und eine Material-Stärke. Mit mehr Loop Cuts als Biegepunkten wird die Biegekurve feiner. Nur Optik: Die Biegung kommt aus Auftrieb, Gewicht, Triebwerken und Kerosin und wirkt nicht auf den Flug.", "The wing stays one mesh but is split into sections at the hinges. Each hinge has a maximum bend and a material strength. More loop cuts as hinges give a finer bend curve. Visual only: the bend comes from lift, weight, engines and fuel and does not affect flight."),
   fxAdd: L2("Biegepunkt an Auswahl", "Hinge at selection"), fxLoop: L2("Alle Loop Cuts übernehmen", "Use all loop cuts"), fxAuto: L2("Werte automatisch verteilen", "Distribute values automatically"), fxDel: L2("Biegepunkt entfernen", "Remove hinge"), fxClear: L2("Alle entfernen", "Remove all"),
@@ -122,7 +135,7 @@ export class Bau {
   constructor(ed) {
     this.ed = ed; this.eng = ed.eng; this.g = new THREE.Group(); ed.stage.add(this.g);
     this.ziel = "body"; this.engI = 0; this.modus = 3; this.sel = new Set(); this.op = null; this.undoS = []; this.redoS = []; this.xray = false; this.road = true;
-    this.gleiten = !!(store.get(KEYS.ui, {}).gleiten); this.einVor = 0; this.flexSel = 0; this.flexVor = "aus"; this.fx = null; this.vorF = 0; this.vorB = 0; this.vorA = 0; this.vorE = 0; this.secAuf = Object.assign({ parts: true, tools: true, face: true, comp: true, antrieb: true, engs: true, rim: true, flex: true, ein: true, wheelsG: true }, (store.get(KEYS.ui, {}) || {}).cbSec || {}); this.teilObjs = []; this.achsMod = false;   /* achsMod: Achse festlegen, nur das Teil sichtbar (v0.22.1) */   /* v0.12: auf der Oberfläche gleiten, Vorschau Einfahren */
+    this.gleiten = !!(store.get(KEYS.ui, {}).gleiten); this.einVor = 0; this.flexSel = 0; this.flexVor = "aus"; this.fx = null; this.vorF = 0; this.vorB = 0; this.vorA = 0; this.vorE = 0; this.secAuf = Object.assign({ parts: true, fentuer: true, tools: true, face: true, comp: true, antrieb: true, engs: true, rim: true, flex: true, ein: true, wheelsG: true }, (store.get(KEYS.ui, {}) || {}).cbSec || {}); this.teilObjs = []; this.achsMod = false; this.ftSel = null; this.vorT = 0; this.tuerObjs = [];   /* achsMod: Achse festlegen, nur das Teil sichtbar (v0.22.1) */   /* v0.12: auf der Oberfläche gleiten, Vorschau Einfahren */
     { const u = store.get(KEYS.ui, {}).prop || {}; this.prop = !!u.on; this.propR = clamp(+u.r || 3, 0.05, 30); this.propH = clamp(u.h == null ? 0.2 : +u.h, 0, 1); }   // Proportional Editing (v0.11)
     this.propRing = null;
     this.cam = { yaw: 0.85, pitch: 0.32, dist: 62, t: new THREE.Vector3(0, 3, 0) };
@@ -169,9 +182,13 @@ export class Bau {
     const add = (G, x, y, z) => { G.mats.forEach((mm) => { mm.side = THREE.DoubleSide; mm.polygonOffset = true; mm.polygonOffsetFactor = 1; mm.polygonOffsetUnits = 1; if (this.xray) { mm.transparent = true; mm.opacity = 0.35; mm.depthWrite = false; } }); const o = new THREE.Mesh(G.geo, G.mats); o.position.set(x, y, z); o.castShadow = !this.xray; o.receiveShadow = true; this.solid.add(o); return o; };
     /* seit v0.13 glatt schattiert wie im Spiel (runde Teile glatt, Kanten über 35° scharf) */
     const nur = this.achsNur, fx = this.fx = !nur && flexHinges(m).length ? new Flex(this.d) : null;   /* Flügelbiegung (v0.21): Vorschau mit dem gleichen Shader wie im Spiel */
-    if (!nur) ["body", "wing", "htail", "vtail"].forEach((k) => { const G = glatt(bodyGeo({ body: m[k], archOn: false }, rn)); if (k === "wing" && fx) G.mats.forEach((mm) => fx.patch(mm, false)); const o = add(G, 0, 0, 0); if (k === "wing" && fx) o.customDepthMaterial = fx.tiefe(); });
+    const fo = !nur && hatOeffnungen(m) ? rumpfMitOeffnungen(m) : null; this.ftInfo = fo;   /* v0.30: Rumpf mit Fenstern und Türen (Boolean), Türen als eigene Teile */
+    if (!nur) ["body", "wing", "htail", "vtail"].forEach((k) => { const G = k === "body" && fo ? glatt(geoAus(fo.tris, rn)) : glatt(bodyGeo({ body: m[k], archOn: false }, rn)); if (k === "wing" && fx) G.mats.forEach((mm) => fx.patch(mm, false)); const o = add(G, 0, 0, 0); if (k === "wing" && fx) o.customDepthMaterial = fx.tiefe(); });
     this.teilObjs = [];   /* Klappen und Luftbremsen (v0.22): gleiche Shader wie im Spiel, Drehung über Vorschau-Regler */
     teile(m).forEach((q) => { if (nur && q !== this.teil) return; const an = new TeilAnim(q, fx && q.t !== "elev" ? fx.uni : null), G = glatt(bodyGeo({ body: q, archOn: false }, rn)); G.mats.forEach((mm) => an.patch(mm, false)); const o = add(G, 0, 0, 0); o.customDepthMaterial = an.tiefe(); this.teilObjs.push(an); });
+    this.tuerObjs = [];
+    if (fo) fo.tueren.forEach((D) => [false, true].forEach((sx) => { const n = new THREE.Group(); this.solid.add(n); const o = add(glatt(geoAus(tuerTris(D, sx), rn)), 0, 0, 0); this.solid.remove(o); n.add(o); this.tuerObjs.push({ node: n, D: D, sx: sx }); }));
+    this.tuerVorschau();
     if (nur) { this.teileVorschau(); this.camMark(); this.kaefig(); return; }   /* Achse festlegen: nur das Teil zeigen */
     const eg = [null, null], pg = [null, null], prop = istProp(m), pr = propParams(m), po = propOffset(m);
     alleTriebwerke(m).forEach((e) => {
@@ -191,6 +208,9 @@ export class Bau {
     this.camMark(); this.kaefig();
   }
   camMark() { }
+  /* Türen (v0.30): Vorschau 0…1 über die ganze Öffnungszeit jeder Tür */
+  tuerVorschau() { this.tuerObjs.forEach((T) => { const s = tuerStand(T.D, this.vorT * tuerDauer(T.D)); tuerStellen(T.node, T.D, s[0], s[1], T.sx); }); }
+  get ftReihe() { const S = this.ftSel; if (!S) return null; const L = S.k === "fen" ? fensterReihen(this.m) : tuerReihen(this.m); return L[S.i] || null; }
   /* Flügelbiegung: Vorschau-Zustand setzen (Aus / Boden / Flug 1 g / 2,5 g / −1 g) */
   flexVorschau() {
     const fx = this.fx; if (!fx) return; const q = fx.startMasse(), V = this.flexVor;
@@ -219,6 +239,10 @@ export class Bau {
         const e = prev, tg = dir.clone().multiplyScalar(Math.cos(0.9)).sub(u.clone().multiplyScalar(Math.sin(0.9))); tg.x *= sg; const nrm = new THREE.Vector3(sg, 0, 0).cross(tg).normalize(); [1, -1].forEach((s2) => seg(e, e.clone().sub(tg.clone().multiplyScalar(0.22)).add(nrm.clone().multiplyScalar(0.1 * s2)))); };
       [1, -1].forEach((sg) => { const a = P.clone(), b = Q.clone(); a.x *= sg; b.x *= sg; seg(a, b); kreuz(a); kreuz(b); arc(sg); });
       const ag = new THREE.BufferGeometry(); ag.setAttribute("position", new THREE.Float32BufferAttribute(ap, 3)); const al = new THREE.LineSegments(ag, new THREE.LineBasicMaterial({ color: 0xFF4FD8, depthTest: false, transparent: true })); al.renderOrder = 16; this.cage.add(al);
+    }
+    if (this.ftSel && this.ftSel.k === "tuer" && this.ftInfo) {   /* Tür-Gelenke (v0.30): magenta senkrechte Linien der gewählten Reihe, beide Seiten */
+      const hp = []; this.ftInfo.tueren.forEach((D) => { if (D.ri !== this.ftSel.i) return; [1, -1].forEach((sg) => { const x = D.H[0] * sg, y0 = D.yc - D.h / 2, y1 = D.yc + D.h / 2, z = D.H[2]; hp.push(x, y0, z, x, y1, z, x - 0.12, D.yc, z, x + 0.12, D.yc, z, x, D.yc, z - 0.12, x, D.yc, z + 0.12); }); });
+      if (hp.length) { const hg = new THREE.BufferGeometry(); hg.setAttribute("position", new THREE.Float32BufferAttribute(hp, 3)); const hl = new THREE.LineSegments(hg, new THREE.LineBasicMaterial({ color: 0xFF4FD8, depthTest: false, transparent: true })); hl.renderOrder = 16; this.cage.add(hl); }
     }
     if (this.ziel === "wing") {   /* Biegepunkte (v0.21): Rahmen quer über den Flügel, der gewählte in Gelb */
       const H = this.flexH(), bb = bodyBox(M), fp = [], fc = [], cc = new THREE.Color(0x35D4E8), cs = new THREE.Color(0xFFE23A);
@@ -652,6 +676,8 @@ export class Bau {
     let h = "<h4>" + t("secPart") + "</h4>" + seg("cbz", [["body", "cbBody"], ["wing", "cbWing"], ["htail", "cbHT"], ["vtail", "cbVT"], ["eng", "cbEng"], ["tf", "cbTF"], ["tr", "cbTR"]], this.ziel);
     /* 2. Bewegliche Teile: Liste je Art, Hinzufügen, Vorschau. Einstellungen eines Teils im eigenen Fenster */
     h += this.sec("parts", this.teileHtml(seg, btn, sl), t("ptH2"), ' <small class="ef-dim">' + teile(m).length + "</small>");
+    /* 2b. Fenster und Türen (v0.30) */
+    h += this.sec("fentuer", this.ftHtml(sl, btn), t("ftH"), ' <small class="ef-dim">' + (fensterReihen(m).length + tuerReihen(m).length) + "</small>");
     /* 3. Auswahl und Werkzeuge */
     h += this.sec("tools", seg("cbm", [[1, "cbV"], [2, "cbE"], [3, "cbF"]], this.modus) + '<div class="ef-cbtools">' + btn("loop", "cbLoop", "Strg+R") + btn("ext", "cbExt", "E") + btn("move", "cbMove", "G") + btn("scale", "cbScale", "S") + btn("del", "cbDel", "X") + btn("all", "cbAll", "A") + btn("flip", "cbFlip") + btn("fill", "cbFill", "F") + "</div>" +
       '<p class="ef-dim ef-cbp">' + t("cbAxis") + "</p>", t("secTools"), (this.gleiten ? ' <small class="ef-glon">' + t("cbGlideAn") + "</small>" : "") + ' <small class="ef-dim">' + t("cbN").replace("{n}", this.sel.size) + "</small>");
@@ -749,6 +775,37 @@ export class Bau {
     if (L.some((q) => q.t === "brake")) h += stufen("brake", "ptVorB", this.vorB, "pvb_");
     if (L.some((q) => q.t === "ail")) h += this.steuerVor("pv.a", "ptVorA", this.vorA, "ptLinks", "ptRechts");
     if (L.some((q) => q.t === "elev")) h += this.steuerVor("pv.e", "ptVorE", this.vorE, "ptRunter", "ptHoch");
+    return h;
+  }
+  /* Fenster und Türen (v0.30): Listen, Einstellungen der gewählten Reihe, Tür-Vorschau */
+  ftHtml(sl, btn) {
+    const m = this.m, F = fensterReihen(m), T = tuerReihen(m), S = this.ftSel, q = this.ftReihe, fo = this.ftInfo, cm = (v) => Math.round(v * 100);
+    const liste = (L, k, lab, neu) => '<div class="ef-ptgr"><span>' + t(lab) + '</span><div class="ef-ptlist">' + L.map((r, i) => '<button data-cba="fts_' + k + "_" + i + '" aria-pressed="' + !!(S && S.k === k && S.i === i) + '">' + t("ftReihe").replace("{i}", i + 1).replace("{n}", r.n) + "</button>").join("") + '<button class="ef-ptadd" data-cba="ftnew_' + k + '">' + t(neu) + "</button></div></div>";
+    let h = liste(F, "fen", "ftFen", "ftNewF") + liste(T, "tuer", "ftTuer", "ftNewT");
+    h += '<div class="ef-ftstat">' + this.ftStatHtml() + "</div>";
+    if (q) {
+      const f = S.k === "fen", p = f ? "fw." : "td.", TY = f ? FEN_TYPEN : TUER_STILE;
+      h += '<div class="ef-ftbox"><h4>' + t(f ? "ftTyp" : "ftStil") + '</h4><div class="ef-seg">' + Object.keys(TY).map((k) => '<button data-cba="fttyp_' + k + '" aria-pressed="' + (q.typ === k) + '">' + esc(TY[k].n[PR_LANG() === "en" ? 1 : 0]) + "</button>").join("") + "</div>";
+      h += sl(p + "n", "ftN", 1, f ? 120 : 12, 1, q.n, "") + sl(p + "z", "ftZ", -60, 60, 0.01, q.z, " m") + sl(p + "dz", "ftDZ", f ? 0.1 : 0.5, f ? 3 : 60, 0.01, q.dz, " m") + sl(p + "y", "ftY", -1, 12, 0.01, q.y, " m") +
+        sl(p + "w", "ftW", f ? 5 : 30, f ? 120 : 300, 1, cm(q.w), " cm") + sl(p + "h", "ftHh", f ? 5 : 30, f ? 150 : 350, 1, cm(q.h), " cm") + sl(p + "r", "ftR", 0, 100, 1, cm(q.r), " %") + sl(p + "d", "ftD", f ? 1 : 12, f ? 30 : 40, 1, cm(q.d), " cm");
+      if (f) h += sl(p + "gap", "ftGap", 0, 150, 1, cm(q.gap), " cm");
+      else {
+        const A = q.a;
+        h += '<div class="ef-seg"><button data-cba="ftfen" aria-pressed="' + !!q.fen + '">' + t("ftTFen") + "</button></div>";
+        h += "<h4>" + t("ftAn") + '</h4><p class="ef-dim ef-cbp">' + t("ftAnHint") + "</p>" +
+          '<div class="ef-ptst"><b>' + t("ftS1") + "</b>" + sl("ta.o", "ftO", 0, 100, 1, cm(A.o), " cm") + sl("ta.u", "ftU", -30, 30, 1, cm(A.u), " cm") + sl("ta.t1", "ftT1", 0.1, 6, 0.1, A.t1, " s") + "</div>" +
+          '<div class="ef-ptst"><b>' + t("ftS2") + "</b>" + '<div class="ef-seg"><span class="ef-ftlab">' + t("ftHg") + '</span><button data-cba="fthg_v" aria-pressed="' + (A.hg !== "h") + '">' + t("ftHgV") + '</button><button data-cba="fthg_h" aria-pressed="' + (A.hg === "h") + '">' + t("ftHgH") + "</button></div>" +
+          sl("ta.hx", "ftHx", -30, 150, 1, cm(A.hx), " cm") + sl("ta.hz", "ftHz", -50, 150, 1, cm(A.hz), " cm") + sl("ta.w", "ftWk", -180, 180, 1, A.w, "°") + sl("ta.t2", "ftT2", 0.1, 8, 0.1, A.t2, " s") + "</div>";
+      }
+      h += '<div class="ef-cbtools ef-ptfoot">' + btn("ftdup", "ftDup") + '<button class="ef-dangerl" data-cba="ftdel">' + t("ftDel") + "</button></div></div>";
+    }
+    if (T.length) h += "<h4>" + t("ftVor") + "</h4>" + sl("tv", "ftVor", 0, 100, 1, Math.round(this.vorT * 100), " %") + '<div class="ef-seg">' + [["ftv_0", "ftZu"], ["ftv_1", "ftNach1"], ["ftv_2", "ftOffen"]].map((x) => '<button data-cba="' + x[0] + '">' + t(x[1]) + "</button>").join("") + "</div>";
+    return h;
+  }
+  ftStatHtml() {
+    const fo = this.ftInfo; if (!fo) return '<p class="ef-dim ef-cbp">' + t("ftHint") + "</p>";
+    let h = '<p class="ef-cbp">' + t("ftStat").replace("{f}", fo.n.fen).replace("{t}", fo.n.tuer) + "</p>"; if (fo.wegTuer) h += '<p class="ef-dim ef-cbp">' + t("ftWeg").replace("{n}", fo.wegTuer) + "</p>";
+    if (fo.fehl.fen + fo.fehl.tuer) h += '<p class="ef-cbp ef-ftwarn">' + t("ftFehl").replace("{n}", fo.fehl.fen + fo.fehl.tuer) + "</p>";
     return h;
   }
   /* Vorschau-Regler für Querruder/Höhenruder: −100 … +100 % */
@@ -856,6 +913,14 @@ export class Bau {
     else if (a === "ptauto") { const q = this.teil; if (q) { this.snap(); q.ax = achseAuto(q); delete q.ar; this.fertig(); this.ed.panel(); } }
     else if (a === "ptfest") { if (this.teil) { this.snap(); this.achseBestaetigen(); this.fertig(); this.ed.panel(); } }
     else if (a === "ptedit") { const q = this.teil; if (q) { this.snap(); const A = achseAbs(q); q.ax = { zi: Math.round(A.zi * 100) / 100, zo: Math.round(A.zo * 100) / 100, yi: Math.round(A.yi * 100) / 100, yo: Math.round(A.yo * 100) / 100 }; if (A.xi != null) { q.ax.xi = Math.round(A.xi * 100) / 100; q.ax.xo = Math.round(A.xo * 100) / 100; } delete q.ar; this.achsMod = true; this.fertig(); this.ed.panel(); } }
+    else if (/^fts_(fen|tuer)_\d+$/.test(a)) { const p = a.split("_"), k = p[1], i = +p[2]; this.ftSel = this.ftSel && this.ftSel.k === k && this.ftSel.i === i ? null : { k: k, i: i }; this.kaefig(); this.ed.panel(); }
+    else if (a === "ftnew_fen" || a === "ftnew_tuer") { const k = a.slice(6), m = this.m; this.snap(); if (!Array.isArray(m[k])) m[k] = []; m[k].push(k === "fen" ? neueFensterReihe(m) : neueTuerReihe(m)); this.ftSel = { k: k, i: m[k].length - 1 }; this.fertig(); this.ed.panel(); }
+    else if (/^fttyp_/.test(a)) { const q = this.ftReihe, ty = a.slice(6); if (q && q.typ !== ty) { this.snap(); q.typ = ty; this.fertig(); this.ed.panel(); } }
+    else if (a === "ftfen") { const q = this.ftReihe; if (q) { this.snap(); q.fen = !q.fen; this.fertig(); this.ed.panel(); } }
+    else if (a === "fthg_v" || a === "fthg_h") { const q = this.ftReihe; if (q && q.a) { this.snap(); q.a.hg = a.slice(5); this.fertig(); this.ed.panel(); } }
+    else if (a === "ftdup") { const S = this.ftSel, q = this.ftReihe; if (q) { this.snap(); const L = this.m[S.k], k = JSON.parse(JSON.stringify(q)); if (S.k === "fen") k.y = Math.round((k.y + k.h + 0.4) * 100) / 100; else k.z = Math.round((k.z - k.dz * k.n) * 100) / 100; L.push(k); this.ftSel = { k: S.k, i: L.length - 1 }; this.fertig(); this.ed.panel(); } }
+    else if (a === "ftdel") { const S = this.ftSel; if (this.ftReihe) { this.snap(); this.m[S.k].splice(S.i, 1); if (!this.m[S.k].length) delete this.m[S.k]; this.ftSel = null; this.fertig(); this.ed.panel(); } }
+    else if (/^ftv_\d$/.test(a)) { const i = +a.slice(4), T = tuerReihen(this.m)[this.ftSel && this.ftSel.k === "tuer" ? this.ftSel.i : 0] || tuerReihen(this.m)[0]; this.vorT = i === 0 ? 0 : i === 2 ? 1 : T ? T.a.t1 / (T.a.t1 + T.a.t2) : 0.5; this.tuerVorschau(); this.ed.panel(); }
     else if (/^fxs_\d+$/.test(a)) { this.flexSel = +a.slice(4); this.kaefig(); this.ed.panel(); }
     else if (/^fxv_/.test(a)) { this.flexVor = a.slice(4); this.flexVorschau(); this.ed.panel(); }
     else if (a === "fxadd") {
@@ -909,6 +974,16 @@ export class Bau {
       if (fk === "x") { H.sort((a, b) => a.x - b.x); this.flexSel = H.indexOf(h0); }
       const em4 = this.ed.root.querySelector('[id="cbv-' + k + '"]'); if (em4) em4.textContent = fk === "st" ? Math.round(v) + " %" : fk === "deg" ? fmt(v, 0.5) + "°" : fmt(v, 0.05) + " m";
       this.flexNeu(); this.ed.modellGeaendert(true); return true;
+    }
+    if (k === "tv") { this.vorT = v / 100; this.tuerVorschau(); const em6 = this.ed.root.querySelector('[id="cbv-tv"]'); if (em6) em6.textContent = Math.round(v) + " %"; return true; }   /* Tür-Vorschau (v0.30), kein Rückgängig-Schritt */
+    if (/^(fw|td|ta)\./.test(k)) {   /* Fenster und Türen (v0.30): Werte der gewählten Reihe; Neubau gebündelt (der Boolean-Schnitt braucht einige ms) */
+      const q = this.ftReihe; if (!q) return true; if (!this.inputUndo) { this.snap(); this.inputUndo = true; } clearTimeout(this.inT); this.inT = setTimeout(() => { this.inputUndo = false; }, 600);
+      const fk = k.slice(3), isA = k.indexOf("ta.") === 0, cm = isA ? /^(o|u|hx|hz)$/.test(fk) : /^(w|h|r|d|gap)$/.test(fk), val = cm ? v / 100 : v;
+      if (isA) q.a[fk] = val; else q[fk] = val;
+      const nq = this.ftSel.k === "fen" ? fenPruefen(q) : tuerPruefen(q); Object.assign(q, nq);
+      const em7 = this.ed.root.querySelector('[id="cbv-' + k + '"]'); if (em7) em7.textContent = cm ? Math.round(v) + (fk === "r" ? " %" : " cm") : fk === "n" ? v : isA && fk === "w" ? Math.round(v) + "°" : /^t[12]$/.test(fk) ? fmt(v, 0.1) + " s" : fmt(v, 0.01) + " m";
+      clearTimeout(this.ftT); this.ftT = setTimeout(() => { this.rebuild(true); this.ed.modellGeaendert(true); const st = this.ed.root.querySelector(".ef-ftstat"); if (st) st.innerHTML = this.ftStatHtml(); }, 40);
+      return true;
     }
     if (k === "evor") { this.einVor = v / 100; this.rebuild(true); const em1 = this.ed.root.querySelector("#cbv-evor"); if (em1) em1.textContent = Math.round(v) + " %"; return true; }   /* nur Vorschau, kein Rückgängig-Schritt */
     if (!this.inputUndo) { this.snap(); this.inputUndo = true; clearTimeout(this.inT); }
