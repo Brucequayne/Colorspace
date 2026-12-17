@@ -1,4 +1,6 @@
 /* SkapeForm – Vollbild-Videoeditor im TikTok-Stil (9:16, dazu 16:9, 4:5 und 1:1 seit v0.21).
+   Seit v0.5: Performance-Update (ruhigerer Tastenwechsel, kein Selbst-Springen mehr, schnellerer Export mit Block-Lesen und
+   vorgestarteten Decodern je Schnitt) und Post Production (Bildbearbeitung für den ganzen Schnitt als GPU-Shader, auch im Export).
    Seit v0.42: Export als Pipeline (mehrere Decoder parallel, bessere CPU-Auslastung).
    Seit v0.41: Layout-Wahl Auto/Quer/Hoch (Hochformat: Vorschau über die volle Höhe, Einstellungen und Zeitleiste rechts daneben).
    Seit v0.4: globale Clip-Geschwindigkeit (P.speed, je Schnipsel g.sp), Effekte Datamosh/Color Blur aus WeFX (WeFX.effect), helles Design.
@@ -12,7 +14,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "0.42", OW = 1080, OH = 1920, MIN = 0.1, JF = 12;
+  var VERSION = "0.5", OW = 1080, OH = 1920, MIN = 0.1, JF = 12;
   var KEYC = ["#D9D6D0", "#E2621B", "#E3B83F", "#8DBF45", "#23A06A", "#2BB0B8", "#3B7FE0", "#8A6CF0", "#C452C8", "#E0457A"];
   var KEY_ORDER = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0], PAD_ORDER = [7, 8, 9, 4, 5, 6, 1, 2, 3, 0];
   var ANIMS = ["none", "turb", "judder", "punch", "shake"];
@@ -85,13 +87,24 @@
     helpH: L2("So funktioniert SkapeForm", "How SkapeForm works"),
     help1: L2("Clips importieren oder in die Bibliothek ziehen. Die ersten zehn landen automatisch auf den Tasten 1–9 und 0, umlegen per Ziehen auf eine Taste oder Umschalt + Zahl.", "Import clips or drag them into the library. The first ten land on keys 1–9 and 0 automatically; reassign by dragging onto a key or with Shift + number."),
     help2: L2("Live-Schnitt: Leertaste (oder Enter am Ziffernblock) startet die Wiedergabe. Jede Zahl schneidet sofort auf ihren Clip und spielt ihn dort weiter, wo von ihm noch nichts benutzt wurde. Gehst du von 5 auf 7 und zurück auf 5, läuft 5 an der Stelle weiter, an der du es verlassen hast. Dieselbe Zahl noch mal drücken setzt einen neuen Schnitt mit Animation, ohne Sprung im Bild. Eine Zahl im Stillstand startet Wiedergabe und Live-Schnitt zugleich.", "Live cut: Space (or Enter on the numpad) starts playback. Each number instantly cuts to its clip and continues it where nothing of it has been used yet. Going from 5 to 7 and back to 5 continues 5 where you left it. Pressing the same number again adds a new cut with animation, without a jump in the picture. A number while stopped starts playback and the live cut at once."),
-    help3b: L2("Random Time (rechts unter den Tasten): Jeder Tastendruck, auch dieselbe Zahl noch mal, springt an eine zufällige Stelle im Clip, die noch nicht benutzt wurde. Läuft eine Stelle in schon benutztes Material, springt der Clip von selbst an die nächste freie Stelle. Aufgebraucht ist ein Clip erst, wenn alles von ihm gezeigt wurde (Reste unter einer Zehntelsekunde zählen nicht).", "Random Time (on the right below the keys): every key press, including the same number again, jumps to a random spot in the clip that has not been used yet. If a spot runs into already used material, the clip jumps to the next free spot by itself. A clip is only used up once all of it has been shown (leftovers under a tenth of a second do not count)."),
+    help3b: L2("Random Time (rechts unter den Tasten): Jeder Tastendruck, auch dieselbe Zahl noch mal, springt an eine zufällige Stelle im Clip, die noch nicht benutzt wurde. Läuft eine Stelle in schon benutztes Material, spielt der Clip einfach weiter (seit v0.5 springt er nicht mehr von selbst). Erst am Ende der Datei geht es an eine noch freie Stelle oder zum nächsten Clip. Aufgebraucht ist ein Clip erst, wenn alles von ihm gezeigt wurde (Reste unter einer Zehntelsekunde zählen nicht).", "Random Time (on the right below the keys): every key press, including the same number again, jumps to a random spot in the clip that has not been used yet. If a spot runs into already used material, the clip simply keeps playing (since v0.5 it no longer jumps by itself). Only at the end of the file does it move to a free spot or to the next clip. A clip is only used up once all of it has been shown (leftovers under a tenth of a second do not count)."),
     help3: L2("Ist ein Clip aufgebraucht, holt sich die Taste automatisch den nächsten Clip aus der Bibliothek (von oben nach unten), der noch nie auf einer Taste lag. Der Live-Schnitt überschreibt die Timeline ab der Stelle, an der du die erste Zahl gedrückt hast, bis zum Stopp. Strg+Z macht den ganzen Take rückgängig, auch die Zähler.", "When a clip is used up, the key automatically takes the next clip from the library (top to bottom) that has never been on a key. The live cut overwrites the timeline from where you pressed the first number until you stop. Ctrl+Z undoes the whole take, including the counters."),
     help4: L2("Timeline: Clip anklicken zum Auswählen, ziehen zum Umsortieren, an den Kanten ziehen zum Kürzen oder Verlängern. S teilt am Abspielkopf, Entf löscht. Mausrad scrollt, Strg + Mausrad oder + / − zoomt. ← / → einzelne Bilder, mit Umschalt eine Sekunde.", "Timeline: click a clip to select it, drag to reorder, drag its edges to shorten or extend. S splits at the playhead, Delete removes. Mouse wheel scrolls, Ctrl + wheel or + / − zooms. ← / → single frames, with Shift one second."),
     help5b: L2("Effekte: Buchstaben halten, während das Video läuft (zum Start Negativ auf Q). Das geht beim normalen Abspielen und beim Live-Schnitt gleichzeitig mit den Zahlen. Effekte liegen als eigene Spuren unter den Clips, unabhängig vom Schnitt: Verschiebst du Clips, bleibt der Effekt an seiner Zeit. Ebenen rasten an Schnitten und am Abspielkopf ein.", "Effects: hold letters while the video plays (to start: Negative on Q). This works during normal playback and during a live cut together with the numbers. Effects sit on their own tracks below the clips, independent of the cut: if you move clips, the effect stays at its time. Layers snap to cuts and the playhead."),
     help5: L2("Animationen spielen am Anfang eines Schnitts: Turbulenz (wilde, weiche Kamerabewegung mit Bewegungsunschärfe), Judder Shake (ruckelnde Stöße, das Bild stottert), Zoom Punch und Wackeln. Für Live-Schnitte rechts einstellen, für einzelne Clips über der Timeline.", "Animations play at the start of a cut: Turbulence (wild, smooth camera motion with motion blur), Judder Shake (jerky hits, the picture stutters), Zoom Punch and Wobble. Set them on the right for live cuts, above the timeline for single clips."),
     help6: L2("Alles bleibt auf deinem Gerät. Das Projekt bleibt erhalten, solange diese Seite offen ist.", "Everything stays on your device. The project is kept as long as this page is open."),
-    leave: L2("SkapeForm-Projekt geht beim Schließen verloren.", "The SkapeForm project is lost when closing.")
+    leave: L2("SkapeForm-Projekt geht beim Schließen verloren.", "The SkapeForm project is lost when closing."),
+    pp: L2("Post Production", "Post production"), ppT: L2("Bildbearbeitung für den ganzen Schnitt (Vorschau und Export)", "Picture editing for the whole cut (preview and export)"),
+    ppOn: L2("Post Production an (aus = Vorher-Bild)", "Post production on (off = before)"), ppReset: L2("Alles zurücksetzen", "Reset all"), ppClose: L2("Schließen", "Close"),
+    ppNote: L2("Wirkt auf den gesamten Schnitt, live in der Vorschau und im Export. Doppelklick auf einen Regler setzt ihn auf 0.", "Applies to the whole cut, live in the preview and in the export. Double-click a slider to set it to 0."),
+    ppLight: L2("Licht", "Light"), ppColor: L2("Farbe", "Color"), ppDetail: L2("Details", "Detail"), ppLook: L2("Look", "Look"), ppRepair: L2("Rekonstruktion", "Reconstruction"),
+    pp_exp: L2("Belichtung", "Exposure"), pp_bri: L2("Helligkeit", "Brightness"), pp_con: L2("Kontrast", "Contrast"), pp_hi: L2("Lichter", "Highlights"), pp_sh: L2("Tiefen", "Shadows"), pp_blk: L2("Schwarzwert", "Blacks"),
+    pp_sat: L2("Sättigung", "Saturation"), pp_vib: L2("Dynamik", "Vibrance"), pp_tmp: L2("Temperatur", "Temperature"), pp_tnt: L2("Tönung", "Tint"),
+    pp_cla: L2("Klarheit", "Clarity"), pp_shp: L2("Schärfe", "Sharpness"), pp_dh: L2("Dunst entfernen", "Dehaze"),
+    pp_vig: L2("Vignette", "Vignette"), pp_grn: L2("Körnung", "Grain"),
+    pp_rec: L2("Kompression reparieren", "Repair compression"),
+    ppRecD: L2("Für stark komprimierte, matschige Videos: glättet Blockkanten und Rauschen in ruhigen Flächen, schärft echte Kanten nach, holt Mikrokontrast und Farbtiefe zurück und bricht Farbstreifen (Banding) mit feinem Dither auf.", "For heavily compressed, muddy videos: smooths block edges and noise in calm areas, re-sharpens real edges, brings back micro contrast and color depth and breaks up banding with fine dither."),
+    ppNoGL: L2("Post Production braucht WebGL, das hier nicht verfügbar ist.", "Post production needs WebGL, which is not available here.")
   };
   function t(k) { return TX[k][lang]; }
   function fmt(s, o) { return s.replace(/\{(\w+)\}/g, function (_, k) { return o[k]; }); }
@@ -114,6 +127,7 @@
     sel: 0, selClip: 0, T: 0, nextId: 1, undo: [], redo: [],
     live: { anim: "turb", as: 1, ad: 0.45, mode: "cont" }, clipVol: 1, musicVol: 0.9, music: null,
     pps: 60, scroll: 0, ratio: "9:16", speed: 1,
+    pp: { on: true, exp: 0, bri: 0, con: 0, hi: 0, sh: 0, blk: 0, sat: 0, vib: 0, tmp: 0, tnt: 0, cla: 0, shp: 0, dh: 0, vig: 0, grn: 0, rec: 0 },   // Post Production (v0.5), Regler −100…100
     fx: [], selFx: 0, fxKeys: {}, fxSet: {}, fxOpen: { dim: true }           // Effekt-Ebenen: { id, type, start, dur, seed } in Timeline-Zeit; fxSet: Regler je Effekt
   };
   var V = null, raf = 0;
@@ -199,6 +213,13 @@
   function mkVid(url) { var v = document.createElement("video"); v.src = url; v.preload = "auto"; v.playsInline = true; v.muted = true; v.preservesPitch = false; v.mozPreservesPitch = false; v.webkitPreservesPitch = false; return v; }   // Tonhöhe folgt dem Tempo wie im Export
   function spOf(g) { return g && g.sp || 1; }        // Geschwindigkeit eines Schnipsels (Quelle läuft sp-mal so schnell wie die Timeline)
   function setRate(el, sp) { if (el && Math.abs(el.playbackRate - sp) > 1e-3) { try { el.playbackRate = sp; } catch (e) {} } }
+  /* v0.5: kleine Abweichungen zur Uhr nicht mehr per Seek (Bild steht kurz) korrigieren, sondern das Tempo leicht anpassen */
+  function syncEl(el, want, sp) {
+    var d = want - el.currentTime;
+    if (Math.abs(d) > 0.6) { el.currentTime = want; setRate(el, sp); }
+    else if (Math.abs(d) > 0.05) setRate(el, sp * (1 + clamp(d * 0.6, -0.06, 0.06)));
+    else setRate(el, sp);
+  }
   function setVol(el) { el.volume = clamp(P.clipVol, 0, 1); el.muted = P.clipVol <= 0; }
   var tLRU = [];
   function vT(c) {                                   // Element für die Timeline-Wiedergabe
@@ -227,7 +248,12 @@
     if (REC && REC.cur && REC.cur.clip === c.id) return;
     if (!c.pre || !gapAt(c, c.pre.s)) prepick(c);
     var p = c.pre ? c.pre.s : c.pos;
-    if (el.readyState >= 1 && Math.abs(el.currentTime - p) > 0.04) el.currentTime = Math.min(p, Math.max(0, c.dur - 0.05));
+    if (el.readyState >= 1 && Math.abs(el.currentTime - p) > (P.live.mode === "rand" ? 0.04 : 0.25)) el.currentTime = Math.min(p, Math.max(0, c.dur - 0.05));
+  }
+  /* v0.5: das gerade verlassene Video erst kurz danach an die nächste Startstelle spulen, damit sein Seek nicht mit dem Start des neuen Videos um den Decoder streitet */
+  function prepLater(c) {
+    clearTimeout(c.prepT);
+    c.prepT = setTimeout(function () { c.prepT = 0; if (V && !(REC && REC.cur && REC.cur.clip === c.id)) prepS(c); }, 350);
   }
 
   // ---------- Benutztes Material je Clip ----------
@@ -373,12 +399,15 @@
     P.slots.forEach(function (id) { var c = id && clipById(id); if (c) { c.pre = null; prepS(c); } });
     renderSide();
   }
-  function liveHit(k) {
+  function liveHit(k, evT) {
     if (V && V.exporting) return;
     var id = P.slots[k];
     if (!id) { flashPad(k, true); note(fmt(t("keyEmpty"), { k: k })); return; }
+    var wasOn = PL.on;
     if (!PL.on) startPlay(true);
     var now = performance.now(), T = clock(now);
+    /* v0.5: kam der Tastendruck verspätet an (Seite war kurz beschäftigt), liegt der Schnitt trotzdem dort, wo du gedrückt hast */
+    if (wasOn && REC && evT != null && evT > 0 && evT <= now) { T -= Math.min(0.5, (now - evT) / 1000); T = Math.max(T, REC.t0, REC.cur ? REC.cur.t + 0.02 : REC.t0); }
     if (!REC) {
       pushUndo();
       if (PL.el) PL.el.pause();
@@ -387,17 +416,17 @@
       P.sel = 0;
     } else closeCur(T);
     openCur(k, T);
-    renderPads(); flashPad(k, false); updateBar();
+    padsOn(); flashPad(k, false); updateBar();
   }
   function openCur(k, T) {
     var c = clipById(P.slots[k]), el = vS(c), g0 = c.pre && gapAt(c, c.pre.s);
     var pk = g0 ? { s: c.pre.s, e: g0[1] } : pickStart(c);
     if (!pk) pk = { s: Math.max(0, c.dur - MINGAP), e: c.dur };
-    c.pre = null;
-    if (el.readyState >= 1 && Math.abs(el.currentTime - pk.s) > 0.12) el.currentTime = pk.s;
+    c.pre = null; clearTimeout(c.prepT); c.prepT = 0;
+    if (el.readyState >= 1 && Math.abs(el.currentTime - pk.s) > 0.25) el.currentTime = pk.s;
     setVol(el); setRate(el, P.speed); var pr = el.play(); if (pr) pr.catch(noop);
     var an = P.live.anim === "rand" ? (Math.random() < 0.5 ? "turb" : "judder") : P.live.anim;
-    REC.cur = { slot: k, clip: c.id, in: pk.s, end: pk.e, t: T, anim: an, seed: newSeed(), sp: P.speed };
+    REC.cur = { slot: k, clip: c.id, in: pk.s, end: c.dur, t: T, anim: an, seed: newSeed(), sp: P.speed };   /* v0.5: läuft bis zum Dateiende weiter, auch über schon benutztes Material (kein Selbst-Springen mehr) */
     REC.pre = 0;
   }
   function closeCur(T) {
@@ -407,7 +436,7 @@
     addUsed(c, cur.in, cur.in + Math.max(0, d) * cur.sp);
     c.pos = Math.min(c.dur, cur.in + Math.max(0, d) * cur.sp);
     REC.cur = null;
-    if (c.vS) { c.vS.pause(); prepS(c); }              // schon an die nächste Startstelle spulen
+    if (c.vS) { c.vS.pause(); prepLater(c); }         // kurz danach an die nächste Startstelle spulen
   }
   function curSeg(T) {
     var cur = REC.cur; if (!cur) return null;
@@ -420,7 +449,7 @@
     if (rest <= 0.03) {
       var tEnd = cur.t + (cur.end - cur.in) / cur.sp, k = cur.slot, name = c.name;
       closeCur(tEnd);
-      if (gaps(c).length) { openCur(k, tEnd); renderPads(); return; }   // Lücke zu Ende, Clip hat noch Material: dorthin springen
+      if (gaps(c).length) { openCur(k, tEnd); padsOn(); return; }   // Dateiende, Clip hat noch freies Material: dorthin springen
       c.done = true; c.pos = c.dur;
       P.slots[k] = null; releaseS(c);
       var nc = nextFree();
@@ -429,10 +458,7 @@
       openCur(k, tEnd); renderAll();
       return;
     }
-    if (el && el.readyState >= 2 && !el.seeking && !el.paused) {   // Bild an die Uhr binden
-      var want = cur.in + (T - cur.t) * cur.sp;
-      if (Math.abs(el.currentTime - want) > 0.3) el.currentTime = want;
-    }
+    if (el && el.readyState >= 2 && !el.seeking && !el.paused) syncEl(el, cur.in + (T - cur.t) * cur.sp, cur.sp);   // Bild an die Uhr binden
   }
   function cutBefore(list, t0) {
     var out = [];
@@ -533,7 +559,7 @@
       PL.seg = s.id; PL.el = el;
       if (Math.abs(el.currentTime - want) > 0.06) el.currentTime = want;
       setVol(el); setRate(el, spOf(s)); var pr = el.play(); if (pr) pr.catch(noop);
-    } else if (el.readyState >= 2 && !el.seeking && Math.abs(el.currentTime - want) > 0.3) el.currentTime = want;
+    } else if (el.readyState >= 2 && !el.seeking && !el.paused) syncEl(el, want, spOf(s));
     var i = P.segs.indexOf(s), nx = P.segs[i + 1];
     if (nx && nx.clip !== s.clip && T > nx.start - 1) {                // nächsten Clip vorspulen
       var ne = vT(clipById(nx.clip));
@@ -1062,9 +1088,13 @@
   async function pickVideoCodec(fps) {
     var br = fps > 30 ? 30e6 : 20e6;
     var list = [["avc1.64002a", 62.5e6], ["avc1.4d002a", 50e6], ["avc1.42e02a", 50e6], ["avc1.640028", 25e6], ["avc1.4d0028", 20e6], ["avc1.42e028", 20e6]];
-    for (var i = 0; i < list.length; i++) {
-      var cfg = { codec: list[i][0], width: OW, height: OH, bitrate: Math.min(br, list[i][1]), bitrateMode: "variable", framerate: fps, latencyMode: "quality", avc: { format: "avc" } };
-      try { var r = await VideoEncoder.isConfigSupported(cfg); if (r.supported) return cfg; } catch (e) {}
+    /* v0.5: zuerst den Hardware-Encoder der Grafikkarte versuchen, sonst wie bisher (Browser entscheidet) */
+    for (var hw = 0; hw < 2; hw++) {
+      for (var i = 0; i < list.length; i++) {
+        var cfg = { codec: list[i][0], width: OW, height: OH, bitrate: Math.min(br, list[i][1]), bitrateMode: "variable", framerate: fps, latencyMode: "quality", avc: { format: "avc" } };
+        if (!hw) cfg.hardwareAcceleration = "prefer-hardware";
+        try { var r = await VideoEncoder.isConfigSupported(cfg); if (r.supported) return cfg; } catch (e) {}
+      }
     }
     return null;
   }
@@ -1109,6 +1139,22 @@
       out.push({ t: ty, s: p + hd, e: p + len }); p += len;
     }
     return out;
+  }
+  /* v0.5: Datei in 4-MB-Blöcken lesen und die Bilddaten daraus schneiden (vorher ein eigener Lesezugriff je Bild) */
+  function mkReader(file) {
+    var BS = 4194304, cache = new Map(), order = [];
+    function blk(b) {
+      var p = cache.get(b);
+      if (!p) { p = file.slice(b * BS, Math.min(file.size, (b + 1) * BS)).arrayBuffer().then(function (ab) { return new Uint8Array(ab); }); cache.set(b, p); order.push(b); if (order.length > 10) cache.delete(order.shift()); }
+      return p;
+    }
+    return async function (off, len) {
+      var b0 = Math.floor(off / BS), b1 = Math.floor((off + len - 1) / BS);
+      if (b0 === b1) { var u = await blk(b0), o = off - b0 * BS; return u.subarray(o, o + len); }
+      var out = new Uint8Array(len), pos = 0;
+      for (var b = b0; b <= b1; b++) { var u2 = await blk(b), s0 = b === b0 ? off - b * BS : 0, e0 = b === b1 ? off + len - b * BS : u2.length; out.set(u2.subarray(s0, e0), pos); pos += e0 - s0; }
+      return out;
+    };
   }
   function bfind(dv, bx, ty) { for (var i = 0; i < bx.length; i++) if (bx[i].t === ty) return bx[i]; return null; }
   async function mp4Info(file) {
@@ -1172,7 +1218,7 @@
     if (smp < nS) return null;
     var ord = new Uint32Array(nS); for (i2 = 0; i2 < nS; i2++) ord[i2] = i2;
     ord.sort(function (x1, y1) { return pts[x1] - pts[y1]; });
-    return { file: file, n: nS, szs: szs, pts: pts, key: key, offs: offs, ord: ord, codec: codec, desc: desc, w: vw, h: vh, rot: rot };
+    return { file: file, rd: mkReader(file), n: nS, szs: szs, pts: pts, key: key, offs: offs, ord: ord, codec: codec, desc: desc, w: vw, h: vh, rot: rot };
   }
   /* Dekodiert der Reihe nach; get(Quellzeit) liefert das dort sichtbare Bild (VideoFrame, gültig bis zum nächsten get/close) */
   function mkFast(info) {
@@ -1181,8 +1227,8 @@
     async function pump() {
       if (F.pumping) return; F.pumping = true; var gen = F.gen;
       try {
-        while (gen === F.gen && F.dec && F.idx < info.n && F.dec.decodeQueueSize < 4 && F.q.length + F.dec.decodeQueueSize < 8) {
-          var i = F.idx++, buf = await info.file.slice(info.offs[i], info.offs[i] + info.szs[i]).arrayBuffer();
+        while (gen === F.gen && F.dec && F.idx < info.n && F.dec.decodeQueueSize < 10 && F.q.length < 5) {
+          var i = F.idx++, buf = await info.rd(info.offs[i], info.szs[i]);
           if (gen !== F.gen) break;
           F.dec.decode(new EncodedVideoChunk({ type: info.key[i] ? "key" : "delta", timestamp: Math.round(info.pts[i]), data: buf }));
         }
@@ -1198,7 +1244,7 @@
       var tg = info.ord[lo], k = tg; while (k > 0 && !info.key[k]) k--;
       F.minPts = info.pts[tg] - 1; F.idx = k; F.err = null;
       var gen = F.gen, cfg = { codec: info.codec, description: info.desc, codedWidth: info.w, codedHeight: info.h, optimizeForLatency: false };
-      F.dec = new VideoDecoder({ output: function (f) { if (gen !== F.gen) { f.close(); return; } if (f.timestamp < F.minPts) { f.close(); return; } F.q.push(f); kick(); }, error: function (e) { if (gen === F.gen) { F.err = e; kick(); } } });
+      F.dec = new VideoDecoder({ output: function (f) { if (gen !== F.gen) { f.close(); return; } if (f.timestamp < F.minPts) { f.close(); pump(); return; } F.q.push(f); kick(); pump(); }, error: function (e) { if (gen === F.gen) { F.err = e; kick(); } } });
       F.dec.configure(cfg);
     }
     F.supported = async function () { try { return !!(await VideoDecoder.isConfigSupported({ codec: info.codec, description: info.desc, codedWidth: info.w, codedHeight: info.h })).supported; } catch (e) { return false; } };
@@ -1206,7 +1252,7 @@
       var tp = st * 1e6;
       if (!F.dec || (F.q.length && tp < F.q[0].timestamp - 1000) || (!F.q.length && F.idx > 0 && tp < F.minPts) || (F.idx < info.n && tp > info.pts[Math.min(info.n - 1, F.idx)] + 3e6)) await start(tp);
       for (var guard = 0; guard < 4000; guard++) {
-        while (F.q.length >= 2 && F.q[1].timestamp <= tp + 500) F.q.shift().close();
+        while (F.q.length >= 2 && F.q[1].timestamp <= tp + 500) { F.q.shift().close(); pump(); }
         if (F.q.length >= 2 || (F.q.length === 1 && F.ended)) return F.q[0];
         if (F.err) throw F.err;
         pump();
@@ -1219,6 +1265,8 @@
     };
     /* nach get: Vorrat auffüllen, solange gezeichnet/kodiert wird */
     F.ahead = function () { pump(); };
+    /* v0.5: Decoder schon vor dem Schnitt an die Startstelle bringen, er dekodiert im Hintergrund bis dorthin vor */
+    F.prime = function (st) { start(st * 1e6); pump(); };
     F.close = drop;
     return F;
   }
@@ -1266,8 +1314,20 @@
       var fxDone = {};
       for (var q0 = 0; q0 < P.segs.length; q0++) {
         var c0 = clipById(P.segs[q0].clip); if (!c0 || fxDone[c0.id]) continue; fxDone[c0.id] = true;
-        try { if (typeof VideoDecoder !== "undefined" && typeof EncodedVideoChunk !== "undefined" && c0.file && !window.SF_NOFAST) { var inf = await mp4Info(c0.file), FF = inf && mkFast(inf); if (FF && await FF.supported()) fxs[c0.id] = { F: FF, info: inf, rc: null, bad: false }; } } catch (e0) { /* Video-Element */ }
+        try { if (typeof VideoDecoder !== "undefined" && typeof EncodedVideoChunk !== "undefined" && c0.file && !window.SF_NOFAST) { var inf = await mp4Info(c0.file), FF = inf && mkFast(inf); if (FF && await FF.supported()) { FF.close(); fxs[c0.id] = { info: inf, rc: null, bad: false }; } } } catch (e0) { /* Video-Element */ }
       }
+      /* v0.5: je Schnitt ein eigener Decoder; die nächsten AH Schnitte starten schon vorher und dekodieren im Hintergrund bis zu ihrem ersten Bild.
+         So wartet der Export bei schnellen Schnitten nicht mehr jedes Mal, bis der Decoder vom letzten Keyframe bis zur Startstelle durch ist. */
+      var segDec = {}, AH = (navigator.hardwareConcurrency || 4) >= 8 ? 4 : 3, segLo = 0;
+      var decFor = function (si) {
+        if (segDec[si]) return segDec[si];
+        var g0 = P.segs[si], c1 = g0 && clipById(g0.clip), fz1 = c1 && fxs[c1.id]; if (!fz1 || fz1.bad) return null;
+        var F1 = mkFast(fz1.info); F1.prime(Math.min(srcTimeFor(g0, 0) + 0.5 / fps * spOf(g0), Math.max(0, c1.dur - 0.01))); segDec[si] = F1; return F1;
+      };
+      var segTo = function (si) {
+        for (var k4 in segDec) if (+k4 < si) { segDec[k4].close(); delete segDec[k4]; }
+        for (var a4 = si; a4 < Math.min(P.segs.length, si + 1 + AH); a4++) decFor(a4);
+      };
       var plan = function (i) {
         var T = Math.min(i / fps, D - 1e-4), g = segAt(T) || P.segs[P.segs.length - 1], c = clipById(g.clip), tt = T - g.start;
         var st = Math.min(srcTimeFor(g, tt) + 0.5 / fps * spOf(g), Math.max(0, c.dur - 0.01));   // halber Ausgabe-Frame in Quellzeit, sonst landet die Zeitlupe genau auf Bildgrenzen
@@ -1280,7 +1340,9 @@
         var jb = jobs.shift(), h = null, ev = null, sw = 0, sh = 0, fz = fxs[jb.c.id];
         if (jb.fast && fz && !fz.bad) {
           try {
-            var fr = await fz.F.get(jb.st); fz.F.ahead();
+            var si = P.segs.indexOf(jb.g); if (si !== segLo) { segLo = si; } segTo(si);
+            var FD = decFor(si); if (!FD) throw new Error("no decoder");
+            var fr = await FD.get(jb.st); FD.ahead();
             var dw = fr.displayWidth, dh = fr.displayHeight, rt = fz.info.rot;
             if (!rt) { ev = fr; sw = dw; sh = dh; }
             else {
@@ -1291,12 +1353,13 @@
               fz.rx.drawImage(fr, 0, 0); fz.rx.setTransform(1, 0, 0, 1, 0, 0);
               ev = fz.rc; sw = rw; sh = rh;
             }
-          } catch (e1) { fz.bad = true; try { fz.F.close(); } catch (e2) {} ev = null; }
+          } catch (e1) { fz.bad = true; Object.keys(segDec).forEach(function (k5) { try { segDec[k5].close(); } catch (e2) {} delete segDec[k5]; }); ev = null; }
         }
         if (!ev) { if (!jb.p) jb.p = acquire(jb.c, jb.st); h = await jb.p; ev = h.el; sw = ev.videoWidth; sh = ev.videoHeight; }
         x.fillStyle = "#000"; x.fillRect(0, 0, OW, OH);
         if (sw) drawSeg(x, OW, OH, ev, sw, sh, jb.g, jb.tt, null);
         drawFx(x, OW, OH, fxActive(jb.T, true), jb.T);
+        if (ppOn()) ppApply(x, OW, OH, jb.T, "ex");
         if (h) h.busy = false;
         var vf = new VideoFrame(cv, { timestamp: Math.round(i * us), duration: Math.round(us) });
         venc.encode(vf, { keyFrame: i % fps === 0 }); vf.close();
@@ -1329,11 +1392,118 @@
     } catch (e) {
       expNote(fmt(t("failed"), { e: (e && e.message) || e }));
     } finally {
-      Object.keys(fxs).forEach(function (k3) { if (fxs[k3]) fxs[k3].F.close(); });
+      if (typeof segDec !== "undefined" && segDec) Object.keys(segDec).forEach(function (k3) { try { segDec[k3].close(); } catch (e3) {} });
       Object.keys(evs).forEach(function (k2) { evs[k2].forEach(function (h2) { h2.el.removeAttribute("src"); h2.el.load(); }); });
       if (V) { V.exporting = false; renderModal(true); }
     }
   }
+
+  // ---------- Post Production (seit v0.5) ----------
+  /* Bildbearbeitung für den ganzen Schnitt als WebGL-Shader: das fertige Bild (Clip + Animation + Effekte) wird hochgeladen,
+     einmal auf ein Viertel verkleinert und weichgezeichnet (für Klarheit und Dunst), dann rechnet ein Pass alle Regler. Kostet auf
+     der Grafikkarte nur wenige Zugriffe je Bildpunkt. Getrennte Leinwände für Vorschau ("pv") und Export ("ex"). */
+  var PP_KEYS = [["ppLight", ["exp", "bri", "con", "hi", "sh", "blk"]], ["ppColor", ["sat", "vib", "tmp", "tnt"]], ["ppDetail", ["cla", "shp", "dh"]], ["ppLook", ["vig", "grn"]], ["ppRepair", ["rec"]]];
+  var PP_POS = { shp: 1, grn: 1, rec: 1 };            // nur 0…100
+  var PPX = {}, ppWarned = false;
+  function ppOn() { var o = P.pp; if (!o.on) return false; for (var k in o) if (k !== "on" && o[k]) return true; return false; }
+  var PP_VS = "attribute vec2 a;varying vec2 v;void main(){v=a*.5+.5;gl_Position=vec4(a,0.,1.);}";
+  var PP_DOWN = "precision highp float;varying vec2 v;uniform sampler2D S;uniform vec2 px;void main(){gl_FragColor=(texture2D(S,v+px*vec2(-1.,-1.))+texture2D(S,v+px*vec2(1.,-1.))+texture2D(S,v+px*vec2(-1.,1.))+texture2D(S,v+px*vec2(1.,1.)))*.25;}";
+  var PP_BLUR = "precision highp float;varying vec2 v;uniform sampler2D S;uniform vec2 d;void main(){vec4 c=texture2D(S,v)*.2270;" +
+    "c+=(texture2D(S,v+d*1.3846)+texture2D(S,v-d*1.3846))*.3162;c+=(texture2D(S,v+d*3.2308)+texture2D(S,v-d*3.2308))*.0703;gl_FragColor=c;}";
+  var PP_FIN = "precision highp float;varying vec2 v;uniform sampler2D S,B;uniform vec2 px,asp,res;uniform float u_exp,u_bri,u_con,u_hi,u_sh,u_blk,u_sat,u_vib,u_tmp,u_tnt,u_cla,u_shp,u_dh,u_vig,u_grn,u_rec,u_seed;" +
+    "float lum(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}" +
+    "float h12(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}" +
+    "void main(){vec3 c=texture2D(S,v).rgb;" +
+    "vec3 n1=texture2D(S,v+vec2(px.x,0.)).rgb,n2=texture2D(S,v-vec2(px.x,0.)).rgb,n3=texture2D(S,v+vec2(0.,px.y)).rgb,n4=texture2D(S,v-vec2(0.,px.y)).rgb;" +
+    "vec3 d1=texture2D(S,v+px).rgb,d2=texture2D(S,v-px).rgb,d3=texture2D(S,v+vec2(px.x,-px.y)).rgb,d4=texture2D(S,v+vec2(-px.x,px.y)).rgb;" +
+    "vec3 avg=(c*4.+(n1+n2+n3+n4)*2.+(d1+d2+d3+d4))/16.;float lc=lum(c);" +
+    "float grad=length(vec2(lum(n1)-lum(n2),lum(n3)-lum(n4)));" +
+    /* Kompression reparieren: kantenerhaltend glätten (Blöcke, Mückenrauschen), echte Kanten nachschärfen */
+    "if(u_rec>0.){float sg=.03+.05*u_rec;vec3 acc=c;float ws=1.,w;" +
+    "w=exp(-pow((lum(n1)-lc)/sg,2.));acc+=n1*w;ws+=w;w=exp(-pow((lum(n2)-lc)/sg,2.));acc+=n2*w;ws+=w;w=exp(-pow((lum(n3)-lc)/sg,2.));acc+=n3*w;ws+=w;w=exp(-pow((lum(n4)-lc)/sg,2.));acc+=n4*w;ws+=w;" +
+    "w=exp(-pow((lum(d1)-lc)/sg,2.))*.7;acc+=d1*w;ws+=w;w=exp(-pow((lum(d2)-lc)/sg,2.))*.7;acc+=d2*w;ws+=w;w=exp(-pow((lum(d3)-lc)/sg,2.))*.7;acc+=d3*w;ws+=w;w=exp(-pow((lum(d4)-lc)/sg,2.))*.7;acc+=d4*w;ws+=w;" +
+    "float edge=smoothstep(.025,.14,grad);c=mix(c,acc/ws,u_rec*.85*(1.-edge));" +
+    /* große Blockstufen und Farbstreifen in ruhigen Flächen: dort zur weichen Viertel-Auflösung hin mischen */
+    "vec3 bq=texture2D(B,v).rgb;float fl=(1.-smoothstep(.02,.05+.05*u_rec,abs(lc-lum(bq))))*(1.-smoothstep(.01,.06,grad));c=mix(c,bq,u_rec*.7*fl);" +
+    "c+=(c-avg)*u_rec*1.5*edge;}" +
+    "if(u_shp>0.)c+=(c-avg)*u_shp*2.4*smoothstep(.004,.03,grad);" +
+    "vec3 bl=texture2D(B,v).rgb;float lb=lum(bl);" +
+    "c*=exp2(u_exp*1.5);" +
+    "c*=vec3(1.+u_tmp*.12,1.-u_tnt*.09,1.-u_tmp*.12);" +
+    "if(u_dh>0.){float k=u_dh*.38*min(bl.r,min(bl.g,bl.b));c=(c-k)/(1.-k);}else if(u_dh<0.)c=mix(c,vec3(lb*.9+.1),-u_dh*.35);" +
+    "float l=lum(c),mid=1.-pow(abs(l*2.-1.),2.);c+=vec3(l-lb)*(u_cla*1.4+u_rec*.5+max(u_dh,0.)*.5)*mid;" +
+    "l=clamp(lum(c),0.,1.);c*=1.+u_sh*.7*pow(1.-smoothstep(0.,.55,l),2.);c*=1.+u_hi*.4*smoothstep(.45,1.,l);" +
+    "float bk=u_blk*.08;c=bk>0.?(c-bk)/(1.-bk):c*(1.+bk)-bk;" +
+    "c=(c-.5)*(1.+u_con*.6+u_rec*.06)+.5;" +
+    "c=pow(max(c,0.),vec3(exp2(-u_bri*.6)));" +
+    "l=lum(c);float sa=max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b));c=mix(vec3(l),c,max(0.,1.+u_sat+u_vib*(1.-clamp(sa*1.6,0.,1.))+u_rec*.12+max(u_dh,0.)*.15));" +
+    "vec2 q=(v-.5)*asp;c*=1.-u_vig*.75*smoothstep(.3,1.05,length(q)*1.5);" +
+    "c+=(h12(v*res+u_seed)-.5)*u_grn*.14*(1.-abs(lum(c)*2.-1.)*.5);" +
+    "c+=(h12(gl_FragCoord.xy+u_seed*7.31)-.5)/255.;" +
+    "gl_FragColor=vec4(clamp(c,0.,1.),1.);}";
+  function ppGL(key) {
+    var o = PPX[key]; if (o) return o.ok ? o : null;
+    o = PPX[key] = { ok: false };
+    try {
+      var cv = canvasEl(2, 2), gl = cv.getContext("webgl", { alpha: false, antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: true, depth: false });
+      if (!gl) return null;
+      var mk = function (fs) {
+        var sh = function (ty, src) { var x0 = gl.createShader(ty); gl.shaderSource(x0, src); gl.compileShader(x0); if (!gl.getShaderParameter(x0, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x0)); return x0; };
+        var pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, PP_VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs)); gl.bindAttribLocation(pr, 0, "a"); gl.linkProgram(pr);
+        if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
+        var u = {}, n = gl.getProgramParameter(pr, gl.ACTIVE_UNIFORMS); for (var i = 0; i < n; i++) { var nm = gl.getActiveUniform(pr, i).name; u[nm] = gl.getUniformLocation(pr, nm); }
+        return { p: pr, u: u };
+      };
+      var tx = function () { var t0 = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t0); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); return t0; };
+      var buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+      o.cv = cv; o.gl = gl; o.down = mk(PP_DOWN); o.blur = mk(PP_BLUR); o.fin = mk(PP_FIN);
+      o.src = tx(); o.a = tx(); o.b = tx(); o.fa = gl.createFramebuffer(); o.fb = gl.createFramebuffer(); o.w = 0; o.h = 0; o.ok = true;
+    } catch (e) { o.ok = false; return null; }
+    return o;
+  }
+  function ppApply(x, W, H, T, key) {
+    var o = ppGL(key);
+    if (!o) { if (!ppWarned) { ppWarned = true; note(t("ppNoGL")); } return; }
+    var gl = o.gl, w4 = Math.max(1, Math.ceil(W / 4)), h4 = Math.max(1, Math.ceil(H / 4)), k, i;
+    if (o.w !== W || o.h !== H) {
+      o.cv.width = W; o.cv.height = H; o.w = W; o.h = H;
+      [[o.a, o.fa], [o.b, o.fb]].forEach(function (pr) { gl.bindTexture(gl.TEXTURE_2D, pr[0]); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w4, h4, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); gl.bindFramebuffer(gl.FRAMEBUFFER, pr[1]); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, pr[0], 0); });
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, o.src); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, x.canvas);
+    /* 1) verkleinern  2) weichzeichnen waagrecht + senkrecht (für Klarheit und Dunst) */
+    gl.bindFramebuffer(gl.FRAMEBUFFER, o.fa); gl.viewport(0, 0, w4, h4);
+    gl.useProgram(o.down.p); gl.uniform1i(o.down.u.S, 0); gl.uniform2f(o.down.u.px, 1 / W, 1 / H); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    for (i = 0; i < 2; i++) {
+      gl.useProgram(o.blur.p); gl.uniform1i(o.blur.u.S, 0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, o.fb); gl.bindTexture(gl.TEXTURE_2D, o.a); gl.uniform2f(o.blur.u.d, (1 + i) / w4, 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, o.fa); gl.bindTexture(gl.TEXTURE_2D, o.b); gl.uniform2f(o.blur.u.d, 0, (1 + i) / h4); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+    /* 3) Endpass auf die volle Größe */
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H);
+    var F = o.fin, u = F.u, pp = P.pp; gl.useProgram(F.p);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, o.src); gl.uniform1i(u.S, 0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, o.a); gl.uniform1i(u.B, 1); gl.activeTexture(gl.TEXTURE0);
+    gl.uniform2f(u.px, 1 / W, 1 / H); gl.uniform2f(u.res, W, H); var mx = Math.max(W, H); gl.uniform2f(u.asp, W / mx, H / mx);
+    for (k in pp) if (k !== "on" && u["u_" + k]) gl.uniform1f(u["u_" + k], (pp[k] || 0) / 100);
+    gl.uniform1f(u.u_seed, Math.floor(T * 60) % 997);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = "copy"; x.drawImage(o.cv, 0, 0, W, H); x.restore();
+  }
+  function renderPP() {
+    if (!V) return; var box = V.root.querySelector("#sf-pp"); if (!box) return;
+    box.hidden = !V.ppOpen; V.root.querySelector("#sf-ppb").setAttribute("aria-pressed", String(!!V.ppOpen));
+    if (!V.ppOpen) return;
+    var row = function (k) { var v = P.pp[k] || 0; return '<div class="sf-row"><label for="sf-pp-' + k + '">' + t("pp_" + k) + ' <span id="sf-pp-' + k + '-v">' + v + '</span></label><input type="range" data-pp="' + k + '" id="sf-pp-' + k + '" min="' + (PP_POS[k] ? 0 : -100) + '" max="100" step="1" value="' + v + '"></div>'; };
+    box.innerHTML = '<div class="sf-pph"><h3>' + t("pp") + '</h3><button type="button" data-a="pp-close">' + t("ppClose") + "</button></div>" +
+      '<p class="sf-desc">' + t("ppNote") + "</p>" +
+      '<label class="sf-chk"><input type="checkbox" id="sf-pp-on"' + (P.pp.on ? " checked" : "") + "> " + t("ppOn") + "</label>" +
+      PP_KEYS.map(function (gr) { return '<div class="sf-ppg"><h4>' + t(gr[0]) + "</h4>" + gr[1].map(row).join("") + (gr[0] === "ppRepair" ? '<p class="sf-desc" style="margin-top:6px">' + t("ppRecD") + "</p>" : "") + "</div>"; }).join("") +
+      '<div class="sf-btns" style="margin-top:12px"><button type="button" data-a="pp-reset">' + t("ppReset") + "</button></div>";
+  }
+  function ppSet(k, v) { P.pp[k] = v; var l = V && V.root.querySelector("#sf-pp-" + k + "-v"); if (l) l.textContent = v; var r = V && V.root.querySelector("#sf-pp-" + k); if (r && +r.value !== v) r.value = v; }
 
   // ---------- Musik ----------
   async function loadMusic(f) {
@@ -1419,6 +1589,11 @@
     ".sf-tlw{position:relative;height:156px}.sf-tlw canvas{display:block;width:100%;height:100%;touch-action:none}" +
     ".sf-ghost{position:fixed;z-index:400;pointer-events:none;display:flex;gap:6px;align-items:center;padding:4px 8px 4px 4px;background:var(--sfp);border:1.5px solid var(--sfl);border-radius:8px;color:var(--sfi);font:600 12px var(--f-body,sans-serif);box-shadow:0 6px 18px rgba(20,20,20,.2)}" +
     ".sf-ghost i{width:24px;height:32px;border-radius:4px;background:#000 center/cover}" +
+    ".sf-pp{grid-area:side;z-index:6;background:var(--sfp);border:1.5px solid var(--sfl);border-radius:var(--rad);overflow-y:auto;padding:14px 14px 40px;scrollbar-width:thin;box-shadow:-6px 0 22px rgba(20,20,20,.14)}" +
+    ".sf-pph{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}.sf-pph h3{margin:0}" +
+    ".sf-ppg{margin-top:14px;padding-top:10px;border-top:1.5px solid rgba(20,20,20,.18)}.sf-ppg h4{margin:0;font:700 11px var(--f-body,sans-serif);letter-spacing:.1em;text-transform:uppercase}" +
+    ".sf button[data-a=pp][aria-pressed=true]{background:var(--sfg)}" +
+    ".sf.lay-hoch .sf-pp{grid-row:2/4}" +
     ".sf-modal{position:absolute;inset:0;z-index:300;background:rgba(20,20,20,.42);display:grid;place-items:center}" +
     ".sf-box{width:min(560px,calc(100% - 32px));max-height:calc(100% - 40px);overflow-y:auto;background:var(--sfp);border:1.5px solid var(--sfl);border-radius:16px;padding:22px 24px;display:flex;flex-direction:column;gap:12px;box-shadow:0 20px 60px rgba(20,20,20,.3)}" +
     ".sf-box h2{margin:0;font:700 20px var(--f-display,var(--f-body,sans-serif))}.sf-box p{margin:0;color:var(--sfi);line-height:1.55;font-size:14px}" +
@@ -1442,6 +1617,7 @@
         '<span class="sf-grp" title="' + t("speedT") + '"><em>' + t("speedH") + '</em><span class="sf-sw sf-rat">' + SPEEDS.map(function (v) { return '<button type="button" data-speed="' + v + '" aria-pressed="' + (P.speed === v) + '">' + spLabel(v) + "</button>"; }).join("") + "</span></span></div>" +
         '<span class="sf-note" id="sf-note"></span><div class="sf-tb">' +
         '<button type="button" data-a="import">' + t("imp") + '</button><button type="button" data-a="full">' + t("full") + '</button>' +
+        '<button type="button" data-a="pp" id="sf-ppb" aria-pressed="false" title="' + t("ppT") + '">' + t("pp") + '</button>' +
         '<button type="button" class="pri" data-a="export">' + t("exp") + '</button><button type="button" data-a="help" title="' + t("help") + '">?</button></div>' +
         '<input type="file" id="sf-file" multiple accept="video/*,.mp4,.mov,.m4v,.webm,.mkv" hidden><input type="file" id="sf-mfile" accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac" hidden></header>' +
       '<aside class="sf-lib" id="sf-lib"><h3>' + t("lib") + ' <span id="sf-libn"></span></h3><div class="sf-list" id="sf-list"></div></aside>' +
@@ -1458,6 +1634,7 @@
         '<div><h3>' + t("sound") + '</h3><div class="sf-row"><label for="sf-cvol">' + t("clipVol") + ' <span id="sf-cvol-v"></span></label><input type="range" id="sf-cvol" min="0" max="100" step="1"></div>' +
           '<div id="sf-mus"></div></div>' +
       "</aside>" +
+      '<aside class="sf-pp" id="sf-pp" hidden></aside>' +
       '<section class="sf-bot"><div class="sf-bar" id="sf-bar">' +
         '<button type="button" class="sf-play" data-a="play" id="sf-play"></button><span class="sf-time" id="sf-time"></span>' +
         '<button type="button" data-a="split" title="S">' + t("split") + '</button><button type="button" data-a="del" title="Entf / Del">' + t("del") + "</button>" +
@@ -1536,6 +1713,10 @@
       return '<div class="sf-pad' + (k === 0 ? " wide" : "") + (on ? " on" : "") + '" data-k="' + k + '" style="' + st + '" role="button" tabindex="-1">' + inner + "</div>";
     }).join("");
   }
+  function padsOn() {                                  // v0.5: beim Live-Schnitt nur die Markierung umsetzen, statt alle Tasten neu zu bauen
+    if (!V) return; var cur = REC && REC.cur ? REC.cur.slot : -1;
+    V.root.querySelectorAll(".sf-pad").forEach(function (el) { el.classList.toggle("on", +el.dataset.k === cur); });
+  }
   function flashPad(k, bad) {
     if (!V) return; var el = V.root.querySelector('.sf-pad[data-k="' + k + '"]'); if (!el) return;
     var cl = bad ? "bad" : "hit"; el.classList.add(cl); setTimeout(function () { el.classList.remove(cl); }, bad ? 300 : 90);
@@ -1598,7 +1779,7 @@
       var s = segAt(P.T) || (P.segs.length && P.T >= total() - 1e-6 ? P.segs[P.segs.length - 1] : null);
       if (s) { c = clipById(s.clip); src = PL.on && PL.el ? PL.el : c.vT; g = s; tt = Math.min(P.T - s.start, s.dur - 0.001); }
     }
-    if (src && src.readyState >= 2 && src.videoWidth && !src.seeking) { x.fillStyle = "#000"; x.fillRect(0, 0, W, H); drawSeg(x, W, H, src, src.videoWidth, src.videoHeight, g, tt, V.hold); drawFx(x, W, H, fxActive(P.T), P.T); V.pvOk = true; }
+    if (src && src.readyState >= 2 && src.videoWidth && !src.seeking) { x.fillStyle = "#000"; x.fillRect(0, 0, W, H); drawSeg(x, W, H, src, src.videoWidth, src.videoHeight, g, tt, V.hold); drawFx(x, W, H, fxActive(P.T), P.T); if (ppOn()) ppApply(x, W, H, P.T, "pv"); V.pvOk = true; }
     else if (!g || !V.pvOk) { x.fillStyle = "#000"; x.fillRect(0, 0, W, H); }   // sonst letztes Bild stehen lassen, kein Schwarzblitz beim Suchen
     if (REC) {
       var f = Math.max(12, W * 0.045);
@@ -1893,6 +2074,9 @@
     else if (a === "music-del") { if (PL.on) stopPlay(); P.music = null; renderSide(); }
     else if (a === "full") { var r = V.root; if (document.fullscreenElement) document.exitFullscreen().catch(noop); else if (r.requestFullscreen) r.requestFullscreen().catch(noop); }
     else if (a === "export") openModal("export");
+    else if (a === "pp") { V.ppOpen = !V.ppOpen; renderPP(); }
+    else if (a === "pp-close") { V.ppOpen = false; renderPP(); }
+    else if (a === "pp-reset") { Object.keys(P.pp).forEach(function (k) { if (k !== "on") P.pp[k] = 0; }); renderPP(); }
     else if (a === "help") openModal("help");
     else if (a === "play") togglePlay();
     else if (a === "split") splitAt();
@@ -1911,9 +2095,11 @@
     else if (a === "exp-cancel") { if (V.exporting) cancelReq = true; else closeModal(); }
     else if (a === "close") closeModal();
   }
-  function onDbl(e) { var it = e.target.closest(".sf-clip"); if (it && !e.target.closest("[data-cx]")) insertClip(+it.dataset.c); }
+  function onDbl(e) { var pk = e.target.getAttribute && e.target.getAttribute("data-pp"); if (pk) { ppSet(pk, 0); return; } var it = e.target.closest(".sf-clip"); if (it && !e.target.closest("[data-cx]")) insertClip(+it.dataset.c); }
   function onInput(e) {
     var id = e.target.id, v = +e.target.value, r = V.root;
+    var ppk = e.target.getAttribute && e.target.getAttribute("data-pp"); if (ppk) { ppSet(ppk, v); return; }
+    if (id === "sf-pp-on") { P.pp.on = e.target.checked; return; }
     var fs = e.target.getAttribute && e.target.getAttribute("data-fxs");
     if (fs) {
       var pr = fs.split(":"), c = fxCtl(pr[0], pr[1]), S3 = fxSet(pr[0]);
@@ -1937,11 +2123,13 @@
     var id = e.target.id;
     if (id === "sf-file" && e.target.files.length) { importFiles(e.target.files); e.target.value = ""; }
     else if (id === "sf-mfile" && e.target.files[0]) { loadMusic(e.target.files[0]); e.target.value = ""; }
+    else if (id === "sf-pp-on") P.pp.on = e.target.checked;
     else if (id === "sf-lanim") P.live.anim = e.target.value;
     else if (id === "sf-anim") { if (selSeg()) { pushUndo(); setSelProp("anim", e.target.value); } }
     else if (id === "sf-astr" || id === "sf-adur") V.sliderUndo = false;
     if (e.target.tagName === "SELECT" || e.target.type === "range") e.target.blur();
   }
+  var DOWN = {};                                     // v0.5: gedrückte Tasten, gegen doppelte keydown-Ereignisse ohne repeat-Flag
   function digitOf(code) { var m = /^(?:Digit|Numpad)(\d)$/.exec(code); return m ? +m[1] : -1; }
   function onKey(e) {
     if (!V) return;
@@ -1960,13 +2148,13 @@
     var d = digitOf(e.code);
     if (d >= 0) {
       if (e.ctrlKey || e.metaKey) return;
-      e.preventDefault(); if (e.repeat) return;
+      e.preventDefault(); if (e.repeat || DOWN[e.code]) return; DOWN[e.code] = 1;
       if (e.shiftKey) {
         if (!P.selClip || !clipById(P.selClip)) { note(t("pickFirst")); return; }
         if (REC && REC.cur && REC.cur.slot === d) return;
         pushUndo(); assign(d, P.selClip); note(fmt(t("assigned"), { n: clipById(P.selClip).name, k: d })); renderAll(); return;
       }
-      liveHit(d); return;
+      liveHit(d, e.timeStamp); return;
     }
     var mod = e.ctrlKey || e.metaKey;
     switch (e.code) {
@@ -1985,8 +2173,8 @@
       case "NumpadSubtract": case "Minus": case "Slash": e.preventDefault(); zoom(1 / 1.4); break;
     }
   }
-  function onKeyUp(e) { if (!V) return; var ty = fxTypeForCode(e.code); if (ty) { e.preventDefault(); fxRelease(ty); } }
-  function onBlur() { if (!V) return; Object.keys(V.fxHeld).concat(Object.keys(V.fxPeek)).forEach(function (ty) { fxRelease(ty); }); }
+  function onKeyUp(e) { delete DOWN[e.code]; if (!V) return; var ty = fxTypeForCode(e.code); if (ty) { e.preventDefault(); fxRelease(ty); } }
+  function onBlur() { DOWN = {}; if (!V) return; Object.keys(V.fxHeld).concat(Object.keys(V.fxPeek)).forEach(function (ty) { fxRelease(ty); }); }
   function onDragOver(e) { if (!e.dataTransfer || Array.prototype.indexOf.call(e.dataTransfer.types || [], "Files") < 0) return; e.preventDefault(); V.root.classList.add("drop"); }
   function onDragLeave(e) { if (!e.relatedTarget || !V.root.contains(e.relatedTarget)) V.root.classList.remove("drop"); }
   function onDrop(e) { if (!e.dataTransfer || !e.dataTransfer.files.length) return; e.preventDefault(); V.root.classList.remove("drop"); importFiles(e.dataTransfer.files); }
@@ -2022,7 +2210,7 @@
   var padT = 0;
   function frame(now) {
     raf = requestAnimationFrame(frame);
-    if (!V) return;
+    if (!V || V.exporting) return;                   // v0.5: während des Exports nichts zeichnen, alle Leistung geht in den Export
     if (PL.on) {
       var T = clock(now);
       if (REC) { P.T = T; liveTick(T); }
@@ -2045,7 +2233,7 @@
     injectCSS();
     el.innerHTML = html();
     var root = el.querySelector("#sf-root");
-    V = { root: root, host: el, pcv: root.querySelector("#sf-pv"), tcv: root.querySelector("#sf-tl"), hold: { cv: canvasEl(2, 2), key: "" }, drag: null, ld: null, ldrop: null, exporting: false, modal: null, fps: 30, fxHeld: {}, fxPeek: {}, fxPeekSeed: {}, fxLearn: null }; applyRatio();
+    V = { root: root, host: el, pcv: root.querySelector("#sf-pv"), tcv: root.querySelector("#sf-tl"), hold: { cv: canvasEl(2, 2), key: "" }, drag: null, ld: null, ldrop: null, exporting: false, modal: null, fps: 30, fxHeld: {}, fxPeek: {}, fxPeekSeed: {}, fxLearn: null, ppOpen: false }; applyRatio();
     V.px = V.pcv.getContext("2d"); V.tx = V.tcv.getContext("2d");
     root.addEventListener("click", onClick); root.addEventListener("dblclick", onDbl);
     root.addEventListener("input", onInput); root.addEventListener("change", onChange);
@@ -2057,7 +2245,7 @@
     window.addEventListener("keyup", onKeyUp); window.addEventListener("blur", onBlur);
     window.addEventListener("beforeunload", onBeforeUnload);
     root.addEventListener("dragover", onDragOver); root.addEventListener("dragleave", onDragLeave); root.addEventListener("drop", onDrop);
-    renderAll(); applyLayout(); layoutStage();
+    renderAll(); renderPP(); applyLayout(); layoutStage();
     P.slots.forEach(function (id) { if (id) prepS(clipById(id)); });
     raf = requestAnimationFrame(frame);
   }
