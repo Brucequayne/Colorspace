@@ -2087,7 +2087,7 @@ function onParam(k, p) {
 }
 
 registerEditor({
-  id: "building", name: L2("Building Creator", "Building Creator"), version: "0.20", heavy: true, tabBuild: true,
+  id: "building", name: L2("Building Creator", "Building Creator"), version: "0.21", lod: true, heavy: true, tabBuild: true,
   desc: L2("Prozedurale Gebäude: Stadthäuser, Fachwerkhäuser, Hochhäuser mit Abstufungen, Hallen, Hangars und Fabriken. Eigener Grundriss per Raster. Größe per Pfeil ziehen, Fassaden, Fenster, Balkone, Tore, Dach, Regenrinnen.", "Procedural buildings: city blocks, stepped high-rises, halls, hangars and factories. Drag arrows for size, facades, windows, balconies, doors, roofs, gutters."),
   icon: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M10 58V14h30v44zM40 58V26h14v32z" fill="currentColor"/><g fill="var(--c-card)"><rect x="16" y="20" width="6" height="7" rx="1"/><rect x="28" y="20" width="6" height="7" rx="1"/><rect x="16" y="33" width="6" height="7" rx="1"/><rect x="28" y="33" width="6" height="7" rx="1"/><rect x="21" y="46" width="8" height="12" rx="1"/><rect x="44" y="32" width="6" height="6" rx="1"/><rect x="44" y="44" width="6" height="6" rx="1"/></g></svg>',
   groups: [G.gen, G.size, G.tiers, G.hall, G.fac, G.fdet, G.win, G.balc, G.gf, G.tech, G.roof, G.rass, G.col, G.fab, G.pbr, G.pipe, G.ivy, G.brk, G.grid], params: PARAMS, presets: PRESETS, keep: ["seed", "detail", "pipeId"].concat(PAINT_KEYS), build: build, handles: handles, onParam: onParam,

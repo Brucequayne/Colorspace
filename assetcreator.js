@@ -9,6 +9,7 @@
     "core.js",             // Namensraum, Texte (L2), Zufall, Farben, Editor-Register
     "mesh.js",             // gemeinsames Netz-Format (Positionen, Normalen, Vertex-Farben), Röhren, Kugeln
     "glb.js",              // GLB-Export (glTF 2.0 binär)
+    "lod.js",              // LOD-Export: Gebäude als 5 Planes mit gerenderten Ansichten (seit v0.21)
     "store.js",            // Autospeicher im Browser, Projektdateien
     "viewport.js",         // 3D-Ansicht mit Bahnkamera
     "panel.js",            // Einstellungs-Leiste aus dem Parameter-Schema

@@ -6,6 +6,7 @@ import { PLANNED } from "ac/editors/index.js";
 import { createViewport } from "ac/viewport.js";
 import { createPanel } from "ac/panel.js";
 import { buildGLB } from "ac/glb.js";
+import { baueLOD } from "ac/lod.js";
 import * as Store from "ac/store.js";
 
 addTexts({
@@ -23,6 +24,7 @@ addTexts({
   vGrid: L2("Raster", "Grid"), vShadow: L2("Schatten", "Shadows"), vWire: L2("Drahtgitter", "Wireframe"), vScale: L2("Maßstab 1,8 m", "Scale 1.8 m"), vFit: L2("Ansicht", "Fit view"),
   tris: L2("Dreiecke", "Triangles"), verts: L2("Punkte", "Vertices"), nosave: L2("Speichern im Browser nicht möglich", "Cannot save in the browser"),
   badFile: L2("Das ist keine Asset-Creator-Projektdatei.", "This is not an Asset Creator project file."), badEd: L2("Dieser Editor ist in dieser Version nicht vorhanden: {e}", "This editor is not available in this version: {e}"),
+  glbLod: L2("Mit LOD exportieren", "Export with LOD"), glbLodT: L2("Exportiert das Modell und zusätzlich eine LOD-Version aus 5 Planes mit gerenderten Ansichten (ZIP mit beiden Dateien).", "Exports the model plus a LOD version made of 5 planes with rendered views (ZIP with both files)."), lodWork: L2("Rendere LOD-Ansichten …", "Rendering LOD views …"), lodDone: L2("Export mit LOD", "Export with LOD"), lodFail: L2("LOD konnte nicht erstellt werden.", "Could not build the LOD."),
   exported: L2("GLB exportiert", "GLB exported"), empty: L2("Nichts zu exportieren.", "Nothing to export."),
   hint: L2("Ziehen: drehen · Rechtsklick/Shift: verschieben · Rad: zoomen", "Drag: rotate · right-click/Shift: pan · wheel: zoom"),
   hintH: L2("Pfeile ziehen: Größe ändern", "Drag arrows: change size"),
@@ -140,7 +142,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 function shell() {
   return '<div class="ac" id="ac-root"><div class="acm" id="ac-menu"></div>' +
     '<div class="ace" id="ac-edit" hidden><header class="ac-top"><button type="button" class="acb gh" data-act="menu">← <span>' + t("menu") + '</span></button>' +
-    '<div class="ac-title" id="ac-title"></div><span id="ac-extras"></span><button type="button" class="acb pri" data-act="glb">⬇ ' + t("glb") + '</button></header>' +
+    '<div class="ac-title" id="ac-title"></div><span id="ac-extras"></span><button type="button" class="acb" data-act="glblod" id="ac-glblod" hidden title="' + t("glbLodT") + '">⬇ ' + t("glbLod") + '</button><button type="button" class="acb pri" data-act="glb">⬇ ' + t("glb") + '</button></header>' +
     '<div class="ac-main"><aside class="ac-side"><div class="acp"><input type="text" id="ac-name" maxlength="60" aria-label="' + t("pname") + '" placeholder="' + t("pname") + '">' +
     '<button type="button" class="acb" data-act="undo" id="ac-undo" title="Ctrl+Z">↶ ' + t("undo") + '</button><button type="button" class="acb" data-act="redo" id="ac-redo" title="Ctrl+Y">↷ ' + t("redo") + '</button><button type="button" class="acb" data-act="new">' + t("nw") + '</button>' +
     '<button type="button" class="acb" data-act="psave" title="' + t("psaveT") + '">' + t("psave") + '</button><button type="button" class="acb" data-act="pload" title="' + t("ploadT") + '">' + t("pload") + '</button><input type="file" id="ac-file" accept=".json,application/json" hidden></div>' +
@@ -428,6 +430,7 @@ function openEditor(id, params, name) {
   vp.onHandle = onHandle;
   V.root.querySelector('[data-tg="handles"]').hidden = !ed.handles;
   V.root.querySelector('[data-act="seed"]').hidden = !ed.params.some((q) => q.k === "seed");
+  V.root.querySelector('#ac-glblod').hidden = !ed.lod;   /* LOD-Export nur für Editoren, die es anbieten (Building Creator, seit v0.21) */
   V.root.querySelector("#ac-hint").textContent = ed.handles ? t("hintH") + " · " + t("hint") : t("hint");
   V.root.querySelector("#ac-upform").hidden = true; V.root.querySelector("#ac-upinfo").hidden = true;
   renderUserPresets();
@@ -460,9 +463,26 @@ async function doExport() {
   const buf = await buildGLB(parts, { name: V.name || tl(V.ed.name), version: AC.VERSION });
   Store.download(fileBase() + ".glb", buf, "model/gltf-binary"); toast(t("exported") + " · " + (buf.byteLength / 1024).toFixed(0) + " KB");
 }
+/* Export mit LOD (seit v0.21): Original und LOD-Version (5 Planes mit gerenderten Ansichten, gleiche Maße) zusammen als ZIP */
+async function doExportLod() {
+  if (V.pal && V.pal.on) return;
+  if (V.quick) { clearTimeout(V.finT); rebuild(false); }
+  const parts = exportParts();
+  if (!parts || !parts.some((p) => p.mesh.idx.length)) { toast(t("empty"), true); return; }
+  toast(t("lodWork"));
+  try {
+    const base = fileBase(), name = V.name || tl(V.ed.name);
+    const full = await buildGLB(parts, { name: name, version: AC.VERSION });
+    const L = await baueLOD(parts, { name: base }); if (!L) { toast(t("empty"), true); return; }
+    const lod = await buildGLB(L.parts, { name: name + " LOD", version: AC.VERSION });
+    Store.download(base + "_mit_LOD.zip", Store.zip([{ name: base + ".glb", data: full }, { name: base + "_LOD.glb", data: lod }]), "application/zip");
+    toast(t("lodDone") + " · " + (full.byteLength / 1024).toFixed(0) + " KB + LOD " + (lod.byteLength / 1024).toFixed(0) + " KB");
+  } catch (e) { console.error(e); toast(t("lodFail"), true); }
+}
 function onAct(a) {
   if (a === "menu") requestLeave();
   else if (a === "glb") doExport();
+  else if (a === "glblod") doExportLod();
   else if (a === "undo") goHist(-1); else if (a === "redo") goHist(1);
   else if (a === "fit") vp && vp.fit();
   else if (a === "seed") { V.params.seed = 1 + Math.floor(Math.random() * 99999); panel.sync(V.params); commit(); schedule(); }

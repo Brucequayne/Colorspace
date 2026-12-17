@@ -1,6 +1,6 @@
 // ===== glb.js · eigener GLB-Export (glTF 2.0 binär): Positionen, Normalen, Vertex-Farben, UVs, Texturen, ein Material je Teil =====
 // Seit v0.14: Texturen (Farbe, Normal-Map) als eingebettete Bilder (Farbe JPEG, Normal-Map PNG), Transparenz (alphaMode BLEND), Wiederholung oder Rand-Klemmung je Textur.
-// Teil: { name, mesh:{pos,nor,col,idx,uv?}, doubleSided, rough, metal, alpha, tex:{ map: canvas, normal: canvas, wrap: "repeat"|"clamp", nscale } }
+// Teil: { name, mesh:{pos,nor,col,idx,uv?}, doubleSided, rough, metal, alpha, alphaCut, tex:{ map: canvas, png: Uint8Array (fertiges PNG), normal: canvas, wrap: "repeat"|"clamp", nscale } }
 /* Farbtexturen als JPEG (klein), Normal-Maps als PNG (verlustfrei) */
 function imgOf(canvas, mime) {
   return new Promise((res, rej) => canvas.toBlob((b) => (b ? b.arrayBuffer().then(res, rej) : rej(new Error("img"))), mime, mime === "image/jpeg" ? 0.92 : undefined));
@@ -26,6 +26,13 @@ export async function buildGLB(parts, meta) {
     textures.push({ sampler: sampler(wrap), source: images.length - 1 });
     canvIx.set(key, textures.length - 1); return textures.length - 1;
   }
+  const pngIx = new Map();
+  async function texPng(bytes, wrap) {   /* Bytes eines fertigen PNG (z. B. LOD-Atlas), ohne Umweg über ein Canvas */
+    if (pngIx.has(bytes)) return pngIx.get(bytes);
+    images.push({ bufferView: addBytes(bytes), mimeType: "image/png" });
+    textures.push({ sampler: sampler(wrap), source: images.length - 1 });
+    pngIx.set(bytes, textures.length - 1); return textures.length - 1;
+  }
   for (let i = 0; i < used.length; i++) {
     const p = used[i], m = p.mesh, n = m.pos.length / 3;
     const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
@@ -39,8 +46,10 @@ export async function buildGLB(parts, meta) {
     const alpha = p.alpha != null ? p.alpha : 1;
     const mat = { name: p.name, pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, alpha], metallicFactor: p.metal || 0, roughnessFactor: p.rough != null ? p.rough : 0.9 }, doubleSided: !!p.doubleSided };
     if (alpha < 1) mat.alphaMode = "BLEND";
+    if (p.alphaCut != null) { mat.alphaMode = "MASK"; mat.alphaCutoff = p.alphaCut; }   /* Ausschnitt statt Blend: Silhouette aus dem PNG-Alpha (seit v0.21, LOD) */
     if (p.tex && m.uv) {
       if (p.tex.map) mat.pbrMetallicRoughness.baseColorTexture = { index: await texOf(p.tex.map, p.tex.wrap, "image/jpeg") };
+      else if (p.tex.png) mat.pbrMetallicRoughness.baseColorTexture = { index: await texPng(p.tex.png, p.tex.wrap) };   /* fertiges PNG mit Alpha (seit v0.21, LOD) */
       if (p.tex.normal) mat.normalTexture = { index: await texOf(p.tex.normal, p.tex.wrap, "image/png"), scale: p.tex.nscale || 1 };
     }
     mats.push(mat);
