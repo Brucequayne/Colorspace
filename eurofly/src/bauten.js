@@ -58,6 +58,67 @@ export function glbLesen(buf) {
   if (nor.length === pos.length) g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); else g.computeVertexNormals();
   g.computeBoundingBox(); return g;
 }
+/* Deckungs-Putz (seit v0.30.1): Liegen im Modell zwei Flächen in derselben Ebene übereinander (gleiche Richtung, Abstand unter 6 cm), streiten sie in der Ferne um die Tiefe und flackern.
+   Beim Laden bleibt von der hinteren Fläche nur das, was nicht von der vorderen bedeckt wird. Bei gleicher Ebene gewinnt die Fläche, die im Modell später kommt. Die .glb-Dateien bleiben unverändert. */
+const PUTZ_ABST = 0.06, PUTZ_MIN = 1e-4;
+function putzSchnitt(P, a, b) {   /* Vieleck P an der Linie a→b teilen: [links (innen), rechts (außen)] */
+  const L = [], R = [], sd = (q) => (b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0]);
+  for (let i = 0; i < P.length; i++) {
+    const p = P[i], q = P[(i + 1) % P.length], dp = sd(p), dq = sd(q);
+    if (dp >= 0) L.push(p); if (dp <= 0) R.push(p);
+    if ((dp > 0 && dq < 0) || (dp < 0 && dq > 0)) { const t = dp / (dp - dq), x = [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]; L.push(x); R.push(x); }
+  }
+  return [L, R];
+}
+const putzFlaeche = (P) => { let a = 0; for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; };
+export function geoPutzen(g) {
+  const pos = g.attributes.position.array, nor = g.attributes.normal ? g.attributes.normal.array : null, col = g.attributes.color ? g.attributes.color.array : null, n = Math.floor(pos.length / 9);
+  const T = [];
+  for (let i = 0; i < n; i++) {
+    const A = new THREE.Vector3().fromArray(pos, i * 9), B = new THREE.Vector3().fromArray(pos, i * 9 + 3), C = new THREE.Vector3().fromArray(pos, i * 9 + 6), N = new THREE.Vector3().crossVectors(B.clone().sub(A), C.clone().sub(A)), ar = N.length() / 2;
+    if (ar < 1e-9) { T.push(null); continue; }
+    N.normalize(); const u = B.clone().sub(A).normalize(), v = new THREE.Vector3().crossVectors(N, u);
+    T.push({ i: i, V: [A, B, C], N: N, d: N.dot(A), u: u, v: v, A: A });
+  }
+  const proj = (t, q) => { const w = q.clone().sub(t.A); return [w.dot(t.u), w.dot(t.v)]; };
+  const out = [];   /* je Stück: 3 Punkte als 2D in Ebene von Dreieck i */
+  let geaendert = 0;
+  for (let i = 0; i < n; i++) {
+    const t = T[i]; if (!t) continue;
+    const dec = [];
+    for (let j = 0; j < n; j++) {
+      const o = T[j]; if (j === i || !o || t.N.dot(o.N) < 0.999) continue;
+      const ab = o.V.map((q) => t.N.dot(q) - t.d); if (Math.max(Math.abs(ab[0]), Math.abs(ab[1]), Math.abs(ab[2])) > PUTZ_ABST) continue;
+      const off = (ab[0] + ab[1] + ab[2]) / 3, gewinnt = off > 1e-5 || (Math.abs(off) <= 1e-5 && j > i); if (!gewinnt) continue;
+      let Q = o.V.map((q) => proj(t, q)); if (putzFlaeche(Q) < 0) Q = Q.reverse(); dec.push(Q);
+    }
+    let teile = [o2d(t)];
+    function o2d(tt) { const q = tt.V.map((x) => proj(tt, x)); return putzFlaeche(q) < 0 ? q.reverse() : q; }
+    dec.forEach((Q) => {
+      const neu = [];
+      teile.forEach((P) => { let rest = P; for (let k = 0; k < Q.length && rest.length >= 3; k++) { const sp = putzSchnitt(rest, Q[k], Q[(k + 1) % Q.length]); if (sp[1].length >= 3 && Math.abs(putzFlaeche(sp[1])) > PUTZ_MIN) neu.push(sp[1]); rest = sp[0]; } });
+      teile = neu;
+    });
+    if (!dec.length) { out.push({ t: t, W: null }); continue; }
+    geaendert++; teile.forEach((P) => { for (let k = 1; k + 1 < P.length; k++) out.push({ t: t, W: [P[0], P[k], P[k + 1]] }); });
+  }
+  if (!geaendert) return g;
+  const p2 = [], n2 = [], c2 = [];
+  out.forEach((o) => {
+    const t = o.t, i = t.i;
+    if (!o.W) { for (let k = 0; k < 9; k++) { p2.push(pos[i * 9 + k]); if (nor) n2.push(nor[i * 9 + k]); if (col) c2.push(col[i * 9 + k]); } return; }
+    const a = proj(t, t.V[0]), b = proj(t, t.V[1]), c = proj(t, t.V[2]), den = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
+    o.W.forEach((q) => {
+      const l1 = ((b[1] - c[1]) * (q[0] - c[0]) + (c[0] - b[0]) * (q[1] - c[1])) / den, l2 = ((c[1] - a[1]) * (q[0] - c[0]) + (a[0] - c[0]) * (q[1] - c[1])) / den, l3 = 1 - l1 - l2;
+      p2.push(t.A.x + t.u.x * q[0] + t.v.x * q[1], t.A.y + t.u.y * q[0] + t.v.y * q[1], t.A.z + t.u.z * q[0] + t.v.z * q[1]);
+      if (nor) for (let k = 0; k < 3; k++) n2.push(nor[i * 9 + k] * l1 + nor[i * 9 + 3 + k] * l2 + nor[i * 9 + 6 + k] * l3);
+      if (col) for (let k = 0; k < 3; k++) c2.push(col[i * 9 + k] * l1 + col[i * 9 + 3 + k] * l2 + col[i * 9 + 6 + k] * l3);
+    });
+  });
+  const h = new THREE.BufferGeometry(); h.setAttribute("position", new THREE.Float32BufferAttribute(p2, 3)); if (col) h.setAttribute("color", new THREE.Float32BufferAttribute(c2, 3));
+  if (nor) h.setAttribute("normal", new THREE.Float32BufferAttribute(n2, 3)); else h.computeVertexNormals();
+  h.computeBoundingBox(); g.dispose(); return h;
+}
 // Mehrteilige Modelle (Büros, seit v0.25): ein Teil je Material, Farbe = Vertexfarbe (COLOR_0) × Materialfarbe, UVs und eingebettete Textur (jpg/png) bleiben erhalten.
 // Rückgabe: { teile: [{ geo, rau, met, glas, zwei, bild: { bytes, mime } | null }] } (Bilder werden in typLaden entschlüsselt)
 export function glbTeile(buf) {
@@ -122,7 +183,7 @@ export function typLaden(id) {
   if (LADEN[id]) return LADEN[id]; const T = TYPEN[id]; if (!T) return Promise.resolve(null);
   return (LADEN[id] = fetch(T.url + (PR.stamp ? "?v=" + PR.stamp : "")).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((b) => {
     const info = (bb, teile) => (GEO[id] = { teile: teile, hx: (bb.max.x - bb.min.x) / 2, hz: (bb.max.z - bb.min.z) / 2, cx: (bb.max.x + bb.min.x) / 2, cz: (bb.max.z + bb.min.z) / 2, h: bb.max.y });
-    if (!T.teile) { const g = glbLesen(b); return info(g.boundingBox, [{ geo: g, mat: MAT }]); }
+    if (!T.teile) { const g = geoPutzen(glbLesen(b)); return info(g.boundingBox, [{ geo: g, mat: MAT }]); }
     return glbFertig(b).then((R) => info(R.bb, R.teile));
   }).catch((e) => { console.warn("Haus " + id + " nicht geladen", e); return null; }));
 }

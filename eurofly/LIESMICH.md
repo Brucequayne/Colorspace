@@ -374,3 +374,9 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **`planebau.js`**: Abschnitt „Fenster und Türen“ (`ftHtml`, Auswahl `ftSel = { k: "fen"|"tuer", i }`, Regler `fw.*`/`td.*`/`ta.*`, Neubau 40 ms gebündelt), Tür-Vorschau `vorT` (Regler `tv`, Knöpfe Zu/Schritt 1/Offen), Gelenk als magenta Linie im Käfig.
 - **`flight.js`**: Taste T (`tueren()`, nur am Boden unter 3 m/s), `doorZ`/`doorT` (Sekunden seit „öffnen“, läuft beim Schließen zurück, im Rechenschritt), `darstellen` stellt alle Türen. **`replay.js`**: `doorT` wird aufgezeichnet (W = 19 + Beine·3).
 - **Style-Layer** (`style.js` `LAYER_MAX` = 128 000 m): Regler „Von/Bis“ (Abstand) bis 128 km; „Bis“ ganz rechts = ohne Ende (Shader bekommt 10⁹, deckt auch den Himmel). `styleNorm` hebt alte Höchststellungen (≥ 40 km) auf 128 km.
+
+## v0.30.1 · Häuser flackern in der Ferne nicht mehr
+
+- **`bauten.js` `geoPutzen(geo)`**: läuft beim Laden jedes Europa-Hauses (nach `glbLesen`). Findet Dreiecke, die in derselben Ebene liegen (gleiche Richtung, alle Ecken unter 6 cm Abstand) und sich überlappen, und schneidet von der hinteren Fläche den bedeckten Teil weg (2D-Differenz konvexer Vielecke, Farbe und Normale werden per Schwerpunktkoordinaten übernommen). Vorne ist, was in Normalenrichtung weiter außen liegt, bei gleicher Ebene das spätere Dreieck.
+- Büros (`glbTeile`) sind nicht betroffen (haben Fern-Quader).
+
