@@ -1,11 +1,13 @@
-/* EZ Crop 0.51 – Videos im Browser auf 9:16, 4:5 oder 1:1 zuschneiden, Crop-Fahrt live per Maus aufnehmen. Für Color Space.
+/* EZ Crop 0.52 – Videos im Browser auf 9:16, 4:5 oder 1:1 zuschneiden, Crop-Fahrt live per Maus aufnehmen. Für Color Space.
    Einbindung: ezcrop.js per script-Tag laden, dann EzCrop.mount(element, "de" | "en") und EzCrop.unmount().
    Für den Export wird mp4-muxer.js (MIT) aus demselben Ordner nachgeladen. Videos verlassen nie das Gerät.
+   Seit v0.52: schnellere KI (esrgan.js v2: float16, neuer Rechenkern, mehrere Bilder gleichzeitig, KI-Bild geht direkt als VideoFrame zum Encoder;
+   beim KI-Export wird der Hardware-Encoder der Grafikkarte zuerst versucht).
    Seit v0.5: Look wie WeFX (eigenes Farbschema über body.ez-theme) und optionale KI-Aufwertung im Export (Real-ESRGAN über esrgan.js, WebGPU). */
 (function () {
   "use strict";
 
-  var VERSION = "0.51", FPS = 30, BITRATE = 40000000;   // hohe Bitrate: Export ist Zwischenmaterial fürs Schnittprogramm
+  var VERSION = "0.52", FPS = 30, BITRATE = 40000000;   // hohe Bitrate: Export ist Zwischenmaterial fürs Schnittprogramm
   // TikTok-Variante: fertige Datei zum direkten Hochladen. Mäßige, gleichmäßige Bitrate, damit TikTok möglichst schonend neu kodiert
   var TT_BR30 = 12000000, TT_BR60 = 15000000, TT_HFR = 47;   // ab 47 Bilder/s in der Quelle (50, 59,94, 60) wird mit 60 exportiert
   // Formate: Seitenverhältnis und Full-HD-Ausgabe (Breite immer 1080)
@@ -49,6 +51,7 @@
     aiNo: L2("Dieser Browser bietet kein WebGPU, die KI-Aufwertung geht hier nicht (aktuelles Chrome oder Edge nehmen).", "This browser offers no WebGPU, AI enhancement is not possible here (use a current Chrome or Edge)."),
     aiLoad: L2("KI wird geladen …", "Loading AI …"), aiFail: L2("KI-Aufwertung nicht möglich, ohne KI exportiert:", "AI enhancement not possible, exported without AI:"),
     aiWork: L2("KI · ", "AI · "),
+    aiStat: L2("KI auf {gpu} · {prec} · Encoder: {enc}.", "AI on {gpu} · {prec} · encoder: {enc}."), encHW: L2("Grafikkarte", "graphics card"), encSW: L2("Software", "software"), encAuto: L2("vom Browser gewählt", "chosen by the browser"),
     save: L2("Als MP4 exportieren", "Export as MP4"), cancel: L2("Abbrechen", "Cancel"),
     working: L2("Bild {i} von {n} … {p} %", "Frame {i} of {n} … {p}%"), speed: L2(" · {f} Bilder/s", " · {f} fps"),
  audio: L2("Ton wird kodiert …", "Encoding audio …"),
@@ -288,10 +291,21 @@
     return { w: w, h: h, br: br, fps: FPS };
   }
   function mb1(v) { var s = (v / 1e6).toFixed(1); return lang === "de" ? s.replace(".", ",") : s; }
-  async function pickVideoCodec(sp, swOnly) {
+  async function pickVideoCodec(sp, swOnly, hwFirst) {
     // Level 4.2 erlaubt die hohe Bitrate (High bis 62,5 Mbit/s), Level 4.0 als Rückfall mit gedeckelter Bitrate.
     // Seit v0.4: je Eintrag zuerst der Hardware-Encoder (Grafikkarte), dann der Software-Encoder – Qualitätsstufe geht vor Hardware.
     var list = [["avc1.64002a", 62.5e6], ["avc1.4d002a", 50e6], ["avc1.42e02a", 50e6], ["avc1.640028", 25e6], ["avc1.4d0028", 20e6], ["avc1.42e028", 20e6]];
+    /* v0.52: beim KI-Export zuerst jede Kombination mit dem Hardware-Encoder probieren (auch mit variabler statt gleichmäßiger Bitrate),
+       damit der Prozessor nicht zusätzlich kodieren muss, während die Grafikkarte die KI rechnet */
+    if (hwFirst && !swOnly) {
+      for (var i0 = 0; i0 < list.length; i0++) {
+        var md0 = sp.cbr ? ["constant", "variable"] : ["variable"];
+        for (var j0 = 0; j0 < md0.length; j0++) {
+          var c0 = { codec: list[i0][0], width: sp.w, height: sp.h, bitrate: Math.min(sp.br, list[i0][1]), bitrateMode: md0[j0], framerate: sp.fps, latencyMode: "quality", avc: { format: "avc" }, hardwareAcceleration: "prefer-hardware" };
+          try { var r0 = await VideoEncoder.isConfigSupported(c0); if (r0.supported) return c0; } catch (e0) {}
+        }
+      }
+    }
     for (var i = 0; i < list.length; i++) {
       var modes = sp.cbr ? ["constant", "variable"] : ["variable"];   // TikTok: gleichmäßige Bitrate ohne Spitzen, falls der Browser das kann
       for (var j = 0; j < modes.length; j++) {
@@ -542,7 +556,7 @@
     try {
       await loadMuxer();
       var sp = spec(), OW = sp.w, OH = sp.h, FR = sp.fps;
-      var vcfg = await pickVideoCodec(sp, !!E.swEnc);
+      var vcfg = await pickVideoCodec(sp, !!E.swEnc, !!(E.ai && navigator.gpu));
       if (!vcfg) { note(t("noSupport")); return; }
       // Ton wird sofort im Hintergrund gelesen (läuft parallel zum Video)
       var audioP = readAudio();
@@ -616,15 +630,17 @@
         T0: T0, FR: FR, n: n, stats: stats, stop: function () { return cancelReq || !!encErr; },
         frame: async function (i, src, rot) {
           var tm = Math.min(T0 + i / FR, E.dur - 0.001);
-          if (useAI) {
+          var vf;
+          if (useAI) {   /* v0.52: KI-Bild kommt direkt in Ausgabegröße als VideoFrame von der Grafikkarte */
             drawCrop(x1, src, rect(path(tm)), Win, Hin, rot);
-            var ao = window.CSEsrgan.run(c1, Win, Hin, Win, Hin);
-            x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(ao, 0, 0, OW, OH);
-          } else drawCrop(x, src, rect(path(tm)), OW, OH, rot);
-          var vf = new VideoFrame(cv, { timestamp: Math.round(i * us), duration: Math.round(us) });
+            vf = window.CSEsrgan.frame(c1, Win, Hin, Win, Hin, OW, OH, { timestamp: Math.round(i * us), duration: Math.round(us) });
+          } else {
+            drawCrop(x, src, rect(path(tm)), OW, OH, rot);
+            vf = new VideoFrame(cv, { timestamp: Math.round(i * us), duration: Math.round(us) });
+          }
           sent.push(Math.round(i * us)); venc.encode(vf, { keyFrame: i % FR === 0 }); vf.close();   // jede Sekunde ein Keyframe: flüssigeres Scrubben im Schnittprogramm
           var w = roomIn(venc, 8); if (w) await w;
-          if (useAI) await window.CSEsrgan.idle();
+          if (useAI) await window.CSEsrgan.throttle();   /* höchstens 3 Bilder gleichzeitig auf der Grafikkarte, kein Warten nach jedem Bild */
           if (i % 5 === 0 || useAI) {
             var el = (performance.now() - tStart) / 1000, fps = el > 0.5 ? Math.round((i + 1) / el * 10) / 10 : 0; if (fps >= 10) fps = Math.round(fps);
             note((useAI ? t("aiWork") : "") + fmt(t("working"), { i: i + 1, n: n, p: Math.round(i / n * 100) }) + (fps ? fmt(t("speed"), { f: String(fps).replace(".", lang === "de" ? "," : ".") }) : ""));
@@ -636,6 +652,7 @@
       if (!fast) await framesSeek(ctx);
       if (encErr) throw encErr;
       if (cancelReq) { venc.close(); if (audioTask) await audioTask.catch(function () {}); note(t("cancelled")); return; }
+      if (useAI) await window.CSEsrgan.idle();
       await venc.flush(); venc.close();
       stats.encDrop += sent.length; sent.length = 0;
       if (stats.encDrop > 0 && !E.swEnc) throw retryErr("sw");
@@ -648,6 +665,7 @@
       var mb = blob.size / 1048576, mbit = blob.size * 8 / (n / FR) / 1e6, secs = (performance.now() - tStart) / 1000;
       V.lastExport = { fast: fast, secs: secs, n: n, hw: vcfg.hardwareAcceleration || "", codec: vcfg.codec, stats: stats };
       if (E.swEnc === "auto") notes.push(t("swRoute"));
+      if (useAI) { var inf = window.CSEsrgan.info() || {}; notes.push(fmt(t("aiStat"), { gpu: inf.adapter || "WebGPU", prec: inf.f16 ? "float16" : "float32", enc: vcfg.hardwareAcceleration === "prefer-hardware" ? t("encHW") : vcfg.hardwareAcceleration === "prefer-software" ? t("encSW") : t("encAuto") })); }
       note([fmt(t("done"), { mb: mb.toFixed(1).replace(".", lang === "de" ? "," : "."), mbit: mbit.toFixed(1).replace(".", lang === "de" ? "," : ".") }) + " " + fmt(t("took"), { s: secs.toFixed(1).replace(".", lang === "de" ? "," : "."), x: (n / FR / secs).toFixed(1).replace(".", lang === "de" ? "," : ".") })].concat(notes).join(" "));
     } catch (e) {
       // schneller Weg mittendrin gescheitert (z. B. Decoder kennt das Format doch nicht): noch einmal über den alten Weg
