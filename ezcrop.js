@@ -1,10 +1,11 @@
-/* EZ Crop 0.41 – Videos im Browser auf 9:16, 4:5 oder 1:1 zuschneiden, Crop-Fahrt live per Maus aufnehmen. Für Color Space.
+/* EZ Crop 0.5 – Videos im Browser auf 9:16, 4:5 oder 1:1 zuschneiden, Crop-Fahrt live per Maus aufnehmen. Für Color Space.
    Einbindung: ezcrop.js per script-Tag laden, dann EzCrop.mount(element, "de" | "en") und EzCrop.unmount().
-   Für den Export wird mp4-muxer.js (MIT) aus demselben Ordner nachgeladen. Videos verlassen nie das Gerät. */
+   Für den Export wird mp4-muxer.js (MIT) aus demselben Ordner nachgeladen. Videos verlassen nie das Gerät.
+   Seit v0.5: Look wie WeFX (eigenes Farbschema über body.ez-theme) und optionale KI-Aufwertung im Export (Real-ESRGAN über esrgan.js, WebGPU). */
 (function () {
   "use strict";
 
-  var VERSION = "0.41", FPS = 30, BITRATE = 40000000;   // hohe Bitrate: Export ist Zwischenmaterial fürs Schnittprogramm
+  var VERSION = "0.5", FPS = 30, BITRATE = 40000000;   // hohe Bitrate: Export ist Zwischenmaterial fürs Schnittprogramm
   // TikTok-Variante: fertige Datei zum direkten Hochladen. Mäßige, gleichmäßige Bitrate, damit TikTok möglichst schonend neu kodiert
   var TT_BR30 = 12000000, TT_BR60 = 15000000, TT_HFR = 47;   // ab 47 Bilder/s in der Quelle (50, 59,94, 60) wird mit 60 exportiert
   // Formate: Seitenverhältnis und Full-HD-Ausgabe (Breite immer 1080)
@@ -41,6 +42,13 @@
     ttUnknown: L2("Bildrate der Quelle noch unbekannt: einmal kurz abspielen, dann erkennt EZ Crop 50/60 Bilder/s. Bis dahin Export mit 30.", "Source frame rate not known yet: play it briefly and EZ Crop detects 50/60 fps. Until then the export uses 30."),
     lowInfo: L2("Für Material, das schon mit wenig Bitrate kam: Der Ausschnitt wird in seiner echten Pixelgröße gerendert, ohne Hochskalieren, und die Bitrate richtet sich nach der Quelle (hier etwa {src} Mbit/s). Maßgeblich ist der größte Rahmen der Fahrt.",
                 "For footage that already came with a low bitrate: the section is rendered at its real pixel size, without upscaling, and the bitrate follows the source (about {src} Mbps here). The largest frame of the move sets the size."),
+    aiOn: L2("Mit KI verbessern (Real-ESRGAN)", "Enhance with AI (Real-ESRGAN)"),
+    aiD: L2("Ein neuronales Netz rechnet jedes Bild des Ausschnitts neu: Kompressionsblöcke und Rauschen verschwinden, Kanten und Strukturen werden glaubwürdig nachgezeichnet. Gut für schlechtes oder klein aufgelöstes Material, das du hochskalierst. Läuft auf deiner Grafikkarte (WebGPU) und ist deutlich langsamer als der normale Export. Format, Bitrate und Bildrate bleiben wie im gewählten Modus, beim TikTok-Modus also eine fertige TikTok-Datei.",
+             "A neural network redraws every frame of the section: compression blocks and noise disappear, edges and textures are redrawn believably. Good for bad or low-resolution footage that you scale up. Runs on your graphics card (WebGPU) and is much slower than the normal export. Format, bitrate and frame rate stay as in the chosen mode, so the TikTok mode still gives a finished TikTok file."),
+    aiDen: L2("Entrauschen", "Denoise"), aiQ: L2("Qualität", "Quality"), aiQ1: L2("Schnell", "Fast"), aiQ2: L2("Hoch · 4× langsamer", "High · 4× slower"),
+    aiNo: L2("Dieser Browser bietet kein WebGPU, die KI-Aufwertung geht hier nicht (aktuelles Chrome oder Edge nehmen).", "This browser offers no WebGPU, AI enhancement is not possible here (use a current Chrome or Edge)."),
+    aiLoad: L2("KI wird geladen …", "Loading AI …"), aiFail: L2("KI-Aufwertung nicht möglich, ohne KI exportiert:", "AI enhancement not possible, exported without AI:"),
+    aiWork: L2("KI · ", "AI · "),
     save: L2("Als MP4 exportieren", "Export as MP4"), cancel: L2("Abbrechen", "Cancel"),
     working: L2("Bild {i} von {n} … {p} %", "Frame {i} of {n} … {p}%"), speed: L2(" · {f} Bilder/s", " · {f} fps"),
  audio: L2("Ton wird kodiert …", "Encoding audio …"),
@@ -119,7 +127,7 @@
     if (!file || !/^video\//.test(file.type) && !/\.(mp4|mov|m4v|webm|mkv)$/i.test(file.name || "")) { note(t("bad")); return; }
     if (E && E.url) URL.revokeObjectURL(E.url);
     var url = URL.createObjectURL(file);
-    E = { file: file, url: url, name: (file.name || "video").replace(/\.[^.]+$/, ""), dur: 0, vw: 0, vh: 0, keys: [], cur: { x: 0.5, y: 0.5, s: 1 }, smooth: 40, inP: null, outP: null, mode: (E && E.mode) || "hd", ar: (E && E.ar) || "9:16" };
+    E = { file: file, url: url, name: (file.name || "video").replace(/\.[^.]+$/, ""), dur: 0, vw: 0, vh: 0, keys: [], cur: { x: 0.5, y: 0.5, s: 1 }, smooth: 40, inP: null, outP: null, mode: (E && E.mode) || "hd", ar: (E && E.ar) || "9:16", ai: !!(E && E.ai), aiDen: E && E.aiDen != null ? E.aiDen : 0.5, aiQ: (E && E.aiQ) || 2 };
     if (V) buildUI();
   }
   // Bildrate der Quelle: aus dem MP4/MOV-Kopf (stts der Videospur), sonst beim Abspielen gemessen
@@ -215,12 +223,12 @@
     x.fillRect(0, 0, W, r.y * sc); x.fillRect(0, (r.y + r.h) * sc, W, H - (r.y + r.h) * sc);
     x.fillRect(0, r.y * sc, r.x * sc, r.h * sc); x.fillRect((r.x + r.w) * sc, r.y * sc, W - (r.x + r.w) * sc, r.h * sc);
     var dpr = window.devicePixelRatio || 1;
-    x.strokeStyle = V.drag && playing ? "#E2621B" : "#F1EFEA"; x.lineWidth = 2 * dpr;
+    x.strokeStyle = V.drag && playing ? "#F87666" : "#F1EFEA"; x.lineWidth = 2 * dpr;
     x.strokeRect(r.x * sc, r.y * sc, r.w * sc, r.h * sc);
     x.strokeStyle = "rgba(241,239,234,.35)"; x.lineWidth = 1 * dpr; x.beginPath();
     for (var i = 1; i < 3; i++) { x.moveTo((r.x + r.w * i / 3) * sc, r.y * sc); x.lineTo((r.x + r.w * i / 3) * sc, (r.y + r.h) * sc); x.moveTo(r.x * sc, (r.y + r.h * i / 3) * sc); x.lineTo((r.x + r.w) * sc, (r.y + r.h * i / 3) * sc); }
     x.stroke();
-    if (V.drag && playing) { x.fillStyle = "#E2621B"; x.beginPath(); x.arc(r.x * sc + 14 * dpr, r.y * sc + 14 * dpr, 6 * dpr, 0, Math.PI * 2); x.fill(); }
+    if (V.drag && playing) { x.fillStyle = "#F87666"; x.beginPath(); x.arc(r.x * sc + 14 * dpr, r.y * sc + 14 * dpr, 6 * dpr, 0, Math.PI * 2); x.fill(); }
     var p = V.pv.getContext("2d"); p.imageSmoothingQuality = "high";
     p.drawImage(vid, r.x, r.y, r.w, r.h, 0, 0, V.pv.width, V.pv.height);
     // Zeitleiste
@@ -243,7 +251,7 @@
       x.fillStyle = "rgba(20,20,20,.55)"; x.fillRect(0, 0, ax, c.height); x.fillRect(bx, 0, c.width - bx, c.height);
       x.fillStyle = "#F1EFEA"; if (E.inP != null) x.fillRect(ax, 0, lw, c.height); if (E.outP != null) x.fillRect(bx - lw, 0, lw, c.height);
     }
-    x.fillStyle = "#E2621B";
+    x.fillStyle = "#F87666";
     k.forEach(function (q) { var px = Math.round(q.t / (E.dur || 1) * c.width); x.fillRect(px, 0, Math.max(1, dpr), c.height); });
     var n = V.root.querySelector("#ez-kn"); if (n) n.textContent = k.length ? fmt(t("keys"), { n: k.length.toLocaleString(lang === "de" ? "de-DE" : "en-GB") }) : t("noKeys");
   }
@@ -256,6 +264,10 @@
       var s = document.createElement("script"); s.src = "mp4-muxer.js"; s.onload = res; s.onerror = function () { rej(new Error("mp4-muxer.js")); };
       document.head.appendChild(s);
     });
+  }
+  function loadEsrgan() {
+    if (window.CSEsrgan) return Promise.resolve();
+    return new Promise(function (res, rej) { var s = document.createElement("script"); s.src = "esrgan.js?v=" + VERSION; s.onload = res; s.onerror = function () { rej(new Error("esrgan.js")); }; document.head.appendChild(s); });
   }
   function seek(v, tm) { return new Promise(function (res) { var done = function () { v.removeEventListener("seeked", done); res(); }; v.addEventListener("seeked", done); v.currentTime = tm; }); }
   function srcBitrate() { return E.file && E.dur ? E.file.size * 8 / E.dur : BITRATE; }
@@ -551,6 +563,21 @@
       var cv = document.createElement("canvas"); cv.width = OW; cv.height = OH;
       var x = cv.getContext("2d", { alpha: false, desynchronized: true }); x.imageSmoothingQuality = "high";
       var T0 = rngA(), T1 = rngB(), D = Math.max(1 / FR, T1 - T0);   // nur der Bereich zwischen Start- und Endpunkt
+      /* KI (v0.5): Ausschnitt erst in Win × Hin zeichnen, das Netz vergrößert ×4, dann auf die Ausgabegröße.
+         Win folgt der echten Pixelbreite des größten Rahmens (nicht unter Ausgabe ÷ 4, nicht über Ausgabe ÷ 4 × Qualität). */
+      var useAI = false, Win = 0, Hin = 0, c1 = null, x1 = null;
+      if (E.ai && navigator.gpu) {
+        note(t("aiLoad"));
+        try { await loadEsrgan(); useAI = !!(await window.CSEsrgan.init(E.aiDen)); } catch (eL) { useAI = false; }
+        if (!useAI) notes.push(t("aiFail") + " " + ((window.CSEsrgan && window.CSEsrgan.error()) || "esrgan.js"));
+        else {
+          var lst = E.keys.length ? E.keys.filter(function (q) { return q.t >= T0 && q.t <= T1; }).concat([path(T0), path(T1)]) : [E.cur], mw = 0;
+          lst.forEach(function (c) { mw = Math.max(mw, rect(c).w); });
+          Win = Math.round(clamp(mw, Math.ceil(OW / 4), OW * (E.aiQ || 2) / 4)); if (window.EZ_AIWIN) Win = window.EZ_AIWIN;   /* nur für Tests */
+          Hin = Math.max(16, Math.round(Win * OH / OW));
+          c1 = document.createElement("canvas"); c1.width = Win; c1.height = Hin; x1 = c1.getContext("2d", { alpha: false }); x1.imageSmoothingQuality = "high";
+        }
+      }
       var n = Math.max(1, Math.floor(D * FR + 1e-6)), us = 1e6 / FR, tStart = performance.now();
 
       // Ton: kodieren, sobald er gelesen ist – parallel zum Video. Fehlt er doch, wird Stille geschrieben (die Spur ist schon angemeldet)
@@ -577,13 +604,18 @@
         T0: T0, FR: FR, n: n, stats: stats, stop: function () { return cancelReq || !!encErr; },
         frame: async function (i, src, rot) {
           var tm = Math.min(T0 + i / FR, E.dur - 0.001);
-          drawCrop(x, src, rect(path(tm)), OW, OH, rot);
+          if (useAI) {
+            drawCrop(x1, src, rect(path(tm)), Win, Hin, rot);
+            var ao = window.CSEsrgan.run(c1, Win, Hin, Win, Hin);
+            x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(ao, 0, 0, OW, OH);
+          } else drawCrop(x, src, rect(path(tm)), OW, OH, rot);
           var vf = new VideoFrame(cv, { timestamp: Math.round(i * us), duration: Math.round(us) });
           sent.push(Math.round(i * us)); venc.encode(vf, { keyFrame: i % FR === 0 }); vf.close();   // jede Sekunde ein Keyframe: flüssigeres Scrubben im Schnittprogramm
           var w = roomIn(venc, 8); if (w) await w;
-          if (i % 5 === 0) {
-            var el = (performance.now() - tStart) / 1000, fps = el > 0.5 ? Math.round((i + 1) / el) : 0;
-            note(fmt(t("working"), { i: i + 1, n: n, p: Math.round(i / n * 100) }) + (fps ? fmt(t("speed"), { f: fps }) : ""));
+          if (useAI) await window.CSEsrgan.idle();
+          if (i % 5 === 0 || useAI) {
+            var el = (performance.now() - tStart) / 1000, fps = el > 0.5 ? Math.round((i + 1) / el * 10) / 10 : 0; if (fps >= 10) fps = Math.round(fps);
+            note((useAI ? t("aiWork") : "") + fmt(t("working"), { i: i + 1, n: n, p: Math.round(i / n * 100) }) + (fps ? fmt(t("speed"), { f: String(fps).replace(".", lang === "de" ? "," : ".") }) : ""));
           }
         }
       };
@@ -599,7 +631,7 @@
       if (encErr) throw encErr;
       muxer.finalize();
       var blob = new Blob([target.buffer], { type: "video/mp4" }), url = URL.createObjectURL(blob), a = document.createElement("a");
-      a.href = url; a.download = E.name + "-ezcrop-" + E.ar.replace(":", "x") + (E.mode === "low" ? "-" + OW + "x" + OH : E.mode === "tt" ? "-tiktok-" + FR + "fps" : "") + (E.inP != null || E.outP != null ? "-" + Math.floor(T0) + "s-" + Math.ceil(T1) + "s" : "") + ".mp4"; document.body.appendChild(a); a.click(); a.remove();
+      a.href = url; a.download = E.name + "-ezcrop-" + E.ar.replace(":", "x") + (E.mode === "low" ? "-" + OW + "x" + OH : E.mode === "tt" ? "-tiktok-" + FR + "fps" : "") + (E.inP != null || E.outP != null ? "-" + Math.floor(T0) + "s-" + Math.ceil(T1) + "s" : "") + (useAI ? "-ki" : "") + ".mp4"; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
       var mb = blob.size / 1048576, mbit = blob.size * 8 / (n / FR) / 1e6, secs = (performance.now() - tStart) / 1000;
       V.lastExport = { fast: fast, secs: secs, n: n, hw: vcfg.hardwareAcceleration || "", codec: vcfg.codec, stats: stats };
@@ -615,37 +647,58 @@
   }
 
   // ---------- Oberfläche ----------
-  var CSS = ".ez-ver{display:inline-block;margin-left:10px;padding:1px 8px;border:1px solid var(--line);font:600 .75rem var(--f-body);color:var(--soft);vertical-align:middle}" +
-    ".ez-wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;margin-top:22px}" +
-    ".ez-desk{position:relative;width:100%;aspect-ratio:16/9;min-height:300px;display:grid;place-items:center;padding:18px;overflow:hidden;background:#24221F;touch-action:none}" +
-    ".ez-desk.over{outline:3px dashed #E3B83F;outline-offset:-10px}" +
-    ".ez-desk canvas{display:block;cursor:grab}.ez-desk canvas.grab{cursor:grabbing}" +
-    ".ez-drop{text-align:center;color:#F1EFEA;display:flex;flex-direction:column;align-items:center;gap:10px}" +
-    ".ez-drop b{font:600 1.4rem/1.2 var(--f-display)}.ez-drop span{color:rgba(241,239,234,.7)}" +
-    ".ez-pick{font:600 1rem var(--f-body);padding:12px 20px;border:0;background:#F1EFEA;color:#151715;cursor:pointer}" +
-    ".ez-bar{display:flex;align-items:center;gap:12px;margin-top:10px;flex-wrap:wrap}" +
-    ".ez-bar button{font:600 .92rem var(--f-body);padding:9px 16px;border:0;background:var(--ink);color:var(--bg);cursor:pointer;min-width:120px}" +
-    ".ez-tl{flex:1;min-width:200px;display:flex;flex-direction:column;gap:3px}" +
-    ".ez-tl input{width:100%;accent-color:#E2621B;margin:0}.ez-tl canvas{display:block;width:100%;height:10px;background:var(--line)}" +
-    ".ez-time{font:600 .9rem var(--f-body);font-variant-numeric:tabular-nums;color:var(--soft);min-width:96px;text-align:right}" +
-    ".ez-rngbar{margin-top:8px}.ez-rngbar button{min-width:96px}.ez-rngbar .ez-x{background:transparent;color:var(--soft);border:1px solid var(--line);min-width:0}.ez-rngbar .ez-x[hidden]{display:none}" +
-    ".ez-hint{margin:8px 0 0;color:var(--soft);font-size:.9rem}" +
-    ".ez-side{display:flex;flex-direction:column;gap:14px;min-width:0}" +
-    ".ez-box{border:1px solid var(--line);background:var(--card,transparent);padding:14px 16px;display:flex;flex-direction:column;gap:12px}" +
-    ".ez-box h3{font:600 .78rem/1 var(--f-body);letter-spacing:.12em;text-transform:uppercase;color:var(--soft);margin:0}" +
-    ".ez-pv{display:block;background:#111;max-width:100%}" +
+  /* Seit v0.5 im Look von WeFX: eigenes Farbschema über body.ez-theme, abgerundete Flächen, dunkle Wiedergabeleiste, Pillen-Knöpfe */
+  var CSS = "body.ez-theme{--bg:#D7D0C8;--head:#D7D0C8;--edge:#D7D0C8;--card:#C8C6AF;--ink:#0A0908;--soft:rgba(10,9,8,.62);--line:rgba(10,9,8,.16);--accent:#F87666;--sage:#95A78D;--shadow:rgba(10,9,8,.25);color-scheme:light}" +
+    "body.ez-theme .rate,body.ez-theme .back{color:var(--soft)}" +
+    ".ez-ver{display:inline-block;margin-left:10px;padding:2px 8px;border-radius:999px;background:var(--ink);font:600 .75rem var(--f-body);color:var(--bg);vertical-align:middle}" +
+    ".ez-wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin-top:22px}" +
+    ".ez-desk{position:relative;width:100%;aspect-ratio:16/9;min-height:300px;display:grid;place-items:center;padding:18px;overflow:hidden;background:var(--ink);border-radius:14px;touch-action:none}" +
+    ".ez-desk.over{outline:3px dashed var(--accent);outline-offset:-10px}" +
+    ".ez-desk canvas{display:block;cursor:grab;border-radius:4px}.ez-desk canvas.grab{cursor:grabbing}" +
+    ".ez-drop{text-align:center;color:var(--bg);display:flex;flex-direction:column;align-items:center;gap:10px;padding:20px}" +
+    ".ez-drop b{font:600 1.4rem/1.2 var(--f-display)}.ez-drop span{color:rgba(215,208,200,.65)}" +
+    ".ez-pick{font:600 1rem var(--f-body);padding:12px 22px;border:0;border-radius:999px;background:var(--bg);color:var(--ink);cursor:pointer}.ez-pick:hover{background:#E6E0D9}" +
+    ".ez-bar{display:flex;align-items:center;gap:10px;margin-top:10px;padding:8px 10px;background:var(--ink);border-radius:12px;color:var(--bg);flex-wrap:wrap}" +
+    ".ez-bar button{display:grid;place-items:center;height:36px;font:600 .9rem var(--f-body);padding:0 14px;border:0;border-radius:8px;background:rgba(215,208,200,.1);color:var(--bg);cursor:pointer;min-width:0}" +
+    ".ez-bar button:hover{background:rgba(215,208,200,.2)}" +
+    ".ez-bar #ez-play{background:var(--accent);color:var(--ink);min-width:118px}.ez-bar #ez-play:hover{background:#FA8C7E}" +
+    ".ez-tl{flex:1;min-width:200px;display:flex;flex-direction:column;gap:4px}" +
+    ".ez-tl input{width:100%;accent-color:var(--accent);margin:0}.ez-tl canvas{display:block;width:100%;height:10px;border-radius:3px;background:rgba(215,208,200,.14)}" +
+    ".ez-time{font:600 .84rem var(--f-body);font-variant-numeric:tabular-nums;color:rgba(215,208,200,.7);min-width:96px;text-align:right}" +
+    ".ez-bar.ez-rngbar{background:transparent;padding:0;color:var(--ink)}" +
+    ".ez-bar.ez-rngbar button{height:auto;padding:8px 16px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--ink);font-weight:600}" +
+    ".ez-bar.ez-rngbar button:hover{background:var(--ink);color:var(--bg);border-color:var(--ink)}" +
+    ".ez-bar.ez-rngbar .ez-x{color:var(--soft)}.ez-rngbar .ez-x[hidden]{display:none}" +
+    ".ez-hint{margin:8px 0 0;color:var(--soft);font-size:.86rem}" +
+    ".ez-side{display:flex;flex-direction:column;gap:12px;min-width:0}" +
+    ".ez-top{display:flex;justify-content:flex-end}" +
+    ".ez-other{font:600 .88rem var(--f-body);padding:8px 16px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--ink);cursor:pointer}.ez-other:hover{border-color:var(--ink)}" +
+    ".ez-box{background:var(--card);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:12px}" +
+    ".ez-box h3{font:600 .72rem/1 var(--f-body);letter-spacing:.12em;text-transform:uppercase;color:var(--soft);margin:0}" +
+    ".ez-pv{display:block;background:var(--ink);max-width:100%;border-radius:8px}" +
     ".ez-row{display:flex;flex-direction:column;gap:6px}" +
-    ".ez-row label{display:flex;justify-content:space-between;font-weight:600;font-size:.9rem}" +
+    ".ez-row label{display:flex;justify-content:space-between;font-weight:600;font-size:.86rem}" +
     ".ez-row label span{color:var(--soft);font-weight:500;font-variant-numeric:tabular-nums}" +
-    ".ez-row input{width:100%;accent-color:var(--accent)}" +
-    ".ez-desc{margin:0;color:var(--soft);font-size:.88rem;line-height:1.45}" +
+    ".ez-row input{width:100%;accent-color:var(--ink)}" +
+    ".ez-desc{margin:0;color:var(--soft);font-size:.82rem;line-height:1.45}.ez-desc:empty,.ez-desc[hidden]{display:none}" +
+    ".ez-seg{display:flex;flex-wrap:wrap;border:1px solid var(--ink);border-radius:10px;overflow:hidden}" +
+    ".ez-seg{flex-wrap:nowrap}.ez-seg button{flex:1 1 0;min-width:0;font:600 .8rem/1.25 var(--f-body);padding:8px 5px;border:0;background:transparent;color:var(--ink);cursor:pointer}" +
+    ".ez-seg button+button{border-left:1px solid var(--ink)}.ez-seg button:hover{background:rgba(10,9,8,.07)}.ez-seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}" +
     ".ez-btns{display:flex;flex-wrap:wrap;gap:8px}" +
-    ".ez-btns .navbtn.armed{background:var(--accent);border-color:var(--accent);color:var(--bg)}" +
-    ".ez-save{font:600 1rem var(--f-body);padding:12px 18px;border:0;background:var(--ink);color:var(--bg);cursor:pointer}" +
-    ".ez-save[aria-disabled=true]{opacity:.5;cursor:default}" +
-    ".ez-note{margin:0;color:var(--soft);font-size:.88rem;min-height:1.3em;font-variant-numeric:tabular-nums}" +
+    ".ez-btn{font:600 .84rem var(--f-body);padding:7px 14px;border:1.5px solid var(--ink);border-radius:999px;background:transparent;color:var(--ink);cursor:pointer}.ez-btn:hover,.ez-btn.armed{background:var(--ink);color:var(--bg)}" +
+    ".ez-chk{display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:.9rem;cursor:pointer}.ez-chk input{width:17px;height:17px;accent-color:var(--accent)}" +
+    ".ez-ai{background:var(--bg);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:10px}.ez-ai.on{box-shadow:inset 0 0 0 2px var(--accent)}" +
+    ".ez-ai .ez-sub{display:flex;flex-direction:column;gap:10px}.ez-ai .ez-sub[hidden]{display:none}" +
+    ".ez-save{font:600 .95rem var(--f-body);padding:12px 18px;border:0;border-radius:999px;background:var(--ink);color:var(--bg);cursor:pointer}.ez-save:hover{background:#2A2826}" +
+    ".ez-save.ai{background:var(--accent);color:var(--ink)}.ez-save.ai:hover{background:#FA8C7E}" +
+    ".ez-save[aria-disabled=true]{opacity:.35;cursor:default}" +
+    ".ez-note{margin:0;color:var(--ink);font-size:.86rem;font-weight:600;min-height:1.3em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}" +
+    /* Die Seite setzt für ez-Elemente eckige Kanten (#app [class^="ez-"]); hier mit gleicher Gewichtung, aber später, wieder rund */
+    "#app .ez-ver,#app button.ez-pick,#app button.ez-other,#app button.ez-save,#app button.ez-btn,#app .ez-bar.ez-rngbar button{border-radius:999px}" +
+    "#app .ez-desk{border-radius:14px}#app .ez-bar,#app .ez-box{border-radius:12px}#app .ez-seg,#app .ez-ai{border-radius:10px}" +
+    "#app .ez-bar button{border-radius:8px}#app .ez-pv{border-radius:8px}#app .ez-desk canvas{border-radius:4px}#app .ez-tl canvas{border-radius:3px}#app .ez-seg button{border-radius:0}" +
     "@media (min-width:1100px){" +
-      ".ez-wrap{width:min(calc(100vw - 48px),2200px);margin-left:calc((100% - min(calc(100vw - 48px),2200px)) / 2);grid-template-columns:minmax(0,3fr) minmax(300px,1fr);align-items:start}" +
+      ".ez-wrap{width:min(calc(100vw - 48px),2200px);margin-left:calc((100% - min(calc(100vw - 48px),2200px)) / 2);grid-template-columns:minmax(0,3fr) minmax(320px,1fr);align-items:start}" +
       ".ez-desk{max-height:calc(100vh - 150px)}.ez-deskbox{position:sticky;top:20px}" +
       ".ez-side{position:sticky;top:20px;overflow-y:auto;padding-right:4px;scrollbar-width:thin}" +
     "}";
@@ -669,13 +722,18 @@
       '<div class="ez-tl"><input type="range" id="ez-pos" min="0" max="1000" step="1" value="0" aria-label="Position"><canvas id="ez-keys"></canvas></div>' +
       '<span class="ez-time" id="ez-time"></span></div>' +
       '<div class="ez-bar ez-rngbar"><button type="button" data-ez="in" title="' + t("inT") + '">' + t("inB") + '</button><button type="button" data-ez="out" title="' + t("outT") + '">' + t("outB") + '</button><button type="button" class="ez-x" data-ez="rng0" id="ez-rng0">' + t("rngX") + '</button></div><p class="ez-hint">' + t("hint") + "</p>";
-    side.innerHTML = '<div class="px-btns ez-btns"><button type="button" class="navbtn" data-ez="pick">' + t("other") + "</button></div>" +
-      '<div class="ez-box"><h3>' + t("formatH") + '</h3><div class="ez-btns">' + FORMAT_ORDER.map(function (k) { return '<button type="button" class="navbtn" data-ez="ar" data-ar="' + k + '" id="ez-ar-' + k.replace(":", "x") + '">' + t({ "9:16": "f916", "4:5": "f45", "1:1": "f11" }[k]) + "</button>"; }).join("") + "</div></div>" +
+    side.innerHTML = '<div class="ez-top"><button type="button" class="ez-other" data-ez="pick">' + t("other") + "</button></div>" +
+      '<div class="ez-box"><h3>' + t("formatH") + '</h3><div class="ez-seg">' + FORMAT_ORDER.map(function (k) { return '<button type="button" data-ez="ar" data-ar="' + k + '" id="ez-ar-' + k.replace(":", "x") + '">' + t({ "9:16": "f916", "4:5": "f45", "1:1": "f11" }[k]) + "</button>"; }).join("") + "</div></div>" +
       '<div class="ez-box"><h3 id="ez-pvh"></h3><div><canvas class="ez-pv" id="ez-pv"></canvas></div>' +
       '<div class="ez-row"><label for="ez-scale">' + t("scale") + '<span id="ez-scale-v"></span></label><input type="range" id="ez-scale" min="30" max="100" step="1"></div>' +
       '<div class="ez-row"><label for="ez-smooth">' + t("smooth") + '<span id="ez-smooth-v"></span></label><input type="range" id="ez-smooth" min="0" max="100" step="1"></div>' +
-      '<p class="ez-desc" id="ez-kn"></p><div class="ez-btns"><button type="button" class="navbtn" data-ez="clear">' + t("clear") + "</button></div></div>" +
-      '<div class="ez-box"><h3>' + t("exportH") + '</h3><div class="ez-btns"><button type="button" class="navbtn" data-ez="mode" data-m="hd" id="ez-m-hd">' + t("modeHD") + '</button><button type="button" class="navbtn" data-ez="mode" data-m="tt" id="ez-m-tt">' + t("modeTT") + '</button><button type="button" class="navbtn" data-ez="mode" data-m="low" id="ez-m-low">' + t("modeLow") + '</button></div><p class="ez-desc" id="ez-rng"></p><p class="ez-desc" id="ez-info"></p><p class="ez-desc" id="ez-lowinfo"></p><button type="button" class="ez-save" data-ez="save" id="ez-save">' + t("save") + '</button><p class="ez-note" id="ez-note"></p></div>';
+      '<p class="ez-desc" id="ez-kn"></p><div class="ez-btns"><button type="button" class="ez-btn" data-ez="clear">' + t("clear") + "</button></div></div>" +
+      '<div class="ez-box"><h3>' + t("exportH") + '</h3><div class="ez-seg"><button type="button" data-ez="mode" data-m="hd" id="ez-m-hd">' + t("modeHD") + '</button><button type="button" data-ez="mode" data-m="tt" id="ez-m-tt">' + t("modeTT") + '</button><button type="button" data-ez="mode" data-m="low" id="ez-m-low">' + t("modeLow") + '</button></div><p class="ez-desc" id="ez-rng"></p><p class="ez-desc" id="ez-info"></p><p class="ez-desc" id="ez-lowinfo"></p>' +
+      '<div class="ez-ai" id="ez-ai"><label class="ez-chk"><input type="checkbox" id="ez-ai-on"' + (navigator.gpu ? (E.ai ? " checked" : "") : " disabled") + "> " + t("aiOn") + "</label>" +
+        '<p class="ez-desc">' + (navigator.gpu ? t("aiD") : t("aiNo")) + "</p>" +
+        '<div class="ez-sub" id="ez-ai-sub"' + (E.ai && navigator.gpu ? "" : " hidden") + '><div class="ez-row"><label for="ez-ai-den">' + t("aiDen") + '<span id="ez-ai-den-v">' + Math.round(E.aiDen * 100) + ' %</span></label><input type="range" id="ez-ai-den" min="0" max="100" step="5" value="' + Math.round(E.aiDen * 100) + '"></div>' +
+        '<div class="ez-row"><label>' + t("aiQ") + '</label><div class="ez-seg"><button type="button" data-ez="aiq" data-q="1" id="ez-aiq-1">' + t("aiQ1") + '</button><button type="button" data-ez="aiq" data-q="2" id="ez-aiq-2">' + t("aiQ2") + "</button></div></div></div></div>" +
+      '<button type="button" class="ez-save" data-ez="save" id="ez-save">' + t("save") + '</button><p class="ez-note" id="ez-note"></p></div>';
     var vid = document.createElement("video");
     vid.src = E.url; vid.playsInline = true; vid.preload = "auto";
     vid.addEventListener("loadedmetadata", onMeta);
@@ -703,7 +761,8 @@
       var fr = E.fps ? Math.round(E.fps * 100) / 100 : 0, fs = String(fr).replace(".", lang === "de" ? "," : ".");
       li.textContent = !fr ? t("ttUnknown") : Math.abs(fr - 50) < 0.6 ? t("ttSrc50") : fmt(t("ttSrc"), { fps: fs, out: fr >= TT_HFR ? "60" : "30" });
     }
-    var sv = V.root.querySelector("#ez-save");
+    var ab = V.root.querySelector("#ez-ai"); if (ab) { var on2 = !!(E.ai && navigator.gpu); ab.classList.toggle("on", on2); V.root.querySelector("#ez-ai-sub").hidden = !on2; [1, 2].forEach(function (q) { var bq = V.root.querySelector("#ez-aiq-" + q); if (bq) bq.setAttribute("aria-pressed", String((E.aiQ || 2) === q)); }); }
+    var sv = V.root.querySelector("#ez-save"); sv.classList.toggle("ai", !!(E.ai && navigator.gpu));
     sv.setAttribute("aria-disabled", String(!E.vw)); sv.textContent = busy ? t("cancel") : t("save");
     if (busy) sv.removeAttribute("aria-disabled");
   }
@@ -738,6 +797,7 @@
   function onInput(e) {
     var id = e.target.id;
     if (id === "ez-pos") { V.scrub = true; if (E.dur) V.vid.currentTime = +e.target.value / 1000 * E.dur; return; }
+    if (id === "ez-ai-den") { E.aiDen = +e.target.value / 100; V.root.querySelector("#ez-ai-den-v").textContent = e.target.value + " %"; return; }
     if (id === "ez-smooth") { E.smooth = +e.target.value; V.root.querySelector("#ez-smooth-v").textContent = E.smooth + " %"; return; }
     if (id === "ez-scale") {
       var c = current(); E.cur = { x: c.x, y: c.y, s: +e.target.value / 100 }; clampCur();
@@ -750,6 +810,7 @@
   function onChangeEv(e) {
     if (e.target.id === "ez-pos") { V.scrub = false; updateSide(); }
     if (e.target.id === "ez-scale") { V.scaleRec = null; updateSide(); }
+    if (e.target.id === "ez-ai-on" && E) { E.ai = e.target.checked; updateSide(); }
     if (e.target.id === "ez-file" && e.target.files[0]) { loadFile(e.target.files[0]); e.target.value = ""; }
   }
   function onClick(e) {
@@ -761,6 +822,7 @@
     if (a === "in" || a === "out") { if (!busy && E.dur) (a === "in" ? setIn : setOut)(V.vid.currentTime); return; }
     if (a === "rng0") { if (!busy) { E.inP = E.outP = null; keysSig = ""; updateSide(); } return; }
     if (a === "mode") { if (!busy) { E.mode = b.dataset.m; updateSide(); } return; }
+    if (a === "aiq") { if (!busy) { E.aiQ = +b.dataset.q; updateSide(); } return; }
     if (a === "ar") { if (!busy && E.ar !== b.dataset.ar) { E.ar = b.dataset.ar; if (E.vw) { clampCur(); E.keys.forEach(function (q) { var r = rect(q); q.x = (r.x + r.w / 2) / E.vw; q.y = (r.y + r.h / 2) / E.vh; }); layout(); } updateSide(); } return; }
     if (a === "save") { if (busy) cancelReq = true; else doExport(); return; }
     if (a === "clear") {
@@ -783,7 +845,7 @@
   function mount(el, l) {
     unmount();
     lang = l === "en" ? "en" : "de";
-    injectCSS();
+    injectCSS(); document.body.classList.add("ez-theme");
     el.innerHTML = html();
     V = { root: el, drag: false, scrub: false, recPrev: null, scaleRec: null, sc: 1 };
     el.addEventListener("pointerdown", onDown); window.addEventListener("pointermove", onMove); window.addEventListener("pointerup", onUp);
@@ -796,6 +858,7 @@
   }
   function unmount() {
     if (raf) cancelAnimationFrame(raf); raf = 0;
+    document.body.classList.remove("ez-theme");
     if (V) {
       cancelReq = true;
       if (V.vid) V.vid.pause();
