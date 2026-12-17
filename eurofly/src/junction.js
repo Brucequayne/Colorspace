@@ -7,7 +7,7 @@
 // Dieselbe Fläche liefert Physik (query), Gelände (carve: darunter versteckt, Ränder bündig) und Pflanzenabstand (dist).
 import * as THREE from "three";
 import { lerp, smooth } from "ef/core.js";
-import { TYPEN, GW, KH, KB, CW, RCOL, walkTex } from "ef/road.js";
+import { TYPEN, GW, KH, KB, CW, RCOL, walkTex, gkey } from "ef/road.js";
 
 const TAU = Math.PI * 2;
 const ccw = (u) => ({ x: -u.z, z: u.x });   // 90° gegen den Uhrzeiger (passt zu Road: r = ccw(t))
@@ -38,7 +38,7 @@ export function findNodes(roads) {
   for (let ai = 0; ai < R.length; ai++) for (let bi = ai + 1; bi < R.length; bi++) {
     const A = R[ai], B = R[bi], SA = A.S, SB = B.S, mA = SA.length, mB = SB.length;
     for (let i = 0; i < A.segCount(); i++) {
-      const a0 = SA[i], a1 = SA[(i + 1) % mA], l = B.grid.get(Math.floor(a0.p.x / 16) + "," + Math.floor(a0.p.z / 16)); if (!l) continue;
+      const a0 = SA[i], a1 = SA[(i + 1) % mA], l = B.grid.get(gkey(a0.p.x, a0.p.z)); if (!l) continue;
       const rx = a1.p.x - a0.p.x, rz = a1.p.z - a0.p.z;
       for (const j of l) {
         const b0 = SB[j], b1 = SB[(j + 1) % mB], sx = b1.p.x - b0.p.x, sz = b1.p.z - b0.p.z, den = rx * sz - rz * sx; if (Math.abs(den) < 1e-9) continue;

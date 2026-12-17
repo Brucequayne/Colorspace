@@ -380,3 +380,19 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **`bauten.js` `geoPutzen(geo)`**: läuft beim Laden jedes Europa-Hauses (nach `glbLesen`). Findet Dreiecke, die in derselben Ebene liegen (gleiche Richtung, alle Ecken unter 6 cm Abstand) und sich überlappen, und schneidet von der hinteren Fläche den bedeckten Teil weg (2D-Differenz konvexer Vielecke, Farbe und Normale werden per Schwerpunktkoordinaten übernommen). Vorne ist, was in Normalenrichtung weiter außen liegt, bei gleicher Ebene das spätere Dreieck.
 - Büros (`glbTeile`) sind nicht betroffen (haben Fern-Quader).
 
+## v0.30.2 · Feines Bodenmalen an Flughäfen, Straßen-Performance, Editor-Performance
+
+- **Map/Flugzeug:** `eurofly/maps/MainMap.txt` = MAINMAP 0.2 (Kennung bleibt `efs-main-1`). `standardflugzeuge.js`: `ef-std-5` (nur kNose/cNose geändert, `snd` identisch).
+- **Feine Bodenarten (`terrain.js`):** jede Detail-Fläche hat `P.pt` (Bodenart je feinem Punkt, `pFarben()` füllt aus der groben Bodenart und übernimmt Quellen). `paintAt` malt zusätzlich im feinen Raster (kleiner Pinsel: nächster Punkt), `pBuild` und `layerAt` lesen `P.pt`. Speichern: `pf: [{ x0, z0, c, nx, nz, d }]` (nur bemalte Flächen, lokale Meter). Beim Laden → `pfAlt`, `setPatches` übernimmt sie per Lage (auch nach Verschieben der Zone; `pfNeu` sorgt dafür, dass bei Rückgängig der geladene Stand gilt).
+- **Straßen (`road.js`):** `bb` (Kasten um alle Rasterfelder) und `gkey()` (Zahlen-Schlüssel); `nearest`/`lowerAt` springen außerhalb des Kastens sofort heraus.
+- **`world.roadChanged()`:** `roadSig()` merkt Kennung (`toJSON` als Text) und Kasten jeder Straße. Nur geänderte/neue/gelöschte Straßen → alter + neuer Kasten (+20 m, zusammengelegt) → `terrain.recalcWorld(box)` (Terrain/Welt), `veg.clearRoad(box)` (entfernt einzeln per `delGrid`, kein `rebuildGrid`), `veg.markHeights` + `refresh(false)`. Erster Aufruf ohne Kennungen: wie bisher alles. `rebuildAll` setzt die Kennungen.
+- **Speichern/Rückgängig:** `veg.ver` zählt jede Änderung der Pflanzen; `instObj()`/`instText()` cachen danach. `world.toText()` setzt den Pflanzen-Text ein (`sceneText`, Autospeichern, Rückgängig). Rückgängig-Einträge sind `{ t, v }`; gleicher Pflanzen-Stand → `world.fromJSON(o, { keepVeg: true })` lädt die Pflanzen nicht neu. `rebuildAll` baut das Pflanzen-Suchgitter nicht mehr doppelt.
+- **Gebäude:** `Bauten.update` baut bei `dirty` höchstens alle 120 ms neu.
+- **Gemessen (Hauptkarte, langsamer Testrechner ohne GPU):** Punkt setzen 5–7 s → 0,2–0,5 s; komplette Einbettung 3,0 s → 0,6 s; Pflanzen auf Straße prüfen (alle) 2,3 s → 0,8 s; Map als Text 0,5 s → 0,05–0,1 s; Rückgängig 2,7 s → 1,5 s.
+
+## v0.30.3 (17.12.2026): Hauptkarte als .gz
+- GitHub nimmt im Browser-Upload nur Dateien bis 25 MB. Die Hauptkarte (MAINMAP 0.2, 27,7 MB) liegt deshalb als `eurofly/maps/MainMap.txt.gz` (gzip -9, 8,4 MB) im Repo. `STD_FILE = "MainMap.txt.gz"`.
+- `holeText(url)` in sceneio.js: lädt die Datei und entpackt `.gz` mit `DecompressionStream("gzip")`; sonst normaler Text. Benutzt von `loadStandard`, `fetchTrack` und dem Knopf „Spiel-Maps laden“ im Editor.
+- Die alte `eurofly/maps/MainMap.txt` (MAINMAP 0.11) wird nicht mehr geladen und kann im Repo gelöscht werden.
+- Neue Maps über 25 MB: lokal mit `gzip -9 -n MainMap.txt` packen und die `.gz` ins Repo legen.
+

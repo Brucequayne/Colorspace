@@ -63,7 +63,7 @@ export const DEFAULT_GROUPS = [
 export class Vegetation {
   constructor(world) {
     this.world = world; this.group = new THREE.Group();
-    this.inst = {}; this.meshes = {}; this.dirty = {}; this.grid = new Map(); this.hand = new Map();
+    this.ver = 0; this.inst = {}; this.meshes = {}; this.dirty = {}; this.grid = new Map(); this.hand = new Map();
     this.groups = JSON.parse(JSON.stringify(DEFAULT_GROUPS));
     this.time = { value: 0 }; this.wind = { value: 0.4 }; this.windDir = { value: new THREE.Vector2(0, 1) };
     this.geo = {}; this.mat = {};
@@ -207,7 +207,7 @@ export class Vegetation {
   }
   /* Gelände hat sich in einem Rechteck geändert (Meter): Pflanzen dort bekommen neue Höhen */
   heightsChanged(x0, z0, x1, z1) { Object.keys(this.inst).forEach((t) => { if (this.inst[t].length) this.markBox(t, x0, z0, x1, z1); }); this.refresh(false); this.proc && this.proc.reset(); }
-  add(t, x, z, rot, s) { const a = this.inst[t]; a.push(x, z, rot, s); this.addGrid(t, a.length - 4); this.mark(t, x, z); }
+  add(t, x, z, rot, s) { const a = this.inst[t]; a.push(x, z, rot, s); this.ver++; this.addGrid(t, a.length - 4); this.mark(t, x, z); }
   erase(x, z, r, only) {
     const r2 = r * r; this.proc && this.proc.noPaint(x, z, r);
     Object.keys(this.inst).forEach((t) => {
@@ -218,7 +218,7 @@ export class Vegetation {
         if (dx * dx + dz * dz <= r2) { if (!o) o = a.slice(0, k); this.delGrid(t, a[k], a[k + 1]); this.mark(t, a[k], a[k + 1]); }
         else if (o) o.push(a[k], a[k + 1], a[k + 2], a[k + 3]);
       }
-      if (o) this.inst[t] = o;
+      if (o) { this.inst[t] = o; this.ver++; }
     });
   }
   // Pflanzen im Kreis entfernen, für die fn(x, z) zutrifft (Gebäude-Pinsel, seit v0.15)
@@ -228,18 +228,29 @@ export class Vegetation {
       const a = this.inst[t], o = []; for (let k = 0; k < a.length; k += 4) { const dx = a[k] - x, dz = a[k + 1] - z; if (dx * dx + dz * dz > r * r || !fn(a[k], a[k + 1])) o.push(a[k], a[k + 1], a[k + 2], a[k + 3]); }
       if (o.length !== a.length) { this.inst[t] = o; this.dirty[t] = true; hit = true; }
     });
-    if (hit) this.rebuildGrid();
+    if (hit) { this.ver++; this.rebuildGrid(); }
   }
   // Pflanzen, die jetzt auf der Straße stehen, entfernen
-  clearRoad() {
+  /* box (v0.30.2, optional): nur Pflanzen in diesem Rechteck prüfen. Entfernte Pflanzen werden einzeln aus dem Suchgitter genommen (kein Neuaufbau) */
+  clearRoad(box) {
     const w = this.world; let hit = false;
     Object.keys(this.inst).forEach((t) => {
-      const a = this.inst[t], o = [];
-      for (let k = 0; k < a.length; k += 4) { if (dec(a[k + 2]).free) { o.push(a[k], a[k + 1], a[k + 2], a[k + 3]); continue; } if (w.roadDist(a[k], a[k + 1]) < 1.5 || (w.onPlot && w.onPlot(a[k], a[k + 1], 1))) continue; o.push(a[k], a[k + 1], a[k + 2], a[k + 3]); }
-      if (o.length !== a.length) { this.inst[t] = o; this.dirty[t] = true; hit = true; }
+      const a = this.inst[t]; let o = null;
+      for (let k = 0; k < a.length; k += 4) {
+        const x = a[k], z = a[k + 1];
+        const weg = !(box && (x < box[0] || x > box[2] || z < box[1] || z > box[3])) && !dec(a[k + 2]).free && (w.roadDist(x, z) < 1.5 || !!(w.onPlot && w.onPlot(x, z, 1)));
+        if (weg) { if (!o) o = a.slice(0, k); this.delGrid(t, x, z); this.mark(t, x, z); }
+        else if (o) o.push(x, z, a[k + 2], a[k + 3]);
+      }
+      if (o) { this.inst[t] = o; hit = true; }
     });
-    if (hit) this.rebuildGrid();
+    if (hit) this.ver++;
   }
+  /* Pflanzen im Rechteck auf die neue Geländehöhe (ohne die prozedurale Vegetation zurückzusetzen) */
+  markHeights(x0, z0, x1, z1) { Object.keys(this.inst).forEach((t) => { if (this.inst[t].length) this.markBox(t, x0, z0, x1, z1); }); }
+  /* Pflanzen als Text für Speichern/Rückgängig (v0.30.2): nur neu, wenn sich etwas geändert hat (ver) */
+  instObj() { if (this._io && this._io.ver === this.ver) return this._io.o; const o = {}; Object.keys(this.inst).forEach((t) => { if (this.inst[t].length) o[t] = this.inst[t].map((v, i) => (i % 4 < 2 ? Math.round(v * 10) / 10 : Math.round(v * 100) / 100)); }); this._io = { ver: this.ver, o: o }; return o; }
+  instText() { if (this._it && this._it.ver === this.ver) return this._it.s; const s = JSON.stringify(this.instObj()); this._it = { ver: this.ver, s: s }; return s; }
   count() { let n = 0; Object.keys(this.inst).forEach((t) => { n += this.inst[t].length / 4; }); return n; }
   refresh(all) { Object.keys(this.inst).forEach((t) => { if (all || this.dirty[t]) this.build(t, all ? null : this.dirty[t]); }); }
   build(t, only) {
@@ -318,11 +329,13 @@ export class Vegetation {
     Object.keys(this.meshes).forEach((t) => { const M2 = this.meshes[t]; if (!Array.isArray(M2)) return; M2.forEach((m) => { m.visible = Math.hypot(m.userData.cx - cam.x, m.userData.cz - cam.z) < r; }); });
   }
   update(dt, wind, dirDeg) { this.time.value += dt; this.wind.value = wind; const a = (dirDeg || 0) * DEG; this.windDir.value.set(Math.sin(a), Math.cos(a)); this.refresh(false); }
-  toJSON() { const o = {}; Object.keys(this.inst).forEach((t) => { if (this.inst[t].length) o[t] = this.inst[t].map((v, i) => (i % 4 < 2 ? Math.round(v * 10) / 10 : Math.round(v * 100) / 100)); }); return { inst: o, groups: this.groups, proc: this.proc.toJSON() }; }
-  fromJSON(o) {
-    Object.keys(this.inst).forEach((t) => { this.inst[t] = []; });
-    if (o && o.inst) Object.keys(o.inst).forEach((t) => { if (this.inst[t]) this.inst[t] = o.inst[t].slice(); });
+  toJSON() { return { inst: this.instObj(), groups: this.groups, proc: this.proc.toJSON() }; }
+  /* opt.keepInst: Pflanzen behalten (nur Gruppen/Zufallswald übernehmen), opt.noRefresh: Netze baut der Aufrufer (v0.30.2) */
+  fromJSON(o, opt) {
+    const keep = !!(opt && opt.keepInst);
+    if (!keep) { this.ver++; Object.keys(this.inst).forEach((t) => { this.inst[t] = []; }); }
+    if (!keep && o && o.inst) Object.keys(o.inst).forEach((t) => { if (this.inst[t]) this.inst[t] = o.inst[t].slice(); });
     if (o && o.groups && o.groups.length) { this.groups = o.groups; this.groups.forEach((g) => { if (g.slopeMin == null) g.slopeMin = 0; }); DEFAULT_GROUPS.forEach((d) => { if (!this.groups.some((g) => g.id === d.id)) this.groups.push(JSON.parse(JSON.stringify(d))); }); }
-    this.proc.fromJSON(o && o.proc); this.rebuildGrid(); this.refresh(true);
+    this.proc.fromJSON(o && o.proc); if (!keep) this.rebuildGrid(); if (!(opt && opt.noRefresh)) this.refresh(true);
   }
 }

@@ -17,6 +17,8 @@ const COL = { asphalt: new THREE.Color("#3D3E41"), line: new THREE.Color("#E9E7E
 const STEP = 2;    // Abstand der Querschnitte in Metern
 export const CW = 1.3;    // Kerb-Breite
 const GRID = 16;   // Raster für die Abfrage
+/* v0.30.2: Zahlen-Schlüssel statt Text (x/z bis ±131 km) – die Abfrage läuft beim Gelände-Einbetten millionenfach */
+export const gkey = (x, z) => (Math.floor(x / GRID) + 8192) * 16384 + Math.floor(z / GRID) + 8192;
 const BR = 1.4;    // ab dieser Höhe über dem Gelände wird (ohne Gelände-Anpassung) eine Brücke gebaut
 const DECK = 1.0;  // Dicke der Brückenplatte
 const PW = 0.4, PT = 0.35, PH = 0.9;   // Brücke: Randstreifen bis zur Brüstung, Brüstungsdicke, Brüstungshöhe
@@ -140,7 +142,7 @@ function cr(p0, p1, p2, p3, t) { const t2 = t * t, t3 = t2 * t; return 0.5 * (2 
 export class Road {
   constructor() {
     this.pts = []; this.closed = true; this.fall = 10; this.uid = Math.random().toString(36).slice(2, 9); this.pit = null; this.tw = 12;   // tw nur für Piste/Rollweg/Parkspot
-    this.S = []; this.grid = new Map(); this.len = 0; this.ledGroup = new THREE.Group();   // LEDs (Pisten-Enden)
+    this.S = []; this.grid = new Map(); this.bb = [Infinity, Infinity, -Infinity, -Infinity]; this.len = 0; this.ledGroup = new THREE.Group();   // LEDs (Pisten-Enden)
     this.mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.mat); this.mesh.receiveShadow = true; this.mesh.userData.road = true;
     this.bmat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: new THREE.Color(0x26282A) });   // Beton: Unterseite im Schatten nicht schwarz
@@ -220,7 +222,7 @@ export class Road {
   // Höchste Stelle dieser Straße unter (x, z), die mindestens 3 m tiefer als y liegt (für Überführungen).
   // excl = Streckenposition, deren Umgebung (±40 m) ignoriert wird (eigene Straße), margin = zusätzlicher seitlicher Abstand
   lowerAt(x, z, y, margin, excl) {
-    const l = this.grid.get(Math.floor(x / GRID) + "," + Math.floor(z / GRID)); if (!l) return -Infinity;
+    if (x < this.bb[0] || x > this.bb[2] || z < this.bb[1] || z > this.bb[3]) return -Infinity; const l = this.grid.get(gkey(x, z)); if (!l) return -Infinity;
     const S = this.S, m = S.length; let best = -Infinity;
     for (let q = 0; q < l.length; q++) {
       const i = l[q], a = S[i], b = S[(i + 1) % m];
@@ -259,11 +261,12 @@ export class Road {
   side(q, sd) { return ((sd < 0 ? q.cl : q.cr) ? (q.kw || CW) : 0) + ((sd < 0 ? q.sl : q.sr) ? GW : 0); }
   segCount() { return this.closed ? this.S.length : this.S.length - 1; }
   buildGrid() {
-    const g = this.grid = new Map(), S = this.S, m = S.length, ext = this.maxHalf() + CW + 2.5 + Math.max(this.fall, 7) + 2;
+    const g = this.grid = new Map(), S = this.S, m = S.length, ext = this.maxHalf() + CW + 2.5 + Math.max(this.fall, 7) + 2, bb = this.bb = [Infinity, Infinity, -Infinity, -Infinity];
     for (let i = 0; i < this.segCount(); i++) {
       const a = S[i].p, b = S[(i + 1) % m].p;
       const x0 = Math.floor((Math.min(a.x, b.x) - ext) / GRID), x1 = Math.floor((Math.max(a.x, b.x) + ext) / GRID), z0 = Math.floor((Math.min(a.z, b.z) - ext) / GRID), z1 = Math.floor((Math.max(a.z, b.z) + ext) / GRID);
-      for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { const k = x + "," + z; let l = g.get(k); if (!l) g.set(k, (l = [])); l.push(i); }
+      for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { const k = (x + 8192) * 16384 + z + 8192; let l = g.get(k); if (!l) g.set(k, (l = [])); l.push(i); }
+      if (x0 * GRID < bb[0]) bb[0] = x0 * GRID; if (z0 * GRID < bb[1]) bb[1] = z0 * GRID; if ((x1 + 1) * GRID > bb[2]) bb[2] = (x1 + 1) * GRID; if ((z1 + 1) * GRID > bb[3]) bb[3] = (z1 + 1) * GRID;   /* Kasten um alle Rasterfelder (v0.30.2) */
     }
   }
   // Breite eines Straßentyps (Strecke: einstellbar)
@@ -273,7 +276,8 @@ export class Road {
   prio() { const TY = this.typ && TYPEN[this.typ], w = TY ? this.tyW() + (TY.gw ? 1 : 0) : this.maxHalf() * 2; return w * 1000 - (this.world ? this.world.roads.indexOf(this) : 0); }
   // Nächster Straßenabschnitt zu (x, z): Lage entlang (i, u), seitlicher Abstand d (+ = rechts), Höhe der Mittellinie usw.
   nearest(x, z) {
-    const l = this.grid.get(Math.floor(x / GRID) + "," + Math.floor(z / GRID)); if (!l) return null;
+    if (x < this.bb[0] || x > this.bb[2] || z < this.bb[1] || z > this.bb[3]) return null;   /* v0.30.2: außerhalb des Straßen-Kastens sofort raus */
+    const l = this.grid.get(gkey(x, z)); if (!l) return null;
     const S = this.S, m = S.length; let best = null, bd = 1e9;
     for (let q = 0; q < l.length; q++) {
       const i = l[q], a = S[i], b = S[(i + 1) % m], abx = b.p.x - a.p.x, abz = b.p.z - a.p.z, L2 = abx * abx + abz * abz || 1;

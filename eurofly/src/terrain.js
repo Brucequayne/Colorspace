@@ -105,7 +105,9 @@ export class Terrain {
   // ein k-mal feineres Netz gezeichnet: Grundhöhe = grobe Fläche (gleiche Dreiecke), darauf die Straßen-Einbettung im feinen Raster.
   // Der Rand liegt genau auf den groben Kanten, deshalb keine Spalten. heightAt liefert dort die feine Höhe (Physik, Pflanzen, Editor).
   setPatches(rects) {
-    this.patches.forEach((P) => P.tiles.forEach((T) => { this.group.remove(T.m); T.m.geometry.dispose(); })); this.patches = [];
+    /* Feine Bodenfarbe (v0.30.2): bemalte Detail-Flächen merken und in die neuen Flächen übernehmen (gleiche Stelle → gleiche Farbe) */
+    const quellen = this.patches.filter((P) => P.edited && !this.pfNeu).map((P) => ({ x0: P.x0, z0: P.z0, c: P.c, nx: P.nx, nz: P.nz, pt: P.pt })).concat(this.pfAlt || []);
+    this.patches.forEach((P) => P.tiles.forEach((T) => { this.group.remove(T.m); T.m.geometry.dispose(); })); this.patches = []; this.pfNeu = false;
     let R = (rects || []).map((r) => [clamp(Math.floor((r[0] - this.ox - this.org) / this.cell), 0, this.res), clamp(Math.floor((r[1] - this.oz - this.org) / this.cell), 0, this.res), clamp(Math.ceil((r[2] - this.ox - this.org) / this.cell), 0, this.res), clamp(Math.ceil((r[3] - this.oz - this.org) / this.cell), 0, this.res)]).filter((r) => r[2] > r[0] && r[3] > r[1]);
     for (let it = 0; it < 20; it++) { let hit = false; for (let a = 0; a < R.length && !hit; a++) for (let b = a + 1; b < R.length && !hit; b++) { const A = R[a], B = R[b]; if (A[0] <= B[2] && B[0] <= A[2] && A[1] <= B[3] && B[1] <= A[3]) { R[a] = [Math.min(A[0], B[0]), Math.min(A[1], B[1]), Math.max(A[2], B[2]), Math.max(A[3], B[3])]; R.splice(b, 1); hit = true; } } if (!hit) break; }
     this.skip = R.length ? new Uint8Array(this.res * this.res) : null;
@@ -119,7 +121,21 @@ export class Terrain {
         const m = new THREE.Mesh(g, this.mat); m.renderOrder = -3; m.receiveShadow = true; m.castShadow = true; m.userData.terrain = true; if (this.meshed) this.group.add(m); P.tiles.push({ m: m, a0: a, b0: b, w: w, h: h });
       }
       for (let j = r[1]; j < r[3]; j++) for (let i = r[0]; i < r[2]; i++) this.skip[j * this.res + i] = 1;
+      this.pFarben(P, quellen);
       this.patches.push(P);
+    });
+    /* Quellen ohne neue Fläche (Zone gelöscht/verkleinert) bleiben für diese Sitzung gemerkt, falls die Zone wiederkommt */
+    this.pfAlt = quellen.filter((q) => !this.patches.some((P) => q.x0 < P.x0 + P.nx * P.c && P.x0 < q.x0 + q.nx * q.c && q.z0 < P.z0 + P.nz * P.c && P.z0 < q.z0 + q.nz * q.c)).slice(0, 8);
+  }
+  /* Feine Bodenarten einer Detail-Fläche: Grundlage = grobe Bodenart (wie bisher), darüber, was in Quellen (alte Flächen, gespeicherte Daten) fein gemalt war */
+  pFarben(P, quellen) {
+    const k = P.k, n1 = P.n1, pt = P.pt = new Uint8Array(n1 * (P.nz + 1));
+    for (let b = 0; b <= P.nz; b++) { const row = (P.j0 + Math.round(b / k)) * this.n + P.i0; for (let a = 0; a <= P.nx; a++) pt[b * n1 + a] = this.paint[row + Math.round(a / k)]; }
+    (quellen || []).forEach((Q) => {
+      const ax0 = Math.max(0, Math.ceil((Q.x0 - P.x0) / P.c - 1e-6)), ax1 = Math.min(P.nx, Math.floor((Q.x0 + Q.nx * Q.c - P.x0) / P.c + 1e-6)), bz0 = Math.max(0, Math.ceil((Q.z0 - P.z0) / P.c - 1e-6)), bz1 = Math.min(P.nz, Math.floor((Q.z0 + Q.nz * Q.c - P.z0) / P.c + 1e-6));
+      if (ax0 > ax1 || bz0 > bz1) return;
+      for (let b = bz0; b <= bz1; b++) { const qb = clamp(Math.round((P.z0 + b * P.c - Q.z0) / Q.c), 0, Q.nz); for (let a = ax0; a <= ax1; a++) { const qa = clamp(Math.round((P.x0 + a * P.c - Q.x0) / Q.c), 0, Q.nx); pt[b * n1 + a] = Q.pt[qb * (Q.nx + 1) + qa]; } }
+      P.edited = true;
     });
   }
   // Höhe auf dem groben Netz (H = h oder hr), wie heightAt ohne Detail-Flächen
@@ -142,7 +158,7 @@ export class Terrain {
   pBuild(P, T) {
     const g = T.m.geometry, Pa = g.attributes.position.array, N = g.attributes.normal.array, Co = g.attributes.color.array, hr = P.hr, n1 = P.n1, c = P.c, k = P.k;
     let v = 0; const va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), nn = new THREE.Vector3(), col = new THREE.Color();
-    const lay = (a, b) => this.paint[(P.j0 + Math.round(b / k)) * this.n + P.i0 + Math.round(a / k)];
+    const pt = P.pt, lay = (a, b) => pt[b * n1 + a];   /* feine Bodenart je Punkt (v0.30.2, vorher die grobe Zelle) */
     const tri = (i, j, A, B, C, ti) => {
       const pts = [A, B, C];
       for (let q = 0; q < 3; q++) { const pi = pts[q][0], pj = pts[q][1]; Pa[v * 3 + q * 3] = P.x0 + pi * c; Pa[v * 3 + q * 3 + 1] = hr[pj * n1 + pi]; Pa[v * 3 + q * 3 + 2] = P.z0 + pj * c; }
@@ -218,7 +234,7 @@ export class Terrain {
     const e = 0.6, hl = this.heightAt(x - e, z), hR = this.heightAt(x + e, z), hd = this.heightAt(x, z - e), hu = this.heightAt(x, z + e);
     return (out || new THREE.Vector3()).set(hl - hR, 2 * e, hd - hu).normalize();
   }
-  layerAt(x, z) { x -= this.ox; z -= this.oz; const i = clamp(Math.round((x - this.org) / this.cell), 0, this.res), j = clamp(Math.round((z - this.org) / this.cell), 0, this.res); return this.paint[j * this.n + i]; }
+  layerAt(x, z) { x -= this.ox; z -= this.oz; if (this.patches.length) { const P = this.patchAt(x, z); if (P) return P.pt[clamp(Math.round((z - P.z0) / P.c), 0, P.nz) * P.n1 + clamp(Math.round((x - P.x0) / P.c), 0, P.nx)]; } const i = clamp(Math.round((x - this.org) / this.cell), 0, this.res), j = clamp(Math.round((z - this.org) / this.cell), 0, this.res); return this.paint[j * this.n + i]; }
   inside(x, z) { return Math.abs(x - this.ox) < this.size / 2 && Math.abs(z - this.oz) < this.size / 2; }
   // Strahl gegen Gelände (Editor-Maus): in Schritten vorwärts, dann fein eingrenzen
   raycast(o, d, maxD = 3000) {
@@ -313,18 +329,45 @@ export class Terrain {
       if (filt) { this.normalAt(this.ox + this.org + i * c, this.oz + this.org + j * c, nv); if (nv.y < cmin || nv.y > cmax) continue; }
       this.paint[j * this.n + i] = layer;
     }
+    /* Detail-Flächen (Flughäfen, v0.30.2): dort im feinen Raster malen – so fein, wie das Gelände dort gezeichnet wird */
+    this.patches.forEach((P) => {
+      const pc = P.c, a0 = Math.max(0, Math.floor((x - r - P.x0) / pc)), a1 = Math.min(P.nx, Math.ceil((x + r - P.x0) / pc)), b0 = Math.max(0, Math.floor((z - r - P.z0) / pc)), b1 = Math.min(P.nz, Math.ceil((z + r - P.z0) / pc));
+      if (a0 > a1 || b0 > b1) return;
+      let n = 0;
+      for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) {
+        const px = P.x0 + a * pc, pz = P.z0 + b * pc, dx = px - x, dz = pz - z, d = Math.sqrt(dx * dx + dz * dz) / r;
+        if (d >= 0.75 + hash2(P.i0 * P.k + a, P.j0 * P.k + b, 3) * 0.25) continue;
+        if (filt) { this.normalAt(this.ox + px, this.oz + pz, nv); if (nv.y < cmin || nv.y > cmax) continue; }
+        P.pt[b * P.n1 + a] = layer; P.edited = true; n++;
+      }
+      /* Pinsel kleiner als das Raster: wenigstens den nächsten Punkt malen, sonst passiert bei kleinen Pinseln nichts */
+      if (!n && x >= P.x0 && z >= P.z0 && x <= P.x0 + P.nx * pc && z <= P.z0 + P.nz * pc) { const a = Math.round((x - P.x0) / pc), b = Math.round((z - P.z0) / pc); if (!filt || (this.normalAt(this.ox + P.x0 + a * pc, this.oz + P.z0 + b * pc, nv), nv.y >= cmin && nv.y <= cmax)) { P.pt[b * P.n1 + a] = layer; P.edited = true; } }
+    });
     return [i0 - 1, j0 - 1, i1 + 1, j1 + 1];
   }
+  /* Welt-Rechteck (Meter) → Rasterpunkte dieser Kachel, mit einer Zelle Rand; null, wenn es die Kachel nicht berührt (v0.30.2) */
+  rasterBox(x0, z0, x1, z1) {
+    const c = this.cell, o = this.org, i0 = Math.floor((x0 - this.ox - o) / c) - 1, j0 = Math.floor((z0 - this.oz - o) / c) - 1, i1 = Math.ceil((x1 - this.ox - o) / c) + 1, j1 = Math.ceil((z1 - this.oz - o) / c) + 1;
+    if (i1 < 0 || j1 < 0 || i0 > this.res || j0 > this.res) return null;
+    return [clamp(i0, 0, this.res), clamp(j0, 0, this.res), clamp(i1, 0, this.res), clamp(j1, 0, this.res)];
+  }
+  /* Gelände-Einbettung nur in einem Welt-Rechteck neu rechnen und zeichnen (Straße geändert) */
+  recalcWorld(b) { const r = this.rasterBox(b[0], b[1], b[2], b[3]); if (!r) return; this.recalc(r[0], r[1], r[2], r[3]); this.rebuild(r[0], r[1], r[2], r[3]); }
   // Speichern: Höhen in Zentimetern als Int16, Bodenarten als Bytes
   toJSON() {
     /* Höhen als 16-Bit-Zahlen: bis ±327 m in cm wie bisher, höheres Gelände (seit v0.15.1) in dm (hq = 0,1 m, bis ±3276 m) */
     let mx = 0; for (let i = 0; i < this.h.length; i++) mx = Math.max(mx, Math.abs(this.h[i]));
     const hq = mx > 327 ? 0.1 : 0.01, q = new Int16Array(this.h.length); for (let i = 0; i < q.length; i++) q[i] = Math.round(clamp(this.h[i], -3270, 3270) / hq);
-    return { size: this.size, res: this.res, h: b64(new Uint8Array(q.buffer)), p: b64(this.paint), hq: hq === 0.01 ? undefined : hq };
+    /* pf (v0.30.2): fein bemalte Detail-Flächen (lokale Meter, Zellgröße, Bodenarten je Punkt) */
+    const pf = this.patches.filter((P) => P.edited).map((P) => ({ x0: P.x0, z0: P.z0, c: P.c, nx: P.nx, nz: P.nz, d: b64(P.pt) }));
+    return { size: this.size, res: this.res, h: b64(new Uint8Array(q.buffer)), p: b64(this.paint), hq: hq === 0.01 ? undefined : hq, pf: pf.length ? pf : undefined };
   }
   fromJSON(o) {
     if (!o || !o.res || !o.size) return false;
     const u = unb64(o.h), q = new Int16Array(u.buffer, u.byteOffset, u.byteLength >> 1), pp = unb64(o.p), hq = o.hq || 0.01;
+    /* feine Bodenarten: werden beim nächsten setPatches in die Detail-Flächen übernommen */
+    this.pfAlt = Array.isArray(o.pf) ? o.pf.map((f) => { const d = unb64(f.d); return d.length === (f.nx + 1) * (f.nz + 1) ? { x0: f.x0, z0: f.z0, c: f.c, nx: f.nx, nz: f.nz, pt: d } : null; }).filter(Boolean) : [];
+    this.pfNeu = true;   /* geladener Stand gilt, nicht die feinen Farben der Flächen von vorher (Rückgängig) */
     if (o.res === this.res && o.size === this.size) {
       for (let i = 0; i < this.h.length; i++) this.h[i] = (q[i] || 0) * hq;
       this.paint.set(pp.subarray(0, this.paint.length)); return true;

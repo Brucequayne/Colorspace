@@ -282,7 +282,7 @@ export class Bauten {
   }
   toJSON() { return { v: 1, l: this.l.map((e) => [e[0], Math.round(e[1] * 10) / 10, Math.round(e[2] * 10) / 10, Math.round(e[3] * 10) / 10, Math.round((e[4] || 1) * 1000) / 1000]) }; }
   fromJSON(o) { this.l = o && Array.isArray(o.l) ? o.l.filter((e) => Array.isArray(e) && e.length >= 4) : []; this.rasterNeu(); this.neu(); }
-  update() { if (this.dirty) { this.neu(); return; } const t = performance.now(); if (t - this.lodN > 250) { this.lodN = t; Object.keys(this.lodD).forEach((id) => this.lodAn(id)); } }
+  update() { if (this.dirty) { const t = performance.now(); if (t - (this.neuT || 0) > 120) { this.neuT = t; this.neu(); } return; }   /* v0.30.2: beim Gelände-Pinseln höchstens ~8× je Sekunde neu stellen (vorher jedes Bild, 14 000 Häuser) */ const t = performance.now(); if (t - this.lodN > 250) { this.lodN = t; Object.keys(this.lodD).forEach((id) => this.lodAn(id)); } }
 }
 // Pinsel: pro Aufruf „versuche“ Plätze im Kreis. Drehung = Grundwinkel + zufällig 0/90/180/270°, Typ nach Gewichten, Größe zufällig min…max.
 export function bautenPinseln(B, s, x, z, versuche, rnd) {

@@ -8,7 +8,7 @@ import { Road, TYPEN, BREITE } from "ef/road.js";
 import { OBJEKTE, objName, istAuto, einrasten, KAM_DEF, kameraPose, kameraFokus, objHoehe, hologramm } from "ef/objekte.js";
 import { spielAuto, farbName, SPIELAUTOS } from "ef/spielautos.js";
 import { GateMarkers, gateAt, normRace, raceOk } from "ef/race.js";   // Rennstrecke (seit Raycrr v0.12)
-import { download, loadText, autosave, loadStandard, STD_MAP, STD_FILE } from "ef/sceneio.js";
+import { download, loadText, autosave, loadStandard, holeText, STD_MAP, STD_FILE } from "ef/sceneio.js";
 import { inPoly, KINDS, textSprite } from "ef/airport.js";   // Flughäfen (seit v0.16)
 import { WATER_DEF, WATER_KEYS } from "ef/wasser.js";   // Wasserspiegel (seit v0.17.6)
 import { ImportUI } from "ef/importui.js";   /* Gelände-Import aus Höhenkarte + Biome-Maske (seit v0.19) */
@@ -442,7 +442,7 @@ export class Editor {
     else if (a === "import") this.root.querySelector("#ef-file").click();
     else if (a === "gload") {
       if (!confirmLite(t("fSure"))) return; const f = b.getAttribute("data-f");
-      fetch(f + (PR.stamp ? "?v=" + PR.stamp : "")).then((r) => { if (!r.ok) throw new Error(r.status); return r.text(); }).then((txt) => {
+      holeText(f + (PR.stamp ? "?v=" + PR.stamp : "")).then((txt) => {
         if (this.app.mode !== this) return; this.push();
         if (loadText(w, txt)) { w.std = STD_MAP;   /* bleibt beim nächsten Start erhalten */ this.selNone(); this.rebuildHandles(); this.panel(); autosave(w); const T = w.terrain; this.cam.x = 0; this.cam.z = 0; this.cam.dist = clamp(T.size * 0.6, 20, 700); this.app.toast(fmt(t("fLoaded"), { n: w.name })); }
         else { this.undo.pop(); this.app.toast(t("fBad")); }
@@ -654,12 +654,15 @@ export class Editor {
   }
   // ---------- Rückgängig ----------
   push() {   /* Rückgängig-Speicher (v0.18): höchstens 25 Schritte, bei großen Karten (16 MB) aber höchstens ≈ 80 MB (dann 5 Schritte), mindestens 3 */
-    this.undo.push(JSON.stringify(this.world.toJSON())); let sum = 0; this.undo.forEach((u) => { sum += u.length; });
-    while (this.undo.length > 25 || (this.undo.length > 3 && sum > 80e6)) sum -= this.undo.shift().length;
+    /* v0.30.2: Eintrag = { t: Map als Text, v: Pflanzen-Stand }. Sind die Pflanzen beim Zurückholen unverändert, werden sie nicht neu geladen. */
+    this.undo.push(this.snap()); let sum = 0; this.undo.forEach((u) => { sum += u.t.length; });
+    while (this.undo.length > 25 || (this.undo.length > 3 && sum > 80e6)) sum -= this.undo.shift().t.length;
     this.redo = [];
   }
-  doUndo() { if (!this.undo.length) return; this.redo.push(JSON.stringify(this.world.toJSON())); this.world.fromJSON(JSON.parse(this.undo.pop())); this.after(); }
-  doRedo() { if (!this.redo.length) return; this.undo.push(JSON.stringify(this.world.toJSON())); this.world.fromJSON(JSON.parse(this.redo.pop())); this.after(); }
+  snap() { return { t: this.world.toText(), v: this.world.veg.ver }; }
+  holen(u) { const gleich = u.v === this.world.veg.ver, o = JSON.parse(u.t); this.world.fromJSON(o, { keepVeg: gleich }); }
+  doUndo() { if (!this.undo.length) return; const u = this.undo.pop(); this.redo.push(this.snap()); this.holen(u); this.after(); }
+  doRedo() { if (!this.redo.length) return; const u = this.redo.pop(); this.undo.push(this.snap()); this.holen(u); this.after(); }
   after() { this.stAfter(); this.apNew = false; this.apDraw = null; this.apDrag = null; this.apSel = Math.min(this.apSel, this.world.airports.length - 1); this.gsel = null; this.hsel = null; this.hdrag = null; this.hmove = null; this.osel = null; this.odrag = null; if (!this.rd()) this.selNone(); else if (this.sel >= this.rd().pts.length) this.sel = -1; this.rebuildHandles(); this.panel(); autosave(this.world); }
   // ---------- Straße ----------
   // Auswahl: Straße sr, Punkt sel. Im Platzier-Modus ist der gewählte Punkt der Anker, von dem aus gebaut wird.

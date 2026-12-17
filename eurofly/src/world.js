@@ -142,7 +142,28 @@ export class World {
   }
   setEnv(o) { Object.assign(this.env, o || {}); this.engine.setEnv({ time: this.env.time, fog: this.env.fog, view: this.env.view }); this.water.set(this.env); this.terrain.waterU.value = this.env.wOn ? +this.env.wY || 0 : -1e9; }
   // Nach Änderungen an der Straße: Netz, Gelände-Einbettung, Pflanzen auf der Straße entfernen
-  roadChanged() { this.buildRoads(); this.terrain.recalc(); this.terrain.rebuild(); this.veg.clearRoad(); this.veg.refresh(true); }
+  roadChanged() {
+    /* v0.30.2: nur dort neu rechnen, wo sich eine Straße geändert hat (alter und neuer Kasten jeder geänderten Straße).
+       Vorher wurde bei jedem gesetzten Punkt das ganze Gelände aller Kacheln neu eingebettet und jede Pflanze geprüft (Hauptkarte: ~5 s je Klick). */
+    const alt = this._rs; this.buildRoads(); const neu = this.roadSig();
+    if (!alt) { this.terrain.recalc(); this.terrain.rebuild(); this.veg.clearRoad(); this.veg.refresh(false); return; }
+    const boxes = [], R = 20;
+    neu.forEach((v, r) => { const o = alt.get(r); if (o && o.s === v.s) return; if (v.bb) boxes.push(v.bb); if (o && o.bb) boxes.push(o.bb); });
+    alt.forEach((o, r) => { if (!neu.has(r) && o.bb) boxes.push(o.bb); });
+    /* überlappende Kästen zusammenlegen */
+    const B = boxes.map((b) => [b[0] - R, b[1] - R, b[2] + R, b[3] + R]);
+    for (let hit = true; hit;) { hit = false; for (let a = 0; a < B.length && !hit; a++) for (let c = a + 1; c < B.length && !hit; c++) { const P = B[a], Q = B[c]; if (P[0] <= Q[2] && Q[0] <= P[2] && P[1] <= Q[3] && Q[1] <= P[3]) { B[a] = [Math.min(P[0], Q[0]), Math.min(P[1], Q[1]), Math.max(P[2], Q[2]), Math.max(P[3], Q[3])]; B.splice(c, 1); hit = true; } } }
+    B.forEach((b) => { this.terrain.recalcWorld(b); this.veg.clearRoad(b); this.veg.markHeights(b[0], b[1], b[2], b[3]); });
+    this.veg.refresh(false);
+  }
+  /* Kennung und Kasten jeder Straße (für roadChanged) */
+  roadSig() { const m = new Map(); this.roads.forEach((r) => m.set(r, { s: JSON.stringify(r.toJSON()), bb: r.S.length > 1 && isFinite(r.bb[0]) ? r.bb.slice() : null })); this._rs = m; return m; }
+  /* Ganze Map als Text (v0.30.2): die Pflanzen (bei großen Maps 20+ MB) werden nur neu in Text gewandelt, wenn sie sich geändert haben */
+  toText() {
+    const o = this.toJSON(); if (!o.veg || !this.veg.instText) return JSON.stringify(o);
+    o.veg = Object.assign({}, o.veg, { inst: "@@EFVEGINST@@" });
+    return JSON.stringify(o).replace('"@@EFVEGINST@@"', () => this.veg.instText());
+  }
   terrainChanged(box) {
     if (box) { this.terrain.recalc(box[0], box[1], box[2], box[3]); this.terrain.rebuild(box[0], box[1], box[2], box[3]); }
     else { this.terrain.recalc(); this.terrain.rebuild(); }
@@ -169,12 +190,13 @@ export class World {
     this.roads.forEach((r) => { const TY = r.typ && TYPEN[r.typ]; if (!TY || !TY.mark) return; r.pts.forEach((p) => { if (dist(p.x, p.z) < 40) p.y = H + 0.15; }); });
     this.roadChanged(); this.bauten.dirty = true;
   }
-  rebuildAll() { this.veg.proc.reset(); this.zonePatches(); this.buildRoads(); this.terrain.recalc(); this.terrain.rebuild(); this.veg.rebuildGrid(); this.veg.refresh(true); this.setEnv(); this.bauten.dirty = true; }
+  rebuildAll() { this.veg.proc.reset(); this.zonePatches(); this.buildRoads(); this.roadSig(); this.terrain.recalc(); this.terrain.rebuild(); this.veg.refresh(true); this.setEnv(); this.bauten.dirty = true; }   /* v0.30.2: Pflanzen-Suchgitter hängt nicht am Gelände, kein Neuaufbau mehr (veg.fromJSON baut es) */
   update(dt) { this.ledT = (this.ledT || 0) + dt; ledTick(this.ledT); this.water.tick(dt, this.engine.camera.position); if (this.terrain.update) { const f = this.focus || this.engine.camera.position; this.terrain.update(f.x, f.z, this.env.view || 16000, !!this.allTiles, 6); }   /* Kachel-Netze nach Kamera (v0.20) */
     this.veg.update(dt, this.env.wind / 100, this.env.windDir); this.veg.cull(this.engine.camera.position); this.houses.forEach((h) => h.update(dt, this.sensor)); this.bauten.update(); this.objs.lod(this.engine.camera.position); }
   // road = Hauptstrecke (für ältere Versionen), roads = alle Straßen
   toJSON() { const rs = this.roads.filter((r) => r.pts.length > 1); return { v: 1, std: this.std || undefined, name: this.name, env: this.env, terrain: this.tiled ? undefined : this.terrain.toJSON(), welt: this.tiled ? this.terrain.toJSON() : undefined, road: this.road.toJSON(), roads: rs.map((r) => r.toJSON()), veg: this.veg.toJSON(), objs: this.objs.toJSON(), houses: this.houses.map((h) => houseOut(h.e)), bauten: this.bauten.count() ? this.bauten.toJSON() : undefined, airports: this.airports.length ? this.airports.map(airportOut) : undefined, stadt: this.stadt.isEmpty() ? undefined : this.stadt.toJSON(), race: raceOut(this.race) }; }
-  fromJSON(o) {
+  /* opt.keepVeg (v0.30.2, Rückgängig): von Hand gesetzte Pflanzen sind dieselben wie jetzt – nicht neu laden */
+  fromJSON(o, opt) {
     if (!o || (!o.terrain && !o.welt)) return false;
     // Map-Größe aus der Datei (seit v0.17.1). Alte Maps mit 4-m-Raster (auch kleinere aus v0.1) kommen wie bisher in die 1440-m-Fläche.
     if (o.welt) { this.toTiled(); if (!this.terrain.fromJSON(o.welt)) return false; }
@@ -186,7 +208,7 @@ export class World {
     this.setHouses(o.houses || []);
     this.setRoads(o.roads && o.roads.length ? o.roads : [o.road || { pts: [] }]);
     this.race = normRace(o.race); this.airports = (o.airports || []).map(normAirport); this.stadt.fromJSON(o.stadt);
-    this.bauten.fromJSON(o.bauten); this.veg.fromJSON(o.veg); this.objs.fromJSON(o.objs); this.rebuildAll(); return true;
+    this.bauten.fromJSON(o.bauten); this.veg.fromJSON(o.veg, { keepInst: !!(opt && opt.keepVeg), noRefresh: true }); this.objs.fromJSON(o.objs); this.rebuildAll(); return true;
   }
   // Gelände neu anlegen, wenn sich die Map-Größe ändert (seit v0.17.1). Alles andere greift immer über world.terrain zu.
   get tiled() { return this.terrain instanceof Welt; }

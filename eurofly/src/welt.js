@@ -44,6 +44,7 @@ export class Welt {
   paintAt(layer, x, z, r, smin, smax) { const T = this.tileAt(x, z); this.last = T; return T ? T.paintAt(layer, x, z, r, smin, smax) : [0, 0, 0, 0]; }
   boxToWorld(b) { return this.last ? this.last.boxToWorld(b) : [0, 0, 0, 0]; }
   recalc(a, b, c, d) { if (a === undefined) { this.tiles.forEach((t) => t.recalc()); return; } if (this.last) this.last.recalc(a, b, c, d); }
+  recalcWorld(b) { this.tilesFor(b[0], b[1], b[2], b[3]).forEach((t) => t.recalcWorld(b)); }   /* v0.30.2: Straße geändert → nur dieses Rechteck */
   rebuild(a, b, c, d) { if (a === undefined) { this.tiles.forEach((t) => t.rebuild()); return; } if (this.last) this.last.rebuild(a, b, c, d); }
   /* Flughafen-Detailflächen: jede Kachel bekommt die Rechtecke, die sie berühren (Flughäfen über eine Kachelgrenze werden dort geteilt) */
   setPatches(rects) { this.tiles.forEach((t) => { const h = t.size / 2; t.setPatches((rects || []).map((r) => [Math.max(r[0], t.ox - h), Math.max(r[1], t.oz - h), Math.min(r[2], t.ox + h), Math.min(r[3], t.oz + h)]).filter((r) => r[2] > r[0] && r[3] > r[1])); }); }
