@@ -1,4 +1,5 @@
 /* SkapeForm – Vollbild-Videoeditor im TikTok-Stil (9:16, dazu 16:9, 4:5 und 1:1 seit v0.21).
+   Seit v0.52: KI-Aufwertung (Real-ESRGAN über WebGPU) als Stufe im Restaurieren-Export.
    Seit v0.51: Restaurieren-Export als Extra-Option (mehrstufige Bildaufbereitung je Quellbild auf der Grafikkarte; der normale Export bleibt unverändert).
    Seit v0.5: Performance-Update (ruhigerer Tastenwechsel, kein Selbst-Springen mehr, schnellerer Export mit Block-Lesen und
    vorgestarteten Decodern je Schnitt) und Post Production (Bildbearbeitung für den ganzen Schnitt als GPU-Shader, auch im Export).
@@ -15,7 +16,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "0.51", OW = 1080, OH = 1920, MIN = 0.1, JF = 12;
+  var VERSION = "0.52", OW = 1080, OH = 1920, MIN = 0.1, JF = 12;
   var KEYC = ["#D9D6D0", "#E2621B", "#E3B83F", "#8DBF45", "#23A06A", "#2BB0B8", "#3B7FE0", "#8A6CF0", "#C452C8", "#E0457A"];
   var KEY_ORDER = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0], PAD_ORDER = [7, 8, 9, 4, 5, 6, 1, 2, 3, 0];
   var ANIMS = ["none", "turb", "judder", "punch", "shake"];
@@ -81,7 +82,12 @@
     rsH: L2("Restaurieren & aufwerten (Extra-Option)", "Restore & enhance (extra option)"),
     rsD: L2("Langsamerer Export, der schlechtes Material aufbereitet, bevor es in den Schnitt kommt: Blockkanten entlang des Rasters der Kompression glätten, Rauschen und Mückenrauschen kantenerhaltend entfernen, Flimmern über mehrere Bilder beruhigen, Farbstreifen (Banding) auflösen, Kanten ohne Lichthöfe nachschärfen, Mikrokontrast und Farbtiefe zurückholen. Animationen, Effekte und Post Production kommen danach wie gewohnt dazu. Der normale Export oben bleibt unverändert.", "Slower export that cleans up bad footage before it enters the cut: smooths block edges along the compression grid, removes noise and mosquito noise while keeping edges, calms flicker across frames, dissolves banding, re-sharpens edges without halos and brings back micro contrast and color depth. Animations, effects and post production are added afterwards as usual. The normal export above stays unchanged."),
     rsStr: L2("Stärke", "Strength"), rsTmp: L2("Flimmern über mehrere Bilder beruhigen", "Calm flicker across frames"),
-    rsGo: L2("Restaurieren & exportieren", "Restore & export"), rsWork: L2("Restaurieren: ", "Restoring: "), cancel: L2("Abbrechen", "Cancel"), close: L2("Schließen", "Close"),
+    rsGo: L2("Restaurieren & exportieren", "Restore & export"),
+    aiOn: L2("KI-Aufwertung (Real-ESRGAN)", "AI enhancement (Real-ESRGAN)"),
+    aiD: L2("Ein neuronales Netz rechnet jedes Bild neu und erfindet dabei glaubwürdige Details, saubere Kanten und Strukturen, wo die Kompression sie zerstört hat. Läuft auf deiner Grafikkarte (WebGPU) und ist deutlich langsamer als Echtzeit. Die Regler darüber wirken vorher als Vorbereitung, Stärke 0 schaltet sie ab.", "A neural network redraws every frame and invents believable detail, clean edges and texture where compression destroyed them. Runs on your graphics card (WebGPU) and is much slower than real time. The sliders above act before it as preparation; strength 0 turns them off."),
+    aiDen: L2("KI: Entrauschen", "AI: denoise"), aiQ: L2("KI-Qualität", "AI quality"), aiQ1: L2("Schnell", "Fast"), aiQ2: L2("Hoch (4× langsamer)", "High (4× slower)"),
+    aiNo: L2("Dieser Browser bietet kein WebGPU, die KI-Aufwertung ist hier nicht möglich (Chrome oder Edge aktuell nehmen).", "This browser offers no WebGPU, AI enhancement is not possible here (use a current Chrome or Edge)."),
+    aiLoad: L2("KI wird geladen …", "Loading AI …"), aiFail: L2("KI-Aufwertung nicht möglich, ohne KI exportiert:", "AI enhancement not possible, exported without AI:"), rsWork: L2("Restaurieren: ", "Restoring: "), cancel: L2("Abbrechen", "Cancel"), close: L2("Schließen", "Close"),
     working: L2("Bild {i} von {n} · {p} %", "Frame {i} of {n} · {p} %"), audio: L2("Ton wird gemischt …", "Mixing sound …"),
     done: L2("Fertig: {mb} MB, Download gestartet.", "Done: {mb} MB, download started."), failed: L2("Export fehlgeschlagen: {e}", "Export failed: {e}"),
     cancelled: L2("Export abgebrochen.", "Export cancelled."),
@@ -1284,6 +1290,8 @@
     try {
       await loadMuxer();
       var vcfg = await pickVideoCodec(fps); if (!vcfg) { expNote(t("noSupport")); return; }
+      var aiUsed = false;
+      if (rso && rso.ai) { expNote(t("aiLoad")); if (!(await aiInit(rso.den))) { rso.ai = false; extra.push(t("aiFail") + " " + (AI && AI.msg || "")); } }
       expNote(t("audio"));
       var audio = await mixAudio(D), acfg = audio ? await pickAudio() : null;
       if (!audio || !acfg) { audio = null; if (P.clipVol > 0 || P.music) extra.push(t("noAudio")); }
@@ -1361,7 +1369,14 @@
           } catch (e1) { fz.bad = true; Object.keys(segDec).forEach(function (k5) { try { segDec[k5].close(); } catch (e2) {} delete segDec[k5]; }); ev = null; }
         }
         if (!ev) { if (!jb.p) jb.p = acquire(jb.c, jb.st); h = await jb.p; ev = h.el; sw = ev.videoWidth; sh = ev.videoHeight; }
-        if (rso && sw) { var rsc = rsApply(ev, sw, sh, jb.g.id, { str: rso.str, temporal: rso.temporal, n: i }); if (rsc) ev = rsc; }
+        if (rso && sw) {
+          if (rso.str > 0) { var rsc = rsApply(ev, sw, sh, jb.g.id, { str: rso.str, temporal: rso.temporal, n: i }); if (rsc) ev = rsc; }
+          if (rso.ai) {   /* KI rechnet auf der Größe, die das Bild im Export später hat (Schnell) bzw. doppelt so groß (Hoch), geteilt durch 4 */
+            var kd = (jb.g.fit === "fit" ? Math.min(OW / sw, OH / sh) : Math.max(OW / sw, OH / sh)) * rso.q / 4, Wi = Math.max(16, Math.round(sw * kd)), Hi = Math.max(16, Math.round(sh * kd));
+            var cap = window.SF_AICAP || 1.2e6; if (Wi * Hi > cap) { var scl = Math.sqrt(cap / (Wi * Hi)); Wi = Math.round(Wi * scl); Hi = Math.round(Hi * scl); }
+            try { var aic = aiRun(ev, sw, sh, Wi, Hi); if (aic) { ev = aic; sw = aic.width; sh = aic.height; aiUsed = true; } } catch (eA) { rso.ai = false; extra.push(t("aiFail") + " " + ((eA && eA.message) || eA)); }
+          }
+        }
         x.fillStyle = "#000"; x.fillRect(0, 0, OW, OH);
         if (sw) drawSeg(x, OW, OH, ev, sw, sh, jb.g, jb.tt, null);
         drawFx(x, OW, OH, fxActive(jb.T, true), jb.T);
@@ -1369,8 +1384,9 @@
         if (h) h.busy = false;
         var vf = new VideoFrame(cv, { timestamp: Math.round(i * us), duration: Math.round(us) });
         venc.encode(vf, { keyFrame: i % fps === 0 }); vf.close();
+        if (aiUsed && AI && AI.dev) await AI.dev.queue.onSubmittedWorkDone();
         while (venc.encodeQueueSize > 8) await new Promise(function (r2) { setTimeout(r2, 3); });
-        if (i % 5 === 0) expNote((rso ? t("rsWork") : "") + fmt(t("working"), { i: i + 1, n: n, p: Math.round(i / n * 100) }));
+        if (i % 5 === 0 || aiUsed) expNote((rso ? t("rsWork") : "") + fmt(t("working"), { i: i + 1, n: n, p: Math.round(i / n * 100) }));
       }
       if (encErr) throw encErr;
       if (cancelReq || !V) { venc.close(); expNote(t("cancelled")); return; }
@@ -1505,6 +1521,126 @@
     }
     pass(o.fin, cur.t, null, function (u) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, T.s1.t); gl.uniform1i(u.B, 1); gl.activeTexture(gl.TEXTURE0); gl.uniform1f(u.seed, (opt.n || 0) % 997); });
     return o.cv;
+  }
+
+  // ---------- KI-Aufwertung im Restaurieren-Export (seit v0.52) ----------
+  /* Real-ESRGAN „realesr-general-x4v3“ (SRVGGNetCompact, BSD-3, Xintao Wang) als WebGPU-Rechnung im Browser.
+     Netz: Faltung 3→64, 32 × (Faltung 64→64 + PReLU), Faltung 64→48, Pixel-Shuffle ×4, plus das ×4 vergrößerte Eingangsbild.
+     Gewichte: skapeform-ai/realesr-general-x4v3.bin (float16, erst x4v3, dann die Entrausch-Variante wdn). Der Entrausch-Regler
+     mischt beide wie im Original (Gewichte = (1 − e) · x4v3 + e · wdn). Gerechnet wird in Streifen mit 36 Zeilen Überlappung,
+     damit große Bilder in die Speichergrenzen der Grafikkarte passen; die Ränder der Streifen sind dadurch exakt. */
+  var AI = null, AI_HALO = 36, AI_URL = "skapeform-ai/realesr-general-x4v3.bin";
+  var AI_LAYERS = (function () {
+    var L = [], off = 0, ci = 3;
+    for (var i = 0; i < 34; i++) {
+      var co = i === 33 ? 48 : 64, l = { ci: ci, co: co, w: off }; off += co * ci * 9; l.b = off; off += co;
+      if (i < 33) { l.a = off; off += co; } else l.a = 0;
+      L.push(l); ci = co;
+    }
+    L.n = off; return L;
+  })();
+  var AI_CONV = "struct P{W:u32,H:u32,CI:u32,CO:u32,wo:u32,bo:u32,ao:u32,act:u32};" +
+    "@group(0)@binding(0)var<uniform>p:P;@group(0)@binding(1)var<storage,read>wt:array<f32>;@group(0)@binding(2)var<storage,read>src:array<f32>;@group(0)@binding(3)var<storage,read_write>dst:array<f32>;" +
+    "var<workgroup>tile:array<f32,2592>;var<workgroup>wsh:array<f32,1152>;" +
+    "@compute @workgroup_size(16,16,1)fn main(@builtin(global_invocation_id)g:vec3u,@builtin(local_invocation_id)l:vec3u,@builtin(workgroup_id)wg:vec3u,@builtin(local_invocation_index)li:u32){" +
+    "let co0=wg.z*16u;let ox=i32(wg.x*16u)-1;let oy=i32(wg.y*16u)-1;let WH=p.W*p.H;var acc:array<f32,16>;for(var k=0u;k<16u;k++){acc[k]=0.0;}" +
+    "for(var c0=0u;c0<p.CI;c0+=8u){let nc=min(8u,p.CI-c0);" +
+    "for(var i=li;i<2592u;i+=256u){let c=i/324u;let r=i%324u;let sx=ox+i32(r%18u);let sy=oy+i32(r/18u);var v=0.0;" +
+    "if(c<nc&&sx>=0&&sy>=0&&sx<i32(p.W)&&sy<i32(p.H)){v=src[(c0+c)*WH+u32(sy)*p.W+u32(sx)];}tile[i]=v;}" +
+    "for(var i=li;i<1152u;i+=256u){let co=i/72u;let r=i%72u;let c=r/9u;let t=r%9u;var v=0.0;" +
+    "if(co0+co<p.CO&&c<nc){v=wt[p.wo+((co0+co)*p.CI+c0+c)*9u+t];}wsh[i]=v;}" +
+    "workgroupBarrier();" +
+    "for(var c=0u;c<nc;c++){for(var t=0u;t<9u;t++){let v=tile[c*324u+(l.y+t/3u)*18u+l.x+t%3u];let wb=c*9u+t;" +
+    "for(var k=0u;k<16u;k++){acc[k]+=v*wsh[k*72u+wb];}}}" +
+    "workgroupBarrier();}" +
+    "if(g.x<p.W&&g.y<p.H){for(var k=0u;k<16u;k++){let co=co0+k;if(co<p.CO){var o=acc[k]+wt[p.bo+co];if(p.act==1u&&o<0.0){o=o*wt[p.ao+co];}dst[co*WH+g.y*p.W+g.x]=o;}}}}";
+  var AI_PREP = "struct Q{W:u32,H:u32,r0:u32,Hin:u32,Win:u32,n:u32,a:u32,b:u32};" +
+    "@group(0)@binding(0)var<uniform>q:Q;@group(0)@binding(1)var tx:texture_2d<f32>;@group(0)@binding(2)var sm:sampler;@group(0)@binding(3)var<storage,read_write>dst:array<f32>;" +
+    "@compute @workgroup_size(16,16,1)fn main(@builtin(global_invocation_id)g:vec3u){if(g.x>=q.W||g.y>=q.H){return;}" +
+    "let Y=f32(q.r0+g.y);let X=f32(g.x);var c=vec3f(0.0);let n=f32(q.n);" +
+    "for(var j=0u;j<q.n;j++){for(var i=0u;i<q.n;i++){let uv=vec2f((X+(f32(i)+0.5)/n)/f32(q.Win),(Y+(f32(j)+0.5)/n)/f32(q.Hin));c+=textureSampleLevel(tx,sm,uv,0.0).rgb;}}" +
+    "c/=n*n;let WH=q.W*q.H;let o=g.y*q.W+g.x;dst[o]=c.r;dst[WH+o]=c.g;dst[2u*WH+o]=c.b;}";
+  var AI_POST = "struct R{W:u32,H:u32,y0:u32,y1:u32,r0:u32,a:u32,b:u32,c:u32};" +
+    "@group(0)@binding(0)var<uniform>r:R;@group(0)@binding(1)var<storage,read>f:array<f32>;@group(0)@binding(2)var<storage,read>inp:array<f32>;@group(0)@binding(3)var out:texture_storage_2d<rgba8unorm,write>;" +
+    "@compute @workgroup_size(16,16,1)fn main(@builtin(global_invocation_id)g:vec3u){let X=g.x;let Yl=g.y+r.y0*4u;if(X>=r.W*4u||Yl>=r.y1*4u){return;}" +
+    "let ix=X/4u;let iy=Yl/4u;let WH=r.W*r.H;let o=iy*r.W+ix;let s=(Yl%4u)*4u+X%4u;var c=vec3f(0.0);" +
+    "for(var ch=0u;ch<3u;ch++){c[ch]=f[(ch*16u+s)*WH+o]+inp[ch*WH+o];}" +
+    "textureStore(out,vec2u(X,(r.r0+iy)*4u+Yl%4u),vec4f(clamp(c,vec3f(0.0),vec3f(1.0)),1.0));}";
+  var AI_BLIT = "@group(0)@binding(0)var tx:texture_2d<f32>;@group(0)@binding(1)var sm:sampler;struct O{@builtin(position)p:vec4f,@location(0)uv:vec2f};" +
+    "@vertex fn vs(@builtin(vertex_index)i:u32)->O{var P=array<vec2f,3>(vec2f(-1.,-1.),vec2f(3.,-1.),vec2f(-1.,3.));var o:O;o.p=vec4f(P[i],0.,1.);o.uv=vec2f((P[i].x+1.)*.5,1.-(P[i].y+1.)*.5);return o;}" +
+    "@fragment fn fs(i:O)->@location(0)vec4f{return textureSampleLevel(tx,sm,i.uv,0.0);}";
+  function f16(h) { var s = (h & 0x8000) ? -1 : 1, e = (h >> 10) & 31, m = h & 1023; return e === 0 ? s * m * 5.960464477539063e-8 : e === 31 ? (m ? NaN : s * Infinity) : s * Math.pow(2, e - 15) * (1 + m / 1024); }
+  async function aiInit(den) {
+    if (AI && AI.err) return null;
+    try {
+      if (!AI) {
+        if (!navigator.gpu) throw new Error("WebGPU");
+        var ad = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" }); if (!ad) throw new Error("WebGPU");
+        var lim = ad.limits, dev = await ad.requestDevice({ requiredLimits: { maxStorageBufferBindingSize: lim.maxStorageBufferBindingSize, maxBufferSize: lim.maxBufferSize } });
+        var res = await fetch(AI_URL); if (!res.ok) throw new Error(AI_URL);
+        var u16 = new Uint16Array(await res.arrayBuffer()); if (u16.length !== AI_LAYERS.n * 2) throw new Error("weights");
+        var A = { dev: dev, raw: u16, den: -1, maxB: Math.min(lim.maxStorageBufferBindingSize, lim.maxBufferSize) };
+        var cp = function (code) { var m = dev.createShaderModule({ code: code }); return dev.createComputePipeline({ layout: "auto", compute: { module: m, entryPoint: "main" } }); };
+        A.conv = cp(AI_CONV); A.prep = cp(AI_PREP); A.post = cp(AI_POST);
+        var bm = dev.createShaderModule({ code: AI_BLIT }); A.fmt = navigator.gpu.getPreferredCanvasFormat();
+        A.blit = dev.createRenderPipeline({ layout: "auto", vertex: { module: bm, entryPoint: "vs" }, fragment: { module: bm, entryPoint: "fs", targets: [{ format: A.fmt }] }, primitive: { topology: "triangle-list" } });
+        A.smp = dev.createSampler({ magFilter: "linear", minFilter: "linear" });
+        A.wbuf = dev.createBuffer({ size: AI_LAYERS.n * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+        A.ubuf = []; for (var i = 0; i < 36; i++) A.ubuf.push(dev.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
+        A.gcv = canvasEl(4, 4); A.ctx = A.gcv.getContext("webgpu"); A.ctx.configure({ device: dev, format: A.fmt, alphaMode: "opaque" });
+        A.out2 = canvasEl(4, 4); A.ox = A.out2.getContext("2d");
+        dev.lost.then(function () { if (AI) AI.err = true; });
+        AI = A;
+      }
+      if (Math.abs(AI.den - den) > 1e-4) {                     /* Entrausch-Mischung wie im Original: (1 − e) · x4v3 + e · wdn */
+        var n = AI_LAYERS.n, f = new Float32Array(n), r = AI.raw;
+        for (var k = 0; k < n; k++) f[k] = (1 - den) * f16(r[k]) + den * f16(r[n + k]);
+        AI.dev.queue.writeBuffer(AI.wbuf, 0, f); AI.den = den;
+      }
+      return AI;
+    } catch (e) { AI = { err: true, msg: (e && e.message) || String(e) }; return null; }
+  }
+  function aiAlloc(A, Win, Hin, sw, sh) {
+    if (A.Win === Win && A.Hin === Hin && A.sw === sw && A.sh === sh) return;
+    var dev = A.dev;
+    ["inp", "fa", "fb", "src", "out"].forEach(function (k) { if (A[k]) A[k].destroy(); });
+    var rows = Math.floor(A.maxB / (64 * Win * 4)) - 2 * AI_HALO; if (rows < 16) throw new Error("zu breit");
+    A.rows = Math.min(Hin, rows); A.HS = Math.min(Hin, A.rows + 2 * AI_HALO);
+    A.inp = dev.createBuffer({ size: 3 * Win * A.HS * 4, usage: GPUBufferUsage.STORAGE });
+    A.fa = dev.createBuffer({ size: 64 * Win * A.HS * 4, usage: GPUBufferUsage.STORAGE });
+    A.fb = dev.createBuffer({ size: 64 * Win * A.HS * 4, usage: GPUBufferUsage.STORAGE });
+    A.src = dev.createTexture({ size: [sw, sh], format: "rgba8unorm", usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
+    A.out = dev.createTexture({ size: [Win * 4, Hin * 4], format: "rgba8unorm", usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
+    A.Win = Win; A.Hin = Hin; A.sw = sw; A.sh = sh;
+    var bg = function (pl, ents) { return dev.createBindGroup({ layout: pl.getBindGroupLayout(0), entries: ents.map(function (r, i) { return { binding: i, resource: r }; }) }); };
+    A.bConv = AI_LAYERS.map(function (l, i) { var s = i === 0 ? A.inp : i % 2 ? A.fa : A.fb, d = i % 2 ? A.fb : A.fa; return bg(A.conv, [{ buffer: A.ubuf[i] }, { buffer: A.wbuf }, { buffer: s }, { buffer: d }]); });
+    A.bPrep = bg(A.prep, [{ buffer: A.ubuf[34] }, A.src.createView(), A.smp, { buffer: A.inp }]);
+    A.bPost = bg(A.post, [{ buffer: A.ubuf[35] }, { buffer: A.fb }, { buffer: A.inp }, A.out.createView()]);
+    A.bBlit = bg(A.blit, [A.out.createView(), A.smp]);
+    A.gcv.width = Win * 4; A.gcv.height = Hin * 4; A.out2.width = Win * 4; A.out2.height = Hin * 4;
+  }
+  /* Rechnet ein Quellbild (Canvas, VideoFrame oder Video in sw × sh) auf Win × Hin verkleinert durch das Netz und gibt eine Canvas in 4 × Win × 4 × Hin zurück. */
+  function aiRun(src, sw, sh, Win, Hin) {
+    var A = AI; if (!A || A.err) return null;
+    aiAlloc(A, Win, Hin, sw, sh);
+    var dev = A.dev, q = dev.queue, n = Math.max(1, Math.min(4, Math.round(sw / Win)));
+    q.copyExternalImageToTexture({ source: src }, { texture: A.src }, [sw, sh]);
+    for (var y0 = 0; y0 < Hin; y0 += A.rows) {
+      var y1 = Math.min(Hin, y0 + A.rows), r0 = Math.max(0, y0 - AI_HALO), r1 = Math.min(Hin, y1 + AI_HALO), H = r1 - r0;
+      q.writeBuffer(A.ubuf[34], 0, new Uint32Array([Win, H, r0, Hin, Win, n, 0, 0]));
+      AI_LAYERS.forEach(function (l, i) { q.writeBuffer(A.ubuf[i], 0, new Uint32Array([Win, H, l.ci, l.co, l.w, l.b, l.a, i < 33 ? 1 : 0])); });
+      q.writeBuffer(A.ubuf[35], 0, new Uint32Array([Win, H, y0 - r0, y1 - r0, r0, 0, 0, 0]));
+      var enc = dev.createCommandEncoder(), ps = enc.beginComputePass();
+      ps.setPipeline(A.prep); ps.setBindGroup(0, A.bPrep); ps.dispatchWorkgroups(Math.ceil(Win / 16), Math.ceil(H / 16));
+      ps.setPipeline(A.conv);
+      for (var i = 0; i < AI_LAYERS.length; i++) { ps.setBindGroup(0, A.bConv[i]); ps.dispatchWorkgroups(Math.ceil(Win / 16), Math.ceil(H / 16), Math.ceil(AI_LAYERS[i].co / 16)); }
+      ps.setPipeline(A.post); ps.setBindGroup(0, A.bPost); ps.dispatchWorkgroups(Math.ceil(Win * 4 / 16), Math.ceil((y1 - y0) * 4 / 16));
+      ps.end(); q.submit([enc.finish()]);
+    }
+    var e2 = dev.createCommandEncoder(), rp = e2.beginRenderPass({ colorAttachments: [{ view: A.ctx.getCurrentTexture().createView(), loadOp: "clear", storeOp: "store", clearValue: { r: 0, g: 0, b: 0, a: 1 } }] });
+    rp.setPipeline(A.blit); rp.setBindGroup(0, A.bBlit); rp.draw(3); rp.end(); q.submit([e2.finish()]);
+    A.ox.drawImage(A.gcv, 0, 0);                          /* im selben Schritt in eine normale Canvas kopieren */
+    return A.out2;
   }
 
   // ---------- Post Production (seit v0.5) ----------
@@ -1703,6 +1839,7 @@
     ".sf-ppg{margin-top:14px;padding-top:10px;border-top:1.5px solid rgba(20,20,20,.18)}.sf-ppg h4{margin:0;font:700 11px var(--f-body,sans-serif);letter-spacing:.1em;text-transform:uppercase}" +
     ".sf button[data-a=pp][aria-pressed=true]{background:var(--sfg)}" +
     ".sf.lay-hoch .sf-pp{grid-row:2/4}" +
+    ".sf-ai{margin-top:10px;padding-top:10px;border-top:1.5px solid rgba(20,20,20,.18)}" +
     ".sf-rsx{margin-top:6px;padding:12px 14px;border:1.5px solid var(--sfl);border-radius:12px;background:var(--sfbg)}.sf-rsx h4{margin:0 0 6px;font-size:14px}" +
     ".sf-modal{position:absolute;inset:0;z-index:300;background:rgba(20,20,20,.42);display:grid;place-items:center}" +
     ".sf-box{width:min(560px,calc(100% - 32px));max-height:calc(100% - 40px);overflow-y:auto;background:var(--sfp);border:1.5px solid var(--sfl);border-radius:16px;padding:22px 24px;display:flex;flex-direction:column;gap:12px;box-shadow:0 20px 60px rgba(20,20,20,.3)}" +
@@ -2202,7 +2339,7 @@
     else if (a === "fill-p" || a === "fit-p") { if (selSeg()) { pushUndo(); setSelProp("fit", a === "fit-p" ? "fit" : "fill"); } }
     else if (a === "toall") { var s = selSeg(); if (s) { pushUndo(); P.segs.forEach(function (g) { g.anim = s.anim; g.as = s.as; g.ad = s.ad; g.fit = s.fit; }); } }
     else if (a === "exp-go") { var f = V.root.querySelector('input[name="sf-fps"]:checked'); doExport(f ? +f.value : 30); }
-    else if (a === "exp-rs") { var f2 = V.root.querySelector('input[name="sf-fps"]:checked'); doExport(f2 ? +f2.value : 30, { str: V.rsStr != null ? V.rsStr : 0.7, temporal: V.rsTmp !== false }); }
+    else if (a === "exp-rs") { var f2 = V.root.querySelector('input[name="sf-fps"]:checked'); doExport(f2 ? +f2.value : 30, { str: V.rsStr != null ? V.rsStr : 0.7, temporal: V.rsTmp !== false, ai: !!navigator.gpu && V.aiOn !== false, den: V.aiDen != null ? V.aiDen : 0.5, q: V.aiQ || 2 }); }
     else if (a === "exp-cancel") { if (V.exporting) cancelReq = true; else closeModal(); }
     else if (a === "close") closeModal();
   }
@@ -2213,6 +2350,9 @@
     if (id === "sf-pp-on") { P.pp.on = e.target.checked; return; }
     if (id === "sf-rs-str") { V.rsStr = v / 100; r.querySelector("#sf-rs-str-v").textContent = v + " %"; return; }
     if (id === "sf-rs-tmp") { V.rsTmp = e.target.checked; return; }
+    if (id === "sf-ai-on") { V.aiOn = e.target.checked; return; }
+    if (id === "sf-ai-den") { V.aiDen = v / 100; r.querySelector("#sf-ai-den-v").textContent = v + " %"; return; }
+    if (e.target.name === "sf-ai-q") { V.aiQ = +e.target.value; return; }
     var fs = e.target.getAttribute && e.target.getAttribute("data-fxs");
     if (fs) {
       var pr = fs.split(":"), c = fxCtl(pr[0], pr[1]), S3 = fxSet(pr[0]);
@@ -2238,6 +2378,8 @@
     else if (id === "sf-mfile" && e.target.files[0]) { loadMusic(e.target.files[0]); e.target.value = ""; }
     else if (id === "sf-pp-on") P.pp.on = e.target.checked;
     else if (id === "sf-rs-tmp") V.rsTmp = e.target.checked;
+    else if (id === "sf-ai-on") V.aiOn = e.target.checked;
+    else if (e.target.name === "sf-ai-q") V.aiQ = +e.target.value;
     else if (id === "sf-lanim") P.live.anim = e.target.value;
     else if (id === "sf-anim") { if (selSeg()) { pushUndo(); setSelProp("anim", e.target.value); } }
     else if (id === "sf-astr" || id === "sf-adur") V.sliderUndo = false;
@@ -2318,6 +2460,11 @@
       "</div>" + (ex ? "" : '<div class="sf-rsx"><h4>' + t("rsH") + '</h4><p class="sf-desc">' + t("rsD") + "</p>" +
         '<div class="sf-row"><label for="sf-rs-str">' + t("rsStr") + ' <span id="sf-rs-str-v">' + Math.round((V.rsStr != null ? V.rsStr : 0.7) * 100) + ' %</span></label><input type="range" id="sf-rs-str" min="0" max="100" step="5" value="' + Math.round((V.rsStr != null ? V.rsStr : 0.7) * 100) + '"></div>' +
         '<label class="sf-chk"><input type="checkbox" id="sf-rs-tmp"' + (V.rsTmp === false ? "" : " checked") + "> " + t("rsTmp") + "</label>" +
+        '<div class="sf-ai"><label class="sf-chk"><input type="checkbox" id="sf-ai-on"' + (navigator.gpu ? (V.aiOn === false ? "" : " checked") : " disabled") + "> <b>" + t("aiOn") + "</b></label>" +
+          '<p class="sf-desc" style="margin-top:6px">' + (navigator.gpu ? t("aiD") : t("aiNo")) + "</p>" +
+          (navigator.gpu ? '<div class="sf-row"><label for="sf-ai-den">' + t("aiDen") + ' <span id="sf-ai-den-v">' + Math.round((V.aiDen != null ? V.aiDen : 0.5) * 100) + ' %</span></label><input type="range" id="sf-ai-den" min="0" max="100" step="5" value="' + Math.round((V.aiDen != null ? V.aiDen : 0.5) * 100) + '"></div>' +
+          '<div class="sf-btns sf-sw" style="margin-top:8px;align-items:center"><span style="font-weight:700;font-size:12px;margin-right:8px">' + t("aiQ") + "</span>" +
+          [[1, "aiQ1"], [2, "aiQ2"]].map(function (o2) { return '<label style="display:flex;align-items:center;gap:4px;margin-right:10px;font-weight:600;font-size:12px"><input type="radio" name="sf-ai-q" value="' + o2[0] + '"' + ((V.aiQ || 2) === o2[0] ? " checked" : "") + "> " + t(o2[1]) + "</label>"; }).join("") + "</div>" : "") + "</div>" +
         '<div class="sf-btns" style="margin-top:10px"><button type="button" class="pri" data-a="exp-rs"' + (D ? "" : " disabled") + ">" + t("rsGo") + "</button></div></div>") +
       '<div class="sf-btns">' +
       '<button type="button" data-a="exp-cancel">' + (ex ? t("cancel") : t("close")) + "</button></div></div>";
@@ -2384,5 +2531,5 @@
     }
   }
 
-  window.SkapeForm = { mount: mount, unmount: unmount, _debug: function () { return { P: P, REC: REC, PL: PL, liveHit: liveHit, stopPlay: stopPlay, startPlay: startPlay, insertClip: insertClip, splitAt: splitAt, doExport: doExport, mp4Info: mp4Info, mkFast: mkFast, fxActive: fxActive, total: total, clock: clock, assign: assign }; } };
+  window.SkapeForm = { mount: mount, unmount: unmount, _debug: function () { return { aiInit: aiInit, aiRun: aiRun, AI: function () { return AI; }, P: P, REC: REC, PL: PL, liveHit: liveHit, stopPlay: stopPlay, startPlay: startPlay, insertClip: insertClip, splitAt: splitAt, doExport: doExport, mp4Info: mp4Info, mkFast: mkFast, fxActive: fxActive, total: total, clock: clock, assign: assign }; } };
 })();
