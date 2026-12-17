@@ -1,11 +1,11 @@
-/* EZ Crop 0.5 – Videos im Browser auf 9:16, 4:5 oder 1:1 zuschneiden, Crop-Fahrt live per Maus aufnehmen. Für Color Space.
+/* EZ Crop 0.51 – Videos im Browser auf 9:16, 4:5 oder 1:1 zuschneiden, Crop-Fahrt live per Maus aufnehmen. Für Color Space.
    Einbindung: ezcrop.js per script-Tag laden, dann EzCrop.mount(element, "de" | "en") und EzCrop.unmount().
    Für den Export wird mp4-muxer.js (MIT) aus demselben Ordner nachgeladen. Videos verlassen nie das Gerät.
    Seit v0.5: Look wie WeFX (eigenes Farbschema über body.ez-theme) und optionale KI-Aufwertung im Export (Real-ESRGAN über esrgan.js, WebGPU). */
 (function () {
   "use strict";
 
-  var VERSION = "0.5", FPS = 30, BITRATE = 40000000;   // hohe Bitrate: Export ist Zwischenmaterial fürs Schnittprogramm
+  var VERSION = "0.51", FPS = 30, BITRATE = 40000000;   // hohe Bitrate: Export ist Zwischenmaterial fürs Schnittprogramm
   // TikTok-Variante: fertige Datei zum direkten Hochladen. Mäßige, gleichmäßige Bitrate, damit TikTok möglichst schonend neu kodiert
   var TT_BR30 = 12000000, TT_BR60 = 15000000, TT_HFR = 47;   // ab 47 Bilder/s in der Quelle (50, 59,94, 60) wird mit 60 exportiert
   // Formate: Seitenverhältnis und Full-HD-Ausgabe (Breite immer 1080)
@@ -110,7 +110,7 @@
   // Aufnahme: ersetzt nur die Keyframes zwischen dem letzten aufgenommenen Zeitpunkt und jetzt
   // Start- und Endpunkt des Exports (Sekunden). null = Anfang bzw. Ende des Videos
   function rngA() { return E.inP != null ? E.inP : 0; }
-  function rngB() { return E.outP != null ? E.outP : E.dur; }
+  function rngB() { return E.outP != null ? Math.min(E.outP, E.dur) : E.dur; }
   function setIn(tm) { tm = clamp(tm, 0, E.dur); if (E.outP != null && tm > E.outP - 0.1) E.outP = null; E.inP = tm < 0.05 ? null : tm; keysSig = ""; updateSide(); }
   function setOut(tm) { tm = clamp(tm, 0, E.dur); if (E.inP != null && tm < E.inP + 0.1) E.inP = null; E.outP = tm > E.dur - 0.05 ? null : tm; keysSig = ""; updateSide(); }
   function recordKey(tm, c) {
@@ -186,6 +186,9 @@
     E.dur = vid.duration || 0; E.vw = vid.videoWidth; E.vh = vid.videoHeight;
     if (!E.vw) { note(t("bad")); return; }
     var ed = E;
+    /* v0.51: Ist die Tonspur länger als das Bild, meldet der Player die längere Dauer. Dann endet die Arbeitsdauer am letzten echten Videobild,
+       sonst hätte der Export am Ende ein Standbild (Ton läuft weiter, Bild steht). */
+    if (!ed.vEndTried) { ed.vEndTried = true; mp4Index(ed.file).then(function (ix) { var ve = ix ? videoEnd(ix) : 0; if (E === ed && ve > 0.2 && ve < ed.dur - 0.02) { ed.vEnd = ve; ed.dur = ve; if (ed.outP != null && ed.outP > ve) ed.outP = null; if (ed.inP != null && ed.inP > ve - 0.1) ed.inP = null; keysSig = ""; updateSide(); } }, function () {}); }
     if (!ed.fpsTried) { ed.fpsTried = true; probeFps(ed.file).then(function (f) { if (E === ed && f) { ed.fps = f; updateSide(); } else if (E === ed) measureFps(vid, ed); }); }
     layout(); updateSide();
   }
@@ -420,6 +423,13 @@
     }
     return { v: { codec: codec, desc: desc, cw: cw, ch: chh, rot: vt.rot, samples: samples }, a: aud };
   }
+  // Ende der Videospur: letzte Anzeigezeit plus eine Bilddauer (in Sekunden), 0 wenn unbekannt
+  function videoEnd(ix) {
+    var p = ix.v.samples.map(function (q) { return q.pts; }).sort(function (a, b) { return a - b; });
+    if (p.length < 2) return 0;
+    var d = [], i; for (i = Math.max(1, p.length - 30); i < p.length; i++) d.push(p[i] - p[i - 1]); d.sort(function (a, b) { return a - b; });
+    return (p[p.length - 1] + Math.max(1000, d[d.length >> 1])) / 1e6;
+  }
   // Datei in großen Stücken lesen statt Probe für Probe (Proben liegen meist hintereinander)
   function chunkReader(file) {
     var buf = null, b0 = 0, b1 = 0, WIN = 16 * 1048576;
@@ -562,7 +572,9 @@
       venc.configure(vcfg);
       var cv = document.createElement("canvas"); cv.width = OW; cv.height = OH;
       var x = cv.getContext("2d", { alpha: false, desynchronized: true }); x.imageSmoothingQuality = "high";
-      var T0 = rngA(), T1 = rngB(), D = Math.max(1 / FR, T1 - T0);   // nur der Bereich zwischen Start- und Endpunkt
+      var T0 = rngA(), T1 = rngB();   // nur der Bereich zwischen Start- und Endpunkt
+      if (ix) { var vEnd = videoEnd(ix); if (vEnd > 0.2 && T1 > vEnd) T1 = vEnd; }   /* v0.51: nie über das letzte echte Videobild hinaus (sonst Standbild am Ende) */
+      var D = Math.max(1 / FR, T1 - T0);
       /* KI (v0.5): Ausschnitt erst in Win × Hin zeichnen, das Netz vergrößert ×4, dann auf die Ausgabegröße.
          Win folgt der echten Pixelbreite des größten Rahmens (nicht unter Ausgabe ÷ 4, nicht über Ausgabe ÷ 4 × Qualität). */
       var useAI = false, Win = 0, Hin = 0, c1 = null, x1 = null;
