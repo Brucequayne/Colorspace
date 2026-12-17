@@ -1,4 +1,5 @@
 /* SkapeForm – Vollbild-Videoeditor im TikTok-Stil (9:16, dazu 16:9, 4:5 und 1:1 seit v0.21).
+   Seit v0.51: Restaurieren-Export als Extra-Option (mehrstufige Bildaufbereitung je Quellbild auf der Grafikkarte; der normale Export bleibt unverändert).
    Seit v0.5: Performance-Update (ruhigerer Tastenwechsel, kein Selbst-Springen mehr, schnellerer Export mit Block-Lesen und
    vorgestarteten Decodern je Schnitt) und Post Production (Bildbearbeitung für den ganzen Schnitt als GPU-Shader, auch im Export).
    Seit v0.42: Export als Pipeline (mehrere Decoder parallel, bessere CPU-Auslastung).
@@ -14,7 +15,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "0.5", OW = 1080, OH = 1920, MIN = 0.1, JF = 12;
+  var VERSION = "0.51", OW = 1080, OH = 1920, MIN = 0.1, JF = 12;
   var KEYC = ["#D9D6D0", "#E2621B", "#E3B83F", "#8DBF45", "#23A06A", "#2BB0B8", "#3B7FE0", "#8A6CF0", "#C452C8", "#E0457A"];
   var KEY_ORDER = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0], PAD_ORDER = [7, 8, 9, 4, 5, 6, 1, 2, 3, 0];
   var ANIMS = ["none", "turb", "judder", "punch", "shake"];
@@ -76,7 +77,11 @@
     speedSet: L2("Tempo {v}: alle Clips laufen jetzt in diesem Tempo, die Timeline ist entsprechend länger oder kürzer.", "Speed {v}: all clips now play at this speed, the timeline is longer or shorter accordingly."),
     ratioT: L2("Bildformat: 9:16 Hochkant (TikTok, Reels), 16:9 Querformat (YouTube), 4:5 (Instagram-Feed), 1:1 Quadrat. Gilt für Vorschau und Export.", "Aspect ratio: 9:16 portrait (TikTok, Reels), 16:9 landscape (YouTube), 4:5 (Instagram feed), 1:1 square. Applies to preview and export."),
     fps: L2("Bilder pro Sekunde", "Frames per second"),
-    expGo: L2("Export starten", "Start export"), cancel: L2("Abbrechen", "Cancel"), close: L2("Schließen", "Close"),
+    expGo: L2("Export starten", "Start export"),
+    rsH: L2("Restaurieren & aufwerten (Extra-Option)", "Restore & enhance (extra option)"),
+    rsD: L2("Langsamerer Export, der schlechtes Material aufbereitet, bevor es in den Schnitt kommt: Blockkanten entlang des Rasters der Kompression glätten, Rauschen und Mückenrauschen kantenerhaltend entfernen, Flimmern über mehrere Bilder beruhigen, Farbstreifen (Banding) auflösen, Kanten ohne Lichthöfe nachschärfen, Mikrokontrast und Farbtiefe zurückholen. Animationen, Effekte und Post Production kommen danach wie gewohnt dazu. Der normale Export oben bleibt unverändert.", "Slower export that cleans up bad footage before it enters the cut: smooths block edges along the compression grid, removes noise and mosquito noise while keeping edges, calms flicker across frames, dissolves banding, re-sharpens edges without halos and brings back micro contrast and color depth. Animations, effects and post production are added afterwards as usual. The normal export above stays unchanged."),
+    rsStr: L2("Stärke", "Strength"), rsTmp: L2("Flimmern über mehrere Bilder beruhigen", "Calm flicker across frames"),
+    rsGo: L2("Restaurieren & exportieren", "Restore & export"), rsWork: L2("Restaurieren: ", "Restoring: "), cancel: L2("Abbrechen", "Cancel"), close: L2("Schließen", "Close"),
     working: L2("Bild {i} von {n} · {p} %", "Frame {i} of {n} · {p} %"), audio: L2("Ton wird gemischt …", "Mixing sound …"),
     done: L2("Fertig: {mb} MB, Download gestartet.", "Done: {mb} MB, download started."), failed: L2("Export fehlgeschlagen: {e}", "Export failed: {e}"),
     cancelled: L2("Export abgebrochen.", "Export cancelled."),
@@ -1270,7 +1275,7 @@
     F.close = drop;
     return F;
   }
-  async function doExport(fps) {
+  async function doExport(fps, rso) {   /* rso (v0.51): { str, temporal } nur beim Restaurieren-Export, sonst undefined = normaler Export wie bisher */
     if (!V || V.exporting) return;
     var D = total(); if (!D) { expNote(t("nothing")); return; }
     if (typeof VideoEncoder === "undefined" || typeof VideoFrame === "undefined") { expNote(t("noSupport")); return; }
@@ -1356,6 +1361,7 @@
           } catch (e1) { fz.bad = true; Object.keys(segDec).forEach(function (k5) { try { segDec[k5].close(); } catch (e2) {} delete segDec[k5]; }); ev = null; }
         }
         if (!ev) { if (!jb.p) jb.p = acquire(jb.c, jb.st); h = await jb.p; ev = h.el; sw = ev.videoWidth; sh = ev.videoHeight; }
+        if (rso && sw) { var rsc = rsApply(ev, sw, sh, jb.g.id, { str: rso.str, temporal: rso.temporal, n: i }); if (rsc) ev = rsc; }
         x.fillStyle = "#000"; x.fillRect(0, 0, OW, OH);
         if (sw) drawSeg(x, OW, OH, ev, sw, sh, jb.g, jb.tt, null);
         drawFx(x, OW, OH, fxActive(jb.T, true), jb.T);
@@ -1364,7 +1370,7 @@
         var vf = new VideoFrame(cv, { timestamp: Math.round(i * us), duration: Math.round(us) });
         venc.encode(vf, { keyFrame: i % fps === 0 }); vf.close();
         while (venc.encodeQueueSize > 8) await new Promise(function (r2) { setTimeout(r2, 3); });
-        if (i % 5 === 0) expNote(fmt(t("working"), { i: i + 1, n: n, p: Math.round(i / n * 100) }));
+        if (i % 5 === 0) expNote((rso ? t("rsWork") : "") + fmt(t("working"), { i: i + 1, n: n, p: Math.round(i / n * 100) }));
       }
       if (encErr) throw encErr;
       if (cancelReq || !V) { venc.close(); expNote(t("cancelled")); return; }
@@ -1396,6 +1402,109 @@
       Object.keys(evs).forEach(function (k2) { evs[k2].forEach(function (h2) { h2.el.removeAttribute("src"); h2.el.load(); }); });
       if (V) { V.exporting = false; renderModal(true); }
     }
+  }
+
+  // ---------- Restaurieren-Export (seit v0.51) ----------
+  /* Nur für die Extra-Option im Export-Dialog. Jedes Quellbild (in seiner eigenen Auflösung, also im Raster der Kompression) läuft
+     durch eine Kette von WebGL-Pässen, erst danach wird es wie gewohnt in den Schnitt gezeichnet:
+       1–2  Deblocking waagrecht/senkrecht: Stufen an den 4er/8er-Blockgrenzen (Transformraster von H.264) glätten, wenn beidseits ruhig und die Stufe klein ist (keine echte Kante)
+       3    kantenerhaltendes Entrauschen 5×5 (Rauschen, Mückenrauschen um Kanten)
+       4    zeitlich: ruhige Bildteile mit dem vorigen Ergebnis mischen (beruhigt Kompressionsflimmern), Bewegung bleibt scharf; neu ab jedem Schnitt
+       5    Viertel-Auflösung weichzeichnen (für Banding und Mikrokontrast)
+       6    Endpass: Banding in Flächen auflösen + Dither, Kanten mit Halo-Begrenzung nachschärfen, Mikrokontrast, Farbtiefe */
+  var RS = null;
+  var RS_HEAD = "precision highp float;varying vec2 v;uniform sampler2D S;uniform vec2 px,sz;uniform float st;float lum(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}";
+  var RS_DEB = RS_HEAD + "uniform vec2 dir;" +
+    "vec3 at(float o){return texture2D(S,v+dir*px*o).rgb;}" +
+    "void main(){vec3 c=texture2D(S,v).rgb;float co=dir.x>.5?floor(gl_FragCoord.x):(sz.y-1.-floor(gl_FragCoord.y));float sg=dir.x>.5?1.:-1.;" +
+    "float i=mod(co,4.);float bd;if(i<1.5)bd=-(i+.5);else bd=4.-i-.5;" +
+    /* Proben links/rechts der Grenze (in Leserichtung), bei senkrechter Richtung ist y im GL-Raum gespiegelt */
+    "float b0=bd*sg;vec3 p0=at(b0-.5*sg),q0=at(b0+.5*sg),p1=at(b0-1.5*sg),q1=at(b0+1.5*sg),p2=at(b0-2.5*sg),q2=at(b0+2.5*sg);" +
+    "float stp=abs(lum(q0)-lum(p0)),fa=abs(lum(p1)-lum(p0))+abs(lum(p2)-lum(p1)),fb=abs(lum(q1)-lum(q0))+abs(lum(q2)-lum(q1));" +
+    "float al=.02+.1*st,be=.015+.05*st;if(stp>al||fa>be||fb>be){gl_FragColor=vec4(c,1.);return;}" +
+    "vec3 m=(p2+p1+p0+q0+q1+q2)/6.;float w=(1.-abs(bd)/2.5)*(.6+.4*st);gl_FragColor=vec4(mix(c,m,w),1.);}";
+  var RS_BIL = RS_HEAD + "void main(){vec3 c=texture2D(S,v).rgb;float lc=lum(c),sr=.018+.05*st;vec3 a=vec3(0.);float ws=0.;" +
+    "for(int j=-2;j<=2;j++)for(int i=-2;i<=2;i++){vec2 o=vec2(float(i),float(j));vec3 q=texture2D(S,v+o*px).rgb;float d=(lum(q)-lc)/sr;float w=exp(-dot(o,o)/4.5-d*d);a+=q*w;ws+=w;}" +
+    "gl_FragColor=vec4(mix(c,a/ws,.35+.6*st),1.);}";
+  var RS_TMP = RS_HEAD + "uniform sampler2D Pv;uniform float tw;void main(){vec3 c=texture2D(S,v).rgb,p=texture2D(Pv,v).rgb;" +
+    "float d=0.;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 o=vec2(float(i),float(j))*px*2.;d+=abs(lum(texture2D(S,v+o).rgb)-lum(texture2D(Pv,v+o).rgb));}d/=9.;" +
+    "float w=tw*exp(-pow(d/(.012+.02*st),2.));gl_FragColor=vec4(mix(c,p,w),1.);}";
+  var RS_FIN = RS_HEAD + "uniform sampler2D B;float h12(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}uniform float seed;" +
+    "void main(){vec3 c=texture2D(S,v).rgb,mn=c,mx=c,bl=c*4.;" +
+    "for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){if(i==0&&j==0)continue;vec3 q=texture2D(S,v+vec2(float(i),float(j))*px).rgb;mn=min(mn,q);mx=max(mx,q);bl+=q*((i==0||j==0)?2.:1.);}bl/=16.;" +
+    "vec3 bq=texture2D(B,v).rgb;float lc=lum(c),lb=lum(bq),rng=lum(mx)-lum(mn);" +
+    /* Banding: in Flächen (kleiner Bereich, nah am weichen Bild) zur weichen Version + Dither */
+    "float fl=(1.-smoothstep(.01,.04+.03*st,rng))*(1.-smoothstep(.015,.05,abs(lc-lb)));c=mix(c,bq,fl*(.35+.4*st));" +
+    /* Schärfen mit Halo-Begrenzung */
+    "float ed=smoothstep(.02,.1,rng);vec3 sh=c+(c-bl)*(.5+1.6*st)*ed;float m=.01+.02*st;c=clamp(sh,mn-m,mx+m);" +
+    /* Mikrokontrast und Farbtiefe */
+    "float l=lum(c),mid=1.-pow(abs(l*2.-1.),2.);c+=vec3(l-lb)*(.25+.5*st)*mid;" +
+    "l=lum(c);c=mix(vec3(l),c,1.+.14*st*mid);c=(c-.5)*(1.+.05*st)+.5;" +
+    "c+=(h12(gl_FragCoord.xy+seed)-.5)*(1.2/255.);gl_FragColor=vec4(clamp(c,0.,1.),1.);}";
+  function rsGL() {
+    if (RS) return RS.ok ? RS : null;
+    RS = { ok: false };
+    try {
+      var cv = canvasEl(2, 2), gl = cv.getContext("webgl", { alpha: false, antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: true, depth: false });
+      if (!gl) return null;
+      var mk = function (fs) {
+        var sh = function (ty, src) { var x0 = gl.createShader(ty); gl.shaderSource(x0, src); gl.compileShader(x0); if (!gl.getShaderParameter(x0, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x0)); return x0; };
+        var pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, PP_VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs)); gl.bindAttribLocation(pr, 0, "a"); gl.linkProgram(pr);
+        if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
+        var u = {}, n = gl.getProgramParameter(pr, gl.ACTIVE_UNIFORMS); for (var i = 0; i < n; i++) { var nm = gl.getActiveUniform(pr, i).name; u[nm] = gl.getUniformLocation(pr, nm); }
+        return { p: pr, u: u };
+      };
+      var buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+      RS.cv = cv; RS.gl = gl; RS.deb = mk(RS_DEB); RS.bil = mk(RS_BIL); RS.tmp = mk(RS_TMP); RS.down = mk(PP_DOWN); RS.blur = mk(PP_BLUR); RS.fin = mk(RS_FIN);
+      RS.T = {}; RS.w = 0; RS.h = 0; RS.key = null; RS.ok = true;
+    } catch (e) { RS.ok = false; return null; }
+    return RS;
+  }
+  function rsTarget(gl, w, h) {
+    var t0 = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t0);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    var f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t0, 0);
+    return { t: t0, f: f, w: w, h: h };
+  }
+  /* src: VideoFrame, Video-Element oder Canvas in Quellgröße sw × sh. key: neuer Wert = neuer Schnitt, das zeitliche Gedächtnis startet neu.
+     Gibt eine Canvas in Quellgröße zurück oder null (dann bleibt das Bild unbearbeitet). */
+  function rsApply(src, sw, sh, key, opt) {
+    var o = rsGL(); if (!o || !sw || !sh) return null;
+    var gl = o.gl, T = o.T, st = clamp(opt.str, 0, 1), w4 = Math.max(1, Math.ceil(sw / 4)), h4 = Math.max(1, Math.ceil(sh / 4));
+    if (o.w !== sw || o.h !== sh) {
+      Object.keys(T).forEach(function (k) { if (T[k].t) { gl.deleteTexture(T[k].t); gl.deleteFramebuffer(T[k].f); } });
+      o.cv.width = sw; o.cv.height = sh; o.w = sw; o.h = sh; o.key = null;
+      T.a = rsTarget(gl, sw, sh); T.b = rsTarget(gl, sw, sh); T.p0 = rsTarget(gl, sw, sh); T.p1 = rsTarget(gl, sw, sh); T.s1 = rsTarget(gl, w4, h4); T.s2 = rsTarget(gl, w4, h4);
+      T.src = { t: gl.createTexture() }; gl.bindTexture(gl.TEXTURE_2D, T.src.t);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    }
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, T.src.t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src); } catch (e) { return null; }
+    var pass = function (prog, inT, out, set) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, out ? out.f : null); gl.viewport(0, 0, out ? out.w : sw, out ? out.h : sh);
+      gl.useProgram(prog.p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, inT); gl.uniform1i(prog.u.S, 0);
+      if (prog.u.px) gl.uniform2f(prog.u.px, 1 / sw, 1 / sh); if (prog.u.sz) gl.uniform2f(prog.u.sz, sw, sh); if (prog.u.st) gl.uniform1f(prog.u.st, st);
+      if (set) set(prog.u); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    };
+    pass(o.deb, T.src.t, T.a, function (u) { gl.uniform2f(u.dir, 1, 0); });
+    pass(o.deb, T.a.t, T.b, function (u) { gl.uniform2f(u.dir, 0, 1); });
+    pass(o.bil, T.b.t, T.a);
+    /* zeitlich: Ergebnis in p1, vorheriges in p0; danach tauschen */
+    var fresh = o.key !== key || !opt.temporal; o.key = key;
+    pass(o.tmp, T.a.t, T.p1, function (u) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, fresh ? T.a.t : T.p0.t); gl.uniform1i(u.Pv, 1); gl.uniform1f(u.tw, fresh ? 0 : 0.35 + 0.3 * st); gl.activeTexture(gl.TEXTURE0); });
+    var cur = T.p1; T.p1 = T.p0; T.p0 = cur;
+    /* Viertel-Auflösung weich */
+    pass(o.down, cur.t, T.s1, function (u) { gl.uniform2f(u.px, 1 / sw, 1 / sh); });
+    for (var i = 0; i < 2; i++) {
+      pass(o.blur, T.s1.t, T.s2, function (u) { gl.uniform2f(u.d, (1 + i) / w4, 0); });
+      pass(o.blur, T.s2.t, T.s1, function (u) { gl.uniform2f(u.d, 0, (1 + i) / h4); });
+    }
+    pass(o.fin, cur.t, null, function (u) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, T.s1.t); gl.uniform1i(u.B, 1); gl.activeTexture(gl.TEXTURE0); gl.uniform1f(u.seed, (opt.n || 0) % 997); });
+    return o.cv;
   }
 
   // ---------- Post Production (seit v0.5) ----------
@@ -1594,6 +1703,7 @@
     ".sf-ppg{margin-top:14px;padding-top:10px;border-top:1.5px solid rgba(20,20,20,.18)}.sf-ppg h4{margin:0;font:700 11px var(--f-body,sans-serif);letter-spacing:.1em;text-transform:uppercase}" +
     ".sf button[data-a=pp][aria-pressed=true]{background:var(--sfg)}" +
     ".sf.lay-hoch .sf-pp{grid-row:2/4}" +
+    ".sf-rsx{margin-top:6px;padding:12px 14px;border:1.5px solid var(--sfl);border-radius:12px;background:var(--sfbg)}.sf-rsx h4{margin:0 0 6px;font-size:14px}" +
     ".sf-modal{position:absolute;inset:0;z-index:300;background:rgba(20,20,20,.42);display:grid;place-items:center}" +
     ".sf-box{width:min(560px,calc(100% - 32px));max-height:calc(100% - 40px);overflow-y:auto;background:var(--sfp);border:1.5px solid var(--sfl);border-radius:16px;padding:22px 24px;display:flex;flex-direction:column;gap:12px;box-shadow:0 20px 60px rgba(20,20,20,.3)}" +
     ".sf-box h2{margin:0;font:700 20px var(--f-display,var(--f-body,sans-serif))}.sf-box p{margin:0;color:var(--sfi);line-height:1.55;font-size:14px}" +
@@ -2092,6 +2202,7 @@
     else if (a === "fill-p" || a === "fit-p") { if (selSeg()) { pushUndo(); setSelProp("fit", a === "fit-p" ? "fit" : "fill"); } }
     else if (a === "toall") { var s = selSeg(); if (s) { pushUndo(); P.segs.forEach(function (g) { g.anim = s.anim; g.as = s.as; g.ad = s.ad; g.fit = s.fit; }); } }
     else if (a === "exp-go") { var f = V.root.querySelector('input[name="sf-fps"]:checked'); doExport(f ? +f.value : 30); }
+    else if (a === "exp-rs") { var f2 = V.root.querySelector('input[name="sf-fps"]:checked'); doExport(f2 ? +f2.value : 30, { str: V.rsStr != null ? V.rsStr : 0.7, temporal: V.rsTmp !== false }); }
     else if (a === "exp-cancel") { if (V.exporting) cancelReq = true; else closeModal(); }
     else if (a === "close") closeModal();
   }
@@ -2100,6 +2211,8 @@
     var id = e.target.id, v = +e.target.value, r = V.root;
     var ppk = e.target.getAttribute && e.target.getAttribute("data-pp"); if (ppk) { ppSet(ppk, v); return; }
     if (id === "sf-pp-on") { P.pp.on = e.target.checked; return; }
+    if (id === "sf-rs-str") { V.rsStr = v / 100; r.querySelector("#sf-rs-str-v").textContent = v + " %"; return; }
+    if (id === "sf-rs-tmp") { V.rsTmp = e.target.checked; return; }
     var fs = e.target.getAttribute && e.target.getAttribute("data-fxs");
     if (fs) {
       var pr = fs.split(":"), c = fxCtl(pr[0], pr[1]), S3 = fxSet(pr[0]);
@@ -2124,6 +2237,7 @@
     if (id === "sf-file" && e.target.files.length) { importFiles(e.target.files); e.target.value = ""; }
     else if (id === "sf-mfile" && e.target.files[0]) { loadMusic(e.target.files[0]); e.target.value = ""; }
     else if (id === "sf-pp-on") P.pp.on = e.target.checked;
+    else if (id === "sf-rs-tmp") V.rsTmp = e.target.checked;
     else if (id === "sf-lanim") P.live.anim = e.target.value;
     else if (id === "sf-anim") { if (selSeg()) { pushUndo(); setSelProp("anim", e.target.value); } }
     else if (id === "sf-astr" || id === "sf-adur") V.sliderUndo = false;
@@ -2201,6 +2315,11 @@
       [30, 60].map(function (f) { return '<label style="display:flex;align-items:center;gap:4px;margin-right:10px;font-weight:600"><input type="radio" name="sf-fps" value="' + f + '"' + ((V.fps || 30) === f ? " checked" : "") + (ex ? " disabled" : "") + "> " + f + "</label>"; }).join("") + "</div>" +
       '<p class="sf-pg" id="sf-pg">' + esc(old) + "</p>" +
       '<div class="sf-btns">' + (ex ? "" : '<button type="button" class="pri" data-a="exp-go"' + (D ? "" : " disabled") + ">" + t("expGo") + "</button>") +
+      "</div>" + (ex ? "" : '<div class="sf-rsx"><h4>' + t("rsH") + '</h4><p class="sf-desc">' + t("rsD") + "</p>" +
+        '<div class="sf-row"><label for="sf-rs-str">' + t("rsStr") + ' <span id="sf-rs-str-v">' + Math.round((V.rsStr != null ? V.rsStr : 0.7) * 100) + ' %</span></label><input type="range" id="sf-rs-str" min="0" max="100" step="5" value="' + Math.round((V.rsStr != null ? V.rsStr : 0.7) * 100) + '"></div>' +
+        '<label class="sf-chk"><input type="checkbox" id="sf-rs-tmp"' + (V.rsTmp === false ? "" : " checked") + "> " + t("rsTmp") + "</label>" +
+        '<div class="sf-btns" style="margin-top:10px"><button type="button" class="pri" data-a="exp-rs"' + (D ? "" : " disabled") + ">" + t("rsGo") + "</button></div></div>") +
+      '<div class="sf-btns">' +
       '<button type="button" data-a="exp-cancel">' + (ex ? t("cancel") : t("close")) + "</button></div></div>";
     m.querySelectorAll('input[name="sf-fps"]').forEach(function (r) { r.addEventListener("change", function () { V.fps = +r.value; }); });
     if (!D && !ex) expNote(t("nothing"));
