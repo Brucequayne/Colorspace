@@ -396,3 +396,9 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - Die alte `eurofly/maps/MainMap.txt` (MAINMAP 0.11) wird nicht mehr geladen und kann im Repo gelöscht werden.
 - Neue Maps über 25 MB: lokal mit `gzip -9 -n MainMap.txt` packen und die `.gz` ins Repo legen.
 
+## v0.31 (17.12.2026): Höhennebel mit Noise-Muster
+- **Style-Werte (`PRE_DEF` in style.js, Zeilen in styleui.js):** `hfogN` (Dichte-Variation %), `hfogCov` (Abdeckung %), `hfogSoft` (Weiche Ränder %), `hfogWave` (± m), `hfogSize` (m), `hfogStr` (Streckung %), `hfogDir` (°, Zugrichtung, wie `windDir`: Vektor (sin, cos) in x/z), `hfogOct` (1–4), `hfogSpd` (m/s), `hfogEvo` (%), `hfogSeed`. Alte Styles bekommen die Standardwerte (`mergeDef`), `hfogN = 0` und `hfogWave = 0` = altes Verhalten.
+- **Shader (`GRADE` in stylepost.js):** `hfV` = 3D-Value-Noise, `hfF` = bis zu 4 Oktaven. Entlang des Sichtstrahls 8 Proben (mit Versatz je Pixel gegen Streifen). An jeder Probe: Rauschwert n (0–1, Kontrast gestreckt) → Nebeloberkante `H + (n − 0.5) · 2 · Welle` und Dichte-Faktor `smoothstep(1 − Abdeckung ± Weichheit, n)`, gemischt mit 1 über `hfogN`. Ohne Muster: unveränderte 6 Proben.
+- **Bewegung (`render` in stylepost.js):** `_hf` sammelt `drift` (m) und `evo` (Rauschkoordinate) über die echte Zeit (dt auf 0,25 s begrenzt, zählt nur, wenn Muster an ist). Der Versatz wird in JS berechnet und als `uHfO` übergeben, damit der Shader keine großen Zeiten multipliziert.
+- **Vorschau und Spiel:** wirkt überall, wo die Style-Nachbearbeitung läuft (Editor, Flug, Aufnahme).
+

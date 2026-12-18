@@ -249,6 +249,14 @@ void main() {
 }`;
 const NV = 24;
 const GRADE = `uniform vec4 uG[${NV * 4}]; uniform float uHf, uHfH, uHfFall, uAer, uAerD, uTm; uniform vec3 uHfCol, uAerCol;
+uniform vec4 uHfN, uHfP, uHfO;
+float hfH(vec3 p) { vec3 q = fract(p * 0.1031); q += dot(q, q.zyx + 31.32); return fract((q.x + q.y) * q.z); }
+float hfV(vec3 x) {
+  vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(hfH(i), hfH(i + vec3(1.0, 0.0, 0.0)), f.x), mix(hfH(i + vec3(0.0, 1.0, 0.0)), hfH(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
+             mix(mix(hfH(i + vec3(0.0, 0.0, 1.0)), hfH(i + vec3(1.0, 0.0, 1.0)), f.x), mix(hfH(i + vec3(0.0, 1.0, 1.0)), hfH(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z);
+}
+float hfF(vec3 p, float oct) { float a = 0.5, s = 0.0, n = 0.0; for (int i = 0; i < 4; i++) { if (float(i) >= oct) break; s += a * hfV(p); n += a; p = p * 2.03 + vec3(11.7, 5.3, 2.1); a *= 0.5; } return s / max(n, 0.0001); }
 vec3 tmap(vec3 c) {
   c = max(c, 0.0);
   if (uTm < 0.5) return clamp(c, 0.0, 1.0);
@@ -276,9 +284,21 @@ void main() {
   vec2 nu = nearUv(vUv); bool sk = isSky(nu); vec3 wp = wPos(nu); float d = sk ? uFar : distance(wp, uCam);   /* Nächster Pixel der Umgebung: sauberer Rand um Vordergrund (v0.27.1) */
   if (uAer > 0.0) c = mix(c, uAerCol, (1.0 - exp(-d / max(uAerD, 1.0))) * uAer);
   if (uHf > 0.0) {
-    vec3 dir = normalize(wp - uCam); float acc = 0.0;
-    for (int i = 0; i < 6; i++) { float y = uCam.y + dir.y * d * (float(i) + 0.5) / 6.0; acc += clamp(exp(-(y - uHfH) / max(uHfFall, 1.0)), 0.0, 1.0); }
-    c = mix(c, uHfCol, (1.0 - exp(-d * acc / 6.0 * uHf * 0.003)));
+    vec3 dir = normalize(wp - uCam); float acc = 0.0, cnt = 6.0;
+    if (uHfN.x > 0.001 || uHfN.w > 0.5) {
+      /* v0.31: Noise-Muster. Dichte und Höhe der Nebeloberfläche hängen vom Ort (und von der Zeit) ab. 8 Proben mit Versatz pro Pixel gegen Streifen */
+      cnt = 8.0; float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), wd = uHfN.z * 0.5 + 0.02, thr = 1.0 - uHfN.y;
+      for (int i = 0; i < 8; i++) {
+        vec3 q = uCam + dir * d * ((float(i) + jit) / 8.0);
+        vec2 pp = vec2(q.x * uHfP.x + q.z * uHfP.y, -q.x * uHfP.y + q.z * uHfP.x); pp = vec2(pp.x / uHfP.w, pp.y) * uHfP.z + uHfO.xy;
+        float n = clamp((hfF(vec3(pp, uHfO.z), uHfO.w) - 0.5) * 2.4 + 0.5, 0.0, 1.0);
+        float top = uHfH + (n - 0.5) * 2.0 * uHfN.w, md = mix(1.0, smoothstep(thr - wd, thr + wd, n), uHfN.x);
+        acc += clamp(exp(-(q.y - top) / max(uHfFall, 1.0)), 0.0, 1.0) * md;
+      }
+    } else {
+      for (int i = 0; i < 6; i++) { float y = uCam.y + dir.y * d * (float(i) + 0.5) / 6.0; acc += clamp(exp(-(y - uHfH) / max(uHfFall, 1.0)), 0.0, 1.0); }
+    }
+    c = mix(c, uHfCol, (1.0 - exp(-d * acc / cnt * uHf * 0.003)));
   }
   c = mix(c, P[12].rgb, P[9].z);
   c *= exp2(P[0].x);
@@ -443,9 +463,19 @@ export class StylePost {
     }
     // Atmosphäre + Farbe (je Layer)
     {
-      const m = this.mat("grade", GRADE, { uG: { value: this.gArr }, uHf: { value: 0 }, uHfH: { value: 0 }, uHfFall: { value: 1 }, uAer: { value: 0 }, uAerD: { value: 1 }, uTm: { value: 0 }, uHfCol: { value: new THREE.Vector3() }, uAerCol: { value: new THREE.Vector3() } }), U = m.uniforms;
+      const m = this.mat("grade", GRADE, { uG: { value: this.gArr }, uHf: { value: 0 }, uHfH: { value: 0 }, uHfFall: { value: 1 }, uHfN: { value: new THREE.Vector4() }, uHfP: { value: new THREE.Vector4() }, uHfO: { value: new THREE.Vector4() }, uAer: { value: 0 }, uAerD: { value: 1 }, uTm: { value: 0 }, uHfCol: { value: new THREE.Vector3() }, uAerCol: { value: new THREE.Vector3() } }), U = m.uniforms;
       S.L.forEach((L, i) => this.packLayer(L, i));
       U.uHf.value = P.hfog / 100; U.uHfH.value = P.hfogH; U.uHfFall.value = P.hfogFall; linV(P.hfogCol, U.uHfCol.value);
+      {
+        /* v0.31: Muster des Höhennebels. Versatz in Rauschkoordinaten, Zug und Wandel laufen über die echte Zeit weiter (nicht über die Bildrate) */
+        const H = this._hf || (this._hf = { t: null, drift: 0, evo: 0 }), dt = H.t == null ? 0 : Math.min(0.25, Math.max(0, time - H.t)); H.t = time;
+        const aktiv = P.hfog > 0 && (P.hfogN > 0 || P.hfogWave > 0);
+        if (aktiv) { H.drift += (+P.hfogSpd || 0) * dt; H.evo += (+P.hfogEvo || 0) / 100 * 0.05 * dt; }
+        const sz = Math.max(50, +P.hfogSize || 4000), str = Math.max(0.25, (+P.hfogStr || 100) / 100), a = (+P.hfogDir || 0) * Math.PI / 180, sd = +P.hfogSeed || 0;
+        U.uHfN.value.set(Math.max(0, Math.min(1, P.hfogN / 100)), Math.max(0, Math.min(1, P.hfogCov / 100)), Math.max(0, Math.min(1, P.hfogSoft / 100)), Math.max(0, +P.hfogWave || 0));
+        U.uHfP.value.set(Math.sin(a), Math.cos(a), 1 / sz, str);
+        U.uHfO.value.set(-H.drift / (sz * str) + sd * 17.13, sd * 7.31, H.evo + sd * 3.7, Math.max(1, Math.min(4, Math.round(+P.hfogOct || 3))));
+      }
       U.uAer.value = P.aerial / 100; U.uAerD.value = P.aerialDist; linV(P.aerialCol, U.uAerCol.value);
       U.uTm.value = { keine: 0, aces: 1, filmic: 2, agx: 3, reinhard: 4 }[S.grade.tm] || 0;
       cur = this.step(r, m, cur);
