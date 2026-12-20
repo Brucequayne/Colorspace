@@ -410,3 +410,10 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **Bewegung:** `_cw` sammelt Zug und Wandel je Schicht über die echte Zeit (wie `_hf` beim Höhennebel), nur solange die Schicht an ist.
 - **Grenzen:** keine Wolkenschatten auf dem Gelände, keine echte Volumenbeleuchtung (Licht nur aus Höhe in der Schicht und Sonnenrichtung).
 
+
+## v0.33 (20.12.2026): Wolkenlicht und Wolkenschatten
+- **Style-Werte (`PRE_DEF`):** global `cQual` (0 = aus wie v0.32, 1 mittel, 2 hoch). Je Schicht neu: `Shd` (Schatten am Boden), `Self` (Selbstschatten), `Pow` (Powder), `SunC` (Sonnenfarbe), `Amb` (Umgebungslicht). `Silver` steuert jetzt die Vorwärtsstreuung (HG-Wert g = 0,15 + 0,55 · Silver).
+- **Shader (`GRADE`):** `clD()` liefert die Dichte an einem Punkt (gleiche Formel wie die Sicht). **Schatten:** vor den Schichten, nur für Nicht-Himmelspixel unterhalb der Schichtoberkante, Strahl zur Sonne durch die Platte, 2 bzw. 4 Proben (Oktaven auf 2 begrenzt), Abdunkeln mit `vec3(0.40, 0.47, 0.62)` je nach Stärke, ausgeblendet mit Sonnenhöhe und Entfernung (`Fade`). **Licht:** je Sichtprobe 3 bzw. 5 Proben zur Sonne (Länge bis zur Oberkante, max. 1800 m), Durchlässigkeit, Powder, HG-Phase. Mit `Self` = 0 oder `cQual` = 0 bleibt die alte Höhenschattierung. Farben werden von vorne nach hinten akkumuliert (`Tr`, `col`).
+- **JS:** `uCx` (je Schicht 2 Vektoren), `uClQ` (Qualität, Lichtproben, Schattenproben, an), `uClSC` (Sonnenfarbe aus Sonnenhöhe).
+- **Vorlagen:** `wschoen`, `wgewitter`, `wabend` in `vorlagen()`.
+- **Grenzen:** Der Schatten dunkelt im Nachbild das ganze Pixel ab (Direktlicht und Umgebungslicht lassen sich dort nicht trennen), deshalb Regler statt fester Werte. Die zwei Schichten beleuchten sich nicht gegenseitig, und die Reihenfolge der Schichten ist weiterhin 1 vor 2. Kein Licht aus der Wolke auf Flugzeugteile.
