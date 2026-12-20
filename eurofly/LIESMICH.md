@@ -402,3 +402,11 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **Bewegung (`render` in stylepost.js):** `_hf` sammelt `drift` (m) und `evo` (Rauschkoordinate) über die echte Zeit (dt auf 0,25 s begrenzt, zählt nur, wenn Muster an ist). Der Versatz wird in JS berechnet und als `uHfO` übergeben, damit der Shader keine großen Zeiten multipliziert.
 - **Vorschau und Spiel:** wirkt überall, wo die Style-Nachbearbeitung läuft (Editor, Flug, Aufnahme).
 
+## v0.32 (18.12.2026): Wolkenschichten
+- **Style-Werte (`PRE_DEF`):** je Schicht `c1…`/`c2…`: `On`, `H` (Untergrenze m), `T` (Dicke m), `Dens`, `Cov`, `Soft`, `Edge`, `Bulge`, `Shade`, `Silver`, `Fade`, `Size`, `Str`, `Dir`, `Oct`, `Spd`, `Evo`, `Seed`, `Col` (oben), `ColB` (unten). Schicht 1: Haufenwolke (2200 m, 500 m dick), Schicht 2: Schleierwolke (5000 m, 350 m dick, Streckung 300 %).
+- **Oberfläche:** `cloudHtml(k)` in styleui.js (Zeile `["cloud", k]` im Schema, direkt vor „Luftperspektive“). Ausklappen über `offenArt["cl"+k]`, gleicher Klick-Pfad wie bei den Art-Styles.
+- **Shader (`GRADE` in stylepost.js):** nach dem Höhennebel, vor Belichtung/Tonemapping. Der Sichtstrahl wird mit der Platte `[H, H+T]` geschnitten (Himmelspixel: Abstand 150 km statt Sichtweite, damit Wolken am Horizont nicht an der Kamera-Ferne abreißen). Länge im Raum höchstens 30 km, 10 Proben mit Versatz je Pixel. Je Probe `clN` (gleiches Rauschen wie `hfF`, 3D, bis 4 Oktaven), `smoothstep` für Abdeckung und Weichheit, senkrechtes Profil (weiche Unter-/Oberseite, Obergrenze mit Wölbung abhängig vom Rauschwert). Deckkraft `1 − exp(−Dichte · Länge)`, mal Verblassen mit dem Abstand. Farbe: Mischung unten/oben nach mittlerer Höhe der Dichte (Schattierung), Aufhellung zur Sonne (Silberrand), Nachtfaktor aus `sunDir.y`.
+- **Sonne:** `style.js` setzt `post.sunDir = engine.sunDir` vor jedem Bild.
+- **Bewegung:** `_cw` sammelt Zug und Wandel je Schicht über die echte Zeit (wie `_hf` beim Höhennebel), nur solange die Schicht an ist.
+- **Grenzen:** keine Wolkenschatten auf dem Gelände, keine echte Volumenbeleuchtung (Licht nur aus Höhe in der Schicht und Sonnenrichtung).
+

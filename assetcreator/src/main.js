@@ -128,6 +128,7 @@ const CSS = `
 .acr{margin:8px 0}.acr label{display:block;font-size:13px;color:var(--c-soft);margin-bottom:3px}
 .acv{display:flex;align-items:center;gap:8px}
 .acv input[type=range]{flex:1;min-width:0;accent-color:var(--c-acc);height:18px}
+.acpl{margin:4px 0 6px}.acprow{display:flex;align-items:center;gap:4px;background:var(--c-panel);border:1px solid var(--c-line);border-radius:9px;padding:3px 5px;margin:3px 0;cursor:pointer}.acprow.sel{border-color:var(--c-acc);background:#e3ece9;box-shadow:inset 3px 0 0 var(--c-acc)}.acprow b{width:16px;font-size:12px;color:var(--c-soft);text-align:center}.acprow input{width:0;flex:1;min-width:0;background:var(--c-card);border:1px solid var(--c-line);border-radius:7px;padding:3px 4px;font-size:12.5px;outline:none}.acprow .acb{padding:2px 6px}
 .acn{width:74px;background:var(--c-panel);border:1px solid var(--c-line);border-radius:8px;padding:4px 6px;font-size:13px;outline:none}.acn:focus{border-color:var(--c-acc)}.acseed{width:96px}
 .acu{width:22px;font-size:12px;color:var(--c-soft)}
 .acrow{display:flex;align-items:center;justify-content:space-between}.acrow label{margin:0}
@@ -246,6 +247,9 @@ function autosave() { /* absichtlich leer */ }
 /* ---------- Griffe (seit v0.12) ---------- */
 function onHandle(h, d, ph) {
   if (!V || !V.ed) return;
+  if (h.custom && V.ed.dragHandle) {   /* Griffe des Editors selbst (seit v0.26, Tree Creator: Ankerpunkte, Magnet): der Editor ändert die Werte */
+    const ch = V.ed.dragHandle(h, d, ph, V.params); if (ch) { syncUI(); schedule(); } if (ph === "end") commit(); return;
+  }
   if (h.planar) {   /* Punkt-Griff: Versatz in X und Z (seit v0.14) */
     if (ph === "start") { V.hStart = { x: V.params[h.kx], z: V.params[h.kz] }; return; }
     const dx = V.ed.params.find((q) => q.k === h.kx), dz = V.ed.params.find((q) => q.k === h.kz), st = h.step || 0.5;

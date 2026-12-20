@@ -21,7 +21,9 @@ export const ART_IDS = ["pixel", "poster", "dither", "palette", "oil", "paint", 
 export const PRE_DEF = {
   toon: 0, toonSoft: 30, sunI: 100, sunColMix: 0, sunCol: "#ffd9a8", ambI: 100, ambMix: 0, ambSky: "#9cc4ff", ambGround: "#5a4a3a",
   shadowI: 100, shadowTint: 0, shadowCol: "#3d5a9e", rim: 0, rimCol: "#ffe2b8", rimW: 3, matSat: 100, gloss: 0, flat: false, wob: 0, wobFps: 8,
-  fogDens: 100, fogStart: 100, fogColMix: 0, fogCol: "#c9d6e3", hfog: 0, hfogH: 150, hfogFall: 80, hfogCol: "#d6dee8", hfogN: 0, hfogCov: 50, hfogSoft: 50, hfogWave: 0, hfogSize: 4000, hfogStr: 100, hfogDir: 0, hfogOct: 3, hfogSpd: 10, hfogEvo: 20, hfogSeed: 1, aerial: 0, aerialCol: "#8fb2dc", aerialDist: 6000,
+  fogDens: 100, fogStart: 100, fogColMix: 0, fogCol: "#c9d6e3", hfog: 0, hfogH: 150, hfogFall: 80, hfogCol: "#d6dee8", hfogN: 0, hfogCov: 50, hfogSoft: 50, hfogWave: 0, hfogSize: 4000, hfogStr: 100, hfogDir: 0, hfogOct: 3, hfogSpd: 10, hfogEvo: 20, hfogSeed: 1,
+  c1On: false, c1H: 2200, c1T: 500, c1Dens: 60, c1Cov: 50, c1Soft: 50, c1Edge: 40, c1Bulge: 60, c1Shade: 60, c1Silver: 50, c1Fade: 60000, c1Size: 5000, c1Str: 120, c1Dir: 0, c1Oct: 3, c1Spd: 8, c1Evo: 10, c1Seed: 11, c1Col: "#ffffff", c1ColB: "#8e9bb0",
+  c2On: false, c2H: 5000, c2T: 350, c2Dens: 40, c2Cov: 45, c2Soft: 60, c2Edge: 60, c2Bulge: 0, c2Shade: 30, c2Silver: 30, c2Fade: 90000, c2Size: 9000, c2Str: 300, c2Dir: 0, c2Oct: 3, c2Spd: 14, c2Evo: 6, c2Seed: 23, c2Col: "#ffffff", c2ColB: "#b9c4d4", aerial: 0, aerialCol: "#8fb2dc", aerialDist: 6000,
   skyOn: false, skyZen: "#2f6db0", skyHor: "#d3e4f2", sunSize: 100, sunGlow: 100
 };
 export const LAYER_MAX = 128000;   /* v0.30: größter Abstand eines Layers (128 km). „Bis“ ganz rechts = ohne Ende, auch hinter der Sichtweite und im Himmel */
@@ -268,6 +270,7 @@ export class StyleSystem {
   render() {
     const e = this.engine, back = this.vorher();
     if (!this.post) this.post = new StylePost();
+    this.post.sunDir = e.sunDir;
     try { this.post.render(e.renderer, e.scene, e.camera, this.S, this.ctx, (performance.now() - this.t0) / 1000); }
     finally { back(); }
   }

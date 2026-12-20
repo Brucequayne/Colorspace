@@ -174,3 +174,10 @@ Building Creator (modulare Häuser), Car Creator (aus Raycrr `carmesh.js`/`carba
 
 ## v0.25 (20.12.2026): Weapon Creator – Orientierung und Größe
 - `weapon/edit.js`: `markierungen()` (Pfeil nach +Z, „VORNE“/„HINTEN“-Schilder als Sprites ohne Tiefentest), Lineal 30 cm, Mensch 1,80 m, `setRef(human, ruler)`. Schalter in `weapon/app.js` unter „Ansicht“ (`S.ref`).
+
+## v0.26 (20.12.2026): Tree Creator – Ankerpunkte, Magnet, mehr Blätter
+- **Ankerpunkte (`editors/tree.js`, Parameter `anchors`):** Liste von bis zu 12 Punkten `[x, y, z]` (neuer Parameter-Typ `points` in `core.js` `sanitize`, Panel-Liste in `panel.js`). `anchorPts()` projiziert jeden Punkt auf das Stammgerüst und verschiebt das Gerüst dazwischen weich (Smoothstep), oberhalb des letzten Punktes bleibt der Versatz, der Fuß bleibt stehen. Der Zufall (Wobble, Knicke, Äste) läuft unverändert weiter. Mit Ankerpunkten ist `forks` ausgeschaltet.
+- **Griffe:** neues Handle-Merkmal `custom` plus Editor-Hook `dragHandle(h, d, phase, params)` (in `main.js` `onHandle`). Der Editor ändert die Werte selbst. Anker: Kugel (Bodenebene) für jeden Punkt, X/Y/Z-Pfeile für den gewählten Punkt (`anchorSel`). Magnet: drei Pfeile. Schrittweite 5 cm.
+- **Magnet:** `magnet` (−1 bis +1), `magX/Y/Z`, `magAim`. Zieht in `grow()` jeden Astschritt zum Punkt (nur Äste, nicht der Stamm) und lenkt schon die Anfangsrichtung des Astes.
+- **Blätter:** 13 Formen (`LEAF_OPTS`), zweite Form mit Mischanteil, Wölbung, Ausrichtung, Hängen, Verkleinerung zur Spitze, Farbverlauf, Herbstfarbe, Helligkeit, Blätter an den zwei äußeren Astebenen (`leafAll`). Die Blattzufälle der alten Regler sind unverändert, alte Bäume sehen mit den Standardwerten gleich aus.
+- **Grenzen:** Ankerpunkte wirken nur auf den Stamm, nicht auf einzelne Äste. Sehr weit auseinanderliegende Punkte nahe beieinander (unter ca. 0,3 m Höhenabstand) ergeben scharfe Knicke. Die Blüte nutzt die Blattfarben (Blütenfarbe über „Herbst-/Sonderfarbe“).

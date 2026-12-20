@@ -250,6 +250,7 @@ void main() {
 const NV = 24;
 const GRADE = `uniform vec4 uG[${NV * 4}]; uniform float uHf, uHfH, uHfFall, uAer, uAerD, uTm; uniform vec3 uHfCol, uAerCol;
 uniform vec4 uHfN, uHfP, uHfO;
+uniform vec4 uCl[10], uClS; uniform vec3 uClC[4];
 float hfH(vec3 p) { vec3 q = fract(p * 0.1031); q += dot(q, q.zyx + 31.32); return fract((q.x + q.y) * q.z); }
 float hfV(vec3 x) {
   vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
@@ -257,6 +258,10 @@ float hfV(vec3 x) {
              mix(mix(hfH(i + vec3(0.0, 0.0, 1.0)), hfH(i + vec3(1.0, 0.0, 1.0)), f.x), mix(hfH(i + vec3(0.0, 1.0, 1.0)), hfH(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z);
 }
 float hfF(vec3 p, float oct) { float a = 0.5, s = 0.0, n = 0.0; for (int i = 0; i < 4; i++) { if (float(i) >= oct) break; s += a * hfV(p); n += a; p = p * 2.03 + vec3(11.7, 5.3, 2.1); a *= 0.5; } return s / max(n, 0.0001); }
+float clN(vec3 q, vec4 Pp, vec4 O) {
+  vec2 pp = vec2(q.x * Pp.x + q.z * Pp.y, -q.x * Pp.y + q.z * Pp.x); pp = vec2(pp.x / Pp.w, pp.y) * Pp.z + O.xy;
+  return clamp((hfF(vec3(pp, O.z), O.w) - 0.5) * 2.4 + 0.5, 0.0, 1.0);
+}
 vec3 tmap(vec3 c) {
   c = max(c, 0.0);
   if (uTm < 0.5) return clamp(c, 0.0, 1.0);
@@ -299,6 +304,34 @@ void main() {
       for (int i = 0; i < 6; i++) { float y = uCam.y + dir.y * d * (float(i) + 0.5) / 6.0; acc += clamp(exp(-(y - uHfH) / max(uHfFall, 1.0)), 0.0, 1.0); }
     }
     c = mix(c, uHfCol, (1.0 - exp(-d * acc / cnt * uHf * 0.003)));
+  }
+  /* v0.32: zwei Wolkenschichten. Der Sichtstrahl wird mit der Schicht (Unter- und Oberkante) geschnitten, darin 10 Proben mit dem gleichen Noise-Muster wie der Höhennebel */
+  {
+    vec3 vdir = normalize(wp - uCam); float dd = sk ? 150000.0 : d, cj = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)) + 0.37));
+    for (int li = 0; li < 2; li++) {
+      vec4 F = uCl[li * 5 + 4]; if (F.z < 0.5) continue;
+      vec4 A = uCl[li * 5], B = uCl[li * 5 + 1], Pp = uCl[li * 5 + 2], O = uCl[li * 5 + 3];
+      float t0, t1;
+      if (abs(vdir.y) < 0.0001) { if (uCam.y < A.x || uCam.y > A.x + A.y) continue; t0 = 0.0; t1 = dd; }
+      else { float ta = (A.x - uCam.y) / vdir.y, tb = (A.x + A.y - uCam.y) / vdir.y; t0 = max(min(ta, tb), 0.0); t1 = min(max(ta, tb), dd); }
+      if (t1 <= t0) continue;
+      t1 = min(t1, t0 + 30000.0);
+      float seg = t1 - t0, od = 0.0, wf = 0.0, thr = 1.0 - B.x, wd = B.y * 0.5 + 0.02, e = 0.05 + A.w * 0.45;
+      for (int i = 0; i < 10; i++) {
+        vec3 q = uCam + vdir * (t0 + seg * ((float(i) + cj) / 10.0));
+        float s = smoothstep(thr - wd, thr + wd, clN(q, Pp, O));
+        float fy = clamp((q.y - A.x) / A.y, 0.0, 1.0), top = mix(1.0, 0.25 + 0.75 * s, B.z);
+        float dn = s * smoothstep(0.0, e, fy) * (1.0 - smoothstep(max(top - e, 0.0), top, fy));
+        od += dn; wf += dn * fy;
+      }
+      float al = (1.0 - exp(-od / 10.0 * seg * A.z)) * exp(-(t0 + t1) * 0.5 / max(F.x, 1000.0));
+      if (al > 0.002) {
+        float lit = mix(1.0, smoothstep(0.0, 0.85, wf / max(od, 0.0001)), B.w);
+        vec3 cc = mix(uClC[li * 2 + 1], uClC[li * 2], lit);
+        cc *= (1.0 + F.y * pow(max(dot(vdir, uClS.xyz), 0.0), 6.0) * 0.8) * uClS.w;
+        c = mix(c, cc, al);
+      }
+    }
   }
   c = mix(c, P[12].rgb, P[9].z);
   c *= exp2(P[0].x);
@@ -463,9 +496,26 @@ export class StylePost {
     }
     // Atmosphäre + Farbe (je Layer)
     {
-      const m = this.mat("grade", GRADE, { uG: { value: this.gArr }, uHf: { value: 0 }, uHfH: { value: 0 }, uHfFall: { value: 1 }, uHfN: { value: new THREE.Vector4() }, uHfP: { value: new THREE.Vector4() }, uHfO: { value: new THREE.Vector4() }, uAer: { value: 0 }, uAerD: { value: 1 }, uTm: { value: 0 }, uHfCol: { value: new THREE.Vector3() }, uAerCol: { value: new THREE.Vector3() } }), U = m.uniforms;
+      const m = this.mat("grade", GRADE, { uG: { value: this.gArr }, uHf: { value: 0 }, uHfH: { value: 0 }, uHfFall: { value: 1 }, uHfN: { value: new THREE.Vector4() }, uHfP: { value: new THREE.Vector4() }, uHfO: { value: new THREE.Vector4() }, uCl: { value: Array.from({ length: 10 }, () => new THREE.Vector4()) }, uClS: { value: new THREE.Vector4(0, 1, 0, 1) }, uClC: { value: Array.from({ length: 4 }, () => new THREE.Vector3()) }, uAer: { value: 0 }, uAerD: { value: 1 }, uTm: { value: 0 }, uHfCol: { value: new THREE.Vector3() }, uAerCol: { value: new THREE.Vector3() } }), U = m.uniforms;
       S.L.forEach((L, i) => this.packLayer(L, i));
       U.uHf.value = P.hfog / 100; U.uHfH.value = P.hfogH; U.uHfFall.value = P.hfogFall; linV(P.hfogCol, U.uHfCol.value);
+      {
+        /* v0.32: Wolkenschichten 1 und 2. Zug und Wandel laufen wie beim Höhennebel über die echte Zeit */
+        const Z = this._cw || (this._cw = { t: null, dr: [0, 0], ev: [0, 0] }), dt = Z.t == null ? 0 : Math.min(0.25, Math.max(0, time - Z.t)); Z.t = time;
+        const sun = this.sunDir || new THREE.Vector3(0, 1, 0), nz = (v, lo, hi) => Math.max(lo, Math.min(hi, +v || 0));
+        for (let li = 0; li < 2; li++) {
+          const k = "c" + (li + 1), on = !!P[k + "On"], b = li * 5, V = U.uCl.value;
+          if (on) { Z.dr[li] += nz(P[k + "Spd"], 0, 1000) * dt; Z.ev[li] += nz(P[k + "Evo"], 0, 100) / 100 * 0.05 * dt; }
+          const sz = Math.max(100, +P[k + "Size"] || 5000), str = Math.max(0.25, (+P[k + "Str"] || 100) / 100), a = (+P[k + "Dir"] || 0) * Math.PI / 180, sd = +P[k + "Seed"] || 0;
+          V[b].set(+P[k + "H"] || 0, Math.max(10, +P[k + "T"] || 500), nz(P[k + "Dens"], 0, 100) / 100 * 0.012, nz(P[k + "Edge"], 0, 100) / 100);
+          V[b + 1].set(nz(P[k + "Cov"], 0, 100) / 100, nz(P[k + "Soft"], 0, 100) / 100, nz(P[k + "Bulge"], 0, 100) / 100, nz(P[k + "Shade"], 0, 100) / 100);
+          V[b + 2].set(Math.sin(a), Math.cos(a), 1 / sz, str);
+          V[b + 3].set(-Z.dr[li] / (sz * str) + sd * 17.13, sd * 7.31, Z.ev[li] + sd * 3.7, Math.max(1, Math.min(4, Math.round(+P[k + "Oct"] || 3))));
+          V[b + 4].set(Math.max(1000, +P[k + "Fade"] || 60000), nz(P[k + "Silver"], 0, 100) / 100, on ? 1 : 0, 0);
+          linV(P[k + "Col"], U.uClC.value[li * 2]); linV(P[k + "ColB"], U.uClC.value[li * 2 + 1]);
+        }
+        U.uClS.value.set(sun.x, sun.y, sun.z, Math.max(0.12, Math.min(1, sun.y * 3 + 0.25)));
+      }
       {
         /* v0.31: Muster des Höhennebels. Versatz in Rauschkoordinaten, Zug und Wandel laufen über die echte Zeit weiter (nicht über die Bildrate) */
         const H = this._hf || (this._hf = { t: null, drift: 0, evo: 0 }), dt = H.t == null ? 0 : Math.min(0.25, Math.max(0, time - H.t)); H.t = time;

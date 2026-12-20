@@ -56,6 +56,7 @@ const SCHEMA = {
     ["r", "pre.hfogWave", ["Wellen der Nebeloberfläche (± Höhe)", "Waves of the fog surface (± height)"], 0, 1500, 10, " m"],
     ["r", "pre.hfogSize", ["Muster-Größe", "Pattern size"], 100, 40000, 100, " m"], ["r", "pre.hfogStr", ["Streckung in Zugrichtung", "Stretch along the drift"], 25, 600, 5, " %"], ["r", "pre.hfogDir", ["Zugrichtung (0 = wie Wind 0°)", "Drift direction (0 = like wind 0°)"], 0, 360, 1, " °"],
     ["r", "pre.hfogOct", ["Detail (Schichten)", "Detail (octaves)"], 1, 4, 1, ""], ["r", "pre.hfogSpd", ["Zug-Geschwindigkeit", "Drift speed"], 0, 300, 1, " m/s"], ["r", "pre.hfogEvo", ["Wandel (Muster verändert sich)", "Evolution (pattern changes)"], 0, 100, 1, " %"], ["r", "pre.hfogSeed", ["Startwert (anderes Muster)", "Seed (different pattern)"], 0, 999, 1, ""],
+    ["h", ["Wolken", "Clouds"]], ["cloud", 1], ["cloud", 2],
     ["h", ["Luftperspektive", "Aerial perspective"]], ["r", "pre.aerial", ["Stärke", "Strength"], 0, 100, 1, " %"], ["r", "pre.aerialDist", ["Halbe Wirkung bei", "Half effect at"], 300, 40000, 100, " m"], ["c", "pre.aerialCol", ["Farbe der Ferne", "Distance colour"]],
     ["h", ["Himmel & Sonne", "Sky & sun"]], ["b", "pre.skyOn", ["Himmelsfarben überschreiben", "Override sky colours"]], ["c", "pre.skyZen", ["Zenit", "Zenith"]], ["c", "pre.skyHor", ["Horizont", "Horizon"]],
     ["r", "pre.sunSize", ["Sonnengröße", "Sun size"], 0, 400, 1, " %"], ["r", "pre.sunGlow", ["Sonnen-Glow", "Sun glow"], 0, 300, 1, " %"]
@@ -140,6 +141,7 @@ export class StyleEditor {
   item(it) {
     const ty = it[0];
     if (ty === "h") return "<h4>" + T(it[1]) + "</h4>";
+    if (ty === "cloud") return this.cloudHtml(it[1]);
     if (ty === "note") return '<p class="ef-dim">' + T(it[1]) + "</p>";
     if (ty === "layernote") return '<p class="ef-senote">' + (this.ly ? T(["Diese Werte gelten für Layer ", "These values apply to layer "]) + this.ly + (this.S.L[this.ly].on ? "" : T([" (noch aus – im Reiter Layer einschalten)", " (still off – switch on in the Layers tab)"])) : T(["Diese Werte gelten überall (Basis). Oben einen Layer wählen, um eine Entfernung oder Höhe anders zu gestalten.", "These values apply everywhere (base). Pick a layer above to style a distance or height differently."])) + "</p>";
     if (ty === "films") return "<h4>" + T(["Film-Emulationen (für diesen Layer)", "Film emulations (for this layer)"]) + '</h4><div class="ef-btns ef-sewrap">' + Object.keys(FILME).map((k) => '<button data-sefilm="' + k + '">' + FILME[k].n + "</button>").join("") + "</div>";
@@ -150,6 +152,21 @@ export class StyleEditor {
     if (ty === "b") return '<label class="ef-chk"><input type="checkbox" data-sep="' + it[1] + '"' + (this.get(it[1], false) ? " checked" : "") + "> " + T(it[2]) + "</label>";
     if (ty === "s") { const v = String(this.get(it[1], "")); return '<label class="ef-row"><span>' + T(it[2]) + '</span><select data-sep="' + it[1] + '">' + it[3].map((o) => '<option value="' + o[0] + '"' + (String(o[0]) === v ? " selected" : "") + ">" + (Array.isArray(o[1]) ? T(o[1]) : o[1]) + "</option>").join("") + "</select></label>"; }
     return "";
+  }
+  /* v0.32: ausklappbare Wolkenschicht (gleiches Muster wie der Höhennebel, aber als Schicht in der Höhe) */
+  cloudHtml(k) {
+    const p = "pre.c" + k, on = !!this.get(p + "On", false), open = !!this.offenArt["cl" + k], r = (n, de, en, lo, hi, st, u) => this.item(["r", p + n, [de, en], lo, hi, st, u]);
+    let h = '<div class="ef-seart' + (on ? " ef-seon" : "") + '"><div class="ef-searthead"><button data-seopen="cl' + k + '" class="ef-seopen">' + (open ? "▾" : "▸") + " " + T(["Wolkenschicht ", "Cloud layer "]) + k + (on ? T([" · an", " · on"]) : "") + "</button></div>";
+    if (open) h += '<div class="ef-seartp">' + this.item(["b", p + "On", ["Wolkenschicht an", "Cloud layer on"]]) +
+      r("H", "Untergrenze (Höhe über dem Meer)", "Base (height above sea level)", 100, 12000, 50, " m") + r("T", "Dicke der Schicht", "Layer thickness", 50, 3000, 10, " m") +
+      r("Dens", "Dichte (wie undurchsichtig)", "Density (how opaque)", 0, 100, 1, " %") + r("Cov", "Abdeckung (wie viel Himmel Wolken hat)", "Coverage (how much sky has clouds)", 0, 100, 1, " %") +
+      r("Soft", "Weiche Ränder", "Soft edges", 0, 100, 1, " %") + r("Edge", "Weiche Ober- und Unterseite", "Soft top and bottom", 0, 100, 1, " %") + r("Bulge", "Wölbung (Mitte dicker als der Rand)", "Bulge (thicker in the middle)", 0, 100, 1, " %") +
+      '<h4>' + T(["Aussehen", "Look"]) + "</h4>" + this.item(["c", p + "Col", ["Farbe oben (Sonnenseite)", "Colour on top (sunny side)"]]) + this.item(["c", p + "ColB", ["Farbe unten (Schattenseite)", "Colour at the bottom (shaded side)"]]) +
+      r("Shade", "Schattierung (unten dunkler)", "Shading (darker below)", 0, 100, 1, " %") + r("Silver", "Silberrand zur Sonne hin", "Silver lining towards the sun", 0, 100, 1, " %") + r("Fade", "In der Ferne verblassen ab", "Fade into the distance from", 2000, 150000, 1000, " m") +
+      '<h4>' + T(["Muster", "Pattern"]) + "</h4>" + r("Size", "Muster-Größe", "Pattern size", 200, 60000, 100, " m") + r("Str", "Streckung in Zugrichtung", "Stretch along the drift", 25, 600, 5, " %") + r("Dir", "Zugrichtung", "Drift direction", 0, 360, 1, " °") +
+      r("Oct", "Detail (Schichten)", "Detail (octaves)", 1, 4, 1, "") + r("Seed", "Startwert (anderes Muster)", "Seed (different pattern)", 0, 999, 1, "") +
+      '<h4>' + T(["Bewegung", "Movement"]) + "</h4>" + r("Spd", "Zug-Geschwindigkeit", "Drift speed", 0, 300, 1, " m/s") + r("Evo", "Wandel (Wolken verformen sich)", "Evolution (clouds change shape)", 0, 100, 1, " %") + "</div>";
+    return h + "</div>";
   }
   fmt(v, st) { v = +v; return (st < 1 ? v.toFixed(st < 0.1 ? 2 : 1) : String(Math.round(v))).replace(".", PR.lang === "en" ? "." : ","); }
   artHtml() {

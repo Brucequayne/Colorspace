@@ -11,10 +11,22 @@ const G = {
   trunk: { id: "trunk", l: L2("Stamm", "Trunk") },
   br: { id: "br", l: L2("Äste", "Branches") },
   grow: { id: "grow", l: L2("Wuchs & Unregelmäßigkeit", "Growth & irregularity") },
-  leaf: { id: "leaf", l: L2("Blätter", "Leaves") }
+  anch: { id: "anch", l: L2("Ankerpunkte am Stamm", "Trunk anchor points") },
+  mag: { id: "mag", l: L2("Magnet (Ast-Ausrichtung)", "Magnet (branch direction)") },
+  leaf: { id: "leaf", l: L2("Blätter", "Leaves") },
+  leaf2: { id: "leaf2", l: L2("Blätter: Look & Ausrichtung", "Leaves: look & orientation"), closed: true }
 };
 const R = (k, g, de, en, min, max, step, def, u) => ({ k: k, g: g, type: "range", l: L2(de, en), min: min, max: max, step: step, def: def, u: u || "" });
 
+const LEAF_OPTS = [{ v: "auto", l: L2("Automatisch (nach Detailgrad)", "Automatic (by detail level)") }, { v: "blob", l: L2("Klumpen", "Clumps") }, { v: "raute", l: L2("Raute", "Diamond") }, { v: "blatt", l: L2("Blatt (gewölbt)", "Leaf (curved)") }, { v: "nadel", l: L2("Nadeln", "Needles") },
+  { v: "oval", l: L2("Oval (Buche, Linde)", "Oval (beech, lime)") }, { v: "lanzett", l: L2("Lang & schmal (Weide)", "Long & narrow (willow)") }, { v: "herz", l: L2("Herzförmig", "Heart-shaped") }, { v: "ahorn", l: L2("Ahorn (gelappt)", "Maple (lobed)") },
+  { v: "faecher", l: L2("Fächer (Ginkgo)", "Fan (ginkgo)") }, { v: "fieder", l: L2("Gefiedert (Farn, Esche)", "Pinnate (fern, ash)") }, { v: "buschel", l: L2("Nadelbüschel (Kiefer)", "Needle tuft (pine)") }, { v: "bluete", l: L2("Blüte", "Blossom") }];
+let lastTrunk = null;   /* Stammpunkte des letzten Baus: damit neue Ankerpunkte gleich auf dem Stamm landen */
+function addAnchor(p) {
+  const pts = lastTrunk; if (!pts || pts.length < 3) return [0, 1, 0];
+  const n = (p.anchors || []).length, t = (n + 1) / (n + 2), q = pts[Math.round(t * (pts.length - 1))];
+  return q.map((v) => Math.round(v * 100) / 100);
+}
 const PARAMS = [
   { k: "seed", g: "gen", type: "seed", l: L2("Startwert (Seed)", "Seed"), def: 1 },
   { k: "poly", g: "gen", type: "select", l: L2("Detailgrad", "Detail level"), def: "mid",
@@ -56,15 +68,38 @@ const PARAMS = [
   R("knots", "grow", "Knubbel & Verdickungen", "Knots & bulges", 0, 1, 0.01, 0.2),
   R("barkRough", "grow", "Rinde uneben", "Rough bark", 0, 1, 0.01, 0.2),
 
-  { k: "leafShape", g: "leaf", type: "select", l: L2("Blattform", "Leaf shape"), def: "auto",
-    opts: [{ v: "auto", l: L2("Automatisch (nach Detailgrad)", "Automatic (by detail level)") }, { v: "blob", l: L2("Klumpen", "Clumps") }, { v: "raute", l: L2("Raute", "Diamond") }, { v: "blatt", l: L2("Blatt (gewölbt)", "Leaf (curved)") }, { v: "nadel", l: L2("Nadeln", "Needles") }] },
+  { k: "anchors", g: "anch", type: "points", sel: "anchorSel", def: [], maxN: 12, lo: [-30, -2, -30], hi: [30, 45, 30],
+    l: L2("Der Stamm läuft genau durch diese Punkte (Stamm-Gabelung ist aus, solange es Ankerpunkte gibt). Im 3D-Bild: Kugel ziehen = Boden-Ebene, Pfeile = X (rot), Y (grün), Z (blau).", "The trunk passes exactly through these points (trunk forking is off while anchors exist). In the 3D view: drag the ball = ground plane, arrows = X (red), Y (green), Z (blue)."),
+    addL: L2("Ankerpunkt hinzufügen", "Add anchor point"), delL: L2("Punkt löschen", "Delete point"), emptyL: L2("Noch keine Ankerpunkte. Mit „Hinzufügen“ setzt du einen Punkt auf den Stamm und ziehst ihn dann an die gewünschte Stelle.", "No anchor points yet. “Add” puts a point on the trunk, then drag it where you want it."),
+    add: (p) => addAnchor(p) },
+  { k: "anchorSel", g: "anch", type: "hidden", def: 0 },
+  R("magnet", "mag", "Magnet-Stärke (+ zieht an, − stößt ab)", "Magnet strength (+ attracts, − repels)", -1, 1, 0.01, 0),
+  R("magX", "mag", "Magnet X", "Magnet X", -30, 30, 0.1, 0, " m"),
+  R("magY", "mag", "Magnet Y (Höhe)", "Magnet Y (height)", -2, 45, 0.1, 10, " m"),
+  R("magZ", "mag", "Magnet Z", "Magnet Z", -30, 30, 0.1, 0, " m"),
+  R("magAim", "mag", "Sofort ausrichten (Astansatz)", "Aim immediately (branch start)", 0, 1, 0.01, 0.5),
+
+  { k: "leafShape", g: "leaf", type: "select", l: L2("Blattform", "Leaf shape"), def: "auto", opts: LEAF_OPTS },
   R("leafCount", "leaf", "Menge je Astende", "Amount per branch end", 0, 60, 1, 14),
   R("leafSize", "leaf", "Größe", "Size", 0.03, 2.5, 0.01, 0.5, " m"),
   R("leafVar", "leaf", "Größen-Streuung", "Size variation", 0, 1, 0.01, 0.3),
   R("leafStretch", "leaf", "Streckung", "Stretch", 0.4, 4, 0.05, 1.4),
   R("leafStart", "leaf", "Beginnt am Ast ab", "Starts on branch at", 0, 0.95, 0.01, 0.3),
   { k: "leafColor", g: "leaf", type: "color", l: L2("Blattfarbe 1", "Leaf colour 1"), def: "#4f8a3a" },
-  { k: "leafColor2", g: "leaf", type: "color", l: L2("Blattfarbe 2", "Leaf colour 2"), def: "#8cb546" }
+  { k: "leafColor2", g: "leaf", type: "color", l: L2("Blattfarbe 2", "Leaf colour 2"), def: "#8cb546" },
+  { k: "leafAll", g: "leaf", type: "select", l: L2("Blätter an …", "Leaves on …"), def: "last", opts: [{ v: "last", l: L2("letzter Astebene", "last branch level") }, { v: "outer", l: L2("den beiden äußeren Ebenen", "the two outer levels") }] },
+
+  { k: "leafShape2", g: "leaf2", type: "select", l: L2("Zweite Blattform (Mischung)", "Second leaf shape (mix)"), def: "bluete", opts: LEAF_OPTS.filter((o) => o.v !== "auto") },
+  R("leafMix", "leaf2", "Anteil der zweiten Form", "Share of second shape", 0, 1, 0.01, 0),
+  R("leafCurl", "leaf2", "Wölbung (Rinne in der Mitte)", "Cupping (channel along the middle)", 0, 1, 0.01, 0),
+  R("leafAim", "leaf2", "Ausrichtung entlang des Astes", "Alignment along the branch", 0, 4, 0.05, 1),
+  R("leafDroop", "leaf2", "Hängen (+) / Aufrichten (−)", "Droop (+) / upright (−)", -1, 1, 0.01, 0),
+  R("leafTaper", "leaf2", "Kleiner zur Astspitze", "Smaller towards branch tip", 0, 1, 0.01, 0),
+  { k: "leafTip", g: "leaf2", type: "color", l: L2("Farbe der Blattspitze", "Leaf tip colour"), def: "#c8e07a" },
+  R("leafGrad", "leaf2", "Farbverlauf zur Spitze", "Gradient towards tip", 0, 1, 0.01, 0),
+  { k: "leafColor3", g: "leaf2", type: "color", l: L2("Herbst-/Sonderfarbe", "Autumn / special colour"), def: "#c9602b" },
+  R("leafAutumn", "leaf2", "Anteil Herbst-/Sonderfarbe", "Share of autumn / special colour", 0, 1, 0.01, 0),
+  R("leafBright", "leaf2", "Helligkeits-Streuung", "Brightness variation", 0, 1, 0.01, 0.24)
 ];
 
 const PRESETS = [
@@ -90,9 +125,33 @@ function hsh(a, b) { let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul((
 function build(p) {
   const poly = POLY[p.poly] || POLY.mid, bark = new MeshBuilder(), fol = new MeshBuilder();
   const cBark = hex2lin(p.trunkColor), cL1 = hex2lin(p.leafColor), cL2 = hex2lin(p.leafColor2);
-  const shape = p.leafShape === "auto" ? poly.shape : p.leafShape, levels = Math.round(p.levels), forks = Math.round(p.forks);
+  const shape = p.leafShape === "auto" ? poly.shape : p.leafShape, levels = Math.round(p.levels), forks = (p.anchors && p.anchors.length) ? 1 : Math.round(p.forks);   /* mit Ankerpunkten läuft ein einzelner Stamm durch die Punkte (Gabelung aus) */
   const root = hsh(p.seed | 0, 77), lr = rng(hsh(root, 5)), la = lr() * TWO_PI, lean = [Math.cos(la), 0, Math.sin(la)];
   let leaves = 0;
+  const MAG = [p.magX, p.magY, p.magZ];
+  /* Ankerpunkte: Der Stamm wird so verschoben, dass er genau durch jeden Punkt läuft. Jeder Punkt wird auf den Stamm projiziert (stetig, ohne Sprünge),
+     die Verschiebung dazwischen weich überblendet, oberhalb des letzten Punktes bleibt sie erhalten. Der Fuß bleibt stehen. */
+  function anchorPts(pts, A) {
+    const n = pts.length, keys = [];
+    A.forEach((a) => {
+      let bf = 0, bd = Infinity, bp = pts[0];
+      for (let i = 0; i < n - 1; i++) {
+        const q = pts[i], r = pts[i + 1], dx = r[0] - q[0], dy = r[1] - q[1], dz = r[2] - q[2], l2 = dx * dx + dy * dy + dz * dz || 1;
+        const t = clamp(((a[0] - q[0]) * dx + (a[1] - q[1]) * dy + (a[2] - q[2]) * dz) / l2, 0, 1), c = [q[0] + dx * t, q[1] + dy * t, q[2] + dz * t], d = (c[0] - a[0]) ** 2 + (c[1] - a[1]) ** 2 + (c[2] - a[2]) ** 2;
+        if (d < bd) { bd = d; bf = i + t; bp = c; }
+      }
+      if (bf >= 0.05) keys.push({ f: bf, o: [a[0] - bp[0], a[1] - bp[1], a[2] - bp[2]] });
+    });
+    keys.sort((x, y) => x.f - y.f); const ks = [{ f: 0, o: [0, 0, 0] }]; keys.forEach((k) => { if (k.f - ks[ks.length - 1].f > 0.02) ks.push(k); });
+    if (ks.length < 2) return;
+    let k = 0;
+    for (let i = 1; i < n; i++) {
+      while (k < ks.length - 2 && i > ks[k + 1].f) k++;
+      const a = ks[k], b = ks[k + 1]; let o;
+      if (i >= b.f && k === ks.length - 2) o = b.o; else { const t = clamp((i - a.f) / (b.f - a.f), 0, 1), w = t * t * (3 - 2 * t); o = [a.o[0] + (b.o[0] - a.o[0]) * w, a.o[1] + (b.o[1] - a.o[1]) * w, a.o[2] + (b.o[2] - a.o[2]) * w]; }
+      pts[i] = [pts[i][0] + o[0], pts[i][1] + o[1], pts[i][2] + o[2]];
+    }
+  }
 
   /* bs = eigener Zufallswert des Astes; zone = Höhenbereich eines Stammstücks (z0..z1 von 0..1), fork = Leittrieb nach einer Gabelung */
   function grow(o, d, len, r0, level, bs, zone) {
@@ -129,9 +188,11 @@ function build(p) {
       if (grav) cur = [cur[0], cur[1] - grav * 1.1 / nF, cur[2]];
       if (!trunk && p.photo) cur = [cur[0], cur[1] + p.photo * 2.2 * tt / nF, cur[2]];
       if (trunk && p.asym) cur = V.add(cur, V.mul(lean, p.asym * 0.5 / nF));
+      if (!trunk && p.magnet) { const tv = V.sub(MAG, pos), tl2 = V.len(tv); if (tl2 > 1e-4) cur = V.add(cur, V.mul(tv, p.magnet * 3.2 / nF / tl2)); }   /* Magnet: zieht alle Äste in Richtung des Punktes */
       cur = V.norm(cur);
       pos = V.add(pos, V.mul(cur, L / nF)); pts.push(pos.slice());
     }
+    if (trunk && !zone.fork) { if (p.anchors && p.anchors.length) anchorPts(pts, p.anchors); lastTrunk = pts.map((q) => q.slice()); }
     /* Netz: Gerüst je nach Detailgrad ausdünnen, Knickstellen behalten */
     const nM = clamp(Math.ceil(L / poly.seg), poly.segMin + (trunk ? 1 : 0), poly.segMax);
     const set = new Set(); for (let k = 0; k <= nM; k++) set.add(Math.round(k * nF / nM));
@@ -170,6 +231,7 @@ function build(p) {
           env *= 1 + p.asym * 0.5 * dot;
           cd = V.norm(V.add(cd, V.mul(lean, p.asym * (level === 0 ? 0.7 : 0.35))));
         }
+        if (p.magnet && p.magAim > 0) { const tv = V.sub(MAG, s.p), tl2 = V.len(tv); if (tl2 > 1e-4) cd = V.norm(V.add(cd, V.mul(tv, p.magnet * p.magAim * 1.6 / tl2))); }
         const lf = Math.max(0.2, 1 + (rl * 2 - 1) * (0.12 + 0.6 * p.lenVar));
         if (rx < p.prune) continue;
         grow(s.p, cd, len * (trunk ? p.lenRatio : p.subLen) * Math.max(0.1, env) * lf, s.r * p.radRatio, level + 1, cs);
@@ -186,23 +248,29 @@ function build(p) {
         grow(s.p, cd, len * (1 - p.forkAt) * (0.8 + 0.35 * fr()), rEnd * (forks === 2 ? 0.8 : 0.7), 0, fs, { z0: p.forkAt, z1: 1, fork: true });
       }
     }
-    if (level === levels && !forkBase && p.leafCount > 0) leafBranch(at, bs, trunk ? len : 0);
+    if ((level === levels || (p.leafAll === "outer" && level === levels - 1 && level >= 1)) && !forkBase && p.leafCount > 0) leafBranch(at, bs, trunk ? len : 0, level === levels ? 1 : 0.5);
   }
 
-  function leafBranch(at, bs, trunkLen) {
+  const hr = (a, b) => (hsh(a, b) >>> 0) / 4294967296;   /* Zufall aus Hash: zieht nichts aus dem Ast-Zufall, alte Bäume bleiben gleich */
+  const cL3 = hex2lin(p.leafColor3), cLT = hex2lin(p.leafTip), shape2 = p.leafShape2 === "auto" ? "blatt" : p.leafShape2;
+  function leafBranch(at, bs, trunkLen, share) {
     const LR = rng(hsh(bs, 99));
     if (shape === "blob" && poly.sub === 0 && (bs & 1)) return;   /* Low Poly: nur etwa jedes zweite Astende bekommt einen Klumpen */
-    let n = Math.round(p.leafCount * poly.leafMul * (trunkLen ? 4 : 1) * (0.75 + 0.5 * LR()));
+    let n = Math.round(p.leafCount * poly.leafMul * (trunkLen ? 4 : 1) * (0.75 + 0.5 * LR()) * share);
     if (n < 1 && p.leafCount > 0) n = 1;
     if (shape === "blob" && poly.sub === 0) n = Math.min(n, 2);
     for (let j = 0; j < n && leaves < MAX_LEAVES; j++) {
       const t = p.leafStart + (1 - p.leafStart) * ((j + LR()) / n), s = at(t);
-      const sz = p.leafSize * (1 + LR.sign() * p.leafVar);
+      const sz = p.leafSize * (1 + LR.sign() * p.leafVar) * (1 - p.leafTaper * 0.8 * t);
       const off = V.mul(V.norm([LR.sign(), LR.sign(), LR.sign()]), sz * 0.35 + s.r);
-      const pos = V.add(s.p, off), out = V.norm(V.add(V.mul(s.d, 0.5), V.mul(V.norm([LR.sign(), LR.sign() * 0.6 + 0.2, LR.sign()]), 0.9)));
-      const k = LR(), br = 0.88 + LR() * 0.24, col = [0, 1, 2].map((q) => (cL1[q] + (cL2[q] - cL1[q]) * k) * br);
+      const pos = V.add(s.p, off); let out = V.norm(V.add(V.mul(s.d, 0.5 * p.leafAim), V.mul(V.norm([LR.sign(), LR.sign() * 0.6 + 0.2, LR.sign()]), 0.9)));
+      if (p.leafDroop) out = V.norm([out[0], out[1] - p.leafDroop * 0.9, out[2]]);
+      const k = LR(), br = 1 - p.leafBright * 0.5 + LR() * p.leafBright;
+      let c1 = cL1, c2 = cL2; if (p.leafAutumn > 0 && hr(bs, j * 31 + 5) < p.leafAutumn) { c1 = cL3; c2 = cL3; }
+      const col = [0, 1, 2].map((q) => (c1[q] + (c2[q] - c1[q]) * k) * br);
+      const kind = p.leafMix > 0 && hr(bs, j * 31 + 9) < p.leafMix ? shape2 : shape;
       leaves++;
-      if (shape === "blob") blob(pos, sz * (poly.sub === 0 ? 0.68 : 0.5), col, LR); else leaf(shape, pos, out, sz, col);
+      if (kind === "blob") blob(pos, sz * (poly.sub === 0 ? 0.68 : 0.5), col, LR); else leaf(kind, pos, out, sz, col);
     }
   }
 
@@ -216,22 +284,52 @@ function build(p) {
 
   function leaf(kind, o, f, size, col) {
     const up = Math.abs(f[1]) > 0.95 ? [1, 0, 0] : [0, 1, 0], s = V.norm(V.cross(f, up)), n = V.cross(s, f);
-    const L = size * (kind === "nadel" ? p.leafStretch : Math.sqrt(p.leafStretch)) * 0.9, W = kind === "nadel" ? size * 0.12 : size / Math.sqrt(p.leafStretch) * 0.6;
+    const needle = kind === "nadel" || kind === "buschel", L = size * (needle ? p.leafStretch : Math.sqrt(p.leafStretch)) * 0.9, W = needle ? size * 0.12 : size / Math.sqrt(p.leafStretch) * 0.6;
     const P = (a, b, c) => V.add(o, V.add(V.add(V.mul(f, a), V.mul(s, b)), V.mul(n, c)));
+    /* Farbverlauf zur Spitze: t = Anteil der Blattlänge (0 Stiel, 1 Spitze) */
+    const cg = (t) => { const k = clamp(t, 0, 1) * p.leafGrad; return k > 0 ? [col[0] + (cLT[0] - col[0]) * k, col[1] + (cLT[1] - col[1]) * k, col[2] + (cLT[2] - col[2]) * k] : col; };
+    const tri = (a, b, c, t) => fol.triFlat(a, b, c, cg(t));
+    const m = poly.leafSegs, curl = p.leafCurl;
+    /* Klinge: Blattspreite mit Mittelrippe; prof = Breite über die Länge, drop = Durchhängen zur Spitze, wid = Breitenfaktor */
+    const blade = (prof, drop, wid, segs) => {
+      const rl = [], rr = [], rc = [];
+      for (let k = 1; k < segs; k++) { const t = k / segs, wd = W * wid * prof(t) * 0.5, dr = -drop * L * t * t; rl.push(P(L * t, wd, dr + wd * 0.2 + wd * curl * 0.7)); rr.push(P(L * t, -wd, dr + wd * 0.2 + wd * curl * 0.7)); rc.push(P(L * t, 0, dr - wd * curl * 0.5)); }
+      const tp = P(L, 0, -drop * L);
+      if (curl > 0.02) {   /* Rinne: zusätzliche Mittellinie, die Hälften knicken */
+        tri(o, rl[0], rc[0], 0.05); tri(o, rc[0], rr[0], 0.05);
+        for (let k = 0; k < rl.length - 1; k++) { const t = (k + 1.5) / segs; tri(rl[k], rl[k + 1], rc[k], t); tri(rc[k], rl[k + 1], rc[k + 1], t); tri(rc[k], rc[k + 1], rr[k], t); tri(rr[k], rc[k + 1], rr[k + 1], t); }
+        const e = rl.length - 1; tri(rl[e], tp, rc[e], 0.95); tri(rc[e], tp, rr[e], 0.95);
+      } else {
+        tri(o, rl[0], rr[0], 0.05);
+        for (let k = 0; k < rl.length - 1; k++) { const t = (k + 1.5) / segs; tri(rl[k], rl[k + 1], rr[k], t); tri(rr[k], rl[k + 1], rr[k + 1], t); }
+        tri(rl[rl.length - 1], tp, rr[rl.length - 1], 0.95);
+      }
+    };
     if (kind === "raute") {
-      const l = P(L * 0.4, W * 0.5, W * 0.12), r = P(L * 0.4, -W * 0.5, W * 0.12), tp = P(L, 0, -L * 0.08);
-      fol.triFlat(o, l, tp, col); fol.triFlat(o, tp, r, col);
+      const l = P(L * 0.4, W * 0.5, W * 0.12 + W * curl * 0.3), r = P(L * 0.4, -W * 0.5, W * 0.12 + W * curl * 0.3), tp = P(L, 0, -L * 0.08);
+      tri(o, l, tp, 0.5); tri(o, tp, r, 0.5);
     } else if (kind === "nadel") {
-      const tp = P(L, 0, -L * 0.05); fol.triFlat(P(0, W, 0), P(0, -W, 0), tp, col);
-      if (poly.sub > 0) fol.triFlat(P(0, 0, W), P(0, 0, -W), tp, col);
-    } else {
-      const m = poly.leafSegs, rl = [], rr = [];
-      for (let k = 1; k < m; k++) { const t = k / m, wd = W * Math.sin(Math.PI * Math.pow(t, 0.8)) * 0.5, dr = -0.25 * L * t * t; rl.push(P(L * t, wd, dr + wd * 0.2)); rr.push(P(L * t, -wd, dr + wd * 0.2)); }
-      const tp = P(L, 0, -0.25 * L);
-      fol.triFlat(o, rl[0], rr[0], col);
-      for (let k = 0; k < rl.length - 1; k++) { fol.triFlat(rl[k], rl[k + 1], rr[k], col); fol.triFlat(rr[k], rl[k + 1], rr[k + 1], col); }
-      fol.triFlat(rl[rl.length - 1], tp, rr[rr.length - 1], col);
-    }
+      const tp = P(L, 0, -L * 0.05); tri(P(0, W, 0), P(0, -W, 0), tp, 0.5);
+      if (poly.sub > 0) tri(P(0, 0, W), P(0, 0, -W), tp, 0.5);
+    } else if (kind === "oval") blade((t) => Math.pow(Math.sin(Math.PI * Math.pow(t, 0.75)), 0.55), 0.12, 1.15, m + 1);
+    else if (kind === "lanzett") blade((t) => Math.sin(Math.PI * Math.pow(t, 0.6)), 0.4, 0.55, m + 1);
+    else if (kind === "herz") {
+      const N = poly.sub > 0 ? 12 : 8, ring = []; for (let i = 0; i < N; i++) { const a = i / N * TWO_PI, x = 16 * Math.pow(Math.sin(a), 3), y = 13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a); ring.push([(13 - y) / 30 * L, x / 32 * W * 1.7, 0]); }
+      const c = P(L * 0.42, 0, W * 0.05 + W * curl * 0.3); for (let i = 0; i < N; i++) { const a = ring[i], b = ring[(i + 1) % N]; tri(c, P(a[0], a[1], -a[0] * 0.15 + W * curl * 0.2), P(b[0], b[1], -b[0] * 0.15 + W * curl * 0.2), a[0] / L); }
+    } else if (kind === "ahorn") {
+      const N = poly.sub > 0 ? 20 : 10, c = P(L * 0.3, 0, W * curl * 0.2), pr = []; for (let i = 0; i <= N; i++) { const a = -Math.PI * 0.62 + i / N * Math.PI * 1.24, lobe = Math.pow(Math.abs(Math.cos(a * 2.5)), 1.6), r = L * (0.38 + 0.62 * lobe) * (0.65 + 0.35 * Math.cos(a)); pr.push(P(L * 0.3 + Math.cos(a) * r, Math.sin(a) * r * 0.75, -r * 0.1)); }
+      for (let i = 0; i < N; i++) tri(c, pr[i], pr[i + 1], i / N * 0.4 + 0.5);
+    } else if (kind === "faecher") {
+      const N = poly.sub > 0 ? 12 : 6; let prev = null; for (let i = 0; i <= N; i++) { const a = -Math.PI * 0.42 + i / N * Math.PI * 0.84, r = L * (1 - (i === N / 2 ? 0.32 : 0) * (poly.sub > 0 ? 1 : 0)), q = P(Math.cos(a) * r, Math.sin(a) * r * 1.05, -Math.abs(a) * 0.12 * L + W * curl * 0.2); if (prev) tri(o, prev, q, 0.8); prev = q; }
+    } else if (kind === "fieder") {
+      const pairs = poly.sub > 0 ? 6 : 3, rib = P(L, 0, -L * 0.12); tri(P(0, W * 0.04, 0), P(0, -W * 0.04, 0), rib, 0.5);
+      for (let k = 0; k < pairs; k++) { const t = (k + 0.7) / (pairs + 0.3), w = W * 0.9 * (1 - 0.55 * t), ln = L * 0.32 * (1 - 0.35 * t), b = P(L * t, 0, -L * 0.12 * t * t); [1, -1].forEach((sd) => { const e = P(L * t + ln * 0.7, sd * w, -L * 0.12 * t * t - ln * 0.1 + W * curl * 0.3); tri(b, e, P(L * (t + 0.09), 0, -L * 0.12 * (t + 0.09) ** 2), t + 0.1); }); }
+    } else if (kind === "buschel") {
+      const N = poly.sub > 0 ? 7 : 4; for (let i = 0; i < N; i++) { const a = i / N * TWO_PI, sp = 0.28; const tp = P(L, Math.cos(a) * L * sp, Math.sin(a) * L * sp); tri(P(0, W * 0.5, 0), P(0, -W * 0.5, 0), tp, 0.5); }
+    } else if (kind === "bluete") {
+      const N = poly.sub > 0 ? 5 : 4, R = L * 0.55, cc = P(L * 0.2, 0, 0), cen = [0.62, 0.45, 0.06];
+      for (let i = 0; i < N; i++) { const a = i / N * TWO_PI, b = (i + 1) / N * TWO_PI, a2 = (a + b) / 2, d = (ang, r, h) => P(L * 0.2 + h, Math.cos(ang) * r, Math.sin(ang) * r); tri(cc, d(a, R * 0.3, R * 0.05), d(a2, R, R * 0.18), 0.9); tri(cc, d(a2, R, R * 0.18), d(b, R * 0.3, R * 0.05), 0.9); fol.triFlat(cc, d(a, R * 0.12, R * 0.08), d(b, R * 0.12, R * 0.08), cen); }
+    } else blade((t) => Math.sin(Math.PI * Math.pow(t, 0.8)), 0.25, 1, m);
   }
 
   grow([0, 0, 0], [0, 1, 0], p.height, p.trunkR, 0, root);
@@ -240,10 +338,39 @@ function build(p) {
   return { parts: parts };
 }
 
+/* ---------- Griffe im 3D-Bild (seit v0.26): Ankerpunkte (Kugel = Bodenebene, gewählter Punkt zusätzlich X/Y/Z-Pfeile) und Magnet ---------- */
+const AXC = [0xd0503f, 0x5aa04a, 0x4a7ad0], AXN = ["X", "Y", "Z"];
+function handles(p) {
+  const out = [], A = p.anchors || [], sel = Math.min(p.anchorSel | 0, A.length - 1);
+  A.forEach((a, i) => {
+    out.push({ id: "a" + i, custom: "a", i: i, planar: true, pos: a.slice(), color: i === sel ? 0xffa03a : 0x9fb8b4, l: L2("Ankerpunkt " + (i + 1), "Anchor " + (i + 1)) });
+    if (i === sel) for (let k = 0; k < 3; k++) out.push({ id: "a" + i + AXN[k], custom: "a", i: i, ax: k, pos: a.slice(), dir: [k === 0 ? 1 : 0, k === 1 ? 1 : 0, k === 2 ? 1 : 0], per: 1, color: AXC[k], l: L2("Ankerpunkt " + (i + 1) + " " + AXN[k], "Anchor " + (i + 1) + " " + AXN[k]) });
+  });
+  if (p.magnet) for (let k = 0; k < 3; k++) out.push({ id: "m" + AXN[k], custom: "m", ax: k, pos: [p.magX, p.magY, p.magZ], dir: [k === 0 ? 1 : 0, k === 1 ? 1 : 0, k === 2 ? 1 : 0], per: 1, color: [0xb8458f, 0xd98ac0, 0x8a2f6b][k], l: L2("Magnet " + AXN[k], "Magnet " + AXN[k]) });
+  return out;
+}
+let hStart = null;
+const snap = (v) => Math.round(v * 20) / 20;
+function dragHandle(h, d, ph, P) {
+  if (h.custom === "m") {
+    const key = ["magX", "magY", "magZ"][h.ax], def = PARAMS.find((q) => q.k === key);
+    if (ph === "start") { hStart = P[key]; return false; }
+    const v = clamp(snap(hStart + d), def.min, def.max); if (v === P[key]) return false; P[key] = v; return true;
+  }
+  const A = P.anchors; if (!A || !A[h.i]) return false;
+  if (ph === "start") { hStart = A[h.i].slice(); const ch = P.anchorSel !== h.i; P.anchorSel = h.i; return ch; }
+  if (!hStart) return false;
+  const q = hStart.slice(), lo = [-30, -2, -30], hi = [30, 45, 30];
+  if (h.planar) { q[0] += d.x; q[2] += d.z; } else q[h.ax] += d;
+  const nq = q.map((v, k) => clamp(snap(v), lo[k], hi[k]));
+  if (nq.every((v, k) => v === A[h.i][k])) return false;
+  P.anchors = A.map((a, i) => (i === h.i ? nq : a)); return true;
+}
+
 registerEditor({
-  id: "tree", name: L2("Tree Creator", "Tree Creator"), version: "0.11",
-  desc: L2("Bäume und Büsche mit Reglern für Stamm, Äste, Wuchs und Blätter. Low, Mid und High Poly.", "Trees and bushes with sliders for trunk, branches, growth and leaves. Low, mid and high poly."),
+  id: "tree", name: L2("Tree Creator", "Tree Creator"), version: "0.26",
+  desc: L2("Bäume und Büsche mit Reglern für Stamm, Äste, Wuchs und Blätter, dazu frei setzbare Ankerpunkte am Stamm und ein Magnet für die Ast-Ausrichtung. 13 Blattformen. Low, Mid und High Poly.", "Trees and bushes with sliders for trunk, branches, growth and leaves, plus freely placed trunk anchor points and a magnet for branch direction. 13 leaf shapes. Low, mid and high poly."),
   icon: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 5 48 27h-8l11 15H13l11-15h-8z" fill="currentColor"/><path d="M32 42v16M32 50l-7-5M32 47l6-4" stroke="currentColor" stroke-width="4" stroke-linecap="round" fill="none"/></svg>',
-  groups: [G.gen, G.trunk, G.br, G.grow, G.leaf], params: PARAMS, presets: PRESETS, keep: ["seed", "poly", "flat"], build: build,
+  groups: [G.gen, G.trunk, G.br, G.anch, G.mag, G.grow, G.leaf, G.leaf2], params: PARAMS, handles: handles, dragHandle: dragHandle, presets: PRESETS, keep: ["seed", "poly", "flat"], build: build,
   palette: [{ k: "height", type: "pct", l: L2("Höhe ±", "Height ±"), def: 15, max: 60 }, { k: "branches", type: "int", l: L2("Äste am Stamm ±", "Branches ±"), def: 2, max: 10 }, { k: "leafCount", type: "pct", l: L2("Blattmenge ±", "Leaf amount ±"), def: 20, max: 80 }, { k: "lenRatio", type: "pct", l: L2("Astlänge ±", "Branch length ±"), def: 10, max: 40 }]
 });
