@@ -124,7 +124,7 @@ function panelModell() {
   const hilfen = sec("help", "☰ " + T2("Hilfen", "Helpers"), ck("glide", T2("Auf der Fläche gleiten", "Glide on the surface") + " (K)", ed.gleiten) + ck("prop", T2("Proportional bearbeiten", "Proportional editing") + " (O)", ed.prop) +
     (ed.prop ? slid('data-wopt="propR"', T2("Radius", "Radius"), 0.5, 60, 0.5, Math.round(ed.propR * 1000) / 10, "cm") + slid('data-wopt="propH"', T2("Härte", "Hardness"), 0, 1, 0.01, ed.propH, "") : ""), "");
   const ansicht = sec("view", "◐ " + T2("Ansicht", "View"), '<div class="wc-btns">' + [["front", T2("Vorne", "Front") + " (1)"], ["side", T2("Seite", "Side") + " (3)"], ["top", T2("Oben", "Top") + " (7)"], ["free", T2("Frei", "Free")], ["fit", T2("Alles zeigen", "Show all")]].map((q) => '<button type="button" class="acb" data-wview="' + q[0] + '">' + q[1] + "</button>").join("") + "</div>" +
-    ck("xray", T2("Röntgen (durchsichtig)", "X-ray (see-through)"), ed.xray) + ck("grid", T2("Raster und Achsen", "Grid and axes"), ed.gridOn) + ck("prev", T2("Clipping-Vorschau (so wird exportiert)", "Clipping preview (what gets exported)"), ed.vorschau), "");
+    ck("xray", T2("Röntgen (durchsichtig)", "X-ray (see-through)"), ed.xray) + ck("grid", T2("Raster und Achsen", "Grid and axes"), ed.gridOn) + ck("ruler", T2("Lineal 30 cm (Größenvergleich)", "30 cm ruler (size reference)"), S.ref.ruler) + ck("human", T2("Mensch 1,80 m (Größenvergleich)", "Human 1.80 m (size reference)"), S.ref.human) + ck("prev", T2("Clipping-Vorschau (so wird exportiert)", "Clipping preview (what gets exported)"), ed.vorschau), "");
   const E = S.last, warn = E && E.warn.length ? '<div class="wc-note warn">' + E.warn.map(warnText).join("<br>") + "</div>" : "";
   const prevInfo = ed.vorschau && ed.prev ? '<div class="wc-note">' + T2("Vorschau", "Preview") + ": <b>" + ed.prev.trisIn + " → " + ed.prev.trisOut + "</b> " + T2("Dreiecke", "triangles") + (ed.prev.parts.length > 1 ? " · " + ed.prev.parts.length + " " + T2("Meshes", "meshes") : "") + "</div>" + (ed.prev.warn.length ? '<div class="wc-note warn">' + ed.prev.warn.map(warnText).join("<br>") + "</div>" : "") : "";
   const exp = sec("exp", "⬇ " + T2("Export", "Export"), '<div class="wc-t"><label>' + T2("Mündung zeigt nach", "Muzzle points to") + '</label><select data-wk="fwd"><option value="z"' + (d.fwd === "z" ? " selected" : "") + ">+Z (" + T2("Standard", "default") + ')</option><option value="x"' + (d.fwd === "x" ? " selected" : "") + ">+X (" + T2("wie der alte Waffen-Creator", "like the old weapon creator") + ')</option><option value="-z"' + (d.fwd === "-z" ? " selected" : "") + ">−Z</option></select></div>" +
@@ -274,7 +274,7 @@ function onInput(e) {
     const k = t.dataset.wk, ed = S.ed, o = ed.o;
     if (k === "fwd") { S.doc.fwd = t.value; ed.commit(); }
     else if (k === "clip") { S.clip = t.checked; saveUi({ clip: S.clip }); ed.vorschauNeu(); }
-    else if (k === "xray") ed.setXray(t.checked); else if (k === "grid") ed.setGrid(t.checked); else if (k === "prev") ed.vorschauSetzen(t.checked);
+    else if (k === "xray") ed.setXray(t.checked); else if (k === "grid") ed.setGrid(t.checked); else if (k === "ruler" || k === "human") { S.ref[k] = t.checked; ed.setRef(S.ref.human, S.ref.ruler); } else if (k === "prev") ed.vorschauSetzen(t.checked);
     else if (k === "glide") ed.gleitenSetzen(t.checked); else if (k === "prop") { ed.propToggle(); }
     else if (o && (k === "indiv" || k === "cut")) { o[k] = t.checked; ed.objektGeaendert(o.id); }
     else if (o && k === "mirror") { DOC.setzeSpiegel(o, t.checked); ed.sel = new Set(); ed.geometrieGeaendert(o.id); }
@@ -341,7 +341,7 @@ export function mount(host, api) {
     '<div class="wc-pop" id="wc-pop" hidden><div class="wc-ph" id="wc-ph"><span>◧ ' + T2("Flächengruppen", "Face groups") + '</span><button type="button" data-tact="popclose">✕</button></div><div class="wc-pb"></div></div>' +
     '<div class="ac-stat" id="wc-stat"></div><div class="ac-hint" id="wc-hint"></div><div class="ac-toast" id="wc-toast"></div></section></div></div>';
   const ui = loadUi();
-  S = { host: host, root: host, api: api, style: st, tab: "modell", open: { s_pre: true, s_exp: true, s_crack: true, s_ene: true }, seg: 16, gSel: 0, pop: false, popXY: null, clip: ui.clip !== false, last: null, changed: false, P: SND.defaults(), rpm: 600, dauer: 3, burst: 0, vars: null, snDirty: true, snBusy: false, snTok: 0, sp: null };
+  S = { host: host, root: host, api: api, style: st, tab: "modell", open: { s_pre: true, s_exp: true, s_crack: true, s_ene: true }, seg: 16, gSel: 0, pop: false, popXY: null, clip: ui.clip !== false, ref: { ruler: true, human: false }, last: null, changed: false, P: SND.defaults(), rpm: 600, dauer: 3, burst: 0, vars: null, snDirty: true, snBusy: false, snTok: 0, sp: null };
   S.doc = DOC.neuesDoc();
   S.ed = new Modeller(host.querySelector("#wc-cv"), { ui: () => ui, saveUi: saveUi, status: (t) => { const h = host.querySelector("#wc-hint"); if (h) h.textContent = t; }, panel: panelSoon, change: chg, toast: toast, aktiveGruppe: () => S.gSel });
   S.ed.setDoc(S.doc); S.changed = false; S.ed.setGrid(true); S.ed.status();

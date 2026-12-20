@@ -171,3 +171,6 @@ Building Creator (modulare Häuser), Car Creator (aus Raycrr `carmesh.js`/`carba
 - **`weapon/app.js`:** Oberfläche (Objektliste, Auswahl und Werkzeuge, Flächen, Hilfen, Ansicht, Export, Projekt), verschiebbares Flächengruppen-Fenster, Speichern/Laden, GLB-Export, Reiter Sound.
 - **`weapon/sound.js`:** Synthesizer (Web Audio, `OfflineAudioContext`): `SECTIONS` (Regler-Schema), `PRESETS`, `renderShot`, `renderVarianten` (6 Schüsse), `dauerfeuer`, `wav`, Klasse `Spieler` (Wiedergabe in Feuerrate mit Vorausplanung). `glb.js` kennt jetzt `part.subs` (mehrere Materialien in einem Mesh) und `part.pos` (Node-Position).
 - **Grenzen:** Clipping ist ein echtes Vereinigen, kein Boolean-Profi: sehr dichte Netze (über 9000 Dreiecke je Gruppe) bleiben ungeschnitten. Sound ist rein synthetisch, die Vorlagen sind Ausgangspunkte zum Weiterdrehen.
+
+## v0.25 (20.12.2026): Weapon Creator – Orientierung und Größe
+- `weapon/edit.js`: `markierungen()` (Pfeil nach +Z, „VORNE“/„HINTEN“-Schilder als Sprites ohne Tiefentest), Lineal 30 cm, Mensch 1,80 m, `setRef(human, ruler)`. Schalter in `weapon/app.js` unter „Ansicht“ (`S.ref`).

@@ -68,8 +68,40 @@ export class Modeller {
     const pts = (a) => new THREE.BufferGeometry().setFromPoints(a.map((q) => new THREE.Vector3(q[0], q[1], q[2])));
     g.add(new THREE.LineSegments(pts([[-1, 0, 0], [1, 0, 0]]), lm(0xE8503A, 0.7)), new THREE.LineSegments(pts([[0, 0, -1], [0, 0, 1]]), lm(0x4A86D8, 0.7)));
     const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.06, 12), new THREE.MeshBasicMaterial({ color: 0x4A86D8 })); arrow.rotation.x = Math.PI / 2; arrow.position.set(0, 0, 1.03); g.add(arrow);
-    this.gridOn = true;
+    this.gridOn = true; this.markierungen();
   }
+  /* Vorne/Hinten-Markierung (immer sichtbar), Lineal 30 cm und Mensch 1,80 m als Größenvergleich (seit v0.25) */
+  schild(text, farbe, breite) {
+    const c = document.createElement("canvas"); c.width = 512; c.height = 128; const x = c.getContext("2d");
+    x.fillStyle = farbe; x.beginPath(); x.roundRect(4, 8, 504, 112, 30); x.fill(); x.fillStyle = "#fff"; x.font = "700 62px system-ui,sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(text, 256, 68);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true })); sp.scale.set(breite, breite / 4, 1); sp.renderOrder = 30; sp.userData.keep = true; return sp;
+  }
+  markierungen() {
+    const m = this.marks = new THREE.Group(), flat = (c) => new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide, transparent: true, opacity: 0.85, depthWrite: false });
+    const pf = (c, sh) => { const g = new THREE.Mesh(new THREE.ShapeGeometry(sh), flat(c)); g.rotation.x = -Math.PI / 2; g.position.y = 0.0008; return g; };
+    // Pfeil nach vorne (+Z): Schaft und Spitze, flach auf dem Boden (Shape-Y wird nach -Z gedreht, deshalb Spiegelung über scale)
+    const a = new THREE.Shape(); a.moveTo(-0.012, 0.06); a.lineTo(0.012, 0.06); a.lineTo(0.012, 0.3); a.lineTo(0.04, 0.3); a.lineTo(0, 0.37); a.lineTo(-0.04, 0.3); a.lineTo(-0.012, 0.3); a.closePath();
+    const front = pf(0x3FA05A, a); front.scale.y = -1; m.add(front);
+    const bk = new THREE.Shape(); bk.moveTo(-0.05, 0.06); bk.lineTo(0.05, 0.06); bk.lineTo(0.05, 0.085); bk.lineTo(-0.05, 0.085); bk.closePath(); const back = pf(0xC0503F, bk); back.scale.y = 1; m.add(back);
+    const sf = this.schild(AC.lang === "en" ? "FRONT · muzzle" : "VORNE · Mündung", "#2f8a4a", 0.2); sf.position.set(0, 0.02, 0.42); m.add(sf);
+    const sb = this.schild(AC.lang === "en" ? "BACK" : "HINTEN", "#b5483a", 0.12); sb.position.set(0, 0.02, -0.12); m.add(sb);
+    this.scene.add(m);
+    // Lineal 30 cm mit Teilung, entlang Z
+    const r = this.ruler = new THREE.Group(), body = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.002, 0.3), new THREE.MeshBasicMaterial({ color: 0xF2D23C })); body.position.set(0, 0.001, 0.15); r.add(body);
+    const pts = []; for (let i = 0; i <= 30; i++) { const l = i % 10 === 0 ? 0.03 : i % 5 === 0 ? 0.02 : 0.012; pts.push(new THREE.Vector3(-0.015, 0.0022, i / 100), new THREE.Vector3(-0.015 + l * 0.5, 0.0022, i / 100)); }
+    r.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x222222 })));
+    [10, 20, 30].forEach((cmv) => { const t = this.schild(cmv + " cm", "#555", 0.06); t.position.set(0.04, 0.01, cmv / 100); r.add(t); });
+    r.position.set(-0.16, 0, -0.1); r.visible = true; this.scene.add(r);
+    // Mensch 1,80 m (einfache Figur), steht neben der Waffe und schaut nach +Z
+    const h = this.human = new THREE.Group(), hm = new THREE.MeshStandardMaterial({ color: 0x8c96a0, transparent: true, opacity: 0.55, roughness: 0.9 }); hm.userData.keep = true;
+    const add = (geo, x, y, z) => { const q = new THREE.Mesh(geo, hm); q.position.set(x, y, z); h.add(q); return q; };
+    add(new THREE.CylinderGeometry(0.075, 0.06, 0.84, 12), -0.1, 0.42, 0); add(new THREE.CylinderGeometry(0.075, 0.06, 0.84, 12), 0.1, 0.42, 0);
+    add(new THREE.BoxGeometry(0.36, 0.6, 0.2), 0, 1.14, 0); add(new THREE.SphereGeometry(0.11, 14, 10), 0, 1.68, 0); add(new THREE.CylinderGeometry(0.05, 0.05, 0.08, 10), 0, 1.5, 0);
+    const arm = (sx) => { const q = add(new THREE.CylinderGeometry(0.045, 0.04, 0.6, 10), sx * 0.22, 1.1, 0.22); q.rotation.x = -1.2; q.position.z = 0.2; };
+    arm(-1); arm(1); const hand = add(new THREE.SphereGeometry(0.05, 8, 8), 0, 1.3, 0.55); hand.scale.set(1.2, 1, 1.5);
+    h.position.set(-0.55, 0, -0.5); h.visible = false; this.scene.add(h);
+  }
+  setRef(human, ruler) { this.human.visible = !!human; this.ruler.visible = !!ruler; this.dirty = true; }
   resize() { const w = Math.max(1, this.host.clientWidth), h = Math.max(1, this.host.clientHeight); this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.dirty = true; }
   rect() { return this.cv.getBoundingClientRect(); }
   get o() { return this.doc && this.act != null ? objektMitId(this.doc, this.act) : null; }
@@ -574,7 +606,7 @@ export class Modeller {
   dispose() {
     this.disposed = true; cancelAnimationFrame(this.raf); clearTimeout(this.vt); this.ro.disconnect();
     this.cv.removeEventListener("pointerdown", this.onDown); window.removeEventListener("pointermove", this.onMove); window.removeEventListener("pointerup", this.onUp); this.cv.removeEventListener("wheel", this.onWheel);
-    [this.solid, this.cage, this.helpG, this.prevG, this.floor].forEach((g) => this.clear(g)); this.mats.forEach((m) => m.dispose()); if (this.env) this.env.dispose();
+    [this.solid, this.cage, this.helpG, this.prevG, this.floor, this.marks, this.ruler, this.human].forEach((g) => this.clear(g)); this.mats.forEach((m) => m.dispose()); if (this.env) this.env.dispose();
     this.renderer.dispose(); try { this.renderer.forceContextLoss(); } catch (e) { /* leer */ } if (this.cv.parentNode) this.cv.parentNode.removeChild(this.cv);
   }
 }
