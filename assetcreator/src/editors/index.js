@@ -4,6 +4,7 @@ import { L2 } from "ac/core.js";
 import "ac/editors/tree.js";      // Tree Creator (seit v0.1)
 import "ac/editors/building.js";  // Building Creator (seit v0.12)
 import "ac/editors/rock.js";      // Rock Creator (seit v0.14)
+import "ac/editors/weapon.js";    // Weapon Creator (seit v0.22)
 import "ac/editors/terrain.js";   // Terrain Generator (seit v0.18)
 
 /* Geplante Editoren: erscheinen im Startmenü als „Kommt bald“, bis es sie gibt */

@@ -10,7 +10,7 @@ export async function buildGLB(parts, meta) {
   const used = parts.filter((p) => p.mesh && p.mesh.idx.length > 0);
   const chunks = [], views = [], accs = [], meshes = [], mats = [], nodes = [{ name: meta.name || "Asset", children: [] }];
   const images = [], textures = [], samplers = [], canvIx = new Map();
-  let off = 0;
+  let off = 0, usesEms = false;
   function addBytes(bytes, target) {
     const pad = (4 - (bytes.length % 4)) % 4, v = { buffer: 0, byteOffset: off, byteLength: bytes.length };
     if (target) v.target = target;
@@ -45,6 +45,13 @@ export async function buildGLB(parts, meta) {
     const ia = accs.length; accs.push({ bufferView: addView(m.idx, 34963), componentType: 5125, count: m.idx.length, type: "SCALAR" });
     const alpha = p.alpha != null ? p.alpha : 1;
     const mat = { name: p.name, pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, alpha], metallicFactor: p.metal || 0, roughnessFactor: p.rough != null ? p.rough : 0.9 }, doubleSided: !!p.doubleSided };
+    if (p.emissive) {   /* Leuchten (seit v0.22): über 1 geht nur mit der Erweiterung KHR_materials_emissive_strength */
+      const mxe = Math.max(p.emissive[0], p.emissive[1], p.emissive[2], 0);
+      if (mxe > 0.001) {
+        const k = mxe > 1 ? 1 / mxe : 1; mat.emissiveFactor = [p.emissive[0] * k, p.emissive[1] * k, p.emissive[2] * k];
+        if (mxe > 1) { mat.extensions = { KHR_materials_emissive_strength: { emissiveStrength: mxe } }; usesEms = true; }
+      }
+    }
     if (alpha < 1) mat.alphaMode = "BLEND";
     if (p.alphaCut != null) { mat.alphaMode = "MASK"; mat.alphaCutoff = p.alphaCut; }   /* Ausschnitt statt Blend: Silhouette aus dem PNG-Alpha (seit v0.21, LOD) */
     if (p.tex && m.uv) {
@@ -57,6 +64,7 @@ export async function buildGLB(parts, meta) {
     nodes.push({ name: p.name, mesh: i }); nodes[0].children.push(nodes.length - 1);
   }
   const json = { asset: { version: "2.0", generator: "Color Space Asset Creator " + (meta.version || "") }, scene: 0, scenes: [{ nodes: [0] }], nodes: nodes, meshes: meshes, materials: mats, accessors: accs, bufferViews: views, buffers: [{ byteLength: off }] };
+  if (usesEms) json.extensionsUsed = ["KHR_materials_emissive_strength"];
   if (images.length) { json.images = images; json.textures = textures; json.samplers = samplers; }
   let js = new TextEncoder().encode(JSON.stringify(json));
   const jpad = (4 - (js.length % 4)) % 4;

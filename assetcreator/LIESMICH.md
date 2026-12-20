@@ -1,6 +1,6 @@
 # Asset Creator – Aufbau
 
-3D-Werkzeug von Color Space für eigene Assets mit GLB-Export. **v0.1** (15.12.2026): Grundstruktur + Tree Creator. **v0.12**: Building Creator. **v0.13**: Halle, Abstufungen, Hochhäuser. **v0.14**: Rock Creator, Paletten, Texturen. **v0.15**: prozedurales Ziegel-Material.
+3D-Werkzeug von Color Space für eigene Assets mit GLB-Export. **v0.1** (15.12.2026): Grundstruktur + Tree Creator. **v0.12**: Building Creator. **v0.13**: Halle, Abstufungen, Hochhäuser. **v0.14**: Rock Creator, Paletten, Texturen. **v0.15**: prozedurales Ziegel-Material. **v0.22**: Weapon Creator.
 
 ## Dateien
 - `assetcreator.js` (Hauptordner): Lader, `window.AssetCreator.mount/unmount`, Modulliste `MODULES`, Import-Map `ac/…`.
@@ -11,7 +11,7 @@
 - `viewport.js`: three.js-Ansicht, Bahnkamera von Hand, Licht, Boden, Raster, Maßstab-Figur, Rendern nur bei Änderung.
 - `panel.js`: baut die Einstellungs-Leiste aus dem Parameter-Schema des Editors (range, select, color, bool, seed).
 - `main.js`: Hülle (Startmenü, Editor, Aufbau, Export, Rückgängig, Autospeicher, Creme-Design als CSS-Variablen `--c-*`).
-- `editors/index.js`: Liste der Editoren (+ `PLANNED` = Karten „Kommt bald“ im Startmenü). `editors/tree.js`: Tree Creator. `editors/building.js`: Building Creator. `editors/rock.js`: Rock Creator.
+- `editors/index.js`: Liste der Editoren (+ `PLANNED` = Karten „Kommt bald“ im Startmenü). `editors/tree.js`: Tree Creator. `editors/building.js`: Building Creator. `editors/rock.js`: Rock Creator. `editors/weapon.js`: Weapon Creator (mit `weapon/mask.js`, `weapon/paint.js`, `weapon/gen.js`).
 - `procedural.js`: prozedurale Materialien (seit v0.15): Ziegel wie Blenders Brick Texture als JS-Formel, GLSL-Shader und Blender-Skript.
 - `textures.js`: prozedurale Kacheltexturen (Fassaden, Dächer) und das Mauerwerk-Raster (seit v0.14).
 
@@ -140,3 +140,11 @@ Building Creator (modulare Häuser), Car Creator (aus Raycrr `carmesh.js`/`carba
 - **GLB:** `glb.js` kennt `tex.png` (fertige PNG-Bytes) und `alphaCut` (`alphaMode: "MASK"`, `alphaCutoff`).
 - **Grenzen:** Dachschrägen unter etwa 53° zählen als Dach, steilere als Wand. Dachaufbauten (Schornstein, Wassertank) stehen als Bild auf der Wand-Plane. Nicht umgesetzt: LOD für Tree und Rock Creator; die Nutzung im Spiel (EuroFly liest `alphaMode: MASK` bei Bürogebäuden noch nicht).
 
+## v0.22 (20.12.2026): Weapon Creator
+- **Idee:** Wie beim Building Creator wird die Form vorgegeben, aber als **Seitenansicht gemalt** statt als Grundriss. Das Raster hat 480 × 380 Zellen à 5 mm (2,4 m × 1,9 m, Boden bei y = 0, x von −0,6 m bis 1,8 m). Jede Zelle trägt eine Farbklasse: 1 blau Körper, 2 grün Magazin/Griff, 3 rot Lauf, 4 gelb Schaft/Armlehne/Handschutz, 5 pink Optik. Gespeichert wird das Raster als Lauflängen-Text im Parameter `shape` (`a1523b12…`, Buchstabe = Klasse, Zahl = Anzahl; neuer Parametertyp `mask` in `sanitize`).
+- **`weapon/mask.js`:** Konstanten, `encode/decode`, Flächenfüller, Vorlagen je Waffentyp in cm (`TEMPLATES`, Griffmitte `hand` wird auf die Hand der Silhouette gelegt), `templateMask(type)`.
+- **`weapon/paint.js`:** Mal-Fläche (Canvas) links neben der 3D-Ansicht. Mensch 1,80 m als Maßstab im Hintergrund, Raster 10 cm, Pinsel/Radierer/Linie/Rechteck/Füllen, Pinselgröße, Zoom mit dem Mausrad, Verschieben mit Mittel-/Rechtsklick oder Leertaste, Zwei-Finger-Zoom. Tasten 1–5 Farbe, B E L R G Werkzeug, [ ] Größe. Beim Malen wird die 3D-Ansicht etwa alle 140 ms nachgebaut, beim Loslassen gibt es einen Rückgängig-Schritt.
+- **`weapon/gen.js`:** `generate(params, { quick })` → `{ parts, meta }`. Strecken (`sx/sy/sz`) verformt das Raster mit geschützten Bereichen (Spalten mit Grün und Zeilen mit Rot wachsen kaum mit, damit Magazinbreite und Laufdurchmesser bleiben). Körper, Schaft und Handschutz werden als Sweep (abgerundetes Rechteck) entlang X gebaut, Griff und Magazin entlang Y; der Lauf ist ein Drehkörper um die Waffenachse (Rippen, Mündungsgeräte, Minigun-Bündel, Raketenrohr, Taser-Dorne). Magazintiefe kommt aus dem Kaliber (`1,9 · d + 4 mm`), Länge aus der Schusszahl (oder aus der Zeichnung), Trommel bei großer Kapazität, Munitionskasten bei LMG/Minigun. Automatisch: Abzug und Bügel, Schienen, Kimme und Korn, Repetierhebel, Zweibein, Tragegriff, Munitionsgurt, Hahn und Pfanne (alte Epoche), Leuchtstreifen (Zukunft), Schrauben, Auswurffenster, Handschutz-Schlitze. Die Farbplätze (5) bekommen die Teile nach ihrem Anteil; je Farbplatz ein Teil im GLB (eigenes Metallic/Roughness; der fünfte leuchtet über `emissive`).
+- **`editors/weapon.js`:** Reiter *Typ*, *Form* (Mal-Fläche, Größe, Strecken, Detail), *Teile*, *Look*. Typen: Pistole, Taser, MP, Sturmgewehr, Scharfschützengewehr, LMG, Raketenwerfer, Minigun. Epochen: altmodisch, Gegenwart, futuristisch. 15 Styles, Zufalls-Palette.
+- **Oberfläche (main.js, panel.js, viewport.js, glb.js):** Editor-Eigenschaften `stage: { tab, create(host, api) }` (Mal-Fläche neben der 3D-Ansicht), `views` (feste Kamerawinkel), `small` (10-cm-Raster, Kamera nah), `scaleOn`, `refit`, `action` (Parametertyp `action` = Knopf), Reiter-Eigenschaft `nopre` (Vorlagen ausblenden). Teile können `emissive` tragen (GLB: `emissiveFactor`, über 1 mit `KHR_materials_emissive_strength`).
+- **Grenzen:** nur Schusswaffen; Gelb ist bewusst breit gefasst (Schulterstütze, Armauflage, Handschutz). Nahkampf und Geschütze folgen, die Farbbedeutungen werden vorher besprochen.

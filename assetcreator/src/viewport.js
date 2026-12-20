@@ -32,7 +32,7 @@ export function createViewport(host) {
 
   const opt = { grid: true, shadows: true, wire: false, scale: false };
   const cam = { az: 0.7, el: 0.28, dist: 14, target: new THREE.Vector3(0, 4, 0) };
-  let dirty = true, raf = 0, radius = 6, disposed = false, hasFit = false;
+  let dirty = true, raf = 0, radius = 6, disposed = false, hasFit = false, small = false;   /* small: kleine Objekte wie Waffen (seit v0.22): 10-cm-Raster, nahe Kamera */
   const bbox = new THREE.Box3();
 
   function updateCam() {
@@ -50,18 +50,21 @@ export function createViewport(host) {
   function fit() {
     if (bbox.isEmpty()) return;
     const c = bbox.getCenter(new THREE.Vector3()), s = bbox.getSize(new THREE.Vector3()), r = Math.max(s.length() * 0.5, 0.05);
-    cam.target.copy(c); cam.dist = r / Math.sin(camera.fov * Math.PI / 360) * 1.05; updateCam();
+    const vf = camera.fov * Math.PI / 180, hf = 2 * Math.atan(Math.tan(vf / 2) * camera.aspect);   /* schmale Ansicht (Mal-Fläche daneben, seit v0.22): die Breite entscheidet */
+    cam.target.copy(c); cam.dist = r / Math.sin(Math.min(vf, hf) / 2) * 1.05; updateCam();
   }
   function layoutScene() {
     const s = bbox.getSize(new THREE.Vector3()), c = bbox.getCenter(new THREE.Vector3());
-    radius = Math.max(4, s.x, s.z, s.y * 0.7);
+    radius = Math.max(small ? 0.8 : 4, s.x, s.z, s.y * 0.7);
     ground.scale.setScalar(radius * 2.2);
     if (grid) { scene.remove(grid); grid.geometry.dispose(); grid.material.dispose(); grid = null; }
-    const size = Math.ceil(radius * 2.2) * 2; grid = new THREE.GridHelper(size, Math.min(size, 120), 0x9c9078, 0xb3a78f); grid.position.y = 0.001; grid.visible = opt.grid; scene.add(grid);
+    let size = Math.ceil(radius * 2.2) * 2, div = Math.min(size, 120);
+    if (small) { let unit = 0.1; while (radius * 4.4 / unit > 120) unit *= 5; size = Math.ceil(radius * 2.2 / unit) * unit * 2; div = Math.max(2, Math.round(size / unit)); }   /* 10-cm-Raster für kleine Objekte (seit v0.22) */
+    grid = new THREE.GridHelper(size, div, 0x9c9078, 0xb3a78f); grid.position.y = 0.001; grid.visible = opt.grid; scene.add(grid);
     const e = Math.max(radius, s.y * 0.8) * 1.3;
     sun.position.set(c.x + e * 0.8, c.y + e * 1.6, c.z + e * 0.6); sun.target.position.set(c.x, 0, c.z); sun.target.updateMatrixWorld();
-    const sc = sun.shadow.camera; sc.left = -e; sc.right = e; sc.top = e; sc.bottom = -e; sc.near = 0.1; sc.far = e * 5; sc.updateProjectionMatrix();
-    fig.position.x = Math.max(s.x, s.z) * 0.5 + 1.2;
+    const sc = sun.shadow.camera; sc.left = -e; sc.right = e; sc.top = e; sc.bottom = -e; sc.near = small ? 0.01 : 0.1; sc.far = e * 5; sc.updateProjectionMatrix();
+    if (small) { fig.position.x = c.x - s.x * 0.5 - 0.5; fig.position.z = -0.35; } else { fig.position.x = Math.max(s.x, s.z) * 0.5 + 1.2; fig.position.z = 0; }
   }
 
   function clear() { group.children.slice().forEach((m) => { group.remove(m); m.geometry.dispose(); ["map", "normalMap"].forEach((k) => { if (m.material[k]) m.material[k].dispose(); }); m.material.dispose(); }); }
@@ -81,6 +84,7 @@ export function createViewport(host) {
       if (p.mesh.uv) g.setAttribute("uv", new THREE.BufferAttribute(p.mesh.uv, 2));
       const alpha = p.alpha != null ? p.alpha : 1;
       const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: p.rough != null ? p.rough : 0.9, metalness: p.metal || 0, side: p.doubleSided ? THREE.DoubleSide : THREE.FrontSide, wireframe: opt.wire, transparent: alpha < 1, opacity: alpha, depthWrite: alpha >= 1 });
+      if (p.emissive) mat.emissive = new THREE.Color().setRGB(p.emissive[0], p.emissive[1], p.emissive[2], THREE.LinearSRGBColorSpace);   /* Leuchten (seit v0.22) */
       if (p.proc && p.mesh.uv) applyBrickShader(mat, p.proc);   /* prozedurales Material (seit v0.15): Muster live im Shader statt Bild */
       else if (p.tex && p.mesh.uv) {
         if (p.tex.map) mat.map = texOf(cache, p.tex.map, p.tex.wrap, true);
@@ -208,6 +212,13 @@ export function createViewport(host) {
 
   return {
     setParts: setParts, setOpt: setOpt, setHandles: setHandles,
+    /* Kleine Objekte (seit v0.22): feines Raster, Kamera nah dran */
+    setSmall(on) { small = !!on; camera.near = small ? 0.01 : 0.08; camera.updateProjectionMatrix(); dirty = true; },
+    /* Feste Ansichten (seit v0.22): Seite, Oben, Vorne, Hinten, frei = schräg */
+    setView(v) {
+      const V = { side: [0, 0], top: [0, 1.5], front: [Math.PI / 2, 0], back: [-Math.PI / 2, 0], free: [0.7, 0.28] }[v]; if (!V) return;
+      cam.az = V[0]; cam.el = V[1]; updateCam();
+    },
     /* Pinsel an/aus: { radius, onDab(hit|null, phase) } oder null */
     setPaint(p) { paint = p; if (!p) { painting = null; showRing(null); } cv.style.cursor = p ? "crosshair" : ""; },
     setBrushRadius(r) { if (paint) { paint.radius = r; if (ring.visible) { ring.scale.setScalar(r); dirty = true; } } },

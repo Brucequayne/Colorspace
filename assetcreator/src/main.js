@@ -90,6 +90,13 @@ const CSS = `
 .ac-tools .acb{border-radius:999px;background:rgba(238,231,216,.9)}
 .ac-stat{position:absolute;left:10px;bottom:10px;font-size:12px;color:var(--c-soft);background:rgba(238,231,216,.88);padding:4px 11px;border-radius:999px;pointer-events:none}
 .ac-stat b{color:var(--c-ink);font-weight:600}.ac-stat .hot{color:var(--c-hot)}
+.ac-stage{position:absolute;left:0;top:0;bottom:0;width:60%;background:#E6DECB;border-right:1px solid var(--c-line);z-index:2;overflow:hidden}
+.ac-stage[hidden]{display:none}
+.ac-view.split>.ac-cv{left:60%}
+.ac-view.split .ac-tools{left:calc(60% + 10px);max-width:calc(40% - 20px)}
+.ac-view.split .ac-stat{left:calc(60% + 10px)}.ac-view.split .ac-hint{display:none}
+.ac-views{display:inline-flex;gap:4px;flex-wrap:wrap}.ac-views .acb{padding:5px 10px;font-size:13px}
+@media(max-width:760px){.ac-stage{width:100%;height:56%;bottom:auto;border-right:0;border-bottom:1px solid var(--c-line)}.ac-view.split>.ac-cv{left:0;top:56%}.ac-view.split .ac-tools{left:10px;top:calc(56% + 8px)}.ac-view.split .ac-stat{left:10px}}
 .ac-hint{position:absolute;left:12px;bottom:44px;font-size:12px;color:#6d6555;pointer-events:none;text-align:left;background:rgba(238,231,216,.7);padding:2px 9px;border-radius:999px}
 .acmodal{position:absolute;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(43,39,34,.38);padding:16px}
 .acmbox{background:var(--c-bg);border:1px solid var(--c-line);border-radius:18px;box-shadow:0 18px 50px rgba(0,0,0,.25);max-width:460px;width:100%;padding:20px 22px}
@@ -153,9 +160,9 @@ function shell() {
     '<div class="acl">' + t("upTitle") + '</div><div class="acch" id="ac-upresets"></div><button type="button" class="acb gh" data-act="upnew" style="padding-left:0">' + t("upNew") + '</button>' +
     '<div class="acupf" id="ac-upform" hidden><input type="text" id="ac-upname" maxlength="40" placeholder="' + t("upName") + '"><button type="button" class="acb pri" data-act="upsave">' + t("upSave") + '</button></div><p class="acsm" id="ac-upinfo" hidden>' + t("upInfo") + '</p></div>' +
     '<div id="ac-params"></div></aside>' +
-    '<section class="ac-view"><div class="ac-cv" id="ac-cv"></div><div class="ac-tools">' +
+    '<section class="ac-view"><div class="ac-stage" id="ac-stage" hidden></div><div class="ac-cv" id="ac-cv"></div><div class="ac-tools">' +
     ["handles", "grid", "shadows", "wire", "scale"].map((k) => '<label class="ac-tg" data-tg="' + k + '"><input type="checkbox" data-opt="' + k + '"' + (k === "grid" || k === "shadows" || k === "handles" ? " checked" : "") + '>' + t({ handles: "vHandles", grid: "vGrid", shadows: "vShadow", wire: "vWire", scale: "vScale" }[k]) + '</label>').join("") +
-    '<button type="button" class="acb" data-act="pal" id="ac-palbtn">▦ ' + t("pal") + '</button><button type="button" class="acb" data-act="seed">🎲 ' + t("seedNew") + '</button><button type="button" class="acb" data-act="fit">⌖ ' + t("vFit") + ' (F)</button></div>' +
+    '<button type="button" class="acb" data-act="pal" id="ac-palbtn">▦ ' + t("pal") + '</button><button type="button" class="acb" data-act="seed">🎲 ' + t("seedNew") + '</button><button type="button" class="acb" data-act="fit">⌖ ' + t("vFit") + ' (F)</button><span class="ac-views" id="ac-views"></span></div>' +
     '<div class="ac-stat" id="ac-stat"></div><div class="ac-hint" id="ac-hint">' + t("hint") + '</div><div class="ac-toast" id="ac-toast"></div></section></div></div></div>';
 }
 
@@ -178,6 +185,8 @@ function toast(msg, err) {
 }
 
 /* ---------- Zustand ---------- */
+/* Panel und Mal-Fläche (Stage) zugleich auffrischen */
+function syncUI() { if (panel) panel.sync(V.params); if (V.stage) V.stage.sync(V.params); }
 function snap() { return JSON.stringify(V.params); }
 function commit() {
   const s = snap(); if (V.hist[V.hi] === s) return;
@@ -185,8 +194,8 @@ function commit() {
 }
 function resetHist() { V.hist = [snap()]; V.hi = 0; updUndo(); }
 function updUndo() { V.root.querySelector("#ac-undo").disabled = V.hi <= 0; V.root.querySelector("#ac-redo").disabled = V.hi >= V.hist.length - 1; }
-function goHist(d) { const i = V.hi + d; if (i < 0 || i >= V.hist.length) return; V.hi = i; V.params = JSON.parse(V.hist[i]); panel.sync(V.params); updUndo(); updExtras(); schedule(); }
-function setParam(k, v) { V.params[k] = v; if (V.ed.onParam && V.ed.onParam(k, V.params)) panel.sync(V.params); updBrush(); updExtras(); schedule(); }
+function goHist(d) { const i = V.hi + d; if (i < 0 || i >= V.hist.length) return; V.hi = i; V.params = JSON.parse(V.hist[i]); syncUI(); updUndo(); updExtras(); schedule(); }
+function setParam(k, v) { V.params[k] = v; if (V.ed.refit && V.ed.refit(k)) V.fitNext = true; if (V.ed.onParam && V.ed.onParam(k, V.params)) syncUI(); updBrush(); updExtras(); schedule(); }
 /* Zusatz-Exporte eines Editors (seit v0.15, z. B. Blender-Material) */
 function updExtras() {
   if (!V || !V.ed) return;
@@ -241,7 +250,7 @@ function onHandle(h, d, ph) {
     if (ph === "start") { V.hStart = { x: V.params[h.kx], z: V.params[h.kz] }; return; }
     const dx = V.ed.params.find((q) => q.k === h.kx), dz = V.ed.params.find((q) => q.k === h.kz), st = h.step || 0.5;
     const vx = clamp(V.hStart.x + Math.round(d.x / h.per / st) * st, dx.min, dx.max), vz = clamp(V.hStart.z + Math.round(d.z / h.per / st) * st, dz.min, dz.max);
-    if (vx !== V.params[h.kx] || vz !== V.params[h.kz]) { V.params[h.kx] = vx; V.params[h.kz] = vz; panel.sync(V.params); schedule(); }
+    if (vx !== V.params[h.kx] || vz !== V.params[h.kz]) { V.params[h.kx] = vx; V.params[h.kz] = vz; syncUI(); schedule(); }
     toast(tl(h.l) + ": X " + vx + " · Z " + vz);
     if (ph === "end") commit();
     return;
@@ -249,7 +258,7 @@ function onHandle(h, d, ph) {
   if (ph === "start") { V.hStart = V.params[h.k]; return; }
   const def = V.ed.params.find((q) => q.k === h.k); if (!def) return;
   const st = h.step || 1, v = Math.max(def.min, Math.min(def.max, V.hStart + Math.round(d * (h.sym ? 2 : 1) / h.per) * st));
-  if (v !== V.params[h.k]) { V.params[h.k] = v; panel.sync(V.params); schedule(); }
+  if (v !== V.params[h.k]) { V.params[h.k] = v; syncUI(); schedule(); }
   toast(tl(h.l || def.l) + ": " + v);
   if (ph === "end") commit();
 }
@@ -264,14 +273,14 @@ function renderUserPresets() {
 function addUserPreset() {
   const inp = V.root.querySelector("#ac-upname"), name = inp.value.trim().slice(0, 40) || tl(V.ed.name) + " " + (userPresets().length + 1);
   const v = Object.assign({}, V.params); delete v.seed;
-  V.ed.params.forEach((d) => { if (d.type === "strokes") delete v[d.k]; });   /* Pinselstriche gehören zum Modell, nicht zur Vorlage (seit v0.16) */
+  V.ed.params.forEach((d) => { if (d.type === "strokes" || d.type === "mask") delete v[d.k]; });   /* Pinselstriche gehören zum Modell, nicht zur Vorlage (seit v0.16) */
   const list = userPresets().filter((u) => u.name !== name); list.push({ id: "u" + Date.now().toString(36), name: name, v: v }); saveUserPresets(list);
   inp.value = ""; V.root.querySelector("#ac-upform").hidden = true; V.root.querySelector("#ac-upinfo").hidden = true; renderUserPresets(); toast(t("upSaved"));
 }
 function applyUserPreset(id) {
   const u = userPresets().find((x) => x.id === id); if (!u) return;
-  const keep = { seed: V.params.seed }; V.ed.params.forEach((d) => { if (d.type === "strokes") keep[d.k] = V.params[d.k]; });
-  V.params = sanitize(V.ed, Object.assign({}, u.v, keep)); panel.sync(V.params); commit(); schedule(); (V.fitNext = true);
+  const keep = { seed: V.params.seed }; V.ed.params.forEach((d) => { if (d.type === "strokes" || d.type === "mask") keep[d.k] = V.params[d.k]; });
+  V.params = sanitize(V.ed, Object.assign({}, u.v, keep)); syncUI(); commit(); schedule(); (V.fitNext = true);
 }
 
 /* ---------- Reiter (seit v0.16): z. B. Parameter | Detail-Painter ---------- */
@@ -280,7 +289,7 @@ function renderTabs() {
   const box = V.root.querySelector("#ac-tabs"), tabs = V.ed.tabs || [];
   box.hidden = !tabs.length;
   box.innerHTML = tabs.map((q) => '<button type="button" role="tab" data-tab="' + q.id + '" aria-selected="' + (V.tab === q.id) + '">' + esc(tl(q.l)) + '</button>').join("");
-  V.root.querySelector("#ac-pre").hidden = !!tabs.length && brushTab();
+  V.root.querySelector("#ac-pre").hidden = !!tabs.length && (brushTab() || !!(tabs.find((q) => q.id === V.tab) || {}).nopre);
 }
 function setTab(id) {
   if (!V.ed.tabs || !V.ed.tabs.some((q) => q.id === id) || id === V.tab) return;
@@ -292,7 +301,24 @@ function setTab(id) {
   else if (!now && was) { if (V.tool) V.lastTool = V.tool; setTool(null); }
   else renderTools();
   V.root.querySelector(".ac-side").scrollTop = 0;
+  applyStage();
   if (V.ed.tabBuild) schedule();   /* Editor zeigt je Reiter etwas anderes (Building: Grundriss-Raster, seit v0.20) */
+}
+
+/* ---------- Mal-Fläche neben der 3D-Ansicht (seit v0.22, Weapon Creator): ed.stage = { tab, create(host, api) -> { sync(params), destroy() } } ---------- */
+function destroyStage() { if (V && V.stage) { try { V.stage.destroy(); } catch (e) { console.error(e); } V.stage = null; } const h = V && V.root.querySelector("#ac-stage"); if (h) { h.innerHTML = ""; h.hidden = true; } const v = V && V.root.querySelector(".ac-view"); if (v) v.classList.remove("split"); }
+function applyStage() {
+  const st = V.ed && V.ed.stage; if (!st) return;
+  const host = V.root.querySelector("#ac-stage"), view = V.root.querySelector(".ac-view"), on = V.tab === st.tab;
+  if (!V.stage) V.stage = st.create(host, { get: () => V.params, set: setParam, live: (k, v) => { V.params[k] = v; schedule(); }, commit: commit, toast: toast, lang: () => AC.lang });
+  host.hidden = !on; view.classList.toggle("split", on);
+  if (on && V.stage) { V.stage.sync(V.params); if (V.stage.show) V.stage.show(); }
+  if (vp) requestAnimationFrame(() => { if (vp) { vp.resize(); if (V.splitWas !== on) vp.fit(); V.splitWas = on; } });   /* beim Umschalten neu einpassen, weil sich die Breite ändert */
+}
+/* feste Kamerawinkel (seit v0.22) */
+function renderViews() {
+  const box = V.root.querySelector("#ac-views"), list = V.ed.views || [];
+  box.innerHTML = list.map((b) => '<button type="button" class="acb" data-view="' + b.id + '">' + esc(tl(b.l)) + '</button>').join("");
 }
 
 /* ---------- Pinsel (seit v0.14) ---------- */
@@ -320,7 +346,7 @@ function onDab(hit, ph) {
   if (!V || !V.ed || !V.ed.dab) return;
   if (ph === "end") { commit(); schedule(); return; }
   const s = V.ed.dab(V.params, V.meta, hit, V.tool, ph); if (!s) return;   /* ph: start | move (seit v0.17, z. B. Rohr = ein Punkt je Klick) */
-  if (!Array.isArray(s) && s.set) { Object.assign(V.params, s.set); panel.sync(V.params); updBrush(); schedule(); return; }   /* beliebige Parameter setzen (seit v0.20, z. B. Grundriss-Zellen) */
+  if (!Array.isArray(s) && s.set) { Object.assign(V.params, s.set); syncUI(); updBrush(); schedule(); return; }   /* beliebige Parameter setzen (seit v0.20, z. B. Grundriss-Zellen) */
   V.params.strokes = s; schedule();
 }
 
@@ -394,7 +420,7 @@ async function exportPack() {
 
 /* ---------- Bildschirme ---------- */
 function showMenu() {
-  closeApp(); closeLeave();
+  closeApp(); closeLeave(); destroyStage();
   if (vp) { vp.dispose(); vp = null; }
   /* alles vom Werkzeug freigeben (seit v0.19): nichts läuft im Hintergrund weiter */
   clearTimeout(V.finT); V.pend = false;
@@ -413,18 +439,19 @@ function closeApp() { if (!V.app) return; V.app.unmount(); V.app = null; const e
 function openEditor(id, params, name) {
   const ed = editorById(id); if (!ed) return;
   if (ed.app) { if (vp) { vp.dispose(); vp = null; } openApp(ed); return; }
-  closeApp();
+  closeApp(); destroyStage();
   V.root.querySelector("#ac-menu").hidden = true; V.root.querySelector("#ac-edit").hidden = false;
   if (!vp) vp = createViewport(V.root.querySelector("#ac-cv"));
   V.root.querySelectorAll("[data-opt]").forEach((c) => vp.setOpt(c.dataset.opt, c.checked));
   V.ed = ed;
+  vp.setSmall(!!ed.small); { const sc = V.root.querySelector('[data-opt="scale"]'); if (ed.scaleOn != null) { sc.checked = !!ed.scaleOn; vp.setOpt("scale", sc.checked); } }
   V.params = sanitize(ed, params || null);
   V.name = name != null ? name : ""; V.dirty = false;
   V.root.querySelector("#ac-name").value = V.name;
   V.root.querySelector("#ac-title").innerHTML = '<div class="acm-ico">' + (ed.icon || "") + '</div><span>' + esc(tl(ed.name)) + ' <small>Asset Creator v' + AC.VERSION + '</small></span>';
   panel = createPanel(V.root.querySelector("#ac-params"), ed, V.params, {
     set: setParam, commit: commit, get: () => V.params,
-    roll: (k) => { V.params[k] = 1 + Math.floor(Math.random() * 99999); panel.sync(V.params); commit(); schedule(); }
+    roll: (k) => { V.params[k] = 1 + Math.floor(Math.random() * 99999); syncUI(); commit(); schedule(); }
   });
   V.root.querySelector("#ac-presets").innerHTML = (ed.presets || []).map((p) => '<button type="button" class="acb" data-preset="' + p.id + '">' + esc(tl(p.l)) + '</button>').join("");
   vp.onHandle = onHandle;
@@ -434,7 +461,7 @@ function openEditor(id, params, name) {
   V.root.querySelector("#ac-hint").textContent = ed.handles ? t("hintH") + " · " + t("hint") : t("hint");
   V.root.querySelector("#ac-upform").hidden = true; V.root.querySelector("#ac-upinfo").hidden = true;
   renderUserPresets();
-  V.tool = null; V.lastTool = null; V.meta = null; V.pal = palState(); V.pal.on = false; V.tab = ed.tabs ? ed.tabs[0].id : null; panel.setTab(V.tab, V.params); renderTabs(); renderPal(); renderTools(); vp.setPaint(null);
+  V.tool = null; V.lastTool = null; V.meta = null; V.pal = palState(); V.pal.on = false; V.tab = ed.tabs ? ed.tabs[0].id : null; panel.setTab(V.tab, V.params); renderTabs(); renderPal(); renderTools(); vp.setPaint(null); renderViews(); applyStage();
   V.root.querySelector("#ac-palbtn").hidden = !ed.palette;
   updExtras(); resetHist(); schedule(); requestAnimationFrame(() => { if (vp) { vp.resize(); vp.fit(); } });
 }
@@ -443,7 +470,7 @@ function applyPreset(id) {
   const pr = V.ed.presets.find((p) => p.id === id); if (!pr) return;
   const keep = {}; (V.ed.keep || []).forEach((k) => { keep[k] = V.params[k]; });
   V.params = sanitize(V.ed, Object.assign(defaultsOf(V.ed), pr.v, keep));
-  panel.sync(V.params); commit(); schedule(); (V.fitNext = true);
+  syncUI(); commit(); schedule(); (V.fitNext = true);
 }
 
 /* ---------- Aktionen ---------- */
@@ -485,13 +512,13 @@ function onAct(a) {
   else if (a === "glblod") doExportLod();
   else if (a === "undo") goHist(-1); else if (a === "redo") goHist(1);
   else if (a === "fit") vp && vp.fit();
-  else if (a === "seed") { V.params.seed = 1 + Math.floor(Math.random() * 99999); panel.sync(V.params); commit(); schedule(); }
+  else if (a === "seed") { V.params.seed = 1 + Math.floor(Math.random() * 99999); syncUI(); commit(); schedule(); }
   else if (a === "upnew") { const f = V.root.querySelector("#ac-upform"); f.hidden = !f.hidden; V.root.querySelector("#ac-upinfo").hidden = f.hidden; if (!f.hidden) V.root.querySelector("#ac-upname").focus(); }
   else if (a === "upsave") addUserPreset();
   else if (a === "pal") togglePal();
   else if (a === "palRoll") { V.pal.salt = 1 + Math.floor(Math.random() * 99999); schedule(); }
   else if (a === "palZip") exportPack();
-  else if (a === "new") { V.params = defaultsOf(V.ed); panel.sync(V.params); commit(); schedule(); (V.fitNext = true); }
+  else if (a === "new") { V.params = defaultsOf(V.ed); syncUI(); commit(); schedule(); (V.fitNext = true); }
   else if (a === "psave") saveFile();
   else if (a === "pload") V.root.querySelector("#ac-file").click();
 }
@@ -536,12 +563,14 @@ function onClick(e) {
   const p = e.target.closest("[data-preset]"); if (p) { applyPreset(p.dataset.preset); return; }
   const up = e.target.closest("[data-upreset]"); if (up) { applyUserPreset(up.dataset.upreset); return; }
   const ud = e.target.closest("[data-updel]"); if (ud) { saveUserPresets(userPresets().filter((u) => u.id !== ud.dataset.updel)); renderUserPresets(); return; }
+  const vw = e.target.closest("[data-view]"); if (vw) { vp && vp.setView(vw.dataset.view); return; }
+  const wa = e.target.closest("[data-wact]"); if (wa) { if (V.ed.action && V.ed.action(wa.dataset.wact, V.params)) { if (V.ed.refit && V.ed.refit(wa.dataset.wact)) V.fitNext = true; syncUI(); commit(); schedule(); } return; }
   const tb = e.target.closest("[data-tool]"); if (tb) { setTool(tb.dataset.tool); return; }
   const tt = e.target.closest('#ac-tabs [data-tab]'); if (tt) { setTab(tt.dataset.tab); return; }   /* v0.20: nur die Reiter-Knöpfe (die Gruppen im Panel tragen auch data-tab, das setzte bei jedem Klick die Liste nach oben) */
-  const ba = e.target.closest("[data-bact]"); if (ba) { if (V.ed.brushAct && V.ed.brushAct(ba.dataset.bact, V.params)) { panel.sync(V.params); commit(); schedule(); toast(ba.textContent.replace(/^＋\s*/, "")); } return; }
+  const ba = e.target.closest("[data-bact]"); if (ba) { if (V.ed.brushAct && V.ed.brushAct(ba.dataset.bact, V.params)) { syncUI(); commit(); schedule(); toast(ba.textContent.replace(/^＋\s*/, "")); } return; }
   const cb = e.target.closest("[data-clr]"); if (cb) { V.params.strokes = (V.params.strokes || []).filter((s) => s.k !== cb.dataset.clr); commit(); schedule(); return; }
   const xb = e.target.closest("[data-extra]"); if (xb) { doExtra(xb.dataset.extra); return; }
-  const pk = e.target.closest("[data-palpick]"); if (pk) { V.params = sanitize(V.ed, variantParams(+pk.dataset.palpick)); panel.sync(V.params); commit(); togglePal(false); }
+  const pk = e.target.closest("[data-palpick]"); if (pk) { V.params = sanitize(V.ed, variantParams(+pk.dataset.palpick)); syncUI(); commit(); togglePal(false); }
 }
 function onKey(e) {
   if (!V || !V.ed || V.app) return; const tg = e.target, tag = tg && tg.tagName;

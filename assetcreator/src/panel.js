@@ -16,6 +16,7 @@ export function createPanel(host, ed, params, cb) {
       if (p.type === "select") return '<div class="acr"><label for="' + id + '">' + lab + '</label><select id="' + id + '" data-k="' + p.k + '">' + p.opts.map((o) => '<option value="' + o.v + '">' + esc(tl(o.l)) + '</option>').join("") + '</select></div>';
       if (p.type === "color") return '<div class="acr acrow"><label for="' + id + '">' + lab + '</label><input type="color" id="' + id + '" data-k="' + p.k + '"></div>';
       if (p.type === "bool") return '<div class="acr acrow"><label for="' + id + '">' + lab + '</label><input type="checkbox" id="' + id + '" data-k="' + p.k + '"></div>';
+      if (p.type === "action") return '<div class="acr"><button type="button" class="acb pri" data-wact="' + p.k + '" style="width:100%">' + lab + '</button></div>';   /* Knopf (seit v0.22) */
       if (p.type === "seed") return '<div class="acr"><label for="' + id + '">' + lab + '</label><div class="acv"><input type="number" class="acn acseed" id="' + id + '" data-k="' + p.k + '" min="1" max="999999" step="1"><button type="button" class="acb" data-roll="' + p.k + '">🎲 ' + esc(t("roll")) + '</button></div></div>';
       return "";
   }
