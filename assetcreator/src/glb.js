@@ -10,7 +10,7 @@ export async function buildGLB(parts, meta) {
   const used = parts.filter((p) => p.mesh && p.mesh.idx.length > 0);
   const chunks = [], views = [], accs = [], meshes = [], mats = [], nodes = [{ name: meta.name || "Asset", children: [] }];
   const images = [], textures = [], samplers = [], canvIx = new Map();
-  let off = 0, usesEms = false;
+  let off = 0, usesEms = false, usesUnlit = false;
   function addBytes(bytes, target) {
     const pad = (4 - (bytes.length % 4)) % 4, v = { buffer: 0, byteOffset: off, byteLength: bytes.length };
     if (target) v.target = target;
@@ -40,7 +40,7 @@ export async function buildGLB(parts, meta) {
     const a0 = accs.length, attr = { POSITION: a0, NORMAL: a0 + 1, COLOR_0: a0 + 2 };
     accs.push({ bufferView: addView(m.pos, 34962), componentType: 5126, count: n, type: "VEC3", min: mn, max: mx });
     accs.push({ bufferView: addView(m.nor, 34962), componentType: 5126, count: n, type: "VEC3" });
-    if (m.col) accs.push({ bufferView: addView(m.col, 34962), componentType: 5126, count: n, type: "VEC3" }); else delete attr.COLOR_0;   /* Farben optional (seit v0.18, Gelände) */
+    if (m.col) accs.push({ bufferView: addView(m.col, 34962), componentType: 5126, count: n, type: m.colA ? "VEC4" : "VEC3" }); else delete attr.COLOR_0;   /* colA: Farbe mit Deckkraft je Punkt (seit v0.23) */   /* Farben optional (seit v0.18, Gelände) */
     if (m.uv) { attr.TEXCOORD_0 = accs.length; accs.push({ bufferView: addView(m.uv, 34962), componentType: 5126, count: n, type: "VEC2" }); }
     const ia = accs.length; accs.push({ bufferView: addView(m.idx, 34963), componentType: 5125, count: m.idx.length, type: "SCALAR" });
     const alpha = p.alpha != null ? p.alpha : 1;
@@ -52,7 +52,8 @@ export async function buildGLB(parts, meta) {
         if (mxe > 1) { mat.extensions = { KHR_materials_emissive_strength: { emissiveStrength: mxe } }; usesEms = true; }
       }
     }
-    if (alpha < 1) mat.alphaMode = "BLEND";
+    if (alpha < 1 || p.vtxAlpha) mat.alphaMode = "BLEND";
+    if (p.unlit) { mat.extensions = Object.assign(mat.extensions || {}, { KHR_materials_unlit: {} }); usesUnlit = true; delete mat.pbrMetallicRoughness.metallicFactor; delete mat.pbrMetallicRoughness.roughnessFactor; }   /* selbstleuchtend (seit v0.23, Sterne) */
     if (p.alphaCut != null) { mat.alphaMode = "MASK"; mat.alphaCutoff = p.alphaCut; }   /* Ausschnitt statt Blend: Silhouette aus dem PNG-Alpha (seit v0.21, LOD) */
     if (p.tex && m.uv) {
       if (p.tex.map) mat.pbrMetallicRoughness.baseColorTexture = { index: await texOf(p.tex.map, p.tex.wrap, "image/jpeg") };
@@ -64,7 +65,7 @@ export async function buildGLB(parts, meta) {
     nodes.push({ name: p.name, mesh: i }); nodes[0].children.push(nodes.length - 1);
   }
   const json = { asset: { version: "2.0", generator: "Color Space Asset Creator " + (meta.version || "") }, scene: 0, scenes: [{ nodes: [0] }], nodes: nodes, meshes: meshes, materials: mats, accessors: accs, bufferViews: views, buffers: [{ byteLength: off }] };
-  if (usesEms) json.extensionsUsed = ["KHR_materials_emissive_strength"];
+  { const ext = []; if (usesEms) ext.push("KHR_materials_emissive_strength"); if (usesUnlit) ext.push("KHR_materials_unlit"); if (ext.length) json.extensionsUsed = ext; }
   if (images.length) { json.images = images; json.textures = textures; json.samplers = samplers; }
   let js = new TextEncoder().encode(JSON.stringify(json));
   const jpad = (4 - (js.length % 4)) % 4;

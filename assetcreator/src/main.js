@@ -444,7 +444,7 @@ function openEditor(id, params, name) {
   if (!vp) vp = createViewport(V.root.querySelector("#ac-cv"));
   V.root.querySelectorAll("[data-opt]").forEach((c) => vp.setOpt(c.dataset.opt, c.checked));
   V.ed = ed;
-  vp.setSmall(!!ed.small); { const sc = V.root.querySelector('[data-opt="scale"]'); if (ed.scaleOn != null) { sc.checked = !!ed.scaleOn; vp.setOpt("scale", sc.checked); } }
+  vp.setSmall(!!ed.small); vp.setSpace(!!ed.space); ["grid", "scale"].forEach((k) => { const lb = V.root.querySelector('[data-tg="' + k + '"]'); if (lb) lb.hidden = !!ed.space; });   /* Weltraum: kein Raster, keine Mensch-Figur */ { const sc = V.root.querySelector('[data-opt="scale"]'); if (ed.scaleOn != null) { sc.checked = !!ed.scaleOn; vp.setOpt("scale", sc.checked); } }
   V.params = sanitize(ed, params || null);
   V.name = name != null ? name : ""; V.dirty = false;
   V.root.querySelector("#ac-name").value = V.name;

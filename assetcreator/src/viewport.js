@@ -12,7 +12,7 @@ export function createViewport(host) {
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0xd3cab7);   /* Creme-Design seit v0.11 */
   scene.fog = null;
   const camera = new THREE.PerspectiveCamera(38, 1, 0.08, 8000);
-  scene.add(new THREE.HemisphereLight(0xf3efe6, 0x8a7d66, 1.15));
+  const hemi = new THREE.HemisphereLight(0xf3efe6, 0x8a7d66, 1.15); scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff1dc, 2.4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
   scene.add(sun); scene.add(sun.target);
   const ground = new THREE.Mesh(new THREE.CircleGeometry(1, 64), new THREE.MeshStandardMaterial({ color: 0xc6bba3, roughness: 1 }));
@@ -32,7 +32,7 @@ export function createViewport(host) {
 
   const opt = { grid: true, shadows: true, wire: false, scale: false };
   const cam = { az: 0.7, el: 0.28, dist: 14, target: new THREE.Vector3(0, 4, 0) };
-  let dirty = true, raf = 0, radius = 6, disposed = false, hasFit = false, small = false;   /* small: kleine Objekte wie Waffen (seit v0.22): 10-cm-Raster, nahe Kamera */
+  let dirty = true, raf = 0, radius = 6, disposed = false, hasFit = false, small = false, space = false, stars = null;   /* small: kleine Objekte wie Waffen (seit v0.22): 10-cm-Raster, nahe Kamera */
   const bbox = new THREE.Box3();
 
   function updateCam() {
@@ -56,11 +56,11 @@ export function createViewport(host) {
   function layoutScene() {
     const s = bbox.getSize(new THREE.Vector3()), c = bbox.getCenter(new THREE.Vector3());
     radius = Math.max(small ? 0.8 : 4, s.x, s.z, s.y * 0.7);
-    ground.scale.setScalar(radius * 2.2);
+    ground.scale.setScalar(radius * 2.2); ground.visible = !space;
     if (grid) { scene.remove(grid); grid.geometry.dispose(); grid.material.dispose(); grid = null; }
     let size = Math.ceil(radius * 2.2) * 2, div = Math.min(size, 120);
     if (small) { let unit = 0.1; while (radius * 4.4 / unit > 120) unit *= 5; size = Math.ceil(radius * 2.2 / unit) * unit * 2; div = Math.max(2, Math.round(size / unit)); }   /* 10-cm-Raster für kleine Objekte (seit v0.22) */
-    grid = new THREE.GridHelper(size, div, 0x9c9078, 0xb3a78f); grid.position.y = 0.001; grid.visible = opt.grid; scene.add(grid);
+    grid = new THREE.GridHelper(size, div, 0x9c9078, 0xb3a78f); grid.position.y = 0.001; grid.visible = opt.grid && !space; scene.add(grid);
     const e = Math.max(radius, s.y * 0.8) * 1.3;
     sun.position.set(c.x + e * 0.8, c.y + e * 1.6, c.z + e * 0.6); sun.target.position.set(c.x, 0, c.z); sun.target.updateMatrixWorld();
     const sc = sun.shadow.camera; sc.left = -e; sc.right = e; sc.top = e; sc.bottom = -e; sc.near = small ? 0.01 : 0.1; sc.far = e * 5; sc.updateProjectionMatrix();
@@ -79,11 +79,14 @@ export function createViewport(host) {
     clear(); const cache = new Map();
     parts.forEach((p) => {
       const g = new THREE.BufferGeometry();
-      g.setAttribute("position", new THREE.BufferAttribute(p.mesh.pos, 3)); g.setAttribute("normal", new THREE.BufferAttribute(p.mesh.nor, 3)); g.setAttribute("color", new THREE.BufferAttribute(p.mesh.col, 3));
+      g.setAttribute("position", new THREE.BufferAttribute(p.mesh.pos, 3)); g.setAttribute("normal", new THREE.BufferAttribute(p.mesh.nor, 3)); g.setAttribute("color", new THREE.BufferAttribute(p.mesh.col, p.mesh.colA ? 4 : 3));   /* colA: Farbe mit Deckkraft je Punkt (seit v0.23, Wolken und Ringe) */
       g.setIndex(new THREE.BufferAttribute(p.mesh.idx, 1));
       if (p.mesh.uv) g.setAttribute("uv", new THREE.BufferAttribute(p.mesh.uv, 2));
       const alpha = p.alpha != null ? p.alpha : 1;
-      const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: p.rough != null ? p.rough : 0.9, metalness: p.metal || 0, side: p.doubleSided ? THREE.DoubleSide : THREE.FrontSide, wireframe: opt.wire, transparent: alpha < 1, opacity: alpha, depthWrite: alpha >= 1 });
+      const clear = alpha < 1 || !!p.vtxAlpha, side = p.doubleSided ? THREE.DoubleSide : THREE.FrontSide;
+      const mat = p.unlit   /* selbstleuchtend (Sterne, seit v0.23): reine Farbe ohne Licht */
+        ? new THREE.MeshBasicMaterial({ vertexColors: true, side: side, wireframe: opt.wire, transparent: clear, opacity: alpha, depthWrite: !clear })
+        : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: p.rough != null ? p.rough : 0.9, metalness: p.metal || 0, side: side, wireframe: opt.wire, transparent: clear, opacity: alpha, depthWrite: !clear });
       if (p.emissive) mat.emissive = new THREE.Color().setRGB(p.emissive[0], p.emissive[1], p.emissive[2], THREE.LinearSRGBColorSpace);   /* Leuchten (seit v0.22) */
       if (p.proc && p.mesh.uv) applyBrickShader(mat, p.proc);   /* prozedurales Material (seit v0.15): Muster live im Shader statt Bild */
       else if (p.tex && p.mesh.uv) {
@@ -91,7 +94,7 @@ export function createViewport(host) {
         if (p.tex.normal) { mat.normalMap = texOf(cache, p.tex.normal, p.tex.wrap, false); const ns = p.tex.nscale || 1; mat.normalScale = new THREE.Vector2(ns, -ns); }
       }
       const m = new THREE.Mesh(g, mat);
-      m.castShadow = alpha >= 1; m.receiveShadow = true; group.add(m);
+      m.castShadow = alpha >= 1 && !p.vtxAlpha && !p.unlit; m.receiveShadow = !p.unlit; group.add(m);
     });
     bbox.setFromObject(group); if (bbox.isEmpty()) bbox.set(new THREE.Vector3(-1, 0, -1), new THREE.Vector3(1, 2, 1));
     layoutScene();
@@ -146,7 +149,7 @@ export function createViewport(host) {
   function setOpt(k, v) {
     opt[k] = v;
     if (k === "handles") hGroup.visible = v;
-    if (k === "grid" && grid) grid.visible = v;
+    if (k === "grid" && grid) grid.visible = v && !space;
     if (k === "shadows") { sun.castShadow = v; ground.receiveShadow = v; group.children.forEach((m) => { m.material.needsUpdate = true; }); }
     if (k === "wire") group.children.forEach((m) => { m.material.wireframe = v; });
     if (k === "scale") fig.visible = v;
@@ -212,8 +215,21 @@ export function createViewport(host) {
 
   return {
     setParts: setParts, setOpt: setOpt, setHandles: setHandles,
+    /* Weltraum-Ansicht (seit v0.23, Planet Creator): dunkler Hintergrund mit Sternen, kein Boden, kein Raster */
+    setSpace(on) {
+      space = !!on; scene.background = new THREE.Color(space ? 0x04060d : 0xd3cab7); hemi.intensity = space ? 0.32 : 1.15; ground.visible = !space; fig.visible = space ? false : opt.scale;
+      if (grid) grid.visible = opt.grid && !space;
+      if (space && !stars) {
+        const n = 900, a = new Float32Array(n * 3); let s = 12345; const r = () => { s = (Math.imul(s, 1664525) + 1013904223) | 0; return (s >>> 8) / 16777216; };
+        for (let i = 0; i < n; i++) { const z = r() * 2 - 1, t = r() * 6.2832, q = Math.sqrt(1 - z * z); a[i * 3] = q * Math.cos(t) * 4500; a[i * 3 + 1] = z * 4500; a[i * 3 + 2] = q * Math.sin(t) * 4500; }
+        const gs = new THREE.BufferGeometry(); gs.setAttribute("position", new THREE.BufferAttribute(a, 3));
+        stars = new THREE.Points(gs, new THREE.PointsMaterial({ color: 0xdfe6ff, size: 1.7, sizeAttenuation: false, fog: false, depthWrite: false })); scene.add(stars);
+      }
+      if (stars) stars.visible = space;
+      camera.near = space ? 0.01 : small ? 0.01 : 0.08; camera.updateProjectionMatrix(); dirty = true;
+    },
     /* Kleine Objekte (seit v0.22): feines Raster, Kamera nah dran */
-    setSmall(on) { small = !!on; camera.near = small ? 0.01 : 0.08; camera.updateProjectionMatrix(); dirty = true; },
+    setSmall(on) { small = !!on; camera.near = small || space ? 0.01 : 0.08; camera.updateProjectionMatrix(); dirty = true; },
     /* Feste Ansichten (seit v0.22): Seite, Oben, Vorne, Hinten, frei = schräg */
     setView(v) {
       const V = { side: [0, 0], top: [0, 1.5], front: [Math.PI / 2, 0], back: [-Math.PI / 2, 0], free: [0.7, 0.28] }[v]; if (!V) return;
