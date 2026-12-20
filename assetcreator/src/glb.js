@@ -7,7 +7,7 @@ function imgOf(canvas, mime) {
 }
 export async function buildGLB(parts, meta) {
   meta = meta || {};
-  const used = parts.filter((p) => p.mesh && p.mesh.idx.length > 0);
+  const used = parts.filter((p) => (p.subs ? p.subs.some((q) => q.mesh.idx.length > 0) : p.mesh && p.mesh.idx.length > 0));   /* subs (seit v0.24, Weapon Creator): ein Mesh mit mehreren Materialien (Primitiven), pos = Ursprung des Meshes */
   const chunks = [], views = [], accs = [], meshes = [], mats = [], nodes = [{ name: meta.name || "Asset", children: [] }];
   const images = [], textures = [], samplers = [], canvIx = new Map();
   let off = 0, usesEms = false, usesUnlit = false;
@@ -34,7 +34,9 @@ export async function buildGLB(parts, meta) {
     pngIx.set(bytes, textures.length - 1); return textures.length - 1;
   }
   for (let i = 0; i < used.length; i++) {
-    const p = used[i], m = p.mesh, n = m.pos.length / 3;
+    const part = used[i], prims = [];
+    for (const p of (part.subs ? part.subs.filter((q) => q.mesh.idx.length > 0) : [part])) {
+    const m = p.mesh, n = m.pos.length / 3;
     const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
     for (let k = 0; k < m.pos.length; k += 3) for (let j = 0; j < 3; j++) { const v = m.pos[k + j]; if (v < mn[j]) mn[j] = v; if (v > mx[j]) mx[j] = v; }
     const a0 = accs.length, attr = { POSITION: a0, NORMAL: a0 + 1, COLOR_0: a0 + 2 };
@@ -44,7 +46,7 @@ export async function buildGLB(parts, meta) {
     if (m.uv) { attr.TEXCOORD_0 = accs.length; accs.push({ bufferView: addView(m.uv, 34962), componentType: 5126, count: n, type: "VEC2" }); }
     const ia = accs.length; accs.push({ bufferView: addView(m.idx, 34963), componentType: 5125, count: m.idx.length, type: "SCALAR" });
     const alpha = p.alpha != null ? p.alpha : 1;
-    const mat = { name: p.name, pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, alpha], metallicFactor: p.metal || 0, roughnessFactor: p.rough != null ? p.rough : 0.9 }, doubleSided: !!p.doubleSided };
+    const mat = { name: p.name, pbrMetallicRoughness: { baseColorFactor: p.base ? [p.base[0], p.base[1], p.base[2], alpha] : [1, 1, 1, alpha], metallicFactor: p.metal || 0, roughnessFactor: p.rough != null ? p.rough : 0.9 }, doubleSided: !!p.doubleSided };
     if (p.emissive) {   /* Leuchten (seit v0.22): über 1 geht nur mit der Erweiterung KHR_materials_emissive_strength */
       const mxe = Math.max(p.emissive[0], p.emissive[1], p.emissive[2], 0);
       if (mxe > 0.001) {
@@ -60,9 +62,11 @@ export async function buildGLB(parts, meta) {
       else if (p.tex.png) mat.pbrMetallicRoughness.baseColorTexture = { index: await texPng(p.tex.png, p.tex.wrap) };   /* fertiges PNG mit Alpha (seit v0.21, LOD) */
       if (p.tex.normal) mat.normalTexture = { index: await texOf(p.tex.normal, p.tex.wrap, "image/png"), scale: p.tex.nscale || 1 };
     }
-    mats.push(mat);
-    meshes.push({ name: p.name, primitives: [{ attributes: attr, indices: ia, material: i, mode: 4 }] });
-    nodes.push({ name: p.name, mesh: i }); nodes[0].children.push(nodes.length - 1);
+    mats.push(mat); prims.push({ attributes: attr, indices: ia, material: mats.length - 1, mode: 4 });
+    }
+    meshes.push({ name: part.name, primitives: prims });
+    const nd = { name: part.name, mesh: meshes.length - 1 }; if (part.pos) nd.translation = part.pos.map((v) => Math.round(v * 1e6) / 1e6);
+    nodes.push(nd); nodes[0].children.push(nodes.length - 1);
   }
   const json = { asset: { version: "2.0", generator: "Color Space Asset Creator " + (meta.version || "") }, scene: 0, scenes: [{ nodes: [0] }], nodes: nodes, meshes: meshes, materials: mats, accessors: accs, bufferViews: views, buffers: [{ byteLength: off }] };
   { const ext = []; if (usesEms) ext.push("KHR_materials_emissive_strength"); if (usesUnlit) ext.push("KHR_materials_unlit"); if (ext.length) json.extensionsUsed = ext; }
