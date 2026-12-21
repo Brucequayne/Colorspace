@@ -417,3 +417,9 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **JS:** `uCx` (je Schicht 2 Vektoren), `uClQ` (Qualität, Lichtproben, Schattenproben, an), `uClSC` (Sonnenfarbe aus Sonnenhöhe).
 - **Vorlagen:** `wschoen`, `wgewitter`, `wabend` in `vorlagen()`.
 - **Grenzen:** Der Schatten dunkelt im Nachbild das ganze Pixel ab (Direktlicht und Umgebungslicht lassen sich dort nicht trennen), deshalb Regler statt fester Werte. Die zwei Schichten beleuchten sich nicht gegenseitig, und die Reihenfolge der Schichten ist weiterhin 1 vor 2. Kein Licht aus der Wolke auf Flugzeugteile.
+
+## v0.34 (21.12.2026): Neue Standardkarte, Standardflugzeug und Standard-Look
+- **Map:** `eurofly/maps/MainMap.txt.gz` = MAINMAP 0.21 (29,3 MB roh, gzip -9 -n: 8,8 MB). Kennung bleibt `efs-main-1`, `STD_FILE` unverändert. Wer schon eine gespeicherte Szene hat, behält sie (Kennung gleich); neue Karte laden: im Map-Editor „Spiel-Maps laden“ oder den Browser-Speicher der Seite löschen.
+- **Flugzeug (`standardflugzeuge.js`):** `ef-std-6` (vorher `ef-std-5`). Geändert gegenüber ef-std-5: `color`, `mass`, `seats`, `pax`, `cargo`, `maxPayload`, `mtow`, `mdl`. `snd` und alle Flugwerte unverändert.
+- **Look (`stilstd.js`):** `STD_STYLE_VER = "0.34"`, `STD_STYLE` = Export „Standard-Look“ vom 21.12.2026 (ohne `exportiert`/`version`). Enthält die neuen Wolkenwerte (`cQual`, `c1Shd` … `c2Amb`). Jeder Spieler bekommt ihn einmal beim ersten Start und er wird eingeschaltet.
+- **Größe:** Alle Dateien im Paket liegen unter 25 MB (größte: die Map als .gz mit 8,8 MB). Die alten Dateien `maps/MainMap.txt` (12,7 MB) und `maps/Testflaeche_24_km.txt` werden nicht mehr geladen und können im Repo gelöscht werden.
