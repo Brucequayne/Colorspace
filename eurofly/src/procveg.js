@@ -51,6 +51,13 @@ export class ProcVeg {
   reset() { this.cells.forEach((c) => this.drop(c)); this.cells.clear(); this.last = ""; this.aps = null; }
   drop(c) { c.meshes.forEach((m) => { this.group.remove(m); m.dispose(); }); }
   /* Radierer: Felder dauerhaft sperren und die betroffenen Kacheln neu erzeugen */
+  /* Bäume/Felsen mit Stamm in der Nähe (Schadensmodell, v0.35): nur die nahen Kacheln (Art 0) */
+  baeume(x, z, R, cb) {
+    this.cells.forEach((c) => {
+      if (c.kind !== 0 || !c.trees || Math.abs(c.x - x) > c.h + R || Math.abs(c.z - z) > c.h + R) return;
+      const T = c.trees; for (let i = 0; i < T.length; i += 6) { const dx = T[i + 1] - x, dz = T[i + 3] - z; if (dx * dx + dz * dz < R * R) cb(T[i], T[i + 1], T[i + 3], T[i + 4], T[i + 2], c.tm[T[i]], T[i + 5]); }
+    });
+  }
   noPaint(x, z, r) {
     if (!this.on) return;
     for (let a = Math.floor((x - r) / 32); a <= Math.floor((x + r) / 32); a++) for (let b = Math.floor((z - r) / 32); b <= Math.floor((z + r) / 32); b++) this.no.add((a + 1024) * 2048 + b + 1024);
@@ -159,6 +166,8 @@ export class ProcVeg {
         }
       }
     }
+    const trees = [], tm = {};   /* v0.35: Stämme für die Flugzeug-Kollision (Typ, x, y, z, Größe, Instanz) */
+    if (q.kind === 0) Object.keys(by).forEach((t) => { if (!this.TYPES[t].col) return; const a = by[t]; for (let i = 0; i < a.length; i += 5) trees.push(t, a[i], a[i + 1], a[i + 2], a[i + 4], i / 5); });
     const meshes = [], mx = new THREE.Matrix4(), qq = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), sc = new THREE.Vector3(), p = new THREE.Vector3(); let total = 0;
     const near = Math.hypot(cx - cam.x, cz - cam.z) < 500;
     Object.keys(by).forEach((t) => {
@@ -166,9 +175,9 @@ export class ProcVeg {
       if (base) { const lg = V.lodGeo(base); if (lg) { geo = lg; mat = V.matOf(base, "lodlow"); } else { geo = V.geoOf(t); mat = V.matOf(t); } } else { geo = q.kind === 3 ? V.ringGeo(t) : V.geoOf(t); mat = V.matOf(t, q.kind === 3 ? "ring" : undefined); }
       const m = new THREE.InstancedMesh(geo, mat, cnt);
       for (let i = 0; i < cnt; i++) { const k = i * 5; qq.setFromAxisAngle(up, a[k + 3]); sc.setScalar(a[k + 4]); p.set(a[k], a[k + 1] - 0.08 * a[k + 4], a[k + 2]); mx.compose(p, qq, sc); m.setMatrixAt(i, mx); }
-      m.castShadow = !!TY.shadow && near && q.kind === 0; m.receiveShadow = true; m.computeBoundingSphere(); this.group.add(m); meshes.push(m); total += cnt;
+      m.castShadow = !!TY.shadow && near && q.kind === 0; m.receiveShadow = true; m.computeBoundingSphere(); this.group.add(m); meshes.push(m); total += cnt; tm[t] = m;
     });
-    this.cells.set(q.k, { meshes: meshes, x: cx, z: cz, h: CS / 2, kind: q.kind, n: total });
+    this.cells.set(q.k, { meshes: meshes, x: cx, z: cz, h: CS / 2, kind: q.kind, n: total, trees: trees.length ? trees : null, tm: tm });
     this.fernSicht(cam);
   }
 }

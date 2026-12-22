@@ -171,6 +171,21 @@ export class Vegetation {
       for (let i = 0; i < l.length; i += 4) { const c = TYPES[l[i]].col; if (c) cb(l[i + 1], l[i + 2], c * l[i + 3]); }
     }
   }
+  /* Bäume und Felsen mit Stamm-Kollision im Umkreis (Flugzeug-Schadensmodell, v0.35): cb(typ, x, z, größe, y, mesh, index) – gemalte und prozedurale */
+  baeume(x, z, R, cb) {
+    const r = Math.ceil(R / 2), gx = Math.floor(x / 2) + 16384, gz = Math.floor(z / 2) + 16384;
+    for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) {
+      const l = this.grid.get((gx + a) * 32768 + gz + b); if (!l) continue;
+      for (let i = 0; i < l.length; i += 4) if (TYPES[l[i]].col) cb(l[i], l[i + 1], l[i + 2], l[i + 3], null, null, -1);
+    }
+    this.proc.baeume(x, z, R, cb);
+  }
+  /* Maße eines Typs bei Größe 1: Höhe, Kronen-Radius, Stamm-Radius, Felsen (fällt nicht um) */
+  typMass(t) {
+    const c = this._tm || (this._tm = {}); if (c[t]) return c[t];
+    const g = this.geoOf(t); if (!g.boundingBox) g.computeBoundingBox(); const bb = g.boundingBox, T = TYPES[t];
+    return (c[t] = { h: Math.max(1, bb.max.y), rk: Math.max(0.5, Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) / 2), rs: T.col || 0.3, fels: !T.sway });
+  }
   // Gilt der Platz? Gelände vorhanden, Hangneigung zwischen min und max, Abstand zur Straße
   ok(g, x, z, frei) {
     const w = this.world, T = w.terrain;

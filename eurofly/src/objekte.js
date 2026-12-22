@@ -289,6 +289,15 @@ export class Objekte {
     }
     return false;
   }
+  /* Kästen im Umkreis R für das Schadensmodell (v0.35); hr = Höhenraster des Modells (echte Form statt Quader) */
+  kaesten(x, z, R, cb) {
+    this.list.forEach((o, k) => {
+      const A = OBJEKTE[o.e.k]; if (!A || !A.kat) return; const e = o.e; if (Math.abs(e.x - x) > A.rad + R || Math.abs(e.z - z) > A.rad + R) return;
+      if (!A._m) { if (A.laden) A.laden(); return; }
+      const a = (e.a || 0) * DEGR, b = A.box, hr = A._hr || (A._hr = hoehenRaster(A));
+      cb({ id: "o" + k, x: e.x, z: e.z, c: Math.cos(a), s: Math.sin(a), u0: b[0], u1: b[1], v0: b[3], v1: b[4], y0: e.y - 2, y1: e.y + b[2], hr: hr, yb: e.y });
+    });
+  }
   toJSON() { return this.list.filter((o) => !o.e.temp).map((o) => Object.assign({ k: o.e.k, x: Math.round(o.e.x * 100) / 100, z: Math.round(o.e.z * 100) / 100, y: Math.round(o.e.y * 100) / 100, a: Math.round((o.e.a || 0) * 10) / 10, l: o.e.l || undefined, p: o.e.p || undefined, rid: o.e.rid || undefined }, extraOut(o.e)));   /* temp = geparktes eigenes Auto im Spiel, nicht in der Map */ }
   fromJSON(a) { this.clear(); (Array.isArray(a) ? a : []).forEach((e) => { if (OBJEKTE[e.k]) this.add(Object.assign({}, e)); }); }
 }

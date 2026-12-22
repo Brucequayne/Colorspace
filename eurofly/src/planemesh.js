@@ -108,6 +108,7 @@ export function normModell(m) {
   o.parts = (Array.isArray(o.parts) ? o.parts : []).filter((q) => q && Array.isArray(q.p) && Array.isArray(q.f)).map(teilPruefen); if (!o.parts.length) delete o.parts;   /* Klappen und Luftbremsen (v0.22) */
   o.fen = fensterReihen(o).filter((q) => q && typeof q === "object").map(fenPruefen); if (!o.fen.length) delete o.fen;   /* Fenster und Türen (v0.30) */
   o.tuer = tuerReihen(o).filter((q) => q && typeof q === "object").map(tuerPruefen); if (!o.tuer.length) delete o.tuer;
+  if (o.brk && !(isFinite(o.brk.v) && isFinite(o.brk.h))) delete o.brk;   /* Sollbruchstellen (v0.35) */
   if (!Array.isArray(o.engs)) o.engs = S.engs; o.engs = o.engs.filter((e) => Array.isArray(e) && e.length === 3);
   return o;
 }
@@ -270,19 +271,20 @@ export function flugzeugAusModell(d, renderer) {
   }
   const g = new THREE.Group(), add = (G, x, y, z, par) => { const o = new THREE.Mesh(G.geo, G.mats); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; (par || g).add(o); return o; };
   const fx = flexHinges(m).length ? new Flex(d) : null;   /* Flügelbiegung (seit v0.21): eigene Materialien, damit gleiche Modelle nicht zusammen biegen */
-  add(c.body, -cg[0], -cg[1], -cg[2]);
-  if (fx) { const wo = new THREE.Mesh(c.wing.geo, fx.macheMats(c.wing.mats)); wo.position.set(-cg[0], -cg[1], -cg[2]); wo.castShadow = true; wo.receiveShadow = true; wo.customDepthMaterial = fx.tiefe(); g.add(wo); } else add(c.wing, -cg[0], -cg[1], -cg[2]);
-  add(c.htail, -cg[0], -cg[1], -cg[2]); add(c.vtail, -cg[0], -cg[1], -cg[2]);
+  const netz = {};   /* v0.35: Netze der Teile für das Schadensmodell (zerstoerung.js zerlegt sie an den Bruchstellen) */
+  netz.body = add(c.body, -cg[0], -cg[1], -cg[2]);
+  if (fx) { const wo = new THREE.Mesh(c.wing.geo, fx.macheMats(c.wing.mats)); wo.position.set(-cg[0], -cg[1], -cg[2]); wo.castShadow = true; wo.receiveShadow = true; wo.customDepthMaterial = fx.tiefe(); g.add(wo); netz.wing = wo; } else netz.wing = add(c.wing, -cg[0], -cg[1], -cg[2]);
+  netz.htail = add(c.htail, -cg[0], -cg[1], -cg[2]); netz.vtail = add(c.vtail, -cg[0], -cg[1], -cg[2]); netz.parts = [];
   const teileAn = teile(m).map((q, i) => {   /* Klappen und Luftbremsen (v0.22): eigene Material-Kopien, Drehung im Shader */
-    const an = new TeilAnim(q, fx && q.t !== "elev" ? fx.uni : null), G = c.parts[i], o = new THREE.Mesh(G.geo, an.macheMats(G.mats)); o.position.set(-cg[0], -cg[1], -cg[2]); o.castShadow = true; o.receiveShadow = true; o.customDepthMaterial = an.tiefe(); g.add(o); return an;
+    const an = new TeilAnim(q, fx && q.t !== "elev" ? fx.uni : null), G = c.parts[i], o = new THREE.Mesh(G.geo, an.macheMats(G.mats)); o.position.set(-cg[0], -cg[1], -cg[2]); o.castShadow = true; o.receiveShadow = true; o.customDepthMaterial = an.tiefe(); g.add(o); netz.parts.push({ mesh: o, pt: q }); return an;
   });
   const engs = [], props = [], fans = [], pr = propParams(m), po = propOffset(m);
-  alleTriebwerke(m).forEach((e) => {
+  alleTriebwerke(m).forEach((e, k) => {
     if (!istProp(m) || pr.gondel) {
-      const eo = add(c.eng[e.sx ? 1 : 0], e.p[0] - cg[0], e.p[1] - cg[1], e.p[2] - cg[2]); engs.push(eo); if (fx) fx.anhaengen(eo, e.p[0]);
+      const eo = add(c.eng[e.sx ? 1 : 0], e.p[0] - cg[0], e.p[1] - cg[1], e.p[2] - cg[2]); engs.push(eo); eo.userData.k = k; eo.userData.p = e.p; if (fx) fx.anhaengen(eo, e.p[0]);
       c.fans[e.sx ? 1 : 0].forEach((F, k) => { const n = new THREE.Group(); n.position.set(F.c[0], F.c[1], F.c[2]); eo.add(n); add(F.g, 0, 0, 0, n); fans.push({ node: n, dir: (e.i + k) % 2 ? -1 : 1, a: Math.random() * 6 }); });   /* Fan dreht um die Triebwerksachse (z) */
     }
-    if (istProp(m)) { const pn = propNode(c.prop[e.sx ? 1 : 0], pr, e.sx, [e.p[0] - cg[0] + po[0], e.p[1] - cg[1] + po[1], e.p[2] - cg[2] + po[2]], g); props.push(pn); if (fx) fx.anhaengen(pn.node, e.p[0]); }
+    if (istProp(m)) { const pn = propNode(c.prop[e.sx ? 1 : 0], pr, e.sx, [e.p[0] - cg[0] + po[0], e.p[1] - cg[1] + po[1], e.p[2] - cg[2] + po[2]], g); pn.k = k; pn.p = e.p; props.push(pn); if (fx) fx.anhaengen(pn.node, e.p[0]); }
   });
   const legs = alleBeine(m).map((b) => {
     const node = new THREE.Group(); node.position.set(b.x - cg[0], m.gy - cg[1], b.z - cg[2]); g.add(node);
@@ -301,7 +303,7 @@ export function flugzeugAusModell(d, renderer) {
   const tueren = [];   /* Türen (v0.30): Knoten am Gelenk, Türblatt um −Gelenk versetzt; geschlossen gestellt */
   if (c.tueren.length) { const tg = new THREE.Group(); tg.position.set(-cg[0], -cg[1], -cg[2]); g.add(tg); c.tueren.forEach((T) => [false, true].forEach((sx) => { const n = new THREE.Group(); tg.add(n); add(T.g[sx ? 1 : 0], 0, 0, 0, n); tuerStellen(n, T.D, 0, 0, sx); tueren.push({ node: n, D: T.D, sx: sx }); })); }
   if (fx) fx.boden();
-  return { group: g, legs: legs, engs: engs, props: props, fans: fans, M: M, flex: fx, teile: teileAn, tueren: tueren };
+  return { group: g, legs: legs, engs: engs, props: props, fans: fans, M: M, flex: fx, teile: teileAn, tueren: tueren, netz: netz };
 }
 // Propeller-Knoten: drehender Rotor + halbdurchsichtige Scheibe (Bewegungsunschärfe bei hoher Drehzahl)
 export function propNode(G, pr, sx, pos, par) {

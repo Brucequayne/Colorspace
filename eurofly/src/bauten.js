@@ -223,6 +223,11 @@ export class Bauten {
     for (const i of a) { const e = this.l[i], b = this.box(e, (rand || 0) * 2), dx = x - b.x, dz = z - b.z, u = dx * b.c - dz * b.s, v = dx * b.s + dz * b.c; if (Math.abs(u) <= b.hx && Math.abs(v) <= b.hz) { if (y == null) return true; const G = GEO[e[0]]; if (G && y < this.hoehe(e) + G.h * (e[4] || 1)) return true; } }
     return false;
   }
+  /* Kästen im Umkreis R für das Schadensmodell (v0.35): gedrehte Rechtecke mit Boden- und Dachhöhe. Achse u = (c, −s), v = (s, c) wie in belegt() */
+  kaesten(x, z, R, cb) {
+    const x0 = Math.floor((x - R) / ZELLE), x1 = Math.floor((x + R) / ZELLE), z0 = Math.floor((z - R) / ZELLE), z1 = Math.floor((z + R) / ZELLE), seen = new Set();
+    for (let i = x0; i <= x1; i++) for (let j = z0; j <= z1; j++) { const a = this.grid.get(i + "," + j); if (!a) continue; for (const k of a) { if (seen.has(k)) continue; seen.add(k); const e = this.l[k], b = this.box(e), G = GEO[e[0]], y0 = this.hoehe(e); cb({ id: "b" + k, x: b.x, z: b.z, c: b.c, s: b.s, u0: -b.hx, u1: b.hx, v0: -b.hz, v1: b.hz, y0: y0 - 2, y1: y0 + (G && G.h ? G.h : 8) * (e[4] || 1) }); } }
+  }
   hoehe(e) { const b = this.box(e), T = this.world.terrain; let h = Infinity; [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach((q) => { const x = b.x + q[0] * b.hx * b.c + q[1] * b.hz * b.s, z = b.z - q[0] * b.hx * b.s + q[1] * b.hz * b.c; h = Math.min(h, T.heightAt(x, z)); }); return h; }
   dazu(e) { this.l.push(e); const i = this.l.length - 1; this.zellen(this.box(e), (k) => { let a = this.grid.get(k); if (!a) this.grid.set(k, (a = [])); a.push(i); }); this.dirty = true; }
   weg(x, z, r, nurStil) { const n0 = this.l.length; this.l = this.l.filter((e) => Math.hypot(e[1] - x, e[2] - z) > r || (nurStil && TYPEN[e[0]] && TYPEN[e[0]].stil !== nurStil)); if (this.l.length !== n0) { this.rasterNeu(); this.dirty = true; } return n0 - this.l.length; }

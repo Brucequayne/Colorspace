@@ -53,6 +53,9 @@
     "terrainimport.js",   // Gelände-Import aus Höhenkarte und Biome-Maske (seit v0.19)
     "importui.js",    // Editor: Import-Dialog (seit v0.19)
     "zustand.js",     // Zustand und Verschleiß: Federung, Reifen, Bremsen, Triebwerke (seit v0.18)
+    "geoschnitt.js",  // Netze an Bruchstellen zerlegen (seit v0.35)
+    "crashfx.js",     // Feuer, Rauch, Funken, Bodenspuren, Crash-Geräusche (seit v0.35)
+    "zerstoerung.js", // Schadensmodell: Bauteile, Bruch, Trümmer, Dellen, Opfer (seit v0.35)
     "popup.js",       // frei verschiebbare Pop-up-Fenster (seit v0.18)
     "editor.js",      // Map-Editor
     "menu.js",        // Hauptmenü

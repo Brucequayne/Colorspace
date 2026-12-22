@@ -20,6 +20,7 @@ import { Flex, flexHinges, halbSpann, loopStellen, flexAuto, flexHinzu, nachgieb
 import { reifenGruppen, istProp, propParams, propOffset, propGeo, propNode, setzeAnzahl, PROP_DEF, glatt, RIM_FAN, ENG_X, fanFlaecheGedreht, beinLage, einfahrLage, EIN_BUG, EIN_HAUPT, startRumpf, startFluegel, startTriebwerk, rundeModell, gedreht, istFanFlaeche, triebwerkGeo, alleTriebwerke, alleBeine, masse, beinGeo, BEIN_MAT, anzahlTriebwerke, neuesTeil } from "ef/planemesh.js";
 import { teile, teilPruefen, teilX as teilXB, achse, achseAuto, achseFest, achseAbs, winkel, TeilAnim, STUFEN, STUFEN_TXT, WINKEL_DEF, WINKEL_MAX, TYPEN, TEIL_NAME, istSteuer } from "ef/klappen.js";
 import { verschiebbar, platzieren } from "ef/popup.js";
+import { bruchStellen } from "ef/zerstoerung.js";   /* Sollbruchstellen (v0.35) */
 const specAusModell = () => null;   /* Flugzeug: keine Auto-Physikwerte aus dem Modell */
 
 addTexts({
@@ -108,6 +109,9 @@ addTexts({
   ftS2: L2("Schritt 2: um das Gelenk drehen", "Step 2: swing around the hinge"), ftHg: L2("Gelenk", "Hinge"), ftHgV: L2("vorne", "front"), ftHgH: L2("hinten", "rear"), ftHx: L2("Gelenk: Abstand nach außen", "Hinge: distance outwards"), ftHz: L2("Gelenk: über die Türkante hinaus", "Hinge: beyond the door edge"),
   ftWk: L2("Winkel", "Angle"), ftT2: L2("Dauer Schritt 2", "Duration step 2"), ftAnHint: L2("Eine Airliner-Tür hat Tiefe und kann nicht direkt schräg drehen: Schritt 1 schiebt sie aus dem Rumpf, Schritt 2 dreht sie um das Gelenk (magenta Linie). Im Testflug öffnet und schließt T alle Türen (nur im Stand).", "An airliner door has depth and can't swing straight away: step 1 pushes it out of the fuselage, step 2 swings it around the hinge (magenta line). In the test flight T opens and closes all doors (only when stopped)."),
   ftVor: L2("Vorschau Türen", "Door preview"), ftZu: L2("Zu", "Closed"), ftNach1: L2("Nach Schritt 1", "After step 1"), ftOffen: L2("Offen", "Open"),
+  brkH: L2("Sollbruchstellen", "Break points"), brkV: L2("Rumpf bricht vorne bei (z)", "Fuselage breaks at front (z)"), brkHi: L2("Rumpf bricht hinten bei (z)", "Fuselage breaks at rear (z)"), brkAuto: L2("Automatisch (an Loop Cuts)", "Automatic (at loop cuts)"),
+  brkHint: L2("Rote Rahmen: hier reißt der Rumpf bei einem Unfall in Bug, Mitte und Heck. Automatisch: vor der Flügel-Vorderkante und hinter der Hinterkante, eingerastet an Loop Cuts.", "Red frames: this is where the fuselage tears into nose, centre and tail in an accident. Automatic: ahead of the wing leading edge and behind the trailing edge, snapped to loop cuts."),
+  brkW: L2("Reißstellen je Seite: {x}", "Tear lines per side: {x}"), brkWHint: L2("Rote Rahmen: hier kann der Flügel bei einem Unfall reißen – an den Loop Cuts nahe 38 %, 66 % und 86 % der Spannweite. Mehr Loop Cuts = genauer platzierte Bruchstellen.", "Red frames: this is where the wing can tear in an accident – at the loop cuts near 38 %, 66 % and 86 % of the span. More loop cuts = more precisely placed tear lines."),
   fxH: L2("Flügelbiegung", "Wing flex"), fxN: L2("{n} Biegepunkte", "{n} hinges"),
   fxHint: L2("Der Flügel bleibt ein Netz, wird aber an den Biegepunkten in Abschnitte geteilt. Jeder Punkt hat eine größte Biegung und eine Material-Stärke. Mit mehr Loop Cuts als Biegepunkten wird die Biegekurve feiner. Nur Optik: Die Biegung kommt aus Auftrieb, Gewicht, Triebwerken und Kerosin und wirkt nicht auf den Flug.", "The wing stays one mesh but is split into sections at the hinges. Each hinge has a maximum bend and a material strength. More loop cuts as hinges give a finer bend curve. Visual only: the bend comes from lift, weight, engines and fuel and does not affect flight."),
   fxAdd: L2("Biegepunkt an Auswahl", "Hinge at selection"), fxLoop: L2("Alle Loop Cuts übernehmen", "Use all loop cuts"), fxAuto: L2("Werte automatisch verteilen", "Distribute values automatically"), fxDel: L2("Biegepunkt entfernen", "Remove hinge"), fxClear: L2("Alle entfernen", "Remove all"),
@@ -243,6 +247,12 @@ export class Bau {
     if (this.ftSel && this.ftSel.k === "tuer" && this.ftInfo) {   /* Tür-Gelenke (v0.30): magenta senkrechte Linien der gewählten Reihe, beide Seiten */
       const hp = []; this.ftInfo.tueren.forEach((D) => { if (D.ri !== this.ftSel.i) return; [1, -1].forEach((sg) => { const x = D.H[0] * sg, y0 = D.yc - D.h / 2, y1 = D.yc + D.h / 2, z = D.H[2]; hp.push(x, y0, z, x, y1, z, x - 0.12, D.yc, z, x + 0.12, D.yc, z, x, D.yc, z - 0.12, x, D.yc, z + 0.12); }); });
       if (hp.length) { const hg = new THREE.BufferGeometry(); hg.setAttribute("position", new THREE.Float32BufferAttribute(hp, 3)); const hl = new THREE.LineSegments(hg, new THREE.LineBasicMaterial({ color: 0xFF4FD8, depthTest: false, transparent: true })); hl.renderOrder = 16; this.cage.add(hl); }
+    }
+    if ((this.ziel === "body" || this.ziel === "wing") && !this.istTeil) {   /* Sollbruchstellen (v0.35): rote Rahmen */
+      const B = bruchStellen(this.m), bb = bodyBox(M), rp = [], ring = (pts) => { for (let k = 0; k < pts.length; k++) { const a = pts[k], b = pts[(k + 1) % pts.length]; rp.push(a[0] + o[0], a[1] + o[1], a[2] + o[2], b[0] + o[0], b[1] + o[1], b[2] + o[2]); } };
+      if (this.ziel === "body") B.z.forEach((z) => { const W = bb.W / 2 + 0.08; ring([[W, bb.y0 - 0.08, z], [-W, bb.y0 - 0.08, z], [-W, bb.y1 + 0.08, z], [W, bb.y1 + 0.08, z]]); });
+      else B.st.forEach((x) => [1, -1].forEach((sg) => ring([[sg * x, bb.y0 - 0.06, bb.z0 - 0.06], [sg * x, bb.y0 - 0.06, bb.z1 + 0.06], [sg * x, bb.y1 + 0.06, bb.z1 + 0.06], [sg * x, bb.y1 + 0.06, bb.z0 - 0.06]])));
+      if (rp.length) { const rg = new THREE.BufferGeometry(); rg.setAttribute("position", new THREE.Float32BufferAttribute(rp, 3)); const rl = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: 0xFF3B30, depthTest: false, transparent: true })); rl.renderOrder = 16; this.cage.add(rl); }
     }
     if (this.ziel === "wing") {   /* Biegepunkte (v0.21): Rahmen quer über den Flügel, der gewählte in Gelb */
       const H = this.flexH(), bb = bodyBox(M), fp = [], fc = [], cc = new THREE.Color(0x35D4E8), cs = new THREE.Color(0xFFE23A);
@@ -702,6 +712,7 @@ export class Bau {
     }
     if (!this.mirror && !(this.ziel === "eng" && istProp(m))) h += this.sec("rim", this.felgenHtml(fs, sl, fmt));
     if (this.ziel === "wing") h += this.sec("flex", this.flexHtml(sl, btn));
+    if (this.ziel === "body" || this.ziel === "wing") h += this.sec("brk", this.brkHtml(sl, btn));   /* v0.35 */
     if (this.ziel === "tf" || this.ziel === "tr") {   /* seit v0.12: eingefahrene Lage je Fahrwerk */
       const E = einfahrLage(m, this.ziel === "tf");
       h += this.sec("ein", sl("evor", "cbEVor", 0, 100, 1, Math.round(this.einVor * 100), " %") +
@@ -836,6 +847,13 @@ export class Bau {
     h += '<div class="ef-cbtools ef-ptfoot">' + btn("ptdup", "ptDup") + '<button class="ef-dangerl" data-cba="ptdel">' + t("ptDel") + "</button></div>";
     return h;
   }
+  /* Sollbruchstellen (v0.35): Rumpf verschiebbar, Flügel an den Loop Cuts (nur Anzeige) */
+  brkHtml(sl, btn) {
+    const B = bruchStellen(this.m), f1 = (v) => (Math.round(v * 10) / 10).toFixed(1).replace(".", PR_LANG() === "en" ? "." : ",");
+    if (this.ziel === "wing") return "<h4>" + t("brkH") + '</h4><p class="ef-dim ef-cbp">' + t("brkW").replace("{x}", B.st.map((x) => f1(x) + " m").join(" · ")) + '</p><p class="ef-dim ef-cbp">' + t("brkWHint") + "</p>";
+    return "<h4>" + t("brkH") + "</h4>" + sl("brk.v", "brkV", Math.round(B.lim.v[0] * 10) / 10, Math.round(B.lim.v[1] * 10) / 10, 0.1, Math.round(B.z[1] * 100) / 100, " m") + sl("brk.h", "brkHi", Math.round(B.lim.h[0] * 10) / 10, Math.round(B.lim.h[1] * 10) / 10, 0.1, Math.round(B.z[0] * 100) / 100, " m") +
+      (B.auto ? "" : '<div class="ef-cbtools">' + btn("brkauto", "brkAuto") + "</div>") + '<p class="ef-dim ef-cbp">' + t("brkHint") + "</p>";
+  }
   flexHtml(sl, btn) {
     const H = this.flexH(), i = clamp(this.flexSel, 0, Math.max(0, H.length - 1)), h0 = H[i], b2 = halbSpann(this.m);
     let h = "<h4>" + t("fxH") + ' <small class="ef-dim">' + t("fxN").replace("{n}", H.length) + "</small></h4>";
@@ -921,6 +939,7 @@ export class Bau {
     else if (a === "ftdup") { const S = this.ftSel, q = this.ftReihe; if (q) { this.snap(); const L = this.m[S.k], k = JSON.parse(JSON.stringify(q)); if (S.k === "fen") k.y = Math.round((k.y + k.h + 0.4) * 100) / 100; else k.z = Math.round((k.z - k.dz * k.n) * 100) / 100; L.push(k); this.ftSel = { k: S.k, i: L.length - 1 }; this.fertig(); this.ed.panel(); } }
     else if (a === "ftdel") { const S = this.ftSel; if (this.ftReihe) { this.snap(); this.m[S.k].splice(S.i, 1); if (!this.m[S.k].length) delete this.m[S.k]; this.ftSel = null; this.fertig(); this.ed.panel(); } }
     else if (/^ftv_\d$/.test(a)) { const i = +a.slice(4), T = tuerReihen(this.m)[this.ftSel && this.ftSel.k === "tuer" ? this.ftSel.i : 0] || tuerReihen(this.m)[0]; this.vorT = i === 0 ? 0 : i === 2 ? 1 : T ? T.a.t1 / (T.a.t1 + T.a.t2) : 0.5; this.tuerVorschau(); this.ed.panel(); }
+    else if (a === "brkauto") { this.snap(); delete this.m.brk; this.kaefig(); this.ed.modellGeaendert(true); this.ed.panel(); }
     else if (/^fxs_\d+$/.test(a)) { this.flexSel = +a.slice(4); this.kaefig(); this.ed.panel(); }
     else if (/^fxv_/.test(a)) { this.flexVor = a.slice(4); this.flexVorschau(); this.ed.panel(); }
     else if (a === "fxadd") {
@@ -967,6 +986,11 @@ export class Bau {
       if (/^pv\./.test(k)) this.ed.root.querySelectorAll('[data-cb="' + k + '"]').forEach((i) => { if (i !== e.target) i.value = v; });   /* Vorschau-Regler gibt es im Panel und im Teil-Fenster */
       this.ed.root.querySelectorAll('[id="cbv-' + k + '"]').forEach((em5) => { em5.textContent = /^pv\./.test(k) ? Math.round(v) + " %" : /^pt\.a/.test(k) ? fmt(v, 0.5) + "°" : /^pt\.s/.test(k) ? fmt(v, 0.01) + " m" : fmt(v, 0.02) + " m"; });
       this.teileVorschau(); return true;
+    }
+    if (k === "brk.v" || k === "brk.h") {   /* Sollbruchstellen (v0.35): nur Vorschau-Rahmen, kein neues Netz */
+      if (!this.inputUndo) { this.snap(); this.inputUndo = true; } clearTimeout(this.inT); this.inT = setTimeout(() => { this.inputUndo = false; }, 600);
+      const B = bruchStellen(m); m.brk = m.brk || { v: Math.round(B.z[1] * 100) / 100, h: Math.round(B.z[0] * 100) / 100 }; m.brk[k.slice(4)] = v;
+      const em7 = this.ed.root.querySelector('[id="cbv-' + k + '"]'); if (em7) em7.textContent = fmt(v, 0.1) + " m"; this.kaefig(); this.ed.modellGeaendert(true); return true;
     }
     if (k.indexOf("fx.") === 0) {   /* Biegepunkt-Werte (v0.21): kein neues Netz nötig */
       if (!this.inputUndo) { this.snap(); this.inputUndo = true; } clearTimeout(this.inT); this.inT = setTimeout(() => { this.inputUndo = false; }, 600);
