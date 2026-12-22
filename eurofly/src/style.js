@@ -200,7 +200,7 @@ export class StyleSystem {
     if (store.get(STYLE_KEY + "-std", null) !== STD_STYLE_VER) { this.S = styleNorm(STD_STYLE); this.imSpiel = true; this.speichern(); store.set(STYLE_KEY + "-on", true); store.set(STYLE_KEY + "-std", STD_STYLE_VER); }   /* v0.27: Standard-Look einmal pro Version laden und einschalten */
     this.tmp = { c: new THREE.Color(), c2: new THREE.Color() };
   }
-  aktiv() { return this.vorschau || this.imSpiel; }
+  aktiv() { return this.vorschau || this.imSpiel || !!this.wetter; }
   speichern() { store.set(STYLE_KEY, this.S); }
   setImSpiel(on) { this.imSpiel = !!on; store.set(STYLE_KEY + "-on", this.imSpiel); }
   setStyle(S) { this.S = styleNorm(S); this.speichern(); }
@@ -270,7 +270,13 @@ export class StyleSystem {
     undo.push(() => { cam.quaternion.copy(q0); if (cam.fov !== fov0) { cam.fov = fov0; cam.updateProjectionMatrix(); } cam.updateMatrixWorld(); });
     return () => { for (let i = undo.length - 1; i >= 0; i--) undo[i](); };
   }
+  /* v0.37: Wetter im Flug (wetter.js) überschreibt nur beim Zeichnen die Wolken des Looks. Ist der Look aus, wird nur das Wetter auf neutralem Look gezeichnet */
   render() {
+    const W = this.wetterAus ? null : this.wetter, S0 = this.S; if (!W) { this.zeichne(); return; }
+    const B = this.vorschau || this.imSpiel ? S0 : this.neutral || (this.neutral = styleNeu()), P = Object.assign({}, B.pre, W); P.sunI = B.pre.sunI * (W.sunK || 1); P.ambI = B.pre.ambI * (W.ambK || 1);
+    this.S = Object.assign({}, B, { pre: P }); try { this.zeichne(); } finally { this.S = S0; }
+  }
+  zeichne() {
     const e = this.engine, back = this.vorher();
     if (!this.post) this.post = new StylePost();
     this.post.sunDir = e.sunDir;

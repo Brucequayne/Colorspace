@@ -1,5 +1,6 @@
 // ===== main.js · Hülle des Euro Flight Simulators: Start, Zustände (Menü, Testflug, Flugzeug-Ersteller, Map-Editor), Schleife, Gestaltung (seit v0.1) =====
 // Grundgerüst aus Raycrr v0.21.2 (Engine, Welt, Map-Editor, Auto-Ersteller → Flugzeug-Ersteller). Hub, Spielfigur, Rennen und Autos sind nicht dabei.
+import { thema } from "ef/thema.js";   /* Farben und Formen (v0.37) */
 import { PR, KEYS, store, el, storeUsage, kb } from "ef/core.js";
 import { Engine } from "ef/engine.js";
 import { World } from "ef/world.js";
@@ -815,7 +816,7 @@ let A = null;
 export function mount(host, lang, stamp) {
   if (A) unmount();
   PR.lang = lang === "en" ? "en" : "de"; PR.stamp = stamp || "";
-  if (!document.getElementById("ef-css")) { const s = document.createElement("style"); s.id = "ef-css"; s.textContent = CSS; document.head.appendChild(s); }
+  if (!document.getElementById("ef-css")) { const s = document.createElement("style"); s.id = "ef-css"; s.textContent = thema(CSS); document.head.appendChild(s); }
   host.innerHTML = "";
   const root = el("div", "ef-root"); host.appendChild(root);
   const engine = new Engine(root), ui = el("div", "ef-ui"); root.appendChild(ui);

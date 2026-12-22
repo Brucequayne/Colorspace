@@ -9,7 +9,7 @@ addTexts({
   gwMax: L2("Grenze erreicht: mehr als 115 % MTOW geht nicht.", "Limit reached: more than 115 % MTOW isn't possible."), gwStart: L2("Startstrecke ≈ {s} (bei MTOW ≈ {m})", "Take-off run ≈ {s} (at MTOW ≈ {m})"), gwNoStart: L2("zu schwer zum Starten", "too heavy to take off")
 });
 export const UEBER_MAX = 1.15;   // höchstens 115 % MTOW laden (Spielraum über dem MTOW)
-const COL = { oew: "#C6C5B9", fuel: "#62929E", pax: "#4A6D7C", cargo: "#ED6A5E" };
+const COL = { oew: "#C6C5B9", fuel: "#62929E", pax: "#4A6D7C", cargo: "#E5806F" };
 export function gewichtHtml(d, fuelL, lang, start) {
   const G = gewicht(d, fuelL), en = lang === "en", tn = (kg) => (kg / 1000).toLocaleString(en ? "en" : "de", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + " t";
   const paxKg = (d.pax || 0) * PAX_KG, cargo = d.cargo || 0, top = Math.max(G.gross, G.mtow * UEBER_MAX), pc = (v) => (v / top * 100).toFixed(2) + "%";

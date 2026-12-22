@@ -93,7 +93,7 @@ export class Minimap {
     const B = this.B;
     if (this.img) {   /* Bild: Pixel (0,0) = Nordost-Ecke (x1, z1) */
       [this.basis, this.detail].forEach((J) => { if (!J || (J !== this.basis && !J.fertig)) return; const s = J.s / this.mpp, X = this.sx(J.x0 + J.s), Y = this.sy(J.z0 + J.s); c.imageSmoothingEnabled = true; c.drawImage(J.c, X, Y, s, s); });
-      if (!this.basis.fertig) { c.fillStyle = "rgba(14,15,17,.7)"; c.fillRect(0, CH - 22, CW, 22); c.fillStyle = "#C6C5B9"; c.font = "600 11px system-ui,sans-serif"; c.textAlign = "left"; c.fillText(t("mmBuild") + " " + Math.round(this.basis.row / IMG * 100) + " %", 8, CH - 7); }
+      if (!this.basis.fertig) { c.fillStyle = "rgba(15,21,30,.75)"; c.fillRect(0, CH - 22, CW, 22); c.fillStyle = "#C3CEDB"; c.font = "600 11px system-ui,sans-serif"; c.textAlign = "left"; c.fillText(t("mmBuild") + " " + Math.round(this.basis.row / IMG * 100) + " %", 8, CH - 7); }
     }
     /* Flughäfen: Pisten als Linien, Name */
     c.lineCap = "round"; c.font = "600 11px system-ui,sans-serif"; c.textAlign = "center";
@@ -111,7 +111,7 @@ export class Minimap {
     c.beginPath(); c.moveTo(0, -11); c.lineTo(7, 8); c.lineTo(0, 4); c.lineTo(-7, 8); c.closePath(); c.fill(); c.stroke(); c.restore();
     /* Maßstab und Nordpfeil */
     const nice = [50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000], m = nice.find((v) => v / this.mpp > 60) || 50000, w = m / this.mpp;
-    c.fillStyle = "rgba(14,15,17,.7)"; c.fillRect(8, 8, w + 16, 22); c.strokeStyle = "#fff"; c.lineWidth = 2; c.beginPath(); c.moveTo(16, 22); c.lineTo(16 + w, 22); c.stroke(); c.fillStyle = "#fff"; c.textAlign = "center"; c.fillText(m >= 1000 ? m / 1000 + " km" : m + " m", 16 + w / 2, 18);
+    c.fillStyle = "rgba(15,21,30,.75)"; c.fillRect(8, 8, w + 16, 22); c.strokeStyle = "#fff"; c.lineWidth = 2; c.beginPath(); c.moveTo(16, 22); c.lineTo(16 + w, 22); c.stroke(); c.fillStyle = "#fff"; c.textAlign = "center"; c.fillText(m >= 1000 ? m / 1000 + " km" : m + " m", 16 + w / 2, 18);
     c.fillText("N", CW - 16, 20); c.beginPath(); c.moveTo(CW - 16, 24); c.lineTo(CW - 20, 34); c.lineTo(CW - 12, 34); c.closePath(); c.fill();
   }
   dispose() { this.btn.remove(); this.pan.remove(); }

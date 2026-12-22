@@ -438,3 +438,13 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - `anbauen(tt)` prüft den echten Eltern-Knoten jedes Teils, keinen Merker (Fehler in v0.35).
 - Effekte: `CrashFx.merk()` protokolliert im Flug, `abspielen()` im Replay; Geräusche in `rec.k` (Knall) und `rec.g` (Schleifen).
 - `veg.onCell` (procveg.js) → `neueKachel`: legt Bäume und entfernt Gras auf neu erzeugten Kacheln.
+
+## v0.37 (22.12.2026): Verformbarer Rumpf, Startplatz-Wahl, Wetter, neue Oberfläche
+- **Neue Module (in `eurofly.js` eingetragen):** `softbody.js`, `startwahl.js`, `wetter.js`, `thema.js`.
+- **`softbody.js`:** 121 Elemente (Rumpf: Scheiben × 6 Sektoren, Flügel/Leitwerk/Triebwerke als Kästen), Knoten mit plastischen Stäben (bleibende Verformung), 8 Teilschritte. Je Teilschritt werden die Stäbe **einmal vorwärts und einmal rückwärts** durchlaufen – nur eine Richtung ist instabil (Rumpf zerplatzt im freien Fall). Nähte mit zufälliger Festigkeit (`naht`, Bruchdehnung `tau`, Aufplatzen `kr`), 0–2 Schwachstellen je Absturz (`schwach`), Risse laufen im Ring weiter (`rz`), härterer Aufschlag = spröder (`hart`). Abstimmung in `SBW`. Bodenkontakt nimmt nur Tempo weg und hebt langsam an (kein Katapult). Anzeige: Netz in der Grafikkarte über eine Float-Textur verformt, genau diese Textur wird fürs Replay aufgezeichnet.
+- **Umschaltung (`zerstoerung.js`):** `kontakt()` setzt `weich`, `uebergang()` startet den Körper. Auslöser: Rumpf im Gelände über 14 m/s, Rumpf senkrecht über 5 m/s (Asphalt/Hindernis 7), Boden allgemein über 9, Haus/Fels über 14. Darunter gilt weiter das starre Modell aus v0.35.
+- **Fahrwerk im Gelände:** `beinErde()` reißt die Beine über 17 m/s ab. Reibung starr: Gelände 0,8, Asphalt 0,5; Trümmer 1,15 / 0,7.
+- **`startwahl.js`:** `settings.efStart = { ap, r, e }`. **`wetter.js`:** `settings.efWetter`, überschreibt die Wolken des Looks nur beim Zeichnen (`engine.style.wetter`), im Style-Editor aus.
+- **`thema.js`:** rechnet die alten Farben im CSS auf die Palette `FARBE` um und hängt Regeln an. Neue Farben immer dort ändern, nicht in `main.js`.
+- **Wind (`flight.js`, `wind.js`):** Verzögerung `windS`, Einblenden nach dem Abheben `bodenK`, Kurshalten `spur`, kleinere Seitenkraft und Windfahne.
+- **`effekte.js`:** Reifenqualm mit Wirbelfeld `luft()` und Muster 0–3, `Kondens` für die Wolken über den Flügeln (`konds`, auch im Replay).

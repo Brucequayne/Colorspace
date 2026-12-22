@@ -52,9 +52,11 @@
     "procveg.js",     // prozedurale Vegetation aus der Bodenart (seit v0.19)
     "terrainimport.js",   // Gelände-Import aus Höhenkarte und Biome-Maske (seit v0.19)
     "importui.js",    // Editor: Import-Dialog (seit v0.19)
+    "startwahl.js", "wetter.js", "thema.js",   // Flughafen-Wahl, Wetter, Farben und Formen der Oberfläche (seit v0.37)
     "zustand.js",     // Zustand und Verschleiß: Federung, Reifen, Bremsen, Triebwerke (seit v0.18)
     "geoschnitt.js",  // Netze an Bruchstellen zerlegen (seit v0.35)
     "crashfx.js",     // Feuer, Rauch, Funken, Bodenspuren, Crash-Geräusche (seit v0.35)
+    "softbody.js",    // Flugzeug als verformbarer Körper beim Aufprall (seit v0.37)
     "zerstoerung.js", // Schadensmodell: Bauteile, Bruch, Trümmer, Dellen, Opfer (seit v0.35)
     "popup.js",       // frei verschiebbare Pop-up-Fenster (seit v0.18)
     "editor.js",      // Map-Editor

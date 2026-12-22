@@ -20,7 +20,7 @@ addTexts({
   wiPre: L2("Vorlagen", "Presets"), wiP0: L2("Ruhig", "Calm"), wiP1: L2("Leichte Brise", "Light breeze"), wiP2: L2("Böiger Seitenwind", "Gusty crosswind"), wiP3: L2("Sturm", "Storm"), wiP4: L2("Scherung im Anflug", "Approach shear")
 });
 
-export const WIND_DEF = { on: true, dir: 270, spd: 18, prof: 60, gust: 10, gustDir: 15, turb: 20, shear: 0, shearH: 150, shearTurn: 0, shearDown: 0 };
+export const WIND_DEF = { on: true, dir: 270, spd: 12, prof: 50, gust: 6, gustDir: 8, turb: 12, shear: 0, shearH: 150, shearTurn: 0, shearDown: 0 };
 const VORLAGEN = [
   { n: "wiP0", w: { on: true, spd: 0, gust: 0, gustDir: 0, turb: 0, shear: 0, shearDown: 0, shearTurn: 0 } },
   { n: "wiP1", w: { on: true, spd: 14, prof: 60, gust: 6, gustDir: 10, turb: 12, shear: 0, shearDown: 0, shearTurn: 0 } },
@@ -53,11 +53,11 @@ export class Wind {
     if (!W.on) { this.boe = 0; return o.set(0, 0, 0); }
     const tt = this.t, h = Math.max(0, agl);
     /* Grundwind mit Höhenprofil: am Boden (unter 10 m) etwas schwächer, bis 1500 m über Grund + prof % */
-    let s = W.spd / 3.6 * (0.75 + 0.25 * sst(0, 12, h)) * (1 + W.prof / 100 * sst(0, 1500, h));
+    let s = W.spd / 3.6 * (0.55 + 0.45 * sst(0, 45, h)) * (1 + W.prof / 100 * sst(0, 1500, h));
     /* Böen: unregelmäßige Stöße (nur positiv), mit Richtungsschwankung */
-    const g = Math.max(0, n1(tt * 0.45, 1.3) * 1.25 + 0.15); this.boe = Math.min(1, g);
+    const g = Math.max(0, n1(tt * 0.45, 1.3) * 1.25 + 0.15) * sst(0, 25, W.spd + W.gust * 0.5);   /* v0.37: bei schwachem Wind kaum Böen */ this.boe = Math.min(1, g);
     s += W.gust / 3.6 * Math.pow(this.boe, 1.4);
-    let dir = W.dir * DEG + W.gustDir * DEG * n1(tt * 0.3, 4.1) * (0.5 + 0.7 * this.boe);
+    let dir = W.dir * DEG + W.gustDir * DEG * sst(0, 30, W.spd) * n1(tt * 0.3, 4.1) * (0.5 + 0.7 * this.boe);
     /* Windscherung unterhalb shearH (weicher Übergang über ±15 % der Höhe, mindestens 25 m) */
     let down = 0;
     if (W.shear || W.shearTurn || W.shearDown) {

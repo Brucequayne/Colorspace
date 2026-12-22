@@ -95,7 +95,7 @@ export class Zustand {
   schubMittel() { let s = 0; for (let i = 0; i < this.tw.length; i++) s += this.schub(i); return s / this.tw.length; }
 }
 
-const farbe = (v) => (v > 60 ? "#5FCB6E" : v > 30 ? "#E8A04A" : "#ED6A5E");
+const farbe = (v) => (v > 60 ? "#5FCB6E" : v > 30 ? "#E8A04A" : "#E5806F");
 export function zustandHtml(z, lang) {
   const en = lang === "en", nf = (v) => v.toFixed(1).replace(".", en ? "." : ",");
   const row = (lab, v, extra) => '<div class="ef-zsrow"><span>' + lab + '</span><div class="ef-zsbar"><i style="width:' + clamp(v, 0, 100).toFixed(2) + "%;background:" + farbe(v) + '"></i></div><b style="color:' + farbe(v) + '">' + nf(v) + " %</b>" + (extra ? '<em class="ef-zsx">' + extra + "</em>" : "") + "</div>";

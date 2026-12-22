@@ -1,0 +1,49 @@
+// ===== wetter.js · Wetter im Testflug (seit Euro Flight Simulator v0.37) =====
+// Knopf oben rechts neben dem Wind: Wolken mit drei einfachen Reglern (Menge = wie bedeckt, Dichte, Dicke) und „Zufallswetter“ von klar bis stark bewölkt.
+// Die Werte überschreiben beim Zeichnen die Wolkenschichten des Looks (style.js: engine.style.wetter), der Look selbst bleibt unverändert.
+// „Vom Look“ = wie bisher. Gespeichert in settings.efWetter = { an, menge, dichte, dicke, samen }.
+import { t, addTexts, L2, clamp, store, KEYS } from "ef/core.js";
+import { verschiebbar, platzieren } from "ef/popup.js";
+
+addTexts({
+  weTitle: L2("Wetter", "Weather"), weLook: L2("Wolken vom Look übernehmen", "Use the clouds of the look"), weMenge: L2("Menge (wie bedeckt)", "Amount (cloud cover)"), weDichte: L2("Dichte", "Density"), weDicke: L2("Dicke", "Thickness"), weRnd: L2("🎲 Zufallswetter", "🎲 Random weather"),
+  weN0: L2("Klar", "Clear"), weN1: L2("Heiter", "Mostly sunny"), weN2: L2("Wolkig", "Partly cloudy"), weN3: L2("Stark bewölkt", "Mostly cloudy"), weN4: L2("Bedeckt", "Overcast"), weNL: L2("Look", "Look")
+});
+export const WETTER_DEF = { an: false, menge: 45, dichte: 55, dicke: 40, samen: 11 };
+const NAMEN = (m) => (m < 6 ? "weN0" : m < 32 ? "weN1" : m < 58 ? "weN2" : m < 84 ? "weN3" : "weN4");
+const SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3.2"/><path d="M8 1.8v1.4M1.8 8h1.4M3.6 3.6l1 1M12.4 3.6l-1 1"/><path d="M9.5 19.5h8a3.7 3.7 0 0 0 .4-7.4 5.2 5.2 0 0 0-9.9 1.3 3.1 3.1 0 0 0 1.5 6.1z"/></svg>';
+
+/* Regler → Werte der Wolkenschichten */
+export function wolkenWerte(W) {
+  const m = W.menge / 100, d = W.dichte / 100, k = W.dicke / 100; if (m < 0.03) return { c1On: false, c2On: false };
+  const voll = clamp((m - 0.55) / 0.45, 0, 1), mix = (a, b, f) => { const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), A = p(a), B = p(b); return "#" + A.map((v, i) => Math.round(v + (B[i] - v) * f).toString(16).padStart(2, "0")).join(""); }, dunkel = clamp(d * 0.55 + k * 0.45, 0, 1) * (0.35 + 0.65 * voll);
+  return {
+    c1On: true, c1H: Math.round(2300 - 900 * k - 350 * voll), c1T: Math.round(140 + 2100 * k * k + 380 * k), c1Dens: Math.round(18 + 82 * d), c1Cov: Math.round(5 + 93 * m), c1Soft: Math.round(62 - 26 * d), c1Bulge: Math.round(35 + 60 * k), c1Size: Math.round(3300 + 3600 * m), c1Seed: W.samen, c1Col: mix("#ffffff", "#c4ccd8", dunkel), c1ColB: mix("#a3afc2", "#5b6577", dunkel), c1Amb: Math.round(55 - 20 * dunkel), c1Shd: Math.round(35 + 45 * d),
+    c2On: m > 0.12, c2Cov: Math.round(12 + 60 * m), c2Dens: Math.round(16 + 34 * d), c2Seed: W.samen + 7, sunK: 1 - 0.42 * voll * (0.4 + 0.6 * d), ambK: 1 - 0.1 * voll
+  };
+}
+export class WetterUI {
+  constructor(fl) {
+    this.fl = fl; const r = fl.root, S = fl.app.settings; this.W = Object.assign({}, WETTER_DEF, S.efWetter || {}); this.style = fl.eng.style;
+    this.btn = document.createElement("button"); this.btn.className = "ef-wibtn ef-webtn"; this.btn.title = t("weTitle"); this.btn.innerHTML = SVG + "<em></em>";
+    this.pan = document.createElement("div"); this.pan.className = "ef-wipan ef-wepan"; this.pan.hidden = true; r.appendChild(this.btn); r.appendChild(this.pan); verschiebbar(this.pan, "h4", "wetter");
+    this.btn.addEventListener("click", (e) => { e.stopPropagation(); this.toggle(); }); this.pan.addEventListener("click", (e) => { e.stopPropagation(); const b = e.target.closest("[data-we]"); if (!b) return; const a = b.getAttribute("data-we"); if (a === "rnd") this.zufall(); else if (/^\d+$/.test(a)) this.setze({ an: true, menge: [0, 22, 46, 72, 96][+a], samen: 1 + Math.floor(Math.random() * 90) }); });
+    this.pan.innerHTML = "<h4>" + t("weTitle") + '</h4><button data-we="rnd" class="ef-pri ef-wernd">' + t("weRnd") + '</button><div class="ef-wechips">' + [0, 1, 2, 3, 4].map((i) => '<button data-we="' + i + '">' + t("weN" + i) + "</button>").join("") + "</div>" +
+      [["menge", "weMenge"], ["dichte", "weDichte"], ["dicke", "weDicke"]].map((s) => '<label class="ef-row"><span>' + t(s[1]) + ' <em data-wev="' + s[0] + '"></em></span><input type="range" data-wes="' + s[0] + '" min="0" max="100" step="1"></label>').join("") + '<label class="ef-wion"><input type="checkbox" data-wel> ' + t("weLook") + "</label>";
+    this.pan.addEventListener("input", (e) => { const k = e.target.getAttribute("data-wes"); if (k) this.setze({ an: true, [k]: +e.target.value }); else if (e.target.hasAttribute("data-wel")) this.setze({ an: !e.target.checked }); });
+    this.anwenden();
+  }
+  toggle(on) { const v = on != null ? on : this.pan.hidden; this.pan.hidden = !v; this.btn.classList.toggle("ef-auf", v); if (v) { platzieren(this.pan, "wetter"); this.anwenden(); } }
+  setze(o) { Object.assign(this.W, o); const S = this.fl.app.settings; S.efWetter = Object.assign({}, this.W); store.set(KEYS.settings, S); this.anwenden(); }
+  /* von klar bis bedeckt gleich oft; Dichte und Dicke hängen etwas von der Menge ab */
+  zufall() { let k = this.letzt; while (k === this.letzt) k = Math.floor(Math.random() * 5); this.letzt = k; const R = Math.random, m = [0, 8 + R() * 22, 34 + R() * 22, 60 + R() * 22, 86 + R() * 14][k]; this.setze({ an: true, menge: Math.round(m), dichte: Math.round(clamp(25 + R() * 55 + k * 5, 0, 100)), dicke: Math.round(clamp(8 + R() * 60 + k * 6, 0, 100)), samen: 1 + Math.floor(R() * 90) }); }
+  anwenden() {
+    const W = this.W, P = this.pan; if (this.style) this.style.wetter = W.an ? wolkenWerte(W) : null;
+    ["menge", "dichte", "dicke"].forEach((k) => { P.querySelector('[data-wes="' + k + '"]').value = W[k]; P.querySelector('[data-wev="' + k + '"]').textContent = W[k] + " %" + (k === "menge" ? " · " + t(NAMEN(W.menge)) : ""); });
+    P.querySelector("[data-wel]").checked = !W.an; P.classList.toggle("ef-wioff", !W.an); P.querySelectorAll(".ef-wechips button").forEach((b, i) => b.setAttribute("aria-pressed", String(W.an && NAMEN(W.menge) === "weN" + i)));
+    this.btn.querySelector("em").textContent = t(W.an ? NAMEN(W.menge) : "weTitle");
+  }
+  /* links neben dem Wind-Knopf bleiben (dessen Breite wechselt mit dem Text) */
+  lage() { const w = this.fl.windUI && this.fl.windUI.btn.offsetWidth; if (w && w !== this.wb) { this.wb = w; this.btn.style.right = 14 + w + 8 + "px"; } }
+  dispose() { if (this.style) this.style.wetter = null; this.btn.remove(); this.pan.remove(); }
+}

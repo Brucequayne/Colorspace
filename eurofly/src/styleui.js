@@ -102,7 +102,7 @@ export class StyleEditor {
   get st() { return this.app.engine.style; }
   get S() { return this.st.S; }
   toggle(on) {
-    on = on == null ? !this.offen : !!on; if (on === this.offen) return; this.offen = on;
+    on = on == null ? !this.offen : !!on; if (on === this.offen) return; this.offen = on; this.st.wetterAus = on;   /* v0.37: im Style-Editor zählen die Wolken des Looks, nicht das Wetter-Fenster */
     if (on) { this.st.vorschau = true; this.build(); } else { this.st.vorschau = false; this.st.speichern(); if (this.root) { this.root.remove(); this.root = null; } }
   }
   build() {

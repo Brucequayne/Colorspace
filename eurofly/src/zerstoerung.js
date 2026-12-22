@@ -18,6 +18,7 @@ import { zerlegen, einrasten } from "ef/geoschnitt.js";
 import { KEROSIN } from "ef/flugzeug.js";
 import { CrashFx } from "ef/crashfx.js";
 import { bodyBox } from "ef/carmesh.js";
+import { SoftBody, SBW } from "ef/softbody.js";   /* verformbarer Körper beim Aufprall (v0.37) */
 
 /* Bruchstellen aus dem Modell (auch für die Vorschau im Flugzeug-Ersteller): Rumpf [hinten, vorne] (z), Flügel: Reißstellen je Seite (|x|, innen → außen).
    Ohne eigene Einstellung (m.brk) rasten die Rumpf-Stellen an Loop Cuts ein; der Flügel reißt immer an Loop Cuts nahe 38 %, 66 % und 86 % der Spannweite. */
@@ -44,7 +45,8 @@ addTexts({
   scRepSub2: L2("Alle Insassen haben überlebt.", "All occupants survived."), scMaxG: L2("Höchste Belastung", "Peak load"), scImpact: L2("Aufprall", "Impact"), scHull: L2("Rumpf", "Fuselage"),
   scHull0: L2("intakt", "intact"), scHull1: L2("beschädigt", "damaged"), scHull2: L2("gebrochen ({n} Teile)", "broken ({n} pieces)"), scHull3: L2("zerstört", "destroyed"),
   scFire: L2("Feuer", "Fire"), scFireNo: L2("nein", "no"), scFireYes: L2("ja", "yes"), scFireCab: L2("ja, im Rumpf", "yes, in the cabin"), scLost: L2("Verlorene Teile", "Parts lost"), scNone: L2("keine", "none"),
-  scKeys: L2("R = neu starten · Esc = Menü", "R = restart · Esc = menu"),
+  scAnders: L2("Anderer Flughafen", "Other airport"),
+  scKeys: L2("R = neu starten · N = anderer Flughafen · Esc = Menü", "R = restart · N = other airport · Esc = menu"),
   scBroke: L2("{n} abgerissen", "{n} torn off"), scGearBroke: L2("{n} gebrochen", "{n} collapsed"), scFireMsg: L2("FEUER: {n}", "FIRE: {n}"), scBoom: L2("Explosion!", "Explosion!"), scJamMsg: L2("Fahrwerk klemmt: {n}", "Gear jammed: {n}"),
   scWJam: L2("FAHRWERK KLEMMT", "GEAR JAMMED"), scWFire: L2("FEUER", "FIRE"), scWStruct: L2("STRUKTURSCHADEN", "STRUCTURAL DAMAGE"), scHullGone: L2("Rumpf zerstört", "Fuselage destroyed"),
   tRv: L2("Bug", "Front fuselage"), tRm: L2("Rumpf Mitte", "Centre fuselage"), tRh: L2("Heck", "Rear fuselage"), tW: L2("Flügel {s} {k}", "{s} wing {k}"), tWl: L2("links", "left"), tWr: L2("rechts", "right"),
@@ -75,7 +77,7 @@ export class Zerstoerung {
     if (F.world.veg) F.world.veg.onCell = (c) => this.neueKachel(c);
     this.F = F; this.fx = new CrashFx(F.eng); this.tmp = {}; this.hind = []; this.truemmer = []; this.faelle = []; this.gras = []; this.grasQ = [];
     const S = F.app.settings.efSchaden || {}; this.set = { an: S.an !== false, klemm: S.klemm || "aus" };
-    this.aufbauen();
+    this.aufbauen(); this.sb = new SoftBody(this); this.sbw = SBW; this.fx.sb = this.sb;
     try { const r = F.eng.renderer; if (r.compileAsync) r.compileAsync(F.eng.scene, F.eng.camera).catch(() => {}); } catch (e) {}   /* Shader mit den Feuer-Lichtern vorab übersetzen */
   }
   // ================= Aufbau =================
@@ -123,12 +125,12 @@ export class Zerstoerung {
     const vt = M.vtail, vPar = rumpfOf((vt.z0 + vt.z1) / 2), slw = neu({ id: "sl", art: "slw", parent: vPar, joint: C(0, Math.max(vt.y0, b.y1 - 0.5), (vt.z0 + vt.z1) / 2), achse: new THREE.Vector3(0, 1, 0) });
     { const g2 = N.vtail.geometry.clone(); grp.remove(N.vtail); mesh(N.vtail, g2, slw); }
     // ---- Klappen und Ruder: an den gleichen Stellen zerlegt ----
-    (N.parts || []).forEach((Q) => {
+    (N.parts || []).forEach((Q, qi) => {
       grp.remove(Q.mesh); const el = Q.pt.t === "elev", pcs = zerlegen(Q.mesh.geometry, 0, el ? [0] : wcuts);
       pcs.forEach((g2, i) => {
         if (!g2) return; let T;
         if (el) T = i ? hlL : hlR; else { const s = i > ns ? 1 : i < ns ? -1 : 0; T = s === 0 ? mitte : seg[s][s > 0 ? i - ns - 1 : ns - 1 - i]; }
-        mesh(Q.mesh, g2, T); if (Q.pt.t === "ail") T.ail = 1; if (el) T.elev = 1;
+        mesh(Q.mesh, g2, T).userData.an = P.teile[qi]; if (Q.pt.t === "ail") T.ail = 1; if (el) T.elev = 1;
       });
     });
     // ---- Triebwerke (Pylon) ----
@@ -257,14 +259,14 @@ export class Zerstoerung {
   // ================= Zurücksetzen =================
   reset() {
     const F = this.F, grp = F.P.group;
-    this.teile.forEach((T) => { T.weg = false; T.hp = 1; T.over = 0; T.heat = 0; T.gPeak = 0; T.vnMax = 0; T.tBruch = null; T.getrennt = false; T.rpWeg = false; T.expl = 0; if (T.tr.parent !== grp) grp.add(T.tr); T.tr.position.set(0, 0, 0); T.tr.quaternion.identity(); T.feuer = null;
+    this.teile.forEach((T) => { T.sbA = null; T.weg = false; T.hp = 1; T.over = 0; T.heat = 0; T.gPeak = 0; T.vnMax = 0; T.tBruch = null; T.getrennt = false; T.rpWeg = false; T.expl = 0; if (T.tr.parent !== grp) grp.add(T.tr); T.tr.position.set(0, 0, 0); T.tr.quaternion.identity(); T.feuer = null;
       if (T.occ) Object.assign(T.occ, { tot: 0, schw: 0, leicht: 0, raus: 0, ft: 0, fa: 0, tI: 0, sI: 0, lI: 0 }); });
     this.punkte.forEach((pt) => { pt.D.set(0, 0, 0); pt.hist.length = 0; pt.hd.set(0, 0, 0); pt.letzt = null; pt.Fn = 0; pt.FnF = 0; pt.nah = false; pt.kand.length = 0; });
     this.teile.forEach((T) => { if (T.dellt) { T.geos.forEach((G2) => { G2.g.attributes.position.array.set(G2.o); G2.g.attributes.normal.array.set(G2.n); G2.g.attributes.position.needsUpdate = true; G2.g.attributes.normal.needsUpdate = true; }); T.dellt = false; } T.dDirty = false; });
     this.truemmer.forEach((D) => { if (D.root.parent) D.root.parent.remove(D.root); }); this.truemmer.length = 0;
     this.faelle.forEach((A) => A.inst.forEach((I) => { I.mesh.setMatrixAt(I.i, I.M0); I.mesh.instanceMatrix.needsUpdate = true; })); this.faelle.length = 0; this.gefaellt = new Set();
     this.gras.forEach((g) => { g.mesh.setMatrixAt(g.i, g.M0); g.mesh.instanceMatrix.needsUpdate = true; }); this.gras.length = 0; this.grasQ.length = 0;
-    this.fx.clear(); this.hind.length = 0;
+    this.fx.clear(); this.hind.length = 0; this.sb.reset(); this.weich = null; this.bumm = null; this.rissCd = 0; this.standB = -1; this.nRumpf = 1; this.dGetrennt = null;
     this.mWeg = 0; this.mrWeg = v3(); this.flWeg = 0; this.alWeg = v3(); this.rollF = 1; this.pitchF = 1; this.yawF = 1; this.betaF = 1; this.htF = 1; this.flexAus = false; this.fuelRest = 1;
     this.beinWeg = F.P.legs.map(() => false); this.klemm = F.P.legs.map(() => false); this.klemmFest = false;
     this.q = []; this.ev = []; this.lecks = []; this.akt = []; this.insassen(); this.ruhig = true;   /* ruhig: Einfedern nach dem Start, nichts kann brechen */ this.unfall = false; this.zerstoert = false; this.halt = false; this.haltT = 0; this.evT = 0; this.gS = 1; this.gPeak = 0; this.vPrev = null; this.berichtAn = false; this.explN = 0; this.kab = false; this.feuerJe = false;
@@ -287,6 +289,10 @@ export class Zerstoerung {
     if (this.rpT != null) return this.klemm[i] && this.klemmT != null && this.klemmT <= this.rpT ? 0 : this.F.gear;
     return this.klemm[i] || this.beinWeg[i] ? 0 : this.F.gear;
   }
+  /* Bein i abgerissen (im Replay: schon zu dieser Zeit)? Dann liegt es als Trümmerteil da und wird nicht mehr gestellt */
+  beinAb(i) { const T = this.beinTeil[i]; return !!(T && T.tBruch != null && (this.rpT == null || T.tBruch <= this.rpT)); }
+  /* Rad auf Gelände bei Tempo: gräbt sich ein und reißt nach kurzer Strecke heraus (v0.37) */
+  beinErde(i, dt, Vg, N, m) { const S = this.F.legs[i]; if (!this.set.an || this.ruhig || Vg < 17) { S.erd = 0; return false; } S.erd = (S.erd || 0) + dt * (0.5 + Vg / 45) * clamp(N / (m * G * 0.15), 0.4, 2); if (S.erd < 0.16) return false; this.q.push({ T: this.beinTeil[i], why: "bein" }); return true; }
   /* Flügelbiegung steht still, sobald ein Flügelstück fehlt (im Replay erst ab dem Bruch) */
   flexSteht() { return this.rpT != null ? this.flexT != null && this.flexT <= this.rpT : this.flexAus; }
   /* Knall (Aufschlag/Bruch/Explosion): Lautstärke nach Abstand der Kamera; im Flug fürs Replay gemerkt */
@@ -308,11 +314,11 @@ export class Zerstoerung {
     const F = this.F, p = F.p, q = F.q, W = F.world, T = this.tmp, spd = F.v.length() + F.w.length() * this.R;
     for (const D of this.truemmer) if (!D.schlaf) this.truemmerVorbereiten(D, dt);
     const gc = W.ground(p.x, p.z, T.g0 || (T.g0 = {}), p.y).h, clr = p.y - gc - this.R, nah = clr < spd * dt * 2 + 8;
-    this.nah = nah; this.akt = this.punkte.filter((pt) => !pt.T.weg);
+    this.nah = nah; this.akt = this.sb.an ? [] : this.punkte.filter((pt) => !pt.T.weg);
     // Hindernisse sammeln (Bäume/Felsen bis 60 m über Grund, Häuser/Objekte bis 400 m)
     const hb = this.hind; hb.length = 0;
-    const Rq = this.R + spd * dt * 2 + 4;
-    if (clr < 400) {
+    const Rq = this.R + spd * dt * 2 + 4 + (this.sb.an ? 30 : 0);
+    if (clr < 400 || this.sb.an) {
       const B = (o) => { o.typ = "box"; o.cap = Infinity; hb.push(o); };
       if (W.bauten && W.bauten.kaesten) W.bauten.kaesten(p.x, p.z, Rq, B);
       if (W.objs && W.objs.kaesten) W.objs.kaesten(p.x, p.z, Rq, B);
@@ -321,7 +327,7 @@ export class Zerstoerung {
         const b = H.b, ca = H.ca, sa = H.sa; B({ id: "h" + k, x: e.x, z: e.z, c: ca, s: -sa, u0: b.min[0] - H.ox, u1: b.max[0] - H.ox, v0: b.min[1] - H.oz, v1: b.max[1] - H.oz, y0: e.y - 2, y1: e.y + H._hh });
       });
     }
-    if (clr < 60 && W.veg && W.veg.baeume) {
+    if ((clr < 60 || this.sb.an) && W.veg && W.veg.baeume) {
       W.veg.baeume(p.x, p.z, Rq, (ty, x, z, s, y, mesh, i) => {
         const key = ty + ":" + x.toFixed(1) + ":" + z.toFixed(1); if (this.gefaellt.has(key)) return;
         const Mm = W.veg.typMass(ty), y0 = y != null ? y : W.terrain.heightAt(x, z);
@@ -331,7 +337,7 @@ export class Zerstoerung {
     const marg = spd * dt * 1.6 + 1.2;
     for (const pt of this.akt) {
       const Pw = pt.wp.copy(pt.p0).add(pt.D).applyQuaternion(q).add(p); pt.FnF = 0; pt.kand.length = 0;
-      if (nah) { const g = W.ground(Pw.x, Pw.z, T.gp || (T.gp = {}), Pw.y + 2); pt.gh = g.h; pt.gn.copy(g.n || T.up || (T.up = new THREE.Vector3(0, 1, 0))); pt.gk = g.kind || "terrain"; pt.nah = Pw.y - g.h < marg + 0.5; pt.mu = pt.gk === "terrain" ? 0.45 : 0.32; }
+      if (nah) { const g = W.ground(Pw.x, Pw.z, T.gp || (T.gp = {}), Pw.y + 2); pt.gh = g.h; pt.gn.copy(g.n || T.up || (T.up = new THREE.Vector3(0, 1, 0))); pt.gk = g.kind || "terrain"; pt.nah = Pw.y - g.h < marg + 0.5; pt.mu = pt.gk === "terrain" ? 0.8 : 0.5; }
       else pt.nah = false;
       for (let k = 0; k < hb.length; k++) {
         const o = hb[k];
@@ -396,8 +402,12 @@ export class Zerstoerung {
       const Fc = (T.Fc || (T.Fc = v3())).copy(c.n).multiplyScalar(Fn).add(Ft);
       Fsum.add(Fc); tq.add((T.cr || (T.cr = v3())).crossVectors(pt.r, Fc));
       Tt.fc.add(Fc); const J = (T.J || (T.J = v3())).copy(Tt.joint).applyQuaternion(q).add(p), rr = (T.rr || (T.rr = v3())).copy(pt.wp).sub(J); Tt.mc.add((T.cr2 || (T.cr2 = v3())).crossVectors(rr, Fc));
-      pt.FnF = Math.max(pt.FnF, Fn); pt.vt = vt; pt.ob = c.ob; if (Tt.art === "rumpf" && Fn > m * G * 0.05) Tt.vnMax = Math.max(Tt.vnMax, c.ob ? c.vn : Math.min(c.vn, -pt.vp.y));   /* Aufprall-Tempo für die Insassen (am Boden: senkrecht) */
+      pt.FnF = Math.max(pt.FnF, Fn); pt.vt = vt; pt.ob = c.ob; if (Tt.art === "rumpf" && Fn > m * G * 0.05) Tt.vnMax = Math.max(Tt.vnMax, c.ob ? (c.ob.typ === "baum" && !c.ob.fels ? Math.min(8, c.vn * 0.1) : c.vn) : Math.min(c.vn, -pt.vp.y));   /* Aufprall-Tempo für die Insassen (am Boden: senkrecht) */
       if (Fn > m * G * 0.04 && Tt.art !== "bein") this.unfall = true;
+      if (an && !this.weich) {   /* v0.37: echter Aufprall → ab hier rechnet der verformbare Körper (softbody.js) */
+        const ru = Tt.art === "rumpf" && Fn > m * G * 0.05, box = c.ob && (c.ob.typ === "box" || c.ob.fels), tempo = v.length();
+        if (c.ob && c.ob.typ === "baum" && !c.ob.fels) ; else if ((ru && !c.ob && pt.gk === "terrain" && tempo > 14) || (ru && c.vn > (c.ob || pt.gk !== "terrain" ? 7 : 5)) || (!c.ob && c.vn > 9) || (box && c.vn > 14)) this.weich = { vn: c.vn, ob: !!c.ob, tempo: tempo };
+      }
       if (c.vn > 4 && Fn > m * G * 0.3) this.knallW = Math.max(this.knallW || 0, clamp(c.vn / 25, 0.15, 1));
     }
     return nk;
@@ -434,13 +444,31 @@ export class Zerstoerung {
   }
   /* nach jedem Teilschritt: Brüche ausführen */
   nachSchritt() {
+    if (this.weich && !this.sb.an) { this.uebergang(); return; }
     if (!this.q.length) return; const Q = this.q; this.q = [];
-    Q.forEach((e) => { if (e.T === this.root) this.rumpfZerstoert(); else if (!e.T.weg) this.abtrennen(e.T, e.why); });
+    for (const e of Q) { if (e.T.weg) continue; if (e.T.art === "rumpf") { this.weich = { vn: 8, ob: false, tempo: this.F.v.length() }; this.uebergang(); return; } this.abtrennen(e.T, e.why); }
   }
-  rumpfZerstoert() {
-    if (this.zerstoert) return; this.zerstoert = true; this.root.hp = 0; this.F.absturz("rumpf"); this.F.toast(t("scHullGone"));
-    this.rumpf.forEach((T) => { if (T !== this.root && !T.weg) this.abtrennen(T, "crush"); });
-    if (this.F.fuel > this.F.d.tank * 0.05) this.explosion(this.root, 1);
+  /* v0.37: starres Flugzeug → verformbarer Körper. Fahrwerke reißen dabei heraus (bleiben als Trümmer liegen), alles andere bleibt ein zusammenhängender
+     Körper, der sich biegt, staucht und dort bricht, wo die Kräfte zu groß werden */
+  uebergang() {
+    const F = this.F, a = this.weich, n0 = F.n; this.q.length = 0; if (this.sb.an) return;
+    if (F.gear > 0.3) this.beinTeil.forEach((T, i) => { if (T && !T.weg && !this.klemm[i]) this.abtrennen(T, "bein"); });
+    F.absturz("rumpf"); this.unfall = true; this.sb.start();
+    this.fx.quellen.forEach((Q) => { const X = this.teile.find((T) => T.tr === Q.an && !T.weg); if (X && Q.lp) Q.sb = this.sb.anker(X, Q.lp); });
+    const st = clamp(a.vn / 22, 0.25, 1); this.knall(st, false, 1); this.schlagT = 0;
+    const P = v3().copy(F.p); P.y -= 2; if (F.world.ground(P.x, P.z, {}, P.y).kind === "terrain") this.fx.dreck(P, F.v, 25); this.fx.staub(P, F.v, 14);
+    /* Explosion nur bei wirklich hartem Aufschlag mit Kerosin; kurz nach dem ersten Kontakt */
+    const voll = clamp(F.fuel / Math.max(1, F.d.tank), 0, 1); if (F.fuel > 400 && (a.vn > 20 || (a.ob && a.tempo > 45)) ) this.bumm = { t: 0.12 + Math.random() * 0.25, k: clamp(0.45 + voll * 0.6, 0.4, 1) };
+    if (n0 > 0.15) this.tw.forEach((X) => { if (X && !X.weg && Math.random() < 0.5) { this.leck(X, X.joint, 0.6, 40, true); } });
+  }
+  /* Kerosin-Leck am Bauteil X (Körper-Punkt pb) */
+  leck(X, pb, k, life, brennt) { const A = this.sb.an && !X.weg ? this.sb.anker(X, pb) : null; const Q = this.fx.quelle({ an: X.tr, lp: pb, sb: A, art: "leck", k: k, r: 0.8 + k, life: life, t0: this.F.simT, X: X }); this.lecks.push(Q); if (brennt) this.zuenden(Q, this.F.simT); return Q; }
+  /* Riss zwischen zwei Elementen des verformbaren Körpers: Splitter, Staub, Knall, auslaufendes Kerosin */
+  riss(P, v, art, ea, eb) {
+    const F = this.F, sb = this.sb; this.fx.splitter(P, v, art === "seite" ? 1 : 2, F.world, F.simT); if (Math.random() < 0.5) this.fx.staub(P, v, 2); if (F.world.ground(P.x, P.z, this.tmp.rg || (this.tmp.rg = {}), P.y).kind !== "terrain") this.fx.funken(P, v, 6);
+    if ((this.rissCd || 0) <= 0) { this.knall(art === "seite" ? 0.3 : 0.55, false, 1); this.rissCd = 0.12; } else this.rissZ = (this.rissZ || 0) + 1;
+    const T = sb.E[ea].T, W = T.art === "fluegel" ? T : sb.E[eb].T.art === "fluegel" ? sb.E[eb].T : null;
+    if ((W || sb.E[ea].wc) && F.fuel > 60 && this.lecks.length < 7) { const L = F.fuel * 0.22; F.fuel -= L; const X = W || T, c = sb.mitteVon(sb.E[ea]); this.leck(X, c, clamp(L / 1500, 0.3, 1), clamp(L / 40, 20, 80), false); }
   }
   // ================= Abtrennen → Trümmerteil =================
   abtrennen(X, why) {
@@ -490,14 +518,17 @@ export class Zerstoerung {
     const F = this.F, Jw = this.weltVon(X, X.joint);
     this.explN++; this.fx.explosion(Jw, k, F.v);
     this.knall(1, true, 1); F.toast(t("scBoom"));
-    this.fx.quelle({ an: X.tr, lp: X.joint, art: "feuer", k: k, r: 2.5 + 2 * k, life: 120, t0: F.simT, tZ: F.simT });
+    this.fx.quelle({ an: X.tr, lp: X.joint, sb: this.sb.an && !X.weg ? this.sb.anker(X, X.joint) : null, art: "feuer", k: k, r: 1.8 + 1.6 * k, life: 120, t0: F.simT, tZ: F.simT });
+    if (this.sb.an) { this.sb.druck(Jw, k); this.fx.splitter(Jw, F.v, 26, F.world, F.simT, 1.6); }
     const g = F.world.ground(Jw.x, Jw.z, {}, Jw.y); this.fx.quelle({ wp: new THREE.Vector3(Jw.x, g.h + 0.2, Jw.z), art: "pool", k: k, r: 5 + 10 * k, life: 150, t0: F.simT, tZ: F.simT });
     this.rumpf.forEach((T) => { const c = this.weltVon(T, T.cgB), d = c.distanceTo(Jw); const pr = clamp(1 - d / 30, 0, 1) * k; T.expl = Math.max(T.expl || 0, pr); T.heat += 0.7 * pr; });
     F.fuel *= 0.4; this.feuerJe = true; this.unfall = true;
   }
   dOf(X) { return this.truemmer.find((D) => D.S.indexOf(X) >= 0) || null; }
   /* Körper-Koordinaten eines Bauteils → Welt (am Flugzeug oder am Trümmerteil) */
-  weltVon(X, b, out) { const o = out || v3(); const D = X.weg ? this.dOf(X) : null; if (D) return o.copy(b).applyQuaternion(D.root.quaternion).add(D.root.position); return o.copy(b).applyQuaternion(this.F.q).add(this.F.p); }
+  weltVon(X, b, out) { const o = out || v3(); const D = X.weg ? this.dOf(X) : null; if (D) return o.copy(b).applyQuaternion(D.root.quaternion).add(D.root.position);
+    if (this.sb.an && !X.weg) { const c = X.sbA || (X.sbA = new Map()); let A = c.get(b); if (A === undefined) c.set(b, (A = this.sb.anker(X, b))); if (A) return this.sb.ort(A, o); }
+    return o.copy(b).applyQuaternion(this.F.q).add(this.F.p); }
   brand(dt) {
     const F = this.F, tt = F.simT; if (!this.lecks) return;
     this.lecks.forEach((Q) => {
@@ -578,7 +609,7 @@ export class Zerstoerung {
     const W = this.F.world, T = this.tmp, g = W.ground(D.pos.x, D.pos.z, T.dg || (T.dg = {}), D.pos.y), R = D.pts.reduce((q, pt) => Math.max(q, pt.p0.distanceTo(D.c)), 1);
     D.nah = D.pos.y - g.h < R + D.v.length() * dt * 2 + 3;
     if (!D.nah) return;
-    D.pts.forEach((pt) => { const Pw = pt.wp.copy(pt.p0).add(pt.D).sub(D.c).applyQuaternion(D.q).add(D.pos), gg = W.ground(Pw.x, Pw.z, T.dp || (T.dp = {}), Pw.y + 2); pt.gh = gg.h; pt.gn.copy(gg.n || T.up || (T.up = new THREE.Vector3(0, 1, 0))); pt.gk = gg.kind || "terrain"; pt.FnF = 0; });
+    D.pts.forEach((pt) => { const Pw = pt.wp.copy(pt.p0).add(pt.D).sub(D.c).applyQuaternion(D.q).add(D.pos), gg = W.ground(Pw.x, Pw.z, T.dp || (T.dp = {}), Pw.y + 2); pt.gh = gg.h; pt.gn.copy(gg.n || T.up || (T.up = new THREE.Vector3(0, 1, 0))); pt.gk = gg.kind || "terrain"; pt.FnF = 0; }); D.erde = D.pts[0].gk === "terrain";
   }
   truemmerSchritt(D, h) {
     const T = this.tmp, Fv = (T.dF || (T.dF = v3())).set(0, -D.m * G, 0), tq = (T.dT || (T.dT = v3())).set(0, 0, 0), wW = (T.dw || (T.dw = v3())).copy(D.w).applyQuaternion(D.q);
@@ -588,13 +619,13 @@ export class Zerstoerung {
       const Pw = pt.wp.copy(pt.p0).add(pt.D).sub(D.c).applyQuaternion(D.q).add(D.pos), pen = (pt.gh - Pw.y) * pt.gn.y; if (pen <= 0) continue;
       const r = pt.r.copy(Pw).sub(D.pos), vp = pt.vp.crossVectors(wW, r).add(D.v), vn = -vp.dot(pt.gn), Fn = Math.max(0, D.m * (KD * Math.min(pen, 0.4) * (vn < 0 ? 0.3 : 1) + CD * Math.max(0, vn)) / Math.max(1, D.pts.length / 6));
       if (vn > 9 && this.set.an) { const nb = (T.dnb || (T.dnb = v3())).copy(pt.gn).applyQuaternion((T.dqi || (T.dqi = new THREE.Quaternion())).copy(D.q).invert()); pt.D.addScaledVector(nb, Math.min(0.1, (vn - 9) * 0.004)); if (pt.D.length() > pt.T.A.dmax) pt.D.setLength(pt.T.A.dmax); pt.T.dDirty = true; }
-      const vt = (T.dvt || (T.dvt = v3())).copy(vp).addScaledVector(pt.gn, -vp.dot(pt.gn)), vl = vt.length(), mu = pt.gk === "terrain" ? 0.6 : 0.42;
+      const vt = (T.dvt || (T.dvt = v3())).copy(vp).addScaledVector(pt.gn, -vp.dot(pt.gn)), vl = vt.length(), mu = pt.gk === "terrain" ? 1.15 : 0.7;   /* v0.37: Trümmer kommen schnell zum Stehen */
       const Fc = (T.dFc || (T.dFc = v3())).copy(pt.gn).multiplyScalar(Fn); if (vl > 1e-4) Fc.addScaledVector(vt, -mu * Fn * Math.min(1, vl / 0.3) / vl);
       Fv.add(Fc); tq.add((T.dcr || (T.dcr = v3())).crossVectors(r, Fc)); pt.FnF = Math.max(pt.FnF, Fn); pt.vt = vl; pt.ob = null; n++;
     }
     D.v.addScaledVector(Fv, h / D.m); D.pos.addScaledVector(D.v, h);
     const qi = (T.dqi2 || (T.dqi2 = new THREE.Quaternion())).copy(D.q).invert(), tb = tq.applyQuaternion(qi);
-    D.w.x += tb.x / D.I[0] * h; D.w.y += tb.y / D.I[1] * h; D.w.z += tb.z / D.I[2] * h; D.w.multiplyScalar(Math.exp(-h * (n ? 1.2 : 0.15)));
+    D.w.x += tb.x / D.I[0] * h; D.w.y += tb.y / D.I[1] * h; D.w.z += tb.z / D.I[2] * h; D.w.multiplyScalar(Math.exp(-h * (n ? 2.2 : 0.15))); if (n && D.erde) { const e = Math.exp(-h * 0.7); D.v.x *= e; D.v.z *= e; }
     const ang = D.w.length() * h; if (ang > 1e-9) { const dq = (T.ddq || (T.ddq = new THREE.Quaternion())).setFromAxisAngle((T.dax || (T.dax = v3())).copy(D.w).normalize(), ang); D.q.multiply(dq).normalize(); }
     D.kontakt = n;
   }
@@ -608,7 +639,6 @@ export class Zerstoerung {
       const a = (T.da || (T.da = v3())).copy(D.v).sub(D.vPrev).multiplyScalar(1 / Math.max(1e-3, dt)); a.y += G; D.vPrev.copy(D.v); D.gS += (a.length() / G - D.gS) * Math.min(1, dt / 0.15);
       D.S.forEach((Y) => { if (Y.art === "rumpf") Y.gPeak = Math.max(Y.gPeak, D.gS); });
       if (D.v.length() < 0.3 && D.w.length() < 0.35 && D.kontakt) { D.ruhe += dt; if (D.ruhe > 1.2) { D.schlaf = true; D.v.set(0, 0, 0); D.w.set(0, 0, 0); } } else D.ruhe = 0;
-      if (D.pos.y < -2000) D.schlaf = true;
       this.kontaktFx(D.pts, D.v, dt, D.m);
     }
   }
@@ -636,23 +666,25 @@ export class Zerstoerung {
     if (this.kroneT > 0 && this.kroneP) { this.fx.blaetter(this.kroneP, F.v.clone().multiplyScalar(0.25), Math.ceil(this.kroneT * 200)); this.kroneT = 0; }
     this.funkenT = Math.max(0, (this.funkenT || 0) - dt); this.dreckT = Math.max(0, (this.dreckT || 0) - dt);
     // Belastung (g) am Flugzeug
-    if (this.vPrev) { const a = (T.ga || (T.ga = v3())).copy(F.v).sub(this.vPrev).multiplyScalar(1 / dt); a.y += G; this.gS += (a.length() / G - this.gS) * Math.min(1, dt / 0.15); }   /* über ~0,15 s gemittelt (kurze Stöße der Kontakt-Federn zählen kaum, wie beim Menschen) */ (this.vPrev || (this.vPrev = v3())).copy(F.v);
-    if (this.unfall || F.crashed) { this.gPeak = Math.max(this.gPeak, this.gS); this.rumpf.forEach((X) => { if (!X.weg) X.gPeak = Math.max(X.gPeak, this.gS); }); }
+    if (this.rissCd > 0) this.rissCd -= dt; if (this.bumm && (this.bumm.t -= dt) <= 0) { const k = this.bumm.k; this.bumm = null; const FT = this.wseg[1].concat(this.wseg[-1]).filter((X) => !X.weg && X.k === 0); this.explosion(FT.length ? FT[(Math.random() * FT.length) | 0] : this.root, k); }
+    if (this.sb.an) this.vPrev = null; else if (this.vPrev) { const a = (T.ga || (T.ga = v3())).copy(F.v).sub(this.vPrev).multiplyScalar(1 / dt); a.y += G; this.gS += (a.length() / G - this.gS) * Math.min(1, dt / 0.15); }   /* über ~0,15 s gemittelt (kurze Stöße der Kontakt-Federn zählen kaum, wie beim Menschen) */ (this.vPrev || (this.vPrev = v3())).copy(F.v);
+    if (!this.sb.an && (this.unfall || F.crashed)) { this.gPeak = Math.max(this.gPeak, this.gS); this.rumpf.forEach((X) => { if (!X.weg) X.gPeak = Math.max(X.gPeak, this.gS); }); }
     this.knallCd = Math.max(0, (this.knallCd || 0) - dt); if (this.knallW && !this.knallCd) { this.knall(this.knallW, false, 1); this.knallCd = 0.3; } this.knallW = 0;
     // Triebwerk schleift → Brand
     this.tw.forEach((X) => { if (X && !X.weg && X.hp < 0.45 && !X.feuer && F.z && F.z.tw[X.k] > 0) { X.feuer = this.fx.quelle({ an: X.tr, lp: X.joint, art: "feuer", k: 0.5, r: 1, life: 50, t0: tt, tZ: tt }); this.feuerJe = true; F.z.tw[X.k] = 0; F.toast(fmt(t("scFireMsg"), { n: this.nameVon(X) })); } });
-    if (this.unfall && !this.zerstoert && this.gS > 24 && F.fuel > F.d.tank * 0.1 && !this.explN) this.explosion(this.root, clamp(F.fuel / F.d.tank, 0.4, 1));
+    if (this.unfall && !this.sb.an && !this.zerstoert && this.gS > 24 && F.fuel > F.d.tank * 0.1 && !this.explN) this.explosion(this.root, clamp(F.fuel / F.d.tank, 0.4, 1));
     this.brand(dt);
     this.fx.update(dt, (q, o) => F.wind.at(q, 2, o), F.eng.camera);
-    this.baeumeStellen(tt);
+    this.baeumeStellen(tt); this.fx.schrott(tt);
     this.grasT = (this.grasT || 0) + dt; if (this.grasT > 0.3) { this.grasT = 0; this.grasWeg(); }
     this.dellen(false);
     // Geräusch
     const A = F.abstand(); this.fx.ton.set(this.kratz || 0, 1, this.rumpel || 0, (this.fx.feuerSumme || 0) * 0.6, A.k, F.sndAn && !F.paused); if (this.kratz || this.rumpel) this.rec.g.push([tt, this.kratz || 0, this.rumpel || 0]); this.kratz = 0; this.rumpel = 0;
     // Stillstand, Evakuierung, Opfer
-    const still = F.v.length() < 0.6 && F.w.length() < 0.15 && (!F.air || F.crashed);
+    const still = this.sb.an ? !this.sb.wach || this.rumpf.every((X) => X.weg || X.sruhe) : F.v.length() < 0.6 && F.w.length() < 0.15 && (!F.air || F.crashed);
     if (still) this.haltT += dt; else this.haltT = 0;
     if (!this.halt && this.haltT > 1.5 && (this.unfall || F.crashed)) { this.halt = true; this.evT = 0; }
+    if (this.sb.an) this.stand();
     this.opfer(dt);
     if ((this.uiT = (this.uiT || 0) + dt) > 0.25) { this.uiT = 0; this.bericht(); this.panel(false); }
     // Aufnahme fürs Replay (30 Hz, nur wenn es Trümmer gibt)
@@ -705,6 +737,13 @@ export class Zerstoerung {
   }
   histBei(pt, tt) { const H = pt.hist, o = this.tmp.hb || (this.tmp.hb = v3()); o.set(0, 0, 0); for (let i = 0; i < H.length && H[i][0] <= tt; i++) o.set(H[i][1], H[i][2], H[i][3]); return o; }
   // ================= Insassen =================
+  /* Welche Bauteile hängen noch am größten Stück? (verformbarer Körper) */
+  stand() {
+    const sb = this.sb; if (sb.bruch === this.standB && this.dGetrennt) return; this.standB = sb.bruch; const H = sb.G[0], S = new Set(); let nR = 0; if (!H) return;
+    sb.G.forEach((g) => { if (g.e.filter((e) => sb.E[e].art === "r").length >= 6) nR++; });
+    this.teile.forEach((X) => { if (X.weg) return; let n = 0, m = 0; sb.E.forEach((e) => { if (e.T !== X || !e.akt) return; n++; if (e.g === H.id) m++; }); if (n && m < n * 0.5) S.add(X); if (X.art === "rumpf") X.getrennt = X.getrennt || (n > 0 && m < n * 0.5); });
+    this.dGetrennt = S; this.nRumpf = nR; if (nR >= 3 && !this.zerstoert) this.zerstoert = this.rumpf.some((X) => X.hp < 0.3);
+  }
   opfer(dt) {
     if (!this.unfall && !this.F.crashed) return;
     this.rumpf.forEach((X) => {
@@ -733,14 +772,14 @@ export class Zerstoerung {
   bericht() {
     const F = this.F, B = F.root && F.root.querySelector(".ef-bericht"); if (!B) return;
     if (!this.halt || F.rp) { if (!B.hidden) B.hidden = true; return; }
-    const s = this.summe(), fertig = s.drin === 0, weg = this.teile.filter((X) => X.weg && !(X.parent && X.parent.weg)), nR = this.rumpf.filter((X) => X.getrennt).length;
-    const hull = this.zerstoert ? t("scHull3") : nR ? fmt(t("scHull2"), { n: Math.min(3, nR + 1) }) : this.rumpf.some((X) => X.hp < 0.97) ? t("scHull1") : t("scHull0");
+    const s = this.summe(), fertig = s.drin === 0, fort = (X) => X.weg || !!(this.dGetrennt && this.dGetrennt.has(X)), weg = this.teile.filter((X) => fort(X) && !(X.parent && fort(X.parent))), nR = this.sb.an ? Math.max(0, (this.nRumpf || 1) - 1) : this.rumpf.filter((X) => X.getrennt).length;
+    const hull = this.zerstoert ? t("scHull3") : nR ? fmt(t("scHull2"), { n: nR + 1 }) : this.rumpf.some((X) => X.hp < 0.97) ? t("scHull1") : t("scHull0");
     const tit = s.tot >= Math.max(1, s.n * 0.5) ? t("scRep0") : s.tot > 0 ? t("scRep1") : F.crashed || this.zerstoert ? t("scRep3") : t("scRep2");
     const row = (a, b, c) => "<div><span>" + a + "</span><b" + (c ? ' class="' + c + '"' : "") + ">" + b + "</b></div>";
     const h = "<h2>" + tit + "</h2><p>" + (fertig ? t("scEvacDone") : t("scEvac")) + (s.tot === 0 && fertig ? " · " + t("scRepSub2") : "") + '</p><div class="ef-bgrid">' +
       row(t("scPax"), zf(s.n) + " <small>(" + zf(this.nPax) + " + " + zf(this.nCrew) + ")</small>") + row(t("scDead"), zf(s.tot), s.tot ? "ef-bred" : "") + row(t("scSevere"), zf(s.schw), s.schw ? "ef-bamb" : "") + row(t("scLight"), zf(s.leicht)) + row(t("scUnhurt"), zf(s.ok)) + row(t("scOut"), zf(s.raus) + " / " + zf(s.n - s.tot)) +
       row(t("scMaxG"), this.gPeak.toFixed(1).replace(".", PR.lang === "en" ? "." : ",") + " g") + row(t("scHull"), hull) + row(t("scFire"), this.kab ? t("scFireCab") : this.feuerJe ? t("scFireYes") : t("scFireNo"), this.kab ? "ef-bred" : "") +
-      "</div><p>" + t("scLost") + ": " + (weg.length ? weg.map((X) => this.nameVon(X)).join(", ") : t("scNone")) + '</p><p class="ef-bkeys">' + t("scKeys") + "</p>";
+      "</div><p>" + t("scLost") + ": " + (weg.length ? weg.map((X) => this.nameVon(X)).join(", ") : t("scNone")) + '</p><div class="ef-bbtn"><button data-fp="restart" class="ef-pri">' + t("fRestart") + ' (R)</button><button data-fp="anders">' + t("scAnders") + ' (N)</button></div>';
     if (B.innerHTML !== h) B.innerHTML = h; if (B.hidden) B.hidden = false;
   }
   // ================= Fenster „Schaden“ =================
@@ -752,7 +791,7 @@ export class Zerstoerung {
         '<label class="ef-row"><span>' + t("scJam") + '</span><select data-sc="klemm">' + opt("aus", "scJam0", this.set.klemm) + opt("eins", "scJam1", this.set.klemm) + opt("alle", "scJam2", this.set.klemm) + opt("zufall", "scJam3", this.set.klemm) + '</select></label><p class="ef-dim">' + t("scJamHint") + '</p><div class="ef-scstat"></div>';
       P.onchange = (e) => { const k = e.target.getAttribute("data-sc"); if (!k) return; if (k === "an") this.set.an = e.target.value === "1"; else { this.set.klemm = e.target.value; if (this.set.klemm === "aus" && !this.F.air) { this.klemm.fill(false); this.klemmFest = false; } } const S = F.app.settings; S.efSchaden = { an: this.set.an, klemm: this.set.klemm }; store.set(KEYS.settings, S); };
     }
-    const bar = (X) => { const w = X.weg ? 0 : clamp(X.hp, 0, 1); return '<div class="ef-scl"><span>' + this.nameVon(X) + "</span><i><u style=\"width:" + Math.round(w * 100) + "%;background:" + (X.weg ? "#ED6A5E" : w > 0.7 ? "#5FCB6E" : w > 0.35 ? "#E2B341" : "#ED6A5E") + '"></u></i><em>' + (X.weg ? t("scGone") : this.klemm[X.leg] ? t("scWJam") : Math.round(w * 100) + " %") + "</em></div>"; };
+    const bar = (X0) => { const X = this.dGetrennt && this.dGetrennt.has(X0) ? Object.assign(Object.create(X0), { weg: true, nm: this.nameVon(X0) }) : X0, w = X.weg ? 0 : clamp(X.hp, 0, 1); return '<div class="ef-scl"><span>' + this.nameVon(X0) + "</span><i><u style=\"width:" + Math.round(w * 100) + "%;background:" + (X.weg ? "#E5806F" : w > 0.7 ? "#8DC3A2" : w > 0.35 ? "#E5BF7A" : "#E5806F") + '"></u></i><em>' + (X.weg ? t("scGone") : this.klemm[X.leg] ? t("scWJam") : Math.round(w * 100) + " %") + "</em></div>"; };
     const s = this.summe(), list = this.teile;
     const h = list.map(bar).join("") + '<div class="ef-scl ef-scpax"><span>' + t("scPax") + "</span><em>" + zf(s.n) + " · " + t("scDead") + " " + zf(s.tot) + " · " + t("scSevere") + " " + zf(s.schw) + "</em></div>";
     const E = P.querySelector(".ef-scstat"); if (E.innerHTML !== h) E.innerHTML = h;
@@ -768,7 +807,7 @@ export class Zerstoerung {
   replay(tt, adv, sprung) {
     const F = this.F, grp = F.P.group, R = this.rec, fx = this.fx, fl = F.P.flex; this.rpT = tt; fx.zeit = null;
     if (fl && this.flexAus && !this.flexSnap) this.flexSnap = Array.from(fl.uni.def.value);   /* Biegung im Moment des Bruchs */
-    this.anbauen(tt);
+    this.anbauen(tt); this.sb.replay(tt); fx.schrott(tt);
     let k = -1; if (R.t.length && tt >= R.t[0]) { let lo = 0, hi = R.t.length; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (R.t[m] <= tt) lo = m; else hi = m; } k = lo; }
     const qa = this.tmp.rqa || (this.tmp.rqa = new THREE.Quaternion()), qb = this.tmp.rqb || (this.tmp.rqb = new THREE.Quaternion());
     this.truemmer.forEach((D, i) => {
@@ -800,11 +839,11 @@ export class Zerstoerung {
   anbauen(tt) { const grp = this.F.P.group; this.teile.forEach((X) => { const D = X.tBruch != null && X.tBruch <= tt ? this.dOf(X) : null, z = D ? D.root : grp; if (X.tr.parent !== z) z.add(X.tr); }); }
   flexSetzen() { const fl = this.F.P.flex, V = fl.uni.def.value; for (let i = 0; i < V.length; i++) V[i] = this.flexSnap[i]; fl.stellen(); }
   replayEnde() {
-    this.rpT = null; this.fx.zeit = this.F.simT; this.anbauen(Infinity);
+    this.rpT = null; this.fx.zeit = this.F.simT; this.anbauen(Infinity); this.sb.replayEnde();
     this.truemmer.forEach((D) => { D.root.visible = true; D.root.quaternion.copy(D.q); D.root.position.copy(D.c).applyQuaternion(D.q).multiplyScalar(-1).add(D.pos); });
     this.teile.forEach((X) => { X.rpHk = -1; if (X.dellt) X.dDirty = true; }); this.dellen(true); if (this.flexSnap) this.flexSetzen();
     this.fx.spuren.bis(Infinity); this.baeumeStellen(this.F.simT); this.grasStellen(Infinity); this.fx.flamme.clear(); this.fx.rauch.clear(); this.stumm();
   }
   stumm() { this.fx.ton.set(0, 0, 0, 0, 0, false); }
-  dispose() { if (this.F.world.veg) this.F.world.veg.onCell = null; this.fx.dispose(); this.truemmer.forEach((D) => { if (D.root.parent) D.root.parent.remove(D.root); }); this.faelle.forEach((A) => A.inst.forEach((I) => { I.mesh.setMatrixAt(I.i, I.M0); I.mesh.instanceMatrix.needsUpdate = true; })); this.gras.forEach((g) => { g.mesh.setMatrixAt(g.i, g.M0); g.mesh.instanceMatrix.needsUpdate = true; }); }
+  dispose() { if (this.F.world.veg) this.F.world.veg.onCell = null; this.sb.dispose(); this.fx.dispose(); this.truemmer.forEach((D) => { if (D.root.parent) D.root.parent.remove(D.root); }); this.faelle.forEach((A) => A.inst.forEach((I) => { I.mesh.setMatrixAt(I.i, I.M0); I.mesh.instanceMatrix.needsUpdate = true; })); this.gras.forEach((g) => { g.mesh.setMatrixAt(g.i, g.M0); g.mesh.instanceMatrix.needsUpdate = true; }); }
 }
