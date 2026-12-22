@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { uid, r3, clamp, DEG } from "riv/core.js";
 import { Terrain, packRLE, unpackRLE, mixPaint } from "riv/terrain.js";
 import { surface, concrete, LAYER_ALBEDO } from "riv/textures.js";
+import { Vegetation } from "riv/veg.js";
 import { Volumes } from "riv/volumes.js";
 
 export const DEFAULT_COLOR = "#9EA1A5";
@@ -239,6 +240,7 @@ export class World {
     this.items = [];
     this.terrain = new Terrain(); this.group.add(this.terrain.group);
     this.vols = new Volumes(engine, this);
+    this.veg = new Vegetation(this); engine.scene.add(this.veg.group);   // Gras (seit v0.22), eigene Gruppe: nicht in Kollision und Strahlen
     this.hItems = [];          // Hilfsobjekte { kind, id, obj }
     this.rtLights = [];        // echte Lichter (Vorschau im Editor, „dynamisch“ im Spiel)
     this.lightMode = "editor"; this.baked = null; this.probes = [];
@@ -257,6 +259,7 @@ export class World {
     this.map = m;
     m.structs.forEach((d) => this.items.push(this.makeItem(d)));
     this.terrain.fromJSON(m.terrain || null); this.groundSync();
+    this.veg.fromJSON(m.veg || null); m.veg = this.veg.inst;
     this.engine.setEnv({ time: m.sky.time, cycle: false, az: m.sky.az, sunI: m.sky.sunI, ambI: m.sky.ambI });
     this.syncHelpers(); this.syncLights();
     this.baked = null; this.probes.forEach((p) => p.rt.dispose()); this.probes = [];
@@ -321,6 +324,7 @@ export class World {
   sync() {
     const T = this.terrain;
     if (T.active && T.used()) this.map.terrain = T.toJSON(); else delete this.map.terrain;
+    if (this.veg.count()) this.map.veg = this.veg.inst; else delete this.map.veg;
     this.items.forEach((it) => { if (it.tex && it.tex.dirty) this.syncTex(it); });
   }
   // Verlauf (Rückgängig): ohne gebackene Daten (die sind groß und ändern sich nur beim Backen)
@@ -331,7 +335,7 @@ export class World {
   // ---------- Gelände und Malen ----------
   groundSync() { if (this.engine.groundHole) this.engine.groundHole(this.terrain.active ? this.terrain.size : 0); }
   terrainOn() { if (!this.terrain.active) { this.terrain.setActive(true); this.terrain.rebuildAll(); this.groundSync(); } }
-  terrainChanged(box) { this.terrain.rebuild(box[0], box[1], box[2], box[3]); }
+  terrainChanged(box) { this.terrain.rebuild(box[0], box[1], box[2], box[3]); this.veg.reheight(); }
   // Böden auf Formen malen: layer 0 Gras, 1 Erde, 2 Asphalt, 3 Pfütze (nur auf flachen Oberseiten), -1 alles weg, -4 Pfütze weg
   paintStructs(layer, P, r, str, dt, hard, smin, smax) {
     const amt = clamp(str * dt * 6, 0, 1) * 255, cmin = Math.cos(smax * Math.PI / 180) - 1e-6, cmax = Math.cos(smin * Math.PI / 180) + 1e-6;
@@ -448,7 +452,10 @@ export class World {
         if (L.type === "spot") dir.set(0, 0, -1).applyEuler(euler(L.r));
         l.position.set(L.p[0], L.p[1], L.p[2]); l.target.position.copy(l.position).add(dir); this.lightGroup.add(l.target);
       } else { l = new THREE.PointLight(col, I, R, 2); l.position.set(L.p[0], L.p[1], L.p[2]); }
-      l.castShadow = !!L.dyn && !!L.shadow; if (l.castShadow) { l.shadow.mapSize.set(512, 512); l.shadow.bias = -0.002; }
+      // v0.22: Vorschau im Editor wirft echte Schatten (bis 8 Lichter); im Spiel nur „dynamische“ Lichter mit Schatten-Haken
+      const prev = showAll && this.rtLights.filter((x) => x.castShadow).length < 8;
+      l.castShadow = prev || (!!L.dyn && !!L.shadow);
+      if (l.castShadow) { const ps = l.isPointLight ? 512 : 1024; l.shadow.mapSize.set(ps, ps); l.shadow.bias = -0.0015; l.shadow.normalBias = 0.02; l.shadow.radius = 2 + (L.size || 0.1) * 8; l.shadow.camera.near = 0.1; }
       this.lightGroup.add(l); this.rtLights.push(l);
     });
   }
@@ -456,12 +463,12 @@ export class World {
   // map.bake = { v, D, aw, ah, k, png, items: { id: [px, py, sig] }, t: { k, png, res }, vols: { id: {…} } }
   async applyBake() {
     const B = this.map.bake; this.baked = null;
-    if (!B || !B.png) { this.items.forEach((it) => { it.prism.setLm(null); }); this.refreshMats(); this.terrain.setBake(null, null); this.syncLights(); this.vols.sync(); return false; }
+    if (!B || !B.png) { this.items.forEach((it) => { it.prism.setLm(null); }); this.refreshMats(); this.terrain.setBake(null, null); this.syncLights(); this.vols.sync(); this.renderProbes(); return false; }
     const load = (src) => new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
     const im = await load(B.png), ti = B.t && B.t.png ? await load(B.t.png) : null;
     if (this.map.bake !== B) return false;   // inzwischen eine andere Map geladen
     const tex = (img) => { const t = new THREE.Texture(img); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.channel = 1; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; };
-    this.baked = { B: B, lmA: im ? { tex: tex(im), k: B.k } : null, lmT: ti ? { tex: tex(ti), k: B.t.k } : null };
+    const lk = this.lmMul == null ? 1 : this.lmMul; this.baked = { B: B, lmA: im ? { tex: tex(im), k: B.k * lk } : null, lmT: ti ? { tex: tex(ti), k: B.t.k * lk } : null };
     this.items.forEach((it) => this.bakeItem(it, true));
     this.refreshMats();
     this.syncLights(); this.vols.sync();
@@ -489,13 +496,25 @@ export class World {
     this.probes.forEach((pr) => { const d = pr.p.distanceToSquared(P); if (d < bd) { bd = d; best = pr; } });
     return best;
   }
+  autoProbes() {
+    const out = [], bb = this.bounds().box; let cx = 0, cz = 0, sx = 60, sz = 60;
+    if (bb) { cx = (bb.min.x + bb.max.x) / 2; cz = (bb.min.z + bb.max.z) / 2; sx = Math.max(20, bb.max.x - bb.min.x + 10); sz = Math.max(20, bb.max.z - bb.min.z + 10); }
+    out.push({ id: "auto0", p: [cx, 1.7, cz], s: [sx, 12, sz] });
+    const T = this.terrain; if (!T.active) return out;
+    const n = T.n, c = T.cell, G = 6, cells = new Map();
+    for (let j = 0; j < n; j += 2) for (let i = 0; i < n; i += 2) { const w = T.w[(j * n + i) * 4 + 3]; if (w < 40) continue; const x = T.org + i * c, z = T.org + j * c, k = Math.floor(x / G) + "," + Math.floor(z / G); const e = cells.get(k) || { x: 0, z: 0, y: 0, n: 0 }; e.x += x; e.z += z; e.y += T.h[j * n + i]; e.n++; cells.set(k, e); }
+    const L = [...cells.values()].sort((a, b2) => b2.n - a.n);
+    for (const e of L) { if (out.length >= 7) break; const x = e.x / e.n, z = e.z / e.n, y = e.y / e.n; if (out.some((o, i) => i && Math.hypot(o.p[0] - x, o.p[2] - z) < 12)) continue; out.push({ id: "auto" + out.length, p: [x, y + 1.6, z], s: [22, 9, 22] }); }
+    return out;
+  }
   renderProbes() {
     this.probes.forEach((p) => p.rt.dispose()); this.probes = [];
-    const L = this.map.probes; if (!L.length || !this.engine.renderer) { this.refreshMats(); return; }
+    // v0.22: Sonden setzt das Spiel selbst (eine über der ganzen Map + je eine über Pfützen-Gruppen); von Hand gesetzte (alte Maps) gelten weiter
+    const L = this.map.probes.length ? this.map.probes : this.autoProbes(); if (!L.length || !this.engine.renderer) { this.refreshMats(); return; }
     const r = this.engine.renderer, sc = this.engine.scene, hv = this.helpers.visible; this.helpers.visible = false;
     const hide = []; sc.children.forEach((o) => { if (o.userData.noProbe && o.visible) { hide.push(o); o.visible = false; } });
     L.forEach((d) => {
-      const rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType }), cam = new THREE.CubeCamera(0.05, 400, rt);
+      const rt = new THREE.WebGLCubeRenderTarget(this.probeRes || 256, { type: THREE.HalfFloatType }), cam = new THREE.CubeCamera(0.05, 400, rt);
       cam.position.set(d.p[0], d.p[1], d.p[2]); sc.add(cam); cam.update(r, sc); sc.remove(cam);
       const s = d.s || [12, 6, 12], p = new THREE.Vector3(d.p[0], d.p[1], d.p[2]);
       this.probes.push({ id: d.id, rt: rt, tex: rt.texture, p: p, min: p.clone().sub(new THREE.Vector3(s[0] / 2, s[1] / 2, s[2] / 2)), max: p.clone().add(new THREE.Vector3(s[0] / 2, s[1] / 2, s[2] / 2)) });
@@ -508,7 +527,7 @@ export class World {
   dispose() {
     this.items.forEach((it) => this.dropItem(it)); this.items = [];
     this.terrain.dispose(); if (this.engine.groundHole) this.engine.groundHole(0);
-    this.vols.dispose(); this.probes.forEach((p) => p.rt.dispose());
+    this.vols.dispose(); this.probes.forEach((p) => p.rt.dispose()); this.veg.dispose(); this.engine.scene.remove(this.veg.group);
     this.engine.scene.remove(this.group); this.engine.scene.remove(this.helpers); this.engine.scene.remove(this.lightGroup);
   }
 }

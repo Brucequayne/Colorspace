@@ -20,6 +20,8 @@ PolyRunner bleibt unverändert). Style-Editor aus Euro Flight Simulator, Distanz
 | `textures.js` | Material-Bausteine: `concrete(hex, {lm})` für Formen, `surface()` fürs Gelände mit 4 Böden (Gras, Erde, Asphalt, Pfütze) und Pfützen-Spiegelung aus einer Reflexions-Sonde. Lightmap-Kanal: `uv1`, Himmelslicht wird bei gebackenen Materialien abgeschaltet (steckt schon in der Lightmap) |
 | `terrain.js` | Gelände 192 × 192 m (Raster 0,5 m), Höhe + 4 Bodengewichte je Punkt, Pinsel (heben, senken, glätten, ebnen, malen), RLE-Speicher |
 | `world.js` | Map-Daten und Szene: `Prism` (aus PolyRunner) + Lightmap-Layout je Fläche, Spawns, Lichter, Volumen, Sonden, Helfer im Editor, Kollision (`collideSphere`, `ray`), `applyBake()`, `renderProbes()`, Verlauf (`snapshot`/`restore`, ohne Bake) |
+| `veg.js` | Vegetation (seit v0.22): Gras-Typen aus Raycrr (Halm-Büschel), Pinsel mit Dichte, Größe, Abstand, Hang-Filter; Instanzen in Kacheln mit Wind und Sichtweite. Map-Feld `veg: { typ: [x, z, drehung, größe, …] }` |
+| `gfx.js` | Grafik-Tweaker (seit v0.22): Licht, Farben (eigener Bild-Schritt), Reflexionen, Schatten, Qualität; gespeichert `KEYS.gfx`, Export `rivals-gfx` |
 | `volumes.js` | Volumen-Pass: bis 6 Quader, Raymarching im Bild (28 Schritte, Tiefe aus der Szene), Sonne mit Vorwärts-Streuung, gebackenes 3D-Licht → Lichtkegel und God Rays |
 | `bake.js` | Licht backen: Raytracing auf allen Kernen (Web Worker), BVH, direktes Licht + Abpraller (Farbbluten), Himmels-Verdeckung, Volumen-Licht. Qualität `BAKE_Q` (Vorschau, Mittel, Hoch) |
 | `runner.js` | Test-Dummy aus PolyRunner (Skelett + Low-Poly-Körper, prozedurale Animation) |
@@ -67,7 +69,8 @@ Sprung), linke Maus schießen, rechte Maus zielen, R nachladen, 1/2/Q/Mausrad Wa
   spawns: [ { id, p: [x,y,z], yaw } ],
   lights: [ { id, type: "bulb"|"spot"|"area", p, r?: [Grad x,y,z], c, i, range, size?, angle?, pen?, w?, hgt?, dyn? } ],
   vols:   [ { id, p, r, s: [x,y,z], c, d, sun, amb, lamp?, edge?, noise? } ],   // Volumen (Dichte d, Sonnen-/Himmels-/Lampenanteil)
-  probes: [ { id, p, s } ],                            // Reflexions-Sonden (Box-Projektion), für Pfützen
+  probes: [ { id, p, s } ],                            // alt: von Hand gesetzte Sonden; leer = das Spiel setzt sie selbst (world.autoProbes, seit v0.22)
+  veg?: { grass: [x, z, rot, s, …], … },               // Gras (seit v0.22)
   terrain: { n, cell, org, wc: 4, h: RLE, w: RLE },    // Höhe und 4 Bodengewichte (Gras, Erde, Asphalt, Pfütze)
   bake?: { … } }                                       // gebackenes Licht, siehe unten
 ```

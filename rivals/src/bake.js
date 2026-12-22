@@ -330,7 +330,9 @@ export async function bakeMap(world, engine, Q, prog, job) {
     }
     // --- Ergebnis: Lampen + Himmel/Abprall (Sonne direkt bleibt Echtzeit) ---
     const out0 = new Float32Array(aw * ah * 3), out1 = terr ? new Float32Array(tn * tn * 3) : null;
-    for (let i = 0; i < nT; i++) { const t = tex[i], O = t.pg ? out1 : out0, o = t.k * 3; for (let c = 0; c < 3; c++) O[o + c] = Dl[i * 3 + c] + E[i * 3 + c]; }
+    // Farbreflexion (v0.22): Abprall-Anteil (gesammelt minus reines Himmelslicht) verstärkbar, Q.bleed (1 = physikalisch)
+    const bl = Q.bleed == null ? 1 : Q.bleed;
+    for (let i = 0; i < nT; i++) { const t = tex[i], O = t.pg ? out1 : out0, o = t.k * 3; for (let c = 0; c < 3; c++) { const sk = Sk[i * 3 + c], e = E[i * 3 + c]; O[o + c] = Dl[i * 3 + c] + Math.max(0, sk + (e - sk) * bl); } }
     denoise(out0, aw, ah, valid0, chart0, 2); dilate(out0, aw, ah, valid0, 4);
     if (out1) { denoise(out1, tn, tn, valid1, null, 1); }
     // --- Volumen ---
@@ -352,7 +354,8 @@ export async function bakeMap(world, engine, Q, prog, job) {
       const vals = []; for (let i = 0; i < F.length; i += 3) vals.push(Math.max(F[i], F[i + 1], F[i + 2]));
       vals.sort((a, b) => a - b); const k = Math.max(1e-3, vals[Math.floor(vals.length * 0.998)] || 1) * 1.05;
       const cv = document.createElement("canvas"); cv.width = w; cv.height = h; const g = cv.getContext("2d"), im = g.createImageData(w, h);
-      for (let i = 0, j = 0; i < F.length; i += 3, j += 4) { im.data[j] = Math.round(srgb(F[i] / k) * 255); im.data[j + 1] = Math.round(srgb(F[i + 1] / k) * 255); im.data[j + 2] = Math.round(srgb(F[i + 2] / k) * 255); im.data[j + 3] = 255; }
+      // v0.22: zu helle Stellen (direkt unter einer Lampe) farbtreu begrenzen statt je Kanal abschneiden – sonst werden sie weiß
+      for (let i = 0, j = 0; i < F.length; i += 3, j += 4) { const m = Math.max(F[i], F[i + 1], F[i + 2]) / k, d = m > 1 ? k * m : k; im.data[j] = Math.round(srgb(F[i] / d) * 255); im.data[j + 1] = Math.round(srgb(F[i + 1] / d) * 255); im.data[j + 2] = Math.round(srgb(F[i + 2] / d) * 255); im.data[j + 3] = 255; }
       g.putImageData(im, 0, 0); return { k: k, png: cv.toDataURL("image/png") };
     };
     const A = nPrism ? enc(out0, aw, ah) : null, Tt = out1 ? enc(out1, tn, tn) : null;

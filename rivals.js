@@ -15,6 +15,8 @@
     "move.js",     // Bewegung (aus PolyRunner, für den Shooter umgebaut)
     "gunrig.js",   // physische Waffe: Trägheit, Kollision, Mündung und Lauf (seit v0.2)
     "shotsynth.js",   // Schuss-Synthesizer (seit v0.21)
+    "veg.js",   // Gras-Pinsel (seit v0.22)
+    "gfx.js",   // Grafik-Tweaker (seit v0.22)
     "weapons.js",  // Waffen: Stats, Modelle, Sounds
     "avatar.js",   // sichtbare Spielfigur mit Waffe und Trefferzonen
     "match.js",    // Regeln: Free for All

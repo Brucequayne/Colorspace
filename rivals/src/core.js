@@ -1,7 +1,7 @@
 // ===== core.js · The Rivals: Namensraum, Texte, Speicher, Mathe, DOM-Hilfen (Grundlage aus PolyRunner) =====
-export const RIV = { lang: "de", VERSION: "0.21", stamp: "" };
+export const RIV = { lang: "de", VERSION: "0.22", stamp: "" };
 export const PRU = RIV;   /* Module aus PolyRunner (Bewegung, Runner, Gelände) nutzen den alten Namen */
-export const KEYS = { map: "rivals-map-v1", maps: "rivals-maps-v1", settings: "rivals-settings-v1", dev: "rivals-dev", ui: "rivals-ui-v1", loadout: "rivals-loadout-v1", weapons: "rivals-weapons-v1", tune: "rivals-tune-v1", replays: "rivals-replays-v1", name: "rivals-name-v1", bake: "rivals-bake-v1" };
+export const KEYS = { map: "rivals-map-v1", maps: "rivals-maps-v1", settings: "rivals-settings-v1", dev: "rivals-dev", ui: "rivals-ui-v1", loadout: "rivals-loadout-v1", weapons: "rivals-weapons-v1", tune: "rivals-tune-v1", replays: "rivals-replays-v1", gfx: "rivals-gfx-v1", name: "rivals-name-v1", bake: "rivals-bake-v1" };
 export const DEV_CODE = "282828";
 
 const TX = {};

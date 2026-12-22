@@ -124,7 +124,7 @@ export class Play {
     this.paused = on; const o = this.$("#rv-over");
     if (!on) { o.hidden = true; return; }
     const btn = (k, l, pri) => '<button data-p="' + k + '"' + (pri ? ' class="rv-pri"' : "") + ">" + l + "</button>";
-    o.innerHTML = '<div class="rv-box"><h2>' + t("pPause") + "</h2>" + btn("cont", t("pCont"), true) + btn("style", t("pStyle")) + (this.kind !== "online" ? btn("replay", t("pReplay")) : "") +
+    o.innerHTML = '<div class="rv-box"><h2>' + t("pPause") + "</h2>" + btn("cont", t("pCont"), true) + btn("style", t("pStyle")) + btn("gfx", RIV.lang === "en" ? "Graphics" : "Grafik") + (this.kind !== "online" ? btn("replay", t("pReplay")) : "") +
       (this.kind === "training" ? '<label class="rv-chk"><input type="checkbox" id="rv-bm"' + (this.botsMove ? " checked" : "") + "> " + t("pBots") + "</label>" : "") +
       btn("leave", this.kind === "test" ? t("pBackEd") : t("pLeave")) + "</div>";
     o.hidden = false;
@@ -135,6 +135,7 @@ export class Play {
     const k = b.getAttribute("data-p");
     if (k === "cont") { this.pause(false); this.lock(); }
     else if (k === "style") { this.pause(false); this.app.openStyle(true); }
+    else if (k === "gfx") { this.pause(false); this.app.openGfx(true); }
     else if (k === "replay") { this.app.go("replay", { rec: this.rec.data(), back: this.kind === "test" ? "editor" : "menu" }); }
     else if (k === "leave") this.leave();
     else if (k === "again" && this.match) { this.match.restart(); this.$("#rv-over").hidden = true; this.lock(); }

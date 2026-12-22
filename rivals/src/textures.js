@@ -49,7 +49,8 @@ const TEX = "vec3 rvL(vec3 s){ return pow(s, vec3(2.2)); }\n" +
   " vec3 c = base;\n c = mix(c, di, a.y);\n c = mix(c, as, a.z);\n c = mix(c, gr, a.x);\n return c;\n}\n";
 
 // Pfütze: Spiegelbild aus der Sonde (kastenprojiziert) oder dem Himmel, Fresnel, leichte Kräuselung
-const WET = "uniform samplerCube uProbe; uniform float uProbeOn; uniform vec3 uProbeP; uniform vec3 uProbeMin; uniform vec3 uProbeMax; uniform vec3 uSkyZ; uniform vec3 uSkyH; uniform vec3 uSunDir; uniform vec3 uSunCol;\n" +
+export const WET_U = { uWetK: { value: 1 } };   // Pfützen-Spiegelung (Grafik-Tweaker)
+const WET = "uniform float uWetK; uniform samplerCube uProbe; uniform float uProbeOn; uniform vec3 uProbeP; uniform vec3 uProbeMin; uniform vec3 uProbeMax; uniform vec3 uSkyZ; uniform vec3 uSkyH; uniform vec3 uSunDir; uniform vec3 uSunCol;\n" +
   "vec3 rvRefl(vec3 P, vec3 N, vec3 V){ vec3 R = reflect(V, N);\n" +
   " if (uProbeOn > 0.5) { vec3 f = (uProbeMax - P) / R, b = (uProbeMin - P) / R, m = max(f, b); float d = min(min(m.x, m.y), m.z); vec3 hp = P + R * max(d, 0.0); return textureCube(uProbe, hp - uProbeP).rgb; }\n" +
   " return mix(uSkyH, uSkyZ, pow(clamp(R.y, 0.0, 1.0), 0.5)); }\n";
@@ -101,7 +102,7 @@ export function surface(hex, opts) {
   if (lm) { m.lightMap = lm.tex; m.lightMapIntensity = lm.k; }
   const grain = opts.grain != null ? opts.grain : 1, ao = lm ? 0 : (opts.ao != null ? opts.ao : 1), map = opts.map || null;
   m.userData.paintMap = map;
-  const PU = { uProbe: { value: pr ? pr.tex : probeNone() }, uProbeOn: { value: pr ? 1 : 0 }, uProbeP: { value: pr ? pr.p.clone() : new THREE.Vector3() }, uProbeMin: { value: pr ? pr.min.clone() : new THREE.Vector3(-1, -1, -1) }, uProbeMax: { value: pr ? pr.max.clone() : new THREE.Vector3(1, 1, 1) } };
+  const PU = { uWetK: WET_U.uWetK, uProbe: { value: pr ? pr.tex : probeNone() }, uProbeOn: { value: pr ? 1 : 0 }, uProbeP: { value: pr ? pr.p.clone() : new THREE.Vector3() }, uProbeMin: { value: pr ? pr.min.clone() : new THREE.Vector3(-1, -1, -1) }, uProbeMax: { value: pr ? pr.max.clone() : new THREE.Vector3(1, 1, 1) } };
   m.userData.probeU = PU;
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uGrain = { value: grain }; sh.uniforms.uAO = { value: ao };
@@ -124,7 +125,7 @@ export function surface(hex, opts) {
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.05, rvWet);")
       .replace("#include <opaque_fragment>", " if (rvWet > 0.001) { vec3 rvV = normalize(vRVw - cameraPosition); vec3 rvNn = normalize(vRVn + vec3(rvN(vRVw * 7.0 + vec3(0.0, 0.0, 0.0)) - 0.5, 0.0, rvN(vRVw * 7.0 + vec3(9.1)) - 0.5) * 0.025);\n" +
         "  float rvF = 0.03 + 0.97 * pow(1.0 - max(dot(-rvV, rvNn), 0.0), 5.0);\n" +
-        "  vec3 rvR = rvRefl(vRVw, rvNn, rvV); outgoingLight = mix(outgoingLight, outgoingLight * 0.6 + rvR, rvF * rvWet * 0.92); }\n#include <opaque_fragment>");
+        "  vec3 rvR = rvRefl(vRVw, rvNn, rvV); outgoingLight = mix(outgoingLight, outgoingLight * 0.6 + rvR * uWetK, rvF * rvWet * 0.92 * min(1.0, uWetK * 2.0)); }\n#include <opaque_fragment>");
     lmPatch(sh, !!lm);
   };
   m.customProgramCacheKey = () => (opts.vertex ? "rv-surf-v" : "rv-surf-m") + (lm ? "-lm" : "");

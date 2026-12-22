@@ -9,13 +9,59 @@ import { Editor } from "riv/editor.js";
 import { WeaponEd } from "riv/weaponed.js";
 import { StyleSystem } from "riv/style.js";
 import { StyleEditor } from "riv/styleui.js";
+import { loadGfx, applyGfx, GfxPanel } from "riv/gfx.js";
 import { MAPS } from "riv/maps.js";
 import { Sfx } from "riv/weapons.js";
 
 const ACC = "#E2621B";
+// ---------- Design v0.22: modern, ruhig, abgerundet (angelehnt an WeFX), dunkel für das Spiel ----------
+const DESIGN = `
+.rv-root{--pan:rgba(17,18,21,.88);--pan2:rgba(255,255,255,.05);--ln:rgba(255,255,255,.08);--ln2:rgba(255,255,255,.16);--ink:#F1EFEA;--soft:#9EA2A9;--acc:#ED6A5E;--accs:rgba(237,106,94,.18);font-size:13px;letter-spacing:.005em}
+.rv-root button{border-radius:10px;background:var(--pan2);border:1px solid var(--ln);color:var(--ink);padding:8px 12px;transition:background .12s,border-color .12s,color .12s}
+.rv-root button:hover{background:rgba(255,255,255,.1);border-color:var(--ln2)}
+.rv-root button[aria-pressed=true]{background:var(--accs);border-color:rgba(237,106,94,.6);color:#fff}
+.rv-root .rv-pri{background:var(--acc);border-color:var(--acc);color:#fff;border-radius:999px;padding-left:16px;padding-right:16px}.rv-root .rv-pri:hover{background:#F27E73;border-color:#F27E73}
+.rv-root input[type=text],.rv-root input[type=password],.rv-root input[type=number],.rv-root select{border-radius:8px;background:rgba(255,255,255,.06);border:1px solid var(--ln)}
+.rv-root input[type=range]{accent-color:var(--acc);height:18px}
+.rv-seg{gap:2px;padding:3px;background:rgba(255,255,255,.04);border:1px solid var(--ln);border-radius:11px}.rv-seg button{border:0!important;background:transparent;border-radius:8px}.rv-seg button+button{border-left:0}
+.rv-seg button[aria-pressed=true]{background:var(--ink);color:#141518}
+.rv-toast{border-radius:999px;border:0;background:rgba(20,21,24,.94);box-shadow:0 8px 28px rgba(0,0,0,.35),inset 0 0 0 1px var(--accs)}
+.rv-card{border-radius:18px;background:#111215;border:1px solid var(--ln);padding:22px 24px}
+.rv-mtop nav{background:rgba(255,255,255,.04);border:1px solid var(--ln);border-radius:999px;padding:4px}.rv-mtop nav button{border:0!important;border-radius:999px;padding:9px 18px;font-size:15px}
+.rv-mtop nav button[aria-pressed=true]{background:var(--ink);color:#141518}
+.rv-mode{border-radius:16px!important}.rv-bigcode{border-radius:14px}.rv-stat div{border-radius:99px;overflow:hidden}.rv-stat i{border-radius:99px}
+.rv-box,.rv-board{border-radius:18px;border:1px solid var(--ln);background:rgba(17,18,21,.94);box-shadow:0 20px 60px rgba(0,0,0,.45)}
+.rv-top,.rv-feed div,.rv-click{border-radius:999px;backdrop-filter:blur(8px)}.rv-hpbar{border-radius:99px;overflow:hidden;border:0;background:rgba(255,255,255,.14)}.rv-hpbar i{border-radius:99px}.rv-rl,.rv-rl i{border-radius:99px}
+.rv-rx{border-top:0;background:var(--pan);backdrop-filter:blur(12px);border-radius:18px 18px 0 0}
+.rv-se{right:10px;top:10px;bottom:106px;border-radius:18px;border:1px solid var(--ln);background:var(--pan);backdrop-filter:blur(14px);box-shadow:0 20px 50px rgba(0,0,0,.4);overflow:hidden}
+.rv-sehead{border-bottom:1px solid var(--ln)}.rv-setabs{border-bottom:1px solid var(--ln)}.rv-seart{border-radius:12px}
+.rv-gfx{bottom:10px}.rv-gfx .rv-sebody h4{margin:18px 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--soft)}
+/* Editor */
+.rv-brand{left:18px;top:16px}
+.rv-tools{left:12px;top:48px;gap:2px;padding:6px;background:var(--pan);border:1px solid var(--ln);border-radius:18px;backdrop-filter:blur(14px);max-height:calc(100% - 60px);overflow-y:auto;scrollbar-width:none;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.rv-tl{position:relative;width:70px;min-height:50px;display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:5px 2px!important;border:0!important;background:transparent!important;border-radius:12px!important}
+.rv-tl:hover{background:rgba(255,255,255,.08)!important}.rv-tl[aria-pressed=true]{background:var(--acc)!important;color:#fff}
+.rv-tl span{font-size:10.5px;font-weight:600;line-height:1.1;text-align:center}.rv-tl kbd{position:absolute;right:5px;top:4px;font:600 8.5px var(--f-body,system-ui);opacity:.45}
+.rv-tl svg{width:20px!important;height:20px!important}.rv-sep{height:1px!important;margin:4px 8px;background:var(--ln)}
+.rv-ur{display:flex;gap:2px}.rv-tlh{width:34px!important;min-height:44px}.rv-tlh span{font-size:9.5px}
+.rv-right{top:10px;right:10px;gap:4px;padding:5px;background:var(--pan);border:1px solid var(--ln);border-radius:16px;backdrop-filter:blur(14px);flex-wrap:wrap;justify-content:flex-end;max-width:calc(100% - 330px)}
+.rv-tb{height:38px!important;border-radius:11px!important;border:0!important;background:transparent!important;font-size:12.5px!important;gap:6px!important;padding:0 11px!important}.rv-tb:hover{background:rgba(255,255,255,.08)!important}
+.rv-tb.rv-pri{background:var(--acc)!important;color:#fff;border-radius:999px!important;padding:0 16px!important}.rv-tb svg{width:18px!important;height:18px!important}
+.rv-pop,.rv-brush,.rv-props{top:66px;right:10px;border-radius:16px;border:1px solid var(--ln);background:var(--pan);backdrop-filter:blur(14px);padding:14px 16px;box-shadow:0 16px 40px rgba(0,0,0,.35)}
+.rv-brush,.rv-props{width:290px}.rv-brush h3,.rv-props h3,.rv-pop b{font-size:15px;color:#fff;margin:0 0 10px}
+.rv-bl{margin:12px 0 4px}.rv-layers{gap:4px}.rv-layers button{border-radius:10px}.rv-layers i{border-radius:4px;border:0}
+.rv-ctx{top:64px;padding:5px;background:var(--pan);border:1px solid var(--ln);border-radius:16px;backdrop-filter:blur(14px)}.rv-ctx .rv-ib{border-radius:10px}
+.rv-sw{border-radius:8px!important}.rv-cust{border-radius:8px!important}
+.rv-ib{border-radius:10px}.rv-hint{left:104px}
+.rv-prog{border-radius:99px;overflow:hidden;border:0;background:rgba(255,255,255,.08)}.rv-dimlab{border-radius:8px}
+.rv-how{margin:8px 0;background:rgba(255,255,255,.04);border-radius:10px;padding:6px 10px}.rv-how summary{cursor:pointer;font-weight:700;color:var(--ink);list-style:none}
+.rv-ok{color:#8FCB8A!important;font-weight:600}.rv-warnt{color:#E8C547!important;font-weight:600}
+/* Waffen-Editor */
+.rv-wemod{border-radius:16px}.rv-wemod{background:var(--pan);border:1px solid var(--ln);backdrop-filter:blur(14px)}
+`;
 const CSS = `
 .rv-root{position:fixed;inset:0;z-index:30;background:#000;color:#ECEAE4;font:500 13px var(--f-body,system-ui,sans-serif);overflow:hidden;user-select:none;-webkit-user-select:none}
-.rv-root *{box-sizing:border-box;border-radius:0!important;font-style:normal}
+.rv-root *{box-sizing:border-box;font-style:normal}
 .rv-cv{position:absolute;inset:0;width:100%;height:100%;display:block;outline:0}
 .rv-root[data-mode=menu] .rv-cv{visibility:hidden}
 .rv-ui{position:absolute;inset:0;pointer-events:none}.rv-ui>*{pointer-events:none}.rv-ui>*>*{pointer-events:auto}
@@ -106,7 +152,7 @@ let A = null;
 export function mount(host, lang, stamp) {
   if (A) unmount();
   RIV.lang = lang === "en" ? "en" : "de"; RIV.stamp = stamp || "";
-  if (!document.getElementById("rv-css")) { const s = document.createElement("style"); s.id = "rv-css"; s.textContent = CSS + (window.RV_EDCSS || ""); document.head.appendChild(s); }
+  if (!document.getElementById("rv-css")) { const s = document.createElement("style"); s.id = "rv-css"; s.textContent = CSS + (window.RV_EDCSS || "") + DESIGN; document.head.appendChild(s); }
   host.innerHTML = "";
   const root = el("div", "rv-root"); host.appendChild(root);
   const engine = new Engine(root), ui = el("div", "rv-ui"); root.appendChild(ui);
@@ -115,10 +161,14 @@ export function mount(host, lang, stamp) {
   engine.style = new StyleSystem(engine); engine.style.setImSpiel(settings.style);
   const world = new World(engine);
   const app = A = { engine: engine, world: world, ui: ui, root: root, settings: settings, mode: null, modeName: "", raf: 0, last: performance.now(), sfx: new Sfx(settings.vol), lastRec: null };
-  app.saveSettings = () => { store.set(KEYS.settings, settings); engine.quality({ shadows: settings.shadows, scale: settings.scale }); engine.style.setImSpiel(settings.style); app.sfx.setVol(settings.vol); };
+  // Schatten und Auflösung kommen seit v0.22 aus dem Grafik-Tweaker (gfx.js)
+  app.gfx = loadGfx(); applyGfx(app, app.gfx, true);
+  app.saveSettings = () => { store.set(KEYS.settings, settings); engine.style.setImSpiel(settings.style); app.sfx.setVol(settings.vol); };
+  app.gfxOpen = () => !!(app.gfxPanel && app.gfxPanel.offen);
+  app.openGfx = (on) => { if (!app.gfxPanel) { if (!on) return; app.gfxPanel = new GfxPanel(app); } app.gfxPanel.toggle(on); };
   app.go = (name, opts) => {
     if (app.mode) { if (app.mode.lobby && opts && opts.keepNet) app.mode.keepNet = true; app.mode.dispose(); }
-    app.openStyle(false);
+    app.openStyle(false); app.openGfx(false);
     app.modeName = name; root.setAttribute("data-mode", name); ui.setAttribute("data-mode", name);
     // Patchnotes-Leiste der Seite (unten rechts) liegt im Spiel über der Munitionsanzeige: im Spiel und im Replay ausblenden
     const fb = document.querySelector(".fbar"); if (fb) fb.style.display = name === "play" || name === "replay" ? "none" : "";
@@ -150,7 +200,7 @@ export function mount(host, lang, stamp) {
   app.openStyle = (on) => {
     if (!app.styleEd) { if (!on) return; app.engine = engine; app.styleEd = new StyleEditor(app); }
     if (on && document.exitPointerLock && document.pointerLockElement) document.exitPointerLock();
-    app.styleEd.toggle(on);
+    if (on) app.openGfx(false); app.styleEd.toggle(on);
   };
   app.onKey = (e) => {
     if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && e.target.type !== "range" && e.target.type !== "checkbox") return;
@@ -165,7 +215,7 @@ export function mount(host, lang, stamp) {
     if (app.mode) app.mode.update(dt);
     // Beim Backen nur ~5 Bilder/s zeichnen: die Prozessorkerne gehören den Strahlen.
     if (app.mode && app.mode.baking) { app.bf = (app.bf || 0) + 1; if (app.bf % 12) return; }
-    if (app.modeName !== "menu") engine.render();
+    if (app.modeName !== "menu") { app.world.veg.update(dt, engine.camera.position); engine.render(); }
   };
   app.go("menu");
   app.raf = requestAnimationFrame(loop);

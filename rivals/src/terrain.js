@@ -129,7 +129,7 @@ export class Terrain {
   // Geschwindigkeiten sind auf das feine Raster und die kleineren Pinsel abgestimmt (Leaarn: 14 m/s bei voller Stärke).
   sculpt(mode, x, z, r, str, dt, target) {
     const c = this.cell, B = this.box(x, z, r), H = this.h, n = this.n, src = mode === "smooth" ? H.slice() : null;
-    const rate = 1 + r * 0.2;   // m pro Sekunde in der Pinselmitte bei voller Stärke (Radius 5 m: 2 m/s)
+    const rate = 3 + r * 0.6;   // m pro Sekunde in der Pinselmitte bei Stärke 1 (v0.22: deutlich schneller, Radius 5 m: 6 m/s)
     for (let j = Math.max(0, B[1]); j <= Math.min(this.res, B[3]); j++) for (let i = Math.max(0, B[0]); i <= Math.min(this.res, B[2]); i++) {
       if (this.edge(i, j)) continue;
       const dx = this.org + i * c - x, dz = this.org + j * c - z, d = Math.sqrt(dx * dx + dz * dz) / r;
@@ -137,11 +137,11 @@ export class Terrain {
       const w = (1 - d * d) * (1 - d * d), k = j * n + i;
       if (mode === "raise") H[k] += str * rate * dt * w;
       else if (mode === "lower") H[k] -= str * rate * dt * w;
-      else if (mode === "flatten") H[k] = lerp(H[k], target, clamp(str * 8 * dt * w, 0, 1));
+      else if (mode === "flatten") H[k] = lerp(H[k], target, clamp(str * 16 * dt * w, 0, 1));
       else if (mode === "smooth") {
         let s = 0, q = 0;
         for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const ii = i + a, jj = j + b; if (ii < 0 || jj < 0 || ii > this.res || jj > this.res) continue; s += src[jj * n + ii]; q++; }
-        H[k] = lerp(H[k], s / q, clamp(str * 10 * dt * w, 0, 1));
+        H[k] = lerp(H[k], s / q, clamp(str * 20 * dt * w, 0, 1));
       } else if (mode === "noise") H[k] += (hash2(i, j, Math.floor(performance.now() / 120)) - 0.5) * str * rate * 2 * dt * w;
       H[k] = clamp(H[k], -60, 120);
     }

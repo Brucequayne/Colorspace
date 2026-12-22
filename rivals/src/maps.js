@@ -77,6 +77,6 @@ export function testArena() {
     { id: "l4", type: "bulb", p: [-12, 2.7, -6], c: "#FFB070", i: 12, range: 8, size: 0.1 }
   ];
   const vols = [{ id: "v1", p: [18, 2, 22], r: [0, 0, 0], s: [9.6, 3.9, 4.8], c: "#ffffff", d: 30, sun: 40, amb: 20 }];
-  const probes = [{ id: "pr1", p: [0, 2.5, -9], s: [60, 14, 60] }, { id: "pr2", p: [-14, 1.5, -12], s: [24, 8, 24] }];
+  const probes = [];   // v0.22: Sonden setzt das Spiel selbst
   return { format: "rivals-map", v: 1, id: "testarena", name: "Testarena", sky: { time: 16.5, az: 30, sunI: 1, ambI: 1 }, structs: S, spawns: spawns, lights: lights, vols: vols, probes: probes, terrain: terrain };
 }

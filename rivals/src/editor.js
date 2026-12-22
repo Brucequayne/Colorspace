@@ -9,9 +9,26 @@ import { Prism, ccw, area, DEFAULT_COLOR, MAP_FORMAT, HCOL } from "riv/world.js"
 import { Gizmo } from "riv/gizmo.js";
 import { bakeMap, BAKE_Q, lightSig } from "riv/bake.js";
 import { testArena } from "riv/maps.js";
+import { VEG } from "riv/veg.js";
+const VEGC = { grass: "#6CA746", grassshort: "#7DB552", grasslong: "#6FA548", grassdry: "#9AAE5A", grassdark: "#3F7F38" };
 
 addTexts({
-  tSelect: L2("Auswählen & Gizmo", "Select & gizmo"), tBuild: L2("Formen bauen", "Build shapes"), tPaint: L2("Farbe", "Colour"), tErase: L2("Löschen", "Delete"), tTerrain: L2("Gelände", "Terrain"), tTex: L2("Boden malen", "Paint ground"),
+  tSelect: L2("Auswählen & Gizmo", "Select & gizmo"), tBuild: L2("Formen bauen", "Build shapes"), tPaint: L2("Farbe", "Colour"), tErase: L2("Löschen", "Delete"), tTerrain: L2("Gelände", "Terrain"), tTex: L2("Boden malen", "Paint ground"), tVeg: L2("Gras", "Grass"),
+  sSelect: L2("Auswahl", "Select"), sBuild: L2("Bauen", "Build"), sPaint: L2("Farbe", "Colour"), sErase: L2("Löschen", "Delete"), sTerrain: L2("Gelände", "Terrain"), sTex: L2("Boden", "Ground"), sVeg: L2("Gras", "Grass"),
+  sSpawn: L2("Spawn", "Spawn"), sLight: L2("Licht", "Light"), sVol: L2("Atmosphäre", "Atmosphere"), sUndo: L2("Zurück", "Undo"), sRedo: L2("Vor", "Redo"),
+  eSkyS: L2("Himmel", "Sky"), eBakeS: L2("Licht backen", "Bake light"), eFileS: L2("Datei", "File"), eStyleS: L2("Style", "Style"), eGfx: L2("Grafik", "Graphics"),
+  hVeg: L2("Linke Maus halten: Gras pinseln · Shift: wegnehmen · [ ] Radius · wächst nur auf dem Gelände, nicht in Formen", "Hold left mouse: paint grass · Shift: remove · [ ] radius · only grows on terrain, not inside shapes"),
+  vTypes: L2("Grasarten (zufällig gemischt)", "Grass kinds (mixed at random)"), vDens: L2("Dichte", "Density"), vSmin: L2("Größe min", "Size min"), vSmax: L2("Größe max", "Size max"), vGap: L2("Abstand", "Spacing"),
+  vSlMin: L2("Hang ab", "Slope from"), vSlMax: L2("Hang bis", "Slope up to"), vPaint: L2("Pinseln", "Paint"), vErase: L2("Wegnehmen", "Remove"), vCount: L2("{n} Grasbüschel auf der Map", "{n} grass tufts on the map"),
+  vNoTerr: L2("Gras braucht Gelände: erst mit dem Gelände-Pinsel arbeiten oder Boden malen.", "Grass needs terrain: use the terrain brush or paint the ground first."),
+  vpHaze: L2("Dunst", "Haze"), vpFog: L2("Nebel", "Fog"), vpDust: L2("Staub im Licht", "Dust in light"), vpSmoke: L2("Rauch", "Smoke"),
+  vExplain: L2("Ein Volumen ist ein Kasten voller Luft-Partikel (Nebel, Staub, Rauch). Den Nebel siehst du sofort. Nach „Licht backen“ werfen Wände und Formen Schatten hinein: So entstehen Lichtkegel von Lampen und God Rays der Sonne.",
+    "A volume is a box full of particles in the air (fog, dust, smoke). You see the fog right away. After “Bake light” walls and shapes cast shadows into it: that creates light cones from lamps and god rays from the sun."),
+  vBaked: L2("Lichtkegel: gebacken ✓", "Light cones: baked ✓"), vUnbaked: L2("Lichtkegel: noch nicht gebacken (Vorschau ohne Schatten)", "Light cones: not baked yet (preview without shadows)"),
+  kHowS: L2("Wie funktioniert das?", "How does it work?"), kBleed: L2("Farbreflexion (Abprall-Stärke)", "Colour bleeding (bounce strength)"),
+  kHow: L2("So funktioniert's: Von jedem Punkt einer Fläche werden viele Strahlen in alle Richtungen geschossen. Trifft ein Strahl eine farbige Wand, bringt er deren Licht in ihrer Farbe mit (Farbreflexion). Trifft er nichts, kommt Himmelslicht. So entstehen weiche Schatten, Ecken-Abdunklung und farbiges Streulicht. Am stärksten sieht man es im Schatten neben farbigen, sonnigen Flächen. Gleichzeitig werden Lampen-Schatten, Lichtkegel in Volumen und die Spiegelungen in Pfützen berechnet.",
+    "How it works: from every point of a surface many rays are shot in all directions. When a ray hits a coloured wall it brings back that wall's light in its colour (colour bleeding). If it hits nothing, sky light comes in. That gives soft shadows, darkened corners and coloured bounce light, most visible in shade next to coloured, sunlit surfaces. Lamp shadows, light cones in volumes and puddle reflections are computed at the same time."),
+  kLive: L2("Bis zum Backen zeigt der Editor die Lampen live mit Schatten (Vorschau). Nach dem Backen kommt das Licht aus der Lightmap – genau wie im Spiel.", "Until you bake, the editor shows lamps live with shadows (preview). After baking the light comes from the lightmap – exactly as in game."),
   tSpawn: L2("Spawn", "Spawn"), tLight: L2("Licht", "Light"), tVol: L2("Volumen (Atmosphäre)", "Volume (atmosphere)"), tProbe: L2("Reflexions-Sonde", "Reflection probe"),
   sRect: L2("Viereck", "Rectangle"), sTri: L2("Dreieck", "Triangle"), sCircle: L2("Kreis", "Circle"), sHex: L2("Hexagon", "Hexagon"),
   eSky: L2("Himmel", "Sky"), eBake: L2("Licht backen", "Bake light"), eFile: L2("Datei", "File"), eStyle: L2("Style", "Style"), eTest: L2("Testen", "Test"), eMenu: L2("Menü", "Menu"),
@@ -56,7 +73,7 @@ const ICO = {
   build: '<path d="M3 17h14M5.5 17V10h9v7M10 2.5v5M7.6 4.8 10 2.5l2.4 2.3"/>',
   paint: '<path d="M10 2.8c3.2 4.2 5 6.8 5 9.3a5 5 0 0 1-10 0c0-2.5 1.8-5.1 5-9.3z"/>',
   erase: '<path d="M5 5l10 10M15 5 5 15"/>',
-  terrain: '<path d="M2 16.5 7.5 8l3 4 2.5-3.5 5 8z"/>', tex: '<path d="M12.5 3.5l4 4-6.5 6.5-4-4z"/><path d="M6 10.5c-2.5.5-3 2.5-3 6 3.5 0 5.5-.5 6-3"/>',
+  veg: '<path d="M4 17c1-4 1-7 0-10M8 17c0-4 1-8 3-11M12 17c0-3 1-6 4-8M16 17c0-2 .5-4 2-5"/><path d="M2 17h16"/>', terrain: '<path d="M2 16.5 7.5 8l3 4 2.5-3.5 5 8z"/>', tex: '<path d="M12.5 3.5l4 4-6.5 6.5-4-4z"/><path d="M6 10.5c-2.5.5-3 2.5-3 6 3.5 0 5.5-.5 6-3"/>',
   spawn: '<circle cx="10" cy="6" r="3"/><path d="M5 18c0-4 2.2-7 5-7s5 3 5 7"/>', light: '<path d="M10 2.5a5 5 0 0 1 3 9V14H7v-2.5a5 5 0 0 1 3-9zM8 17h4"/>',
   vol: '<path d="M3 6.5 10 3l7 3.5v7L10 17l-7-3.5z"/><path d="M3 6.5 10 10l7-3.5M10 10v7"/>', probe: '<circle cx="10" cy="10" r="6.5"/><path d="M6 8.5a4.5 4.5 0 0 1 4-2.5"/>',
   rect: '<rect x="3.5" y="5" width="13" height="10"/>', tri: '<path d="M10 3.5 17 16H3z"/>', circle: '<circle cx="10" cy="10" r="6.6"/>', hex: '<path d="M6.3 3.8h7.4L17.4 10l-3.7 6.2H6.3L2.6 10z"/>',
@@ -67,17 +84,19 @@ const ICO = {
 const svg = (k) => '<svg viewBox="0 0 20 20" aria-hidden="true">' + ICO[k] + "</svg>";
 export const PALETTE = ["#9EA1A5", "#C9C7C1", "#E9E5DC", "#6E7176", "#3A3C40", "#E2621B", "#E8C547", "#B5835A", "#C97B84", "#8E6C8A", "#3F7CAC", "#5FC2CF", "#7A9E7E", "#2F5D50"];
 const ACC = 0xE2621B;
-const BRUSH = { terrain: { r: "tr" }, tex: { r: "pr" } };
-const TOOLS = [["select", "M"], ["build", "B"], ["paint", "F"], ["erase", "X"], null, ["terrain", "T"], ["tex", "G"], null, ["spawn", "N"], ["light", "L"], ["vol", "O"], ["probe", "K"]];
-const TKEY = { select: "tSelect", build: "tBuild", paint: "tPaint", erase: "tErase", terrain: "tTerrain", tex: "tTex", spawn: "tSpawn", light: "tLight", vol: "tVol", probe: "tProbe" };
-const HINT = { select: "hSelect", build: "hBuild", paint: "hPaint", erase: "hErase", terrain: "hTer", tex: "hTex", spawn: "hSpawn", light: "hLight", vol: "hVol", probe: "hProbe" };
+const BRUSH = { terrain: { r: "tr" }, tex: { r: "pr" }, veg: { r: "vr" } };
+// v0.22: Reflexions-Sonden setzt das Spiel selbst (keine Werkzeug mehr); neu: Gras-Pinsel
+const TOOLS = [["select", "M"], ["build", "B"], ["paint", "F"], ["erase", "X"], null, ["terrain", "T"], ["tex", "G"], ["veg", "V"], null, ["spawn", "N"], ["light", "L"], ["vol", "O"]];
+const SKEY = { select: "sSelect", build: "sBuild", paint: "sPaint", erase: "sErase", terrain: "sTerrain", tex: "sTex", veg: "sVeg", spawn: "sSpawn", light: "sLight", vol: "sVol" };
+const TKEY = { veg: "tVeg", select: "tSelect", build: "tBuild", paint: "tPaint", erase: "tErase", terrain: "tTerrain", tex: "tTex", spawn: "tSpawn", light: "tLight", vol: "tVol", probe: "tProbe" };
+const HINT = { veg: "hVeg", select: "hSelect", build: "hBuild", paint: "hPaint", erase: "hErase", terrain: "hTer", tex: "hTex", spawn: "hSpawn", light: "hLight", vol: "hVol", probe: "hProbe" };
 
 export class Editor {
   constructor(app, o) {
     this.app = app; this.world = app.world; this.engine = app.engine; this.cv = app.engine.renderer.domElement;
     const ui = store.get(KEYS.ui, {}), es = ui.ed || {};
     this.tool = es.tool || "build"; this.shape = es.shape || "rect"; this.color = es.color || PALETTE[5]; this.rot = es.rot || 0; this.ltype = es.ltype || "bulb"; this.bq = es.bq || "mid";
-    this.bs = Object.assign({ tmode: "raise", tr: 6, ts: 0.5, layer: 0, pr: 2.5, ps: 0.6, ph: 0.35, psmin: 0, psmax: 90, ptgt: "all" }, es.bs || {});
+    this.bs = Object.assign({ tmode: "raise", tr: 6, ts: 0.8, layer: 0, pr: 2.5, ps: 0.6, ph: 0.35, psmin: 0, psmax: 90, ptgt: "all", vr: 3, vdens: 5, vsmin: 0.8, vsmax: 1.3, vgap: 1, vslmin: 0, vslmax: 35, vtypes: "grass,grassshort", vmode: "paint", bleed: 1.6 }, es.bs || {});
     this.cam = app.editorCam || { tx: 0, ty: 2, tz: 0, yaw: 0.6, pitch: 0.55, dist: 48 };
     this.undo = []; this.redo = []; this.keys = {}; this.draw = null; this.drag = null; this.numBuf = ""; this.sel = null;
     // Arbeits-Map laden (ohne gebackene Daten im normalen Speicher, die liegen extra)
@@ -103,21 +122,23 @@ export class Editor {
   // ---------- Oberfläche ----------
   buildUI() {
     const T = (k) => t(k), env = this.world.map.sky;
-    const tool = (k, key) => '<button class="rv-ib" data-tool="' + k + '" title="' + esc(T(TKEY[k])) + (key ? " (" + key + ")" : "") + '">' + svg(k) + "</button>";
+    const tool = (k, key) => '<button class="rv-tl" data-tool="' + k + '" title="' + esc(T(TKEY[k])) + (key ? " (" + key + ")" : "") + '">' + svg(k) + "<span>" + T(SKEY[k]) + "</span>" + (key ? "<kbd>" + key + "</kbd>" : "") + "</button>";
+    const rb = (attr, ic, lab, extra) => '<button class="rv-tb" ' + attr + (extra || "") + ">" + svg(ic) + "<span>" + T(lab) + "</span></button>";
     const shp = (k, lab, key) => '<button class="rv-ib" data-shape="' + k + '" title="' + T(lab) + " (" + key + ')">' + svg(k) + "</button>";
     const rng = (id, lab, a, b, st, v, u) => '<label>' + T(lab) + ' <em id="' + id + 'v">' + v + (u || "") + '</em></label><input type="range" id="' + id + '" min="' + a + '" max="' + b + '" step="' + st + '" value="' + v + '">';
     this.root = el("div", "rv-ed",
       '<div class="rv-brand">THE <b>RIVALS</b> · MAP<span id="rv-mname"></span></div>' +
       '<div class="rv-tools">' + TOOLS.map((x) => x ? tool(x[0], x[1]) : '<i class="rv-sep"></i>').join("") +
-        '<i class="rv-sep"></i><button class="rv-ib" data-a="undo" title="' + T("eUndo") + ' (Strg+Z)">' + svg("undo") + '</button><button class="rv-ib" data-a="redo" title="' + T("eRedo") + ' (Strg+Y)">' + svg("redo") + "</button></div>" +
-      '<div class="rv-right"><button class="rv-ib" data-pop="sky" title="' + T("eSky") + '">' + svg("sky") + '</button><button class="rv-ib" data-pop="bake" title="' + T("eBake") + '" id="rv-bakebtn">' + svg("bake") + '</button><button class="rv-ib" data-pop="file" title="' + T("eFile") + '">' + svg("file") + "</button>" +
-        '<button class="rv-ib" data-a="style" title="' + T("eStyle") + '">' + svg("style") + '</button><button class="rv-tb rv-pri" data-a="test" title="Enter">' + svg("play") + "<span>" + T("eTest") + '</span></button><button class="rv-tb" data-a="menu">' + T("eMenu") + "</button></div>" +
+        '<i class="rv-sep"></i><div class="rv-ur"><button class="rv-tl rv-tlh" data-a="undo" title="' + T("eUndo") + ' (Strg+Z)">' + svg("undo") + "<span>" + T("sUndo") + '</span></button><button class="rv-tl rv-tlh" data-a="redo" title="' + T("eRedo") + ' (Strg+Y)">' + svg("redo") + "<span>" + T("sRedo") + "</span></button></div></div>" +
+      '<div class="rv-right">' + rb('data-pop="sky"', "sky", "eSkyS") + rb('data-pop="bake" id="rv-bakebtn"', "bake", "eBakeS") + rb('data-pop="file"', "file", "eFileS") + rb('data-a="style"', "style", "eStyleS") + rb('data-a="gfx"', "style", "eGfx") +
+        '<button class="rv-tb rv-pri" data-a="test" title="Enter">' + svg("play") + "<span>" + T("eTest") + '</span></button><button class="rv-tb" data-a="menu"><span>' + T("eMenu") + "</span></button></div>" +
       '<div class="rv-pop" id="rv-pop-sky" hidden>' + rng("rv-time", "eTime", 0, 24, 0.05, env.time, " h") + rng("rv-az", "eAz", -180, 180, 1, env.az || 0, "°") + rng("rv-suni", "eSunI", 0, 2, 0.05, env.sunI == null ? 1 : env.sunI, "×") + rng("rv-ambi", "eAmbI", 0, 2, 0.05, env.ambI == null ? 1 : env.ambI, "×") + "</div>" +
       '<div class="rv-pop" id="rv-pop-file" hidden><label>' + T("eName") + '</label><input type="text" id="rv-name" maxlength="40">' +
         '<div class="rv-col"><button data-a="new">' + T("eNew") + '</button><button data-a="open">' + T("eOpen") + '</button><button data-a="export" class="rv-pri">' + T("eExport") + '</button><button data-a="arena">' + T("eArena") + "</button></div>" +
         '<p id="rv-count"></p><input type="file" id="rv-file" accept=".json,.txt,application/json" hidden></div>' +
       '<div class="rv-pop rv-popw" id="rv-pop-bake" hidden><b>' + T("kTitle") + '</b><p>' + T("kInfo") + '</p><label>' + T("kQ") + '</label><div class="rv-seg" id="rv-bq">' + Object.keys(BAKE_Q).map((k) => '<button data-bq="' + k + '">' + (RIV.lang === "en" ? BAKE_Q[k].en : BAKE_Q[k].de) + "</button>").join("") + '</div>' +
-        '<p class="rv-dim" id="rv-bqi"></p><div class="rv-col"><button class="rv-pri" data-a="bake" id="rv-bgo">' + T("kGo") + '</button><div class="rv-prog" id="rv-bprog" hidden><i></i><span></span></div><button data-a="unbake">' + T("kClear") + '</button></div><p id="rv-bstat"></p></div>' +
+        '<p class="rv-dim" id="rv-bqi"></p><label>' + T("kBleed") + ' <em id="rv-bleedv">' + this.bs.bleed.toFixed(1) + '×</em></label><input type="range" id="rv-bleed" min="0" max="4" step="0.1" value="' + this.bs.bleed + '">' +
+        '<details class="rv-how"><summary>' + T("kHowS") + '</summary><p>' + T("kHow") + "</p><p>" + T("kLive") + '</p></details><div class="rv-col"><button class="rv-pri" data-a="bake" id="rv-bgo">' + T("kGo") + '</button><div class="rv-prog" id="rv-bprog" hidden><i></i><span></span></div><button data-a="unbake">' + T("kClear") + '</button></div><p id="rv-bstat"></p></div>' +
       '<div class="rv-ctx" id="rv-ctx-build">' + shp("rect", "sRect", 1) + shp("tri", "sTri", 2) + shp("circle", "sCircle", 3) + shp("hex", "sHex", 4) + '<span class="rv-rot" id="rv-rot"></span></div>' +
       '<div class="rv-ctx" id="rv-ctx-paint">' + PALETTE.map((c) => '<button class="rv-sw" data-col="' + c + '" style="background:' + c + '"></button>').join("") + '<label class="rv-sw rv-cust" title="' + T("eCustom") + '"><input type="color" id="rv-cust"></label></div>' +
       '<div class="rv-ctx" id="rv-ctx-light">' + ["bulb", "area", "spot"].map((k) => '<button data-lt="' + k + '">' + T({ bulb: "liBulb", area: "liArea", spot: "liSpot" }[k]) + "</button>").join("") + "</div>" +
@@ -129,6 +150,7 @@ export class Editor {
     const sky = () => { const S = this.world.map.sky; S.time = +$("#rv-time").value; S.az = +$("#rv-az").value; S.sunI = +$("#rv-suni").value; S.ambI = +$("#rv-ambi").value; this.engine.setEnv({ time: S.time, az: S.az, sunI: S.sunI, ambI: S.ambI });
       $("#rv-timev").textContent = fmtClock(S.time); $("#rv-azv").textContent = S.az + "°"; $("#rv-suniv").textContent = S.sunI.toFixed(2) + "×"; $("#rv-ambiv").textContent = S.ambI.toFixed(2) + "×"; this.dirty = true; this.refreshBake(); };
     ["#rv-time", "#rv-az", "#rv-suni", "#rv-ambi"].forEach((k) => $(k).addEventListener("input", sky)); sky();
+    $("#rv-bleed").addEventListener("input", (e) => { this.bs.bleed = +e.target.value; $("#rv-bleedv").textContent = this.bs.bleed.toFixed(1) + "×"; this.saveUI(); });
     $("#rv-name").addEventListener("input", (e) => { this.world.map.name = e.target.value || "Map"; this.dirty = true; this.refreshInfo(); });
     $("#rv-file").addEventListener("change", (e) => this.importFile(e.target.files && e.target.files[0]));
     $("#rv-cust").addEventListener("input", (e) => { this.color = e.target.value; this.refreshPalette(); this.saveUI(); });
@@ -142,6 +164,7 @@ export class Editor {
   saveUI() { const u = store.get(KEYS.ui, {}); u.ed = { tool: this.tool, shape: this.shape, color: this.color, rot: this.rot, bs: this.bs, ltype: this.ltype, bq: this.bq, snap: this.giz.snap, local: this.giz.tc.space === "local" }; store.set(KEYS.ui, u); }
   click(e) {
     const b = e.target.closest("button,[data-col]"); if (!b) return;
+    if (b.hasAttribute("data-vt")) { const k = b.getAttribute("data-vt"), L = this.bs.vtypes.split(",").filter(Boolean), i = L.indexOf(k); if (i >= 0) { if (L.length > 1) L.splice(i, 1); } else L.push(k); this.bs.vtypes = L.join(","); this.saveUI(); this.renderBrush(); return; }
     if (b.hasAttribute("data-bseg")) { const k = b.getAttribute("data-bseg"), v = b.getAttribute("data-v"); this.bs[k] = /^-?[0-9.]+$/.test(v) ? +v : v; this.saveUI(); this.renderBrush(); return; }
     if (b.hasAttribute("data-tool")) return this.setTool(b.getAttribute("data-tool"));
     if (b.hasAttribute("data-shape")) { this.shape = b.getAttribute("data-shape"); this.setTool("build"); return; }
@@ -155,6 +178,7 @@ export class Editor {
     if (a === "test") this.test();
     else if (a === "menu") { this.save(); this.app.editorCam = this.cam; this.app.go("menu", { tab: "dev" }); }
     else if (a === "style") this.app.openStyle(!this.app.styleOpen());
+    else if (a === "gfx") this.app.openGfx(!this.app.gfxOpen());
     else if (a === "undo") this.doUndo(); else if (a === "redo") this.doRedo();
     else if (a === "new") { if (confirm(t("eNewQ"))) { this.select(null); this.commit(() => { this.world.load(null); }); this.world.map.name = "Neue Map"; this.afterLoad(); } }
     else if (a === "arena") { if (confirm(t("eArenaQ"))) { this.select(null); this.commit(() => { this.world.load(testArena()); }); this.afterLoad(); } }
@@ -271,7 +295,7 @@ export class Editor {
     if (c === "Enter" || c === "NumpadEnter") { this.test(); return true; }
     if ((c === "Delete" || c === "Backspace") && this.sel) { this.propAction("del"); return true; }
     if (this.tool === "select" && (c === "Digit1" || c === "Digit2" || c === "Digit3")) { this.giz.setMode(["translate", "rotate", "scale"][+c.slice(-1) - 1]); if (this.sel) this.giz.attach(this.sel); this.renderProps(); return true; }
-    const tk = { KeyM: "select", KeyB: "build", KeyF: "paint", KeyX: "erase", KeyT: "terrain", KeyG: "tex", KeyN: "spawn", KeyL: "light", KeyO: "vol", KeyK: "probe" }[c];
+    const tk = { KeyM: "select", KeyB: "build", KeyF: "paint", KeyX: "erase", KeyT: "terrain", KeyG: "tex", KeyN: "spawn", KeyL: "light", KeyO: "vol", KeyV: "veg" }[c];
     if (tk) { this.setTool(tk); return true; }
     if ((c === "BracketLeft" || c === "BracketRight") && BRUSH[this.tool]) { const rk = BRUSH[this.tool].r, f = c === "BracketRight" ? 1.15 : 1 / 1.15; this.bs[rk] = clamp(Math.round(this.bs[rk] * f * 10) / 10, 0.3, 40); this.saveUI(); this.renderBrush(); return true; }
     const sh = { Digit1: "rect", Digit2: "tri", Digit3: "circle", Digit4: "hex" }[c];
@@ -564,7 +588,8 @@ export class Editor {
           (d.type === "bulb" ? sl("size", "pBulb", 0.02, 1.5, 0.01, d.size || 0.1, " m") : "") + (d.type === "spot" ? sl("angle", "pAngle", 3, 85, 1, d.angle || 30, "°") + sl("pen", "pPen", 0, 100, 1, d.pen == null ? 35 : d.pen, " %") : "") +
           (d.type === "area" ? sl("w", "pW", 0.1, 20, 0.05, d.w || 2, " m") + sl("hgt", "pH", 0.1, 20, 0.05, d.hgt || 1, " m") : "") + chk("dyn", "pDyn", d.dyn) + (d.dyn ? chk("shadow", "pShadow", d.shadow) : "");
       } else if (s.kind === "vol") {
-        h = "<h3>" + T("pVol") + "</h3>" + col("c", "pCol", d.c || "#ffffff") + sl("d", "pDens", 0, 100, 1, d.d == null ? 30 : d.d, " %") + sl("sun", "pSun", 0, 300, 1, d.sun == null ? 60 : d.sun, " %") + sl("lamp", "pLamp", 0, 400, 1, d.lamp == null ? 100 : d.lamp, " %") +
+        const vb = this.world.baked && this.world.baked.B && this.world.baked.B.vols && this.world.baked.B.vols[d.id];
+        h = "<h3>" + T("pVol") + '</h3><p class="rv-dim">' + T("vExplain") + '</p><p class="' + (vb ? "rv-ok" : "rv-warnt") + '">' + T(vb ? "vBaked" : "vUnbaked") + '</p><div class="rv-seg rv-bseg">' + ["haze", "fog", "dust", "smoke"].map((k) => '<button data-pa="vp-' + k + '">' + T("vp" + k[0].toUpperCase() + k.slice(1)) + "</button>").join("") + "</div>" + col("c", "pCol", d.c || "#ffffff") + sl("d", "pDens", 0, 100, 1, d.d == null ? 30 : d.d, " %") + sl("sun", "pSun", 0, 300, 1, d.sun == null ? 60 : d.sun, " %") + sl("lamp", "pLamp", 0, 400, 1, d.lamp == null ? 100 : d.lamp, " %") +
           sl("amb", "pAmb", 0, 200, 1, d.amb == null ? 30 : d.amb, " %") + sl("edge", "pEdge", 0, 50, 1, d.edge == null ? 15 : d.edge, " %") + sl("noise", "pNoise", 0, 100, 1, d.noise || 0, " %") +
           '<label class="rv-bl"><span>' + T("pSize") + '</span></label><div class="rv-xyz">' + [0, 1, 2].map((i) => num("s", i, (d.s || [6, 4, 6])[i], 0.1)).join("") + "</div>";
       } else if (s.kind === "probe") h = "<h3>" + T("pProbe") + '</h3><p class="rv-dim">' + T("hPuddle") + '</p><label class="rv-bl"><span>' + T("pSize") + '</span></label><div class="rv-xyz">' + [0, 1, 2].map((i) => num("s", i, (d.s || [24, 10, 24])[i], 0.5)).join("") + "</div>";
@@ -606,6 +631,10 @@ export class Editor {
   }
   propAction(a) {
     const s = this.sel, d = this.selData();
+    if (a.indexOf("vp-") === 0 && d) {
+      const P = { haze: { c: "#DCE4EC", d: 18, sun: 70, amb: 40, lamp: 80, edge: 25, noise: 10 }, fog: { c: "#E4E8EC", d: 60, sun: 50, amb: 70, lamp: 60, edge: 20, noise: 25 }, dust: { c: "#F2E6D0", d: 30, sun: 160, amb: 20, lamp: 180, edge: 12, noise: 40 }, smoke: { c: "#8C9096", d: 70, sun: 60, amb: 50, lamp: 90, edge: 30, noise: 70 } }[a.slice(3)];
+      if (P) { this.commit(() => { Object.assign(d, P); this.world.objChanged("vol"); }); this.save(); this.renderProps(); this.refreshBake(); } return;
+    }
     if (a.indexOf("lt-") === 0 && d) { this.commit(() => { d.type = a.slice(3); this.world.objChanged("light"); }); this.save(); this.renderProps(); this.giz.attach(this.sel); return; }
     if (!s || !d) return;
     if (a === "del") { this.commit(() => { if (s.kind === "struct") this.world.remove(s.id); else this.world.removeObj(s.kind, s.id); }); this.select(null); this.save(); this.refreshInfo(); }
@@ -627,7 +656,7 @@ export class Editor {
     go.textContent = t("kStop"); pr.hidden = false;
     const prog = (k, msg) => { pr.firstChild.style.width = (k * 100).toFixed(1) + "%"; pr.lastChild.textContent = msg || t("kProg").replace("{p}", Math.round(k * 100)); };
     try {
-      const B = await bakeMap(this.world, this.engine, BAKE_Q[this.bq] || BAKE_Q.mid, prog, job);
+      const B = await bakeMap(this.world, this.engine, Object.assign({}, BAKE_Q[this.bq] || BAKE_Q.mid, { bleed: this.bs.bleed }), prog, job);
       if (B && !job.cancel) {
         B.lsig = lightSig(this.world.map); this.world.map.bake = B; await this.world.applyBake(); this.saveBake(); this.save();
         this.toast(t("kDone").replace("{s}", ((performance.now() - t0) / 1000).toFixed(1)));
@@ -684,7 +713,14 @@ Editor.prototype.renderBrush = function () {
   let h = "";
   if (this.tool === "terrain") {
     h = "<h3>" + T("tTerrain") + "</h3>" + seg("tmode", [["raise", T("bRaise")], ["lower", T("bLower")], ["smooth", T("bSmooth")], ["flatten", T("bFlatten")], ["noise", T("bNoise")], ["erode", T("bErode")]], s.tmode) +
-      sl("tr", T("bRadius"), 0.5, 40, 0.1, s.tr, " m") + sl("ts", T("bStrength"), 0.05, 1, 0.05, s.ts) + (s.tmode === "erode" ? "<p>" + T("hErode") + "</p>" : "");
+      sl("tr", T("bRadius"), 0.5, 40, 0.1, s.tr, " m") + sl("ts", T("bStrength"), 0.05, 2, 0.05, s.ts) + (s.tmode === "erode" ? "<p>" + T("hErode") + "</p>" : "");
+  } else if (this.tool === "veg") {
+    const sel = s.vtypes.split(","), W = this.world;
+    h = "<h3>" + T("tVeg") + "</h3>" + seg("vmode", [["paint", T("vPaint")], ["erase", T("vErase")]], s.vmode) + (W.terrain.active ? "" : '<p class="rv-warnt">' + T("vNoTerr") + "</p>") +
+      '<label class="rv-bl"><span>' + T("vTypes") + '</span></label><div class="rv-layers">' + Object.keys(VEG).map((k) => '<button data-vt="' + k + '" aria-pressed="' + (sel.indexOf(k) >= 0) + '"><i style="background:' + VEGC[k] + '"></i>' + (RIV.lang === "en" ? VEG[k].n.en : VEG[k].n.de) + "</button>").join("") + "</div>" +
+      sl("vr", T("bRadius"), 0.5, 20, 0.1, s.vr, " m") + sl("vdens", T("vDens"), 0.5, 20, 0.5, s.vdens, " /m²") + sl("vsmin", T("vSmin"), 0.3, 2.5, 0.05, s.vsmin, "×") + sl("vsmax", T("vSmax"), 0.3, 2.5, 0.05, s.vsmax, "×") +
+      sl("vgap", T("vGap"), 0.5, 2, 0.05, s.vgap, "×") + sl("vslmin", T("vSlMin"), 0, 90, 1, s.vslmin, "°") + sl("vslmax", T("vSlMax"), 0, 90, 1, s.vslmax, "°") +
+      '<p class="rv-dim">' + T("vCount").replace("{n}", W.veg.count()) + "</p>";
   } else if (this.tool === "tex") {
     const L = [[0, T("lGrass")], [1, T("lDirt")], [2, T("lAsphalt")], [3, T("lPuddle")], [4, T("lClear")]];
     h = "<h3>" + T("tTex") + '</h3><div class="rv-layers">' + L.map((o) => '<button data-bseg="layer" data-v="' + o[0] + '" aria-pressed="' + (s.layer === o[0]) + '"><i style="background:' + (o[0] < 4 ? TLAYERS[o[0]].c : "#B9B4A9") + '"></i>' + o[1] + "</button>").join("") + "</div>" +
@@ -703,7 +739,7 @@ Editor.prototype.brushInput = function (e) {
 };
 Editor.prototype.brushHit = function (e) {
   const r = this.rayOf(e), w = this.world;
-  const h = this.tool === "terrain" ? w.groundRay(r.origin, r.direction, 3000) : w.ray(r.origin, r.direction, 3000, false);
+  const h = this.tool === "terrain" || this.tool === "veg" ? w.groundRay(r.origin, r.direction, 3000) : w.ray(r.origin, r.direction, 3000, false);
   if (!h) return null;
   const onGround = h.object === w.terrain.group, n = h.face ? (h.terrain || onGround ? h.face.normal.clone() : h.face.normal.clone().transformDirection(h.object.matrixWorld)) : new THREE.Vector3(0, 1, 0);
   return { point: h.point.clone(), n: n, ground: onGround };
@@ -716,6 +752,9 @@ Editor.prototype.brushApply = function (h, dt) {
     let mode = s.tmode; if (shift) mode = mode === "raise" ? "lower" : mode === "lower" ? "raise" : mode;
     const box = mode === "erode" ? T.erode(P.x, P.z, s.tr, s.ts, dt, Math.random) : T.sculpt(mode, P.x, P.z, s.tr, s.ts, dt, this.flatY);
     if (box) w.terrainChanged(box);
+  } else if (this.tool === "veg") {
+    const R = s.vr; if (s.vmode === "erase" || shift) { if (w.veg.erase(P.x, P.z, R)) w.veg.refresh(false); }
+    else w.veg.paint({ types: s.vtypes.split(","), dens: s.vdens, smin: s.vsmin, smax: s.vsmax, slMin: Math.min(s.vslmin, s.vslmax), slMax: Math.max(s.vslmin, s.vslmax), gap: s.vgap }, P.x, P.z, R, dt);
   } else if (this.tool === "tex") {
     const layer = s.layer === 4 ? -1 : shift ? (s.layer === 3 ? -4 : -1) : s.layer, smin = Math.min(s.psmin, s.psmax), smax = Math.max(s.psmin, s.psmax);
     if (s.ptgt !== "struct" && (T.active || (layer >= 0 && Math.abs(P.y) <= s.pr))) {

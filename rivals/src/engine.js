@@ -114,7 +114,13 @@ export class Engine {
     this.camera.aspect = w / Math.max(1, h); this.camera.updateProjectionMatrix();
   }
   // Szene zeichnen: mit Style (Style-Editor/Spiel-Look) über die Style-Nachbearbeitung, mit Volumen über eine eigene kleine Kette, sonst direkt
+  // Grafik-Tweaker: Sonne/Himmel nur fürs Zeichnen verstärken (wer sie sonst setzt – Uhrzeit, Style – bleibt unberührt)
   render() {
+    const g = this.gfxMul; if (!g || (g.sun === 1 && g.amb === 1)) { this.draw(); return; }
+    const a = this.sun.intensity, b = this.hemi.intensity; this.sun.intensity = a * g.sun; this.hemi.intensity = b * g.amb;
+    try { this.draw(); } finally { this.sun.intensity = a; this.hemi.intensity = b; }
+  }
+  draw() {
     const c = this.camera; this.sky.position.copy(c.position); this.sky.scale.setScalar(c.far * 0.5);
     const now = performance.now(), dt = Math.min(0.1, (now - (this._lt || now)) / 1000); this._lt = now;
     for (let i = 0; i < this.ticks.length; i++) this.ticks[i](dt);
