@@ -471,3 +471,11 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **Schub (`flight.js`):** `N1_VOLL` 1,05 nur bei Hebel = 1, `this.n` geht dann leicht über 1. Autopilot nutzt höchstens 99 %. Umkehrschub unverändert.
 - **Raste:** `RASTE` 0,94. `schub(dx, v)` für Tasten, Rad, Gamepad (450 ms Halt, ab Tempo 0,7 Hebelwege/s kein Halt), `raste(v)` beim Ziehen mit der Maus.
 - **Passagiere:** `PAX_START` 85, begrenzt auf `seats`. Testflug aus dem Flugzeug-Creator nimmt die Zahl von dort.
+
+## v0.39.2 (22.12.2026): Rollfeld-Flächen, 13 europäische Häuser mit LOD
+- **`rollfeld.js` (neu):** Verbindungen zwischen Straßen mit `mark` (Piste, Rollweg, Parkplatz). `sammeln()` findet Berührungen, fasst nahe zusammen und legt je Straße den Bereich fest; `ecken()` baut die Kurven; `raster()` füllt ein gemeinsames Raster `sd` (Abstand zum Rand, negativ = Asphalt) und `h` (Höhe). Netz, `fQuery`, `fCarve`, `fDist`, `fRand` lesen nur dieses Raster. Höhe: auf dem wichtigsten Streifen genau dessen Profil, daneben Übergang über `LB` = 16 m, an den Schnitten genau die Straße. Ergebnis je Verbindung in `CACHE`.
+- **`junction.js`** baut nur noch Verbindungen, an denen eine normale Straße beteiligt ist. `buildJunctions` hängt die Rollfeld-Netze an dasselbe Mesh.
+- **Physik:** `world.ground()` lässt den Asphaltrand über 1,5 m auf das Gelände auslaufen (`road.saum()`, `jRand`). `flight.js`: `S.bh` begrenzt, wie schnell der Boden unter einem rollenden Rad steigen darf (Hang + 1,2 m/s).
+- **Gras:** `veg.clearRoad(null, true)` nach dem Laden, auch frei gemaltes auf Flughafen-Asphalt (`world.feldDist`).
+- **Häuser:** `Haeuser_Europa.glb` = 13 Wurzelknoten, Zahlen quantisiert (Positionen in mm, Knoten-Maßstab 0,001), Bilder geteilt. `euhaus.js`: Maße, Dachflächen, Farben, `euLod(i)` (Fern-Modell), `euPasst(e)` (Haus und Maßstab für einen Eintrag; alte Typen `eu1`…`eu10` = Plätze, neue `en1`…`en13` mit Grundmaß 0,75). Die alten Dateien `EuroFly_Haus_Europe_*.glb` werden nicht mehr geladen.
+- **Stufen (`bauten.js`):** `HAUS_NAH` 650 m Hauptmodell (höchstens etwa `HAUS_MAX` 420 Häuser, `nahR` passt sich an), `HAUS_MITTE` 1100 m Fern-Modell mit Fenstern, darüber Fern-Modell.

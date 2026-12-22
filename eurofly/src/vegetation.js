@@ -242,8 +242,10 @@ export class Vegetation {
   // Pflanzen im Kreis entfernen, für die fn(x, z) zutrifft (Gebäude-Pinsel, seit v0.15)
   eraseWhere(x, z, r, fn) { const r2 = r * r; this.felder(x - r, z - r, x + r, z + r, (F) => { this.siebe(F, (a, b) => (a - x) * (a - x) + (b - z) * (b - z) <= r2 && fn(a, b)); }); }
   // Pflanzen, die jetzt auf der Straße stehen, entfernen. box (v0.30.2, optional): nur in diesem Rechteck prüfen
-  clearRoad(box) {
-    const w = this.world, weg = (x, z, rot) => !(box && (x < box[0] || x > box[2] || z < box[1] || z > box[3])) && !dec(rot).free && (w.roadDist(x, z) < 1.5 || !!(w.onPlot && w.onPlot(x, z, 1)));
+  clearRoad(box, nah) {
+    const w = this.world, weg = (x, z, rot) => !(box && (x < box[0] || x > box[2] || z < box[1] || z > box[3])) && (dec(rot).free ? !!nah && w.feldDist(x, z) < -0.3 : w.roadDist(x, z) < 1.5 || !!(w.onPlot && w.onPlot(x, z, 1)));
+    /* nah (v0.39.2, beim Laden): nur Felder, die eine Straße berühren – so verschwindet Gras, das auf dem Asphalt (auch in den neuen weiten Kurven) steht */
+    if (nah) { const L = []; this.jedes((F) => { const x = F.fx * FELD, z = F.fz * FELD; if (!w.roads.some((r) => r.bb && x < r.bb[2] && x + FELD > r.bb[0] && z < r.bb[3] && z + FELD > r.bb[1])) return; for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) if (w.roadDist(x + i * FELD / 4, z + j * FELD / 4) < 13) { L.push(F); return; } }); L.forEach((F) => this.siebe(F, weg)); return; }
     if (box) this.felder(box[0], box[1], box[2], box[3], (F) => { this.siebe(F, weg); }); else { const L = []; this.jedes((F) => L.push(F)); L.forEach((F) => this.siebe(F, weg)); }
   }
   /* Pflanzen im Rechteck auf die neue Geländehöhe (ohne die prozedurale Vegetation zurückzusetzen) */

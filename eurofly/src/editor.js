@@ -15,7 +15,7 @@ import { ImportUI } from "ef/importui.js";   /* Gelände-Import aus Höhenkarte 
 import { StadtUI } from "ef/stadtui.js";   // Infrastruktur- und Stadtflächen-Werkzeug (seit v0.17)
 import { HOUSES } from "ef/haeuser.js";
 import { HouseInst, MAT } from "ef/houses.js";
-import { STILE, bautenPinseln, stilLaden, typInfo, BUERO_NAH } from "ef/bauten.js";   /* Gebäude-Pinsel (seit v0.15) */
+import { STILE, bautenPinseln, stilLaden, typInfo, BUERO_NAH, HAUS_NAH } from "ef/bauten.js";   /* Gebäude-Pinsel (seit v0.15) */
 
 const euro0 = (n) => n.toLocaleString("de-DE") + " €";
 addTexts({
@@ -167,7 +167,7 @@ export class Editor {
     this.handles = new THREE.Group(); this.eng.scene.add(this.handles);
     this.world.focus = this.cam; this.world.allTiles = true;   /* Kachel-Welt: Netze nach Editor-Ziel, alle Kacheln sichtbar (v0.20) */
     this.world.veg.limit = false;   // im Map-Editor kurzer Umkreis für prozedurales Gras
-    this.world.bauten.nah = 2500;   /* Büros im Editor nur in der Nähe als volles Modell (v0.39) */
+    this.world.bauten.nah = 2500; this.world.bauten.hausNah = 350;   /* Büros im Editor nur in der Nähe als volles Modell (v0.39) */
     this.hGeo = new THREE.SphereGeometry(1.4, 10, 6); this.hMat = new THREE.MeshBasicMaterial({ color: 0xFFD34A, depthTest: false }); this.hSel = new THREE.MeshBasicMaterial({ color: 0xFF5A2A, depthTest: false }); this.hOff = new THREE.MeshBasicMaterial({ color: 0x8FD3E0, depthTest: false });
     this.hOff2 = this.hOff; this.hBr = new THREE.MeshBasicMaterial({ color: 0x62929E, depthTest: false }); this.hCp = new THREE.MeshBasicMaterial({ color: 0xFFFFFF, depthTest: false });
     this.gates = new GateMarkers(this.world);
@@ -193,7 +193,7 @@ export class Editor {
     c.removeEventListener("wheel", this.onWheel); c.removeEventListener("contextmenu", this.onCtx);
     this.setGhost(null); this.objAus();
     this.eng.dof = null; this.world.objs.zeigeHelfer(false, true);   // Szenen-Helfer nur im Editor (seit v0.17.1)
-    this.world.focus = null; this.world.allTiles = false; this.world.veg.limit = true; this.world.bauten.nah = BUERO_NAH; this.world.sichtEd = 0; this.world.malt = false; if (this.selM) { this.eng.scene.remove(this.selM); this.selM.geometry.dispose(); }
+    this.world.focus = null; this.world.allTiles = false; this.world.veg.limit = true; this.world.bauten.nah = BUERO_NAH; this.world.bauten.hausNah = HAUS_NAH; this.world.sichtEd = 0; this.world.malt = false; if (this.selM) { this.eng.scene.remove(this.selM); this.selM.geometry.dispose(); }
     if (this.cutM) { this.eng.scene.remove(this.cutM); this.cutM.geometry.dispose(); }
     this.stDispose(); this.world.setEnv(); this.apClear(); this.eng.scene.remove(this.apG); this.eng.scene.remove(this.apPv); this.apPv.geometry.dispose();
     this.eng.scene.remove(this.ring); this.eng.scene.remove(this.handles); this.eng.scene.remove(this.pv); this.eng.scene.remove(this.gm); this.eng.scene.remove(this.gl); this.eng.scene.remove(this.mk); this.gates.dispose(); this.root.remove(); this.saveUI();

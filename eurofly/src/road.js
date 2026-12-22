@@ -301,7 +301,7 @@ export class Road {
   }
   // Physik: Fahrbahn unter (x, z)? → { h, n, kind: "road" | "curb" }
   query(x, z) {
-    const q = this.nearest(x, z); if (!q) return null;
+    const q = this._q = this.nearest(x, z); if (!q) return null;
     if (q.over > 0.02 || (this.jz.length && this.inZone(q.dist))) return null;   // hinter dem Ende keine Straße; in Kreuzungen antwortet die Kreuzung (seit v0.19.8)
     const hw = q.w / 2, ad = Math.abs(q.d), sd = q.d < 0 ? -1 : 1, kw = q.curb ? q.kw : 0;
     if (ad > (q.br ? this.face(q, sd) + 0.05 : hw + kw + (q.sw ? GW : q.curb ? 0 : 0.15))) return null;
@@ -312,6 +312,8 @@ export class Road {
     if (n.y < 0) n.negate();
     return { h: h, n: n, kind: kind, dist: q.dist, d: q.d, br: q.br };
   }
+  /* weicher Rand (v0.39.2): bis 1,5 m neben der Fahrbahn { s, h }, damit Räder keine unsichtbare Kante finden. Nutzt das Ergebnis der letzten query() */
+  saum() { const q = this._q; if (!q || q.br || q.sw || q.curb || !q.terr || q.over > 0 || (this.jz.length && this.inZone(q.dist))) return null; const hw = q.w / 2, s = Math.abs(q.d) - hw; return s > 0 && s < 1.5 ? { s: s, h: q.y - Math.sign(q.d) * hw * q.tan } : null; }
   // Gelände-Einbettung (seit v0.11 bündig): unter der Fahrbahn knapp darunter versteckt, neben der Straße ein 2,5 m breiter
   // Randstreifen genau auf Kantenhöhe (man kommt leicht wieder auf die Straße), danach Böschung über fall Meter zur Grundhöhe
   carve(x, z, cell) {

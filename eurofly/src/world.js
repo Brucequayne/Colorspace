@@ -14,7 +14,8 @@ import { Bauten } from "ef/bauten.js";   // Gebäude-Pinsel (seit v0.15)
 import { analyse, normAirport, airportOut, inPoly } from "ef/airport.js";   // Flughäfen (seit v0.16)
 import { Stadt } from "ef/stadt.js";
 import { Wasser } from "ef/wasser.js";   // Wasserspiegel (seit v0.17.6)   // kosmetische Städte (seit v0.17)
-import { buildJunctions, junctionMeshes, jQuery, jCarve, jDist } from "ef/junction.js";
+import { istRollfeld } from "ef/rollfeld.js";
+import { buildJunctions, junctionMeshes, jQuery, jCarve, jDist, jRand } from "ef/junction.js";
 
 // Haftung (mu) und Rollwiderstand je Untergrund. Reihenfolge wie LAYERS in terrain.js
 const SURF = [[0.62, 0.05], [0.58, 0.05], [0.55, 0.06], [0.58, 0.06], [0.6, 0.04], [0.45, 0.09], [0.85, 0.02], [0.35, 0.05], [0.6, 0.06]];
@@ -120,6 +121,8 @@ export class World {
   }
   // Abstand zur nächsten Fahrbahnkante (negativ = auf der Fahrbahn), Infinity wenn keine Straße in der Nähe
   // seit v0.19.8: hinter dem Straßenende zählt der Abstand zum Ende, in Kreuzungen der Abstand zur Kreuzungsfläche
+  /* nur Flughafen-Flächen (Piste, Rollweg, Parkplatz): dort steht nie Gras, auch kein frei gemaltes (v0.39.2) */
+  feldDist(x, z) { let d = Infinity; for (const J of this.junctions) if (J.feld) d = Math.min(d, jDist(J, x, z)); for (const r of this.roads) { if (!istRollfeld(r)) continue; const q = r.nearest(x, z); if (!q || q.over > 0 || q.br || (r.jz.length && r.inZone(q.dist))) continue; d = Math.min(d, Math.abs(q.d) - q.w / 2); } return d; }
   roadDist(x, z) {
     let d = Infinity;
     for (const r of this.roads) { if (r.S.length < 2) continue; const q = r.nearest(x, z); if (!q || (r.jz.length && r.inZone(q.dist))) continue; const lat = Math.abs(q.d) - q.w / 2 - q.walk; d = Math.min(d, q.over > 0 ? Math.hypot(Math.max(0, lat), q.over) : lat); }
@@ -138,7 +141,9 @@ export class World {
     }
     for (const J of this.junctions) { const q = jQuery(J, x, z); if (!q || q.h <= th - 0.6 || (y != null && y < q.h - 1.6)) continue; if (!r || q.h > r.h) r = q; }   // Kreuzungen (seit v0.19.8)
     if (r) { o.h = r.h; o.n = r.n; o.mu = r.kind === "curb" ? 1.22 : 1.35; o.rr = 0.013; o.kind = r.kind; return o; }   // Asphalt seit v0.11 35 % griffiger
-    o.h = th; o.n = this.terrain.normalAt(x, z, this.n); const L = this.terrain.layerAt(x, z); o.mu = SURF[L][0]; o.rr = SURF[L][1]; o.kind = "terrain"; return o;
+    o.h = th; o.n = this.terrain.normalAt(x, z, this.n);
+    { let R = null; for (const rd of this.roads) { if (rd.S.length < 2) continue; const k = rd.saum(); if (k && (!R || k.s < R.s)) R = k; } for (const J of this.junctions) { const k = jRand(J, x, z); if (k && (!R || k.s < R.s)) R = k; } if (R && Math.abs(R.h - th) < 0.8 && (y == null || y > R.h - 1.6)) o.h = lerp(R.h, th, smooth(R.s / 1.5)); }   /* weicher Rand (v0.39.2) */
+    const L = this.terrain.layerAt(x, z); o.mu = SURF[L][0]; o.rr = SURF[L][1]; o.kind = "terrain"; return o;
   }
   setEnv(o) { Object.assign(this.env, o || {}); this.engine.setEnv({ time: this.env.time, fog: this.env.fog, view: this.env.view }); this.water.set(this.env); this.terrain.waterU.value = this.env.wOn ? +this.env.wY || 0 : -1e9; }
   // Nach Änderungen an der Straße: Netz, Gelände-Einbettung, Pflanzen auf der Straße entfernen
@@ -228,7 +233,7 @@ export class World {
     this.setHouses(o.houses || []);
     this.setRoads(o.roads && o.roads.length ? o.roads : [o.road || { pts: [] }]);
     this.race = normRace(o.race); this.airports = (o.airports || []).map(normAirport); this.stadt.fromJSON(o.stadt);
-    this.bauten.fromJSON(o.bauten); this.veg.fromJSON(o.veg, { keepInst: !!(opt && opt.keepVeg), noRefresh: true }); this.objs.fromJSON(o.objs); this.rebuildAll(); return true;
+    this.bauten.fromJSON(o.bauten); this.veg.fromJSON(o.veg, { keepInst: !!(opt && opt.keepVeg), noRefresh: true }); this.objs.fromJSON(o.objs); this.rebuildAll(); this.veg.clearRoad(null, true); return true;
   }
   // Gelände neu anlegen, wenn sich die Map-Größe ändert (seit v0.17.1). Alles andere greift immer über world.terrain zu.
   get tiled() { return this.terrain instanceof Welt; }

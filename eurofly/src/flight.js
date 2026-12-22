@@ -204,6 +204,8 @@ export class Flight {
       const A = (T["A" + i] || (T["A" + i] = v3())).set(Lg.A[0], Lg.A[1], Lg.A[2]).applyQuaternion(q).add(p);
       const gr = this.world.ground(A.x, A.z, T.g || (T.g = {}), A.y), n = (T.n || (T.n = v3())).set(gr.n ? gr.n.x : 0, gr.n ? gr.n.y : 1, gr.n ? gr.n.z : 0);
       const dn = u.dot(n); if (dn < 0.25) { S.c = 0; S.cd = 0; return; }
+      /* Kantenschutz (v0.39.2): rollt ein Rad schon, darf der Boden unter ihm nur so schnell steigen, wie es der Hang vorgibt, plus 1,2 m/s. Eine Stufe wird so ein Huppel statt eines Schlags, der das Bein abreißt */
+      if (was && S.bh != null) { const soll = S.bh + Math.max(0, -(n.x * v.x + n.z * v.z) / Math.max(0.3, n.y)) * dt + 1.2 * dt; if (gr.h > soll && gr.h - soll < 0.7) gr.h = soll; } S.bh = gr.h;
       const erde = gr.kind === "terrain"; if (!erde && S.tief) { S.tief = Math.max(0, S.tief - dt * 1.5); S.ein = S.tief * S.rT; }   /* wieder fester Boden */
       const sG = (A.y - gr.h + (S.ein || 0)) * n.y / dn, Lt = sG - Lg.R / dn, cc = Lg.Lr - Lt;
       if (cc <= 0) { S.cd = 0; S.c = 0; if (S.tief) { S.tief = Math.max(0, S.tief - dt * 1.5); S.ein = S.tief * S.rT; } return; }

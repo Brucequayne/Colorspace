@@ -1,15 +1,16 @@
 // ===== bauten.js · Gebäude aus Noahs Blender-Assets (.glb) zum Pinseln (seit v0.15) =====
-// Stile = Häuser-Pakete (bisher „Häuser Europäisch“). Neue Stile: Dateien nach eurofly/assets/haeuser/<stil>/ legen und unten in STILE eintragen.
+// Stile = Häuser-Pakete („Häuser Europäisch“ seit v0.39.2 mit Haupt- und Fern-Modell, siehe euhaus.js). Neue Stile: Dateien nach eurofly/assets/haeuser/<stil>/ legen und unten in STILE eintragen.
 // Jedes Haus wird beim Laden zu EINER Geometrie mit Farben je Punkt (aus den Material-Farben) zusammengefasst und dann mit Instancing
 // gezeichnet: alle Kopien eines Haus-Typs = ein Zeichenaufruf. So gehen tausende Häuser.
 // In der Map: world.bauten.l = [[typ, x, z, drehung°, maßstab], …] (Export als Feld „bauten“). Höhe = tiefste Ecke des Grundrisses im Gelände
 // (Haus steckt am Hang etwas im Boden statt zu schweben). Kollision: Grundriss als gedrehtes Rechteck (+ Abstand), Raster-Suche je 50 m.
 import * as THREE from "three";
 import { L2, PR } from "ef/core.js";
+import { EU, EU_ALT, EU_DATEI, EU_MASS, euLod, euPasst } from "ef/euhaus.js";
 
 const BASIS = "eurofly/assets/haeuser/";
 export const STILE = [
-  { id: "europa", n: L2("Häuser Europäisch", "European houses"), dir: "europa/", typen: [1, 2, 3, 4, 5, 6, 7, 8, 10].map((k) => ({ id: "eu" + k, n: L2("Haus " + k, "House " + k), file: "EuroFly_Haus_Europe_" + k + ".glb" })) },
+  { id: "europa", n: L2("Häuser Europäisch", "European houses"), dir: "europa/", haus: true, typen: EU.map((_, i) => ({ id: "en" + (i + 1), n: L2("Haus " + (i + 1), "House " + (i + 1)), file: "Haeuser_Europa.glb" })) },   /* seit v0.39.2: 13 Häuser mit Fern-Modell, siehe euhaus.js */
   /* Büros (seit v0.25): Modelle mit Vertexfarben und Texturen, mehrere Materialien je Modell (teile: true → glbTeile statt glbLesen) */
   { id: "buero", n: L2("Büros", "Offices"), dir: "buero/", teile: true, typen: Array.from({ length: 20 }, (_, i) => i + 1).map((k) => ({ id: "bu" + k, n: L2("Büro " + k, "Office " + k), file: "Buero_" + (k < 10 ? "0" : "") + k + ".glb" })) }
 ];
@@ -17,7 +18,11 @@ export const STILE = [
 export const LOD_NAH = 6000, LOD_AUS = 16000;   /* Objekte */
 export const BUERO_NAH = 10000, BUERO_AUS = 24000;   /* Büros (seit v0.25.4) */
 const BUERO_LOD = {"1":{"b":[-10.3,10.3,77.8,-8.6,10.3],"f":"#EBEBEB"},"2":{"b":[-10.3,13.7,52.2,-6.9,15.4],"f":"#ECECEC"},"3":{"b":[-10.3,13.7,39.4,-6.9,15.4],"f":"#ECECEC"},"4":{"b":[-10.3,13.7,26.6,-13.7,15.4],"f":"#ECECEC"},"5":{"b":[-10.3,10.3,29.8,-13.7,15.4],"f":"#ECECEC"},"6":{"b":[-10.3,10.3,61.8,-13.7,15.4],"f":"#EBEBEB"},"7":{"b":[-10.3,10.3,42.6,-8.6,10.3],"f":"#EAEAEA"},"8":{"b":[-10.3,10.3,36.2,-8.6,10.3],"f":"#EAEAEA"},"9":{"b":[-12.0,12.0,29.8,-8.6,10.3],"f":"#77736C"},"10":{"b":[-12.0,12.0,84.2,-8.6,10.3],"f":"#EAEAEA"},"11":{"b":[-12.1,12.1,45.24,-9.1,10.8],"f":"#6F8494"},"12":{"b":[-6.1,6.1,52.64,-9.1,10.8],"f":"#6C8495"},"13":{"b":[-7.6,7.6,52.04,-24.1,25.8],"f":"#6E8494"},"14":{"b":[-15.1,15.1,38.44,-15.1,16.8],"f":"#718391"},"15":{"b":[-15.1,15.1,29.48,-15.1,16.8],"f":"#708391"},"16":{"b":[-15.1,15.1,28.24,-13.6,15.3],"f":"#72838F"},"17":{"b":[-15.1,15.1,110.55,-13.6,15.3],"f":"#6D8494"},"18":{"b":[-10.6,13.56,72.44,-13.6,15.3],"f":"#6F8392"},"19":{"b":[-32.3,32.3,330.8,-27.7,29.4],"f":"#6B7176"},"20":{"b":[-36.9,36.9,303.5,-30.0,31.7],"f":"#6A7075"}};
-export const TYPEN = {}; STILE.forEach((S) => S.typen.forEach((T) => { T.stil = S.id; T.teile = !!S.teile; T.url = BASIS + S.dir + T.file; TYPEN[T.id] = T; }));
+/* v0.39.2: bis HAUS_NAH das Hauptmodell (höchstens etwa HAUS_MAX Häuser, in dichten Städten wird der Umkreis kleiner), bis HAUS_MITTE das Fern-Modell mit Fenstern, darüber das schlichte Fern-Modell */
+export const HAUS_NAH = 650, HAUS_MITTE = 1100, HAUS_MAX = 420;
+export const TYPEN = {}; STILE.forEach((S) => S.typen.forEach((T) => { T.stil = S.id; T.teile = !!S.teile; T.url = BASIS + S.dir + T.file; T.haus = !!S.haus; TYPEN[T.id] = T; }));
+/* alte Haus-Typen aus gespeicherten Maps: bleiben gültig, werden mit den neuen Häusern gezeichnet */
+Object.keys(EU_ALT).forEach((id) => { TYPEN[id] = { id: id, stil: "europa", haus: true, alt: true }; });
 
 // ---------- .glb lesen (ohne Zusatz-Bibliothek): Knoten mit Drehung/Verschiebung/Maßstab, Dreiecke, Normalen, Material-Grundfarbe ----------
 function glbDaten(buf) {
@@ -25,9 +30,9 @@ function glbDaten(buf) {
   let off = 12, json = null, bin = null;
   while (off < buf.byteLength) { const len = dv.getUint32(off, true), typ = dv.getUint32(off + 4, true); if (typ === 0x4E4F534A) json = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, off + 8, len))); else if (typ === 0x004E4942) bin = buf.slice(off + 8, off + 8 + len); off += 8 + len; }
   const J = json, acc = (i) => {
-    const a = J.accessors[i], bv = J.bufferViews[a.bufferView], n = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[a.type], C = { 5126: Float32Array, 5125: Uint32Array, 5123: Uint16Array, 5121: Uint8Array }[a.componentType];
+    const a = J.accessors[i], bv = J.bufferViews[a.bufferView], n = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[a.type], C = { 5126: Float32Array, 5125: Uint32Array, 5123: Uint16Array, 5122: Int16Array, 5121: Uint8Array, 5120: Int8Array }[a.componentType], teiler = a.normalized ? { 5123: 65535, 5122: 32767, 5121: 255, 5120: 127 }[a.componentType] || 1 : 1;
     const stride = bv.byteStride ? bv.byteStride / C.BYTES_PER_ELEMENT : n, src = new C(bin, (bv.byteOffset || 0) + (a.byteOffset || 0), (a.count - 1) * stride + n), out = new Float32Array(a.count * n);
-    for (let k = 0; k < a.count; k++) for (let j = 0; j < n; j++) out[k * n + j] = src[k * stride + j];
+    for (let k = 0; k < a.count; k++) for (let j = 0; j < n; j++) out[k * n + j] = src[k * stride + j] / teiler;
     return out;
   };
   return { J, bin, acc };
@@ -121,8 +126,9 @@ export function geoPutzen(g) {
 }
 // Mehrteilige Modelle (Büros, seit v0.25): ein Teil je Material, Farbe = Vertexfarbe (COLOR_0) × Materialfarbe, UVs und eingebettete Textur (jpg/png) bleiben erhalten.
 // Rückgabe: { teile: [{ geo, rau, met, glas, zwei, bild: { bytes, mime } | null }] } (Bilder werden in typLaden entschlüsselt)
-export function glbTeile(buf) {
-  const { J, bin, acc } = glbDaten(buf), per = new Map(), P = new THREE.Vector3(), N = new THREE.Vector3(), nm = new THREE.Matrix3();
+/* nur (v0.39.2): bei einer Datei mit mehreren Modellen nur dieser Wurzelknoten; buf darf dann auch das Ergebnis von glbDaten sein */
+export function glbTeile(buf, nur) {
+  const { J, bin, acc } = buf.J ? buf : glbDaten(buf), per = new Map(), P = new THREE.Vector3(), N = new THREE.Vector3(), nm = new THREE.Matrix3();
   const bild = (ti) => {
     if (ti == null || !J.textures || !J.textures[ti]) return null; const im = J.images && J.images[J.textures[ti].source]; if (!im || im.bufferView == null) return null;
     const bv = J.bufferViews[im.bufferView]; return { bytes: new Uint8Array(bin, bv.byteOffset || 0, bv.byteLength), mime: im.mimeType || "image/jpeg" };
@@ -147,7 +153,7 @@ export function glbTeile(buf) {
     (nd.children || []).forEach((c) => knoten(c, M));
   };
   const sc = J.scenes ? J.scenes[J.scene || 0] : { nodes: J.nodes.map((_, i) => i) };
-  sc.nodes.forEach((ni) => knoten(ni, new THREE.Matrix4()));
+  (nur == null ? sc.nodes : [sc.nodes[nur]]).forEach((ni) => knoten(ni, new THREE.Matrix4()));
   const teile = [];
   per.forEach((T) => {
     if (!T.pos.length) return; const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(T.pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(T.col, 3));
@@ -172,14 +178,29 @@ function matFuer(T, tex) {
   return (MATC[k] = new THREE.MeshStandardMaterial({ vertexColors: true, map: tex || null, roughness: T.glas ? Math.max(T.rau, 0.28) : Math.max(T.rau, 0.45), metalness: T.glas ? 0 : Math.min(T.met, 0.15), side: T.zwei ? THREE.DoubleSide : THREE.FrontSide }));
 }
 // Fertiges mehrteiliges Modell (seit v0.25.1 auch für Objekte): glbTeile + Texturen entschlüsseln + geteilte Materialien → Promise { teile: [{ geo, mat }], bb }
-export function glbFertig(buf) {
-  const R = glbTeile(buf), bb = new THREE.Box3(); R.teile.forEach((q) => bb.union(q.geo.boundingBox));
-  return Promise.all(R.teile.map((q) => (q.bild ? texFuer(q.bild) : Promise.resolve(null)).then((tex) => ({ geo: q.geo, mat: matFuer(q, tex) })))).then((teile) => ({ teile: teile, bb: bb }));
+export function glbFertig(buf, nur) {
+  const R = glbTeile(buf, nur), bb = new THREE.Box3(); R.teile.forEach((q) => bb.union(q.geo.boundingBox));
+  return Promise.all(R.teile.map((q) => (q.bild ? texFuer(q.bild) : Promise.resolve(null)).then((tex) => ({ geo: q.geo, mat: matFuer(q, tex), glas: q.glas })))).then((teile) => ({ teile: teile, bb: bb }));
 }
 const GEO = {}, LADEN = {};
 /* Typen mit Fern-Quader (teile: true) sind sofort mit Maßen da (Stellen, Kollision, Pinsel); das Modell lädt erst, wenn ein Gebäude näher als LOD_NAH kommt */
 STILE.forEach((S) => { if (S.teile) S.typen.forEach((T, i) => { const D = BUERO_LOD[i + 1]; if (!D) return; const b = D.b; T.farbe = D.f; GEO[T.id] = { teile: null, hx: (b[1] - b[0]) / 2, hz: (b[4] - b[3]) / 2, cx: (b[1] + b[0]) / 2, cz: (b[4] + b[3]) / 2, h: b[2] }; }); });
+/* Häuser: Maße sofort bekannt, Fern-Modell wird gerechnet; die Hauptmodelle lädt hausLaden() einmal, sobald ein Haus in die Nähe kommt */
+EU.forEach((H, i) => { const m = EU_MASS; GEO["en" + (i + 1)] = { teile: null, hx: (H.b[1] - H.b[0]) / 2 * m, hz: (H.b[4] - H.b[3]) / 2 * m, cx: 0, cz: 0, h: H.b[2] * m }; });
+let HAUS = null, HAUSW = null; const HLOD = [];
+/* Zwischenstufe: Fern-Modell + die Glasscheiben des Hauptmodells, 24 cm nach außen auf die Wand gesetzt (rund 270 Dreiecke) */
+const HMIT = [];
+function hausMitte(i) {
+  if (HMIT[i]) return HMIT[i]; const L = hausLod(i), P = Array.from(L.attributes.position.array), N = Array.from(L.attributes.normal.array), C = Array.from(L.attributes.color.array);
+  HAUS[i].teile.filter((q) => q.glas).forEach((q) => { const g = q.geo, p = g.attributes.position.array, n = g.attributes.normal.array, c = g.attributes.color.array; for (let k = 0; k < p.length; k += 3) { P.push(p[k] + n[k] * 0.24, p[k + 1], p[k + 2] + n[k + 2] * 0.24); N.push(n[k], n[k + 1], n[k + 2]); C.push(c[k], c[k + 1], c[k + 2]); } });
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3)); return (HMIT[i] = [{ geo: g, mat: MAT }]);
+}
+const hausLod = (i) => HLOD[i] || (HLOD[i] = euLod(i));
+export function hausLaden() {
+  return HAUSW || (HAUSW = fetch(BASIS + EU_DATEI + (PR.stamp ? "?v=" + PR.stamp : "")).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((b) => { const D = glbDaten(b); return Promise.all(EU.map((_, i) => glbFertig(D, i))); }).then((L) => (HAUS = L)).catch((e) => { console.warn("Häuser nicht geladen", e); return null; }));
+}
 export function typLaden(id) {
+  if (TYPEN[id] && TYPEN[id].haus) return Promise.resolve(GEO[id] || null);
   if (LADEN[id]) return LADEN[id]; const T = TYPEN[id]; if (!T) return Promise.resolve(null);
   return (LADEN[id] = fetch(T.url + (PR.stamp ? "?v=" + PR.stamp : "")).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((b) => {
     const info = (bb, teile) => (GEO[id] = { teile: teile, hx: (bb.max.x - bb.min.x) / 2, hz: (bb.max.z - bb.min.z) / 2, cx: (bb.max.x + bb.min.x) / 2, cz: (bb.max.z + bb.min.z) / 2, h: bb.max.y });
@@ -199,9 +220,13 @@ let ENR = 0;
    gestellt, und Blöcke außerhalb des Bildes zeichnet die Grafikkarte gar nicht. Büros (wenige, aber große Modelle mit LOD) bleiben eine Gruppe je Typ.
    Das Suchraster hält die Einträge selbst statt ihrer Nummern. Eintrag e = [typ, x, z, drehung, maßstab], e.y = gemerkte Bodenhöhe, e.nr = Kennung. */
 export class Bauten {
-  constructor(world) { this.world = world; this.l = []; this.group = new THREE.Group(); world.engine.scene.add(this.group); this.gr = new Map(); this.schmutz = new Set(); this.lodN = 0; this.grid = new Map(); this.ver = 0; this.vm = 0; this.sv = new Set(); this.nah = BUERO_NAH; this.sicht = 1e9; this.warten = new Set(); }
+  constructor(world) { this.world = world; this.l = []; this.group = new THREE.Group(); world.engine.scene.add(this.group); this.gr = new Map(); this.schmutz = new Set(); this.lodN = 0; this.grid = new Map(); this.ver = 0; this.vm = 0; this.sv = new Set(); this.nah = BUERO_NAH; this.sicht = 1e9; this.warten = new Set(); this.hausNah = HAUS_NAH; this.nahR = HAUS_NAH; this.det = [[], []]; this.detNeu = new Set(); }
+  /* Haus auf seinem Platz (gemerkt am Eintrag), null bei Büros */
+  haus(e) { const T = TYPEN[e[0]]; return T && T.haus ? e.f || (e.f = euPasst(e)) : null; }
+  hoch(e) { const F = this.haus(e), G = GEO[e[0]]; return F ? F.h : (G && G.h ? G.h : 8) * (e[4] || 1); }
   // Grundriss eines Eintrags: Mitte, halbe Seiten (mit Maßstab), Richtung
   box(e, gap) {
+    const F = this.haus(e); if (F) { const a = F.a * DEG, g = (gap || 0) / 2; return { x: e[1], z: e[2], hx: F.hx + g, hz: F.hz + g, c: Math.cos(a), s: Math.sin(a) }; }
     const G = GEO[e[0]] || { hx: 5, hz: 5, cx: 0, cz: 0 }, s = e[4] || 1, a = (e[3] || 0) * DEG, c = Math.cos(a), si = Math.sin(a), g = (gap || 0) / 2;
     return { x: e[1] + (G.cx * c + G.cz * si) * s, z: e[2] + (-G.cx * si + G.cz * c) * s, hx: G.hx * s + g, hz: G.hz * s + g, c: c, s: si };
   }
@@ -227,19 +252,19 @@ export class Bauten {
   // Steht (x, z) in einem Haus? (Vegetation, Flugzeug)
   belegt(x, z, rand, y) {
     const a = this.grid.get(zk(Math.floor(x / ZELLE), Math.floor(z / ZELLE))); if (!a) return false;
-    for (const e of a) { const b = this.box(e, (rand || 0) * 2), dx = x - b.x, dz = z - b.z, u = dx * b.c - dz * b.s, v = dx * b.s + dz * b.c; if (Math.abs(u) <= b.hx && Math.abs(v) <= b.hz) { if (y == null) return true; const G = GEO[e[0]]; if (G && y < this.hoehe(e) + G.h * (e[4] || 1)) return true; } }
+    for (const e of a) { const b = this.box(e, (rand || 0) * 2), dx = x - b.x, dz = z - b.z, u = dx * b.c - dz * b.s, v = dx * b.s + dz * b.c; if (Math.abs(u) <= b.hx && Math.abs(v) <= b.hz) { if (y == null) return true; if (y < this.hoehe(e) + this.hoch(e)) return true; } }
     return false;
   }
   /* Kästen im Umkreis R für das Schadensmodell (v0.35): gedrehte Rechtecke mit Boden- und Dachhöhe. Achse u = (c, −s), v = (s, c) wie in belegt() */
   kaesten(x, z, R, cb) {
     const x0 = Math.floor((x - R) / ZELLE), x1 = Math.floor((x + R) / ZELLE), z0 = Math.floor((z - R) / ZELLE), z1 = Math.floor((z + R) / ZELLE), seen = new Set();
-    for (let i = x0; i <= x1; i++) for (let j = z0; j <= z1; j++) { const a = this.grid.get(zk(i, j)); if (!a) continue; for (const e of a) { if (seen.has(e)) continue; seen.add(e); const b = this.box(e), G = GEO[e[0]], y0 = this.hoehe(e); cb({ id: "b" + (e.nr || (e.nr = ++ENR)), x: b.x, z: b.z, c: b.c, s: b.s, u0: -b.hx, u1: b.hx, v0: -b.hz, v1: b.hz, y0: y0 - 2, y1: y0 + (G && G.h ? G.h : 8) * (e[4] || 1) }); } }
+    for (let i = x0; i <= x1; i++) for (let j = z0; j <= z1; j++) { const a = this.grid.get(zk(i, j)); if (!a) continue; for (const e of a) { if (seen.has(e)) continue; seen.add(e); const b = this.box(e), y0 = this.hoehe(e); cb({ id: "b" + (e.nr || (e.nr = ++ENR)), x: b.x, z: b.z, c: b.c, s: b.s, u0: -b.hx, u1: b.hx, v0: -b.hz, v1: b.hz, y0: y0 - 2, y1: y0 + this.hoch(e) }); } }
   }
   hoehe(e) { if (e.y != null) return e.y; const b = this.box(e), T = this.world.terrain; let h = Infinity; [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach((q) => { const x = b.x + q[0] * b.hx * b.c + q[1] * b.hz * b.s, z = b.z - q[0] * b.hx * b.s + q[1] * b.hz * b.c; h = Math.min(h, T.heightAt(x, z)); }); return (e.y = h); }
   // ---------- Gruppen ----------
   gruppe(e, neu) {
-    const T = TYPEN[e[0]], b = T && T.teile ? -1 : blk(e[1], e[2]), k = e[0] + "|" + b; let g = this.gr.get(k);
-    if (!g && neu) this.gr.set(k, (g = { k: k, id: e[0], b: b, L: [], ab: 0, ms: null, cube: null, cx: (Math.floor(e[1] / BLOCK) + 0.5) * BLOCK, cz: (Math.floor(e[2] / BLOCK) + 0.5) * BLOCK })); return g;
+    const T = TYPEN[e[0]], F = this.haus(e), id = F ? "h" + F.i : e[0], b = T && T.teile ? -1 : blk(e[1], e[2]), k = id + "|" + b; let g = this.gr.get(k);
+    if (!g && neu) this.gr.set(k, (g = { k: k, id: id, h: F ? F.i : -1, b: b, L: [], ab: 0, ms: null, cube: null, cx: (Math.floor(e[1] / BLOCK) + 0.5) * BLOCK, cz: (Math.floor(e[2] / BLOCK) + 0.5) * BLOCK })); return g;
   }
   rein(e) { const g = this.gruppe(e, true); g.ab = Math.min(g.ab, g.L.length); g.L.push(e); this.schmutz.add(g); this.rasterDazu(e); this.sv.add(blk(e[1], e[2])); }
   raus(E) { const gs = new Map(); E.forEach((e) => { this.rasterWeg(e); this.sv.add(blk(e[1], e[2])); const g = this.gruppe(e); if (g) { let S = gs.get(g); if (!S) gs.set(g, (S = new Set())); S.add(e); } }); gs.forEach((S, g) => { g.L = g.L.filter((e) => !S.has(e)); g.ab = 0; this.schmutz.add(g); }); }
@@ -257,12 +282,50 @@ export class Bauten {
   alleNeu() { this.l.forEach((e) => { e.y = null; }); this.gr.forEach((g) => { g.ab = 0; this.schmutz.add(g); }); }
   set dirty(v) { if (v) this.alleNeu(); }
   get dirty() { return this.schmutz.size > 0; }
-  mWeg(g) { if (g.ms) { g.ms.forEach((m) => { this.group.remove(m); m.dispose(); }); g.ms = null; } if (g.cube) { this.group.remove(g.cube); g.cube.dispose(); g.cube = null; } g.D = null; }
+  // ---------- Häuser (v0.39.2) ----------
+  /* Gruppe = ein Haus-Modell in einem Block. Fern-Modell: ein Netz je Gruppe. Nahe Häuser (Zwischenstufe und Hauptmodell): je Modell ein Satz Netze für alle zusammen */
+  hausNeu(g) {
+    const L = g.L, n = L.length; if (g.nahN) this.detNeu.add(g.h);
+    if (!n) { if (g.lod) { this.group.remove(g.lod); g.lod.dispose(); g.lod = null; } g.D = null; this.gr.delete(g.k); return; }
+    const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), B = new THREE.Box3(), D = { n: n, m: new Float32Array(n * 16), p: new Float32Array(n * 3), st: new Uint8Array(n) };
+    L.forEach((e, i) => { const F = this.haus(e), a = F.a * DEG, c = Math.cos(a), s = Math.sin(a), y = this.hoehe(e) - 0.05; Q.setFromAxisAngle(Y, a); V.set(e[1] - (F.cx * c + F.cz * s), y, e[2] - (-F.cx * s + F.cz * c)); S.set(F.sx, F.sy, F.sz); M.compose(V, Q, S).toArray(D.m, i * 16); D.p[i * 3] = e[1]; D.p[i * 3 + 1] = y; D.p[i * 3 + 2] = e[2]; B.expandByPoint(V); });
+    g.D = D; g.kasten = B;
+    if (g.lod && g.lod.instanceMatrix.count < n) { this.group.remove(g.lod); g.lod.dispose(); g.lod = null; }
+    if (!g.lod) { const m = g.lod = new THREE.InstancedMesh(hausLod(g.h), MAT, Math.ceil(n * 1.3) + 8); m.castShadow = true; m.receiveShadow = true; this.group.add(m); }
+    const sp = g.lod.boundingSphere || (g.lod.boundingSphere = new THREE.Sphere()); B.getBoundingSphere(sp); sp.radius += 40; this.hausTeilen(g, true);
+  }
+  /* Häuser dieser Gruppe verteilen: st 0 = fern, 1 = Zwischenstufe, 2 = Hauptmodell (4 % Hysterese, damit nichts hin und her springt) */
+  hausTeilen(g, force) {
+    const D = g.D; if (!D) return; const cam = this.world.engine.camera.position, R2 = Math.min(this.nahR, this.hausNah), R1 = HAUS_MITTE, B = g.kasten, dx = Math.max(0, B.min.x - cam.x, cam.x - B.max.x), dz = Math.max(0, B.min.z - cam.z, cam.z - B.max.z), fern = dx * dx + dz * dz > R1 * R1 * 1.1;
+    if (fern && !g.nahN && !force) return; let chg = !!force, nah = 0;
+    if (!fern && !HAUS) hausLaden();
+    for (let i = 0; i < D.n; i++) {
+      let k = 0; if (!fern && HAUS) { const x = cam.x - D.p[i * 3], y = cam.y - D.p[i * 3 + 1], z = cam.z - D.p[i * 3 + 2], d = Math.sqrt(x * x + y * y + z * z), a = D.st[i]; k = d < R2 * (a === 2 ? 1.04 : 1) ? 2 : d < R1 * (a ? 1.04 : 1) ? 1 : 0; }
+      if (k !== D.st[i]) { D.st[i] = k; chg = true; } if (k) nah++;
+    }
+    if (!chg) return; if (nah || g.nahN) this.detNeu.add(g.h); g.nahN = nah;
+    const A = g.lod.instanceMatrix; let o = 0; for (let i = 0; i < D.n; i++) if (!D.st[i]) A.array.set(D.m.subarray(i * 16, i * 16 + 16), o++ * 16); g.lod.count = o; A.needsUpdate = true;
+  }
+  /* nahe Häuser neu stellen, wo sich etwas geändert hat; danach den Umkreis der Hauptmodelle an die Dichte anpassen */
+  hausNahe() {
+    if (!HAUS) return; if (this.detNeu.size) { const nr = this.detNeu; this.detNeu = new Set(); const V = new THREE.Vector3();
+      nr.forEach((h) => { const G = []; this.gr.forEach((g) => { if (g.h === h && g.nahN) G.push(g); });
+        [1, 2].forEach((st) => {
+          const T = this.det[st - 1]; let n = 0; G.forEach((g) => { for (let i = 0; i < g.D.n; i++) if (g.D.st[i] === st) n++; }); let d = T[h];
+          if (d && d.cap < n) { d.ms.forEach((m) => { this.group.remove(m); m.dispose(); }); d = T[h] = null; }
+          if (!d) { if (!n) return; const cap = Math.ceil(n * 1.5) + 16, A = new THREE.InstancedBufferAttribute(new Float32Array(cap * 16), 16); A.setUsage(THREE.DynamicDrawUsage); d = T[h] = { cap: cap, A: A, ms: (st === 2 ? HAUS[h].teile : hausMitte(h)).map((q) => { const m = new THREE.InstancedMesh(q.geo, q.mat, 0); m.instanceMatrix = A; m.castShadow = true; m.receiveShadow = true; m.boundingSphere = new THREE.Sphere(); this.group.add(m); return m; }) }; }
+          let o = 0; const B = new THREE.Box3(); G.forEach((g) => { const D = g.D; for (let i = 0; i < D.n; i++) if (D.st[i] === st) { d.A.array.set(D.m.subarray(i * 16, i * 16 + 16), o++ * 16); B.expandByPoint(V.set(D.p[i * 3], D.p[i * 3 + 1], D.p[i * 3 + 2])); } });
+          d.n = o; d.A.needsUpdate = true; d.ms.forEach((m) => { m.count = o; m.visible = o > 0; if (o) { B.getBoundingSphere(m.boundingSphere); m.boundingSphere.radius += 40; } });
+        }); }); }
+    const N = this.det[1].reduce((a, d) => a + (d ? d.n || 0 : 0), 0); if (N > HAUS_MAX) this.nahR = Math.max(120, this.nahR * Math.max(0.6, Math.sqrt(HAUS_MAX * 0.9 / N))); else if (N < HAUS_MAX * 0.7 && this.nahR < this.hausNah) this.nahR = Math.min(this.hausNah, this.nahR * 1.06);
+  }
+  mWeg(g) { if (g.lod) { this.group.remove(g.lod); g.lod.dispose(); g.lod = null; if (g.nahN) this.detNeu.add(g.h); g.nahN = 0; } if (g.ms) { g.ms.forEach((m) => { this.group.remove(m); m.dispose(); }); g.ms = null; } if (g.cube) { this.group.remove(g.cube); g.cube.dispose(); g.cube = null; } g.D = null; }
   /* geänderte Gruppen neu stellen */
   neu() {
     const M = new THREE.Matrix4(), C = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), I = new THREE.Quaternion();
     this.schmutz.forEach((g) => {
       const T = TYPEN[g.id], G = GEO[g.id], L = g.L, n = L.length;
+      if (g.h >= 0) { this.hausNeu(g); return; }
       if (!n) { this.mWeg(g); this.gr.delete(g.k); return; } if (!T) return;
       if (!G) { if (!this.warten.has(g.id)) { this.warten.add(g.id); typLaden(g.id).then(() => { this.warten.delete(g.id); if (!GEO[g.id]) return; this.gr.forEach((q) => { if (q.id !== g.id) return; q.L.forEach((e) => { e.y = null; this.rasterWeg(e); this.rasterDazu(e); }); q.ab = 0; this.schmutz.add(q); }); }); } return; }
       const mat = (e) => { const s = e[4] || 1; Q.setFromAxisAngle(Y, (e[3] || 0) * DEG); V.set(e[1], this.hoehe(e) - 0.05, e[2]); S.set(s, s, s); return M.compose(V, Q, S); };
@@ -314,7 +377,7 @@ export class Bauten {
   update() {
     const t = performance.now(), cam = this.world.engine.camera.position;
     if (this.schmutz.size && t - (this.neuT || 0) > 60) { this.neuT = t; this.neu(); }
-    if (t - this.lodN > 250) { this.lodN = t; this.gr.forEach((g) => { if (g.b < 0) this.lodAn(g); else if (g.ms) { const v = Math.hypot(g.cx - cam.x, g.cz - cam.z) - BLOCK * 0.71 < this.sicht; g.ms.forEach((m) => { m.visible = v; }); } }); }
+    if (t - this.lodN > 250) { this.lodN = t; this.gr.forEach((g) => { if (g.h >= 0) { if (g.lod) g.lod.visible = g.lod.count > 0 && Math.hypot(g.cx - cam.x, g.cz - cam.z) - BLOCK * 0.71 < this.sicht; this.hausTeilen(g); } else if (g.b < 0) this.lodAn(g); else if (g.ms) { const v = Math.hypot(g.cx - cam.x, g.cz - cam.z) - BLOCK * 0.71 < this.sicht; g.ms.forEach((m) => { m.visible = v; }); } }); this.hausNahe(); }
   }
 }
 // Pinsel: pro Aufruf „versuche“ Plätze im Kreis. Drehung = Grundwinkel + zufällig 0/90/180/270°, Typ nach Gewichten, Größe zufällig min…max.

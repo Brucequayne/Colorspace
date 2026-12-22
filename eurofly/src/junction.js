@@ -7,6 +7,7 @@
 // Dieselbe Fläche liefert Physik (query), Gelände (carve: darunter versteckt, Ränder bündig) und Pflanzenabstand (dist).
 import * as THREE from "three";
 import { lerp, smooth } from "ef/core.js";
+import { istRollfeld, baueRollfeld, fQuery, fRand, fDist, fCarve } from "ef/rollfeld.js";
 import { TYPEN, GW, KH, KB, CW, RCOL, walkTex, gkey } from "ef/road.js";
 
 const TAU = Math.PI * 2;
@@ -278,6 +279,7 @@ function inPoly(P, x, z) { let c = false; for (let i = 0, j = P.length - 1; i < 
 const inBox = (J, x, z, m) => x > J.box[0] - m && x < J.box[2] + m && z > J.box[1] - m && z < J.box[3] + m;
 // Physik: { h, n, kind } oder null
 export function jQuery(J, x, z) {
+  if (J.feld) return fQuery(J, x, z);
   if (!inBox(J, x, z, 0)) return null;
   for (const t of J.walk) { const h = inTri(t, x, z); if (h != null) return { h: h, n: triN(t), kind: "walk", dist: 0, d: 0, br: false }; }
   for (const t of J.tris) { const h = inTri(t, x, z); if (h != null) return { h: h, n: triN(t), kind: "road", dist: 0, d: 0, br: false }; }
@@ -292,9 +294,11 @@ function edgeDist(J, x, z) {
   }
   return { d: bd, top: top };
 }
-export function jDist(J, x, z) { if (!inBox(J, x, z, 3)) return Infinity; if (inPoly(J.poly, x, z)) return -1; return edgeDist(J, x, z).d; }
+export const jRand = (J, x, z) => (J.feld ? fRand(J, x, z) : null);
+export function jDist(J, x, z) { if (J.feld) return fDist(J, x, z); if (!inBox(J, x, z, 3)) return Infinity; if (inPoly(J.poly, x, z)) return -1; return edgeDist(J, x, z).d; }
 // Gelände: drinnen 15 cm unter der Fläche, außen 2,5 m bündig mit der Kante, dann Böschung. Hinter den Schnittlinien gilt die Straße (null)
 export function jCarve(J, x, z) {
+  if (J.feld) return fCarve(J, x, z);
   const M = 2.5 + J.fall; if (!inBox(J, x, z, M)) return null;
   for (const c of J.cuts) { const vx = x - c.x, vz = z - c.z; if (vx * c.u.x + vz * c.u.z > 0 && Math.abs(vx * c.n.x + vz * c.n.z) < c.half + M) return null; }
   if (inPoly(J.poly, x, z)) { const q = jQuery(J, x, z); return { h: (q ? q.h - (q.kind === "walk" ? KH : 0) : J.yC) - 0.15, w: 1, inside: true }; }
@@ -306,7 +310,9 @@ export function jCarve(J, x, z) {
 export function buildJunctions(roads, mesh, wmesh) {
   roads.forEach((r) => { r.jz = []; r.jEnd = [false, false]; });
   // Kreuzungen, deren Bereiche sich auf einer Straße überschneiden (z. B. versetzte Einmündungen), werden eine Kreuzung
-  let nodes = findNodes(roads);
+  /* Flughafen-Streifen untereinander: rollfeld.js (seit v0.39.2). Hier nur noch Verbindungen, an denen eine normale Straße beteiligt ist */
+  const felder = baueRollfeld(roads);
+  let nodes = findNodes(roads).filter((n) => !n.ents.every((e) => istRollfeld(e.r)));
   const zones = (J) => J.arms.map((A) => [A.r, Math.min(A.pos, A.dc), Math.max(A.pos, A.dc)]);
   // Seit v0.16.1: Liegt die Überschneidung auf einem kurzen Verbindungsstück (die Straße endet in mindestens einer der beiden Kreuzungen,
   // z. B. Rollweg zwischen Piste und Parallel-Rollweg), werden die Kreuzungen nicht verschmolzen, sondern jede darf auf diesem Stück
@@ -335,8 +341,11 @@ export function buildJunctions(roads, mesh, wmesh) {
       A.r.jz.push([a, b]);
     });
   }
-  const g = mesh.geometry; g.setAttribute("position", new THREE.Float32BufferAttribute(G.P, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(G.Co, 3));
-  if (g.attributes.normal) g.deleteAttribute("normal"); if (G.P.length) g.computeVertexNormals(); g.computeBoundingSphere(); mesh.visible = G.P.length > 0;
+  /* alles in ein Netz: normale Kreuzungen (Normalen je Dreieck) und Rollfeld-Flächen (glatte Normalen aus dem Höhenraster) */
+  const g = mesh.geometry, tmp = new THREE.BufferGeometry(); tmp.setAttribute("position", new THREE.Float32BufferAttribute(G.P, 3)); if (G.P.length) tmp.computeVertexNormals();
+  const nz = G.P.length + felder.reduce((s, J) => s + J.netz.P.length, 0), P = new Float32Array(nz), N = new Float32Array(nz), Co = new Float32Array(nz); P.set(G.P); Co.set(G.Co); if (G.P.length) N.set(tmp.attributes.normal.array);
+  let o = G.P.length; felder.forEach((J) => { P.set(J.netz.P, o); N.set(J.netz.N, o); Co.set(J.netz.Co, o); o += J.netz.P.length; list.push(J); });
+  g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("color", new THREE.BufferAttribute(Co, 3)); g.setAttribute("normal", new THREE.BufferAttribute(N, 3)); g.computeBoundingSphere(); mesh.visible = nz > 0;
   const w = wmesh.geometry; w.clearGroups(); w.setAttribute("position", new THREE.Float32BufferAttribute(G.WP, 3)); w.setAttribute("uv", new THREE.Float32BufferAttribute(G.WU, 2));
   if (w.attributes.normal) w.deleteAttribute("normal"); if (G.WP.length) { w.addGroup(0, G.WP.length / 3, 1); w.computeVertexNormals(); } w.computeBoundingSphere(); wmesh.visible = G.WP.length > 0;
   return list;

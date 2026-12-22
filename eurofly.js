@@ -16,11 +16,13 @@
     "wasser.js",      // Wasserspiegel: Ebene mit einstellbarer Höhe, Farbe und Spiegelung (seit v0.17.6)
     "stadt.js",       // Kosmetische Städte: Straßenmuster (einzeln, Raster, Voronoi) und graue Stadtflächen (seit v0.17)
     "atc.js",         // Flughafen im Flug: Punkte, Info-Fenster, Landeerlaubnis (seit v0.16)
+    "rollfeld.js",    // Verbindungen von Pisten, Rollwegen, Parkplätzen als glatte Fläche (seit v0.39.2)
     "junction.js",    // Kreuzungen und Einmündungen
     "contrail.js",   // Kondensstreifen (seit v0.25.6)
     "replay.js",      // Aufnahme und Replay-Editor (seit v0.26)
     "styleui.js", "stilstd.js", "fernschatten.js", "wind.js", "effekte.js", "flugschatten.js", "minimap.js",     // Style Editor (seit v0.26)
     "veglod.js",      // Low-Detail-Modelle für Bäume und Steine (seit v0.15.5)
+    "euhaus.js",      // die 13 europäischen Häuser: Maße, Fern-Modelle, Zuordnung alter Plätze (seit v0.39.2)
     "bauten.js",      // Gebäude-Pinsel: Häuser aus .glb (Stile, Instancing, Kollision)
     "models.js",      // Low-Poly-Modelle: Bäume, Steine, Gras
     "vegetation.js",  // Vegetation
