@@ -42,7 +42,8 @@ export class Recorder {
     F.p.set(L(1), L(2), L(3));
     const qa = this._qa || (this._qa = new THREE.Quaternion()), qb = this._qb || (this._qb = new THREE.Quaternion());
     qa.set(a[A + 4], a[A + 5], a[A + 6], a[A + 7]); qb.set(a[B + 4], a[B + 5], a[B + 6], a[B + 7]); F.q.copy(qa).slerp(qb, f);
-    F.flaps = L(8); F.sb = L(9); F.gear = L(10); F.n = L(11); F.crashed = a[A + 13] > 0.5; F.nA = L(14); F.air = a[A + 15] > 0.5;
+    F.flaps = L(8); F.sb = L(9); F.gear = L(10); F.n = L(11); if (this.tank != null) F.fuel = a[A + 12] > 0.5 ? Math.max(1, this.tank) : 0;   /* v0.36: ausgelaufenes Kerosin stoppt die Triebwerke im Replay nicht schon vor dem Unfall */
+    F.crashed = a[A + 13] > 0.5; F.nA = L(14); F.air = a[A + 15] > 0.5;
     F.legs.forEach((S, i) => { S.c = L(16 + i * 3); S.steer = L(17 + i * 3); S.spin = L(18 + i * 3); S.on = S.c > 0.001; });
     F.ruderR = L(16 + this.nL * 3); F.ruderP = L(17 + this.nL * 3); F.doorT = L(18 + this.nL * 3);
   }
@@ -55,10 +56,10 @@ export class Replay {
     this.F = F; const R = F.rec; this.t = Math.max(R.t0, R.t1 - 0.01); this.playing = false; this.speed = 1; this.cam = "spiel"; this.glatt = 50;
     /* Zustand merken, damit der Flug beim Beenden unverändert weitergeht */
     this.snap = {
-      p: F.p.clone(), q: F.q.clone(), v: F.v.clone(), flaps: F.flaps, sb: F.sb, gear: F.gear, doorT: F.doorT || 0, n: F.n, crashed: F.crashed, nA: F.nA, air: F.air, camMode: F.camMode, camDist: F.camDist, camQ: F.camQ.clone(), camPF: F.camPF,
+      p: F.p.clone(), q: F.q.clone(), v: F.v.clone(), flaps: F.flaps, sb: F.sb, gear: F.gear, doorT: F.doorT || 0, n: F.n, crashed: F.crashed, fuel: F.fuel, nA: F.nA, air: F.air, camMode: F.camMode, camDist: F.camDist, camQ: F.camQ.clone(), camPF: F.camPF,
       look: { yaw: F.look.yaw, pitch: F.look.pitch }, legs: F.legs.map((S) => Object.assign({}, S)), fov: F.eng.camera.fov
     };
-    this.t = R.t0; this.distT = F.camDist; this.zoom = 1; this.zoomT = 1;
+    R.tank = F.fuel; this.t = R.t0; this.distT = F.camDist; this.zoom = 1; this.zoomT = 1;
     const cam = F.eng.camera; this.fc = { pos: cam.position.clone(), yaw: 0, pitch: 0, follow: true }; this.sp = cam.position.clone(); this.sq = cam.quaternion.clone();
     { const e = new THREE.Euler().setFromQuaternion(cam.quaternion, "YXZ"); this.fc.yaw = e.y; this.fc.pitch = e.x; }
     if (F.ct) F.ct.clear();
@@ -182,7 +183,7 @@ export class Replay {
   }
   ende() {
     const F = this.F, s = this.snap;
-    F.p.copy(s.p); F.q.copy(s.q); F.v.copy(s.v); if (F.rauch) { F.rauch.clear(); F.wb.clear(); F.legs.forEach((S) => { S.smk = null; }); } F.rpOn = null; F.flaps = s.flaps; F.sb = s.sb; F.gear = s.gear; F.doorT = s.doorT || 0; F.n = s.n; F.crashed = s.crashed; F.nA = s.nA; F.air = s.air; F.camMode = s.camMode; F.camDist = s.camDist; F.camQ.copy(s.camQ); F.camPF = s.camPF;
+    F.rec.tank = null; F.fuel = s.fuel; F.p.copy(s.p); F.q.copy(s.q); F.v.copy(s.v); if (F.rauch) { F.rauch.clear(); F.wb.clear(); F.legs.forEach((S) => { S.smk = null; }); } F.rpOn = null; F.flaps = s.flaps; F.sb = s.sb; F.gear = s.gear; F.doorT = s.doorT || 0; F.n = s.n; F.crashed = s.crashed; F.nA = s.nA; F.air = s.air; F.camMode = s.camMode; F.camDist = s.camDist; F.camQ.copy(s.camQ); F.camPF = s.camPF;
     F.look.yaw = s.look.yaw; F.look.pitch = s.look.pitch; F.legs.forEach((S, i) => Object.assign(S, s.legs[i]));
     const cam = F.eng.camera; cam.userData.zoom = 1; if (cam.fov !== s.fov) { cam.fov = s.fov; cam.updateProjectionMatrix(); }
     if (F.ct) F.ct.clear(); F.root.classList.remove("ef-rpmode"); this.ui.remove(); this.ui = null;

@@ -363,7 +363,7 @@ export class Flight {
     if (!this.doorZ && (this.air || this.v.length() > 3)) { this.toast(t("fDoorMove")); return; }
     this.doorZ = !this.doorZ; this.toast(t(this.doorZ ? "fDoorOpen" : "fDoorClose"));
   }
-  pause(on) { this.paused = on; if (this.js) this.js.set(0, !on && this.sndAn, {}); this.root.querySelector(".ef-fpause").hidden = !on; }
+  pause(on) { this.paused = on; if (on && this.Z) this.Z.stumm(); if (this.js) this.js.set(0, !on && this.sndAn, {}); this.root.querySelector(".ef-fpause").hidden = !on; }
   // ---------- Oberfläche: Hebel und HUD ----------
   buildUI() {
     const r = this.root = el("div", "ef-flight");
@@ -639,7 +639,7 @@ export class Flight {
       const kk = 1 - Math.exp(-Math.max(0, dt) * 7); this.ailS = (this.ailS || 0) + ((this.crashed ? 0 : this.ruderR || 0) - (this.ailS || 0)) * kk; this.elvS = (this.elvS || 0) + ((this.crashed ? 0 : this.ruderP || 0) - (this.elvS || 0)) * kk;
       if (P.teile) P.teile.forEach((q) => { const ty = q.pt.t; q.setze(ty === "flap" ? this.flaps : ty === "brake" ? this.sb : ty === "ail" ? this.ailS : this.elvS); });
     }
-    if (P.flex && !this.Z.flexAus) {   /* Flügelbiegung (v0.21): nur Optik. Auf den Rädern trägt der Rumpf, in der Luft folgt das Gewicht des Flügels dem Lastvielfachen */
+    if (P.flex && !this.Z.flexSteht()) {   /* Flügelbiegung (v0.21): nur Optik. Auf den Rädern trägt der Rumpf, in der Luft folgt das Gewicht des Flügels dem Lastvielfachen */
       const gf = this.legs.reduce((q, S) => q + (S.on ? 1 : 0), 0) / Math.max(1, this.legs.length), nA = this.crashed ? 0 : clamp(this.nA || 0, -2, 6);
       /* v0.28: Trägheit beim Aufsetzen. Bremst das Fahrwerk den Rumpf nach unten ab (Beschleunigung nach oben), drücken die Flügel mit ihrem Gewicht
          nach – das Lastvielfache der Flügelmassen ist dann 1 + a/g. Danach schwingen sie über die Feder in wingflex.js nach. */

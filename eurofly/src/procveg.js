@@ -178,6 +178,7 @@ export class ProcVeg {
       m.castShadow = !!TY.shadow && near && q.kind === 0; m.receiveShadow = true; m.computeBoundingSphere(); this.group.add(m); meshes.push(m); total += cnt; tm[t] = m;
     });
     this.cells.set(q.k, { meshes: meshes, x: cx, z: cz, h: CS / 2, kind: q.kind, n: total, trees: trees.length ? trees : null, tm: tm });
+    if (V.onCell) V.onCell(this.cells.get(q.k));   /* v0.36: umgefallene Bäume und fehlendes Gras auf neu erzeugten Kacheln wiederherstellen */
     this.fernSicht(cam);
   }
 }

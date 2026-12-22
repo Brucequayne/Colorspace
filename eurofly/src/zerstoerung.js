@@ -72,6 +72,7 @@ const zf = (v) => Math.round(v).toLocaleString(PR.lang === "en" ? "en" : "de");
 
 export class Zerstoerung {
   constructor(F) {
+    if (F.world.veg) F.world.veg.onCell = (c) => this.neueKachel(c);
     this.F = F; this.fx = new CrashFx(F.eng); this.tmp = {}; this.hind = []; this.truemmer = []; this.faelle = []; this.gras = []; this.grasQ = [];
     const S = F.app.settings.efSchaden || {}; this.set = { an: S.an !== false, klemm: S.klemm || "aus" };
     this.aufbauen();
@@ -267,7 +268,7 @@ export class Zerstoerung {
     this.mWeg = 0; this.mrWeg = v3(); this.flWeg = 0; this.alWeg = v3(); this.rollF = 1; this.pitchF = 1; this.yawF = 1; this.betaF = 1; this.htF = 1; this.flexAus = false; this.fuelRest = 1;
     this.beinWeg = F.P.legs.map(() => false); this.klemm = F.P.legs.map(() => false); this.klemmFest = false;
     this.q = []; this.ev = []; this.lecks = []; this.akt = []; this.insassen(); this.ruhig = true;   /* ruhig: Einfedern nach dem Start, nichts kann brechen */ this.unfall = false; this.zerstoert = false; this.halt = false; this.haltT = 0; this.evT = 0; this.gS = 1; this.gPeak = 0; this.vPrev = null; this.berichtAn = false; this.explN = 0; this.kab = false; this.feuerJe = false;
-    this.rec = { t: [], d: [] }; this.recT = -1;
+    this.rec = { t: [], d: [], k: [], g: [] }; this.rpT = null; this.flexT = null; this.flexSnap = null; this.klemmT = null; this.fx.zeit = 0; this.grasP = []; this.recT = -1;
     const B = F.root && F.root.querySelector(".ef-bericht"); if (B) B.hidden = true;
   }
   // ================= Fahrwerk =================
@@ -278,10 +279,18 @@ export class Zerstoerung {
     if (m === "eins") { const s = Math.random() < 0.5 ? 1 : -1; hit = mains.filter((i) => Math.sign(L[i].A[0] + F.M.cg[0] || 1) === s); if (!hit.length && mains.length) hit = [mains[0]]; }
     else if (m === "alle") hit = L.map((l, i) => i);
     else if (m === "zufall" && Math.random() < 0.1 && mains.length) { const i = mains[(Math.random() * mains.length) | 0]; hit = [i]; }
-    if (!hit.length) return; hit.forEach((i) => { this.klemm[i] = true; }); this.klemmFest = true;
+    if (!hit.length) return; hit.forEach((i) => { this.klemm[i] = true; }); this.klemmFest = true; this.klemmT = F.simT;
     setTimeout(() => { if (this.F.root) this.F.toast(fmt(t("scJamMsg"), { n: hit.map((i) => this.nameVon(this.beinTeil[i])).join(", ") })); }, Math.max(400, (F.d.gearTime || 6) * 1000));
   }
-  gearLeg(i) { return this.klemm[i] || this.beinWeg[i] ? 0 : this.F.gear; }
+  /* im Replay (rpT = gezeigte Zeit) gilt der Zustand von damals: das Bein klemmt oder fehlt erst ab dem Zeitpunkt, an dem es passiert ist */
+  gearLeg(i) {
+    if (this.rpT != null) return this.klemm[i] && this.klemmT != null && this.klemmT <= this.rpT ? 0 : this.F.gear;
+    return this.klemm[i] || this.beinWeg[i] ? 0 : this.F.gear;
+  }
+  /* Flügelbiegung steht still, sobald ein Flügelstück fehlt (im Replay erst ab dem Bruch) */
+  flexSteht() { return this.rpT != null ? this.flexT != null && this.flexT <= this.rpT : this.flexAus; }
+  /* Knall (Aufschlag/Bruch/Explosion): Lautstärke nach Abstand der Kamera; im Flug fürs Replay gemerkt */
+  knall(st, boom, mul) { const F = this.F, A = F.abstand ? F.abstand() : { k: 1 }; if (this.rpT == null) this.rec.k.push([F.simT, st, boom, mul]); this.fx.ton.knall(st, boom, F.sndAn ? (boom ? Math.max(0.35, A.k) : A.k * mul) : 0); }
   /* Bein-Prüfung beim Kontakt: vn = Sinkrate am Bein (m/s), lat = Quertempo, Fs = Federkraft (N), m = Masse */
   beinPruefen(i, erst, vn, lat, Fs, m, unten) {
     if (!this.set.an || this.beinWeg[i] || this.ruhig) return false; const T = this.beinTeil[i], nose = T.nose;
@@ -446,10 +455,10 @@ export class Zerstoerung {
     if (!pts.length) { const r = X.art === "bein" ? 0.8 : 1; [[r, 0, 0], [-r, 0, 0], [0, -r * 1.5, 0], [0, r, 0], [0, 0, r], [0, 0, -r]].forEach((o) => pts.push({ T: X, p0: c.clone().add(new THREE.Vector3(o[0], o[1], o[2])), n0: new THREE.Vector3(o[0], o[1], o[2]).normalize(), D: v3(), hist: [], hd: v3(), wp: v3(), vp: v3(), r: v3(), gh: -1e9, gn: new THREE.Vector3(0, 1, 0), gk: "terrain", letzt: null, kand: [] })); ex = ez = r; ey = r * 1.5; }
     const wW = v3().copy(F.w).applyQuaternion(q), rw = c.clone().applyQuaternion(q), vel = F.v.clone().add(v3().crossVectors(wW, rw));
     const kick = clamp(F.v.length() / 60, 0.2, 1.5), w0 = F.w.clone().add(new THREE.Vector3((Math.random() - 0.5) * kick, (Math.random() - 0.5) * kick, (Math.random() - 0.5) * kick));
-    const D = { root: root, S: S, m: m, c: c, pos: p.clone().add(rw), q: q.clone(), v: vel, w: w0, I: [m * (ey * ey + ez * ez) / 3, m * (ex * ex + ez * ez) / 3, m * (ex * ex + ey * ey) / 3], pts: pts, ruhe: 0, schlaf: false, gS: 1, vPrev: vel.clone(), t0: F.simT, fuelL: fuelL, A: X.art === "fluegel" ? S.reduce((s2, Y) => s2 + Y.area, 0) : 0 };
+    const D = { root: root, S: S, m: m, c: c, pos: p.clone().add(rw), q: q.clone(), v: vel, w: w0, I: [m * (ey * ey + ez * ez) / 3, m * (ex * ex + ez * ez) / 3, m * (ex * ex + ey * ey) / 3], pts: pts, ruhe: 0, schlaf: false, gS: 1, vPrev: vel.clone(), t0: F.simT, r0: [p.x, p.y, p.z, q.x, q.y, q.z, q.w], fuelL: fuelL, A: X.art === "fluegel" ? S.reduce((s2, Y) => s2 + Y.area, 0) : 0 };
     this.truemmer.push(D);
     // Folgen für das Flugzeug
-    this.mWeg += mP; S.forEach((Y) => { this.mrWeg.addScaledVector(Y.cgB, Y.mass + Y.pay + Y.fuelS * F.fuel * KEROSIN); if (Y.art === "fluegel") { this.flWeg += Y.area / this.wA; this.alWeg.addScaledVector(Y.cgB, Y.area / this.wA); this.flexAus = true; } });
+    this.mWeg += mP; S.forEach((Y) => { this.mrWeg.addScaledVector(Y.cgB, Y.mass + Y.pay + Y.fuelS * F.fuel * KEROSIN); if (Y.art === "fluegel") { this.flWeg += Y.area / this.wA; this.alWeg.addScaledVector(Y.cgB, Y.area / this.wA); this.flexAus = true; if (this.flexT == null) this.flexT = F.simT; } });
     if (fuelL > 0) { F.fuel = Math.max(0, F.fuel - fuelL); S.forEach((Y) => { Y.fuelS0 = Y.fuelS; Y.fuelS = 0; }); const rest = this.teile.reduce((s2, Y) => s2 + (Y.weg ? 0 : Y.fuelS), 0); if (rest > 0) this.teile.forEach((Y) => { if (!Y.weg) Y.fuelS /= rest; }); }
     S.forEach((Y) => {
       if (Y.ail) this.rollF = Math.max(0.25, this.rollF - 0.35); if (Y.elev || Y.art === "hlw") { this.pitchF = Math.max(0.15, this.pitchF - 0.42); this.htF = Math.max(0, this.htF - 0.5); }
@@ -462,8 +471,8 @@ export class Zerstoerung {
     this.unfall = true; this.ev.push({ t: F.simT, typ: "bruch", i: X.i });
     // Meldung, Geräusch, Funken/Staub am Bruch
     F.toast(fmt(t(X.art === "bein" ? "scGearBroke" : "scBroke"), { n: this.nameVon(X) }));
-    const Jw = X.joint.clone().applyQuaternion(q).add(p), A = F.abstand ? F.abstand() : { k: 1 };
-    this.fx.ton.knall(clamp(m / (F.masse || 1) * 4 + 0.3, 0.2, 1), false, F.sndAn ? A.k : 0);
+    const Jw = X.joint.clone().applyQuaternion(q).add(p);
+    this.knall(clamp(m / (F.masse || 1) * 4 + 0.3, 0.2, 1), false, 1);
     this.fx.funken(Jw, F.v, 30); this.fx.staub(Jw, F.v.clone().multiplyScalar(0.3), X.art === "bein" ? 4 : 10);
     // Kerosin: läuft an der Bruchstelle aus (am Flugzeug und am Trümmerteil)
     if (fuelL > 15) {
@@ -479,8 +488,8 @@ export class Zerstoerung {
   zuenden(Q, tt) { if (Q.tZ != null) return; Q.tZ = tt; this.feuerJe = true; if (!Q.D) this.F.toast(fmt(t("scFireMsg"), { n: Q.X ? this.nameVon(Q.X) : "" })); }
   explosion(X, k) {
     const F = this.F, Jw = this.weltVon(X, X.joint);
-    this.explN++; this.fx.explosion(Jw, k, F.v); this.ev.push({ t: F.simT, typ: "expl", p: Jw.clone(), k: k });
-    const A = F.abstand ? F.abstand() : { k: 1 }; this.fx.ton.knall(1, true, F.sndAn ? Math.max(0.35, A.k) : 0); F.toast(t("scBoom"));
+    this.explN++; this.fx.explosion(Jw, k, F.v);
+    this.knall(1, true, 1); F.toast(t("scBoom"));
     this.fx.quelle({ an: X.tr, lp: X.joint, art: "feuer", k: k, r: 2.5 + 2 * k, life: 120, t0: F.simT, tZ: F.simT });
     const g = F.world.ground(Jw.x, Jw.z, {}, Jw.y); this.fx.quelle({ wp: new THREE.Vector3(Jw.x, g.h + 0.2, Jw.z), art: "pool", k: k, r: 5 + 10 * k, life: 150, t0: F.simT, tZ: F.simT });
     this.rumpf.forEach((T) => { const c = this.weltVon(T, T.cgB), d = c.distanceTo(Jw); const pr = clamp(1 - d / 30, 0, 1) * k; T.expl = Math.max(T.expl || 0, pr); T.heat += 0.7 * pr; });
@@ -523,7 +532,7 @@ export class Zerstoerung {
     const dir = new THREE.Vector3(vp.x, 0, vp.z); if (dir.lengthSq() < 1e-4) dir.set(1, 0, 0); dir.normalize();
     this.faelle.push({ inst: inst, base: new THREE.Vector3(o.x, o.y0, o.z), axis: new THREE.Vector3(dir.z, 0, -dir.x), t0: this.F.simT, a: 0 });
     this.fx.blaetter(new THREE.Vector3(o.x, o.y0 + o.h * 0.6, o.z), vp.clone().multiplyScalar(0.3), 40); this.fx.staub(new THREE.Vector3(o.x, o.y0 + 1, o.z), vp.clone().multiplyScalar(0.1), 3);
-    const A = this.F.abstand ? this.F.abstand() : { k: 1 }; this.fx.ton.knall(0.35, false, this.F.sndAn ? A.k * 0.7 : 0);
+    this.knall(0.35, false, 0.7);
   }
   baeumeStellen(tt) {
     const M = this.tmp.bm || (this.tmp.bm = new THREE.Matrix4()), R = this.tmp.br || (this.tmp.br = new THREE.Matrix4()), Tm = this.tmp.bt || (this.tmp.bt = new THREE.Matrix4());
@@ -535,14 +544,34 @@ export class Zerstoerung {
   }
   /* Gras entlang der Bodenspuren entfernen (Gras wird zu Erde) */
   grasWeg() {
-    const Q = this.grasQ; if (!Q.length) return; const pts = Q.splice(0, Q.length), W = this.F.world, M0 = new THREE.Matrix4(), Z = new THREE.Matrix4().makeScale(0, 0, 0), pp = v3();
-    const scan = (grp) => grp.traverse((m) => {
+    const Q = this.grasQ; if (!Q.length) return; const pts = Q.splice(0, Q.length), W = this.F.world; pts.forEach((q) => { q[3] = this.F.simT; this.grasP.push(q); });
+    const scan = (grp) => grp.traverse((m) => this.grasScan(m, pts));
+    if (W.veg) { scan(W.veg.group); if (W.veg.proc && W.veg.proc.group && W.veg.proc.group.parent !== W.veg.group) scan(W.veg.proc.group); }
+    this.grasStellen(this.F.simT);
+  }
+  /* Halme eines Gras-Netzes, die auf einer Spur stehen, mit der Zeit der Spur merken */
+  grasScan(m, pts) {
+      const M0 = this.tmp.gm || (this.tmp.gm = new THREE.Matrix4()), pp = this.tmp.gpp || (this.tmp.gpp = v3());
       if (!m.isInstancedMesh || m.material.side !== THREE.DoubleSide) return; if (!m.boundingSphere) m.computeBoundingSphere(); const bs = m.boundingSphere;
       const near = pts.filter((q) => Math.hypot(bs.center.x - q[0], bs.center.z - q[1]) < bs.radius + q[2]); if (!near.length) return; let ch = false;
-      for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, M0); if (M0.elements[0] === 0 && M0.elements[5] === 0) continue; pp.setFromMatrixPosition(M0); for (const q of near) { if ((pp.x - q[0]) ** 2 + (pp.z - q[1]) ** 2 < q[2] * q[2]) { this.gras.push({ mesh: m, i: i, M0: M0.clone() }); m.setMatrixAt(i, Z); ch = true; break; } } }
-      if (ch) m.instanceMatrix.needsUpdate = true;
+      for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, M0); if (M0.elements[0] === 0 && M0.elements[5] === 0) continue; pp.setFromMatrixPosition(M0); for (const q of near) { if ((pp.x - q[0]) ** 2 + (pp.z - q[1]) ** 2 < q[2] * q[2]) { this.gras.push({ mesh: m, i: i, M0: M0.clone(), t: q[3], w: false }); break; } } }
+  }
+  /* Gras zur Zeit tt: weg, wo die Spur schon da ist, sonst wieder da (Replay) */
+  grasStellen(tt) {
+    const Z = this.tmp.gz0 || (this.tmp.gz0 = new THREE.Matrix4().makeScale(0, 0, 0));
+    for (const g of this.gras) { const w = g.t <= tt; if (w === g.w) continue; g.w = w; g.mesh.setMatrixAt(g.i, w ? Z : g.M0); g.mesh.instanceMatrix.needsUpdate = true; }
+  }
+  /* Neu erzeugte Pflanzen-Kachel (z. B. wenn das Replay weit weg beginnt und zur Unfallstelle zurückkommt): Bäume wieder umlegen, Gras auf den Spuren weg */
+  neueKachel(c) {
+    const tt = this.rpT != null ? this.rpT : this.F.simT;
+    if (c.trees && this.faelle.length) this.faelle.forEach((A) => {
+      if (Math.abs(A.base.x - c.x) > c.h + 1 || Math.abs(A.base.z - c.z) > c.h + 1) return; const Tr = c.trees;
+      for (let i = 0; i < Tr.length; i += 6) if (Math.abs(Tr[i + 1] - A.base.x) < 0.05 && Math.abs(Tr[i + 3] - A.base.z) < 0.05 && c.tm[Tr[i]]) { const M0 = new THREE.Matrix4(); c.tm[Tr[i]].getMatrixAt(Tr[i + 5], M0); A.inst = A.inst.filter((I) => I.mesh.parent); A.inst.push({ mesh: c.tm[Tr[i]], i: Tr[i + 5], M0: M0 }); A.a = -1; }
     });
-    if (W.veg) { scan(W.veg.group); if (W.veg.proc && W.veg.proc.group && W.veg.proc.group.parent !== W.veg.group) scan(W.veg.proc.group); }
+    if ((c.kind === 1 || c.kind === 3) && this.grasP.length) {
+      const pts = this.grasP.filter((q) => Math.abs(q[0] - c.x) < c.h + 4 && Math.abs(q[1] - c.z) < c.h + 4); if (!pts.length) return;
+      this.gras = this.gras.filter((g) => g.mesh.parent); c.meshes.forEach((m) => this.grasScan(m, pts)); this.grasStellen(tt);
+    }
   }
   // ================= Trümmer =================
   truemmerVorbereiten(D, dt) {
@@ -601,7 +630,7 @@ export class Zerstoerung {
   }
   // ================= pro Bild nach der Physik =================
   update(dt) {
-    const F = this.F, T = this.tmp, tt = F.simT; if (dt <= 0) return;
+    const F = this.F, T = this.tmp, tt = F.simT; if (dt <= 0) return; this.fx.zeit = tt;
     this.truemmerUpdate(dt);
     this.kontaktFx(this.akt || [], F.v, dt, F.masse);
     if (this.kroneT > 0 && this.kroneP) { this.fx.blaetter(this.kroneP, F.v.clone().multiplyScalar(0.25), Math.ceil(this.kroneT * 200)); this.kroneT = 0; }
@@ -609,7 +638,7 @@ export class Zerstoerung {
     // Belastung (g) am Flugzeug
     if (this.vPrev) { const a = (T.ga || (T.ga = v3())).copy(F.v).sub(this.vPrev).multiplyScalar(1 / dt); a.y += G; this.gS += (a.length() / G - this.gS) * Math.min(1, dt / 0.15); }   /* über ~0,15 s gemittelt (kurze Stöße der Kontakt-Federn zählen kaum, wie beim Menschen) */ (this.vPrev || (this.vPrev = v3())).copy(F.v);
     if (this.unfall || F.crashed) { this.gPeak = Math.max(this.gPeak, this.gS); this.rumpf.forEach((X) => { if (!X.weg) X.gPeak = Math.max(X.gPeak, this.gS); }); }
-    this.knallCd = Math.max(0, (this.knallCd || 0) - dt); if (this.knallW && !this.knallCd) { const A = F.abstand(); this.fx.ton.knall(this.knallW, false, F.sndAn ? A.k : 0); this.knallCd = 0.3; } this.knallW = 0;
+    this.knallCd = Math.max(0, (this.knallCd || 0) - dt); if (this.knallW && !this.knallCd) { this.knall(this.knallW, false, 1); this.knallCd = 0.3; } this.knallW = 0;
     // Triebwerk schleift → Brand
     this.tw.forEach((X) => { if (X && !X.weg && X.hp < 0.45 && !X.feuer && F.z && F.z.tw[X.k] > 0) { X.feuer = this.fx.quelle({ an: X.tr, lp: X.joint, art: "feuer", k: 0.5, r: 1, life: 50, t0: tt, tZ: tt }); this.feuerJe = true; F.z.tw[X.k] = 0; F.toast(fmt(t("scFireMsg"), { n: this.nameVon(X) })); } });
     if (this.unfall && !this.zerstoert && this.gS > 24 && F.fuel > F.d.tank * 0.1 && !this.explN) this.explosion(this.root, clamp(F.fuel / F.d.tank, 0.4, 1));
@@ -619,7 +648,7 @@ export class Zerstoerung {
     this.grasT = (this.grasT || 0) + dt; if (this.grasT > 0.3) { this.grasT = 0; this.grasWeg(); }
     this.dellen(false);
     // Geräusch
-    const A = F.abstand(); this.fx.ton.set(this.kratz || 0, 1, this.rumpel || 0, (this.fx.feuerSumme || 0) * 0.6, A.k, F.sndAn && !F.paused); this.kratz = 0; this.rumpel = 0;
+    const A = F.abstand(); this.fx.ton.set(this.kratz || 0, 1, this.rumpel || 0, (this.fx.feuerSumme || 0) * 0.6, A.k, F.sndAn && !F.paused); if (this.kratz || this.rumpel) this.rec.g.push([tt, this.kratz || 0, this.rumpel || 0]); this.kratz = 0; this.rumpel = 0;
     // Stillstand, Evakuierung, Opfer
     const still = F.v.length() < 0.6 && F.w.length() < 0.15 && (!F.air || F.crashed);
     if (still) this.haltT += dt; else this.haltT = 0;
@@ -734,30 +763,48 @@ export class Zerstoerung {
     if (this.teile.some((X) => X.weg && X.art !== "bein") && !F.crashed) W.push("<b class='ef-wamber'>" + t("scWStruct") + "</b>");
   }
   // ================= Replay =================
-  /* Zustand zur Replay-Zeit tt zeigen (Teile ab-/anbauen, Trümmer aus der Aufnahme, Dellen, Feuer, Spuren, Bäume) */
+  /* Zustand zur Replay-Zeit tt zeigen (v0.36): vor dem Bruch hängt jedes Teil am Flugzeug, danach am Trümmerteil aus der Aufnahme.
+     Dazu Dellen, Fahrwerk, Feuer, Funken, Staub, Spuren, Gras, Bäume und Geräusche von damals. */
   replay(tt, adv, sprung) {
-    const F = this.F, grp = F.P.group, R = this.rec;
-    if (sprung) { this.fx.flamme.clear(); this.fx.rauch.clear(); }
-    let k = -1; if (R.t.length) { let lo = 0, hi = R.t.length - 1; if (tt >= R.t[hi]) k = hi; else if (tt >= R.t[0]) { while (hi - lo > 1) { const m = (lo + hi) >> 1; if (R.t[m] <= tt) lo = m; else hi = m; } k = lo; } }
+    const F = this.F, grp = F.P.group, R = this.rec, fx = this.fx, fl = F.P.flex; this.rpT = tt; fx.zeit = null;
+    if (fl && this.flexAus && !this.flexSnap) this.flexSnap = Array.from(fl.uni.def.value);   /* Biegung im Moment des Bruchs */
+    this.anbauen(tt);
+    let k = -1; if (R.t.length && tt >= R.t[0]) { let lo = 0, hi = R.t.length; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (R.t[m] <= tt) lo = m; else hi = m; } k = lo; }
+    const qa = this.tmp.rqa || (this.tmp.rqa = new THREE.Quaternion()), qb = this.tmp.rqb || (this.tmp.rqb = new THREE.Quaternion());
     this.truemmer.forEach((D, i) => {
-      const da = k >= 0 ? R.d[k] : null, ok = da && da.length >= (i + 1) * 7 && tt >= D.t0; D.root.visible = !!ok;
-      if (ok) { const o = i * 7; D.root.position.set(da[o], da[o + 1], da[o + 2]); D.root.quaternion.set(da[o + 3], da[o + 4], da[o + 5], da[o + 6]); }
+      D.root.visible = tt >= D.t0; if (!D.root.visible) return; const o = i * 7, hat = (n) => n >= 0 && n < R.d.length && R.d[n].length >= o + 7;
+      let A = D.r0, oa = 0, ta = D.t0; if (hat(k)) { A = R.d[k]; oa = o; ta = R.t[k]; }
+      const B = hat(k + 1) ? R.d[k + 1] : null, f = B ? clamp((tt - ta) / Math.max(1e-4, R.t[k + 1] - ta), 0, 1) : 0, P = D.root.position;
+      P.set(A[oa], A[oa + 1], A[oa + 2]); qa.set(A[oa + 3], A[oa + 4], A[oa + 5], A[oa + 6]);
+      if (B) { P.x += (B[o] - P.x) * f; P.y += (B[o + 1] - P.y) * f; P.z += (B[o + 2] - P.z) * f; qa.slerp(qb.set(B[o + 3], B[o + 4], B[o + 5], B[o + 6]), f); }
+      D.root.quaternion.copy(qa);
     });
-    this.teile.forEach((X) => {
-      const w = X.tBruch != null && X.tBruch <= tt; if (w !== !!X.rpWeg) { X.rpWeg = w; const D = this.dOf(X); if (w && D) D.root.add(X.tr); else grp.add(X.tr); }
-      let hk = 0; X.pts.forEach((pt) => { for (let i = 0; i < pt.hist.length && pt.hist[i][0] <= tt; i++) hk++; }); if (hk !== X.rpHk) { X.rpHk = hk; X.dDirty = true; }
-    });
+    this.teile.forEach((X) => { let hk = 0; X.pts.forEach((pt) => { for (let i = 0; i < pt.hist.length && pt.hist[i][0] <= tt; i++) hk++; }); if (hk !== X.rpHk) { X.rpHk = hk; X.dDirty = true; } });
     this.dellen(true, tt);
-    this.ev.forEach((e) => { if (e.typ === "expl" && adv > 0 && e.t > tt - adv && e.t <= tt) this.fx.explosion(e.p, e.k); });
-    this.fx.spuren.bis(tt); this.baeumeStellen(tt);
-    this.fx.update(adv, (q, o) => F.wind.at(q, 2, o), F.eng.camera, tt);
+    if (this.flexSteht() && this.flexSnap) this.flexSetzen();
+    fx.spuren.bis(tt); this.baeumeStellen(tt); this.grasStellen(tt);
+    const wind = (q, o) => F.wind.at(q, 2, o), cam = F.eng.camera;
+    if (sprung) {   /* nach einem Sprung: Feuer und Rauch der letzten 3 s vorrechnen, damit es auch im Standbild brennt */
+      fx.flamme.clear(); fx.rauch.clear(); fx.blitz = 0;
+      F.P.group.position.copy(F.p); F.P.group.quaternion.copy(F.q);
+      if (fx.quellen.some((Q) => tt >= Q.t0 && tt < Q.t0 + Q.life)) for (let i = 25; i > 0; i--) fx.update(0.12, wind, cam, tt - i * 0.12);
+    } else if (adv > 0) {
+      fx.abspielen(tt - adv, tt); R.k.forEach((e) => { if (e[0] > tt - adv && e[0] <= tt) this.knall(e[1], e[2], e[3]); });
+    }
+    fx.update(adv, wind, cam, tt);
+    let g = null; if (adv > 0 && R.g.length && tt >= R.g[0][0]) { let lo = 0, hi = R.g.length; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (R.g[m][0] <= tt) lo = m; else hi = m; } if (tt - R.g[lo][0] < 0.1) g = R.g[lo]; }
+    fx.ton.set(g ? g[1] : 0, 1, g ? g[2] : 0, adv > 0 ? (fx.feuerSumme || 0) * 0.6 : 0, F.abstand().k, F.sndAn);
     const B = F.root && F.root.querySelector(".ef-bericht"); if (B) B.hidden = true;
   }
+  /* Jedes Teil dorthin hängen, wo es zur Zeit tt war. Geprüft wird, wo es wirklich hängt (v0.35 verließ sich auf einen Merker und ließ das Flugzeug zerstört) */
+  anbauen(tt) { const grp = this.F.P.group; this.teile.forEach((X) => { const D = X.tBruch != null && X.tBruch <= tt ? this.dOf(X) : null, z = D ? D.root : grp; if (X.tr.parent !== z) z.add(X.tr); }); }
+  flexSetzen() { const fl = this.F.P.flex, V = fl.uni.def.value; for (let i = 0; i < V.length; i++) V[i] = this.flexSnap[i]; fl.stellen(); }
   replayEnde() {
-    const grp = this.F.P.group;
+    this.rpT = null; this.fx.zeit = this.F.simT; this.anbauen(Infinity);
     this.truemmer.forEach((D) => { D.root.visible = true; D.root.quaternion.copy(D.q); D.root.position.copy(D.c).applyQuaternion(D.q).multiplyScalar(-1).add(D.pos); });
-    this.teile.forEach((X) => { X.rpWeg = false; const D = X.weg ? this.dOf(X) : null; if (D) D.root.add(X.tr); else grp.add(X.tr); if (X.dellt) X.dDirty = true; });
-    this.teile.forEach((X) => { X.rpHk = -1; }); this.dellen(true); this.fx.spuren.bis(Infinity); this.baeumeStellen(this.F.simT); this.fx.flamme.clear(); this.fx.rauch.clear();
+    this.teile.forEach((X) => { X.rpHk = -1; if (X.dellt) X.dDirty = true; }); this.dellen(true); if (this.flexSnap) this.flexSetzen();
+    this.fx.spuren.bis(Infinity); this.baeumeStellen(this.F.simT); this.grasStellen(Infinity); this.fx.flamme.clear(); this.fx.rauch.clear(); this.stumm();
   }
-  dispose() { this.fx.dispose(); this.truemmer.forEach((D) => { if (D.root.parent) D.root.parent.remove(D.root); }); this.faelle.forEach((A) => A.inst.forEach((I) => { I.mesh.setMatrixAt(I.i, I.M0); I.mesh.instanceMatrix.needsUpdate = true; })); this.gras.forEach((g) => { g.mesh.setMatrixAt(g.i, g.M0); g.mesh.instanceMatrix.needsUpdate = true; }); }
+  stumm() { this.fx.ton.set(0, 0, 0, 0, 0, false); }
+  dispose() { if (this.F.world.veg) this.F.world.veg.onCell = null; this.fx.dispose(); this.truemmer.forEach((D) => { if (D.root.parent) D.root.parent.remove(D.root); }); this.faelle.forEach((A) => A.inst.forEach((I) => { I.mesh.setMatrixAt(I.i, I.M0); I.mesh.instanceMatrix.needsUpdate = true; })); this.gras.forEach((g) => { g.mesh.setMatrixAt(g.i, g.M0); g.mesh.instanceMatrix.needsUpdate = true; }); }
 }

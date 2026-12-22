@@ -432,3 +432,9 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **Folgen im Flugmodell (flight.js):** `Z.mWeg` (Masse), `Z.mrWeg` (Schwerpunkt-Drehmoment), `Z.flWeg`/`alWeg` (Auftrieb und Rollmoment), `rollF`/`pitchF`/`yawF`/`betaF`/`htF` (Ruder, Stabilität). Nach `absturz()` läuft die Physik weiter, bis alles steht (`Z.halt`), Auftrieb dann × 0,25.
 - **Insassen (`opfer`):** je Rumpfstück aus g-Spitze (0,15 s gemittelt), Aufprall-Tempo, Delle, Abriss, Explosion; Evakuierung 90 s ab Stillstand; Kabinenbrand ab Hitze 1 (`brand`, ~1 min starkes Feuer daneben).
 - **Leistung:** im Reiseflug ~0,1 ms je Bild. Keine neuen Lichter/Materialien nach dem Start (Shader werden beim Start übersetzt). Wichtig für spätere Änderungen: nie Lichter ein-/ausblenden, nur `intensity`.
+
+## v0.36 (22.12.2026): Zerstörung im Replay
+- `Zerstoerung.replay(tt, adv, sprung)` stellt den Zustand zur Zeit `tt` her; `rpT` = gezeigte Zeit (null = Flug). Alles, was im Flug dauerhaft geändert wird, braucht einen Zeitstempel und muss dort zurückgenommen werden (Teile `tBruch`, Fahrwerk `klemmT`, Biegung `flexT`/`flexSnap`, Gras `gras[].t`, Bäume `faelle[].t0`, Dellen `pt.hist`).
+- `anbauen(tt)` prüft den echten Eltern-Knoten jedes Teils, keinen Merker (Fehler in v0.35).
+- Effekte: `CrashFx.merk()` protokolliert im Flug, `abspielen()` im Replay; Geräusche in `rec.k` (Knall) und `rec.g` (Schleifen).
+- `veg.onCell` (procveg.js) → `neueKachel`: legt Bäume und entfernt Gras auf neu erzeugten Kacheln.

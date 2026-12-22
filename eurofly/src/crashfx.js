@@ -92,7 +92,7 @@ class Teilchen {
 }
 
 /* ---------- Bodenspuren: Streifen auf dem Boden (Ring-Puffer) ---------- */
-const S_N = 4000;
+const S_N = 12000;   /* v0.36: 3× so viele (vorher endete die Spur nach wenigen Sekunden Rutschen) */
 class Spuren {
   constructor(scene) {
     const g = this.geo = new THREE.BufferGeometry(); this.pos = new Float32Array(S_N * 4 * 3); this.col = new Float32Array(S_N * 4 * 3); const nor = new Float32Array(S_N * 4 * 3), idx = new Uint32Array(S_N * 6);
@@ -112,7 +112,7 @@ class Spuren {
     const put = (k, x, y, z) => { P[o + k * 3] = x; P[o + k * 3 + 1] = y + 0.035; P[o + k * 3 + 2] = z; const j = (Math.random() - 0.5) * 0.08; C[o + k * 3] = c[0] + j; C[o + k * 3 + 1] = c[1] + j; C[o + k * 3 + 2] = c[2] + j; };
     put(0, ax + nx, ay, az + nz); put(1, ax - nx, ay, az - nz); put(2, bx + nx, by, bz + nz); put(3, bx - nx, by, bz - nz);
     this.t[i] = time; this.n++; this.zeig = this.n; this.geo.setDrawRange(0, this.n * 6);
-    const a = this.geo.attributes; a.position.needsUpdate = true; a.color.needsUpdate = true;
+    const a = this.geo.attributes; [a.position, a.color].forEach((q) => { q.addUpdateRange(o, 12); q.needsUpdate = true; });   /* nur das neue Stück zur Grafikkarte */
   }
   /* Replay: nur Streifen bis zur Zeit tt zeigen */
   bis(tt) { let k = this.n; while (k > 0 && this.t[k - 1] > tt) k--; if (k !== this.zeig) { this.zeig = k; this.geo.setDrawRange(0, k * 6); } }
@@ -160,25 +160,32 @@ export class CrashFx {
     /* zwei feste Feuer-Lichter (Helligkeit 0 = aus): die Zahl der Lichter in der Szene ändert sich nie */
     this.lichter = [0, 1].map(() => { const L = new THREE.PointLight(0xFF8A3A, 0, 90, 2); sc.add(L); return L; });
   }
-  clear() { this.flamme.clear(); this.rauch.clear(); this.spuren.clear(); this.quellen.length = 0; this.lichter.forEach((L) => { L.intensity = 0; }); this.blitz = 0; }
+  /* v0.36: Effekt-Protokoll fürs Replay. Im Flug (zeit gesetzt) wird jeder Ausstoß mit Zeit gemerkt, im Replay spielt abspielen() ihn wieder ab */
+  merk(f, p, v, k, c) { if (this.zeit == null || !(k > 0)) return; if (this.log.length > 40000) this.log.splice(0, 10000); this.log.push({ t: this.zeit, f: f, x: p.x, y: p.y, z: p.z, vx: v ? v.x : 0, vy: v ? v.y : 0, vz: v ? v.z : 0, k: k, c: c }); }
+  abspielen(t0, t1) {
+    const L = this.log; let lo = 0, hi = L.length; while (lo < hi) { const m = (lo + hi) >> 1; if (L[m].t <= t0) lo = m + 1; else hi = m; }
+    const p = this.lp || (this.lp = new THREE.Vector3()), v = this.lv || (this.lv = new THREE.Vector3());
+    for (; lo < L.length && L[lo].t <= t1; lo++) { const e = L[lo]; p.set(e.x, e.y, e.z); v.set(e.vx, e.vy, e.vz); if (e.f === "explosion") this.explosion(p, e.k, v); else this[e.f](p, v, e.k, e.c); }
+  }
+  clear() { this.log = []; this.zeit = null; this.flamme.clear(); this.rauch.clear(); this.spuren.clear(); this.quellen.length = 0; this.lichter.forEach((L) => { L.intensity = 0; }); this.blitz = 0; }
   /* Feuerquelle: an = Object3D (Ort lp in dessen Koordinaten) oder null (Welt-Ort wp); k = Stärke 0…1, r = Radius (m), life (s), art: "feuer" | "pool" | "leck" (Kerosin-Nebel, brennt nicht) */
   quelle(o) { const q = Object.assign({ t: 0, t0: 0, k: 1, r: 2, life: 60, art: "feuer", wp: new THREE.Vector3(), acc: 0, accR: 0 }, o); if (q.art !== "leck" && q.tZ == null) q.tZ = q.t0; if (o.wp) q.wp = o.wp.clone(); if (o.lp) q.lp = o.lp.clone(); this.quellen.push(q); return q; }
   explosion(p, k, v) {
-    const T = this.tmp; v = v || T.c.set(0, 0, 0);
+    const T = this.tmp; v = v || T.c.set(0, 0, 0); this.merk("explosion", p, v, k);
     for (let i = 0; i < 160 * k; i++) { const d = T.a.set(Math.random() - 0.5, Math.random() * 0.8 - 0.1, Math.random() - 0.5).normalize().multiplyScalar(6 + Math.random() * 22 * k); d.addScaledVector(v, 0.4); this.flamme.add(p, d, { life: 0.8 + Math.random() * 1.4, s0: 3 * k, s1: 9 + 14 * k * Math.random(), a: 0.9, c: [1, 0.85, 0.45], c1: [0.9, 0.25, 0.04], dr: 2.4, up: 3 }); }
     for (let i = 0; i < 90 * k; i++) { const d = T.a.set(Math.random() - 0.5, Math.random() * 0.9, Math.random() - 0.5).normalize().multiplyScalar(4 + Math.random() * 14 * k); this.rauch.add(p, d, { life: 6 + Math.random() * 8, s0: 5 * k, s1: 20 + 25 * k, a: 0.75, c: [0.12, 0.11, 0.1], c1: [0.22, 0.21, 0.2], dr: 1.2, up: 2.5 }); }
     this.blitz = Math.max(this.blitz || 0, k); this.blitzP = p.clone();
   }
   /* Funken (Metall schleift auf Asphalt) */
-  funken(p, v, k) { const T = this.tmp; for (let i = 0; i < k; i++) { const d = T.a.set((Math.random() - 0.5) * 6, 1 + Math.random() * 4, (Math.random() - 0.5) * 6).addScaledVector(v, 0.7 + Math.random() * 0.3); this.flamme.add(p, d, { life: 0.25 + Math.random() * 0.45, s0: 0.22, s1: 0.08, a: 1, c: [1, 0.9, 0.55], c1: [1, 0.45, 0.1], g: 1, dr: 0.2, st: 2.5, boden: p.y - 0.05 }); } }
+  funken(p, v, k) { const T = this.tmp; this.merk("funken", p, v, k); for (let i = 0; i < k; i++) { const d = T.a.set((Math.random() - 0.5) * 6, 1 + Math.random() * 4, (Math.random() - 0.5) * 6).addScaledVector(v, 0.7 + Math.random() * 0.3); this.flamme.add(p, d, { life: 0.25 + Math.random() * 0.45, s0: 0.22, s1: 0.08, a: 1, c: [1, 0.9, 0.55], c1: [1, 0.45, 0.1], g: 1, dr: 0.2, st: 2.5, boden: p.y - 0.05 }); } }
   /* Erdbrocken und Staub (Erde/Gras), Farbe c */
   dreck(p, v, k, c) {
-    const T = this.tmp, cc = c || FARBE.erde;
+    const T = this.tmp, cc = c || FARBE.erde; this.merk("dreck", p, v, k, c);
     for (let i = 0; i < k; i++) { const d = T.a.set((Math.random() - 0.5) * 5, 2 + Math.random() * 5, (Math.random() - 0.5) * 5).addScaledVector(v, 0.5); this.rauch.add(p, d, { life: 0.8 + Math.random() * 0.8, s0: 0.35, s1: 0.25, a: 0.95, c: [cc[0] * 0.7, cc[1] * 0.7, cc[2] * 0.7], g: 1, dr: 0.3, boden: p.y - 0.1 }); }
     for (let i = 0; i < k * 0.6; i++) { const d = T.a.set((Math.random() - 0.5) * 3, 0.5 + Math.random() * 2, (Math.random() - 0.5) * 3).addScaledVector(v, 0.25); this.rauch.add(p, d, { life: 3 + Math.random() * 3, s0: 1.5, s1: 6 + Math.random() * 4, a: 0.42, c: [cc[0] * 1.9 + 0.12, cc[1] * 1.9 + 0.12, cc[2] * 1.9 + 0.1], dr: 1, up: 0.4 }); }
   }
-  staub(p, v, k) { const T = this.tmp; for (let i = 0; i < k; i++) { const d = T.a.set((Math.random() - 0.5) * 6, Math.random() * 3, (Math.random() - 0.5) * 6).addScaledVector(v, 0.3); this.rauch.add(p, d, { life: 4 + Math.random() * 4, s0: 2, s1: 9, a: 0.5, c: [0.62, 0.6, 0.57], dr: 1, up: 0.5 }); } }
-  blaetter(p, v, k) { const T = this.tmp; for (let i = 0; i < k; i++) { const d = T.a.set((Math.random() - 0.5) * 7, Math.random() * 4, (Math.random() - 0.5) * 7).addScaledVector(v, 0.3); this.rauch.add(p, d, { life: 1.5 + Math.random() * 2, s0: 0.25, s1: 0.2, a: 0.95, c: [0.16, 0.28, 0.1], c1: [0.2, 0.26, 0.1], g: 0.25, dr: 1.5, boden: p.y - 30 }); } }
+  staub(p, v, k) { const T = this.tmp; this.merk("staub", p, v, k); for (let i = 0; i < k; i++) { const d = T.a.set((Math.random() - 0.5) * 6, Math.random() * 3, (Math.random() - 0.5) * 6).addScaledVector(v, 0.3); this.rauch.add(p, d, { life: 4 + Math.random() * 4, s0: 2, s1: 9, a: 0.5, c: [0.62, 0.6, 0.57], dr: 1, up: 0.5 }); } }
+  blaetter(p, v, k) { const T = this.tmp; this.merk("blaetter", p, v, k); for (let i = 0; i < k; i++) { const d = T.a.set((Math.random() - 0.5) * 7, Math.random() * 4, (Math.random() - 0.5) * 7).addScaledVector(v, 0.3); this.rauch.add(p, d, { life: 1.5 + Math.random() * 2, s0: 0.25, s1: 0.2, a: 0.95, c: [0.16, 0.28, 0.1], c1: [0.2, 0.26, 0.1], g: 0.25, dr: 1.5, boden: p.y - 30 }); } }
   /* Bodenspur von a nach b; art: "erde" (Gelände) oder "kratzer" (Asphalt) */
   spur(a, b, w, art, time) { this.spuren.add(a.x, a.y, a.z, b.x, b.y, b.z, w, FARBE[art] || FARBE.erde, time); }
   ort(q, out) { if (q.an) { q.an.updateWorldMatrix(true, false); return out.copy(q.lp).applyMatrix4(q.an.matrixWorld); } return out.copy(q.wp); }
@@ -186,7 +193,7 @@ export class CrashFx {
   update(dt, windAt, cam, zeit) {
     const T = this.tmp, P = T.b, best = [];
     this.quellen.forEach((q) => {
-      const aktiv = zeit == null ? q.t < q.life : (zeit >= q.t0 && zeit < q.t0 + q.life); if (zeit == null) q.t += dt; if (!aktiv || dt <= 0) return;
+      const aktiv = zeit == null ? q.t < q.life : (zeit >= q.t0 && zeit < q.t0 + q.life); if (zeit == null) q.t += dt; if (!aktiv) return;
       const age = zeit == null ? q.t : zeit - q.t0, env = sst(0, q.art === "pool" ? 3 : 0.4, age) * (1 - sst(q.life * 0.7, q.life, age)), k = q.k * env; if (k < 0.01) return;
       this.ort(q, P); const r = q.art === "pool" ? q.r * (0.4 + 0.6 * sst(0, 8, age)) : q.r;
       const brennt = q.art !== "leck" || (q.tZ != null && (zeit == null || zeit >= q.tZ));
