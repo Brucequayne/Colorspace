@@ -1,0 +1,466 @@
+# Euro Flight Simulator – Aufbau
+
+Seit 08.12.2026 (v0.1). Grundgerüst aus **Raycrr v0.21.2** (Engine, Gelände, Straßen, Vegetation, Map-Editor, Auto-Ersteller).
+Lader `eurofly.js` im Hauptordner (`window.EuroFly`), Module unter `eurofly/src/` mit dem Präfix `ef/` in der gemeinsamen Import-Map,
+Three.js aus `lib/three/`. CSS-Präfix `ef-`, Speicher `eurofly-*`, Debug `window.EFDBG`.
+
+## Dateien
+
+| Datei | Inhalt |
+|---|---|
+| `main.js` | Hülle: Start, Zustände (`menu`, `flight`, `planes`, `editor`), Schleife, ganze Gestaltung (CSS) |
+| `menu.js` | Hauptmenü, aktuelles Flugzeug als Kulisse am Bahnanfang |
+| `flugzeug.js` | Flugzeug-Werte (`PLANE_DEF`), Liste im Speicher (`eurofly-planes-v1`, IndexedDB), Kennwerte |
+| `planemesh.js` | Flugzeug-Modell: Grundformen (Rumpf = Zylinder, Flügel = Quader, Triebwerk), Triebwerk-Fan als gedrehter Felgen-Modifier, Fahrwerksbeine, fertiges Flugzeug für three.js |
+| `planebau.js` | Modellieren im Flugzeug-Ersteller (Kopie von Raycrrs `carbau.js`: Punkte/Kanten/Flächen, G/S/E, Loop Cut, Proportional Editing, Rückgängig) |
+| `planeeditor.js` | Flugzeug-Ersteller: Liste, Reiter Modell und Specs (Kopie von Raycrrs `careditor.js`) |
+| `jetsound.js` | Triebwerk-Synthesizer (seit v0.11): Schichten mit Tonhöhe Leerlauf → 100 %, Lautstärkekurve über den Schub, Filter, LFO; Umkehrschub, Fahrtwind, Cockpit-Dämpfung; Presets; WAV-Export |
+| `jetsoundtab.js` | Reiter Sound im Flugzeug-Ersteller (nach Raycrrs `carsound.js`) |
+| `flight.js` | Testflug: Flugmodell, Fahrwerk mit Federung, Hebel, PFD (künstlicher Horizont), Kameras |
+| `world.js` | Welt; `testflaeche()` baut die Standardkarte (24 × 24 km, Landebahn 3 km × 45 m in Nord-Süd-Richtung) |
+| `carmesh.js` | Mesh-Baukasten aus Raycrr (unverändert bis auf `export` von `geoAus`) |
+| übrige | aus Raycrr übernommen (Gelände, Straßen, Kreuzungen, Vegetation, Objekte, Häuser, Map-Editor …) |
+
+## Flugzeug-Modell (`def.mdl`)
+
+`{ v: 1, body, wing, htail, vtail, eng, tf, tr, wf: [x, z], wr: [x, z], gy, engs: [[x, y, z], …] }`, Mesh-Format wie im Auto-Ersteller.
+Koordinaten: Boden y = 0 (Fahrwerk ausgefahren, ungefedert), vorne +z, links +x.
+
+- `body` (Rumpf), `wing` (Flügel), `htail` (Höhenleitwerk) und `vtail` (Seitenleitwerk, seit v0.11) speichern nur die linke Hälfte und werden gespiegelt. Das Seitenleitwerk ist ein halb so dicker Quader an der Mitte.
+- Sound: `def.snd` (Format siehe Kopf von `jetsound.js`), fehlt er, gilt das Preset Turbofan.
+- `eng` ist ein ganzes Triebwerk mit der Achse z. Es sitzt an jeder Stelle in `engs`, Stellen mit x > 5 cm werden rechts gespiegelt.
+- Der Fan ist der Felgen-Modifier (`f.rim`) auf der runden Front-Fläche. `felgeTris` erwartet Flächen in der Ebene x = konst.,
+  deshalb wird das Triebwerk dafür gedreht (`p' = [z, y, −x]`) und das Ergebnis zurückgedreht (`gedreht`, `triebwerkTris`).
+- `tf` ist das Bugrad, `tr` das Hauptrad. `wf[0]` ist der halbe Abstand der Bug-Zwillingsräder (0 = ein Rad), `wr[0]` die halbe Spur.
+- `gy` ist die Höhe, an der die Fahrwerksbeine am Rumpf/Flügel sitzen. Beim Einfahren fährt das ganze Bein nach oben und wird dann ausgeblendet.
+- Der Schwerpunkt liegt in der Rumpfmitte (Höhe) und knapp vor dem Hauptfahrwerk (das Bugrad trägt ≈ 8 %).
+
+## Flugmodell (keine Simulation, Werte von Noah)
+
+- **Auftrieb:** `L = K·v²·c(α)`. K ist so gewählt, dass bei `vr`, α = 8° und voller Beladung L = Gewicht ist. `c = (α + 2°) / 10°`, über `stall` fällt c ab.
+  Klappen ×(1 + flapLift), Luftbremsen ×(1 − brakeLift).
+- **Widerstand:** `kD·v²` mit `kD = Gesamtschub / vmax²`, plus Klappen/Luftbremsen/Fahrwerk in %, plus induzierter Widerstand `L·c·0,06`.
+- **Triebwerke:** Schub = Leerlauf + Hebel, Hochlaufzeit `spool`, Verbrauch zwischen `burnIdle` und `burn` (l/h je Triebwerk), Kerosin 0,8 kg/l.
+- **Drehung:** Ruder geben Drehraten vor (`roll`/`pitch`/`yaw` in °/s), `resp` glättet. Die Wirkung wächst mit (v / 0,85·vr)².
+  Lässt man den Knüppel los, hält die Steuerung Bahnwinkel und Querneigung (über 33° zurück auf 33°), dazu ein Schutz vor Strömungsabriss.
+- **Fahrwerk:** je Bein Feder (`kMain`/`kNose` kN/m), Dämpfung (`cMain`/`cNose`, Ausfedern × `rebound`) und Federweg.
+  Kräfte am Rad drehen den Rumpf (Trägheit aus Länge und Spannweite). Reifen haften quer, die Radbremsen arbeiten mit Anti-Skid,
+  die Bugradlenkung geht von `steer` (langsam) zu `steerFast` (ab 60 km/h). Einfahren geht nur ohne Gewicht auf den Rädern.
+- **Boden:** Rumpf, Flügelspitzen und Triebwerke schleifen bei leichtem Kontakt (z. B. Heck beim Abheben). Ein harter Aufschlag
+  (über 3,5 m/s in den Boden) oder ein durchschlagendes Federbein (über 4,5 m/s) ist ein Absturz.
+
+## Umkehrschub (seit v0.11)
+
+Schubhebel `thr` −1…1 (unter 0 = Umkehrschub, Anzeige: unterste 20 % der Schiene). Leerlauf rastet ein (`idleHold`); unter 0 geht es nur nach
+neuem Ansetzen an der Raste (`revOk`: X neu drücken, neu ziehen, neue Mausrad-Bewegung, LT neu drücken). Die Umkehr (`revDep` 0…1, Zeit `revTime`)
+fährt erst aus, wenn alle Räder Boden haben (`alleRaeder`), danach bleibt sie draußen, bis der Hebel wieder auf Leerlauf steht.
+Schub dann = −`revThrust` % × Schub, die Triebwerke laufen erst bei ganz ausgefahrener Umkehr hoch.
+
+## Kamera (seit v0.11)
+
+Der Blick (rechte Maus) bleibt stehen, Pos1 setzt ihn zurück. J: Verfolger dreht mit dem Flugzeug (`camRef` "flug") oder bleibt starr an den
+Welt-Achsen ("welt", Blick 0 = Richtung +Z). Am Boden nickt die Verfolger-Kamera nicht mit, damit das Einfedern sichtbar ist.
+
+## Steuerung im Testflug
+
+W/S Nase runter/hoch · A/D rollen · Q/E Seitenruder bzw. Bugrad · Umschalt/X (oder Bild↑/↓) Schub · F/V Klappen · B Luftbremsen ·
+G Fahrwerk · Leertaste Radbremsen · C Kamera (Verfolger/Cockpit) · J Kamera mitdrehen/starr · Pos1 Blick zurück · rechte Maus umschauen · Mausrad Abstand · M Sound · R Neustart · Esc Pause.
+Die Hebel unten rechts lassen sich auch ziehen oder mit dem Mausrad bewegen. Controller: linker Stick, RT/LT Schub, A Bremsen, X/B Klappen,
+Y Fahrwerk, RB Luftbremsen, LB Kamera.
+
+## Später (Noahs Plan)
+
+Hangar als begehbares Menü, Aufträge (Cargo/Passagiere A → B), Geld, Flugzeuge kaufen/upgraden, Hangar-Upgrades, Kerosin kaufen,
+Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als animierte Teile am Modell: Die Hebelwerte
+(`flaps`, `sb`) und Ruderausschläge (`pIn`, `rIn`, `yIn`) liegen im Testflug schon bereit.
+
+## Seit v0.12
+
+- **Auftrieb aus der Flügelfläche:** `fluegelFlaeche(m)` (planemesh.js) = Grundriss des Flügels von oben, beide Hälften. L = ½ · ρ · v² · Fläche · c(α) · `liftK` %.
+  `vr` wird nicht mehr benutzt; die Kennwerte rechnen die Abhebegeschwindigkeit aus (Klappen 1, α 10°).
+- **Atmosphäre** (`atmo`, flugzeug.js): ISA-Dichte, Schall-Geschwindigkeit. Schub × σ^0,8 · (1 − 0,25 · Mach), Verbrauch × σ^0,8 · (1 + 0,45 · Mach),
+  Widerstand × σ und Wellenwiderstand ab Mach 0,78. `widerstandK`: vmax gilt bei vollem Schub in 11 km Höhe. Höhe = y über 0 der Map.
+- **Reichweiten-Rechner** `reise(d, nEng, S, schub, höhe, tank)`: gleiche Formeln, Waagrechtflug, Masse sinkt mit dem Kerosin.
+- **Einfahren:** `mdl.rf` (Bug) / `mdl.rm` (Haupt) = `{ rx, ry, rz, dx, dy, dz, hide }` (°/m), `beinLage` dreht am Anschlag, rechte Seite gespiegelt.
+- **Ersteller:** Strg+Klick = Bereich (alle Elemente auf kürzesten Wegen A → B über Nachbarn), Taste K = auf der Oberfläche gleiten (nächster Punkt auf der Form vor dem Verschieben).
+- **Aufsetzen:** `eurofly/sounds/reifen_aufsetzen.wav` (0,8 s aus Raycrrs `reifenbremsen.wav`), je Rad 0,2 s mit zufälligem Startpunkt.
+
+## Seit v0.13
+
+- **Glatt schattieren:** `glatt(G, grad)` (planemesh.js) mittelt Normalen über Kanten flacher als 35° (`GLATT_GRAD`), für Rumpf, Flügel, Leitwerke, Triebwerk.
+- **Spinner:** Felgen-Parameter `sp` (carmesh.js `felgeTris`, Länge × Nabenradius, 0 = flach). Fans ohne `sp` bekommen `RIM_FAN.sp` (2,4). Autos (Raycrr) unberührt.
+- **Gewicht:** `mass` = Leergewicht, `payload` = Zuladung (Testflug), `maxPayload`, `mtow`. `gewicht(d, liter)` in flugzeug.js. Flugzeuge bis v0.12 (ohne `payload`) bekommen Zuladung 0, weil ihr Leergewicht sie schon enthielt.
+
+## Seit v0.14
+
+- **Fahrtwind-Sound** aus (`jetsound.js`: Wind-Gain immer 0, Regler im Sound-Reiter entfernt).
+- **Zuladung** = `pax` × `PAX_KG` (100 kg) + `cargo`; `seats` Sitzplätze. `zuladung(d)` in flugzeug.js. Aus v0.13 wird `payload` zu Fracht.
+- **Gewichts-Übersicht** `gewichtui.js` (`gewichtHtml`), im Testflug Knopf unten links (`gwPanel`, laden nur im Stand), in den Specs. Höchstens `UEBER_MAX` = 115 % MTOW.
+  `startStrecke(d, nEng, S, masse)` schätzt den Startlauf (Messung im Flugmodell: 64,6 t ≈ 1.010 m, 81,2 t ≈ 1.570 m, 92,1 t ≈ 2.030 m).
+- **Antrieb:** `mdl.art` = "turbine" | "prop", `mdl.pr` = Propeller-Werte (`PROP_DEF`), `setzeAnzahl(m, n)` (Turbine 2/4, Propeller 1/2/4; 1 = Nase).
+  Propeller prozedural (`propellerTris`), drehen im Flug (`P.props`, Scheibe ab hoher Drehzahl); Gondel = Triebwerks-Netz ohne Fan (`pr.gondel`).
+
+## Gebäude-Pinsel (seit v0.15, `bauten.js`)
+
+- Stile in `STILE` (bisher `europa` = „Häuser Europäisch“). Neuer Stil: Ordner `eurofly/assets/haeuser/<stil>/` mit den .glb-Dateien und ein Eintrag in `STILE` (id, Name, Ordner, Typen mit Datei). Typ-Kennung z. B. `eu4`.
+- .glb wird ohne Zusatz-Bibliothek gelesen (Knoten-Drehung/-Maßstab angewendet), je Haus eine Geometrie mit Farben je Punkt aus `baseColorFactor` – nur Materialfarben, keine Texturen. Gezeichnet als `InstancedMesh` je Typ.
+- Map-Feld `bauten: { v: 1, l: [[typ, x, z, drehung°, maßstab], …] }`. Höhe = tiefste Ecke des Grundrisses im Gelände (wird bei Geländeänderung nachgeführt).
+- Kollision: Grundriss als gedrehtes Rechteck + Mindestabstand (Trennachsen-Test), Raster 50 m. Nicht auf Straßen (`roadDist`). `belegt(x, z, rand, y)` für Vegetation und Testflug (Absturz).
+- Editor-Werkzeug `bau`: `bstil`, `bmode`, `br` Radius, `bdens` Versuche/s, `bgap`, `brot` (Drehung = brot + k·90°), `bsmin`/`bsmax` in %, `bw` Gewichte je Typ (0–100, Standard 50).
+
+## Gelände (seit v0.15.1)
+
+- Pinsel-Radius bis 2400 m, Stärke 0,05–10. Höhe begrenzt auf ±`HMAX` (3000 m, terrain.js).
+- Export: Höhen als Int16; bis ±327 m in cm wie bisher, darüber mit `hq: 0.1` (dm). Fehlt `hq`, gilt 0,01.
+
+## Sound und Kamera (seit v0.15.2)
+
+- `flight.js` `abstand()`: Pegel k = Standard-Kamera-Abstand `camDist0` / echter Abstand (0,04…1,4), Tiefpass `lp` 20 kHz → min. 1,8 kHz. An `JetSound.set` als `pegel` und `lp`; Cockpit = 1.
+
+## Editor-Werkzeuge (seit v0.15.3)
+
+- `TOOLS` in editor.js: Gelände, Boden, Straße, Vegetation, Gebäude, Objekte, Umgebung, Datei (Tasten 1–8). Die alten Reiter „Häuser“ und „Rennen“ sind nur aus der Liste genommen; ihr Code und das Map-Feld `race` liegen noch im Quelltext, sind aber nicht erreichbar.
+
+## v0.15.4: Sicht, Schatten, Fans, Räder
+
+- Sichtweite `env.view` 4000–40000 m (Standard 16000); `camera.near` wächst mit `far` (0,3–1,2). Alte Karten mit `view` < 4000 werden beim Laden auf 16000 gesetzt.
+- Schatten: `SCHATTEN_WEITE` in engine.js (low ×5, mid ×10, high ×20 auf `half`), Sonnenabstand `sunD` und Schatten-`far` wachsen mit.
+- Fans: `triebwerkFans` (planemesh.js) trennt die Fan-Flächen vom Triebwerksnetz; `P.fans[{node, dir, a}]`, Drehung in flight.js (`fanW`, 1,5 + 13·n rad/s, gedeckelt gegen Bildtempo-Effekte).
+- Räder: `reifenGruppen`/`reifenTeile` teilen ein Reifen-Netz in zusammenhängende Räder, jedes mit eigener Mitte (y, z) und Drehachse; `L.tyres[{m, R}]`. `b.R` = größte Tiefe unter der Achse. Editor-Knopf „Reifen duplizieren“ (`reifenDuplizieren` in planebau.js).
+- Reifenquietschen: Sound beim Start geladen (`Flight.ladeReifen`), Bedingung `airT > 0.2` und 0,35 s Pause je Rad.
+
+## v0.15.5: LOD-Vegetation (`veglod.js`)
+
+- Dateien `eurofly/assets/vegetation/lod/<Name>_LOD.glb`; Zuordnung `LOD_DATEI` (Kiefer→pine, Tanne→fir, Laubbaum→oak, Birke→birch, Busch→bush, Stein→rock, Felsen→cliff). Neue LODs: Datei dorthin legen und in `LOD_DATEI` eintragen (Art `baum` oder `fels`).
+- `anpassen()` skaliert das LOD auf die Maße des normalen Modells (Bäume: Höhe und Breite getrennt, Unterkante/Mitte; Fels: gleichmäßig auf mittlere Kantenlänge). Faktoren zur Kontrolle in `LOD_MASS`.
+- vegetation.js: Typen mit `_l` (`lodOnly`) = immer LOD; `buildLod` baut Kacheln (400 m) mit Voll- und LOD-Mesh (gleiche Matrizen); Shader schaltet je Pflanze nach Kameraabstand (`uLodD`); `lodCull` blendet Kacheln aus. `setLod(low|mid|high)` = 0 / 1000 / 4000 m. Einstellung `objDetail` im Hauptmenü.
+- Pinsel-Gruppen g7/g8 „(low detail)“. Typen ohne LOD (Gras, Boulder, Mittlerer Stein, Felsplatte …) bleiben immer normal.
+- Fans: `triebwerkTris(m, "weg")` lässt die Fan-Fläche ganz weg (Fan = eigenes drehendes Teil).
+
+## v0.16: Flughäfen, Piste / Rollweg / Parkspot
+
+- **Straßentypen** (`road.js`, `TYPEN`): `strecke` (heißt im Spiel **Piste**, Name bleibt wegen gespeicherter Karten), `rollweg`, `parkspot` – alle mit `track: true` (Breite `road.tw` je Straße, 4–120 m) und `mark` für die Markierungen. Curbs sind entfernt (`kerbs()`, `kmode`, `kw` gibt es nicht mehr, alte Karten werden still gelesen).
+  - Piste: weiße Randlinien, dicke gestrichelte Mittellinie (30/20 m, 90 m vor den Enden aus), Schwellenbalken 6–36 m hinter jedem Ende, rote LEDs (`LED`, `ledTick(t)` in `World.update`) an den Ecken beider Enden (nicht, wenn ein Ende in einer Kreuzung liegt).
+  - Rollweg: gelbe Leitlinie + gelbe Randlinien. In Kreuzungen (`junction.js`) zeichnet jeder Rollweg-Arm eine gelbe Bézier-Kurve zu den anderen Armen (Rollweg, Parkspot, Piste).
+  - Parkspot: Leitlinie endet 3 m vor einem freien Ende, dort Haltebalken (T) und Abschlusslinie.
+- **`airport.js`**: Zonen `world.airports = [{ id, name, kind: intl|reg|field, poly: [[x, z], …] }]` (gespeichert im Szenencode als `airports`). `analyse(world)` läuft am Ende von `World.buildRoads` und schreibt `world.apInfo`: je Zone `rwys` (Pisten mit Mitte in der Zone, Enden mit Nummer aus Kurs/10, L/C/R bei Parallelbahnen) und `park` (Parkspots mit freiem Ende in der Zone, `nr` in der Reihenfolge von `world.roads`). Kompass wie im PFD: 0° = +z, 90° = +x. Nummern werden als Decals auf die Piste/den Parkspot gemalt (`apDecals`, `world.apGroup`).
+- **`atc.js`** (im Flug, `Flight.atc`): Punkte im Himmel (DOM), Info-Fenster, „Landeerlaubnis“ (Piste/Ende mit kleinstem Abstand + Anflugseite), 10 s Bodenkontakt auf der Piste → nächster Parkplatz, Ankunft = Nase im Stand (< 0,7 m/s, 1,5 s) im Bereich 45 m vor bis 8 m hinter dem Ende. Taste H = `zeige()` (5 s). Browser-Event `ef-atc` mit `detail.type` = `clearance` | `landed` | `arrived`.
+- **Editor**: Reiter 9 „FLUGHAFEN“ (`editor.js`, Methoden `ap…`): Zone zeichnen, wählen, Punkte ziehen, Name/Art, löschen. Rückgängig geht über `world.toJSON()` (enthält `airports`).
+
+## v0.16.1: Detail-Gelände, Kreuzungen, Zone einebnen
+
+- **Detail-Flächen** (`terrain.js`, `setPatches`/`pRecalc`/`pBuild`/`patchAt`): Rechteck um jede Flughafen-Zone (+150 m, `World.zonePatches`) wird aufs grobe Raster erweitert, Überlappungen zusammengelegt. Dort zeichnet ein k-mal feineres Netz (k = 8 ab 40-m-Zellen, sonst 4; max. ~700 000 Zellen je Fläche), das grobe Netz lässt diese Zellen leer (`skip`). Grundhöhe = grobe Fläche (`coarseAt`), Straßen-Einbettung im feinen Raster (`carve(x, z, b, zelle)`), Rand = grobe Kante (keine Spalten). `heightAt` liefert dort die feine Höhe. Nichts davon wird gespeichert. Neu aufbauen: `World.zonesChanged()` (Editor: Zone schließen/löschen/Punkt losgelassen).
+- **Kreuzungen** (`junction.js`): Überschneiden sich zwei Kreuzungen auf einer Straße, die in mindestens einer davon endet (kurzes Verbindungsstück), werden sie nicht mehr verschmolzen, sondern bekommen einen Deckel (`node.cap`: Schnitt höchstens bis zur Mitte). Ecken an gedeckelten Armen: Bogen passt sich an, sonst spitz; liegt der Schnitt noch auf dem Nachbarn, Rand-Art `capped` (Schnittpunkt der Kanten, Linie dort ausgelassen, Nachbar-Arm wächst mit). `Road.covered` prüft auch Kreuzungsflächen (`World.onJunction`).
+- **Zone einebnen** (`World.levelZone(a, H)`, `zoneHeight(a)`): grobe Grundhöhe in der Zone auf H (150 m weicher Rand), Punkte aller Flughafen-Straßentypen in der Zone (bis 40 m davor) auf H + 0,15.
+
+
+## v0.16.2: Standardkarte und erstes Flugzeug
+- **Standardkarte** = `eurofly/maps/Testflaeche_24_km.txt` (`STD_FILE` in `sceneio.js`, Kennung `STD_MAP` = `efs-test-2`). `loadStandard(world, stamp)` lädt die Datei, Rückfall bei Fehler ist die eingebaute `world.testflaeche()`. Neue Standardkarte von Noah: Datei ersetzen, `STD_MAP` hochzählen (dann ersetzt sie einmal die gespeicherte Szene jedes Besuchers).
+- **Mitgelieferte Flugzeuge**: `standardflugzeuge.js` (`STD_PLANES`, je `{ id, def }`, `def` = JSON-Export aus dem Flugzeug-Ersteller). `loadPlanes()` hängt ein Flugzeug mit neuer `id` einmal an die Liste und wählt es (`C.std` merkt sich die gesehenen ids); gleichnamige eigene Flugzeuge bleiben unberührt. Neues Flugzeug: Eintrag mit neuer id ergänzen.
+- Triebwerk-WAV aus dem Sound-Reiter ist nur ein Export, der Klang steckt in `def.snd` (`jetsound.js`).
+
+## v0.17: Infrastruktur und Stadtfläche (kosmetisch)
+- **`stadt.js`**: `world.stadt` (`Stadt`): `areas` = `[{ id, c (Farbton 0–2, `SHADES`), poly }]`, `sets` = Straßengruppen `{ id, kind: line|grid|vor, w, … }` (line: `pts`, `round`; grid/vor: `poly`, `cell`, `jit`, `seed`, `edge`, grid zusätzlich `ang`). Im Kartenexport als `stadt`. Gespeichert werden nur Einstellungen; die Linien (`genLines`) werden deterministisch daraus erzeugt (`rng`, `hrand`, Cache `set._L`).
+- Raster: Linienscharen in gedrehten Koordinaten, jede Linie leicht verschoben/schief (Unregelmäßigkeit), gegen das Polygon beschnitten (`clipSeg`). Voronoi: eine zufällige Stelle je Rasterzelle (`hrand`), Zelle = Halbebenen-Beschnitt gegen die 5×5 Nachbarn, Kanten entdoppelt und ans Polygon beschnitten.
+- Mesh: Straßen = Bänder in Stücken ≤ Geländezelle (8–30 m), links/rechts einzeln auf `heightAt`, runde Enden; Fläche = Ohrenschnitt + Halbieren der längsten Kante, bis alle Kanten ≤ Schritt (kein Riss, Obergrenze 160 000 Dreiecke). Je Fläche/Gruppe **ein** Mesh in `world.roadGroup`.
+- **Zeichenreihenfolge statt Höhe**: Gelände `renderOrder` −3, Fläche −2, Straßen −1.9, alle drei mit `depthWrite: false`. So schreiben sie nie Tiefe, echte Straßen/Pisten/Objekte liegen immer obenauf, und Gelände vor der Fläche (Hügel) verdeckt sie weiter richtig. Höhe nur +0,3 m, damit die Geländedreiecke nicht durchstechen.
+- `terrain.onRebuild` (am Ende von `Terrain.rebuild`) → `stadt.dirty()` (150 ms gebündelt) → alles neu auf das Gelände. `stadt.flush()` baut sofort.
+- **`stadtui.js`** (an `Editor.prototype` gehängt): Reiter `infra` und `city` (`st…`-Methoden, `data-st`, Regler `st_*`), Zustand `stNew`/`stDraw`/`stDrag`, Auswahl `isel`/`csel`, Anzeige `stG`/`stPv`. Beim Ziehen/Regeln wird höchstens alle 70 ms neu gebaut (`stRb`).
+- Keine Kollision, keine Verbindung zu `airport.js`/`atc.js`. Bäume und Büsche stehen weiter auf Stadtflächen (bewusst, nicht herausgerechnet).
+
+## v0.17.5: Editor-Reichweite
+- `groundHit` übergibt `Terrain.raycast` die Reichweite `max(3000, cam.dist * 4 + 2000)` (vorher fest 3000 m → Pinsel weg bei großem Abstand). `raycast`-Schritt wächst ab 200 m mit `s * 0,004`.
+- Editor-Kamera: `far` ≥ `dist * 2,6 + 3000`, Nebel wächst mit; `dispose` ruft `world.setEnv()` (setzt Sichtweite/Nebel der Karte zurück).
+
+## v0.17.6: Pinsel und Wasser
+- Geländepinsel: `sculpt(..., s.ts * 10, …)` im Editor (Erosion unverändert). Vegetationspinsel: Regler 4–160, einmalige Verdopplung des gespeicherten `s.vr` (Marke `s.vr2`).
+- **`wasser.js`** (`world.water`): Ebene `ShaderMaterial` (Fresnel zwischen Wasserfarbe und gespiegeltem Himmel `engine.skyZen`/`skyHor`, Sonnenglanz, Nebel), folgt der Kamera in `onBeforeRender`, `renderOrder` −2,5, Kind von `roadGroup` (im Flugzeug-Ersteller ausgeblendet). Einstellungen in `world.env`: `wOn`, `wY`, `wCol`, `wRef` (Standard `WATER_DEF`), `World.setEnv` ruft `water.set`. Keine Physik.
+- **v0.17.7**: Wasser-Material mit `polygonOffset` (Faktor 1, Einheiten 3): beendet Z-Fighting mit Gelände bei fast gleicher Höhe (bei 6 km Abstand Bildunruhe 2 % → 0,06 %).
+- **v0.17.8**: Flackern endgültig: Gelände-Material (`terrain.js`, `onBeforeCompile`, Uniform `terrain.waterU`, von `World.setEnv`/`setTerrain` gesetzt) verwirft Fragmente unter dem Wasserstand → kein Tiefenstreit mit der Wasserebene mehr (Wasser `polygonOffset` 2/8 nur noch Zugabe). Gras-Sichtweite: `Vegetation.setDist` rechnet ×2.
+
+## v0.17.9: Saubere Kurven für Flughafen-Wege
+- `road.js` `filletPath(S, R)` in `sample()` für `TY.track` (Piste, Rollweg, Parkspot), R = halbe Breite × 1,3 + 3 m: Stellen mit Mittellinien-Radius < R (`radii`) werden gruppiert; `filletOne` ersetzt sie durch einen Kreisbogen tangential an die beiden Schenkel (Schnittpunkt der Schenkel, Tangentenlänge R·tan(θ/2), begrenzt durch verfügbare Schenkellänge). Was übrig bleibt (Wenden > 172°, zu kurze Schenkel), wird örtlich geglättet (max. 400 Durchgänge, Enden fest). Offene Ecken am Nahtpunkt geschlossener Wege werden nicht ausgerundet. Bestehende Wege mit ausreichendem Radius bleiben bit-genau gleich.
+
+## v0.18: Zustand und Verschleiß
+- **`zustand.js`** (`Zustand`, je Flugzeugname gespeichert in `eurofly-zustand-v1`, `Flight.z`): `fed` Federung, `reif` Reifen, `brem` Bremsen, `tw[i]` Triebwerke (Namen aus `triebwerkNamen(engX)`: 1L/1R innen, 2L/2R außen, M mittig), je 0–100 %. Alle Zahlen als Konstanten oben: `SINK_TAB` (Sinkrate → Federschaden 1/5/15/30/50 %), `SINK_CRASH` 10 m/s, `reifenSchaden` (11 + 20·clamp((v/vrRef − 0,75)/0,55) + Sinkrate·1,5 ≤ 6 + Quer·1,5 ≤ 6), `BREMS_RATE` 1,85 %/s, `triebwerkRate` 0,01…0,03 %/s, ab `HEISS_P` 95 % N1 Timer `heiss[i]`, nach `HEISS_T` 30 s `TW_HEISS` 1 %/s (Timer kühlt bei < 95 % mit 1 s/s ab).
+- **Landung** (`flight.js`): beim Aufsetzen nach > 0,8 s Luft merkt `schritt()` `this.td` (senkrechte Sinkrate, Bodentempo, Quergeschwindigkeit); 0,35 s später `tdAuswerten()` → `Zustand.landung()`, Toast „Aufgesetzt mit … · Federung −x % · Reifen −y %“. Das alte Absturz-Kriterium „Federweg durchgeschlagen mit > 4,5 m/s“ ist weg (der Anschlag bleibt als harte Feder); der Rumpf-/Flügel-Aufschlag (`hull`) crasht wie vorher.
+- **Auswirkungen** (bei 100 % überall genau Faktor 1, Flugverhalten bit-identisch): `dampf()` (Dämpfer 0,45…1), `haftung()` (Reifen: μ 0,35…1), `bremse()` (Bremskraft 0…1 ab 40 %), `schub(i)` je Triebwerk (0 bei 0 %, 0,5…1 unter 30 %); ungleicher Schub erzeugt ein Giermoment über `engX[i]`.
+- `tick(dt, N1, idle, läuft, bremst)` läuft pro Bild in `Flight.update` (Bremsen nur beim Rollen > 0,5 m/s mit Hauptfahrwerk am Boden). R nach Absturz = Wartung (alles 100 %).
+- **`popup.js`**: `verschiebbar(panel, kopfSelektor, key)` (Pointer-Events, Position pro `key` bis zum Neuladen, `platzieren()` beim Öffnen). Genutzt für Gewicht, Zustand (`.ef-zspan`) und ATC (`.ef-atcpan`). Knopf „Zustand“ `.ef-zsbtn` über „Gewicht“.
+- Neue Standardkarte `maps/Testflaeche_24_km.txt` (16 MB), Kennung `STD_MAP = "efs-test-3"` (gespeicherte Szenen mit alter Kennung werden einmal ersetzt). Editor `push()` begrenzt den Rückgängig-Speicher auf ≈ 80 Mio. Zeichen (mindestens 3 Schritte).
+
+## v0.19: Gelände-Import, prozedurale Vegetation, Pinsel-Tempo
+- **`terrainimport.js`** (Logik) + **`importui.js`** (Editor-Reiter „Datei“, an `Editor.prototype` gehängt, Zustand `editor.imp`): `pngLesen` entpackt 16-Bit-Graustufen-PNG selbst (`DecompressionStream("deflate")`, eigene Filter-Rücknahme), `meerFinden` = niedrigster Wert mit ≥ 1 % Flächenanteil (nicht der kleinste Wert), `vorbereiten` rechnet auf das Spielraster herunter (Mittel der Land-Pixel + Landanteil, Biome per Mehrheit; Biome-Wert = Graustufe 26 + 51 · Index), `rechnen` macht Meter (`peak / (max − meer)`), Wassertiefe (Fasenabstand, 3…100 m), Küstenrand je Kante (`edge[N,O,S,W]`, Rauschen `fbm`, auf −100 m), Bodenarten (`BIOM_LAYER = [0,2,1,6,8]`, Baumgrenze, Schneegrenze, Hang > 50° Fels, Ufer Sand). Anwenden = `world.blank(size, true)` + `h`/`paint` setzen + `env.wOn/wY = 0` + `rebuildAll` + `veg.proc.setOn(true)`.
+- **`rasterFuer(size, fein)`**: `fein` (Import) oder Größe > 24 000 m → Zelle = `ceil(size / 512)`, also 24,576 km → 48 m, 512 × 512. Alte Maps (≤ 24 000 m) behalten ihr Raster. `MAP_MAX = 24576`. Neue Bodenart Nr. 8 `scrub` (Buschland), `SURF` in `world.js` ergänzt. `Terrain.upAt()` = schnelle Neigung (Normale.y).
+- **`procveg.js`** (`veg.proc`): Kacheln um die Kamera: Bäume/Büsche/Felsbrocken 400 m (bis 1600 m weit, nur unter 4500 m Höhe), Kleinkram 64 m (Grassichtweite, max. 500 m, im Editor 220 m, nur unter 700 m Höhe). Erzeugung pro Kachel mit festem Zufall (`rng` aus Kachelnummer), höchstens 7 ms je Bild. Regeln je Bodenart in `RULE`/`MIX` (oben in der Datei). Bäume nur als LOD-Modelle (`*_l`). Nicht gespeichert; in der Map steht nur `veg.proc = { on, d, no[] }` (`no` = gesperrte 32-m-Felder vom Radierer). Ausgeschlossen: Straßen (`roadDist`), Häuser, Bauten, Flughafen-Umrisse (+30 m). Hand-Vorrang: `veg.hand` zählt Handpflanzen je 64-m-Feld (groß/klein), über 3 → dort keine prozedurale Pflanze. Keine Kollision (`veg.near` kennt sie nicht).
+- **Pinsel-Tempo** (`vegetation.js`): `dirty[t]` ist `true` (ganzer Typ) oder ein `Set` Kachelschlüssel; `mark`, `markBox`, `build(t, only)`, `buildLod/buildTiles(t, only, keep)` bauen nur betroffene Kacheln (Typen ohne Kachelgröße, z. B. Felsbrocken ohne LOD, bleiben komplett). Suchgitter mit Zahlenschlüsseln (`key`), `delGrid` statt `rebuildGrid` beim Radieren. `heightsChanged(x0,z0,x1,z1)` nach Geländestrichen (Editor merkt `tbox`). Messung 24-km-Testfläche: Malen 109 → 3 ms, Radieren 127 → 10 ms je Bild.
+- Neue Module stehen in der Modulliste von `eurofly.js` (sonst „Failed to resolve module specifier“).
+
+## v0.20: Welt aus Kacheln
+- **`welt.js`** (`Welt`, `world.terrain` im Kachel-Modus): 5 × 5 `Terrain`-Kacheln (`KACHEL` 24 576 m), Mittelpunkt `(ox, oz) = ((i − 2) · S, (j − 2) · S)`, `cells[j · 5 + i]`, leer = Meer (`SEE` −100 m, `layerAt` 5, kein Netz). Gleiche Schnittstelle wie `Terrain` (`heightAt`, `normalAt`, `layerAt`, `upAt`, `inside`, `raycast`, `sculpt`, `erode`, `paintAt`, `recalc`, `rebuild`, `setPatches`, `waterU`, `carve`, `tilesFor`, `boxToWorld`). Pinsel treffen die Kachel unter dem Mittelpunkt (`last` merkt sie für `recalc/rebuild(box)` und `boxToWorld`).
+- **`Terrain`**: neue Parameter `ox, oz, lazy`; Abfragen nehmen Weltkoordinaten (rechnen mit `x − ox`), Netze lokal, `group.position = (ox, 0, oz)`. `makeMeshes(stride)`, `dropMeshes()`, `setStride(k)`, `pump(ms)` (Warteschlange `queue` aus Chunks), `buildChunk` kennt `stride` (Chunk-Seite `CH / stride` Vierecke). Einzel-Modus (alte Maps) unverändert: `lazy = false`, stride 1, sofort gebaut.
+- **Streaming** `Welt.update(fx, fz, view, all, ms)` (jedes Bild aus `World.update`; Fokus = `world.focus` (Editor-Kamera-Ziel) oder Kamera): Abstand `d` zur Kachel → stride 1 (`d = 0`), 4 (< 14 km), 8; Netz nur bei `d < view + 3 km` (Editor: alle), Abbau ab `view + 5 km`; Hysterese 500 m. Bauzeit höchstens `ms` je Bild, nächste Kachel zuerst.
+- **`World`**: `tiled`, `toTiled()`, `toSingle()`; JSON `welt = { S, n, tiles: [{ i, j, t: terrainJSON }] }` statt `terrain`; `levelZone` rechnet je Kachel; `blank/setTerrain` kehren zum Einzel-Gelände zurück.
+- **Nähte** `Welt.naht(A, B)`/`naehte(T)`: Randpunkte auf das Mittel, 3 Zellen nach innen mit Faktor 1 − w/4. Nur bei gleicher Auflösung. Importdialog: Ziel-Kachel 5 × 5 (`impSlots`, `impApply`, `impClear`).
+- Grenzen: Flughäfen und Detailflächen über Kachelgrenzen werden geteilt; Netze unterschiedlicher Gröbe haben an Landkanten kleine Spalten (keine Randvernähung); Pflanzen von Hand (`veg.inst`) bleiben eine globale Liste.
+
+## v0.21: Flügelbiegung (Wingflex)
+- **`wingflex.js`** (neu, steht in der Modulliste von `eurofly.js`): Biegepunkte `m.flex = { h: [{ x, deg, st }] }` im Flugzeugmodell (`x` = Abstand von der Mitte in m, `deg` = größte Biegung bei Auslegungslast, `st` = Material-Stärke %). Ohne `m.flex` gibt es kein `Flex`-Objekt und keinen Shader (alte Flugzeuge unverändert).
+- **Last** je Biegepunkt (`Flex.last_r`): Moment aus elliptischem Auftrieb (`nA · W/2 · mL`) minus Gewichtsmoment von Flügel (5 % Leergewicht je Hälfte), Triebwerken (Schub/9,81/5,5) und Kerosin im Flügel (60 %), geteilt durch das Moment bei 2,5 g und MTOW. Biegewinkel = `deg · nachgiebig(st) · Verhältnis`, `nachgiebig = 2^((50 − st)/25)` (50 % = 1, je 25 % weniger Stärke doppelt so weich), begrenzt auf ±45°.
+- **Dynamik** (`Flex.step`): je Biegepunkt Feder-Dämpfer (Eigenfrequenz 0,9…3,1 Hz nach Stärke, Dämpfungsgrad 0,2…0,3). `Flight.schritt` merkt `nA` (Auftrieb / Gewicht); `Flight.update` ruft `P.flex.step(dt, nA, nI, masse, kerosin)` auf, `nI` (Massen-Lastvielfaches) geht mit dem Anteil der Räder am Boden von `nA` (Luft) auf 1 (Boden): am Boden hängt der Flügel durch, beim Aufsetzen schwingt er nach.
+- **Darstellung**: Tabelle mit 33 Höhenwerten (`FLEX_N = 32`) aus der weich geblendeten Steigung (Breite je Punkt = halber Abstand zum Nachbarn, 0,4…3 m), Uniform `uDef`/`uB2`; Vertex-Shader per `onBeforeCompile` (Höhe + Normale gedreht, links/rechts gespiegelt), eigene Material-Kopien je Flugzeug und `customDepthMaterial` für den Schatten. Triebwerke und Propeller hängen über `Flex.anhaengen` am Flügel, Fahrwerk bleibt starr.
+- **Editor** (`planebau.js`, Reiter Flügel): Knöpfe „Biegepunkt an Auswahl“ (Mittelwert der gewählten Punkte), „Alle Loop Cuts übernehmen“ (`loopStellen`: Punktreihen im Abstand unter 4 % der Halbspannweite, mind. 0,5 m, gelten als ein Schnitt), „Werte automatisch verteilen“ (`flexAuto`); Regler Abstand, größte Biegung, Material-Stärke; Vorschau Aus/Boden/1 g/2,5 g/−1 g (`flexVor`); Biegepunkte als Rahmen im Käfig. Wertänderungen bauen kein neues Netz (`flexNeu`).
+- Nur Optik, nur Hauptflügel, nur Auf und Ab (keine Verdrehung). Höhenleitwerk und Seitenleitwerk sind nicht dabei.
+
+## v0.22: Klappen und Luftbremsen als Teile am Flügel
+- **`klappen.js`** (neu, in der Modulliste von `eurofly.js`): Teile in `m.parts = [{ n, t: "flap" | "brake", p, f, ax: { zi, zo, yi, yo }, a: [Winkel] }]`. Netz wie der Flügel (nur links, rechts gespiegelt). Achse von innen (kleinstes x des Teils) nach außen (größtes x), `zi/zo` = vor/zurück, `yi/yo` = Höhe. Stufen: Klappe `STUFEN.flap = [0, .25, .5, .75, 1]` (wie `FLAP_POS`, Winkel 0/1/2/3/F), Luftbremse `[0, .5, 1]` (RET/½/FULL, wie der Hebel). `winkel(pt, s)` verbindet die Stufen linear. Positiv: Klappe Hinterkante nach unten, Luftbremse nach oben.
+- **Darstellung**: Klasse `TeilAnim` (Uniforms `uAxP`, `uAxD`, `uAng` je Teil, eigene Material-Kopien, `customDepthMaterial`), Drehung im Vertex-Shader (Rodrigues um die Achse, rechte Seite gespiegelt), Normalen mitgedreht; mit Flügelbiegung (v0.21) wird die Höhenverschiebung aus `fx.uni` addiert. `Flight.update` ruft `q.setze(this.flaps | this.sb)` für `P.teile` auf (gleiche Zeitkonstanten wie die Auftriebs-Rechnung, Aerodynamik unverändert).
+- **`planemesh.js`**: `neuesTeil(m, typ, nr)` (Kasten an der Hinterkante bzw. auf der Oberseite, folgt der Pfeilung), `normModell`/`rundeModell` kennen `parts`, `flugzeugAusModell` baut `c.parts` und liefert `teile`.
+- **Editor** (`planebau.js`): Ziel `"pt<i>"` (`istTeil`, `teil`, `zielMesh`), Abschnitt „Klappen und Luftbremsen“ mit Teile-Liste, „+ Klappe“, „+ Airbrake“, Vorschau-Hebel `pv.f`/`pv.b`; Teil-Einstellungen: Typ wechseln, Teil löschen, vier Achsen-Regler `pt.zi/zo/yi/yo`, Winkel je Stufe `pt.a<i>`, „Achse automatisch“. Achse im Käfig als magenta Linie mit Endkreuzen und Bogenpfeil (positive Richtung). Wertänderungen bauen kein neues Netz.
+- Nur Optik: `flapLift`, `flapDrag`, `brakeLift` und `brakeDrag` aus den Specs bleiben die Quelle der Wirkung.
+
+## v0.22.1: Achse festlegen, mitwandernde Achse, Verschiebung je Stufe
+- **Achsen-Ansicht** (`Bau.achsMod`, `achsNur`): Neues Teil (`ptnew_*`) oder „Achse bearbeiten“ (`ptedit`) setzt `achsMod`; `rebuild()` baut dann nur das gewählte Teil (kein Flugzeug, keine Flügelbiegung). Die vier Achsen-Regler stehen oben im Panel, „Achse bestätigen“ (`ptfest`) ruft `achseBestaetigen()`. Auch Ziel-Wechsel bestätigt automatisch (`setZiel`).
+- **Mitwandernde Achse** (`klappen.js`): `achseFest(pt)` speichert `pt.ar` (Achse als Anteile des Teil-Kastens `teilBox`); `achseAbs(pt)` rechnet mit dem aktuellen Kasten zurück, `achse()` nutzt `ar`, sonst `ax`. Verschieben oder Skalieren des Teils verschiebt die Achse mit. Teile aus v0.22 haben kein `ar` und behalten `ax`, bis sie bestätigt werden.
+- **Verschiebung** `pt.s[i]` (m, + nach hinten, entlang −z) je Stufe, wie `pt.a`; `schub(pt, s)` verbindet die Stufen linear. Shader: nach der Drehung `+ vec3(0, 0, -1) · uSl` (Uniform `uSl`, `TeilAnim.uni.sl`). Standard 0 m. `teilPruefen` ergänzt `s`.
+
+## v0.22.2: Vorschau-Hebel mit festen Stufen
+- `Bau.teileHtml`: statt der Regler `pv.f`/`pv.b` je ein Knopf pro Stufe (`data-cba="pvf_<i>"` / `pvb_<i>`, Beschriftung aus `STUFEN_TXT`), setzt `vorF`/`vorB` auf `STUFEN[typ][i]` (Hebelstellung wie im Flug) und ruft `teileVorschau()`. Der Regler-Pfad `pv.*` in `input()` bleibt, wird aber nicht mehr angezeigt.
+
+## v0.23: Fehlende Geländeflächen, Hangneigung, Walddichte, Vegetationsdichte
+- **Fehlende Flächen nach Import** (`terrain.js`): Chunks wurden angelegt und gezeichnet, bevor `buildChunk` sie gefüllt hatte; beim Stride-Wechsel bekamen sie neue Attribute an derselben `BufferGeometry`. Auf manchen Treibern blieben dabei veraltete Puffer am Zeichnen (ganze Blöcke fehlten, abhängig von Nebel/Schatten-Programm). Jetzt: Chunk-Mesh startet `visible = false`, `buildChunk` legt bei neuer Größe immer eine neue `BufferGeometry` an (alte `dispose()`), danach `visible = true`. Der Wasser-Test im Gelände-Shader steht am Ende (`dithering_fragment`) und rechnet die Welthöhe aus `vViewPosition` (`cameraPosition.y − (transpose(mat3(viewMatrix)) · vViewPosition).y`), kein eigenes `varying` mehr.
+- **Editor-Kamera** (`editor.js`): Nahebene `near = clamp(min(dist, Höhe über Grund) · 0,08, 0,3, 4000)` für bessere Tiefengenauigkeit beim weiten Herauszoomen.
+- **Hangneigung** (`procveg.js`): `STEIL = 0.82` (≈ 35°); Kleinkram, Bäume, Büsche und Felsbrocken brauchen `upAt ≥ STEIL`. Hand-Instanzen (`veg.inst`) unberührt.
+- **Walddichte** `proc.wd` (0,1–3, `setWD`, JSON `veg.proc.wd`): Faktor auf `p` bei Regel `wald` (Bodenart 2). `p > 1` → `nT = ⌊p⌋ (+1 mit Rest-Wahrscheinlichkeit)` Bäume je Rasterpunkt, weitere mit Versatz ±sp/2, jeder einzeln geprüft (Wasser, Neigung, Straße, Gebäude, Grundstück, Flughafen). Editor-Regler `vprocw` (change).
+- **Vegetationsdichte** (Einstellung `settings.vegDens` low/mid/high, `VEG_Q = { high: 1, mid: 0.6, low: 0.3 }`): `veg.setQ(q)`; Hand-Instanzen per `keepI` (fester Hash aus x/z, gleiche Pflanzen bleiben), prozedural `d · q`. Wirkt auch im Editor.
+- **Datei → Aus dem Spiel laden** zeigt nur `eurofly/maps/` + `STD_FILE` (Testfläche). Import `STRECKEN` aus `editor.js` und `strecken.js` aus der Modulliste entfernt (Datei bleibt im Repo, wird nicht mehr geladen).
+
+## v0.23.1: Kamera zur Kachel, Gras-Sichtweite
+- **`importui.js`**: Knopf `data-imp="jump"` unter dem Kachel-Raster → `impJump()`: `cam.x/z = (i − 2) · KACHEL, (j − 2) · KACHEL`, `dist = 26 000`, `pitch ≥ 1,05`.
+- **`vegetation.js`**: `grassK` (2 bei `setQ(q ≥ 0,6)`, also Hoch/Mittel, sonst 1); `setDist(d)` merkt `distBase` und setzt `dist = d · 2 · grassK`. `procveg.js`: Radius Kleinkram bis 900 m (vorher 500 m).
+
+## v0.24: Hauptkarte als Standard, neues TESTFLUGZEUG
+- **Standardkarte** `sceneio.js`: `STD_MAP = "efs-main-1"`, `STD_FILE = "MainMap.txt"` (`eurofly/maps/MainMap.txt` = Noahs `EuroFly_Map_MAINMAP_011.txt`, `std` im Kopf auf `efs-main-1` gesetzt, sonst unverändert). Gespeicherte Szenen mit `efs-test-3` werden beim nächsten Start einmal ersetzt. `Testflaeche_24_km.txt` wird nicht mehr benutzt (im Repo löschen). Texte: `fStd` „Hauptkarte laden“, `fScStd`, `fGameH`, Menü-Fußzeile, Ladehinweis.
+- **Standardflugzeug** `standardflugzeuge.js`: einziger Eintrag `ef-std-2` (TESTFLUGZEUG, Export aus dem Flugzeug-Ersteller inkl. `snd`) mit `ersetzt: ["Neues Flugzeug 3 2", "TESTFLUGZEUG"]`. `loadPlanes`: neue id mit `ersetzt` → gleichnamige und ersetzte Einträge raus, neues Flugzeug hinten dran und gewählt. Leere Liste und „Auf Testflugzeug zurücksetzen“ (`planeeditor.js`) nehmen `STD_PLANES[0].def` statt `PLANE_DEF`. Die WAV wird nicht gebraucht (Sound läuft live aus `snd`).
+- **Detail-Flächen in der Kachel-Welt** (`terrain.js` `makeMeshes`): `rebuild()` baut nichts, solange eine Kachel kein Netz hat, deshalb wurden die Flughafen-Detailflächen (`pBuild`) in der Kachel-Welt nie gebaut (Löcher neben den Pisten, grober Boden dort ausgelassen). `makeMeshes` ruft jetzt für jede Detail-Kachel `pBuild` auf.
+
+## v0.24.1: Klappen duplizieren, Fernbäume ×16, Flughafen-Schrift
+- **`planebau.js`**: Knopf `ptdup` im Teile-Panel: `JSON.parse(JSON.stringify(teil))` (Netz `p`/`f`, Achse `ax`/`ar`, Winkel `a`, Verschiebungen `s`, Typ `t`), Name „… Kopie“ (bei Doppelung „Kopie 2“, …), Kopie wird `ziel` und liegt deckungsgleich auf dem Original.
+- **`procveg.js`**: dritte Kachelart `kind 2` (Fernring): `CS_F = 1024`, Raster `SP_F = 36 m`, `p ·= 4` (¼ der Dichte), Bäume ×1,5, keine Felsbrocken. Radius `Rf = min(Rb · 16, env.view)` (Rb = 1600 m, also höchstens 25,6 km). `fernSicht()` blendet Fernkacheln aus, die ganz im Nahbereich liegen.
+- **`airport.js`** `textSprite`: Textur 1024×512, Schrift 300 px, Kontur 46 px, Mipmaps; Skalierung in `atc.js` (0,2 · Entfernung) und `editor.js` (0,18 · Entfernung) um ca. 1,8× größer.
+
+## v0.25: Gebäude-Stil „Büros“
+- **`bauten.js`**: neuer Stil `buero` in `STILE` (`teile: true`, Ordner `eurofly/assets/haeuser/buero/`, Dateien `Buero_01.glb` … `Buero_20.glb`, Typ-IDs `bu1` … `bu20`; Noahs Dateien `Büro_xx.glb`, ohne Umlaut umbenannt). Jeder Typ trägt `T.teile`.
+- **`glbTeile(buf)`** (neu, neben `glbLesen`; beide nutzen `glbDaten`): ein Teil je Material mit Position, Normale, UV, Farbe = Vertexfarbe (COLOR_0) × Materialfarbe, Rauigkeit/Metall, `glas` (Name enthält „Glas“), `zwei` (doubleSided) und dem eingebetteten Bild. Die Büro-Modelle haben ihre Farben in COLOR_0 (Materialfarbe weiß), 6–7 Materialien je Modell (Fassade, Fassade Beton/Sandstein mit Textur, Glas, Rahmen und Details, Dach, Metall, teils Solarmodule).
+- **Texturen/Materialien geteilt**: `texFuer` (Bild → `THREE.Texture`, Schlüssel aus Länge + Stichproben der Bytes, `createImageBitmap`, `flipY = false`, sRGB, Mipmaps, Anisotropie 4) und `matFuer` (Schlüssel aus Bild, Rauigkeit, Metall, Glas, doppelseitig). Ohne Umgebungsbild werden Werte angepasst: Glas Rauigkeit ≥ 0,28 und nicht metallisch, sonst Rauigkeit ≥ 0,45 und Metall ≤ 0,15 (sonst wirken die Flächen fast schwarz).
+- **Zeichnen**: `GEO[id].teile = [{ geo, mat }]` (Europa: ein Teil mit dem alten `MAT`); `Bauten.neu()` macht je Teil ein `InstancedMesh`, `meshes[id]` ist jetzt eine Liste. Maße (`hx`, `hz`, `h`) aus der Gesamt-Box, Kollision und Höhe wie bisher.
+- **Editor**: Mischungsliste zeigt `Breite × Tiefe × Höhe`.
+- Größe: 20 Dateien, zusammen etwa 27 MB (die zwei Türme 4,1 und 4,9 MB). Sie laden erst, wenn der Büro-Stil im Pinsel-Panel geöffnet wird oder ein Büro in der Karte steht.
+
+## v0.25.1: Objekte neu (Hangar, Logistik), Hologramm, LOD
+- **`objekte.js`**: alle bisherigen Assets bekommen `alt: true` (bleiben im Code, damit alte Maps laden, aber nicht mehr im Editor). Neuer Katalog am Dateiende (`KAT`, Daten `KATDATA`): `hangar1…3`, `logistik1…2`, Modelle in `eurofly/assets/objekte/<Name>.glb`. Je Objekt `kat: true`, `noAuto: true`, `box = [x min, x max, Höhe, z min, z max]` (m, Boden y = 0, vorne +z), `farbe` (häufigste Farbe), `rad`, `dim`, `laden()` (lädt die .glb erst bei Bedarf, `glbFertig` aus `bauten.js`), `hit`, `build()` (Gruppe mit Fern-Quader, `userData.kat = { A, cube, detail, st }`). `box` und `farbe` sind aus der .glb berechnet (Hüllquader, flächengewichtete häufigste Farbe aus Vertexfarbe × mittlere Texturfarbe); bei neuen Objekten neu berechnen.
+- **LOD** `Objekte.lod(cam)` (jedes Bild aus `World.update`): `LOD_NAH = 6000` m, `LOD_AUS = 16000` m, 2 % Hysterese. Stufe 0 = Modell (`detailDran` hängt es an, sobald geladen; bis dahin Quader), 1 = Quader, 2 = `root.visible = false`. Modell-Geometrie und Materialien sind zwischen allen Kopien geteilt (`remove` gibt sie nicht frei).
+- **Hologramm** `hologramm(A)` + `Editor.objVisual()`: Material `HOLO` (Fresnel, laufende Linien, additiv) auf dem Modell (bis geladen: Quader) und Grundriss-Linie; folgt dem Mauszeiger (`groundHit`), versteckt über Objekten und über dem Panel (`ptrCanvas`). Stehhöhe `objHoehe` = tiefster `groundY` unter Mitte und Ecken des Grundrisses − 5 cm (gilt auch beim Setzen und Ziehen).
+- **Q/E**: im Objekte-Werkzeug mit Katalog-Auswahl dreht `update()` `s.oa` (70 °/s, Umschalt 12 °/s) statt der Kamera (Kamera weiter mit rechter Maustaste). Regler `oa` 0–359° (`oaUI`), R und Umschalt+R unverändert.
+- **Auswahl** `Objekte.glow(o, an)`: Material `GLOW` (Fresnel, orange, additiv, leicht pulsierend) über Modell und Fern-Quader; `objVisual` setzt/entfernt es passend zu `osel` (nur im Objekte-Werkzeug).
+- **Kollision/Pflanzen**: `Objekte.belegt(x, z, rand, y)` (gedrehter Grundriss, Höhe); `flight.js` (Rumpf-Punkte → Absturz), `procveg.js`, `vegetation.js`. `Editor.vegNeu()` löscht Handpflanzen im Grundriss und setzt die prozedurale Vegetation zurück (beim Setzen, Ziehen-Ende, Drehen mit R).
+- Standard-Auswahl `s.ok = "hangar1"`, alte Werte aus gespeicherten Einstellungen werden ersetzt.
+
+## v0.25.2: LOD für Büro-Gebäude
+- **`bauten.js`**: `LOD_NAH = 6000`, `LOD_AUS = 16000` (jetzt hier, `objekte.js` importiert sie). Tabelle `BUERO_LOD` (je Büro `b` = [x min, x max, Höhe, z min, z max], `f` = häufigste Farbe; berechnet aus den .glb: Hüllquader und flächengewichtete häufigste Farbe aus Vertexfarbe × mittlere Texturfarbe, bei neuen Büros neu berechnen). Für Stile mit `teile: true` legt der Code beim Start `GEO[id]` als Platzhalter an (`teile: null`, Maße `hx, hz, cx, cz, h`): Pinsel, Kollision und Platz-Prüfung brauchen das Modell nicht mehr. `typLaden` ersetzt den Platzhalter durch das echte Modell.
+- **`Bauten.neu()`** rechnet je Eintrag einmal die Modell-Matrix (`lodD[id].m`) und die Quader-Matrix (`cm` = Modell-Matrix × Verschiebung zur Hüllmitte × Maße × Maßstab des Gebäudes), danach `lodAn(id, true)`. **`lodAn(id)`** (alle 250 ms aus `update()`): Stufe je Gebäude (0 Modell, 1 Quader, 2 nichts, 2 % Hysterese) nach 3D-Abstand zur Kamera; verteilt die Matrizen auf die Modell-Teile (`meshes[id]`) und einen `InstancedMesh` mit Einheitswürfel (`cubes[id]`, Lambert, Farbe je Typ). Ein Büro in Stufe 0, dessen Modell noch nicht da ist, erscheint als Quader und löst `typLaden` aus.
+- Europa-Häuser: ohne LOD, wie vorher (ein `InstancedMesh` je Teil).
+
+
+## v0.25.3: Wiesen-Zwischenstufe
+- **`procveg.js`**: neue Zellart `kind 3` (`CS_M = 128`, `SP_M = 1.4·√2`): Ring von `Rs` bis `2·Rs` (`R.m`). Das √2-weitere Raster mit gleicher Wahrscheinlichkeit ergibt genau 50 % Dichte. Zellen komplett innerhalb 0,8·`Rs` werden übersprungen bzw. in `fernSicht` ausgeblendet. Nur kleine Typen (Gras, Blumen, Kiesel, Steine), keine Schatten.
+- **`vegetation.js`**: Uniforms `distN`/`distM`; Material-Variante `"ring"` blendet im Vertex-Shader bei 80–100 % von `distN` ein und bei 80–100 % von `distM` aus. `ringGeo(t)`: nur die erste Hälfte der Halme (Blumen bleiben voll).
+- Ring gilt wie Nahgras nur unter 700 m Höhe; `Rs` ist auf 900 m begrenzt, der Ring reicht also höchstens bis 1800 m.
+
+## v0.25.4: Büro-LOD weiter
+- **`bauten.js`**: neue Konstanten `BUERO_NAH = 10000`, `BUERO_AUS = 24000` nur für die Büros; `LOD_NAH`/`LOD_AUS` (6000/16000) gelten weiter für Objekte. Gezeichnet wird trotzdem nur, was in die Kamera-Sichtweite (`env.view × 1,3`) passt.
+
+## v0.25.5: Gewicht ohne Limit, Lautstärke, Autopilot, neues Flugzeugmodell, Map 0.15
+- **`flight.js` `gwSetzen`**: weder Höchstzuladung noch `UEBER_MAX` (115 %) kappen mehr; Fracht-Regler bis `max(maxPayload, 1,5·MTOW − Leergewicht)`. `UEBER_MAX` gilt nur noch im Flugzeug-Ersteller.
+- **Lautstärke**: `jetsound.js` `masterOut(c)` / `setVolume(v)` (ein GainNode vor `destination`, nur für den echten AudioContext); Triebwerk und Reifen laufen darüber. Einstellung `efVol` (0–1). UI `.ef-vol` unten rechts (Hebel dafür 44 px höher).
+- **Autopilot**: Knopf `.ef-apbtn` (unten links, dritter), Fenster `.ef-appan` (verschiebbar, Schlüssel `ap`), Taste Z (`apSchalten`). Zustand `this.ap = { on, spd, hdg, alt, set }`. `apRegeln(dt, ctl)` in `steuer()`: Kurs → Soll-Querneigung (max. 25°, positive Querneigung = Linkskurve, daher Vorzeichen −1) → `ctl.roll`; Höhe → Soll-Bahnwinkel (max. ±7°, bei IAS < 0,9·Vr kein Steigen) → `ctl.pitch`; IAS → Schubhebel. Wirkt nur in der Luft (`air`, `airT > 1`), Steuertasten/Schub schalten ihn ab.
+- **`standardflugzeuge.js`**: neue id `ef-std-3` (nur `mdl` neu, Sound `snd` unverändert), ersetzt „TESTFLUGZEUG“ in der Liste.
+- **`maps/MainMap.txt`** = MAINMAP 0.15.
+- **`veglod.js`**: `nadelGruen()` für die LODs von Tanne und Kiefer: Sättigung × `NADEL_SAT` (0,5), Helligkeit × `NADEL_HELL` (0,8).
+
+## v0.25.6: Contrails, Wasser (Spiegelung, Schaum, Wellen)
+- **`contrail.js`** (neu, in `eurofly.js` in der Modulliste): `Contrails` = Ring-Puffer (7000) aus Billboard-Quads (`InstancedBufferGeometry`, alles im Shader). `ctStaerke(h)` linear von `CT_AB` = 1000 m (0) bis `CT_VOLL` = 11000 m (1) über Meeresspiegel (`p.y`). Stärke steuert Dichte (Abstand 14 → 6 m), Lebensdauer (14 → 64 s), Größe und Alpha. `flight.js`: `ctLoc` (Auslass je Triebwerk: `alleTriebwerke` − `cg`, 2,2·`engR` nach hinten; Propeller-Flugzeuge leer), Update nach dem Positionsabgleich, `clear()` bei `reset()`.
+- **`wasser.js`** neu geschrieben: `WATER_DEF` (alle Felder, `WATER_KEYS` für den Export).
+  - Spiegelung: `bake(x, z)` rendert per `CubeCamera` (Auflösung `wBakeRes`) Himmel und Landschaft von (x, Wasserhöhe+3, z) mit Wasser und Sonnenscheibe ausgeblendet; der Shader liest `textureCube(uEnv, R)`. Auto-Backen 3,5 s nach dem ersten Sichtbarwerden (an `wBX/wBZ` oder der Kamera), neu per `requestBake` (Editor-Knopf, Auflösungswechsel).
+  - Küstenschaum: Uferkarte `uShore` (1024², 6144 m Fenster um die Kamera, Half-Float, Wert = Gelände − Wasserhöhe, −16…48 m), gefüllt in `tick()` zeilenweise (96 Zeilen/Bild); neu bei Kamera > 1500 m aus der Mitte oder `dirty()` (Gelände geändert, `world.js`: `onRebuild`). Im Shader: Abstand zum Ufer = Tiefe / Neigung; Schaumlinien (`fract`), Körnung (fbm), Kante, Flachwasser-Aufhellung.
+  - Fake-Wellen: 5 Sinus-Wellen + 2 Rausch-Ebenen + feines Kräuseln → Normale `N`; verzerrt Spiegel-Lookup, Sonnenglanz und Helligkeit.
+  - Hinweis: `THREE.UniformsUtils.merge` klont Texturen, deshalb wird `uShore` danach neu gesetzt.
+- **`editor.js`**: Umgebung-Reiter mit Abschnitten Spiegelung / Fake-Wellen / Küstenschaum (Schlüssel `wx_<Feld>`), Knöpfe „Spiegelung jetzt backen“, „Wasser-Einstellungen exportieren“ (JSON `EuroFly_Wasser_Einstellungen.json`), „Wasser zurücksetzen“.
+- **`world.js`**: `water.hAt`, `water.tick(dt, cam)` in `update`, `water.dirty()` bei Geländeänderung.
+
+## v0.26: Replay-Editor und Style Editor
+- **`replay.js`** (neu): `Recorder` (Ring-Puffer `Float32Array`, 30 Hz, 5 min; je Bild Zeit, Lage, Drehung, Klappen, Luftbremse, Fahrwerk, N1, Kraftstoff ja/nein, Absturz, Lastvielfaches, in der Luft, je Bein Einfederung/Lenkung/Raddrehung). `flight.js` schreibt in `update()` nach der Physik (`simT`), `reset()` leert. `Replay` (Modus im Testflug, `F.rp`): Snapshot beim Öffnen, `R.apply(t)` stellt das Flugzeug, `F.darstellen()` (aus `update` herausgelöst) zeichnet. Kameras: `spiel` (Verfolger, `camDist` geglättet), `cockpit` (Zoom = FOV), `frei` (`fc.pos`, WASD/QE/Umschalt, Blick folgt oder Maus-Drehung). Glättung = exponentiell, Rate 30 → 1,5/s. `camera.userData.zoom` für den Style.
+- **`style.js`** (neu): Style-Daten (`styleNeu`, `styleNorm`, Export-JSON), Vorlagen (`FILME`, `vorlagen()`, `zufall()`), `StyleSystem` an der Engine (`engine.style`): aktiv bei Editor-Vorschau oder „Im Spiel verwenden“ (`eurofly-style-v1-on`). `vorher()` setzt PRE-Werte nur fürs Rendern (Licht, Schatten-Intensität, Nebel, Himmel, Sonne, Flare-Stärke, FOV/Dutch/Wackeln) und gibt eine Rücksetz-Funktion zurück. Materialien (Lambert/Phong/Standard/Toon) bekommen einmal `onBeforeCompile`-Zusätze (Toon-Stufen, Schattenfarbe, Randlicht, Glanz, Sättigung, Vertex-Wackeln) mit gemeinsamen Uniforms `SU`; Flat-Shading schaltet `material.flatShading`.
+- **`stylepost.js`** (neu): `StylePost.render()` – Szene in MSAA-Textur mit Tiefe → Bewegungsunschärfe → DOF (Bokeh-Form) → GRADE (Luftperspektive, Höhennebel, Layer-Dunst, Schärfe, Belichtung, WB, Tonemapping → sRGB, dann Grading im Bildraum; Layer-Werte als `uG[4×24]` vec4, pro Bildpunkt nach Layer-Gewicht gemischt) → Tilt-Shift → Art-Styles (je ein Pass, Stärke `uAmt` = vec4 je Layer) → Leuchten aus ¼-Kopien (Bloom, Halation, Streifen, Diffusion) → FINAL (Gate Weave, CRT-Wölbung, Verzerrung, Glitch, VHS, CA, Sicht-Modi, Zeilensprung, CRT, Vignette, Flackern, Staub, Korn, Vorher/Nachher). Layer-Gewicht `lwAt()` aus Abstand bzw. Welthöhe (Tiefe → Weltposition über `uInvVP`). Kanten: `edgeDN` (zweite Ableitung der Tiefe + Normalen-Knick), `edgeL`, `edgeD`.
+- **`styleui.js`** (neu): `StyleEditor` (über `app.styleEditor`, Knopf im Replay). Schema-gesteuert (`SCHEMA`, `ART_P`), Pfade `pre.x`, `L.x` (gewählter Layer), `Lk.i.x`, `art.p.id.x`, `L.amt.id`. Reiter: Licht & Szene, Farbe, Kamera, Retro, Art-Styles, Layer, Vorlagen. Export `EuroFly_Style_<Name>.json`.
+- **`engine.js`**: `render()` nimmt `this.style.render()`, wenn aktiv; Flares × `flareK`.
+- Noahs Export → Standard: Inhalt als Style setzen (`styleNorm`) und `imSpiel` als Standard einschalten.
+
+## v0.27 · Standard-Look, Wasser-Defaults, Flackern, Verschleiß
+- **`stilstd.js`** (neu): Noahs Style-Export als `STD_STYLE`. `StyleSystem` lädt ihn einmal pro `STD_STYLE_VER` (localStorage `eurofly-style-v1-std`) und schaltet `imSpiel` ein. Vorlage „Standard-Look“ im Style Editor. Neue Datei muss in `eurofly.js` (MODULES) stehen.
+- **`wasser.js`**: `WATER_DEF` = Noahs Werte (ohne wOn/wY/wBX/wBZ/wBake); Fragment-Shader schreibt `gl_FragDepth` entlang des Sehstrahls um `0.4 + d²·uDB` m nach hinten (`uDB = 3 / (near · 2^24)`) – gegen Tiefen-Streit mit flachem Land knapp über dem Wasser.
+- **`zustand.js`**: Triebwerksverschleiß ×1/5 (`TW_LEER` 0,002, `TW_95` 0,006, `TW_HEISS` 0,2 %/s).
+- **Karte**: `eurofly/maps/MainMap.txt` = MAINMAP 0.16 (Env mit Wasser-Werten).
+
+## v0.27.1 · Sauberer Rand um Vordergrund
+- **`stylepost.js`**: `nearUv()` (nächster Tiefenwert im Umkreis von 4 px); `lwAt()` und die Luftperspektive/der Höhennebel im GRADE-Pass benutzen ihn. Hintergrund-Layer (Art-Styles, Dunst) reichen so nicht mehr in Flugzeug-Kanten.
+
+## v0.27.2 · Rand, Fern-Schatten, Handbremse, Mausrad-Kamera
+- **`stylepost.js`**: `nearUv()` Radius 4 → 1,2 px (nur noch 8 Taps).
+- **`fernschatten.js`** (neu, in MODULES): `FernSchatten` rendert nur Gelände (Ebene 2, `userData.terrain`) per Ortho-Kamera entlang der Sonne in eine Tiefentextur (2048/4096, Halbbreite = `engine.sh.half × FERN_FAKTOR` = 8). Neu gerendert, wenn man sich >7 % der Halbbreite bewegt, die Sonne wandert oder das Gelände neu gebaut wird (`dirty()`, aus `world.js`), höchstens alle 400 ms. `FS_U`/`FS_DECL`/`FS_FRAG` werden in `terrain.js` ins Gelände-Material gepatcht (`reflectedLight.directDiffuse *= fsVis(...)` vor `aomap_fragment`); dort, wo die normale Sonnenschattenkarte (`uNSMat`) greift, wirkt sie allein, außerhalb die Fernkarte (weicher Übergang). Ohne Schatten (Einstellung aus) ist sie aus.
+- **`flight.js`**: `handbrake` (Strg+Leertaste, `key()`), HUD „HANDBREMSE“; Mausrad-Klick: `mousedown`/`auxclick` `preventDefault`, `setPointerCapture`, Nick-Grenze Außenkamera ±1,3.
+
+## v0.28 · Wind, Wirbel, Rauch, Drehgestelle, Flugzeugschatten, Karte
+- **`wind.js`** (neu): `Wind` (Feld `at(p, agl, out)`; Grundwind mit Höhenprofil, Böen, Seitenböen, Turbulenz als räumliches Sinus-Feld, Scherung unter `shearH` mit Fallwind; Einstellungen in `settings.efWind`), `WindUI` (Knopf `.ef-wibtn` oben rechts, Fenster `.ef-wipan`, Vorlagen).
+- **`flight.js`**: Physik mit Luftgeschwindigkeit `va = v − windV` (Auftrieb, Widerstand, α, β, Ruderwirkung, Mach); `Vair` für IAS. Bodenlenkung (Gierrate = v·tan(Lenkwinkel)/Radstand, volle Haftung < 50 km/h). Flügel: `nI = nA·(1−gf) + gf·(1 + aUp/g·1,4)`. `drehgestelle()` (Feder + Bodenbedingung). OVERSPEED (< 3000 m, IAS ≥ 0,6·vmax) mit Klacker. PFD mit festem Horizont + Wind-Pfeil. Knöpfe `ef-auf` (blau).
+- **`effekte.js`** (neu): `Wirbel` (Band je Flügelspitze, Noise ab 0,2 s, Drift im Windfeld, Absinken), `ReifenRauch` (Puffs; `wirbel()` = senkrechter Wirbel mit Drehung, Sog, Aufwind).
+- **`flugschatten.js`** (neu): eigene Tiefenkarte nur fürs Flugzeug (Ebene 3, eng ums Flugzeug, 1024/2048/4096); alle beleuchteten Materialien bekommen `psVis` aufs direkte Licht; das Flugzeug wirft nicht mehr in die normale Karte.
+- **`minimap.js`** (neu): Karte mit Basisbild (512², häppchenweise) + Detailbild beim Zoomen, Flughäfen, Strecke, Pfeil. Norden (+Z) oben, +X links (wie die 3D-Welt von oben).
+- **`planemesh.js`**: Drehgestell-Gelenk `leg.bog` (Räder mit z-Abstand > 0,3 m), `BOGIE_LUFT`.
+- **`flugzeug.js`**: `hoehenAnteil`, `schubFaktor` ×(1 + 0,2·h), `verbrauchFaktor` ×(1 − 0,2·h); Widerstand weiter mit `schubFaktor0` geeicht.
+- **`atc.js`**: Pistenlänge, „Andere Piste verwenden“ (`waehle`), kleinere Beschriftung im Raum.
+
+## v0.28.1 · Parkposition-Absturz, Wind am Boden
+- **`objekte.js`**: `hoehenRaster(A)` (Zellen 1,5 m, größte Dreieckshöhe, flach < 0,4 m ignoriert, Wände entlang der Kanten); `belegt()` nutzt es für bewegte Körper (`y` gesetzt), der Quader bleibt nur fürs Platzieren (`y == null`). Ohne geladenes Modell: nachladen, solange keine Kollision.
+- **`flight.js`**: `allOn` (alle Räder am Boden) → seitlich Bewegung über Grund statt Luft (kein Seitenwind-Schieben, kein Wetterfahnen-Effekt); Reifen-Seitengrip `vlat / 0.08` statt `/ 0.35`.
+
+## v0.28.2 · Effekte im Replay, Bugrad-Lenkgeschwindigkeit, Standard-Look
+- **`flight.js`**: `rauchAusstoss(dt)` (gemeinsam für Flug und Replay), `replayEffekte(adv, sprung)` (v aus Positionen, Aufsetzen der Hauptfahrwerke → Rauch); Bugrad dreht mit `d.steerRate` (°/s).
+- **`replay.js`**: ruft `replayEffekte` vor `darstellen`; Schnappschuss enthält jetzt `v`; Effekte werden bei Start/Ende/Sprung geleert.
+- **`flugzeug.js`/`planeeditor.js`**: neues Feld `steerRate` (Standard 25 °/s, Regler 2–120).
+- **`stilstd.js`**: neuer Standard-Look, `STD_STYLE_VER = "0.28.2"`.
+
+## v0.29 · Querruder, Höhenruder, Editor-Ordnung, Parkbremse P
+- **`klappen.js`**: Typen `ail` (Querruder) und `elev` (Höhenruder), `a = [oben°, unten°]`, Steuerwert −1…+1; neuer Uniform `uAngR` (rechte Seite eigener Winkel → Querruder gegenläufig). `TYPEN`, `TEIL_NAME`, `istSteuer`.
+- **`planemesh.js`**: `neuesTeil` legt Querruder außen an die Flügel-Hinterkante, Höhenruder an die Hinterkante des Höhenleitwerks; Höhenruder ohne Flügelbiegung.
+- **`flight.js`**: `ruderR`/`ruderP` = kommandierte Roll-/Nickrate (normiert), weich nachgeführt (`ailS`/`elvS`); Taste P = Parkbremse. **`replay.js`**: zeichnet beide Werte mit auf (W = 18 + Beine·3).
+- **`planebau.js`**: `sec()` (aufklappbare Abschnitte, Zustand in `KEYS.ui.cbSec`), neue Reihenfolge in `panelHtml`, Teile-Liste nach Art, `popup()`/`popupWeg()` (Teil-Fenster `.ef-ptpop`, verschiebbar). **`planeeditor.js`**: ruft `bau.popup()`, Klicks im Teil-Fenster gehen an `bau.click`.
+
+## v0.29.1 · Loch füllen (F)
+- **`planebau.js`**: `fuellen()` – Randkanten (genau eine Fläche, Kanten auf der Mittelebene zählen bei gespiegelten Teilen nicht) als Graph; Bestandteil mit einem gewählten Punkt muss ein Ring sein oder eine Kette, deren beide Enden auf x = 0 liegen. Eine n-Eck-Fläche (Ear Clipping in `dreiecke`), Normale weg von der Teil-Mitte, Eigenschaften der Nachbarfläche; Taste F und Knopf „Loch füllen“.
+
+## v0.29.2 · Kopien verschiebbar, x-Achse
+- **`planebau.js`**: `op.ganz` (alle Punkte des Netzes gewählt) → kein Gleiten beim Verschieben; Gleiten-Hinweis in Abschnitt-Kopf und Statuszeile; Regler `pt.xi`/`pt.xo`.
+- **`klappen.js`**: Achse optional mit `xi`/`xo` (absolut in `ax`, als Anteile der Teilbreite in `ar`); ohne Angabe wie bisher die Teilbreite.
+
+## v0.29.3 · Neues TESTFLUGZEUG
+- **`standardflugzeuge.js`**: einziger Eintrag jetzt `ef-std-4` (Export aus dem Flugzeug-Ersteller: neues Modell mit 8 Teilen, Werte `roll` 21, `brake` 305, `steer` 39, `steerFast` 5, `steerRate` 13; `snd` unverändert) mit `ersetzt: ["Neues Flugzeug 3 2", "TESTFLUGZEUG"]`.
+
+## v0.29.4 · Kamera versetzen, Free Cam mitfliegen, Verschleiß, Flughafen-Vegetation, Wasser
+- **`flight.js`**: `pan {x, y}` (Meter in Kamera-Achsen). Mittlere Maus = `look.drag.pan` → `pan`, rechte Maus dreht wie bisher. `kameraStellen` verschiebt die fertige Kamera um `pan` (Verfolger nach `lookAt`, Cockpit nach der Drehung), Boden-Grenze bleibt. Pos1 und Kamerawechsel setzen `pan` zurück.
+- **`replay.js`**: Free Cam: mittlere Maus verschiebt `fc.pos` entlang der Kamera-Achsen; Häkchen `data-rp="carry"` → `carry`/`carryP`, pro Bild wird die Flugzeug-Verschiebung auf `fc.pos` und `sp` addiert (Blickrichtung bleibt, Offset bleibt in Weltachsen). `setCam` setzt `F.pan` zurück.
+- **`zustand.js`**: `TW_LEER` 0,0001 und `TW_95` 0,0003 %/s (vorher 0,002 / 0,006); Speichern der Triebwerke mit 4 Nachkommastellen.
+- **`procveg.js`**: `inAirport` jetzt auch im Kleinzeug-Zweig (Gras, Blumen), nicht nur bei Bäumen.
+- **`wasser.js`**: Fragment mit Uferkarte-Höhe `d0 > 0,5 m` (Land) wird verworfen; Schaum × `1 − smoothstep(−0,02, 0,12, d0)`; Tiefen-Zuschlag `1,0 + dc² · uDB` m, `uDB` = 4 Tiefenschritte (vorher 0,4 m und 3).
+- **`terrain.js`**: Wasser-Verwurf des Geländes mit Spielraum `0,03 + 4·10⁻⁶ · Abstand` m (Land genau auf Wasserhöhe flackert nicht mehr).
+
+
+## v0.30 · Fenster und Türen (Boolean), Tür-Animation, Layer bis 128 km
+- **`fenster.js`** (neu, in MODULES): Fensterreihen `m.fen = [{ typ, n, z, dz, y, w, h, r, d, gap }]` und Tür-Reihen `m.tuer = [{ typ, n, z, dz, y, w, h, r, d, fen, a: { o, u, t1, hg, hx, hz, w, t2 } }]` wie ein Array-Modifier (Anzahl `n`, erste Mitte `z`, Abstand `dz` nach hinten). Typen `FEN_TYPEN` / Stile `TUER_STILE` (bisher nur `airliner`); neuer Typ = Eintrag mit Standardwerten. `fenPruefen`/`tuerPruefen` begrenzen alle Werte (auch in `normModell`).
+- **Vorrang** (`oeffnungen`): erst alle Türen, dann Fenster; ein Fenster entfällt, wenn es einer Tür näher als `gap` kommt (und wenn es ein anderes Fenster überlappt).
+- **Boolean** (`rumpfMitOeffnungen`, Cache nach Rumpf + Reihen): Schnitt entlang x in der Seitenansicht (z, y). Rumpf-Dreiecke mit |Normale.x| > 0,2 werden gegen die runde Rechteck-Form (`umriss`, konvex) geschnitten (`minus`: Stücke außerhalb je Kante), die Form vorher an allen Dreieckskanten unterteilt (`schnitte`), damit Wand und Rumpf bündig sind. Wand gerade nach −x (Tiefe `d`), Boden als Fächer: Fenster = Glas (`t: "win"`), Tür = dunkel. Höhe der Oberfläche `Raster.x(z, y)` (äußerste Fläche). Liegt ein Punkt der Form nicht auf der Rumpfseite, fehlt die Öffnung (Zähler `fehl`). Ergebnis enthält beide Seiten; `m.body` bleibt unverändert (Editor-Netz, Masse, Physik).
+- **Türblatt** (`tuerBlatt`): Ringe von der Kante zur Mitte auf die Oberfläche gelegt, Dicke `TUER_DICKE` 9 cm, Spalt `TUER_SPALT` 1,2 cm, optional Türfenster. Gelenk `H` an der vorderen/hinteren Kante (`hx` nach außen, `hz` über die Kante), `sg` so, dass das freie Ende nach außen schwenkt. `tuerStand(D, zeit)` → [Schritt 1, Schritt 2] (0…1, weich), `tuerStellen(node, D, s1, s2, sx)` (Knoten am Gelenk + Schritt-1-Versatz, Drehung um y; rechts gespiegelt), `tuerTris(D, sx)` (Netz um −Gelenk).
+- **`planemesh.js`**: `rumpfGeo(m)`; `flugzeugAusModell` liefert `tueren: [{ node, D, sx }]` (geschlossen gestellt).
+- **`planebau.js`**: Abschnitt „Fenster und Türen“ (`ftHtml`, Auswahl `ftSel = { k: "fen"|"tuer", i }`, Regler `fw.*`/`td.*`/`ta.*`, Neubau 40 ms gebündelt), Tür-Vorschau `vorT` (Regler `tv`, Knöpfe Zu/Schritt 1/Offen), Gelenk als magenta Linie im Käfig.
+- **`flight.js`**: Taste T (`tueren()`, nur am Boden unter 3 m/s), `doorZ`/`doorT` (Sekunden seit „öffnen“, läuft beim Schließen zurück, im Rechenschritt), `darstellen` stellt alle Türen. **`replay.js`**: `doorT` wird aufgezeichnet (W = 19 + Beine·3).
+- **Style-Layer** (`style.js` `LAYER_MAX` = 128 000 m): Regler „Von/Bis“ (Abstand) bis 128 km; „Bis“ ganz rechts = ohne Ende (Shader bekommt 10⁹, deckt auch den Himmel). `styleNorm` hebt alte Höchststellungen (≥ 40 km) auf 128 km.
+
+## v0.30.1 · Häuser flackern in der Ferne nicht mehr
+
+- **`bauten.js` `geoPutzen(geo)`**: läuft beim Laden jedes Europa-Hauses (nach `glbLesen`). Findet Dreiecke, die in derselben Ebene liegen (gleiche Richtung, alle Ecken unter 6 cm Abstand) und sich überlappen, und schneidet von der hinteren Fläche den bedeckten Teil weg (2D-Differenz konvexer Vielecke, Farbe und Normale werden per Schwerpunktkoordinaten übernommen). Vorne ist, was in Normalenrichtung weiter außen liegt, bei gleicher Ebene das spätere Dreieck.
+- Büros (`glbTeile`) sind nicht betroffen (haben Fern-Quader).
+
+## v0.30.2 · Feines Bodenmalen an Flughäfen, Straßen-Performance, Editor-Performance
+
+- **Map/Flugzeug:** `eurofly/maps/MainMap.txt` = MAINMAP 0.2 (Kennung bleibt `efs-main-1`). `standardflugzeuge.js`: `ef-std-5` (nur kNose/cNose geändert, `snd` identisch).
+- **Feine Bodenarten (`terrain.js`):** jede Detail-Fläche hat `P.pt` (Bodenart je feinem Punkt, `pFarben()` füllt aus der groben Bodenart und übernimmt Quellen). `paintAt` malt zusätzlich im feinen Raster (kleiner Pinsel: nächster Punkt), `pBuild` und `layerAt` lesen `P.pt`. Speichern: `pf: [{ x0, z0, c, nx, nz, d }]` (nur bemalte Flächen, lokale Meter). Beim Laden → `pfAlt`, `setPatches` übernimmt sie per Lage (auch nach Verschieben der Zone; `pfNeu` sorgt dafür, dass bei Rückgängig der geladene Stand gilt).
+- **Straßen (`road.js`):** `bb` (Kasten um alle Rasterfelder) und `gkey()` (Zahlen-Schlüssel); `nearest`/`lowerAt` springen außerhalb des Kastens sofort heraus.
+- **`world.roadChanged()`:** `roadSig()` merkt Kennung (`toJSON` als Text) und Kasten jeder Straße. Nur geänderte/neue/gelöschte Straßen → alter + neuer Kasten (+20 m, zusammengelegt) → `terrain.recalcWorld(box)` (Terrain/Welt), `veg.clearRoad(box)` (entfernt einzeln per `delGrid`, kein `rebuildGrid`), `veg.markHeights` + `refresh(false)`. Erster Aufruf ohne Kennungen: wie bisher alles. `rebuildAll` setzt die Kennungen.
+- **Speichern/Rückgängig:** `veg.ver` zählt jede Änderung der Pflanzen; `instObj()`/`instText()` cachen danach. `world.toText()` setzt den Pflanzen-Text ein (`sceneText`, Autospeichern, Rückgängig). Rückgängig-Einträge sind `{ t, v }`; gleicher Pflanzen-Stand → `world.fromJSON(o, { keepVeg: true })` lädt die Pflanzen nicht neu. `rebuildAll` baut das Pflanzen-Suchgitter nicht mehr doppelt.
+- **Gebäude:** `Bauten.update` baut bei `dirty` höchstens alle 120 ms neu.
+- **Gemessen (Hauptkarte, langsamer Testrechner ohne GPU):** Punkt setzen 5–7 s → 0,2–0,5 s; komplette Einbettung 3,0 s → 0,6 s; Pflanzen auf Straße prüfen (alle) 2,3 s → 0,8 s; Map als Text 0,5 s → 0,05–0,1 s; Rückgängig 2,7 s → 1,5 s.
+
+## v0.30.3 (17.12.2026): Hauptkarte als .gz
+- GitHub nimmt im Browser-Upload nur Dateien bis 25 MB. Die Hauptkarte (MAINMAP 0.2, 27,7 MB) liegt deshalb als `eurofly/maps/MainMap.txt.gz` (gzip -9, 8,4 MB) im Repo. `STD_FILE = "MainMap.txt.gz"`.
+- `holeText(url)` in sceneio.js: lädt die Datei und entpackt `.gz` mit `DecompressionStream("gzip")`; sonst normaler Text. Benutzt von `loadStandard`, `fetchTrack` und dem Knopf „Spiel-Maps laden“ im Editor.
+- Die alte `eurofly/maps/MainMap.txt` (MAINMAP 0.11) wird nicht mehr geladen und kann im Repo gelöscht werden.
+- Neue Maps über 25 MB: lokal mit `gzip -9 -n MainMap.txt` packen und die `.gz` ins Repo legen.
+
+## v0.31 (17.12.2026): Höhennebel mit Noise-Muster
+- **Style-Werte (`PRE_DEF` in style.js, Zeilen in styleui.js):** `hfogN` (Dichte-Variation %), `hfogCov` (Abdeckung %), `hfogSoft` (Weiche Ränder %), `hfogWave` (± m), `hfogSize` (m), `hfogStr` (Streckung %), `hfogDir` (°, Zugrichtung, wie `windDir`: Vektor (sin, cos) in x/z), `hfogOct` (1–4), `hfogSpd` (m/s), `hfogEvo` (%), `hfogSeed`. Alte Styles bekommen die Standardwerte (`mergeDef`), `hfogN = 0` und `hfogWave = 0` = altes Verhalten.
+- **Shader (`GRADE` in stylepost.js):** `hfV` = 3D-Value-Noise, `hfF` = bis zu 4 Oktaven. Entlang des Sichtstrahls 8 Proben (mit Versatz je Pixel gegen Streifen). An jeder Probe: Rauschwert n (0–1, Kontrast gestreckt) → Nebeloberkante `H + (n − 0.5) · 2 · Welle` und Dichte-Faktor `smoothstep(1 − Abdeckung ± Weichheit, n)`, gemischt mit 1 über `hfogN`. Ohne Muster: unveränderte 6 Proben.
+- **Bewegung (`render` in stylepost.js):** `_hf` sammelt `drift` (m) und `evo` (Rauschkoordinate) über die echte Zeit (dt auf 0,25 s begrenzt, zählt nur, wenn Muster an ist). Der Versatz wird in JS berechnet und als `uHfO` übergeben, damit der Shader keine großen Zeiten multipliziert.
+- **Vorschau und Spiel:** wirkt überall, wo die Style-Nachbearbeitung läuft (Editor, Flug, Aufnahme).
+
+## v0.32 (18.12.2026): Wolkenschichten
+- **Style-Werte (`PRE_DEF`):** je Schicht `c1…`/`c2…`: `On`, `H` (Untergrenze m), `T` (Dicke m), `Dens`, `Cov`, `Soft`, `Edge`, `Bulge`, `Shade`, `Silver`, `Fade`, `Size`, `Str`, `Dir`, `Oct`, `Spd`, `Evo`, `Seed`, `Col` (oben), `ColB` (unten). Schicht 1: Haufenwolke (2200 m, 500 m dick), Schicht 2: Schleierwolke (5000 m, 350 m dick, Streckung 300 %).
+- **Oberfläche:** `cloudHtml(k)` in styleui.js (Zeile `["cloud", k]` im Schema, direkt vor „Luftperspektive“). Ausklappen über `offenArt["cl"+k]`, gleicher Klick-Pfad wie bei den Art-Styles.
+- **Shader (`GRADE` in stylepost.js):** nach dem Höhennebel, vor Belichtung/Tonemapping. Der Sichtstrahl wird mit der Platte `[H, H+T]` geschnitten (Himmelspixel: Abstand 150 km statt Sichtweite, damit Wolken am Horizont nicht an der Kamera-Ferne abreißen). Länge im Raum höchstens 30 km, 10 Proben mit Versatz je Pixel. Je Probe `clN` (gleiches Rauschen wie `hfF`, 3D, bis 4 Oktaven), `smoothstep` für Abdeckung und Weichheit, senkrechtes Profil (weiche Unter-/Oberseite, Obergrenze mit Wölbung abhängig vom Rauschwert). Deckkraft `1 − exp(−Dichte · Länge)`, mal Verblassen mit dem Abstand. Farbe: Mischung unten/oben nach mittlerer Höhe der Dichte (Schattierung), Aufhellung zur Sonne (Silberrand), Nachtfaktor aus `sunDir.y`.
+- **Sonne:** `style.js` setzt `post.sunDir = engine.sunDir` vor jedem Bild.
+- **Bewegung:** `_cw` sammelt Zug und Wandel je Schicht über die echte Zeit (wie `_hf` beim Höhennebel), nur solange die Schicht an ist.
+- **Grenzen:** keine Wolkenschatten auf dem Gelände, keine echte Volumenbeleuchtung (Licht nur aus Höhe in der Schicht und Sonnenrichtung).
+
+
+## v0.33 (20.12.2026): Wolkenlicht und Wolkenschatten
+- **Style-Werte (`PRE_DEF`):** global `cQual` (0 = aus wie v0.32, 1 mittel, 2 hoch). Je Schicht neu: `Shd` (Schatten am Boden), `Self` (Selbstschatten), `Pow` (Powder), `SunC` (Sonnenfarbe), `Amb` (Umgebungslicht). `Silver` steuert jetzt die Vorwärtsstreuung (HG-Wert g = 0,15 + 0,55 · Silver).
+- **Shader (`GRADE`):** `clD()` liefert die Dichte an einem Punkt (gleiche Formel wie die Sicht). **Schatten:** vor den Schichten, nur für Nicht-Himmelspixel unterhalb der Schichtoberkante, Strahl zur Sonne durch die Platte, 2 bzw. 4 Proben (Oktaven auf 2 begrenzt), Abdunkeln mit `vec3(0.40, 0.47, 0.62)` je nach Stärke, ausgeblendet mit Sonnenhöhe und Entfernung (`Fade`). **Licht:** je Sichtprobe 3 bzw. 5 Proben zur Sonne (Länge bis zur Oberkante, max. 1800 m), Durchlässigkeit, Powder, HG-Phase. Mit `Self` = 0 oder `cQual` = 0 bleibt die alte Höhenschattierung. Farben werden von vorne nach hinten akkumuliert (`Tr`, `col`).
+- **JS:** `uCx` (je Schicht 2 Vektoren), `uClQ` (Qualität, Lichtproben, Schattenproben, an), `uClSC` (Sonnenfarbe aus Sonnenhöhe).
+- **Vorlagen:** `wschoen`, `wgewitter`, `wabend` in `vorlagen()`.
+- **Grenzen:** Der Schatten dunkelt im Nachbild das ganze Pixel ab (Direktlicht und Umgebungslicht lassen sich dort nicht trennen), deshalb Regler statt fester Werte. Die zwei Schichten beleuchten sich nicht gegenseitig, und die Reihenfolge der Schichten ist weiterhin 1 vor 2. Kein Licht aus der Wolke auf Flugzeugteile.
+
+## v0.34 (21.12.2026): Neue Standardkarte, Standardflugzeug und Standard-Look
+- **Map:** `eurofly/maps/MainMap.txt.gz` = MAINMAP 0.21 (29,3 MB roh, gzip -9 -n: 8,8 MB). Kennung bleibt `efs-main-1`, `STD_FILE` unverändert. Wer schon eine gespeicherte Szene hat, behält sie (Kennung gleich); neue Karte laden: im Map-Editor „Spiel-Maps laden“ oder den Browser-Speicher der Seite löschen.
+- **Flugzeug (`standardflugzeuge.js`):** `ef-std-6` (vorher `ef-std-5`). Geändert gegenüber ef-std-5: `color`, `mass`, `seats`, `pax`, `cargo`, `maxPayload`, `mtow`, `mdl`. `snd` und alle Flugwerte unverändert.
+- **Look (`stilstd.js`):** `STD_STYLE_VER = "0.34"`, `STD_STYLE` = Export „Standard-Look“ vom 21.12.2026 (ohne `exportiert`/`version`). Enthält die neuen Wolkenwerte (`cQual`, `c1Shd` … `c2Amb`). Jeder Spieler bekommt ihn einmal beim ersten Start und er wird eingeschaltet.
+- **Größe:** Alle Dateien im Paket liegen unter 25 MB (größte: die Map als .gz mit 8,8 MB). Die alten Dateien `maps/MainMap.txt` (12,7 MB) und `maps/Testflaeche_24_km.txt` werden nicht mehr geladen und können im Repo gelöscht werden.
+
+## v0.35 (22.12.2026): Schadensmodell (Zerstörung, Feuer, Opfer)
+- **Module:** `zerstoerung.js` (Bauteile, Kontakt, Bruch, Trümmer, Dellen, Brand-Logik, Insassen, Bericht, Fenster „Schaden“, Replay), `crashfx.js` (Partikel Feuer/Rauch/Funken/Dreck, Bodenspuren, zwei feste Feuer-Lichter, Geräusche), `geoschnitt.js` (Netz an Ebenen zerlegen). In `eurofly.js` eingetragen.
+- **Aufbau (`Zerstoerung.aufbauen`):** braucht `P.netz` aus `flugzeugAusModell` (planemesh.js: Rumpf, Flügel, Leitwerke, Klappen-Netze; Triebwerke mit `userData.k`, Propeller mit `pn.k`). Jedes Bauteil hat eine eigene Gruppe `tr` (im Flugzeug-Frame); beim Abreißen wandert sie in eine Trümmer-Gruppe in der Szene. Bruchstellen: `bruchStellen(md)` (auch für die Vorschau im Ersteller), Rumpf-Stellen optional in `md.brk = { v, h }` (z in m).
+- **Physik:** Kontaktpunkte je Teil (`punkteVon`), Boden/Hindernisse einmal je Bild gesammelt (`vorbereiten`: Häuser `bauten.kaesten`, Objekte `objs.kaesten` mit Höhenraster, Haus-Editor-Häuser, Bäume `veg.baeume` inkl. prozeduraler), Kräfte je Teilschritt (`kontakt`, Feder × Masse, beim Lösen schwach = kein Katapult). Zerknautschen, wenn das Moment am Anschluss über der halben Bruchlast liegt; `hp` = tiefste Delle / `dmax`. Bruch am Anschluss in `gelenke` (Kräfte, Fahrwerkslast über `beinKraft`, Trägheit; 25 ms geglättet). Bruchlast: Rumpf 12 g der Stück-Masse, Flügel 3,75 × Anteil am Auftrieb, Leitwerk 4 ×, Triebwerk 9 g.
+- **Fahrwerk:** `beinPruefen` – Hauptfahrwerk bricht bei Sinkrate > `SINK_BRUCH` (6 m/s) beim Aufsetzen, Bugrad > 8,4 m/s, Seitentempo > 5 m/s. `gearLeg(i)` für klemmende/fehlende Beine; Störung in `ausfahren()`.
+- **Folgen im Flugmodell (flight.js):** `Z.mWeg` (Masse), `Z.mrWeg` (Schwerpunkt-Drehmoment), `Z.flWeg`/`alWeg` (Auftrieb und Rollmoment), `rollF`/`pitchF`/`yawF`/`betaF`/`htF` (Ruder, Stabilität). Nach `absturz()` läuft die Physik weiter, bis alles steht (`Z.halt`), Auftrieb dann × 0,25.
+- **Insassen (`opfer`):** je Rumpfstück aus g-Spitze (0,15 s gemittelt), Aufprall-Tempo, Delle, Abriss, Explosion; Evakuierung 90 s ab Stillstand; Kabinenbrand ab Hitze 1 (`brand`, ~1 min starkes Feuer daneben).
+- **Leistung:** im Reiseflug ~0,1 ms je Bild. Keine neuen Lichter/Materialien nach dem Start (Shader werden beim Start übersetzt). Wichtig für spätere Änderungen: nie Lichter ein-/ausblenden, nur `intensity`.
+
+## v0.36 (22.12.2026): Zerstörung im Replay
+- `Zerstoerung.replay(tt, adv, sprung)` stellt den Zustand zur Zeit `tt` her; `rpT` = gezeigte Zeit (null = Flug). Alles, was im Flug dauerhaft geändert wird, braucht einen Zeitstempel und muss dort zurückgenommen werden (Teile `tBruch`, Fahrwerk `klemmT`, Biegung `flexT`/`flexSnap`, Gras `gras[].t`, Bäume `faelle[].t0`, Dellen `pt.hist`).
+- `anbauen(tt)` prüft den echten Eltern-Knoten jedes Teils, keinen Merker (Fehler in v0.35).
+- Effekte: `CrashFx.merk()` protokolliert im Flug, `abspielen()` im Replay; Geräusche in `rec.k` (Knall) und `rec.g` (Schleifen).
+- `veg.onCell` (procveg.js) → `neueKachel`: legt Bäume und entfernt Gras auf neu erzeugten Kacheln.
+
+## v0.37 (22.12.2026): Verformbarer Rumpf, Startplatz-Wahl, Wetter, neue Oberfläche
+- **Neue Module (in `eurofly.js` eingetragen):** `softbody.js`, `startwahl.js`, `wetter.js`, `thema.js`.
+- **`softbody.js`:** 121 Elemente (Rumpf: Scheiben × 6 Sektoren, Flügel/Leitwerk/Triebwerke als Kästen), Knoten mit plastischen Stäben (bleibende Verformung), 8 Teilschritte. Je Teilschritt werden die Stäbe **einmal vorwärts und einmal rückwärts** durchlaufen – nur eine Richtung ist instabil (Rumpf zerplatzt im freien Fall). Nähte mit zufälliger Festigkeit (`naht`, Bruchdehnung `tau`, Aufplatzen `kr`), 0–2 Schwachstellen je Absturz (`schwach`), Risse laufen im Ring weiter (`rz`), härterer Aufschlag = spröder (`hart`). Abstimmung in `SBW`. Bodenkontakt nimmt nur Tempo weg und hebt langsam an (kein Katapult). Anzeige: Netz in der Grafikkarte über eine Float-Textur verformt, genau diese Textur wird fürs Replay aufgezeichnet.
+- **Umschaltung (`zerstoerung.js`):** `kontakt()` setzt `weich`, `uebergang()` startet den Körper. Auslöser: Rumpf im Gelände über 14 m/s, Rumpf senkrecht über 5 m/s (Asphalt/Hindernis 7), Boden allgemein über 9, Haus/Fels über 14. Darunter gilt weiter das starre Modell aus v0.35.
+- **Fahrwerk im Gelände:** `beinErde()` reißt die Beine über 17 m/s ab. Reibung starr: Gelände 0,8, Asphalt 0,5; Trümmer 1,15 / 0,7.
+- **`startwahl.js`:** `settings.efStart = { ap, r, e }`. **`wetter.js`:** `settings.efWetter`, überschreibt die Wolken des Looks nur beim Zeichnen (`engine.style.wetter`), im Style-Editor aus.
+- **`thema.js`:** rechnet die alten Farben im CSS auf die Palette `FARBE` um und hängt Regeln an. Neue Farben immer dort ändern, nicht in `main.js`.
+- **Wind (`flight.js`, `wind.js`):** Verzögerung `windS`, Einblenden nach dem Abheben `bodenK`, Kurshalten `spur`, kleinere Seitenkraft und Windfahne.
+- **`effekte.js`:** Reifenqualm mit Wirbelfeld `luft()` und Muster 0–3, `Kondens` für die Wolken über den Flügeln (`konds`, auch im Replay).
+
+## v0.38 (22.12.2026): Seitenruder, weicher Boden, flachere Kondenswolken
+- **Seitenruder (`klappen.js`, Typ `rud`):** senkrechte Achse, „innen“ = unten, „außen“ = oben, x = 0 bei mittigem Leitwerk. `a = [links °, rechts °]`, Steuerwert + = nach rechts. Die rechte Hälfte wird im Shader gespiegelt gerechnet, deshalb Gegenwinkel. `amFluegel(pt)` sagt, ob ein Teil mit dem Flügel biegt. Start-Netz: `neuesSeitenruder()` in `planemesh.js`. Neue Typen zusätzlich in `planebau.js` eintragen: Liste in `teileHtml`, Regex `ptnew_`, Vorschau `steuerVorTeil`.
+- **Flug:** `ruderY` (Pedale + Kurshalten) → `rudS` (weich). Replay-Aufnahme hat dafür ein Feld mehr, dazu das Einsinken je Rad. Schaden: Seitenruder gehört zum Bauteil `sl`.
+- **Weicher Boden (`flight.js`, Fahrwerk auf `terrain`):** je Rad `S.tief` (0…0,55, nach Last je Reifen, rollend halb so tief) und `S.ein` (m). Rollwiderstand `0,05 + tief`, im Stand × 1,3 (eigene Mulde), dazu Tempo-Anteil. `weicherBoden()`: Spuren, Gras, Meldungen (`sumpf` 0–3).
+- **`beinErde()`:** Bein reißt erst über 27 m/s, Gefahr wächst quadratisch mit dem Tempo.
+- **Kondenswolken:** eigener Shader `KVS` (quer zur Hochachse halb so hoch), Zeit × 2.
+
+## v0.39 (22.12.2026): Map in Blöcken, MAINMAP 0.22, neues Standardflugzeug
+- **Pflanzen (`vegetation.js`):** `bl` = Map(Block 1536 m → Felder 64 m → je Typ eine `Liste` aus Float32). Lesen `feld(x, z)`, ändern nur über `feldW`/`listeW` (Copy-on-write: gehört das Feld zu einem gemerkten Stand, wird es vorher kopiert). Suchgitter entsteht je Feld erst bei Bedarf. Netze nur in der Nähe: `uS` (Gras je Feld, bis zur Gras-Sichtweite), `uB` (Bäume je 384 m, bis `sichtB`), gebaut in `bauen()` mit 7 ms je Bild, nach dem Laden (`sofort`) in einem Rutsch.
+- **Gebäude (`bauten.js`):** Gruppen je Typ und Block 3072 m (`gr`), Büros eine Gruppe je Typ. Neue Häuser werden angehängt, Suchraster hält die Einträge selbst. Einträge nie ändern, nur ersetzen.
+- **Rückgängig:** `world.stand()` / `world.standHolen(S, C)`; Gelände-Stand je Kachel wird geteilt, wenn nichts geändert ist. Nur Höhen/Bodenarten anders → nur das Rechteck neu. Straßen, Flughäfen, neue Map → `rebuildAll()` (1–2 s wie bisher).
+- **Speichern (`sceneio.js`, `core.js`):** IndexedDB-Schlüssel `eurofly-map-v2:` + `basis` | `t:i,j` | `v:block` | `b:block` | `sid`. Eine Transaktion, nur geänderte Teile. `sid` erkennt einen anderen Tab (dann alles neu schreiben, nichts mischen). Der alte Gesamttext `eurofly-scene-v1` wird gelesen und nach dem ersten Speichern gelöscht.
+- **Export:** Maps über 4 MB als `EFMAPGZ1:` + Base64(gzip). Auspacken in Python: `gzip.decompress(base64.b64decode(txt[9:]))`. Der entpackte Inhalt ist das alte JSON-Format.
+- **Neue Hauptkarte einspielen:** entpackten Text mit `gzip -9 -n` nach `maps/MainMap.txt.gz`, `STD_NAME` in `sceneio.js` anpassen. Über 25 MB gepackt: Text teilen, jede Hälfte packen und in `STD_FILE` mit Komma auflisten.
+- **Flugzeug:** `ef-std-7`.

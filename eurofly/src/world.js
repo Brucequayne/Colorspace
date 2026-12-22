@@ -159,15 +159,35 @@ export class World {
   /* Kennung und Kasten jeder Straße (für roadChanged) */
   roadSig() { const m = new Map(); this.roads.forEach((r) => m.set(r, { s: JSON.stringify(r.toJSON()), bb: r.S.length > 1 && isFinite(r.bb[0]) ? r.bb.slice() : null })); this._rs = m; return m; }
   /* Ganze Map als Text (v0.30.2): die Pflanzen (bei großen Maps 20+ MB) werden nur neu in Text gewandelt, wenn sie sich geändert haben */
-  toText() {
-    const o = this.toJSON(); if (!o.veg || !this.veg.instText) return JSON.stringify(o);
-    o.veg = Object.assign({}, o.veg, { inst: "@@EFVEGINST@@" });
-    return JSON.stringify(o).replace('"@@EFVEGINST@@"', () => this.veg.instText());
+  toText() { return JSON.stringify(this.toJSON()); }
+  // ---------- Rückgängig und Speichern in Blöcken (v0.39) ----------
+  /* alles Kleine (Straßen, Umgebung, Häuser, Flughäfen, Stadt, Rennen) ohne Gelände, Pflanzen, Gebäude und Objekte */
+  kleinJSON() { const rs = this.roads.filter((r) => r.pts.length > 1); return { v: 1, std: this.std || undefined, name: this.name, env: this.env, road: this.road.toJSON(), roads: rs.map((r) => r.toJSON()), houses: this.houses.map((h) => houseOut(h.e)), airports: this.airports.length ? this.airports.map(airportOut) : undefined, stadt: this.stadt.isEmpty() ? undefined : this.stadt.toJSON(), race: raceOut(this.race) }; }
+  gelaendeStand() { const T = this.terrain; return this.tiled ? Array.from(T.tiles.values()).map((t) => ({ i: t.wi, j: t.wj, t: t.stand() })) : [{ i: -1, j: -1, t: T.stand() }]; }
+  /* Stand der ganzen Map: geteilt mit dem laufenden Zustand, kostet nur die geänderten Teile */
+  stand() { return { k: JSON.stringify(this.kleinJSON()), o: JSON.stringify(this.objs.toJSON()), p: JSON.stringify(this.veg.klein()), T: this.gelaendeStand(), B: this.bauten.stand(), V: this.veg.stand() }; }
+  /* Zurück zu Stand S (C = jetziger Stand). Gebäude, Pflanzen und Objekte: nur die Unterschiede. Straßen oder Gelände geändert: Netze der Map neu */
+  standHolen(S, C) {
+    const gT = S.T.length === C.T.length && S.T.every((a, i) => { const b = C.T[i]; return a.i === b.i && a.j === b.j && a.t === b.t; });
+    /* nur Höhen oder Bodenarten anders (gleiche Kacheln, gleiche Straßen, keine feinen Flughafen-Farben): nur das geänderte Rechteck neu */
+    const lokal = !gT && S.k === C.k && S.T.length === C.T.length && S.T.every((a, i) => { const b = C.T[i]; return a.i === b.i && a.j === b.j && a.t.res === b.t.res && a.t.size === b.t.size && (a.t.pf === b.t.pf || JSON.stringify(a.t.pf.map((q) => [q.x0, q.z0, q.nx, Array.from(q.pt)])) === JSON.stringify(b.t.pf.map((q) => [q.x0, q.z0, q.nx, Array.from(q.pt)]))); }), voll = (!gT && !lokal) || S.k !== C.k;
+    if (lokal) S.T.forEach((a, i) => {
+      const A = a.t, B = C.T[i].t; if (A === B) return; const t = a.i < 0 ? this.terrain : this.terrain.tile(a.i, a.j), n = t.n; let i0 = n, j0 = n, i1 = -1, j1 = -1;
+      for (let j = 0, k = 0; j < n; j++) for (let q = 0; q < n; q++, k++) if (A.h[k] !== B.h[k] || A.p[k] !== B.p[k]) { if (q < i0) i0 = q; if (q > i1) i1 = q; if (j < j0) j0 = j; if (j > j1) j1 = j; }
+      t.h.set(A.h); t.paint.set(A.p); t._st = A; if (i1 < 0) return; i0--; j0--; i1++; j1++; t.recalc(i0, j0, i1, j1); t.rebuild(i0, j0, i1, j1);
+      const w = t.boxToWorld([i0, j0, i1, j1]); this.veg.heightsChanged(w[0], w[1], w[2], w[3]); this.bauten.boxNeu(w[0], w[1], w[2], w[3]);
+    }); else if (!gT) {
+      if (S.T[0] && S.T[0].i < 0) { if (this.tiled) this.toSingle(S.T[0].t.size, S.T[0].t.res); this.setTerrain(S.T[0].t.size, S.T[0].t.res); this.terrain.setzeStand(S.T[0].t); }
+      else { const W = this.toTiled(); Array.from(W.tiles.values()).forEach((t) => { if (!S.T.some((q) => q.i === t.wi && q.j === t.wj)) W.entferne(t.wi, t.wj); }); S.T.forEach((q) => { let t = W.tile(q.i, q.j); if (!t || t.size !== q.t.size || t.res !== q.t.res) t = W.setze(q.i, q.j, q.t.size, q.t.res); if (t.stand() !== q.t) t.setzeStand(q.t); }); }
+    }
+    if (S.k !== C.k) { const o = JSON.parse(S.k); this.name = o.name || "Map"; this.std = o.std || null; Object.assign(this.env, o.env || {}); this.setHouses(o.houses || []); this.setRoads(o.roads && o.roads.length ? o.roads : [o.road || { pts: [] }]); this.race = normRace(o.race); this.airports = (o.airports || []).map(normAirport); this.stadt.fromJSON(o.stadt); }
+    this.bauten.holen(S.B); this.veg.holen(S.V); if (S.p !== C.p) this.veg.fromJSON(JSON.parse(S.p), { keepInst: true, noRefresh: true }); if (S.o !== C.o) this.objs.fromJSON(JSON.parse(S.o));
+    if (voll) this.rebuildAll();
   }
   terrainChanged(box) {
     if (box) { this.terrain.recalc(box[0], box[1], box[2], box[3]); this.terrain.rebuild(box[0], box[1], box[2], box[3]); }
     else { this.terrain.recalc(); this.terrain.rebuild(); }
-    this.bauten.dirty = true;   /* Häuser auf die neue Geländehöhe */
+    if (box && this.terrain.boxToWorld) { const q = this.terrain.boxToWorld(box); this.bauten.boxNeu(q[0], q[1], q[2], q[3]); } else this.bauten.dirty = true;   /* Häuser auf die neue Geländehöhe (v0.39: nur im geänderten Rechteck) */
   }
   // Detail-Flächen für die Flughafen-Zonen (seit v0.16.1): Umriss + 150 m (mindestens 2 grobe Zellen) Rand
   zonePatches() { const T = this.terrain, pad = Math.max(150, T.cell * 2); T.setPatches((this.airports || []).filter((a) => a.poly.length >= 3).map((a) => { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; a.poly.forEach((p) => { x0 = Math.min(x0, p[0]); z0 = Math.min(z0, p[1]); x1 = Math.max(x1, p[0]); z1 = Math.max(z1, p[1]); }); return [x0 - pad, z0 - pad, x1 + pad, z1 + pad]; })); }
@@ -192,7 +212,7 @@ export class World {
   }
   rebuildAll() { this.veg.proc.reset(); this.zonePatches(); this.buildRoads(); this.roadSig(); this.terrain.recalc(); this.terrain.rebuild(); this.veg.refresh(true); this.setEnv(); this.bauten.dirty = true; }   /* v0.30.2: Pflanzen-Suchgitter hängt nicht am Gelände, kein Neuaufbau mehr (veg.fromJSON baut es) */
   update(dt) { this.ledT = (this.ledT || 0) + dt; ledTick(this.ledT); this.water.tick(dt, this.engine.camera.position); if (this.terrain.update) { const f = this.focus || this.engine.camera.position; this.terrain.update(f.x, f.z, this.env.view || 16000, !!this.allTiles, 6); }   /* Kachel-Netze nach Kamera (v0.20) */
-    this.veg.update(dt, this.env.wind / 100, this.env.windDir); this.veg.cull(this.engine.camera.position); this.houses.forEach((h) => h.update(dt, this.sensor)); this.bauten.update(); this.objs.lod(this.engine.camera.position); }
+    this.veg.update(dt, this.env.wind / 100, this.env.windDir); { const v = this.sichtEd || (this.env.view || 16000) + 2500; this.veg.sichtB = v; this.bauten.sicht = v; } this.veg.cull(this.engine.camera.position); this.houses.forEach((h) => h.update(dt, this.sensor)); this.bauten.update(); this.objs.lod(this.engine.camera.position); }
   // road = Hauptstrecke (für ältere Versionen), roads = alle Straßen
   toJSON() { const rs = this.roads.filter((r) => r.pts.length > 1); return { v: 1, std: this.std || undefined, name: this.name, env: this.env, terrain: this.tiled ? undefined : this.terrain.toJSON(), welt: this.tiled ? this.terrain.toJSON() : undefined, road: this.road.toJSON(), roads: rs.map((r) => r.toJSON()), veg: this.veg.toJSON(), objs: this.objs.toJSON(), houses: this.houses.map((h) => houseOut(h.e)), bauten: this.bauten.count() ? this.bauten.toJSON() : undefined, airports: this.airports.length ? this.airports.map(airportOut) : undefined, stadt: this.stadt.isEmpty() ? undefined : this.stadt.toJSON(), race: raceOut(this.race) }; }
   /* opt.keepVeg (v0.30.2, Rückgängig): von Hand gesetzte Pflanzen sind dieselben wie jetzt – nicht neu laden */
@@ -204,7 +224,7 @@ export class World {
       { const g = o.terrain, cell = g.size / g.res; if (g.size > 0 && g.res > 0) { const alt = Math.abs(cell - 4) < 1e-6; this.setTerrain(alt ? MAP_STD : g.size, alt ? MAP_STD / 4 : g.res); } }
       if (!this.terrain.fromJSON(o.terrain)) return false;
     }
-    this.name = o.name || "Map"; this.std = o.std || null; Object.assign(this.env, o.env || {}); if (!(this.env.view >= 4000)) this.env.view = 16000;   /* alte Karten (Regler bis 3000 m, Auto-Maßstab) auf den Flugzeug-Maßstab (v0.15.4) */   // std (seit v0.20): Kennung der Standardkarte
+    this.name = o.name || "Map"; this.std = o.std || null; this.stdN = o.stdN || null; this.ed = !!o.ed; Object.assign(this.env, o.env || {}); if (!(this.env.view >= 4000)) this.env.view = 16000;   /* alte Karten (Regler bis 3000 m, Auto-Maßstab) auf den Flugzeug-Maßstab (v0.15.4) */   // std (seit v0.20): Kennung der Standardkarte
     this.setHouses(o.houses || []);
     this.setRoads(o.roads && o.roads.length ? o.roads : [o.road || { pts: [] }]);
     this.race = normRace(o.race); this.airports = (o.airports || []).map(normAirport); this.stadt.fromJSON(o.stadt);

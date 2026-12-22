@@ -455,3 +455,12 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **Weicher Boden (`flight.js`, Fahrwerk auf `terrain`):** je Rad `S.tief` (0…0,55, nach Last je Reifen, rollend halb so tief) und `S.ein` (m). Rollwiderstand `0,05 + tief`, im Stand × 1,3 (eigene Mulde), dazu Tempo-Anteil. `weicherBoden()`: Spuren, Gras, Meldungen (`sumpf` 0–3).
 - **`beinErde()`:** Bein reißt erst über 27 m/s, Gefahr wächst quadratisch mit dem Tempo.
 - **Kondenswolken:** eigener Shader `KVS` (quer zur Hochachse halb so hoch), Zeit × 2.
+
+## v0.39 (22.12.2026): Map in Blöcken, MAINMAP 0.22, neues Standardflugzeug
+- **Pflanzen (`vegetation.js`):** `bl` = Map(Block 1536 m → Felder 64 m → je Typ eine `Liste` aus Float32). Lesen `feld(x, z)`, ändern nur über `feldW`/`listeW` (Copy-on-write: gehört das Feld zu einem gemerkten Stand, wird es vorher kopiert). Suchgitter entsteht je Feld erst bei Bedarf. Netze nur in der Nähe: `uS` (Gras je Feld, bis zur Gras-Sichtweite), `uB` (Bäume je 384 m, bis `sichtB`), gebaut in `bauen()` mit 7 ms je Bild, nach dem Laden (`sofort`) in einem Rutsch.
+- **Gebäude (`bauten.js`):** Gruppen je Typ und Block 3072 m (`gr`), Büros eine Gruppe je Typ. Neue Häuser werden angehängt, Suchraster hält die Einträge selbst. Einträge nie ändern, nur ersetzen.
+- **Rückgängig:** `world.stand()` / `world.standHolen(S, C)`; Gelände-Stand je Kachel wird geteilt, wenn nichts geändert ist. Nur Höhen/Bodenarten anders → nur das Rechteck neu. Straßen, Flughäfen, neue Map → `rebuildAll()` (1–2 s wie bisher).
+- **Speichern (`sceneio.js`, `core.js`):** IndexedDB-Schlüssel `eurofly-map-v2:` + `basis` | `t:i,j` | `v:block` | `b:block` | `sid`. Eine Transaktion, nur geänderte Teile. `sid` erkennt einen anderen Tab (dann alles neu schreiben, nichts mischen). Der alte Gesamttext `eurofly-scene-v1` wird gelesen und nach dem ersten Speichern gelöscht.
+- **Export:** Maps über 4 MB als `EFMAPGZ1:` + Base64(gzip). Auspacken in Python: `gzip.decompress(base64.b64decode(txt[9:]))`. Der entpackte Inhalt ist das alte JSON-Format.
+- **Neue Hauptkarte einspielen:** entpackten Text mit `gzip -9 -n` nach `maps/MainMap.txt.gz`, `STD_NAME` in `sceneio.js` anpassen. Über 25 MB gepackt: Text teilen, jede Hälfte packen und in `STD_FILE` mit Komma auflisten.
+- **Flugzeug:** `ef-std-7`.

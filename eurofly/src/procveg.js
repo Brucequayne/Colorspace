@@ -49,6 +49,8 @@ export class ProcVeg {
   setWD(d) { d = clamp(+d || 1, 0.1, 3); if (d !== this.wd) { this.wd = d; this.reset(); } }   /* Walddichte (v0.23): nur Bäume auf Waldboden, in der Karte gespeichert */
   /* alles verwerfen, wird in der Nähe der Kamera neu erzeugt (nach Import, Malen, Flughafen-Änderung) */
   reset() { this.cells.forEach((c) => this.drop(c)); this.cells.clear(); this.last = ""; this.aps = null; }
+  /* nur die Kacheln verwerfen, die ein Rechteck berühren (v0.39: Pinseln setzt nicht mehr alles zurück) */
+  resetBox(x0, z0, x1, z1) { let da = false; this.cells.forEach((c, k) => { if (c.x + c.h < x0 || c.x - c.h > x1 || c.z + c.h < z0 || c.z - c.h > z1) return; this.drop(c); this.cells.delete(k); da = true; }); if (da) this.last = ""; }
   drop(c) { c.meshes.forEach((m) => { this.group.remove(m); m.dispose(); }); }
   /* Radierer: Felder dauerhaft sperren und die betroffenen Kacheln neu erzeugen */
   /* Bäume/Felsen mit Stamm in der Nähe (Schadensmodell, v0.35): nur die nahen Kacheln (Art 0) */
@@ -119,7 +121,7 @@ export class ProcVeg {
   gen(q, cam) {
     const V = this.veg, W = V.world, T = W.terrain, R = rng(((q.a * 73856093) ^ (q.b * 19349663) ^ (q.kind * 83492791)) >>> 0), CS = q.CS, x0 = q.a * CS, z0 = q.b * CS;
     const by = {}, push = (t, x, y, z, rot, s) => { (by[t] || (by[t] = [])).push(x, y, z, rot, s); };
-    const wy = T.waterU.value, hand = V.hand, d = this.d * (V.q || 1), wd = this.wd, bigCls = q.kind === 0 ? 0 : 1;
+    const wy = T.waterU.value, d = this.d * (V.q || 1), wd = this.wd, bigCls = q.kind === 0 ? 0 : 1;
     /* Straße in der Nähe der Kachel? Nur dann wird je Pflanze gemessen */
     const cx = x0 + CS / 2, cz = z0 + CS / 2, rd0 = W.roadDist(cx, cz), nearRoad = rd0 < CS * 0.71 + 12, hasPl = W.houses && W.houses.length > 0, bt = W.bauten;
     const sp = q.kind === 0 ? SP_B : q.kind === 2 ? SP_F : q.kind === 3 ? SP_M : SP_S, n = Math.floor(CS / sp);
@@ -129,7 +131,7 @@ export class ProcVeg {
       let r1 = R(), r2 = R(), r3 = R();
       if (q.kind === 1 || q.kind === 3) {   /* ---- Kleinkram (kind 3 = Ring mit halber Dichte: gleiche Wahrscheinlichkeit, aber Raster √2-fach weit) ---- */
         const S = rule.s; if (!S || r1 > S.d * d / DENS_S) continue;
-        const hc = hand.get((Math.floor(x / 64) + 512) * 1024 + Math.floor(z / 64) + 512); if (hc && hc[1] > 3) continue;
+        const hc = V.feld(x, z); if (hc && hc.n1 > 3) continue;
         if (this.no.has(nk(x, z))) continue;
         if (this.inAirport(x, z)) continue;   /* v0.29.4: im Flughafen-Gebiet auch kein prozedurales Gras und Kleinzeug */
         const y = T.heightAt(x, z); if (y < wy + 0.15) continue;
@@ -137,7 +139,7 @@ export class ProcVeg {
         if (nearRoad && W.roadDist(x, z) < 1.8) continue;
         push(pick(S.m, r2), x, y, z, r3 * 6.28, 0.8 + R() * 0.5);
       } else {   /* ---- Bäume, Büsche, Felsbrocken ---- */
-        const hc = hand.get((Math.floor(x / 64) + 512) * 1024 + Math.floor(z / 64) + 512); if (hc && hc[0] > 3) continue;
+        const hc = V.feld(x, z); if (hc && hc.n0 > 3) continue;
         if (this.no.has(nk(x, z))) continue;
         let m = null, p = 0, s0 = 0.85, s1 = 1.3, nT = 1;
         const B = rule.b;

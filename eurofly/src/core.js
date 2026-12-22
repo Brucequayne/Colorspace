@@ -1,5 +1,5 @@
 // ===== core.js · Namensraum, Texte, Speicher, Mathe, Zufall, Rauschen (aus Poly Racer übernommen) =====
-export const PR = { lang: "de", VERSION: "0.38", stamp: "" };   /* Euro Flight Simulator (seit 08.12.2026, Grundgerüst aus Raycrr v0.21.2) */
+export const PR = { lang: "de", VERSION: "0.39", stamp: "" };   /* Euro Flight Simulator (seit 08.12.2026, Grundgerüst aus Raycrr v0.21.2) */
 export const KEYS = { scene: "eurofly-scene-v1", settings: "eurofly-settings-v1", dev: "eurofly-dev", ui: "eurofly-ui-v1", save: "eurofly-save-v1", houses: "eurofly-houses-v1", house: "eurofly-house-edit-v1", planes: "eurofly-planes-v1", zustand: "eurofly-zustand-v1" };
 export const DEV_CODE = "282828";   /* Masterpasswort fürs Dev-kit (seit v0.30) */
 
@@ -15,6 +15,28 @@ export const store = {
   set(k, v) { if (big(k)) return bigPut(k, JSON.stringify(v)); try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { storeFull(k); return false; } },
   raw(k) { if (big(k)) { const v = MEM.get(k); return v == null ? null : v; } try { return localStorage.getItem(k); } catch (e) { return null; } },
   setRaw(k, v) { if (big(k)) return bigPut(k, String(v)); try { localStorage.setItem(k, v); return true; } catch (e) { storeFull(k); return false; } },
+  /* Map in Teilen (v0.39): ein Eintrag je Block statt eines riesigen Textes. karte() = Map(Name → Teil) vom Programmstart oder null, wird danach freigegeben */
+  karte() { const K = KARTE; KARTE = null; return K; },
+  hatDB() { return !!DB; },
+  /* neu = Map(Name → Teil), weg = Namen. sidAlt: Kennung des letzten eigenen Speicherns; hat inzwischen ein anderer Tab gespeichert, wird nichts geschrieben („fremd“). alles = vorher alle Teile löschen */
+  karteSchreiben(neu, weg, sid, sidAlt, alles) {
+    if (!DB) return Promise.resolve(false);
+    return new Promise((res) => {
+      let fremd = false; const aus = (v) => { if (v === false) { try { window.dispatchEvent(new CustomEvent("ef-storefull", { detail: { key: KEYS.scene, idb: true } })); } catch (e) {} } res(v); };
+      try {
+        const tx = DB.transaction("kv", "readwrite"), st = tx.objectStore("kv"); tx.oncomplete = () => aus(true); tx.onabort = () => aus(fremd ? "fremd" : false); tx.onerror = () => {};
+        const r = st.get(KP + "sid"); r.onsuccess = () => {
+          if (!alles && r.result !== sidAlt) { fremd = true; tx.abort(); return; }
+          if (alles) st.delete(KBER()); else weg.forEach((k) => { st.delete(KP + k); }); neu.forEach((v, k) => { st.put(v, KP + k); }); st.put(sid, KP + "sid");
+        };
+      } catch (e) { console.warn("Speichern", e); aus(false); }
+    });
+  },
+  /* Teile (erneut) aus dem Speicher holen, z. B. wenn das Spiel ohne Neuladen der Seite wieder geöffnet wird */
+  async karteLesen() {
+    if (!DB || KARTE) return; const ks = await idb("readonly", (st) => st.getAllKeys(KBER())), vs = ks && ks.length ? await idb("readonly", (st) => st.getAll(KBER())) : null;
+    if (vs && vs.length === ks.length) { KARTE = new Map(); ks.forEach((k, i) => KARTE.set(String(k).slice(KP.length), vs[i])); }
+  },
   remove(k) { MEM.delete(k); if (DB) idb("readwrite", (st) => { st.delete(k); }); try { localStorage.removeItem(k); } catch (e) {} }
 };
 
@@ -25,8 +47,9 @@ export const store = {
 // werden beim ersten Start übernommen und erst gelöscht, wenn die Kopie in IndexedDB nachweislich gleich zurückgelesen wurde.
 // Geht IndexedDB nicht (z. B. gesperrt), bleibt alles wie früher im localStorage.
 const BIG = new Set([KEYS.scene, KEYS.houses, KEYS.house, KEYS.save, "eurofly-cars-v1", "eurofly-best-v2", "eurofly-spielautos-v1", "eurofly-planes-v1"]);
-const MEM = new Map(), KEEP = new Set();
-let DB = null;
+const MEM = new Map(), KEEP = new Set(), KP = "eurofly-map-v2:";
+let DB = null, KARTE = null;
+const KBER = () => IDBKeyRange.bound(KP, KP + "\uffff");
 function big(k) { return !!DB && BIG.has(k) && !KEEP.has(k); }
 function idbOpen() {
   return new Promise((res) => {
@@ -61,6 +84,7 @@ async function bigInit() {
   }
 }
 await bigInit();
+if (!MEM.has(KEYS.scene)) await store.karteLesen();   /* Map in Teilen. Liegt noch der alte Gesamttext da, gilt der (er wird nach dem ersten Speichern in Teilen gelöscht) */
 
 // Browser-Speicher voll (seit Raycrr v0.13.1): Alle Apps von Color Space teilen sich denselben Speicher (etwa 5 MB).
 // Ist er voll, schlägt Speichern fehl. Dann Ereignis "ef-storefull" (main.js zeigt eine Warnung), höchstens alle 8 s.

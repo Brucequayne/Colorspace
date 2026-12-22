@@ -9,7 +9,7 @@ import { Menu } from "ef/menu.js";
 import { Editor } from "ef/editor.js";
 import { PlaneEditor } from "ef/planeeditor.js";
 import { Flight } from "ef/flight.js";
-import { autosave, savedIsCurrent, loadStandard } from "ef/sceneio.js";
+import { autosave, savedIsCurrent, loadStandard, istGespeichert, nachlesen, status } from "ef/sceneio.js";
 
 const CSS = `const CSS = \`
 /* Raycrr v0.17.1: Kamera-Vorschau im Map-Editor */
@@ -823,7 +823,7 @@ export function mount(host, lang, stamp) {
   const settings = Object.assign({ shadows: "low", scale: 1, grass: 100, shadowDist: "near", objDetail: "mid", vegDens: "high" }, store.get(KEYS.settings, {}));
   engine.quality({ shadows: settings.shadows, scale: settings.scale, shadowDist: settings.shadowDist || "near" });
   const world = new World(engine);
-  const cur = savedIsCurrent(), ok = !!(cur && world.fromJSON(cur));
+  const cur = savedIsCurrent(), ok = !!(cur && world.fromJSON(cur)); if (ok) istGespeichert(world, cur);
   const app = A = { engine: engine, world: world, ui: ui, root: root, input: new Input(), settings: settings, lang: PR.lang, mode: null, modeName: "", raf: 0, last: performance.now() };
   world.veg.setDist(settings.grass); world.veg.setLod(settings.objDetail); world.veg.setQ({ high: 1, mid: 0.6, low: 0.3 }[settings.vegDens] || 1);   /* Vegetationsdichte (v0.23), Werte wie VEG_Q in vegetation.js */
   app.go = (name, opts) => {
@@ -846,7 +846,10 @@ export function mount(host, lang, stamp) {
   if (ok) { start(); app.ready = Promise.resolve(); }
   else {
     const wait = el("div", "ef-loadmap", "<b>" + (PR.lang === "en" ? "Loading main map…" : "Hauptkarte wird geladen …") + "</b>"); ui.appendChild(wait);
-    app.ready = new Promise((r) => setTimeout(r, 30)).then(() => loadStandard(world, PR.stamp)).then(() => { if (A !== app) return; autosave(world, true); wait.remove(); start(); });
+    app.ready = new Promise((r) => setTimeout(r, 30)).then(() => nachlesen()).then(() => {
+      const c = savedIsCurrent(); if (c && world.fromJSON(c)) { istGespeichert(world, c); return true; }   /* Spiel ohne Neuladen der Seite wieder geöffnet (v0.39) */
+      return loadStandard(world, PR.stamp).then(() => false);
+    }).then((da) => { if (A !== app) return; if (!da && !status.kaputt) autosave(world, "start"); wait.remove(); start(); if (status.kaputt) app.toast(PR.lang === "en" ? "The saved map could not be read. The main map was loaded; the saved data stays untouched until you edit." : "Die gespeicherte Map konnte nicht gelesen werden. Die Hauptkarte wurde geladen, der alte Stand bleibt liegen, bis du etwas änderst.", 9000); });
   }
   app.raf = requestAnimationFrame(loop);
   window.EFDBG = app;

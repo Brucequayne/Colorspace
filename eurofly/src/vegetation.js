@@ -33,7 +33,15 @@ export const TYPES = {
 Object.keys(LOD_DATEI).forEach((b) => { const B = TYPES[b]; TYPES[b + "_l"] = Object.assign({}, B, { n: L2(B.n.de + " (low detail)", B.n.en + " (low detail)"), lodOnly: b }); });
 const LODT = {};   /* normale Typen, die ein LOD haben */
 Object.keys(LOD_DATEI).forEach((b) => { LODT[b] = true; });
-const LOD_TILE = 400;   /* Kachelgröße für Bäume/Steine mit LOD (m) */
+const FELD = 64, BLOCK = 24, LODF = 6;   /* v0.39: Feld = 64 m (Speicher und Gras-Netz), Block = 24 × 24 Felder = 1536 m (Rückgängig, Speichern), Baum-Kachel = 6 × 6 Felder = 384 m */
+const LOD_TILE = FELD * LODF;   /* Kachelgröße für Bäume/Steine mit LOD (m) */
+const fkey = (fx, fz) => (fx + 2048) * 4096 + fz + 2048, bkey = (bx, bz) => (bx + 128) * 256 + bz + 128, div = (a, b) => Math.floor(a / b);
+/* wachsende Zahlenliste (x, z, rot, Größe je Pflanze): halb so viel Speicher wie eine normale Liste */
+class Liste {
+  constructor(a, n) { this.a = a || new Float32Array(16); this.n = n || 0; }
+  push(x, z, rot, s) { if (this.n + 4 > this.a.length) { const b = new Float32Array(Math.ceil(this.a.length * 1.6 / 4) * 4 + 4); b.set(this.a); this.a = b; } const a = this.a, n = this.n; a[n] = x; a[n + 1] = z; a[n + 2] = rot; a[n + 3] = s; this.n = n + 4; }
+  kopie() { return new Liste(this.a.slice(0, this.n), this.n); }
+}
 const LOD_ENTF = { low: 0, mid: 1000, high: 4000 };   /* ab dieser Entfernung zur Kamera wird das LOD gezeigt (low: überall nur LOD) */
 // rot-Feld (seit v0.20.1, Format bleibt gleich): rot = Drehung (0–6,2) + 2π · code; code = frei (Bit 0) + 2 · Zufallszahl der Steinlage (0 = keine Kippung)
 // frei = mit dem Pinsel auf Straße oder Grundstück gemalt: wird beim Umbauen der Straße nicht mehr entfernt
@@ -48,7 +56,6 @@ function orient(q, t, rot) {
   AX.set(Math.cos(a * TAU), 0, Math.sin(a * TAU)); QT.setFromAxisAngle(AX, b * m); return q.premultiply(QT);
 }
 const BIG = 1.2;   // ab diesem Mindestabstand zählt ein Typ als groß
-const TILE = 64;   // Kachelgröße für Gras & Kleinkram (Sichtweite)
 export const DEFAULT_GROUPS = [
   { id: "g1", n: "Nadelwald", items: [{ t: "pine", p: 55 }, { t: "fir", p: 30 }, { t: "bush", p: 10 }, { t: "rock", p: 5 }], dens: 3, smin: 0.85, smax: 1.25, slopeMin: 0, slope: 38, road: 3 },
   { id: "g2", n: "Laubwald", items: [{ t: "oak", p: 50 }, { t: "birch", p: 25 }, { t: "bush", p: 25 }], dens: 2.5, smin: 0.85, smax: 1.2, slopeMin: 0, slope: 32, road: 3 },
@@ -63,7 +70,10 @@ export const DEFAULT_GROUPS = [
 export class Vegetation {
   constructor(world) {
     this.world = world; this.group = new THREE.Group();
-    this.ver = 0; this.inst = {}; this.meshes = {}; this.dirty = {}; this.grid = new Map(); this.hand = new Map();
+    /* v0.39: Pflanzen liegen in Blöcken und Feldern statt in einer großen Liste je Typ. Jede Änderung fasst nur die berührten Felder an.
+       gen/g: Copy-on-write. stand() merkt sich die Blöcke (kostet fast nichts), danach geänderte Blöcke und Felder werden vorher kopiert. */
+    this.ver = 0; this.vm = 0; this.bl = new Map(); this.gen = 1; this.anz = 0; this.sv = new Set();   /* sv: seit dem letzten Speichern geänderte Blöcke */
+    this.uS = new Map(); this.uB = new Map(); this.dS = new Set(); this.dB = new Set(); this.todo = []; this.sKey = ""; this.sofort = false; this.sichtB = 34000; this.gitter = [];
     this.groups = JSON.parse(JSON.stringify(DEFAULT_GROUPS));
     this.time = { value: 0 }; this.wind = { value: 0.4 }; this.windDir = { value: new THREE.Vector2(0, 1) };
     this.geo = {}; this.mat = {};
@@ -71,21 +81,20 @@ export class Vegetation {
     // davor schrumpfen die Halme weich weg. limit = false (Map-Editor): alles sichtbar
     this.dist = { value: 200 }; this.limit = true;
     this.distN = { value: 0 }; this.distM = { value: 1e6 };   /* Gras-Zwischenstufe (v0.25.3): innerer und äußerer Radius des Rings (setzt procveg.js) */
-    Object.keys(TYPES).forEach((t) => { this.inst[t] = []; });
+    
     /* LOD (seit v0.15.5): Modus und Modelle; die Dateien laden im Hintergrund, danach werden betroffene Typen neu gebaut */
     this.proc = new ProcVeg(this, TYPES);   /* prozedurale Vegetation aus der Bodenart (v0.19) */
     this.q = 1;   /* Vegetationsdichte der Grafikeinstellung (v0.23): 1 = Hoch (wie in der Karte), Mittel/Niedrig zeigen nur einen festen Anteil */
     this.lodMode = "mid"; this.lodD = { value: LOD_ENTF.mid }; this.lodReady = false; this.lodKey = null;
-    lodLaden().then((n) => { this.lodReady = n > 0; this.proc.reset(); Object.keys(TYPES).forEach((t) => { if ((LODT[t] || TYPES[t].lodOnly) && this.inst[t].length) this.dirty[t] = true; }); });
+    lodLaden().then((n) => { this.lodReady = n > 0; this.proc.reset(); this.alleNeu(false); });
   }
   setQ(q) { q = clamp(+q || 1, 0.05, 1); const gk = q >= 0.6 ? 2 : 1; if (gk !== (this.grassK || 1)) { this.grassK = gk; if (this.distBase != null) this.setDist(this.distBase); this.proc.last = ""; }   /* v0.23.1: Gras/Wiese bei Hoch und Mittel doppelt so weit sichtbar */
-    if (q === this.q) return; this.q = q; this.refresh(true); this.proc.reset(); }
+    if (q === this.q) return; this.q = q; this.alleNeu(true); this.proc.reset(); }
   /* bleibt Instanz k bei der Dichte q sichtbar? Fester Zufall aus der Lage: beim Umschalten verschwinden immer dieselben Pflanzen */
   keepI(a, k) { if (this.q >= 1) return true; const h = Math.sin(a[k] * 12.9898 + a[k + 1] * 78.233) * 43758.5453; return h - Math.floor(h) < this.q; }
   /* Objekt-Detail der Grafikeinstellung: low = nur LOD, mid = LOD ab 1 km, high = LOD ab 4 km */
   setLod(m) {
-    if (!(m in LOD_ENTF)) m = "mid"; if (m === this.lodMode) return; this.lodMode = m; this.lodD.value = LOD_ENTF[m]; this.lodKey = null; this.culled = null;
-    Object.keys(TYPES).forEach((t) => { if ((LODT[t] || TYPES[t].lodOnly) && this.inst[t].length) this.dirty[t] = true; });
+    if (!(m in LOD_ENTF)) m = "mid"; if (m === this.lodMode) return; this.lodMode = m; this.lodD.value = LOD_ENTF[m]; this.lodKey = null; this.culled = null; this.alleNeu(false);
   }
   name(t) { return tl(TYPES[t].n); }
   geoOf(t) { if (!this.geo[t]) this.geo[t] = TYPES[t].lodOnly ? (LODG[TYPES[t].lodOnly] || MODELS[TYPES[t].lodOnly]()) : MODELS[t](); return this.geo[t]; }
@@ -125,37 +134,48 @@ export class Vegetation {
     m.customProgramCacheKey = () => "veg-" + mk;   // je Typ eigenes Programm (Wind-Stärke steht im Shader)
     return (this.mat[mk] = m);
   }
-  /* Suchgitter (seit v0.19): Zahlenschlüssel statt Text (Pinseln war dadurch bei vielen Pflanzen zäh). Zusätzlich zählt hand[] die von Hand gesetzten Pflanzen je 64-m-Feld (für die prozedurale Vegetation). */
-  key(x, z) { return (Math.floor(x / 2) + 16384) * 32768 + Math.floor(z / 2) + 16384; }
-  handKey(x, z) { return (Math.floor(x / 64) + 512) * 1024 + Math.floor(z / 64) + 512; }
-  addGrid(t, k) {
-    const a = this.inst[t], gk = this.key(a[k], a[k + 1]); let l = this.grid.get(gk); if (!l) this.grid.set(gk, (l = [])); l.push(t, a[k], a[k + 1], a[k + 3]);
-    const hk = this.handKey(a[k], a[k + 1]), c = this.hand.get(hk) || [0, 0]; c[TYPES[t].sp >= BIG ? 0 : 1]++; this.hand.set(hk, c);
+  // ---------- Felder und Blöcke (v0.39) ----------
+  /* Feld an (x, z) zum Lesen (oder undefined) */
+  feld(x, z) { return this.feldF(div(x, FELD), div(z, FELD)); }
+  feldF(fx, fz) { const B = this.bl.get(bkey(div(fx, BLOCK), div(fz, BLOCK))); return B && B.f.get(fkey(fx, fz)); }
+  /* Feld zum Ändern: legt es an oder kopiert es, wenn es noch zu einem gemerkten Stand gehört */
+  feldW(fx, fz) {
+    const bx = div(fx, BLOCK), bz = div(fz, BLOCK), bk = bkey(bx, bz), k = fkey(fx, fz), g = this.gen; let B = this.bl.get(bk);
+    if (!B) this.bl.set(bk, (B = { k: bk, bx: bx, bz: bz, g: g, f: new Map(), lod: null })); else if (B.g !== g) this.bl.set(bk, (B = { k: bk, bx: bx, bz: bz, g: g, f: new Map(B.f), lod: null }));
+    let F = B.f.get(k); if (F && F.g === g) return F; this.sv.add(bk);
+    if (!F) { F = { k: k, fx: fx, fz: fz, g: g, by: {}, eig: {}, n0: 0, n1: 0, grid: null }; B.lod = null; } else { const A = F; F = { k: k, fx: fx, fz: fz, g: g, by: Object.assign({}, A.by), eig: {}, n0: A.n0, n1: A.n1, grid: A.grid }; A.grid = null; if (F.grid) this.gitter.push(F); B.lod = null; }
+    B.f.set(k, F); return F;
   }
-  /* eine Pflanze aus dem Gitter nehmen (Radieren: nur betroffene Felder, kein Neuaufbau) */
-  delGrid(t, x, z) {
-    const gk = this.key(x, z), l = this.grid.get(gk);
-    if (l) { for (let i = 0; i < l.length; i += 4) if (l[i] === t && l[i + 1] === x && l[i + 2] === z) { l.splice(i, 4); break; } if (!l.length) this.grid.delete(gk); }
-    const hk = this.handKey(x, z), c = this.hand.get(hk); if (c) c[TYPES[t].sp >= BIG ? 0 : 1]--;
+  listeW(F, t) { let L = F.by[t]; if (!L) { L = F.by[t] = new Liste(); F.eig[t] = 1; } else if (!F.eig[t]) { L = F.by[t] = L.kopie(); F.eig[t] = 1; } return L; }
+  /* alle Felder, die ein Rechteck berühren */
+  felder(x0, z0, x1, z1, fn) { for (let a = div(x0, FELD); a <= div(x1, FELD); a++) for (let b = div(z0, FELD); b <= div(z1, FELD); b++) { const F = this.feldF(a, b); if (F) fn(F); } }
+  jedes(fn) { this.bl.forEach((B) => B.f.forEach((F) => { fn(F); })); }
+  /* Suchgitter (2 m) eines Feldes: entsteht erst, wenn dort gesucht wird; höchstens 500 Felder gleichzeitig */
+  gitterVon(F) {
+    if (F.grid) return F.grid; const G = F.grid = new Array(1024), x0 = F.fx * FELD, z0 = F.fz * FELD;
+    Object.keys(F.by).forEach((t) => { const L = F.by[t], a = L.a; for (let k = 0; k < L.n; k += 4) { const i = Math.min(31, Math.max(0, div(a[k] - x0, 2))) * 32 + Math.min(31, Math.max(0, div(a[k + 1] - z0, 2))); (G[i] || (G[i] = [])).push(t, a[k], a[k + 1], a[k + 3]); } });
+    this.gitter.push(F); if (this.gitter.length > 500) this.gitter.splice(0, 250).forEach((q) => { q.grid = null; }); return G;
   }
-  rebuildGrid() { this.grid.clear(); this.hand.clear(); Object.keys(this.inst).forEach((t) => { const a = this.inst[t]; for (let k = 0; k < a.length; k += 4) this.addGrid(t, k); }); }
+  /* Pflanzen in den 2-m-Zellen um (x, z), r = Zellen: fn(typ, x, z, größe), true = abbrechen */
+  um(x, z, r, fn) {
+    const gx = div(x, 2), gz = div(z, 2);
+    for (let fa = (gx - r) >> 5; fa <= (gx + r) >> 5; fa++) for (let fb = (gz - r) >> 5; fb <= (gz + r) >> 5; fb++) {
+      const F = this.feldF(fa, fb); if (!F) continue; const G = this.gitterVon(F), ox = fa * 32, oz = fb * 32, i0 = Math.max(0, gx - r - ox), i1 = Math.min(31, gx + r - ox), j0 = Math.max(0, gz - r - oz), j1 = Math.min(31, gz + r - oz);
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const l = G[i * 32 + j]; if (l) for (let k = 0; k < l.length; k += 4) if (fn(l[k], l[k + 1], l[k + 2], l[k + 3])) return true; }
+    }
+    return false;
+  }
   // Platz frei? Seit v0.12 getrennt nach Größenklasse: Kleines (Gras, Blumen, Kiesel) hält nur Abstand zu Kleinem,
   // Großes (Bäume, Büsche, Steine) nur zu Großem. So kann man in einen Wald Gras malen und auf eine Wiese Bäume.
   // Kleines wächst nicht im Stamm bzw. Fels. k = Abstandsfaktor der Gruppe (unter 1 = dichter).
   free(x, z, sp, k) {
     k = k == null ? 1 : k;
-    const big = sp >= BIG, r = Math.ceil((sp * Math.max(1, k) + 3) / 2), gx = Math.floor(x / 2) + 16384, gz = Math.floor(z / 2) + 16384;
-    for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) {
-      const l = this.grid.get((gx + a) * 32768 + gz + b); if (!l) continue;
-      for (let i = 0; i < l.length; i += 4) {
-        const T = TYPES[l[i]], ob = T.sp >= BIG; let s;
-        if (ob === big) s = Math.max(sp, T.sp) * k;
-        else if (ob) s = (T.col ? T.col * l[i + 3] : T.sp * 0.3 * l[i + 3]) + 0.12;
-        else continue;
-        const dx = l[i + 1] - x, dz = l[i + 2] - z; if (dx * dx + dz * dz < s * s) return false;
-      }
-    }
-    return true;
+    const big = sp >= BIG;
+    return !this.um(x, z, Math.ceil((sp * Math.max(1, k) + 3) / 2), (t, px, pz, gr) => {
+      const T = TYPES[t], ob = T.sp >= BIG; let s;
+      if (ob === big) s = Math.max(sp, T.sp) * k; else if (ob) s = (T.col ? T.col * gr : T.sp * 0.3 * gr) + 0.12; else return false;
+      const dx = px - x, dz = pz - z; return dx * dx + dz * dz < s * s;
+    });
   }
   pick(g, R) {
     let sum = 0; g.items.forEach((it) => { if (TYPES[it.t]) sum += Math.max(0, it.p); });
@@ -164,20 +184,10 @@ export class Vegetation {
     return g.items[g.items.length - 1].t;
   }
   // Hindernisse in der Nähe (für die Fahrphysik): cb(x, z, radius) für alles mit Kollision
-  near(x, z, R, cb) {
-    const r = Math.ceil(R / 2), gx = Math.floor(x / 2) + 16384, gz = Math.floor(z / 2) + 16384;
-    for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) {
-      const l = this.grid.get((gx + a) * 32768 + gz + b); if (!l) continue;
-      for (let i = 0; i < l.length; i += 4) { const c = TYPES[l[i]].col; if (c) cb(l[i + 1], l[i + 2], c * l[i + 3]); }
-    }
-  }
+  near(x, z, R, cb) { this.um(x, z, Math.ceil(R / 2), (t, px, pz, s) => { const c = TYPES[t].col; if (c) cb(px, pz, c * s); }); }
   /* Bäume und Felsen mit Stamm-Kollision im Umkreis (Flugzeug-Schadensmodell, v0.35): cb(typ, x, z, größe, y, mesh, index) – gemalte und prozedurale */
   baeume(x, z, R, cb) {
-    const r = Math.ceil(R / 2), gx = Math.floor(x / 2) + 16384, gz = Math.floor(z / 2) + 16384;
-    for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) {
-      const l = this.grid.get((gx + a) * 32768 + gz + b); if (!l) continue;
-      for (let i = 0; i < l.length; i += 4) if (TYPES[l[i]].col) cb(l[i], l[i + 1], l[i + 2], l[i + 3], null, null, -1);
-    }
+    this.um(x, z, Math.ceil(R / 2), (t, px, pz, s) => { if (TYPES[t].col) cb(t, px, pz, s, null, null, -1); });
     this.proc.baeume(x, z, R, cb);
   }
   /* Maße eines Typs bei Größe 1: Höhe, Kronen-Radius, Stamm-Radius, Felsen (fällt nicht um) */
@@ -210,147 +220,137 @@ export class Vegetation {
       this.add(t, px, pz, R() * 6.2 + TAU * (fre + 2 * seed), g.smin + R() * (g.smax - g.smin));
     }
   }
-  /* Kachelgröße, in der ein Typ gebaut wird (0 = als ein Mesh; dann wird immer der ganze Typ neu gebaut) */
-  tileOf(t) { return TYPES[t].sp < BIG ? TILE : (LODT[t] || TYPES[t].lodOnly) && (this.lodReady || TYPES[t].lodOnly) ? LOD_TILE : 0; }
-  tk(x, z, S) { return (Math.floor(x / S) + 512) * 1024 + Math.floor(z / S) + 512; }
-  /* v0.19: nur die berührte Kachel neu bauen (vorher wurde bei jedem Pinselstrich der ganze Typ neu gebaut: ~100 ms je 100 000 Pflanzen) */
-  mark(t, x, z) { if (this.dirty[t] === true) return; const S = this.tileOf(t); if (!S) { this.dirty[t] = true; return; } (this.dirty[t] || (this.dirty[t] = new Set())).add(this.tk(x, z, S)); }
-  markBox(t, x0, z0, x1, z1) {
-    if (this.dirty[t] === true) return; const S = this.tileOf(t); if (!S) { this.dirty[t] = true; return; }
-    const d = this.dirty[t] || (this.dirty[t] = new Set());
-    for (let cx = Math.floor(x0 / S); cx <= Math.floor(x1 / S); cx++) for (let cz = Math.floor(z0 / S); cz <= Math.floor(z1 / S); cz++) d.add((cx + 512) * 1024 + cz + 512);
+  // ---------- Ändern ----------
+  add(t, x, z, rot, s) {
+    const F = this.feldW(div(x, FELD), div(z, FELD)), L = this.listeW(F, t); L.push(x, z, rot, s); if (TYPES[t].sp >= BIG) F.n0++; else F.n1++; this.anz++; this.ver = ++this.vm;
+    if (F.grid) { const a = L.a, k = L.n - 4, i = Math.min(31, Math.max(0, div(a[k] - F.fx * FELD, 2))) * 32 + Math.min(31, Math.max(0, div(a[k + 1] - F.fz * FELD, 2))); (F.grid[i] || (F.grid[i] = [])).push(t, a[k], a[k + 1], a[k + 3]); }
+    this.mark(F, t);
   }
-  /* Gelände hat sich in einem Rechteck geändert (Meter): Pflanzen dort bekommen neue Höhen */
-  heightsChanged(x0, z0, x1, z1) { Object.keys(this.inst).forEach((t) => { if (this.inst[t].length) this.markBox(t, x0, z0, x1, z1); }); this.refresh(false); this.proc && this.proc.reset(); }
-  add(t, x, z, rot, s) { const a = this.inst[t]; a.push(x, z, rot, s); this.ver++; this.addGrid(t, a.length - 4); this.mark(t, x, z); }
-  erase(x, z, r, only) {
-    const r2 = r * r; this.proc && this.proc.noPaint(x, z, r);
-    Object.keys(this.inst).forEach((t) => {
-      if (only && only.indexOf(t) < 0) return;
-      const a = this.inst[t], n = a.length; let o = null;
-      for (let k = 0; k < n; k += 4) {
-        const dx = a[k] - x, dz = a[k + 1] - z;
-        if (dx * dx + dz * dz <= r2) { if (!o) o = a.slice(0, k); this.delGrid(t, a[k], a[k + 1]); this.mark(t, a[k], a[k + 1]); }
-        else if (o) o.push(a[k], a[k + 1], a[k + 2], a[k + 3]);
-      }
-      if (o) { this.inst[t] = o; this.ver++; }
+  mark(F, t) { if (TYPES[t].sp < BIG) this.dS.add(F.k); else this.dB.add(fkey(div(F.fx, LODF), div(F.fz, LODF))); }
+  /* Pflanzen eines Feldes löschen, für die weg(x, z, rot) zutrifft */
+  siebe(F0, weg, only) {
+    let F = null;
+    Object.keys(F0.by).forEach((t) => {
+      if (only && only.indexOf(t) < 0) return; const L0 = F0.by[t], a = L0.a; let k = 0; while (k < L0.n && !weg(a[k], a[k + 1], a[k + 2])) k += 4; if (k >= L0.n) return;
+      if (!F) F = this.feldW(F0.fx, F0.fz); const L = this.listeW(F, t), b = L.a; let o = k, n = 0;
+      for (; k < L.n; k += 4) { if (weg(b[k], b[k + 1], b[k + 2])) { n++; continue; } b[o] = b[k]; b[o + 1] = b[k + 1]; b[o + 2] = b[k + 2]; b[o + 3] = b[k + 3]; o += 4; }
+      L.n = o; if (!o) delete F.by[t]; if (TYPES[t].sp >= BIG) F.n0 -= n; else F.n1 -= n; this.anz -= n; this.mark(F, t);
     });
+    if (F) { F.grid = null; this.ver = ++this.vm; } return !!F;
   }
+  erase(x, z, r, only) { const r2 = r * r; this.proc && this.proc.noPaint(x, z, r); this.felder(x - r, z - r, x + r, z + r, (F) => { this.siebe(F, (a, b) => (a - x) * (a - x) + (b - z) * (b - z) <= r2, only); }); }
   // Pflanzen im Kreis entfernen, für die fn(x, z) zutrifft (Gebäude-Pinsel, seit v0.15)
-  eraseWhere(x, z, r, fn) {
-    let hit = false;
-    Object.keys(this.inst).forEach((t) => {
-      const a = this.inst[t], o = []; for (let k = 0; k < a.length; k += 4) { const dx = a[k] - x, dz = a[k + 1] - z; if (dx * dx + dz * dz > r * r || !fn(a[k], a[k + 1])) o.push(a[k], a[k + 1], a[k + 2], a[k + 3]); }
-      if (o.length !== a.length) { this.inst[t] = o; this.dirty[t] = true; hit = true; }
-    });
-    if (hit) { this.ver++; this.rebuildGrid(); }
-  }
-  // Pflanzen, die jetzt auf der Straße stehen, entfernen
-  /* box (v0.30.2, optional): nur Pflanzen in diesem Rechteck prüfen. Entfernte Pflanzen werden einzeln aus dem Suchgitter genommen (kein Neuaufbau) */
+  eraseWhere(x, z, r, fn) { const r2 = r * r; this.felder(x - r, z - r, x + r, z + r, (F) => { this.siebe(F, (a, b) => (a - x) * (a - x) + (b - z) * (b - z) <= r2 && fn(a, b)); }); }
+  // Pflanzen, die jetzt auf der Straße stehen, entfernen. box (v0.30.2, optional): nur in diesem Rechteck prüfen
   clearRoad(box) {
-    const w = this.world; let hit = false;
-    Object.keys(this.inst).forEach((t) => {
-      const a = this.inst[t]; let o = null;
-      for (let k = 0; k < a.length; k += 4) {
-        const x = a[k], z = a[k + 1];
-        const weg = !(box && (x < box[0] || x > box[2] || z < box[1] || z > box[3])) && !dec(a[k + 2]).free && (w.roadDist(x, z) < 1.5 || !!(w.onPlot && w.onPlot(x, z, 1)));
-        if (weg) { if (!o) o = a.slice(0, k); this.delGrid(t, x, z); this.mark(t, x, z); }
-        else if (o) o.push(x, z, a[k + 2], a[k + 3]);
-      }
-      if (o) { this.inst[t] = o; hit = true; }
-    });
-    if (hit) this.ver++;
+    const w = this.world, weg = (x, z, rot) => !(box && (x < box[0] || x > box[2] || z < box[1] || z > box[3])) && !dec(rot).free && (w.roadDist(x, z) < 1.5 || !!(w.onPlot && w.onPlot(x, z, 1)));
+    if (box) this.felder(box[0], box[1], box[2], box[3], (F) => { this.siebe(F, weg); }); else { const L = []; this.jedes((F) => L.push(F)); L.forEach((F) => this.siebe(F, weg)); }
   }
   /* Pflanzen im Rechteck auf die neue Geländehöhe (ohne die prozedurale Vegetation zurückzusetzen) */
-  markHeights(x0, z0, x1, z1) { Object.keys(this.inst).forEach((t) => { if (this.inst[t].length) this.markBox(t, x0, z0, x1, z1); }); }
-  /* Pflanzen als Text für Speichern/Rückgängig (v0.30.2): nur neu, wenn sich etwas geändert hat (ver) */
-  instObj() { if (this._io && this._io.ver === this.ver) return this._io.o; const o = {}; Object.keys(this.inst).forEach((t) => { if (this.inst[t].length) o[t] = this.inst[t].map((v, i) => (i % 4 < 2 ? Math.round(v * 10) / 10 : Math.round(v * 100) / 100)); }); this._io = { ver: this.ver, o: o }; return o; }
-  instText() { if (this._it && this._it.ver === this.ver) return this._it.s; const s = JSON.stringify(this.instObj()); this._it = { ver: this.ver, s: s }; return s; }
-  count() { let n = 0; Object.keys(this.inst).forEach((t) => { n += this.inst[t].length / 4; }); return n; }
-  refresh(all) { Object.keys(this.inst).forEach((t) => { if (all || this.dirty[t]) this.build(t, all ? null : this.dirty[t]); }); }
-  build(t, only) {
-    this.dirty[t] = false;
-    const a = this.inst[t], n = a.length / 4, S = this.tileOf(t); if (!(only instanceof Set) || !S) only = null;
-    const old = this.meshes[t], olds = old ? (old.list || [].concat(old)) : [];
-    if (only) {   /* Teilbau: nur die Kacheln aus „only“ entfernen und neu erzeugen */
-      const keep = []; olds.forEach((o) => { if (only.has(o.userData.key)) { this.group.remove(o); o.dispose(); } else keep.push(o); });
-      if (TYPES[t].sp < BIG) this.buildTiles(t, only, keep); else this.buildLod(t, only, keep);
-      return;
-    }
-    olds.forEach((o) => { this.group.remove(o); o.dispose(); });
-    if (!n) { this.meshes[t] = null; return; }
-    if (TYPES[t].sp < BIG) { this.buildTiles(t); return; }
-    if ((LODT[t] || TYPES[t].lodOnly) && (this.lodReady || TYPES[t].lodOnly)) { this.buildLod(t); return; }
-    const ks = []; for (let k = 0; k < a.length; k += 4) if (this.keepI(a, k)) ks.push(k); if (!ks.length) { this.meshes[t] = null; return; }
-    const m = new THREE.InstancedMesh(this.geoOf(t), this.matOf(t), ks.length), T = this.world.terrain, mx = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), sc = new THREE.Vector3(), p = new THREE.Vector3();
-    for (let i = 0; i < ks.length; i++) {
-      const k = ks[i]; orient(q, t, a[k + 2]); sc.setScalar(a[k + 3]);
-      p.set(a[k], T.heightAt(a[k], a[k + 1]) - 0.08 * a[k + 3], a[k + 1]); mx.compose(p, q, sc); m.setMatrixAt(i, mx);
-    }
-    m.castShadow = TYPES[t].shadow; m.receiveShadow = true; m.computeBoundingSphere();
-    this.group.add(m); this.meshes[t] = m;
+  markHeights(x0, z0, x1, z1) { this.felder(x0, z0, x1, z1, (F) => { if (F.n1) this.dS.add(F.k); if (F.n0) this.dB.add(fkey(div(F.fx, LODF), div(F.fz, LODF))); }); }
+  /* Gelände hat sich in einem Rechteck geändert (Meter): Pflanzen dort bekommen neue Höhen */
+  heightsChanged(x0, z0, x1, z1) { this.markHeights(x0, z0, x1, z1); this.proc && this.proc.resetBox(x0, z0, x1, z1); }
+  count() { return this.anz; }
+  // ---------- Rückgängig ----------
+  /* Stand merken: nur die Liste der Blöcke. Alles, was danach geändert wird, kopiert sich vorher selbst. */
+  stand() { if (this._st && this._st.ver === this.ver && this._st.anz === this.anz) return this._st; this.gen++; return (this._st = { ver: this.ver, anz: this.anz, bl: new Map(this.bl) }); }
+  holen(S) {
+    if (S.ver === this.ver && S.anz === this.anz) return; const alt = this.bl, neu = S.bl, ks = new Set([...alt.keys(), ...neu.keys()]);
+    ks.forEach((k) => { const A = alt.get(k), B = neu.get(k); if (A === B) return; this.sv.add(k); const fs = new Set([...(A ? A.f.keys() : []), ...(B ? B.f.keys() : [])]); fs.forEach((f) => { const a = A && A.f.get(f), b = B && B.f.get(f); if (a === b) return; [a, b].forEach((F) => { if (!F) return; if (F.n1) this.dS.add(f); if (F.n0) this.dB.add(fkey(div(F.fx, LODF), div(F.fz, LODF))); }); }); });
+    this.gen++; this.bl = new Map(neu); this.anz = S.anz; this.ver = S.ver; this._st = S; this.sKey = "";
   }
-  // Bäume und Steine mit LOD (seit v0.15.5): Kacheln von 400 m, je Kachel ein Mesh mit dem normalen Modell und eines mit dem LOD (gleiche Matrizen!).
-  // Nur-LOD-Typen („_l“) und die Einstellung „niedrig“ bauen nur das LOD. Welches gezeigt wird, entscheidet cull() nach Kamera-Entfernung.
-  buildLod(t, only, keep) {
-    const a = this.inst[t], T = this.world.terrain, B = new Map(), list = keep ? keep.slice() : [], base = TYPES[t].lodOnly || t, nurLod = !!TYPES[t].lodOnly || this.lodMode === "low";
-    for (let k = 0; k < a.length; k += 4) { const key = this.tk(a[k], a[k + 1], LOD_TILE); if (only && !only.has(key)) continue; if (!this.keepI(a, k)) continue; let l = B.get(key); if (!l) B.set(key, (l = [])); l.push(k); }
-    const mx = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3(), lg = LODG[base];
-    B.forEach((l, key) => {
-      const cx = (Math.floor(key / 1024) - 512 + 0.5) * LOD_TILE, cz = ((key % 1024) - 512 + 0.5) * LOD_TILE;
-      const mk = (geo, mat, lod) => {
-        const m = new THREE.InstancedMesh(geo, mat, l.length);
-        l.forEach((k, i) => { orient(q, base, a[k + 2]); sc.setScalar(a[k + 3]); p.set(a[k], T.heightAt(a[k], a[k + 1]) - 0.08 * a[k + 3], a[k + 1]); mx.compose(p, q, sc); m.setMatrixAt(i, mx); });
-        m.castShadow = lod ? (nurLod && TYPES[t].shadow) : TYPES[t].shadow; m.receiveShadow = true; m.computeBoundingSphere(); m.userData = { cx: cx, cz: cz, lod: lod, nurLod: nurLod, key: key }; this.group.add(m); list.push(m);
-      };
-      if (!nurLod) mk(this.geoOf(t), this.matOf(t, "full"), false);
-      if (lg) mk(lg, this.matOf(base, nurLod ? "lodlow" : "lod"), true);
-      else if (nurLod) mk(this.geoOf(t), this.matOf(t), true);
-    });
-    this.meshes[t] = list.length ? { list: list } : null; this.culled = null; this.lodKey = null;
+  // ---------- Netze: nur in der Nähe der Kamera (v0.39) ----------
+  /* Alle vorhandenen Netze neu (neue Höhen, Dichte, LOD-Modelle); sofort = beim nächsten Bild in einem Rutsch bauen (nach dem Laden) */
+  alleNeu(sofort) { this.uS.forEach((u, k) => this.dS.add(k)); this.uB.forEach((u, k) => this.dB.add(k)); this.sKey = ""; if (sofort) this.sofort = true; }
+  refresh(all) { if (all) this.alleNeu(true); }
+  lodVon(B) { if (B.lod) return B.lod; const L = B.lod = new Map(); B.f.forEach((F) => { if (!F.n0) return; const k = fkey(div(F.fx, LODF), div(F.fz, LODF)); let l = L.get(k); if (!l) L.set(k, (l = [])); l.push(F); }); return L; }
+  dropU(U, k) { const u = U.get(k); if (!u) return; u.m.forEach((m) => { this.group.remove(m); m.dispose(); }); U.delete(k); }
+  /* Welche Felder und Baum-Kacheln werden gebraucht? Nur wenn sich die Kamera 32 m bewegt hat oder sich etwas geändert hat */
+  bedarf(cam) {
+    const R = Math.min(2500, this.dist.value) + FELD * 0.75, Rb = this.sichtB, key = Math.round(cam.x / 32) + "," + Math.round(cam.z / 32) + "," + Math.round(R) + "," + Math.round(Rb) + "," + this.bl.size; if (key === this.sKey) return; this.sKey = key;
+    const T = this.todo = [], hf = FELD / 2;
+    this.felder(cam.x - R, cam.z - R, cam.x + R, cam.z + R, (F) => { if (!F.n1 || this.uS.has(F.k)) return; const d = Math.hypot(F.fx * FELD + hf - cam.x, F.fz * FELD + hf - cam.z); if (d < R) T.push([d, 0, F.k, F.fx, F.fz]); });
+    this.bl.forEach((B) => { const hb = BLOCK * FELD / 2, dx = Math.max(0, Math.abs(B.bx * BLOCK * FELD + hb - cam.x) - hb), dz = Math.max(0, Math.abs(B.bz * BLOCK * FELD + hb - cam.z) - hb); if (dx * dx + dz * dz > Rb * Rb) return;
+      this.lodVon(B).forEach((l, k) => { if (this.uB.has(k)) return; const lx = div(l[0].fx, LODF), lz = div(l[0].fz, LODF), d = Math.hypot((lx + 0.5) * LOD_TILE - cam.x, (lz + 0.5) * LOD_TILE - cam.z); if (d < Rb + LOD_TILE) T.push([d + 200, 1, k, lx, lz]); }); });
+    T.sort((a, b) => a[0] - b[0]); this.ti = 0;
+    this.uS.forEach((u, k) => { if (Math.hypot(u.cx - cam.x, u.cz - cam.z) > R * 1.2 + 100) this.dropU(this.uS, k); });
+    this.uB.forEach((u, k) => { if (Math.hypot(u.cx - cam.x, u.cz - cam.z) > Rb * 1.05 + LOD_TILE * 2) this.dropU(this.uB, k); });
   }
-  // Kleinkram in Kacheln (TILE × TILE m) bauen
-  buildTiles(t, only, keep) {
-    const a = this.inst[t], T = this.world.terrain, B = new Map(), out = keep ? keep.slice() : [];
-    for (let k = 0; k < a.length; k += 4) { const key = this.tk(a[k], a[k + 1], TILE); if (only && !only.has(key)) continue; if (!this.keepI(a, k)) continue; let l = B.get(key); if (!l) B.set(key, (l = [])); l.push(k); }
-    const mx = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), sc = new THREE.Vector3(), p = new THREE.Vector3();
-    B.forEach((l, key) => {
-      const m = new THREE.InstancedMesh(this.geoOf(t), this.matOf(t), l.length), kk = [Math.floor(key / 1024) - 512, (key % 1024) - 512];
-      l.forEach((k, i) => { orient(q, t, a[k + 2]); sc.setScalar(a[k + 3]); p.set(a[k], T.heightAt(a[k], a[k + 1]) - 0.08 * a[k + 3], a[k + 1]); mx.compose(p, q, sc); m.setMatrixAt(i, mx); });
-      m.castShadow = TYPES[t].shadow; m.receiveShadow = true; m.computeBoundingSphere(); m.userData.cx = (kk[0] + 0.5) * TILE; m.userData.cz = (kk[1] + 0.5) * TILE; m.userData.key = key;
-      this.group.add(m); out.push(m);
+  bauen(cam) {
+    this.bedarf(cam); const t0 = performance.now(), ms = this.sofort ? 1500 : 7, voll = () => performance.now() - t0 > ms;
+    const R = Math.min(2500, this.dist.value) + FELD;
+    if (this.dS.size) for (const k of this.dS) { this.dS.delete(k); const fx = div(k, 4096) - 2048, fz = k % 4096 - 2048; if (this.uS.has(k) || Math.hypot((fx + 0.5) * FELD - cam.x, (fz + 0.5) * FELD - cam.z) < R) this.baueS(k, fx, fz); if (voll()) break; }
+    if (this.dB.size && !voll()) for (const k of this.dB) { this.dB.delete(k); const lx = div(k, 4096) - 2048, lz = k % 4096 - 2048; if (this.uB.has(k) || Math.hypot((lx + 0.5) * LOD_TILE - cam.x, (lz + 0.5) * LOD_TILE - cam.z) < this.sichtB) this.baueB(k, lx, lz); if (voll()) break; }
+    while (this.ti < this.todo.length && !voll()) { const q = this.todo[this.ti++]; if (q[1]) { if (!this.uB.has(q[2])) this.baueB(q[2], q[3], q[4]); } else if (!this.uS.has(q[2])) this.baueS(q[2], q[3], q[4]); }
+    if (this.ti >= this.todo.length && !this.dS.size && !this.dB.size) this.sofort = false;
+  }
+  /* Matrizen der Pflanzen eines Typs aus mehreren Feldern */
+  matrizen(t, base, fs) {
+    const T = this.world.terrain, mx = this._mx || (this._mx = new THREE.Matrix4()), q = this._mq || (this._mq = new THREE.Quaternion()), sc = this._ms || (this._ms = new THREE.Vector3()), p = this._mp || (this._mp = new THREE.Vector3()); let n = 0; fs.forEach((F) => { const L = F.by[t]; if (L) n += L.n / 4; });
+    const out = new Float32Array(n * 16); let i = 0;
+    fs.forEach((F) => { const L = F.by[t]; if (!L) return; const a = L.a; for (let k = 0; k < L.n; k += 4) { if (!this.keepI(a, k)) continue; orient(q, base, a[k + 2]); sc.setScalar(a[k + 3]); p.set(a[k], T.heightAt(a[k], a[k + 1]) - 0.08 * a[k + 3], a[k + 1]); mx.compose(p, q, sc); mx.toArray(out, i * 16); i++; } });
+    return i === n ? out : out.slice(0, i * 16);
+  }
+  netz(geo, mat, A, schatten, ud) { const m = new THREE.InstancedMesh(geo, mat, 0); m.instanceMatrix = A; m.count = A.count; m.castShadow = !!schatten; m.receiveShadow = true; m.computeBoundingSphere(); m.userData = ud; this.group.add(m); return m; }
+  /* Gras, Blumen, Kleinkram eines Feldes */
+  baueS(k, fx, fz) {
+    this.dropU(this.uS, k); const F = this.feldF(fx, fz); if (!F || !F.n1) return; const u = { m: [], cx: (fx + 0.5) * FELD, cz: (fz + 0.5) * FELD };
+    Object.keys(F.by).forEach((t) => { if (TYPES[t].sp >= BIG) return; const M = this.matrizen(t, t, [F]); if (M.length) u.m.push(this.netz(this.geoOf(t), this.matOf(t), new THREE.InstancedBufferAttribute(M, 16), TYPES[t].shadow, { cx: u.cx, cz: u.cz })); });
+    this.uS.set(k, u); this.culled = null; if (this.onCell && u.m.length) this.onCell({ kind: 1, x: u.cx, z: u.cz, h: FELD / 2, meshes: u.m, trees: null, tm: {} });
+  }
+  // Bäume und Steine (seit v0.15.5 mit LOD): je Kachel ein Mesh mit dem normalen Modell und eines mit dem LOD (gleiche Matrizen!).
+  // Nur-LOD-Typen („_l“) und die Einstellung „niedrig“ bauen nur das LOD. Welches gezeigt wird, entscheidet lodCull() nach Kamera-Entfernung.
+  baueB(k, lx, lz) {
+    this.dropU(this.uB, k); const fs = [], ts = new Set(); for (let a = 0; a < LODF; a++) for (let b = 0; b < LODF; b++) { const F = this.feldF(lx * LODF + a, lz * LODF + b); if (F && F.n0) { fs.push(F); Object.keys(F.by).forEach((t) => { if (TYPES[t].sp >= BIG) ts.add(t); }); } }
+    if (!fs.length) return; const u = { m: [], cx: (lx + 0.5) * LOD_TILE, cz: (lz + 0.5) * LOD_TILE };
+    ts.forEach((t) => {
+      const base = TYPES[t].lodOnly || t, hat = (LODT[t] || TYPES[t].lodOnly) && (this.lodReady || TYPES[t].lodOnly), nurLod = !!TYPES[t].lodOnly || this.lodMode === "low", lg = LODG[base], M0 = this.matrizen(t, base, fs), sh = TYPES[t].shadow; if (!M0.length) return; const M = new THREE.InstancedBufferAttribute(M0, 16);   /* beide Modelle teilen sich die Matrizen */
+      const ud = (lod, nl) => ({ cx: u.cx, cz: u.cz, lod: lod, nurLod: nl });
+      if (!hat) { u.m.push(this.netz(this.geoOf(t), this.matOf(t), M, sh, ud(false, true))); return; }
+      if (!nurLod) u.m.push(this.netz(this.geoOf(t), this.matOf(t, "full"), M, sh, ud(false, false)));
+      if (lg) u.m.push(this.netz(lg, this.matOf(base, nurLod ? "lodlow" : "lod"), M, nurLod && sh, ud(true, nurLod))); else if (nurLod) u.m.push(this.netz(this.geoOf(t), this.matOf(t), M, sh, ud(true, true)));
     });
-    this.meshes[t] = out.length ? out : null; this.culled = null;
+    this.uB.set(k, u); this.lodKey = null;
   }
   setDist(d) { this.distBase = d; this.dist.value = d > 0 ? d * 2 * (this.grassK || 1) : 1e6;   /* Gras-Sichtweite doppelt (v0.17.8); grassK: Vegetationsdichte Hoch/Mittel nochmal doppelt (v0.23.1) */ this.culled = null; }
-  // Kacheln außerhalb der Sichtweite ausblenden (jedes Bild, nur wenn sich die Kamera eine Kachel weit bewegt hat)
   lodCull(cam) {
     const thr = this.lodD.value, H = LOD_TILE / 2;
-    Object.keys(this.meshes).forEach((t) => {
-      const M2 = this.meshes[t]; if (!M2 || !M2.list) return;
-      M2.list.forEach((m) => {
-        const u = m.userData; if (u.nurLod) { m.visible = true; return; }
-        const dx = Math.abs(u.cx - cam.x), dz = Math.abs(u.cz - cam.z), dmin = Math.hypot(Math.max(0, dx - H), Math.max(0, dz - H)), dmax = Math.hypot(dx + H, dz + H);
-        m.visible = u.lod ? dmax >= thr : dmin < thr;
-      });
-    });
+    this.uB.forEach((U) => U.m.forEach((m) => {
+      const u = m.userData; if (u.nurLod) { m.visible = true; return; }
+      const dx = Math.abs(u.cx - cam.x), dz = Math.abs(u.cz - cam.z), dmin = Math.hypot(Math.max(0, dx - H), Math.max(0, dz - H)), dmax = Math.hypot(dx + H, dz + H);
+      m.visible = u.lod ? dmax >= thr : dmin < thr;
+    }));
   }
+  // Kacheln außerhalb der Sichtweite ausblenden (jedes Bild, nur wenn sich die Kamera ein Stück bewegt hat). Seit v0.39 auch im Editor: der Shader schrumpft weiter entfernte Halme ohnehin auf null
   cull(cam) {
-    this.proc.update(cam);
+    this.proc.update(cam); this.bauen(cam);
     const k2 = Math.round(cam.x / 40) + "," + Math.round(cam.z / 40) + "," + this.lodD.value + "," + this.lodMode; if (k2 !== this.lodKey) { this.lodKey = k2; this.lodCull(cam); }
-    const lim = this.limit ? this.dist.value : 1e6, key = Math.round(cam.x / 8) + "," + Math.round(cam.z / 8) + "," + lim;
+    const lim = this.dist.value, key = Math.round(cam.x / 8) + "," + Math.round(cam.z / 8) + "," + lim;
     if (key === this.culled) return; this.culled = key;
-    const r = lim + TILE * 0.75;
-    Object.keys(this.meshes).forEach((t) => { const M2 = this.meshes[t]; if (!Array.isArray(M2)) return; M2.forEach((m) => { m.visible = Math.hypot(m.userData.cx - cam.x, m.userData.cz - cam.z) < r; }); });
+    const r = lim + FELD * 0.75; this.uS.forEach((u) => { const v = Math.hypot(u.cx - cam.x, u.cz - cam.z) < r; u.m.forEach((m) => { m.visible = v; }); });
   }
-  update(dt, wind, dirDeg) { this.time.value += dt; this.wind.value = wind; const a = (dirDeg || 0) * DEG; this.windDir.value.set(Math.sin(a), Math.cos(a)); this.refresh(false); }
-  toJSON() { return { inst: this.instObj(), groups: this.groups, proc: this.proc.toJSON() }; }
-  /* opt.keepInst: Pflanzen behalten (nur Gruppen/Zufallswald übernehmen), opt.noRefresh: Netze baut der Aufrufer (v0.30.2) */
+  update(dt, wind, dirDeg) { this.time.value += dt; this.wind.value = wind; const a = (dirDeg || 0) * DEG; this.windDir.value.set(Math.sin(a), Math.cos(a)); }
+  // ---------- Speichern ----------
+  /* für den Export: je Typ eine Liste (Format wie bisher) */
+  instObj() { const o = {}; this.jedes((F) => Object.keys(F.by).forEach((t) => { const L = F.by[t], a = L.a, l = o[t] || (o[t] = []); for (let k = 0; k < L.n; k += 4) l.push(Math.round(a[k] * 10) / 10, Math.round(a[k + 1] * 10) / 10, Math.round(a[k + 2] * 100) / 100, Math.round(a[k + 3] * 100) / 100); })); return o; }
+  instText() { return JSON.stringify(this.instObj()); }
+  klein() { return { groups: this.groups, proc: this.proc.toJSON() }; }
+  /* ein Block fürs Speichern im Browser: { typ: Float32Array } */
+  blockDaten(k) { const B = this.bl.get(k); if (!B) return null; const n = {}, o = {}, i = {}; let da = false; B.f.forEach((F) => Object.keys(F.by).forEach((t) => { n[t] = (n[t] || 0) + F.by[t].n; })); Object.keys(n).forEach((t) => { if (n[t]) { o[t] = new Float32Array(n[t]); i[t] = 0; da = true; } }); B.f.forEach((F) => Object.keys(F.by).forEach((t) => { const L = F.by[t]; if (!L.n) return; o[t].set(L.a.subarray(0, L.n), i[t]); i[t] += L.n; })); return da ? o : null; }
+  toJSON() { return Object.assign({ inst: this.instObj() }, this.klein()); }
+  /* o.inst = { typ: [x, z, rot, s, …] } (Datei) oder o.teile = [{ typ: Float32Array }, …] (Browser-Speicher, v0.39).
+     opt.keepInst: Pflanzen behalten (nur Gruppen/Zufallswald übernehmen) */
   fromJSON(o, opt) {
     const keep = !!(opt && opt.keepInst);
-    if (!keep) { this.ver++; Object.keys(this.inst).forEach((t) => { this.inst[t] = []; }); }
-    if (!keep && o && o.inst) Object.keys(o.inst).forEach((t) => { if (this.inst[t]) this.inst[t] = o.inst[t].slice(); });
+    if (!keep) {
+      this.ver = ++this.vm; this.gen++; this.bl.forEach((B, k) => this.sv.add(k)); this.bl = new Map(); this.anz = 0; this.gitter = []; Array.from(this.uS.keys()).forEach((k) => this.dropU(this.uS, k)); Array.from(this.uB.keys()).forEach((k) => this.dropU(this.uB, k)); this.dS.clear(); this.dB.clear(); this.todo = []; this.ti = 0;
+      const lies = (I) => Object.keys(I).forEach((t) => {
+        if (!TYPES[t]) return; const a = I[t], big = TYPES[t].sp >= BIG; let lx = 1e9, lz = 1e9, F = null, L = null;
+        for (let k = 0; k + 3 < a.length; k += 4) { const fx = div(a[k], FELD), fz = div(a[k + 1], FELD); if (fx !== lx || fz !== lz) { lx = fx; lz = fz; F = this.feldW(fx, fz); L = this.listeW(F, t); } L.push(a[k], a[k + 1], a[k + 2], a[k + 3]); if (big) F.n0++; else F.n1++; this.anz++; }
+      });
+      if (o && o.inst) lies(o.inst); if (o && o.teile) o.teile.forEach(lies); this.bl.forEach((B) => { B.lod = null; }); this.sKey = "";
+    }
     if (o && o.groups && o.groups.length) { this.groups = o.groups; this.groups.forEach((g) => { if (g.slopeMin == null) g.slopeMin = 0; }); DEFAULT_GROUPS.forEach((d) => { if (!this.groups.some((g) => g.id === d.id)) this.groups.push(JSON.parse(JSON.stringify(d))); }); }
-    this.proc.fromJSON(o && o.proc); if (!keep) this.rebuildGrid(); if (!(opt && opt.noRefresh)) this.refresh(true);
+    this.proc.fromJSON(o && o.proc); if (!(opt && opt.noRefresh)) this.refresh(true);
   }
 }

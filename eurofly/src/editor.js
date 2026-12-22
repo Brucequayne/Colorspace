@@ -8,14 +8,14 @@ import { Road, TYPEN, BREITE } from "ef/road.js";
 import { OBJEKTE, objName, istAuto, einrasten, KAM_DEF, kameraPose, kameraFokus, objHoehe, hologramm } from "ef/objekte.js";
 import { spielAuto, farbName, SPIELAUTOS } from "ef/spielautos.js";
 import { GateMarkers, gateAt, normRace, raceOk } from "ef/race.js";   // Rennstrecke (seit Raycrr v0.12)
-import { download, loadText, autosave, loadStandard, holeText, STD_MAP, STD_FILE } from "ef/sceneio.js";
+import { download, dateiText, loadText, autosave, loadStandard, holeText, STD_MAP, STD_FILE, STD_NAME } from "ef/sceneio.js";
 import { inPoly, KINDS, textSprite } from "ef/airport.js";   // Flughäfen (seit v0.16)
 import { WATER_DEF, WATER_KEYS } from "ef/wasser.js";   // Wasserspiegel (seit v0.17.6)
 import { ImportUI } from "ef/importui.js";   /* Gelände-Import aus Höhenkarte + Biome-Maske (seit v0.19) */
 import { StadtUI } from "ef/stadtui.js";   // Infrastruktur- und Stadtflächen-Werkzeug (seit v0.17)
 import { HOUSES } from "ef/haeuser.js";
 import { HouseInst, MAT } from "ef/houses.js";
-import { STILE, bautenPinseln, stilLaden, typInfo } from "ef/bauten.js";   /* Gebäude-Pinsel (seit v0.15) */
+import { STILE, bautenPinseln, stilLaden, typInfo, BUERO_NAH } from "ef/bauten.js";   /* Gebäude-Pinsel (seit v0.15) */
 
 const euro0 = (n) => n.toLocaleString("de-DE") + " €";
 addTexts({
@@ -99,7 +99,7 @@ addTexts({
   okHint: L2("Kleine Blendenzahl (f/1,4) = wenig Schärfe, weicher Hintergrund. Lange Brennweite verstärkt das. Bildausschnitt in der Vorschau = dein Fenster; der gelbe Rahmen zeigt 16:9.", "Small f-number (f/1.4) = shallow focus, soft background. A long focal length increases it. Frame in the preview = your window; the yellow frame shows 16:9."),
   okLive: L2("Kamera-Vorschau · {mm} mm · f/{fs} · Fokus {d} m", "Camera preview · {mm} mm · f/{fs} · focus {d} m"),
   fGame: L2("Aus dem Spiel laden", "Load from the game"), fGameH: L2("Lädt die Hauptkarte so, wie sie im Spiel ist (Standardkarte beim Spielstart). Danach bearbeiten und mit „Exportieren“ als .txt speichern.", "Loads the main map as it is in the game (the standard map at game start). Edit it, then save it as .txt with “Export”."),
-  fScStd: L2("Hauptkarte (MAINMAP 0.16, 2 Flughäfen)", "Main map (MAINMAP 0.16, 2 airports)"),
+  fScStd: L2("Hauptkarte (" + STD_NAME + ")", "Main map (" + STD_NAME + ")"),
   tObj: L2("Objekte", "Objects"), oAssets: L2("Assets", "Assets"), oRot: L2("Drehung (Q/E halten, R = 15°)", "Rotation (hold Q/E, R = 15°)"), oAuto: L2("Zur Straße ausrichten", "Face the road"),
   oCount: L2("{n} Objekte auf der Map", "{n} objects on the map"), oSel: L2("Gewähltes Objekt", "Selected object"), oDel: L2("Objekt löschen", "Delete object"),
   oHelp: L2("Mit dem Mauszeiger über die Karte fahren: Das Hologramm zeigt, wo das Objekt steht. Q und E drehen es (gehalten), Klick setzt es. Klick auf ein gesetztes Objekt wählt es (die Ränder leuchten), Ziehen verschiebt es. R dreht das gewählte Objekt um 15° (Umschalt: 90°), Entf löscht, Esc hebt die Auswahl auf. Bis 6 km sieht man das Modell, bis 16 km einen einfarbigen Quader, darüber nichts.", "Move the mouse over the map: the hologram shows where the object will stand. Q and E rotate it (hold), click places it. Click a placed object to select it (its edges glow), drag moves it. R rotates the selected object by 15° (Shift: 90°), Del deletes, Esc clears the selection. The model is shown up to 6 km, a single-colour box up to 16 km, nothing beyond."),
@@ -108,6 +108,9 @@ addTexts({
   hsSel: L2("Gewähltes Haus", "Selected house"), hsRot: L2("Drehung", "Rotation"), hsY: L2("Höhe", "Height"), hsNum: L2("Genau (Enter)", "Exact (Enter)"), hsHome: L2("Zuhause (Spielstart)", "Home (game start)"), hsDel: L2("Haus löschen", "Delete house"), hsNone: L2("Kein Haus gewählt", "No house selected"),
   hsHelp: L2("Klick ins Freie setzt das gewählte Haus (Gelände wird darunter geebnet, Pflanzen verschwinden). Klick auf ein Haus (oder in der Liste) wählt es, Ziehen oder M verschiebt es. R dreht um 15° (Umschalt: 90°), , und . um 1° (Umschalt: 0,1°), Bild ↑/↓ hebt/senkt um 0,1 m (Umschalt: 0,01 m). Drehung und Höhe lassen sich auch als Zahl eintippen (Enter übernimmt). Entf löscht. Esc hebt die Auswahl auf.", "Click on free ground places the selected house (terrain is levelled, plants are removed). Click a house (or pick it in the list) to select it, drag or press M to move it. R rotates by 15° (Shift: 90°), , and . by 1° (Shift: 0.1°), Page Up/Down raises/lowers by 0.1 m (Shift: 0.01 m). Rotation and height can also be typed as numbers (Enter applies). Del deletes. Esc deselects."),
   hsCount: L2("{n} Häuser in der Map", "{n} houses in the map"),
+  fPack: L2("Map wird gepackt …", "Packing the map …"),
+  abT: L2("Arbeitsbereich", "Work area"), abA: L2("Auto", "Auto"), abAll: L2("Ganze Map", "Whole map"),
+  abH: L2("Zeigt Häuser und gemalte Bäume nur im Umkreis der Kamera. Auto passt sich dem Zoom an.", "Shows buildings and painted trees only around the camera. Auto follows the zoom."),
   fSure: L2("Aktuelle Szene verwerfen? (Rückgängig geht)", "Discard the current scene? (Undo works)"), fDone: L2("Exportiert: {f}", "Exported: {f}"), fBad: L2("Datei konnte nicht gelesen werden.", "The file could not be read."), fLoaded: L2("Geladen: {n}", "Loaded: {n}")
 });
 
@@ -163,7 +166,8 @@ export class Editor {
     this.ring = new THREE.Line(lg, new THREE.LineBasicMaterial({ color: 0xFFE08A, depthTest: false, transparent: true })); this.ring.renderOrder = 10; this.eng.scene.add(this.ring);
     this.handles = new THREE.Group(); this.eng.scene.add(this.handles);
     this.world.focus = this.cam; this.world.allTiles = true;   /* Kachel-Welt: Netze nach Editor-Ziel, alle Kacheln sichtbar (v0.20) */
-    this.world.veg.limit = false;   // im Map-Editor alles Gras zeigen (Gras-Sichtweite gilt nur im Spiel)
+    this.world.veg.limit = false;   // im Map-Editor kurzer Umkreis für prozedurales Gras
+    this.world.bauten.nah = 2500;   /* Büros im Editor nur in der Nähe als volles Modell (v0.39) */
     this.hGeo = new THREE.SphereGeometry(1.4, 10, 6); this.hMat = new THREE.MeshBasicMaterial({ color: 0xFFD34A, depthTest: false }); this.hSel = new THREE.MeshBasicMaterial({ color: 0xFF5A2A, depthTest: false }); this.hOff = new THREE.MeshBasicMaterial({ color: 0x8FD3E0, depthTest: false });
     this.hOff2 = this.hOff; this.hBr = new THREE.MeshBasicMaterial({ color: 0x62929E, depthTest: false }); this.hCp = new THREE.MeshBasicMaterial({ color: 0xFFFFFF, depthTest: false });
     this.gates = new GateMarkers(this.world);
@@ -189,7 +193,7 @@ export class Editor {
     c.removeEventListener("wheel", this.onWheel); c.removeEventListener("contextmenu", this.onCtx);
     this.setGhost(null); this.objAus();
     this.eng.dof = null; this.world.objs.zeigeHelfer(false, true);   // Szenen-Helfer nur im Editor (seit v0.17.1)
-    this.world.focus = null; this.world.allTiles = false; this.world.veg.limit = true; if (this.selM) { this.eng.scene.remove(this.selM); this.selM.geometry.dispose(); }
+    this.world.focus = null; this.world.allTiles = false; this.world.veg.limit = true; this.world.bauten.nah = BUERO_NAH; this.world.sichtEd = 0; this.world.malt = false; if (this.selM) { this.eng.scene.remove(this.selM); this.selM.geometry.dispose(); }
     if (this.cutM) { this.eng.scene.remove(this.cutM); this.cutM.geometry.dispose(); }
     this.stDispose(); this.world.setEnv(); this.apClear(); this.eng.scene.remove(this.apG); this.eng.scene.remove(this.apPv); this.apPv.geometry.dispose();
     this.eng.scene.remove(this.ring); this.eng.scene.remove(this.handles); this.eng.scene.remove(this.pv); this.eng.scene.remove(this.gm); this.eng.scene.remove(this.gl); this.eng.scene.remove(this.mk); this.gates.dispose(); this.root.remove(); this.saveUI();
@@ -199,10 +203,11 @@ export class Editor {
   buildUI() {
     const r = this.root = el("div", "ef-ed");
     r.innerHTML = '<div class="ef-top"><b>' + t("eTitle") + '</b><span class="ef-name" id="ef-ename"></span><span class="ef-sp"></span>' +
+      '<span class="ef-ab" title="' + esc(t("abH")) + '">' + t("abT") + ' <select id="ef-ab">' + [["0", t("abA")], ["2000", "2 km"], ["5000", "5 km"], ["10000", "10 km"], ["1e6", t("abAll")]].map((o) => '<option value="' + o[0] + '"' + (String(this.s.ab || 0) === o[0] ? " selected" : "") + '>' + o[1] + '</option>').join("") + '</select></span>' +
       '<button data-e="undo" title="Strg+Z">↶</button><button data-e="redo" title="Strg+Y">↷</button><button data-e="flight" class="ef-pri">✈ ' + (PR.lang === "en" ? "Test flight" : "Testflug") + '</button><button data-e="planes">' + (PR.lang === "en" ? "Aircraft creator" : "Flugzeug-Ersteller") + '</button><button data-e="menu">' + t("eMenu") + "</button></div>" +
       '<div class="ef-tools">' + TOOLS.map((x, i) => '<button data-tool="' + x[0] + '"><i>' + (i < 10 ? (i + 1) % 10 : "") + "</i>" + t(x[1]) + "</button>").join("") + "</div>" +
       '<div class="ef-panel" id="ef-panel"></div><div class="ef-status"><span id="ef-st"></span><span>' + t("hCam") + "</span></div>" +
-      '<input type="file" id="ef-file" accept=".txt,.json,text/plain" hidden><input type="file" id="ef-imp-h" accept=".png,image/png" hidden><input type="file" id="ef-imp-b" accept=".png,image/png" hidden>';
+      '<input type="file" id="ef-file" accept=".txt,.json,.gz,text/plain" hidden><input type="file" id="ef-imp-h" accept=".png,image/png" hidden><input type="file" id="ef-imp-b" accept=".png,image/png" hidden>';
     this.app.ui.appendChild(r);
     r.addEventListener("click", (e) => this.click(e)); r.addEventListener("input", (e) => this.input(e)); r.addEventListener("change", (e) => this.change(e)); r.addEventListener("keydown", (e) => { const k = e.target.getAttribute && e.target.getAttribute("data-n"); if (!k) return; e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); if (!this.hset(k, e.target.value)) e.target.classList.add("ef-bad"); } else if (e.key === "Escape") { e.target.blur(); this.panel(); } else e.target.classList.remove("ef-bad"); });
     this.panel();
@@ -438,13 +443,13 @@ export class Editor {
     else if (a === "wbake") { const cx = this.cam.x, cz = this.cam.z; w.setEnv({ wBX: cx, wBZ: cz }); w.water.requestBake(cx, cz); const el2 = this.root.querySelector("#ef-wbaked"); if (el2) el2.textContent = fmt(t("wxBaked"), { x: Math.round(cx), z: Math.round(cz) }); }
     else if (a === "wexp") { const o = {}; WATER_KEYS.forEach((k) => { o[k] = w.env[k] !== undefined ? w.env[k] : WATER_DEF[k]; }); const f = "EuroFly_Wasser_Einstellungen.json", bl = new Blob([JSON.stringify(o, null, 1)], { type: "application/json" }), url = URL.createObjectURL(bl), an = document.createElement("a"); an.href = url; an.download = f; document.body.appendChild(an); an.click(); an.remove(); setTimeout(() => URL.revokeObjectURL(url), 15000); this.app.toast(fmt(t("wxExpDone"), { f: f })); }
     else if (a === "wreset") { const o = {}; WATER_KEYS.forEach((k) => { if (k !== "wOn" && k !== "wY") o[k] = WATER_DEF[k]; }); w.setEnv(o); this.panel(); }
-    else if (a === "export") { const f = download(w, w.name); this.app.toast(fmt(t("fDone"), { f: f })); }
+    else if (a === "export") { this.app.toast(t("fPack")); download(w, w.name).then((f) => this.app.toast(fmt(t("fDone"), { f: f }), 5000)); }
     else if (a === "import") this.root.querySelector("#ef-file").click();
     else if (a === "gload") {
       if (!confirmLite(t("fSure"))) return; const f = b.getAttribute("data-f");
       holeText(f + (PR.stamp ? "?v=" + PR.stamp : "")).then((txt) => {
         if (this.app.mode !== this) return; this.push();
-        if (loadText(w, txt)) { w.std = STD_MAP;   /* bleibt beim nächsten Start erhalten */ this.selNone(); this.rebuildHandles(); this.panel(); autosave(w); const T = w.terrain; this.cam.x = 0; this.cam.z = 0; this.cam.dist = clamp(T.size * 0.6, 20, 700); this.app.toast(fmt(t("fLoaded"), { n: w.name })); }
+        if (loadText(w, txt)) { w.std = STD_MAP; w.stdN = STD_NAME;   /* bleibt beim nächsten Start erhalten */ this.selNone(); this.rebuildHandles(); this.panel(); autosave(w); const T = w.terrain; this.cam.x = 0; this.cam.z = 0; this.cam.dist = clamp(T.size * 0.6, 20, 700); this.app.toast(fmt(t("fLoaded"), { n: w.name })); }
         else { this.undo.pop(); this.app.toast(t("fBad")); }
       }).catch(() => this.app.toast(t("fBad")));
     }
@@ -498,6 +503,7 @@ export class Editor {
   wxSet(key, val) { const w = this.world; w.setEnv({ [key]: val }); if (key === "wBakeRes" || (key === "wBake" && val)) w.water.requestBake(isFinite(+w.env.wBX) && w.env.wBX != null ? +w.env.wBX : this.cam.x, isFinite(+w.env.wBZ) && w.env.wBZ != null ? +w.env.wBZ : this.cam.z); }
   change(e) {
     const w = this.world, k = e.target.getAttribute("data-k");
+    if (e.target.id === "ef-ab") { this.s.ab = e.target.value; this.saveUI(); e.target.blur(); return; }
     if (e.target.id === "ef-imp-h" || e.target.id === "ef-imp-b") { this.impFile(e.target, e.target.id === "ef-imp-h" ? "h" : "b"); return; }
     { const ik = e.target.getAttribute("data-impn"); if (ik) { this.impNum(ik, e.target.value); return; } }
     if (k === "vproc") { w.veg.proc.setOn(e.target.checked); autosave(w); this.panel(); return; }
@@ -506,7 +512,7 @@ export class Editor {
     if (k === "apname") { this.apTyping = false; autosave(w); this.apShow(); const bn = this.root.querySelector('[data-ap="sel"][data-i="' + this.apSel + '"]'); if (bn && w.airports[this.apSel]) bn.textContent = w.airports[this.apSel].name; return; }   /* Panel nicht neu zeichnen: sonst geht der Klick auf den nächsten Knopf verloren */
     if (e.target.id === "ef-file" && e.target.files[0]) {
       const f = e.target.files[0]; e.target.value = "";
-      f.text().then((txt) => { this.push(); if (loadText(w, txt)) { this.selNone(); this.rebuildHandles(); this.panel(); autosave(w); this.app.toast(fmt(t("fLoaded"), { n: w.name })); } else { this.undo.pop(); this.app.toast(t("fBad")); } });
+      dateiText(f).catch(() => "").then((txt) => { this.push(); if (loadText(w, txt)) { this.selNone(); this.rebuildHandles(); this.panel(); autosave(w); this.app.toast(fmt(t("fLoaded"), { n: w.name })); } else { this.undo.pop(); this.app.toast(t("fBad")); } });
       return;
     }
     if (k === "psl" || k === "psr") { const R = this.rd(), p = this.pt(); if (!R || !p) return; this.push(); p[k === "psl" ? "sl" : "sr"] = e.target.checked; this.roadEdit(true); this.panel(); return; }
@@ -653,16 +659,10 @@ export class Editor {
     if (this.apDraw && this.apDraw.length) { this.apDraw.forEach((p) => vh(p[0], p[1], this.hMat)); }
   }
   // ---------- Rückgängig ----------
-  push() {   /* Rückgängig-Speicher (v0.18): höchstens 25 Schritte, bei großen Karten (16 MB) aber höchstens ≈ 80 MB (dann 5 Schritte), mindestens 3 */
-    /* v0.30.2: Eintrag = { t: Map als Text, v: Pflanzen-Stand }. Sind die Pflanzen beim Zurückholen unverändert, werden sie nicht neu geladen. */
-    this.undo.push(this.snap()); let sum = 0; this.undo.forEach((u) => { sum += u.t.length; });
-    while (this.undo.length > 25 || (this.undo.length > 3 && sum > 80e6)) sum -= this.undo.shift().t.length;
-    this.redo = [];
-  }
-  snap() { return { t: this.world.toText(), v: this.world.veg.ver }; }
-  holen(u) { const gleich = u.v === this.world.veg.ver, o = JSON.parse(u.t); this.world.fromJSON(o, { keepVeg: gleich }); }
-  doUndo() { if (!this.undo.length) return; const u = this.undo.pop(); this.redo.push(this.snap()); this.holen(u); this.after(); }
-  doRedo() { if (!this.redo.length) return; const u = this.redo.pop(); this.undo.push(this.snap()); this.holen(u); this.after(); }
+  /* Rückgängig (v0.39): Ein Schritt merkt sich keinen Text der ganzen Map mehr, sondern nur die Teile, die sich danach ändern (Blöcke werden vor der Änderung kopiert). Kostet wenige ms, deshalb 40 Schritte */
+  push() { this.undo.push(this.world.stand()); while (this.undo.length > 40) this.undo.shift(); this.redo = []; this.world.ed = true; }
+  doUndo() { if (!this.undo.length) return; const u = this.undo.pop(), C = this.world.stand(); this.redo.push(C); this.world.standHolen(u, C); this.after(); }
+  doRedo() { if (!this.redo.length) return; const u = this.redo.pop(), C = this.world.stand(); this.undo.push(C); this.world.standHolen(u, C); this.after(); }
   after() { this.stAfter(); this.apNew = false; this.apDraw = null; this.apDrag = null; this.apSel = Math.min(this.apSel, this.world.airports.length - 1); this.gsel = null; this.hsel = null; this.hdrag = null; this.hmove = null; this.osel = null; this.odrag = null; if (!this.rd()) this.selNone(); else if (this.sel >= this.rd().pts.length) this.sel = -1; this.rebuildHandles(); this.panel(); autosave(this.world); }
   // ---------- Straße ----------
   // Auswahl: Straße sr, Punkt sel. Im Platzier-Modus ist der gewählte Punkt der Anker, von dem aus gebaut wird.
@@ -999,7 +999,7 @@ export class Editor {
       this.hsel = w.addHouse(en); w.housesChanged(); this.panel(); autosave(w); return;
     }
     if (s.tool === "terrain" || s.tool === "paint" || s.tool === "veg" || s.tool === "bau") {
-      this.push(); this.painting = true; this.bacc = 1; this.hit = this.groundHit(e.clientX, e.clientY);
+      this.push(); this.painting = true; this.pbox = null; this.bacc = 1; this.hit = this.groundHit(e.clientX, e.clientY);
       if (this.hit && s.tool === "terrain") this.flatY = w.terrain.heightAt(this.hit.x, this.hit.z, true);
     }
   }
@@ -1049,7 +1049,7 @@ export class Editor {
     if (this.drag) { if (this.drag.moved) this.roadEdit(true); else this.undo.pop(); this.drag = null; this.place = null; }
     // Rechtsklick ohne Ziehen beendet die Straße (wie Esc)
     if (this.btn === 2 && this.s.tool === "road" && this.d0 && Math.hypot(e.clientX - this.d0[0], e.clientY - this.d0[1]) < 5) this.endRoad();
-    if (this.painting) { this.painting = false; const w = this.world; if (this.s.tool === "terrain") { const b = this.tbox, T = w.terrain; this.tbox = null; if (b) { const q = T.boxToWorld(b); w.veg.heightsChanged(q[0], q[1], q[2], q[3]); } else w.veg.refresh(false); } else if (this.s.tool === "paint") w.veg.proc.reset(); autosave(w); }   /* v0.19: nur die berührten Pflanzen-Kacheln neu, nicht mehr alles */
+    if (this.painting) { this.painting = false; const w = this.world; if (this.s.tool === "terrain") { const b = this.tbox, T = w.terrain; this.tbox = null; if (b) { const q = T.boxToWorld(b); w.veg.heightsChanged(q[0], q[1], q[2], q[3]); } else w.veg.refresh(false); } else if ((this.s.tool === "paint" || this.s.tool === "bau") && this.pbox) w.veg.proc.resetBox(this.pbox[0], this.pbox[1], this.pbox[2], this.pbox[3]); w.malt = false; autosave(w); }   /* v0.19: nur die berührten Pflanzen-Kacheln neu, nicht mehr alles */
     this.btn = -1; this.saveUI();
     if (this.s.tool === "road") this.preview();
   }
@@ -1131,6 +1131,7 @@ export class Editor {
     if (!(s0.tool === "road" && (s0.rmode === "straight" || s0.rmode === "curve"))) this.gm.visible = this.gl.visible = this.mk.visible = this.pv.visible = false;
     if (s0.tool === "house") this.houseGhost();
     this.objVisual();
+    this.world.malt = !!this.painting; { const ab = +this.s.ab || 0; this.world.sichtEd = ab ? ab + c.dist : clamp(c.dist * 5 + 2500, 4000, 45000); }   /* Arbeitsbereich (v0.39): Umkreis um die Kamera */
     // Pinsel-Kreis
     const s = this.s, rad = s.tool === "terrain" ? s.tr : s.tool === "paint" ? s.pr : s.tool === "bau" ? s.br : s.vr, h = this.btn < 0 || this.btn === 0 ? this.groundHit(this.cx || 0, this.cy || 0) : null;
     if (this.ring.visible && h) {
@@ -1140,7 +1141,7 @@ export class Editor {
     }
     // Pinseln, solange die linke Maustaste gehalten wird
     if (this.painting && this.hit) {
-      const w = this.world, hp = this.hit;
+      const w = this.world, hp = this.hit; { const R = rad + 45, b = this.pbox || (this.pbox = [1e9, 1e9, -1e9, -1e9]); b[0] = Math.min(b[0], hp.x - R); b[1] = Math.min(b[1], hp.z - R); b[2] = Math.max(b[2], hp.x + R); b[3] = Math.max(b[3], hp.z + R); }   /* berührtes Rechteck (m) */
       if (s.tool === "terrain") {
         let mode = s.tmode; if (inp.k("ShiftLeft", "ShiftRight")) mode = mode === "raise" ? "lower" : mode === "lower" ? "raise" : mode;
         const box = mode === "erode" ? T.erode(hp.x, hp.z, s.tr, s.ts, Math.min(dt, 0.05), Math.random) : T.sculpt(mode, hp.x, hp.z, s.tr, s.ts * 10, Math.min(dt, 0.05), this.flatY);

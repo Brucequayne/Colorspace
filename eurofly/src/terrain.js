@@ -362,8 +362,17 @@ export class Terrain {
     const pf = this.patches.filter((P) => P.edited).map((P) => ({ x0: P.x0, z0: P.z0, c: P.c, nx: P.nx, nz: P.nz, d: b64(P.pt) }));
     return { size: this.size, res: this.res, h: b64(new Uint8Array(q.buffer)), p: b64(this.paint), hq: hq === 0.01 ? undefined : hq, pf: pf.length ? pf : undefined };
   }
+  /* Stand für Rückgängig und Speichern (v0.39): Kopie der Höhen und Bodenarten. Hat sich seit dem letzten Stand nichts geändert, kommt derselbe Stand zurück (kein neuer Speicher) */
+  stand() {
+    const A = this._st, gl = (a, b) => { if (a.length !== b.length) return false; const n = a.byteLength >> 2, x = new Uint32Array(a.buffer, a.byteOffset, n), y = new Uint32Array(b.buffer, b.byteOffset, n); for (let i = 0; i < n; i++) if (x[i] !== y[i]) return false; for (let i = n * 4 / a.BYTES_PER_ELEMENT; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
+    const pf = this.patches.filter((P) => P.edited), alt = this.pfAlt || [];
+    if (A && gl(A.h, this.h) && gl(A.p, this.paint) && A.pf.length === pf.length + alt.length && pf.concat(alt).every((P, i) => { const q = A.pf[i]; return q.x0 === P.x0 && q.z0 === P.z0 && q.nx === P.nx && gl(q.pt, P.pt); })) return A;
+    return (this._st = { size: this.size, res: this.res, h: this.h.slice(), p: this.paint.slice(), pf: pf.concat(alt).map((P) => ({ x0: P.x0, z0: P.z0, c: P.c, nx: P.nx, nz: P.nz, pt: P.pt.slice() })) });
+  }
+  setzeStand(S) { this.h.set(S.h); this.paint.set(S.p); this.pfAlt = S.pf.map((f) => Object.assign({}, f, { pt: f.pt.slice() })); this.pfNeu = true; this._st = S; }
   fromJSON(o) {
     if (!o || !o.res || !o.size) return false;
+    if (o.h instanceof Float32Array) { if (o.res !== this.res || o.size !== this.size) return false; this.setzeStand(o); return true; }   /* aus dem Browser-Speicher (v0.39) */
     const u = unb64(o.h), q = new Int16Array(u.buffer, u.byteOffset, u.byteLength >> 1), pp = unb64(o.p), hq = o.hq || 0.01;
     /* feine Bodenarten: werden beim nächsten setPatches in die Detail-Flächen übernommen */
     this.pfAlt = Array.isArray(o.pf) ? o.pf.map((f) => { const d = unb64(f.d); return d.length === (f.nx + 1) * (f.nz + 1) ? { x0: f.x0, z0: f.z0, c: f.c, nx: f.nx, nz: f.nz, pt: d } : null; }).filter(Boolean) : [];
