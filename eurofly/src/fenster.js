@@ -9,6 +9,7 @@
 //   y = Höhe der Mitte, w/h = Breite/Höhe, r = Rundung der Ecken (0…1, 1 = halbe kleinere Seite), d = Tiefe des Schnitts,
 //   gap (Fenster) = Mindestabstand zu Türen, fen (Tür) = kleines Fenster in der Tür.
 //   Tür-Animation a: o/u = Schritt 1 nach außen/oben (m), t1 = Dauer Schritt 1 (s), hg = Gelenk "v" (vorne) oder "h" (hinten),
+//   sl/sa/sh (v0.39.3) = Schritt 2 zusätzlich schieben: längs (+ nach vorne), nach außen, nach oben (m), gleichzeitig mit der Drehung,
 //   hx = Gelenk-Abstand nach außen (m), hz = Gelenk-Abstand längs über die Türkante hinaus (m), w = Winkel Schritt 2 (°), t2 = Dauer (s).
 // Türen haben Vorrang: Fenster, die einer Tür (plus gap) zu nahe kommen, entfallen.
 //
@@ -49,7 +50,7 @@ export function fenPruefen(q) {
 export function tuerPruefen(q) {
   const T = TUER_STILE[q.typ] ? q.typ : "airliner", D = TUER_STILE[T], a = q.a || {}, A = D.a;
   return { typ: T, n: Math.round(num(q.n, 1, 1, 12)), z: num(q.z, 0, -80, 80), dz: num(q.dz, 10, 0.5, 80), y: num(q.y, 3, -2, 15), w: num(q.w, D.w, 0.3, 4), h: num(q.h, D.h, 0.3, 4), r: num(q.r, D.r, 0, 1), d: num(q.d, D.d, TUER_DICKE + 0.03, 0.4), fen: q.fen == null ? D.fen : !!q.fen,
-    a: { o: num(a.o, A.o, 0, 1.5), u: num(a.u, A.u, -0.5, 0.5), t1: num(a.t1, A.t1, 0.1, 10), hg: a.hg === "h" ? "h" : "v", hx: num(a.hx, A.hx, -0.5, 2), hz: num(a.hz, A.hz, -1, 2), w: num(a.w, A.w, -180, 180), t2: num(a.t2, A.t2, 0.1, 10) } };
+    a: { o: num(a.o, A.o, 0, 1.5), u: num(a.u, A.u, -0.5, 0.5), t1: num(a.t1, A.t1, 0.1, 10), hg: a.hg === "h" ? "h" : "v", hx: num(a.hx, A.hx, -0.5, 2), hz: num(a.hz, A.hz, -1, 2), w: num(a.w, A.w, -180, 180), sl: num(a.sl, 0, -5, 5), sa: num(a.sa, 0, -1, 3), sh: num(a.sh, 0, -3, 3), t2: num(a.t2, A.t2, 0.1, 10) } };
 }
 /* Alle Öffnungen in der Seitenansicht: Türen zuerst (Vorrang), dann Fenster mit Abstand zu Türen. Rechtecke { k: "tuer"|"fen", ri: Reihe, zc, yc, w, h, r, d, q } */
 export function oeffnungen(m) {
@@ -102,6 +103,22 @@ class Raster {
     return best;
   }
 }
+/* ---------- Glatte Schattierung (v0.39.3) ----------
+   Der Schnitt zerlegt den Rumpf rund um Türen und Fenster in viele schmale Dreiecke. Wer die Normalen aus diesen Splittern mittelt, bekommt Knitterfalten.
+   Deshalb kommen sie vom unzerschnittenen Rumpf: je Ecke gemittelt (gleiche Regel wie glatt() in planemesh.js: Kanten über 35° bleiben scharf, Spiegelhälfte zählt mit),
+   dazwischen linear – die Schattierung ist damit dieselbe, als wäre kein Loch da. */
+function eckNormalen(T) {
+  const M = new Map(), key = (p, s) => Math.round(p[0] * s * 2000) + "," + Math.round(p[1] * 2000) + "," + Math.round(p[2] * 2000), cos = Math.cos(35 * Math.PI / 180);
+  T.forEach((t) => { const [A, B, C] = t.q, u = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], v = [C[0] - A[0], C[1] - A[1], C[2] - A[2]]; t.fl = Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]);
+    t.q.forEach((p) => [1, -1].forEach((s) => { const k = key(p, s); let l = M.get(k); if (!l) M.set(k, (l = [])); l.push([t.n[0] * s, t.n[1], t.n[2], t.fl]); })); });
+  T.forEach((t) => { t.en = t.q.map((p) => { let x = 0, y = 0, z = 0; M.get(key(p, 1)).forEach((m) => { if (m[0] * t.n[0] + m[1] * t.n[1] + m[2] * t.n[2] >= cos) { x += m[0] * m[3]; y += m[1] * m[3]; z += m[2] * m[3]; } }); const l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l]; }); });
+}
+/* Normale des Rumpf-Dreiecks t an der Stelle (z = u, y = v) */
+function normaleBei(t, u, v) {
+  const [A, B, C] = t.q, d = (B[2] - A[2]) * (C[1] - A[1]) - (C[2] - A[2]) * (B[1] - A[1]); if (Math.abs(d) < 1e-14) return t.n;
+  const l1 = clamp(((u - A[2]) * (C[1] - A[1]) - (C[2] - A[2]) * (v - A[1])) / d, 0, 1), l2 = clamp(((B[2] - A[2]) * (v - A[1]) - (u - A[2]) * (B[1] - A[1])) / d, 0, 1 - l1), l0 = 1 - l1 - l2, e = t.en, n = [0, 1, 2].map((k) => e[0][k] * l0 + e[1][k] * l1 + e[2][k] * l2), l = Math.hypot(n[0], n[1], n[2]) || 1;
+  return [n[0] / l, n[1] / l, n[2] / l];
+}
 /* ---------- 2D: konvexes Vieleck P minus konvexes Vieleck Q (gegen den Uhrzeigersinn) → Liste konvexer Stücke ---------- */
 function halb(P, a, b, aussen) {   /* Teil von P links (innen) bzw. rechts (außen) der Geraden a→b */
   const out = [], s = (p) => ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) * (aussen ? -1 : 1);
@@ -135,9 +152,9 @@ function schnitte(a, b, T, ids) {
 }
 const dunkler = (c, k) => { const n = parseInt(String(c || "#d9dadc").slice(1), 16); if (isNaN(n)) return "#9a9c9f"; const f = (s) => Math.round(((n >> s) & 255) * k).toString(16).padStart(2, "0"); return "#" + f(16) + f(8) + f(0); };
 /* Fläche als Dreiecke mit gewünschter Normalen-Richtung */
-function tri(out, a, b, c, want, fp) {
+function tri(out, a, b, c, want, fp, nn) {
   const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-  if (Math.hypot(n[0], n[1], n[2]) < 1e-12) return; out.push({ q: n[0] * want[0] + n[1] * want[1] + n[2] * want[2] >= 0 ? [a, b, c] : [a, c, b], f: fp });
+  if (Math.hypot(n[0], n[1], n[2]) < 1e-12) return; const vor = n[0] * want[0] + n[1] * want[1] + n[2] * want[2] >= 0; out.push({ q: vor ? [a, b, c] : [a, c, b], f: fp, n: nn && (vor ? nn : [nn[0], nn[2], nn[1]]) });
 }
 
 /* ---------- Rumpf mit Öffnungen (linke Hälfte als Dreiecke) und Türen ---------- */
@@ -150,7 +167,7 @@ export function rumpfMitOeffnungen(m) {
   return c;
 }
 function baue(m) {
-  const T = rumpfDreiecke(m.body), R = new Raster(T), O = oeffnungen(m), out = [], tueren = [], fehl = { fen: 0, tuer: 0 };
+  const T = rumpfDreiecke(m.body); eckNormalen(T); const R = new Raster(T), O = oeffnungen(m), out = [], tueren = [], fehl = { fen: 0, tuer: 0 };
   /* Stücke je Seiten-Dreieck (2D in z, y), anfangs das ganze Dreieck */
   const stueck = new Map();
   const schneide = (Q, i) => {
@@ -178,22 +195,23 @@ function baue(m) {
   O.fenster.forEach((o) => { if (!loch(o, null, { c: "#1A242C", r: 0.06, m: 0.55, t: "win" })) fehl.fen++; });
   /* Rumpf: unberührte Flächen wie bisher, geschnittene Dreiecke aus ihren Stücken (x aus der Ebene des Dreiecks) */
   T.forEach((t, i) => {
-    const L = stueck.get(i); if (!L) { out.push({ q: t.q.map((p) => p.slice()), f: t.f }); return; }
-    L.forEach((P) => { const Q3 = P.map((p) => [(t.w - t.n[1] * p[1] - t.n[2] * p[0]) / t.n[0], p[1], p[0]]); for (let k = 1; k < Q3.length - 1; k++) out.push({ q: [Q3[0], Q3[k], Q3[k + 1]], f: t.f }); });
+    const L = stueck.get(i); if (!L) { out.push({ q: t.q.map((p) => p.slice()), f: t.f, n: t.en }); return; }
+    L.forEach((P) => { const Q3 = P.map((p) => [(t.w - t.n[1] * p[1] - t.n[2] * p[0]) / t.n[0], p[1], p[0]]); const Nn = P.map((p) => normaleBei(t, p[0], p[1])); for (let k = 1; k < Q3.length - 1; k++) out.push({ q: [Q3[0], Q3[k], Q3[k + 1]], f: t.f, n: [Nn[0], Nn[k], Nn[k + 1]] }); });
   });
-  const voll = []; out.forEach((t) => { voll.push(t); const r = t.q.map((v) => [-v[0], v[1], v[2]]); voll.push({ q: [r[0], r[2], r[1]], f: t.f }); });
+  const voll = []; out.forEach((t) => { voll.push(t); const r = t.q.map((v) => [-v[0], v[1], v[2]]); const s = t.n && t.n.map((v) => [-v[0], v[1], v[2]]); voll.push({ q: [r[0], r[2], r[1]], f: t.f, n: s && [s[0], s[2], s[1]] }); });
   return { tris: voll, tueren: tueren, fehl: fehl, wegTuer: O.wegTuer, n: { fen: O.fenster.length - fehl.fen, tuer: O.tueren.length - fehl.tuer } };
 }
 /* Türblatt: folgt der Rumpf-Oberfläche (Ringe von der Kante zur Mitte), Dicke TUER_DICKE nach innen, Spalt rundum, optional kleines Fenster */
 function tuerBlatt(o, R, fp) {
   const g = TUER_SPALT, w = o.w - 2 * g, h = o.h - 2 * g, rr = clamp((o.r * Math.min(o.w, o.h) / 2 - g) / Math.max(1e-3, Math.min(w, h) / 2), 0, 1), U = umriss(o.zc, o.yc, w, h, rr, 6), J = 5, rings = [], tris = [];
+  const Nb = (p, s) => { const h = R.x(p[2], p[1]), n = h ? normaleBei(h.t, p[2], p[1]) : [1, 0, 0]; return s ? [-n[0], -n[1], -n[2]] : n; };
   const X = (u, v, d0) => { const hh = R.x(u, v); return [(hh ? hh.x : R.x(o.zc, o.yc).x) - (d0 || 0), v, u]; };
   for (let j = 0; j < J; j++) { const s = 1 - j / J; rings.push(U.map((p) => X(o.zc + (p[0] - o.zc) * s, o.yc + (p[1] - o.yc) * s))); }
   const c = X(o.zc, o.yc), P = Object.assign({}, fp, { t: "" }), t0 = TUER_DICKE, innen = (p) => [p[0] - t0, p[1], p[2]], N = U.length;
   for (let j = 0; j < J; j++) for (let k = 0; k < N; k++) {
     const k2 = (k + 1) % N, a = rings[j][k], b = rings[j][k2];
-    if (j < J - 1) { const cc = rings[j + 1][k2], d = rings[j + 1][k]; tri(tris, a, b, cc, [1, 0, 0], P); tri(tris, a, cc, d, [1, 0, 0], P); tri(tris, innen(a), innen(b), innen(cc), [-1, 0, 0], P); tri(tris, innen(a), innen(cc), innen(d), [-1, 0, 0], P); }
-    else { tri(tris, a, b, c, [1, 0, 0], P); tri(tris, innen(a), innen(b), innen(c), [-1, 0, 0], P); }
+    if (j < J - 1) { const cc = rings[j + 1][k2], d = rings[j + 1][k], na = Nb(a), nb = Nb(b), nc = Nb(cc), nd = Nb(d), um = (n) => [-n[0], -n[1], -n[2]]; tri(tris, a, b, cc, [1, 0, 0], P, [na, nb, nc]); tri(tris, a, cc, d, [1, 0, 0], P, [na, nc, nd]); tri(tris, innen(a), innen(b), innen(cc), [-1, 0, 0], P, [um(na), um(nb), um(nc)]); tri(tris, innen(a), innen(cc), innen(d), [-1, 0, 0], P, [um(na), um(nc), um(nd)]); }
+    else { tri(tris, a, b, c, [1, 0, 0], P, [Nb(a), Nb(b), Nb(c)]); tri(tris, innen(a), innen(b), innen(c), [-1, 0, 0], P, [Nb(a, 1), Nb(b, 1), Nb(c, 1)]); }
   }
   for (let k = 0; k < N; k++) { const k2 = (k + 1) % N, a = rings[0][k], b = rings[0][k2], mu = (a[2] + b[2]) / 2, mv = (a[1] + b[1]) / 2, want = [0, mv - o.yc, mu - o.zc]; tri(tris, a, b, innen(b), want, P); tri(tris, a, innen(b), innen(a), want, P); }
   if (o.q.fen) {   /* kleines Fenster oben in der Tür */
@@ -210,10 +228,10 @@ export const tuerDauer = (D) => D.a.t1 + D.a.t2;
 /* Knoten stellen: node sitzt am Gelenk (plus Schritt 1), das Türblatt ist um −Gelenk versetzt. sx = rechte Seite (gespiegelt) */
 export function tuerStellen(node, D, s1, s2, sx) {
   const A = D.a, k = sx ? -1 : 1;
-  node.position.set(k * (D.H[0] + A.o * s1), D.H[1] + A.u * s1, D.H[2]);
+  node.position.set(k * (D.H[0] + A.o * s1 + (A.sa || 0) * s2), D.H[1] + A.u * s1 + (A.sh || 0) * s2, D.H[2] + (A.sl || 0) * s2);
   node.rotation.set(0, k * D.sg * A.w * Math.PI / 180 * s2, 0);
 }
 export const tuerTris = (D, sx) => {
   const o = [-D.H[0], -D.H[1], -D.H[2]], mv = (v) => [v[0] + o[0], v[1] + o[1], v[2] + o[2]];
-  return D.tris.map((t) => { const q = t.q.map(mv); if (!sx) return { q: q, f: t.f }; const r = q.map((v) => [-v[0], v[1], v[2]]); return { q: [r[0], r[2], r[1]], f: t.f }; });
+  return D.tris.map((t) => { const q = t.q.map(mv); if (!sx) return { q: q, f: t.f, n: t.n }; const r = q.map((v) => [-v[0], v[1], v[2]]), s = t.n && t.n.map((v) => [-v[0], v[1], v[2]]); return { q: [r[0], r[2], r[1]], f: t.f, n: s && [s[0], s[2], s[1]] }; });
 };

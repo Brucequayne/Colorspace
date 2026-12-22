@@ -165,16 +165,16 @@ function raster(K) {
   }
   Object.assign(J, { c: C, x0: x0, z0: z0, n: n, m: m, sd: sd, h: h, box: [x0, z0, x0 + (n - 1) * C, z0 + (m - 1) * C], fall: Math.max(4, Math.min(...T.map((q) => q.r.fall || 8))) });
   /* Schnitte: dahinter gilt wieder die Straße */
-  J.cuts = []; T.forEach((q) => { if (q.a > 0 || q.r.closed) { const s = q.r.secAt(q.a), l = Math.hypot(s.t.x, s.t.z) || 1; J.cuts.push({ x: s.p.x, z: s.p.z, ux: -s.t.x / l, uz: -s.t.z / l, half: s.w / 2, q: q, st: q.st }); } if (q.b < q.r.len || q.r.closed) { const s = q.r.secAt(q.b), l = Math.hypot(s.t.x, s.t.z) || 1; J.cuts.push({ x: s.p.x, z: s.p.z, ux: s.t.x / l, uz: s.t.z / l, half: s.w / 2, q: q, st: q.st }); } });
+  J.cuts = []; T.forEach((q) => { if (q.a > 0 || q.r.closed) { const s = q.r.secAt(q.a), l = Math.hypot(s.t.x, s.t.z) || 1; J.cuts.push({ x: s.p.x, z: s.p.z, ux: -s.t.x / l, uz: -s.t.z / l, half: s.w / 2, q: q, st: q.st, pos: q.a, sg: -1 }); } if (q.b < q.r.len || q.r.closed) { const s = q.r.secAt(q.b), l = Math.hypot(s.t.x, s.t.z) || 1; J.cuts.push({ x: s.p.x, z: s.p.z, ux: s.t.x / l, uz: s.t.z / l, half: s.w / 2, q: q, st: q.st, pos: q.b, sg: 1 }); } });
   return J;
 }
 function lies(J, F, x, z) { const C = J.c, u = clamp((x - J.x0) / C, 0, J.n - 1.0001), v = clamp((z - J.z0) / C, 0, J.m - 1.0001), i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * J.n + i; return (F[k] * (1 - a) + F[k + 1] * a) * (1 - b) + (F[k + J.n] * (1 - a) + F[k + J.n + 1] * a) * b; }
 /* hinter einem Schnitt (dort zeichnet die Straße)? rand = Zugabe quer */
-function hinter(J, x, z, rand, zu) { for (const c of J.cuts) { const vx = x - c.x, vz = z - c.z, s = vx * c.ux + vz * c.uz; if (!(s > (zu || 0) && s < 40 && Math.abs(vx * c.uz - vz * c.ux) < c.half + rand + 3)) continue; if (c.st.bei(x, z) <= rand) return true; } return false; }   /* genau prüfen: liegt der Punkt wirklich auf dem Streifen hinter dem Schnitt (auch in Kurven)? */
+function hinter(J, x, z, rand, zu, lage) { for (const c of J.cuts) { const vx = x - c.x, vz = z - c.z, s = vx * c.ux + vz * c.uz; if (!(s > (zu || 0) && s < 40 && Math.abs(vx * c.uz - vz * c.ux) < c.half + rand + 3)) continue; if (c.st.bei(x, z) <= rand && !(lage && !c.q.r.closed && (c.pos - c.st.pos) * c.sg > -0.02)) return true; } return false; }   /* genau prüfen: liegt der Punkt wirklich auf dem Streifen hinter dem Schnitt (auch in Kurven)? lage: zählt nur, wenn auch seine Streckenlage dahinter liegt – sonst klafft am schrägen Schnitt ein Spalt */
 const drin = (J, x, z) => x > J.box[0] && x < J.box[2] && z > J.box[1] && z < J.box[3];
 const NV = new THREE.Vector3();
 export function fQuery(J, x, z) {
-  if (!drin(J, x, z) || lies(J, J.sd, x, z) > 0 || hinter(J, x, z, 0, 0.02)) return null; const h = lies(J, J.h, x, z), e = 1.5;
+  if (!drin(J, x, z) || lies(J, J.sd, x, z) > 0 || hinter(J, x, z, 0, 0.02, true)) return null; const h = lies(J, J.h, x, z), e = 1.5;
   NV.set(lies(J, J.h, x - e, z) - lies(J, J.h, x + e, z), 2 * e, lies(J, J.h, x, z - e) - lies(J, J.h, x, z + e)).normalize();
   return { h: h, n: NV.clone(), kind: "road", dist: 0, d: 0, br: false };
 }

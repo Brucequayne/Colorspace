@@ -286,11 +286,11 @@ function material(f, renderer) {
 // Dreiecke [Punkte, Flächen-Eigenschaften] → BufferGeometry mit Gruppen und Materialliste
 export function geoAus(tris, renderer) {
   const keys = new Map(), mats = [], buckets = [];
-  tris.forEach((t) => { const k = matKey(t.f); if (!keys.has(k)) { keys.set(k, mats.length); mats.push(material(t.f, renderer)); buckets.push([]); } buckets[keys.get(k)].push(t.q); });
-  const pos = [], g = new THREE.BufferGeometry(); let off = 0;
-  buckets.forEach((b, mi) => { b.forEach((q) => q.forEach((v) => pos.push(v[0], v[1], v[2]))); g.addGroup(off, b.length * 3, mi); off += b.length * 3; });
+  tris.forEach((t) => { const k = matKey(t.f); if (!keys.has(k)) { keys.set(k, mats.length); mats.push(material(t.f, renderer)); buckets.push([]); } buckets[keys.get(k)].push(t); });
+  const mitN = tris.some((t) => t.n), nv = mitN ? [] : null, pos = [], g = new THREE.BufferGeometry(); let off = 0;
+  buckets.forEach((b, mi) => { b.forEach((t) => { t.q.forEach((v) => pos.push(v[0], v[1], v[2])); if (mitN) for (let i = 0; i < 3; i++) { const n = t.n && t.n[i]; if (n) nv.push(n[0], n[1], n[2]); else nv.push(0, 0, 0); } }); g.addGroup(off, b.length * 3, mi); off += b.length * 3; });
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
-  return { geo: g, mats: mats };
+  return { geo: g, mats: mats, nv: nv };   /* nv (v0.39.3): vorgegebene Normalen je Punkt, 0/0/0 = keine; glatt() übernimmt sie */
 }
 // Dreiecke eines Meshes (optional gespiegelt) als Liste { q: [a, b, c], f }
 // Seit Raycrr v0.14: Flächen mit Felgen-Modifier (f.rim) liefern statt der flachen Fläche die erzeugte Felge.

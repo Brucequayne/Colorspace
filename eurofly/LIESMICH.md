@@ -479,3 +479,9 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **Gras:** `veg.clearRoad(null, true)` nach dem Laden, auch frei gemaltes auf Flughafen-Asphalt (`world.feldDist`).
 - **Häuser:** `Haeuser_Europa.glb` = 13 Wurzelknoten, Zahlen quantisiert (Positionen in mm, Knoten-Maßstab 0,001), Bilder geteilt. `euhaus.js`: Maße, Dachflächen, Farben, `euLod(i)` (Fern-Modell), `euPasst(e)` (Haus und Maßstab für einen Eintrag; alte Typen `eu1`…`eu10` = Plätze, neue `en1`…`en13` mit Grundmaß 0,75). Die alten Dateien `EuroFly_Haus_Europe_*.glb` werden nicht mehr geladen.
 - **Stufen (`bauten.js`):** `HAUS_NAH` 650 m Hauptmodell (höchstens etwa `HAUS_MAX` 420 Häuser, `nahR` passt sich an), `HAUS_MITTE` 1100 m Fern-Modell mit Fenstern, darüber Fern-Modell.
+
+## v0.39.3 (22.12.2026): Türen schieben, glatter Rumpf, MAINMAP 0.24
+- **Türen (`fenster.js`):** `a.sl` (längs, + = nach vorne), `a.sa` (nach außen), `a.sh` (nach oben) in m, laufen in Schritt 2 gleichzeitig mit der Drehung `a.w`. Fehlen sie, sind sie 0 (alte Flugzeuge unverändert). Knopf `ftpar` in `planebau.js`.
+- **Glatte Normalen:** `eckNormalen()` mittelt am unzerschnittenen Rumpf (35°-Regel wie `glatt()`), `normaleBei()` rechnet dazwischen. Dreiecke tragen sie als `n`, `geoAus()` reicht sie als `nv` weiter, `glatt()` übernimmt sie. Wände, Fenster und Kanten haben kein `n` und werden wie bisher gemittelt.
+- **Map:** MAINMAP 0.24 (27.603 Gebäude, 32 Straßen), gepackt 17,7 MB. **Flugzeug:** `ef-std-8`.
+- **`rollfeld.js`:** `hinter(…, lage)` prüft am Schnitt auch die Streckenlage, sonst blieb in Kurven ein Spalt von 15 cm.

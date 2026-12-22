@@ -242,6 +242,7 @@ export function glatt(G, grad) {
   for (let v = 0; v < nT * 3; v++) { const k = key(v * 3); let l = M.get(k); if (!l) M.set(k, (l = [])); l.push(v); }
   const N = new Float32Array(P.length);
   M.forEach((l) => l.forEach((v) => { const t = (v / 3) | 0; let x = 0, y = 0, z = 0; l.forEach((w) => { const u = (w / 3) | 0, d = fn[t * 3] * fn[u * 3] + fn[t * 3 + 1] * fn[u * 3 + 1] + fn[t * 3 + 2] * fn[u * 3 + 2]; if (d >= cosG) { x += fn[u * 3] * fa[u]; y += fn[u * 3 + 1] * fa[u]; z += fn[u * 3 + 2] * fa[u]; } }); const n = Math.hypot(x, y, z) || 1; N[v * 3] = x / n; N[v * 3 + 1] = y / n; N[v * 3 + 2] = z / n; }));
+  if (G.nv) for (let i = 0; i < N.length; i += 3) if (G.nv[i] || G.nv[i + 1] || G.nv[i + 2]) { N[i] = G.nv[i]; N[i + 1] = G.nv[i + 1]; N[i + 2] = G.nv[i + 2]; }   /* Rumpf mit Türen und Fenstern: Normalen vom unzerschnittenen Rumpf (v0.39.3) */
   g.setAttribute("normal", new THREE.BufferAttribute(N, 3));
   G.mats.forEach((m) => { m.flatShading = false; m.needsUpdate = true; });
   return G;
