@@ -448,3 +448,10 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **`thema.js`:** rechnet die alten Farben im CSS auf die Palette `FARBE` um und hängt Regeln an. Neue Farben immer dort ändern, nicht in `main.js`.
 - **Wind (`flight.js`, `wind.js`):** Verzögerung `windS`, Einblenden nach dem Abheben `bodenK`, Kurshalten `spur`, kleinere Seitenkraft und Windfahne.
 - **`effekte.js`:** Reifenqualm mit Wirbelfeld `luft()` und Muster 0–3, `Kondens` für die Wolken über den Flügeln (`konds`, auch im Replay).
+
+## v0.38 (22.12.2026): Seitenruder, weicher Boden, flachere Kondenswolken
+- **Seitenruder (`klappen.js`, Typ `rud`):** senkrechte Achse, „innen“ = unten, „außen“ = oben, x = 0 bei mittigem Leitwerk. `a = [links °, rechts °]`, Steuerwert + = nach rechts. Die rechte Hälfte wird im Shader gespiegelt gerechnet, deshalb Gegenwinkel. `amFluegel(pt)` sagt, ob ein Teil mit dem Flügel biegt. Start-Netz: `neuesSeitenruder()` in `planemesh.js`. Neue Typen zusätzlich in `planebau.js` eintragen: Liste in `teileHtml`, Regex `ptnew_`, Vorschau `steuerVorTeil`.
+- **Flug:** `ruderY` (Pedale + Kurshalten) → `rudS` (weich). Replay-Aufnahme hat dafür ein Feld mehr, dazu das Einsinken je Rad. Schaden: Seitenruder gehört zum Bauteil `sl`.
+- **Weicher Boden (`flight.js`, Fahrwerk auf `terrain`):** je Rad `S.tief` (0…0,55, nach Last je Reifen, rollend halb so tief) und `S.ein` (m). Rollwiderstand `0,05 + tief`, im Stand × 1,3 (eigene Mulde), dazu Tempo-Anteil. `weicherBoden()`: Spuren, Gras, Meldungen (`sumpf` 0–3).
+- **`beinErde()`:** Bein reißt erst über 27 m/s, Gefahr wächst quadratisch mit dem Tempo.
+- **Kondenswolken:** eigener Shader `KVS` (quer zur Hochachse halb so hoch), Zeit × 2.

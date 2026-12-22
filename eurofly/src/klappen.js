@@ -7,6 +7,8 @@
 // Luftbremse: Stufen RET, ½, FULL (wie der Luftbremsen-Hebel), positiver Winkel = Hinterkante nach oben.
 // Seit v0.29 Steuerklappen: "ail" Querruder (Flügel, Rollen: links und rechts gegenläufig) und "elev" Höhenruder (Höhenleitwerk, Nicken: beide gleich).
 //   a = [Ausschlag nach oben in °, Ausschlag nach unten in °] (Hinterkante); Steuerwert −1 … +1 (+ = Hinterkante nach unten). Höhenruder biegen nicht mit dem Flügel.
+// Seit v0.38 Seitenruder "rud" (Seitenleitwerk, Gieren): die Achse steht senkrecht, inneres Ende = unten, äußeres = oben (x: 0 = Mitte des Flugzeugs).
+//   a = [Ausschlag nach links in °, nach rechts in °] (Hinterkante); Steuerwert + = nach rechts (Nase rechts). Beide Hälften drehen zur gleichen Seite.
 // Die Drehung läuft im Vertex-Shader (Uniforms je Teil), folgt außerdem der Flügelbiegung (wingflex.js), wenn der Flügel Biegepunkte hat.
 import * as THREE from "three";
 import { FLEX_N } from "ef/wingflex.js";
@@ -14,11 +16,13 @@ import { FLEX_N } from "ef/wingflex.js";
 const DEG = Math.PI / 180, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const STUFEN = { flap: [0, 0.25, 0.5, 0.75, 1], brake: [0, 0.5, 1] };
 export const STUFEN_TXT = { flap: ["0", "1", "2", "3", "F"], brake: ["RET", "½", "FULL"] };
-export const WINKEL_DEF = { flap: [0, 5, 15, 25, 35], brake: [0, 20, 45], ail: [20, 15], elev: [25, 20] };
-export const WINKEL_MAX = { flap: [-20, 70], brake: [-10, 80], ail: [0, 45], elev: [0, 45] };
-export const TYPEN = ["flap", "brake", "ail", "elev"];
-export const istSteuer = (pt) => pt && (pt.t === "ail" || pt.t === "elev");
-export const TEIL_NAME = { flap: "Klappe", brake: "Airbrake", ail: "Querruder", elev: "Höhenruder" };
+export const WINKEL_DEF = { flap: [0, 5, 15, 25, 35], brake: [0, 20, 45], ail: [20, 15], elev: [25, 20], rud: [25, 25] };
+export const WINKEL_MAX = { flap: [-20, 70], brake: [-10, 80], ail: [0, 45], elev: [0, 45], rud: [0, 45] };
+export const TYPEN = ["flap", "brake", "ail", "elev", "rud"];
+export const istSteuer = (pt) => pt && (pt.t === "ail" || pt.t === "elev" || pt.t === "rud");
+/* Biegt sich das Teil mit dem Flügel? (Höhen- und Seitenruder sitzen am Leitwerk) */
+export const amFluegel = (pt) => pt.t !== "elev" && pt.t !== "rud";
+export const TEIL_NAME = { flap: "Klappe", brake: "Airbrake", ail: "Querruder", elev: "Höhenruder", rud: "Seitenruder" };
 
 export const teile = (m) => (m && Array.isArray(m.parts) ? m.parts : []);
 export function teilX(pt) { let a = 1e9, b = -1e9; pt.p.forEach((q) => { a = Math.min(a, q[0]); b = Math.max(b, q[0]); }); return [Math.max(0, a), Math.max(a + 0.05, b)]; }
@@ -43,6 +47,11 @@ export function achse(pt) {
 }
 /* Standard-Achse: vordere Kante des Teils (größtes z) an beiden Enden, Höhe = Mitte der Punkte dort */
 export function achseAuto(pt) {
+  if (pt.t === "rud") {   /* v0.38: senkrechte Achse an der Vorderkante, unten und oben; mittiges Ruder: x = 0 */
+    const b = teilBox(pt), tol = Math.max(0.15, (b.y1 - b.y0) * 0.12), r = (v) => Math.round(v * 100) / 100, xs = pt.p.map((q) => q[0]), x = Math.min.apply(null, xs) < 0.05 ? 0 : xs.reduce((s, v) => s + v, 0) / xs.length;
+    const vz = (unten) => pt.p.reduce((z, q) => ((unten ? q[1] <= b.y0 + tol : q[1] >= b.y1 - tol) ? Math.max(z, q[2]) : z), -1e9);
+    return { zi: r(vz(true)), zo: r(vz(false)), yi: r(b.y0), yo: r(b.y1), xi: r(x), xo: r(x) };
+  }
   const x = teilX(pt), tol = Math.max(0.2, (x[1] - x[0]) * 0.12), end = (x0, inner) => {
     const v = pt.p.filter((q) => inner ? q[0] <= x0 + tol : q[0] >= x0 - tol); let z = -1e9, y = 0;
     v.forEach((q) => { z = Math.max(z, q[2]); y += q[1] / v.length; }); return [z, y];
@@ -87,6 +96,7 @@ export class TeilAnim {
   setze(s) {
     this.s = s; const t = this.pt.t;
     if (t === "ail") { this.uni.ang.value = -winkel(this.pt, s) * DEG; this.uni.angR.value = -winkel(this.pt, -s) * DEG; this.uni.sl.value = 0; return; }
+    if (t === "rud") { const w = winkel(this.pt, s) * DEG * (this.uni.axD.value.y < 0 ? -1 : 1); this.uni.ang.value = w; this.uni.angR.value = -w; this.uni.sl.value = 0; return; }   /* v0.38: rechte Hälfte wird gespiegelt gerechnet → Gegenwinkel = gleiche Richtung */
     if (t === "elev") { this.uni.ang.value = this.uni.angR.value = -winkel(this.pt, -s) * DEG; this.uni.sl.value = 0; return; }
     this.uni.ang.value = this.uni.angR.value = (t === "flap" ? -1 : 1) * winkel(this.pt, s) * DEG; this.uni.sl.value = schub(this.pt, s);
   }

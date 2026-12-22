@@ -184,14 +184,16 @@ export class ReifenRauch {
 /* ---------- Kondensation über den Tragflächen (v0.37) ----------
    Beim Abheben sinkt der Druck über dem Flügel; in feuchter Luft blitzen dort kurz kleine Wolken auf. Passiert bei etwa jedem zweiten Start (Flight.konds:
    Liste der Starts mit Zufall), pulsiert, reißt ab und kommt wieder. Bälle sitzen auf der Flügeloberseite und strömen nach hinten weg. */
-const K_N = 260;
+const K_N = 420;
+/* Kondens-Schleier (v0.38): wie RVS, aber quer zur Flugzeug-Hochachse auf die Hälfte flachgedrückt – die Schwaden liegen auf dem Flügel statt als Kugeln darüber */
+const KVS = RVS.replace("void main() {", "uniform vec3 uUp;\nvoid main() {").replace("mv.xy += position.xy * aD.x;", "vec2 h = (viewMatrix * vec4(uUp, 0.0)).xy; float hl = length(h); vec2 hn = hl > 0.001 ? h / hl : vec2(0.0, 1.0); vec2 e = position.xy; e -= hn * dot(e, hn) * (0.5 * hl); mv.xy += e * aD.x;");
 export class Kondens {
   constructor(scene, engine, mdl, cg) {
     this.scene = scene; this.engine = engine; this.t = 0; const W = new Map(); mdl.wing.p.forEach((q) => { const k = Math.round(Math.abs(q[0]) * 4) / 4; let e = W.get(k); if (!e) W.set(k, (e = { x: Math.abs(q[0]), z0: 1e9, z1: -1e9, y: -1e9 })); e.z0 = Math.min(e.z0, q[2]); e.z1 = Math.max(e.z1, q[2]); e.y = Math.max(e.y, q[1]); });
     this.L = Array.from(W.values()).filter((e) => e.z1 - e.z0 > 0.3).sort((a, b) => a.x - b.x); this.cg = cg; let r = 1; mdl.body.p.forEach((q) => { r = Math.max(r, Math.abs(q[0])); }); this.x0 = r + 0.2; this.x1 = this.L.length ? this.L[this.L.length - 1].x : r + 1;
     const g = this.geo = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     this.P = new Float32Array(K_N * 3); this.D = new Float32Array(K_N * 4); this.aP = new THREE.InstancedBufferAttribute(this.P, 3).setUsage(THREE.DynamicDrawUsage); this.aD = new THREE.InstancedBufferAttribute(this.D, 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute("aP", this.aP); g.setAttribute("aD", this.aD); g.instanceCount = 0;
-    this.mat = new THREE.ShaderMaterial({ vertexShader: RVS, fragmentShader: RFS.replace("vec3(0.86, 0.86, 0.85)", "mix(vec3(0.70, 0.78, 0.88), vec3(1.0), smoothstep(0.1, 0.75, k))"), transparent: true, depthWrite: false, fog: true, uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uLight: { value: 1 } }]) });
+    this.mat = new THREE.ShaderMaterial({ vertexShader: KVS, fragmentShader: RFS.replace("vec3(0.86, 0.86, 0.85)", "mix(vec3(0.70, 0.78, 0.88), vec3(1.0), smoothstep(0.1, 0.75, k))"), transparent: true, depthWrite: false, fog: true, uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uLight: { value: 1 }, uUp: { value: new THREE.Vector3(0, 1, 0) } }]) });
     this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 6; scene.add(this.mesh);
     this.b = []; for (let i = 0; i < K_N; i++) this.b.push({ a: 1, l: 1, x: 0, f: 0, s: i % 2 ? 1 : -1, r: Math.random(), al: 0, h: 0 }); this.v = new THREE.Vector3();
   }
@@ -199,14 +201,14 @@ export class Kondens {
   ort(x, f, o) { const L = this.L; let i = 0; while (i < L.length - 2 && x > L[i + 1].x) i++; const A = L[i], B = L[Math.min(i + 1, L.length - 1)], u = B.x > A.x ? clampK((x - A.x) / (B.x - A.x)) : 0, z0 = A.z0 + (B.z0 - A.z0) * u, z1 = A.z1 + (B.z1 - A.z1) * u, y = A.y + (B.y - A.y) * u; o.set(x, y - Math.max(0, f - 0.45) * (z1 - z0) * 0.05, z1 - (z1 - z0) * f); o.c = z1 - z0; return o; }
   /* k = Stärke 0…1, p/q = Lage des Flugzeugs, V = Tempo, defAt = Flügelbiegung */
   update(dt, k, p, q, defAt) {
-    this.mat.uniforms.uLight.value = licht(this.engine); this.t += dt; let n = 0, an = false; const t = this.t;
+    this.mat.uniforms.uLight.value = licht(this.engine); this.t += dt * 2; this.mat.uniforms.uUp.value.set(0, 1, 0).applyQuaternion(q); let n = 0, an = false; const t = this.t;
     this.b.forEach((b) => {
-      b.a += dt / b.l; if (b.a >= 1) {
+      b.a += dt * 2 / b.l; if (b.a >= 1) {
         const x = this.x0 + (this.x1 - this.x0) * (0.03 + 0.72 * Math.pow(Math.random(), 1.3)), fl = 0.5 + 0.5 * Math.sin(x * 0.9 + t * 1.7 + b.s) * Math.sin(t * 2.6 + x * 0.33), an2 = k > 0.02 && Math.random() < k * 1.25 && fl > 0.62 - 0.55 * k;
         b.a = 0; b.l = 0.22 + Math.random() * 0.38; b.x = x; b.f = 0.12 + Math.random() * 0.33; b.al = an2 ? (0.35 + 0.65 * fl) * Math.min(1, k * 1.3) : 0; b.h = Math.random(); b.d = 0.25 + Math.random() * 0.4;
       }
-      if (b.al <= 0) return; an = true; const f = b.f + b.d * b.a, o = this.ort(b.x, Math.min(1.25, f), this.v), i = n * 3, j = n * 4, sz = o.c * (0.2 + 0.17 * b.h); o.y += (defAt ? defAt(b.x) : 0) + sz * (0.3 + 0.2 * b.a) + b.h * 0.2; o.x *= b.s; o.x -= this.cg[0]; o.y -= this.cg[1]; o.z -= this.cg[2]; o.applyQuaternion(q).add(p);
-      this.P[i] = o.x; this.P[i + 1] = o.y; this.P[i + 2] = o.z; this.D[j] = sz * (1.1 + 1.0 * b.a); this.D[j + 1] = b.al * 0.5 * sst(0, 0.25, b.a) * (1 - sst(0.45, 1, b.a)); this.D[j + 2] = b.r; this.D[j + 3] = b.a; n++;
+      if (b.al <= 0) return; an = true; const f = b.f + b.d * b.a, o = this.ort(b.x, Math.min(1.25, f), this.v), i = n * 3, j = n * 4, sz = o.c * (0.16 + 0.14 * b.h); o.y += (defAt ? defAt(b.x) : 0) + sz * (0.17 + 0.13 * b.a) + 0.04 + b.h * 0.08; o.x *= b.s; o.x -= this.cg[0]; o.y -= this.cg[1]; o.z -= this.cg[2]; o.applyQuaternion(q).add(p);
+      this.P[i] = o.x; this.P[i + 1] = o.y; this.P[i + 2] = o.z; this.D[j] = sz * (1.1 + 1.0 * b.a); this.D[j + 1] = b.al * 0.62 * sst(0, 0.25, b.a) * (1 - sst(0.45, 1, b.a)); this.D[j + 2] = b.r; this.D[j + 3] = b.a; n++;
     });
     this.geo.instanceCount = n; this.mesh.visible = an; if (n) { this.aP.needsUpdate = true; this.aD.needsUpdate = true; }
   }

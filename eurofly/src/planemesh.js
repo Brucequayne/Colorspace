@@ -13,7 +13,7 @@
 // (p' = [z, y, −x]), die Felge dort gebaut und das Ergebnis zurückgedreht. So schaut der „Fan“ nach vorne.
 import * as THREE from "three";
 import { Flex, flexHinges, halbSpann } from "ef/wingflex.js";
-import { TeilAnim, teile, teilPruefen, achseAuto, TEIL_NAME } from "ef/klappen.js";
+import { TeilAnim, teile, teilPruefen, achseAuto, TEIL_NAME, amFluegel } from "ef/klappen.js";
 import { rumpfMitOeffnungen, hatOeffnungen, fensterReihen, tuerReihen, fenPruefen, tuerPruefen, tuerStellen, tuerTris } from "ef/fenster.js";
 import { flNormal, meshTris, bodyGeo, tireGeo, geoAus, cylTire, reifenMass, bodyBox, istFelgenFlaeche, feinReifen, cloneMesh, felgeTris } from "ef/carmesh.js";
 
@@ -83,8 +83,25 @@ export function fluegelFlaeche(m) {
 export function startModell() {
   return { v: 1, body: startRumpf(), wing: startFluegel(), htail: startHoehenleitwerk(), vtail: startSeitenleitwerk(), eng: startTriebwerk(), tf: cylTire(0.38, 0.26, 32), tr: cylTire(0.58, 0.42, 48), wf: [0.32, 12.5], wr: [3.6, -1.4], gy: 2.1, engs: [[5.8, 1.35, 2.4]] };
 }
+/* Schnitt eines Netzes mit der Ebene Koordinate a = c: Kasten der getroffenen Kanten oder null */
+function schnittBox(M, a, c) {
+  const b = [[1e9, -1e9], [1e9, -1e9], [1e9, -1e9]]; let n = 0;
+  M.f.forEach((f) => { for (let i = 0; i < f.v.length; i++) { const A = M.p[f.v[i]], B = M.p[f.v[(i + 1) % f.v.length]], d = B[a] - A[a]; if ((A[a] - c) * (B[a] - c) > 0 || Math.abs(d) < 1e-6) continue; const u = (c - A[a]) / d; n++; for (let k = 0; k < 3; k++) { const v = A[k] + (B[k] - A[k]) * u; b[k][0] = Math.min(b[k][0], v); b[k][1] = Math.max(b[k][1], v); } } });
+  return n ? { x0: b[0][0], x1: b[0][1], y0: b[1][0], y1: b[1][1], z0: b[2][0], z1: b[2][1] } : null;
+}
+/* Neues Seitenruder (v0.38): schmaler Kasten an der Hinterkante des Seitenleitwerks, vom Rumpfrücken bis kurz unter die Spitze */
+function neuesSeitenruder(m, nr) {
+  const V = m.vtail, ys = V.p.map((q) => q[1]), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys), at = (y) => schnittBox(V, 1, Math.min(y1 - 0.02, Math.max(y0 + 0.02, y))) || bodyBox(V), P = { c: "#C9CDD2", r: 0.5, m: 0.3 };
+  let ya = y0 + 0.05 * (y1 - y0); for (let k = 0; k < 3; k++) { const s = at(ya), r = schnittBox(m.body, 2, s.z0 + 0.15 * (s.z1 - s.z0)); if (r && r.y1 + 0.12 > ya && r.y1 < y0 + 0.6 * (y1 - y0)) ya = r.y1 + 0.12; }
+  const yb = y0 + 0.93 * (y1 - y0), k = (nr || 0) % 2, h = (yb - ya) / (nr ? 2 : 1); if (nr) { ya += k ? 0 : h; }   /* weitere Ruder: halbe Höhe, oben oder unten */
+  const ye = nr ? ya + h : yb, e = (y) => { const s = at(y), c = s.z1 - s.z0, mitte = s.x0 < 0.05, zf = s.z0 + Math.min(1.8, 0.32 * c), w = Math.max(0.05, mitte ? s.x1 * 0.8 : (s.x1 - s.x0) / 2 * 0.8), xm = mitte ? 0 : (s.x0 + s.x1) / 2; return { zb: s.z0 - 0.03, zf: zf, i0: mitte ? 0 : xm - 0.04, i1: mitte ? 0 : xm - w - 0.02, a0: xm + 0.04, a1: xm + w + 0.02 }; };
+  const a = e(ya), b = e(ye), pt = { p: [[a.i0, ya, a.zb], [a.a0, ya, a.zb], [b.a0, ye, b.zb], [b.i0, ye, b.zb], [a.i1, ya, a.zf], [a.a1, ya, a.zf], [b.a1, ye, b.zf], [b.i1, ye, b.zf]], f: [] };
+  face(pt, [1, 2, 6, 5], [1, 0, 0], P); face(pt, [3, 7, 6, 2], [0, 1, 0], P); face(pt, [0, 1, 5, 4], [0, -1, 0], P); face(pt, [4, 5, 6, 7], [0, 0, 1], P); face(pt, [0, 3, 2, 1], [0, 0, -1], P); if (a.i1 > 0.01) face(pt, [0, 4, 7, 3], [-1, 0, 0], P);
+  pt.t = "rud"; pt.n = TEIL_NAME.rud + " " + ((nr || 0) + 1); pt.ax = achseAuto(pt); return teilPruefen(pt);
+}
 /* Neue Klappe oder Luftbremse (seit v0.22): flacher Kasten auf dem Flügel, folgt Hinterkante (Klappe) oder Oberseite (Luftbremse) */
 export function neuesTeil(m, typ, nr) {
+  if (typ === "rud") return neuesSeitenruder(m, nr);
   /* v0.29: Querruder (außen an der Flügel-Hinterkante) und Höhenruder (Hinterkante des Höhenleitwerks) kommen dazu */
   const elev = typ === "elev", ail = typ === "ail", flap = typ === "flap" || ail || elev, src = elev ? m.htail : m.wing, b2 = elev ? Math.max(0.5, src.p.reduce((q, a) => Math.max(q, a[0]), 0)) : halbSpann(m), cl = {};
   src.p.forEach((q) => { const k = Math.round(q[0] * 10) / 10, c = cl[k] || (cl[k] = { x: q[0], z0: 1e9, z1: -1e9, y0: 1e9, y1: -1e9 }); c.z0 = Math.min(c.z0, q[2]); c.z1 = Math.max(c.z1, q[2]); c.y0 = Math.min(c.y0, q[1]); c.y1 = Math.max(c.y1, q[1]); });
@@ -276,7 +293,7 @@ export function flugzeugAusModell(d, renderer) {
   if (fx) { const wo = new THREE.Mesh(c.wing.geo, fx.macheMats(c.wing.mats)); wo.position.set(-cg[0], -cg[1], -cg[2]); wo.castShadow = true; wo.receiveShadow = true; wo.customDepthMaterial = fx.tiefe(); g.add(wo); netz.wing = wo; } else netz.wing = add(c.wing, -cg[0], -cg[1], -cg[2]);
   netz.htail = add(c.htail, -cg[0], -cg[1], -cg[2]); netz.vtail = add(c.vtail, -cg[0], -cg[1], -cg[2]); netz.parts = [];
   const teileAn = teile(m).map((q, i) => {   /* Klappen und Luftbremsen (v0.22): eigene Material-Kopien, Drehung im Shader */
-    const an = new TeilAnim(q, fx && q.t !== "elev" ? fx.uni : null), G = c.parts[i], o = new THREE.Mesh(G.geo, an.macheMats(G.mats)); o.position.set(-cg[0], -cg[1], -cg[2]); o.castShadow = true; o.receiveShadow = true; o.customDepthMaterial = an.tiefe(); g.add(o); netz.parts.push({ mesh: o, pt: q }); return an;
+    const an = new TeilAnim(q, fx && amFluegel(q) ? fx.uni : null), G = c.parts[i], o = new THREE.Mesh(G.geo, an.macheMats(G.mats)); o.position.set(-cg[0], -cg[1], -cg[2]); o.castShadow = true; o.receiveShadow = true; o.customDepthMaterial = an.tiefe(); g.add(o); netz.parts.push({ mesh: o, pt: q }); return an;
   });
   const engs = [], props = [], fans = [], pr = propParams(m), po = propOffset(m);
   alleTriebwerke(m).forEach((e, k) => {

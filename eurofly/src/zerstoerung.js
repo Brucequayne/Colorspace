@@ -126,11 +126,11 @@ export class Zerstoerung {
     { const g2 = N.vtail.geometry.clone(); grp.remove(N.vtail); mesh(N.vtail, g2, slw); }
     // ---- Klappen und Ruder: an den gleichen Stellen zerlegt ----
     (N.parts || []).forEach((Q, qi) => {
-      grp.remove(Q.mesh); const el = Q.pt.t === "elev", pcs = zerlegen(Q.mesh.geometry, 0, el ? [0] : wcuts);
+      grp.remove(Q.mesh); const el = Q.pt.t === "elev", ru = Q.pt.t === "rud", pcs = zerlegen(Q.mesh.geometry, 0, ru ? [] : el ? [0] : wcuts);
       pcs.forEach((g2, i) => {
         if (!g2) return; let T;
-        if (el) T = i ? hlL : hlR; else { const s = i > ns ? 1 : i < ns ? -1 : 0; T = s === 0 ? mitte : seg[s][s > 0 ? i - ns - 1 : ns - 1 - i]; }
-        mesh(Q.mesh, g2, T).userData.an = P.teile[qi]; if (Q.pt.t === "ail") T.ail = 1; if (el) T.elev = 1;
+        if (ru) T = slw; else if (el) T = i ? hlL : hlR; else { const s = i > ns ? 1 : i < ns ? -1 : 0; T = s === 0 ? mitte : seg[s][s > 0 ? i - ns - 1 : ns - 1 - i]; }
+        mesh(Q.mesh, g2, T).userData.an = P.teile[qi]; if (Q.pt.t === "ail") T.ail = 1; if (el) T.elev = 1; if (ru) T.rud = 1;
       });
     });
     // ---- Triebwerke (Pylon) ----
@@ -291,8 +291,8 @@ export class Zerstoerung {
   }
   /* Bein i abgerissen (im Replay: schon zu dieser Zeit)? Dann liegt es als Trümmerteil da und wird nicht mehr gestellt */
   beinAb(i) { const T = this.beinTeil[i]; return !!(T && T.tBruch != null && (this.rpT == null || T.tBruch <= this.rpT)); }
-  /* Rad auf Gelände bei Tempo: gräbt sich ein und reißt nach kurzer Strecke heraus (v0.37) */
-  beinErde(i, dt, Vg, N, m) { const S = this.F.legs[i]; if (!this.set.an || this.ruhig || Vg < 17) { S.erd = 0; return false; } S.erd = (S.erd || 0) + dt * (0.5 + Vg / 45) * clamp(N / (m * G * 0.15), 0.4, 2); if (S.erd < 0.16) return false; this.q.push({ T: this.beinTeil[i], why: "bein" }); return true; }
+  /* Rad auf Gelände bei Tempo (v0.37, sanfter seit v0.38): unter ~100 km/h passiert nichts, darüber wächst die Gefahr mit Tempo und Last. 110 km/h halten einige Sekunden, bei Landetempo reißt das Bein sofort heraus */
+  beinErde(i, dt, Vg, N, m) { const S = this.F.legs[i]; if (!this.set.an || this.ruhig || Vg < 27) { S.erd = Math.max(0, (S.erd || 0) - dt * 0.5); return false; } const x = (Vg - 27) / 10; S.erd = (S.erd || 0) + dt * (0.12 + 0.9 * x * x) * clamp(N / (m * G * 0.15), 0.4, 2); if (S.erd < 1) return false; this.q.push({ T: this.beinTeil[i], why: "bein" }); return true; }
   /* Flügelbiegung steht still, sobald ein Flügelstück fehlt (im Replay erst ab dem Bruch) */
   flexSteht() { return this.rpT != null ? this.flexT != null && this.flexT <= this.rpT : this.flexAus; }
   /* Knall (Aufschlag/Bruch/Explosion): Lautstärke nach Abstand der Kamera; im Flug fürs Replay gemerkt */
@@ -403,7 +403,7 @@ export class Zerstoerung {
       Fsum.add(Fc); tq.add((T.cr || (T.cr = v3())).crossVectors(pt.r, Fc));
       Tt.fc.add(Fc); const J = (T.J || (T.J = v3())).copy(Tt.joint).applyQuaternion(q).add(p), rr = (T.rr || (T.rr = v3())).copy(pt.wp).sub(J); Tt.mc.add((T.cr2 || (T.cr2 = v3())).crossVectors(rr, Fc));
       pt.FnF = Math.max(pt.FnF, Fn); pt.vt = vt; pt.ob = c.ob; if (Tt.art === "rumpf" && Fn > m * G * 0.05) Tt.vnMax = Math.max(Tt.vnMax, c.ob ? (c.ob.typ === "baum" && !c.ob.fels ? Math.min(8, c.vn * 0.1) : c.vn) : Math.min(c.vn, -pt.vp.y));   /* Aufprall-Tempo für die Insassen (am Boden: senkrecht) */
-      if (Fn > m * G * 0.04 && Tt.art !== "bein") this.unfall = true;
+      if (Fn > m * G * 0.04 && Tt.art !== "bein" && !(((!c.ob && c.vn < 1.6) || (c.ob && c.ob.typ === "baum" && !c.ob.fels)) && pt.gk === "terrain" && Tt.hp > 0.9 && v.lengthSq() < 484 && !this.beinWeg.some((x) => x) && F.gear > 0.98)) this.unfall = true;   /* v0.38: Boden oder Baum beim langsamen Rollen nur gestreift = kein Unfall */
       if (an && !this.weich) {   /* v0.37: echter Aufprall → ab hier rechnet der verformbare Körper (softbody.js) */
         const ru = Tt.art === "rumpf" && Fn > m * G * 0.05, box = c.ob && (c.ob.typ === "box" || c.ob.fels), tempo = v.length();
         if (c.ob && c.ob.typ === "baum" && !c.ob.fels) ; else if ((ru && !c.ob && pt.gk === "terrain" && tempo > 14) || (ru && c.vn > (c.ob || pt.gk !== "terrain" ? 7 : 5)) || (!c.ob && c.vn > 9) || (box && c.vn > 14)) this.weich = { vn: c.vn, ob: !!c.ob, tempo: tempo };
