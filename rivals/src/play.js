@@ -70,10 +70,11 @@ export class Play {
     this.mover = new Mover(W);
     this.inp = { wish: new THREE.Vector3(), aim: 0, sprint: false, jump: false, crouchHeld: false, slideHeld: false, slide: false };
     this.keys = {}; this.yaw = 0; this.pitch = 0; this.roll = 0; this.eye = EYE; this.fovK = 0; this.time = 0; this.alive = false; this.hp = MAX_HP; this.deadT = 0; this.killer = null; this.hurt = 0;
-    this.buildVM(); this.buildHUD();
+    this.buildHUD();
     this.avatars = new Map(); this.bots = []; this.fx = []; this.feed = [];
     this.myId = this.net ? this.net.myId : "me"; this.myName = (o.name || this.S.name || "Spieler").slice(0, 16);
     this.myColor = o.color || COLORS[0];
+    this.buildBody();
     this.rec = new Recorder(this.world.map); this.recT = 0;
     this.authority = !this.net || this.net.isHost;
     if (this.authority) {
@@ -83,40 +84,30 @@ export class Play {
       if (this.net) (o.players || []).forEach((p) => { if (p.id !== this.myId) this.match.addPlayer(p.id, p.name, p.color); });
     }
     this.ms = null; this.netT = 0; this.snapT = 0; this.botsMove = store.get(KEYS.ui, {}).botsMove !== false;
-    if (this.net) { this.bindNet(); this.bgTicker(); }
+    this.pw = {};   // Waffen der anderen Spieler (Werte + Modell), je Spieler: { id: def }
+    if (this.net) { this.bindNet(); this.bgTicker(); this.sendDefs(); if (!this.net.isHost) this.net.send({ t: "wq" }); }
     this.bind();
     this.paused = false; this.click = true;
     this.pause(false); this.$("#rv-click").hidden = false;
   }
   $(s) { return this.root.querySelector(s); }
-  // ---------- Waffenmodell vor der Kamera (Ego-Ansicht) ----------
-  buildVM() {
-    const cam = this.engine.camera;
-    this.vm = new THREE.Group(); cam.add(this.vm); this.vmInner = new THREE.Group(); this.vm.add(this.vmInner);
-    const skin = new THREE.MeshStandardMaterial({ color: 0xE8622C, roughness: 0.7, flatShading: true }), sleeve = new THREE.MeshStandardMaterial({ color: 0x2A2B2F, roughness: 0.8, flatShading: true });
-    this.slots.forEach((S) => {
-      const g = new THREE.Group(), m = buildModel(S.w); g.add(m); S.model = g; S.gun = m;
-      // Hände (Platzhalter wie der Dummy): rechte am Griff, linke stützt (MP: vorne am Lauf)
-      const hand = (x, y, z, rx, ry) => { const h = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.055, 0.085), skin); h.position.set(x, y, z); h.rotation.set(rx || 0, ry || 0, 0); g.add(h);
-        const a = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.16), sleeve); a.position.set(x + (x >= 0 ? 0.012 : -0.03), y - 0.035, z + 0.11); a.rotation.set(0.35, x >= 0 ? 0.1 : -0.35, 0); g.add(a); };
-      hand(0.0, -0.045, 0.03, 0.22); if (S.w.cls === "smg") hand(-0.012, 0.015, -0.24, -0.05, 0.1); else hand(-0.032, -0.05, 0.01, 0.22, 0.25);
-      g.traverse((x) => { if (x.isMesh) { x.castShadow = false; x.userData.noProbe = true; } });
-      g.visible = false; this.vmInner.add(g);
-    });
-    this.vm.userData.noProbe = true;
+  // ---------- Eigene Figur (seit v0.2 sichtbar: Körper, Arme, Füße) mit physischer Waffe ----------
+  buildBody() {
+    this.me = new Avatar(this.engine.scene, this.world, { id: this.myId, name: this.myName, color: this.myColor, weapon: this.slots[0].w, label: false, fp: true });
+    this.me.setVisible(false); this.me.alive = false; this.camOff = new THREE.Vector3();
     this.setSlot(0, true);
   }
   setSlot(i, instant) {
     if (i === this.slot && !instant) return; if (i < 0 || i >= this.slots.length) return;
     this.slot = i; this.reloadT = 0; this.swapT = instant ? 0 : this.slots[i].D.swap; this.shots = 0;
-    this.slots.forEach((S, k) => { S.model.visible = k === i; });
+    if (this.me) this.me.setWeapon(this.slots[i].w);
     const W = this.slots[i].w; this.mover.canClimb = !!W.oneHand; this.mover.speedK = this.slots[i].D.moveK;
   }
   get cur() { return this.slots[this.slot]; }
   // ---------- HUD ----------
   buildHUD() {
     this.root = el("div", "rv-hud",
-      '<div class="rv-xh" id="rv-xh"><i></i><i></i><i></i><i></i><b id="rv-hm"></b></div>' +
+      '<div class="rv-xh" id="rv-xh"><i></i><i></i><i></i><i></i><b id="rv-hm"></b></div><b class="rv-bd" id="rv-bd"></b>' +
       '<div class="rv-dmgdir" id="rv-dd"></div><div class="rv-hurt" id="rv-hurt"></div>' +
       '<div class="rv-hp"><div class="rv-hpbar"><i id="rv-hpi"></i></div><b id="rv-hpn">100</b></div>' +
       '<div class="rv-ammo"><span id="rv-wn"></span><b id="rv-am"></b><em id="rv-res"></em><div class="rv-rl" id="rv-rl"><i></i></div><small id="rv-nc"></small></div>' +
@@ -228,7 +219,7 @@ export class Play {
     if (this.mover.pos.y < p[1] - 0.3) { const h = this.world.ray(new THREE.Vector3(p[0], p[1] + 30, p[2]), new THREE.Vector3(0, -1, 0), 40, false); if (h) this.mover.spawn([p[0], h.point.y, p[2]], yaw); }
     this.yaw = yaw; this.pitch = 0; this.alive = true; this.hp = MAX_HP; this.killer = null;
     this.slots.forEach((S) => { S.mag = S.w.mag; S.res = S.w.reserve; }); this.reloadT = 0; this.recoil = { p: 0, y: 0, vp: 0, vy: 0 }; this.bloom = 0;
-    this.vm.visible = true; this.$("#rv-msg").textContent = "";
+    this.me.setVisible(true); this.me.alive = true; this.me.rig.reset(); this.camOff.set(0, 0, 0); this.$("#rv-msg").textContent = "";
   }
   // ---------- Regeln (Host/offline) und Ereignisse ----------
   matchDamage(att, vic, dmg, head, wid) { if (this.match) this.match.damage(att, vic, dmg, head, wid); }
@@ -244,7 +235,7 @@ export class Play {
         else { const a = this.avOf(e.vic); if (a) a.hitFlash(); }
       } else if (e.type === "kill") {
         this.addFeed(e);
-        if (e.vic === this.myId) { this.alive = false; this.deadT = 0; this.killer = e.att; this.vm.visible = false; this.$("#rv-msg").textContent = t("pKilledBy").replace("{n}", this.nameOf(e.att)); }
+        if (e.vic === this.myId) { this.alive = false; this.deadT = 0; this.killer = e.att; this.me.setVisible(false); this.me.alive = false; this.$("#rv-msg").textContent = t("pKilledBy").replace("{n}", this.nameOf(e.att)); }
         else { const b = this.bots.find((x) => x.id === e.vic); if (b) b.die(); const A = this.avatars.get(e.vic); if (A) { A.av.alive = false; A.av.setVisible(false); } }
         if (e.att === this.myId && e.vic !== this.myId) { this.sfx.kill(); this.flashMsg(t("pYouKilled").replace("{n}", this.nameOf(e.vic))); }
       } else if (e.type === "spawn") {
@@ -302,6 +293,12 @@ export class Play {
   netMsg(from, m) {
     if (m.t === "s" && this.net.isHost) { const A = this.avatars.get(from); if (A) this.pushState(A, m.d); }
     else if (m.t === "S" && !this.net.isHost) m.l.forEach((x) => { if (x[0] === this.myId) return; const A = this.ensureAv(x[0], x[1], x[2]); if (A.av.name !== x[1] && x[1]) { /* Name kommt mit dem Spielstand */ } this.pushState(A, x[3]); });
+    else if (m.t === "w" && m.id && m.id !== this.myId && Array.isArray(m.l)) {
+      const P = this.pw[m.id] = {}; m.l.forEach((w) => { if (w && w.id) P[w.id] = w; });
+      const A = this.avatars.get(m.id); if (A) A.wid = null;
+      if (this.net.isHost) this.net.send(m, false, null, from);
+    }
+    else if (m.t === "wq" && this.net.isHost) { this.sendDefs(from); for (const id in this.pw) if (id !== from) this.net.send({ t: "w", id: id, l: Object.values(this.pw[id]) }, false, from); }
     else if (m.t === "f") { this.shotFx(m); if (this.net.isHost) this.net.send(m, true, null, from); }
     else if (m.t === "h" && this.net.isHost) this.match.damage(from, m.v, clamp(+m.d || 0, 0, 250), !!m.hd, m.w);
     else if (m.t === "e" && !this.net.isHost) this.applyEvents(m.l);
@@ -317,8 +314,11 @@ export class Play {
   }
   pushState(A, d) {
     const now = performance.now(); A.buf.push({ tm: now, d: d }); while (A.buf.length > 30) A.buf.shift();
-    if (d[9] !== A.wid) { A.wid = d[9]; A.av.setWeapon(weaponById(d[9], this.wl)); }
+    if (d[9] !== A.wid) { A.wid = d[9]; A.av.setWeapon(this.wdefOf(A.av.id, d[9])); }
   }
+  // Eigene Waffen (mit Modell) an alle: Gäste schicken an den Host, der verteilt weiter
+  sendDefs(to) { const l = this.slots.map((S) => S.w); this.net.send({ t: "w", id: this.myId, l: l }, false, to || null); }
+  wdefOf(owner, wid) { const P = this.pw[owner]; return (P && P[wid]) || weaponById(wid, this.wl); }
   myState() {
     const m = this.mover, s = this.lastAnim || m.animState(this.inp), r3 = (v) => Math.round(v * 1000) / 1000;
     return [r3(m.view.x), r3(m.view.y), r3(m.view.z), r3(m.vel.x), r3(m.vel.y), r3(m.vel.z), r3(m.yaw), r3(this.yaw), r3(this.pitch), this.cur.w.id, this.adsK > 0.5 ? 1 : 0, this.alive ? 1 : 0, packAnim(s)];
@@ -372,15 +372,16 @@ export class Play {
   // ---------- Schießen ----------
   canFire() {
     const m = this.mover.mode; if (!this.alive || this.paused || this.ended) return false;
-    return !(m === "hang" || m === "vault" || m === "climb") && this.swapT <= 0 && this.reloadT <= 0 && this.sprintT <= 0;
+    return !(m === "hang" || m === "vault" || m === "climb") && this.me.busyK < 0.35 && this.swapT <= 0 && this.reloadT <= 0 && this.sprintT <= 0;
   }
   startReload() { const S = this.cur; if (this.reloadT > 0 || S.mag >= S.w.mag || S.res <= 0 || !this.alive) return; this.reloadT = S.D.reload; this.reloadDur = S.D.reload; this.sfx.play("mag", { v: 0.5 }); }
   fire() {
     const S = this.cur, W = S.w, D = S.D, cam = this.engine.camera;
     if (S.mag <= 0) { if (this.trigEdge) this.sfx.play("click", { v: 0.6 }); if (S.res > 0) this.startReload(); return; }
     S.mag--; this.fireCd = D.interval; this.shots++; this.lastShot = this.time;
-    const sp = this.spread() * DEG, o = cam.getWorldPosition(new THREE.Vector3()), f = cam.getWorldDirection(new THREE.Vector3());
-    const r = new THREE.Vector3().crossVectors(f, UP).normalize(), u = new THREE.Vector3().crossVectors(r, f);
+    // Schuss aus dem echten Lauf (gunrig.js): Start auf der Laufachse, Richtung = Lauf, darum herum die Streuung
+    const rig = this.me.rig, sp = this.spread() * DEG, o = rig.start.clone(), f = rig.dir.clone();
+    const r = new THREE.Vector3().crossVectors(f, Math.abs(f.y) > 0.99 ? new THREE.Vector3(1, 0, 0) : UP).normalize(), u = new THREE.Vector3().crossVectors(r, f);
     const a = Math.random() * Math.PI * 2, rr = Math.sqrt(Math.random()) * Math.tan(sp);
     const dir = f.clone().addScaledVector(r, Math.cos(a) * rr).addScaledVector(u, Math.sin(a) * rr).normalize();
     const wh = this.world.ray(o, dir, 400, false), far = wh ? wh.distance : 400;
@@ -393,7 +394,7 @@ export class Play {
       if (this.authority) this.match.damage(this.myId, bid, dmg, best.head, W.id); else this.net.send({ t: "h", v: bid, d: dmg, hd: best.head ? 1 : 0, w: W.id });
       this.hitMark(best.head); this.sfx.hit(best.head); const av = this.avOf(bid); if (av) av.hitFlash();
     }
-    const mz = S.gun.userData.muzzle.getWorldPosition(new THREE.Vector3());
+    const mz = rig.muzzle.clone();
     const fx = { t: "f", id: this.myId, o: [mz.x, mz.y, mz.z].map((v) => Math.round(v * 100) / 100), e: [end.x, end.y, end.z].map((v) => Math.round(v * 100) / 100), w: W.id, hit: best ? 1 : 0, n: wh && !best && wh.face ? (() => { const n = wh.face.normal.clone(); if (wh.object && wh.object.matrixWorld && !wh.terrain) n.transformDirection(wh.object.matrixWorld); return [n.x, n.y, n.z].map((v) => Math.round(v * 100) / 100); })() : null };
     this.shotFx(fx, true);
     if (this.net) this.net.send(fx, true);
@@ -404,7 +405,7 @@ export class Play {
     this.recoil.vy += (pat[0] * D.pattern + (Math.random() - 0.5)) * D.kickSide * adsK * 10;
     this.bloom = Math.min(D.bloomMax, this.bloom + D.bloom);
     this.kickT = 1; this.sfx.play(W.cls === "smg" ? "smg" : "pistol", { v: 0.55 });
-    const fl = S.gun.userData.flash; fl.visible = true; fl.rotation.z = Math.random() * 3; S.gun.userData.flashLight.intensity = 3; this.flashT = 0.04;
+    const G = this.me.gun.userData, fl = G.flash; fl.visible = true; fl.rotation.z = Math.random() * 3; G.flashLight.intensity = 3; this.flashT = 0.04;
   }
   spread() {
     const D = this.cur.D, m = this.mover, sp = Math.hypot(m.vel.x, m.vel.z), air = !m.grounded && m.mode !== "wallrun";
@@ -412,7 +413,7 @@ export class Play {
   }
   hitMark(head) { const h = this.$("#rv-hm"); h.className = head ? "rv-head" : ""; h.style.opacity = 1; clearTimeout(this.hmT); this.hmT = setTimeout(() => { h.style.opacity = 0; }, 180); }
   shotFx(m, mine) {
-    const o = new THREE.Vector3(m.o[0], m.o[1], m.o[2]), e = new THREE.Vector3(m.e[0], m.e[1], m.e[2]), W = this.wl.find((x) => x.id === m.w) || this.wl[0];
+    const o = new THREE.Vector3(m.o[0], m.o[1], m.o[2]), e = new THREE.Vector3(m.e[0], m.e[1], m.e[2]), W = m.id && m.id !== this.myId ? this.wdefOf(m.id, m.w) : (this.wl.find((x) => x.id === m.w) || this.wl[0]);
     const g = new THREE.BufferGeometry().setFromPoints([o, e]), line = new THREE.Line(g, new THREE.LineBasicMaterial({ color: W.tracer || "#FFD27A", transparent: true, opacity: 0.85, fog: false }));
     line.userData.noProbe = true; this.engine.scene.add(line); this.fx.push({ o: line, t: 0, d: 0.07 });
     if (!m.hit && m.n) {
@@ -465,21 +466,27 @@ export class Play {
     const R = this.recoil; this.pitch = clamp(this.pitch + R.vp * dt * DEG, -1.52, 1.52); this.yaw += R.vy * dt * DEG; R.p += R.vp * dt; R.y += R.vy * dt;
     R.vp *= Math.exp(-22 * dt); R.vy *= Math.exp(-22 * dt);
     if (!firing || this.time - this.lastShot > D.interval * 1.5) { const back = Math.min(Math.abs(R.p) * 0.5, D.recover * dt); if (R.p > 0) { this.pitch -= back * DEG; R.p -= back * 2; } R.p = Math.max(0, R.p); R.y *= Math.exp(-3 * dt); }
-    if (this.flashT > 0) { this.flashT -= dt; if (this.flashT <= 0) { S.gun.userData.flash.visible = false; S.gun.userData.flashLight.intensity = 0; } }
+    if (this.flashT > 0) { this.flashT -= dt; if (this.flashT <= 0 && this.me.gun) { this.me.gun.userData.flash.visible = false; this.me.gun.userData.flashLight.intensity = 0; } }
     // Kamera
     const md = mv.mode, eyeT = md === "slide" ? EYE_SLIDE : mv.low ? EYE_LOW : EYE;
     this.eye = damp(this.eye, eyeT, 14, dt);
     const rollT = md === "wallrun" ? -(mv.wallSide || 1) * 0.11 : md === "slide" ? 0.035 : 0;
     this.roll = damp(this.roll, rollT, 8, dt);
     if (this.alive) {
-      cam.position.set(mv.view.x, mv.view.y + this.eye, mv.view.z);
-      cam.rotation.set(this.pitch, this.yaw + Math.PI, this.roll, "YXZ");
+      // Kamera im Kopf der eigenen Figur: Grundhöhe aus der Bewegung, Versatz zum Kopf-Knochen geglättet (kein Wackeln, kein Nachziehen)
+      this.me.updateBody(dt, mv.view, mv.yaw, this.lastAnim || mv.animState(this.inp));
+      const base = new THREE.Vector3(mv.view.x, mv.view.y + this.eye, mv.view.z), off = this.me.eyePos(this.yaw).sub(base);
+      off.y = clamp(off.y, -0.15, 0.1); if (off.length() > 0.7) off.setLength(0.7);   // Höhe kommt aus der Bewegung, der Kopf darf sie nur leicht verschieben
+      this.camOff.lerp(off, 1 - Math.exp(-12 * Math.min(dt, 0.05)));
+      const down = Math.max(0, -Math.sin(this.pitch));   // beim Runterschauen Kopf etwas vor (Füße sehen statt in die Brust)
+      cam.position.copy(base).add(this.camOff); cam.position.x += Math.sin(this.yaw) * 0.07 * down; cam.position.z += Math.cos(this.yaw) * 0.07 * down;
+      cam.rotation.set(this.pitch, this.yaw + Math.PI, this.roll, "YXZ"); cam.updateMatrixWorld();
     } else this.deathCam(dt);
     const sp = Math.hypot(mv.vel.x, mv.vel.z), fovKick = (md === "slide" ? 6 : 0) + clamp((sp - TUNE.run) / (TUNE.sprint - TUNE.run), 0, 1) * 4 + (md === "wallrun" ? 3 : 0);
     this.fovK = damp(this.fovK, fovKick, 6, dt);
     const hf = this.S.fov + this.fovK, zoom = 1 + (S.w.zoom - 1) * this.adsK, vf = 2 * Math.atan(Math.tan(hf * DEG / 2) / Math.max(0.5, cam.aspect)) / DEG / zoom;
     if (Math.abs(cam.fov - vf) > 0.01) { cam.fov = vf; cam.updateProjectionMatrix(); }
-    this.vmUpdate(dt, sp);
+    if (this.alive) this.vmUpdate(dt, sp);
     this.engine.focus(mv.pos);
     // andere
     this.bots.forEach((b) => b.update(dt, this.botsMove));
@@ -502,38 +509,45 @@ export class Play {
     cam.position.lerp(base.clone().add(new THREE.Vector3(Math.sin(this.yaw) * -2.2, 0, Math.cos(this.yaw) * -2.2)), 1 - Math.exp(-3 * dt));
     if (a && a.alive) cam.lookAt(a.pos.x, a.pos.y + 1.2, a.pos.z); else cam.lookAt(mv.pos.x, mv.pos.y + 0.6, mv.pos.z);
   }
-  // Waffe vor der Kamera: Hüfte ↔ Visier, Wippen, Nachschwingen, Rückstoß, Nachladen, Sprint, Wechsel, an Wänden zurückziehen
+  // Haltung der Waffe (Versatz zur Hüft-/Visierhaltung): Wippen, Nachschwingen, Rückstoß, Sprint, Slide, Nachladen, Wechsel.
+  // Die Waffe selbst ist physisch (gunrig.js): Trägheit, Kollision mit der Welt, Schuss aus der Mündung.
   vmUpdate(dt, sp) {
-    const S = this.cur, W = S.w, mv = this.mover, g = this.vm, a = this.adsK, md = mv.mode;
+    const S = this.cur, W = S.w, mv = this.mover, a = this.adsK, md = mv.mode;
     this.bobT = (this.bobT || 0) + dt * (mv.grounded && md === "normal" ? sp * 1.25 : 0);
     const bob = mv.grounded && md === "normal" ? clamp(sp / 8, 0, 1.2) * (1 - a * 0.85) : 0;
-    const sightY = W.cls === "smg" ? 0.101 : 0.092;
-    const hip = new THREE.Vector3(0.17, -0.2, -0.5), adsP = new THREE.Vector3(0, -sightY, W.cls === "smg" ? -0.27 : -0.33);
-    const p = hip.clone().lerp(adsP, a * a * (3 - 2 * a));
+    const p = new THREE.Vector3();
     p.x += Math.sin(this.bobT) * 0.012 * bob; p.y += Math.abs(Math.cos(this.bobT)) * 0.012 * bob;
     this.swayX = (this.swayX || 0) * Math.exp(-10 * dt); this.swayY = (this.swayY || 0) * Math.exp(-10 * dt);
     p.x -= clamp(this.swayX, -0.05, 0.05) * (1 - a * 0.8); p.y += clamp(this.swayY, -0.05, 0.05) * (1 - a * 0.8);
-    this.kickT = Math.max(0, (this.kickT || 0) - dt * 14); p.z += this.kickT * 0.04 * (W.cls === "smg" ? 0.8 : 1.2);
+    this.kickT = Math.max(0, (this.kickT || 0) - dt * 14); const kick = this.kickT * 0.04 * (W.cls === "smg" ? 0.8 : 1.2);
     let rx = this.kickT * 0.08, ry = 0, rz = 0;
-    // Sprint, Slide, Wallrun, Klettern
     const sprint = this.inp.sprint && mv.grounded && sp > TUNE.run * 0.9 ? 1 : 0; this.sprK = damp(this.sprK || 0, sprint, 10, dt);
     rx -= this.sprK * 0.35; ry += this.sprK * 0.6; p.x -= this.sprK * 0.05; p.y -= this.sprK * 0.03;
-    this.slK = damp(this.slK || 0, md === "slide" ? 1 : 0, 10, dt); rz += this.slK * 0.25;
-    const busy = md === "hang" || md === "vault" || md === "climb"; this.busyK = damp(this.busyK || 0, busy ? 1 : 0, 12, dt); p.y -= this.busyK * 0.35; rx -= this.busyK * 0.6;
-    // Nachladen / Wechsel
+    this.slK = damp(this.slK || 0, md === "slide" ? 1 : 0, 10, dt); rz += this.slK * 0.25; p.x += this.slK * 0.04; p.y += this.slK * 0.03;   // Slide: Waffe etwas zur Seite, Beine frei
+    // Steil nach unten schauen: Waffe bleibt vor der Brust (zeigt nicht auf die Füße), damit man Körper und Füße sieht
+    const lookDown = Math.max(0, -this.pitch - 0.7); rx += lookDown * 0.85; p.z += lookDown * 0.06;
     if (this.reloadT > 0) { const k = 1 - this.reloadT / Math.max(0.01, this.reloadDur), d = Math.sin(Math.PI * k); p.y -= d * 0.08; rx -= d * 0.5; rz += d * 0.35; }
     if (this.swapT > 0) { const d = this.swapT / Math.max(0.01, S.D.swap); p.y -= d * 0.3; rx -= d * 0.8; }
-    // Wand vor der Nase: Waffe zurückziehen
-    const cam = this.engine.camera, o = cam.getWorldPosition(new THREE.Vector3()), dir = cam.getWorldDirection(new THREE.Vector3());
-    if (!this.wallT || this.time - this.wallT > 0.05) { this.wallT = this.time; const h = this.world.ray(o, dir, 0.9, false); this.wallD = h ? h.distance : 0.9; }
-    const near = clamp(1 - (this.wallD - 0.35) / 0.4, 0, 1); this.nearK = damp(this.nearK || 0, near, 12, dt); p.z += this.nearK * 0.16; rx += this.nearK * 0.5;
-    g.position.copy(p); g.rotation.set(rx, ry, rz);
+    // Punkt unter dem Fadenkreuz (Welt und Spieler), darauf wird der Lauf eingeschossen
+    const cam = this.engine.camera, co = cam.position, cd = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch));
+    const wh = this.world.ray(co, cd, 80, false); let cdist = wh ? wh.distance : 80;
+    const tst = (av) => { if (av && av.alive && av.visible) { const h = av.hitTest(co, cd, cdist); if (h && h.t < cdist) cdist = h.t; } };
+    this.avatars.forEach((A) => tst(A.av)); this.bots.forEach((b) => tst(b.av));
+    const conv = co.clone().addScaledVector(cd, clamp(cdist, 3, 80));
+    this.me.updateGun(dt, co, this.yaw, this.pitch, a, { pos: p, rot: [rx, ry, rz], kick: kick, stiff: clamp(W.handling / 100, 0, 1), conv: conv }, false);
   }
   hud(dt, sp) {
     const S = this.cur, D = S.D;
     // Fadenkreuz: Abstand nach Streuung
     const cam = this.engine.camera, px = Math.tan(this.spread() * DEG) / Math.tan(cam.fov * DEG / 2) * (this.cv.clientHeight / 2), gap = clamp(px, 3, 120);
     const xh = this.$("#rv-xh"); xh.style.setProperty("--g", gap.toFixed(1) + "px"); xh.style.opacity = this.alive ? (1 - this.adsK * 0.9) : 0;
+    // Laufpunkt: wohin der Lauf gerade wirklich zeigt (Trägheit, Wand, Rückstoß)
+    const bd = this.$("#rv-bd"), G = this.me.gun;
+    if (this.alive && G && G.visible) {
+      const P = this.me.rig.aimPoint(120).project(cam), ok = P.z < 1 && Math.abs(P.x) < 1.05 && Math.abs(P.y) < 1.05;
+      bd.style.opacity = ok ? 1 : 0; if (ok) bd.style.transform = "translate(" + ((P.x * 0.5 + 0.5) * this.cv.clientWidth).toFixed(1) + "px," + ((-P.y * 0.5 + 0.5) * this.cv.clientHeight).toFixed(1) + "px)";
+      bd.classList.toggle("rv-blk", this.me.rig.block > 0.15);
+    } else bd.style.opacity = 0;
     this.$("#rv-hpi").style.width = clamp(this.hp, 0, 100) + "%"; this.$("#rv-hpn").textContent = Math.ceil(this.hp);
     this.$("#rv-hpi").style.background = this.hp > 50 ? "#ECEAE4" : this.hp > 25 ? "#E8C547" : "#ED6A5E";
     this.$("#rv-wn").textContent = S.w.name; this.$("#rv-am").textContent = S.mag; this.$("#rv-res").textContent = "/ " + S.res;
@@ -561,7 +575,7 @@ export class Play {
     cv.removeEventListener("wheel", this.h.wheel); cv.removeEventListener("contextmenu", this.h.ctx);
     window.removeEventListener("keyup", this.h.kup); document.removeEventListener("pointerlockchange", this.h.lock); window.removeEventListener("blur", this.h.blur);
     if (document.exitPointerLock && this.locked()) document.exitPointerLock();
-    this.engine.camera.remove(this.vm); this.vm.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+    this.me.dispose();
     this.bots.forEach((b) => b.dispose()); this.avatars.forEach((A) => A.av.dispose()); this.avatars.clear();
     this.fx.forEach((F) => { this.engine.scene.remove(F.o); F.o.geometry.dispose(); F.o.material.dispose(); });
     if (this.net && this.o.closeNet !== false) { this.net.close(); }

@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { Runner } from "riv/runner.js";
 import { buildModel } from "riv/weapons.js";
+import { GunRig, rigOf } from "riv/gunrig.js";
 import { clamp } from "riv/core.js";
 
 export const MODES = ["idle", "run", "crouch", "air", "slide", "wallrun", "climb", "hang", "vault", "pullup", "roll", "stun", "getup", "impact", "broken"];
@@ -30,7 +31,7 @@ export function unpackAnim(a) {
   return s;
 }
 
-const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion();
+const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _a = new THREE.Vector3(), _c = new THREE.Vector3();
 function nameSprite(name, col) {
   const c = document.createElement("canvas"); c.width = 256; c.height = 64; const g = c.getContext("2d");
   g.font = "700 30px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
@@ -55,50 +56,69 @@ function rayCapsule(o, d, a, b, r) {
 }
 function raySphere(o, d, c, r) { const oc = _v.copy(o).sub(c), b = oc.dot(d), cc = oc.dot(oc) - r * r, h = b * b - cc; if (h < 0) return -1; const t = -b - Math.sqrt(h); return t > 0 ? t : -1; }
 
+let INVIS = null;
 export class Avatar {
   constructor(scene, world, o) {
-    this.id = o.id; this.name = o.name || "?"; this.color = o.color || "#E8622C"; this.scene = scene;
+    this.id = o.id; this.name = o.name || "?"; this.color = o.color || "#E8622C"; this.scene = scene; this.world = world;
     this.runner = new Runner(scene, this.color); this.runner.world = world;
     this.runner.root.traverse((x) => { x.userData.noProbe = true; });
     this.runner.root.userData.noProbe = true;
+    this.rig = new GunRig(world); this.busyK = 0; this.adsK = 0; this.visible = true;
     this.gun = null; this.setWeapon(o.weapon || null);
     this.label = o.label === false ? null : nameSprite(this.name, this.color); if (this.label) scene.add(this.label);
     this.pos = new THREE.Vector3(); this.yaw = 0; this.aimYaw = 0; this.pitch = 0; this.flashT = 0; this.alive = true; this.s = { mode: "idle", speed: 0 };
-    this.bones = {};
+    this.bones = {}; this.fp = false; if (o.fp) this.setFP(true);
   }
+  // Waffe hängt seit v0.2 frei in der Welt (gunrig.js), die Hände greifen per IK an Griff und Stütze
   setWeapon(def) {
-    if (this.gun) { this.runner.root.remove(this.gun); this.gun.traverse((x) => { if (x.geometry) x.geometry.dispose(); }); this.gun = null; }
-    this.wdef = def; if (!def) return;
-    this.gun = buildModel(def); this.gun.scale.setScalar(1.0); this.runner.root.add(this.gun);
+    if (this.gun) { this.scene.remove(this.gun); this.gun.traverse((x) => { if (x.geometry && !x.userData.shared) x.geometry.dispose(); }); this.gun = null; }
+    this.wdef = def; this.rigD = def ? rigOf(def) : null; this.rig.reset(); if (!def) return;
+    this.gun = buildModel(def); this.gun.userData.noProbe = true; this.gun.traverse((x) => { x.userData.noProbe = true; }); this.scene.add(this.gun); this.gun.visible = this.visible;
   }
-  setVisible(v) { this.runner.setVisible(v); if (this.label) this.label.visible = v; }
+  // Ego-Ansicht: Kopf und Hals für die Kamera unsichtbar (schreibt weder Farbe noch Tiefe), der Schatten bleibt
+  setFP(on) {
+    this.fp = !!on;
+    ["Head", "Neck"].forEach((n) => this.runner.b[n].children.forEach((m) => {
+      if (!m.isMesh) return; if (!m.userData.mat0) m.userData.mat0 = m.material;
+      m.material = on ? (INVIS || (INVIS = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }))) : m.userData.mat0;
+    }));
+  }
+  setVisible(v) { this.visible = v; this.runner.setVisible(v); if (this.label) this.label.visible = v; if (this.gun) this.gun.visible = v; }
+  // Augenpunkt aus dem Kopf-Knochen (vor die Stirn, in Blickrichtung)
+  eyePos(aimYaw, out) {
+    const h = this.runner.b.Head; out = out || new THREE.Vector3();
+    h.getWorldPosition(out); out.addScaledVector(_w.set(0, 1, 0).applyQuaternion(h.getWorldQuaternion(_q)), 0.11);
+    out.x += Math.sin(aimYaw) * 0.09; out.z += Math.cos(aimYaw) * 0.09; out.y += 0.02; return out;
+  }
   // pos = Füße, bodyYaw = Hüfte (Bewegung), aimYaw/pitch = Blick, s = Animationszustand
-  update(dt, pos, bodyYaw, aimYaw, pitch, s, ads) {
-    this.pos.copy(pos); this.yaw = bodyYaw; this.aimYaw = aimYaw; this.pitch = pitch; this.s = s;
-    const R = this.runner;
-    R.place(pos, bodyYaw); R.update(dt, s);
-    R.root.updateMatrixWorld(true);
-    // Waffe vor der Brust in Blickrichtung, Hände per IK an Griff und Vorderschaft (nicht beim Klettern/Hängen)
+  update(dt, pos, bodyYaw, aimYaw, pitch, s, ads, o) {
+    this.updateBody(dt, pos, bodyYaw, s);
+    this.updateGun(dt, (o && o.eye) || this.eyePos(aimYaw), aimYaw, pitch, ads ? 1 : 0, o && o.pose, !(o && o.adsK != null));
+  }
+  updateBody(dt, pos, bodyYaw, s) {
+    this.pos.copy(pos); this.yaw = bodyYaw; this.s = s;
+    const R = this.runner; R.place(pos, bodyYaw); R.update(dt, s); R.root.updateMatrixWorld(true);
     const busy = s.mode === "hang" || s.mode === "vault" || s.mode === "pullup" || s.mode === "climb" || s.mode === "broken";
-    if (this.gun) {
-      this.gun.visible = !busy;
-      if (!busy) {
-        const chest = R.b.Chest.getWorldPosition(new THREE.Vector3()), f = new THREE.Vector3(Math.sin(aimYaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(aimYaw) * Math.cos(pitch));
-        const right = new THREE.Vector3(-Math.cos(aimYaw), 0, Math.sin(aimYaw));
-        const gp = chest.clone().addScaledVector(f, ads ? 0.42 : 0.36).addScaledVector(right, ads ? 0.02 : 0.08); gp.y += ads ? 0.18 : 0.06;
-        // in lokale Koordinaten der Wurzel
-        const inv = new THREE.Matrix4().copy(R.root.matrixWorld).invert(), lp = gp.clone().applyMatrix4(inv);
-        this.gun.position.copy(lp);
-        const lookQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, aimYaw + Math.PI, 0, "YXZ")), rootQ = R.root.getWorldQuaternion(new THREE.Quaternion()).invert();
-        this.gun.quaternion.copy(rootQ.multiply(lookQ));
-        this.gun.updateMatrixWorld(true);
-        const grip = new THREE.Vector3(0, -0.02, 0.0).applyMatrix4(this.gun.matrixWorld), fore = new THREE.Vector3(0, 0.0, this.wdef && this.wdef.cls === "smg" ? -0.2 : 0.02).applyMatrix4(this.gun.matrixWorld);
-        const pole = new THREE.Vector3(0, -1, 0).addScaledVector(right, 0.6);
-        R.armIK("Right", grip, pole, 1); R.armIK("Left", fore.addScaledVector(right, this.wdef && this.wdef.cls === "smg" ? 0 : -0.02), new THREE.Vector3(0, -1, 0).addScaledVector(right, -0.6), 1);
-      }
-    }
+    this.busyK += ((busy ? 1 : 0) - this.busyK) * (1 - Math.exp(-(busy ? 22 : 16) * Math.min(dt, 0.05)));
     if (this.label) { const h = R.b.Head.getWorldPosition(_v); this.label.position.set(h.x, h.y + 0.42, h.z); }
     if (this.flashT > 0) { this.flashT -= dt; const k = Math.max(0, this.flashT / 0.12); R.mat.emissive.setRGB(k * 0.9, k * 0.25, k * 0.1); }
+  }
+  // Waffe physisch führen (Trägheit, Kollision), danach Hände an Griff und Stütze. adsSmooth: Ziel-Wert glätten (andere Spieler)
+  updateGun(dt, eye, aimYaw, pitch, ads, pose, adsSmooth) {
+    this.aimYaw = aimYaw; this.pitch = pitch;
+    if (!this.gun) return;
+    this.adsK = adsSmooth ? this.adsK + (ads - this.adsK) * (1 - Math.exp(-12 * Math.min(dt, 0.05))) : ads;
+    const b = this.busyK, P = pose ? Object.assign({}, pose) : {};
+    // Klettern/Hängen: Waffe nach unten weg (Hände am Rand), danach schnell wieder hoch
+    if (b > 0.001) { P.pos = (P.pos ? P.pos.clone() : new THREE.Vector3()).add(_c.set(0.05 * b, -0.42 * b, 0.12 * b)); const r = P.rot || [0, 0, 0]; P.rot = [r[0] - 1.0 * b, r[1] + 0.5 * b, r[2]]; }
+    this.rig.update(dt, eye, aimYaw, pitch, this.adsK, this.rigD, P);
+    this.rig.place(this.gun); this.gun.visible = this.visible && b < 0.9; this.gun.updateMatrixWorld(true);
+    if (b < 0.6 && this.visible) {
+      const R = this.runner, w = 1 - b / 0.6, right = _a.set(-Math.cos(aimYaw), 0, Math.sin(aimYaw));
+      const grip = new THREE.Vector3(0, -0.035, 0.02).applyMatrix4(this.gun.matrixWorld);
+      R.armIK("Right", grip, new THREE.Vector3(0, -1, 0).addScaledVector(right, 0.6), w);
+      if (this.rigD.fore) { const fore = this.rigD.fore.clone().applyMatrix4(this.gun.matrixWorld); R.armIK("Left", fore, new THREE.Vector3(0, -1, 0).addScaledVector(right, -0.6), w); }
+    }
   }
   hitFlash() { this.flashT = 0.12; }
   // Treffer: Kopf (Kugel), Rumpf, Beine, Arme (Kapseln) aus den Knochen der aktuellen Haltung. Gibt { t, head } oder null.
@@ -117,7 +137,7 @@ export class Avatar {
   }
   headPos() { return this.runner.b.Head.getWorldPosition(new THREE.Vector3()); }
   dispose() {
-    this.scene.remove(this.runner.root);
+    this.scene.remove(this.runner.root); if (this.gun) this.scene.remove(this.gun);
     this.runner.root.traverse((x) => { if (x.geometry) x.geometry.dispose(); });
     this.runner.mat.dispose(); this.runner.dark.dispose();
     if (this.label) { this.scene.remove(this.label); this.label.material.map.dispose(); this.label.material.dispose(); }

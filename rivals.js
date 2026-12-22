@@ -13,6 +13,7 @@
     "world.js",    // Map: Formen, Kollision, Spawns, Lichter, Volumen, Sonden, gebackenes Licht
     "runner.js",   // Test-Dummy (aus PolyRunner): Skelett + Animation
     "move.js",     // Bewegung (aus PolyRunner, für den Shooter umgebaut)
+    "gunrig.js",   // physische Waffe: Trägheit, Kollision, Mündung und Lauf (seit v0.2)
     "weapons.js",  // Waffen: Stats, Modelle, Sounds
     "avatar.js",   // sichtbare Spielfigur mit Waffe und Trefferzonen
     "match.js",    // Regeln: Free for All

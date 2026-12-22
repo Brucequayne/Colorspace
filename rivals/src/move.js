@@ -42,7 +42,9 @@ export const TUNE = {
   // 2. Stufe Sprungkraft × chain2, 3. Stufe × chain3, dazu je Stufe chainFwd mehr Tempo nach vorn
   chain2: 1.2, chain3: 1.4, chainFwd: 0.6,
   // Flug-Slide (seit v0.26): Q/E bis airSlideWin s nach dem Absprung, direkt danach bis airSlide mehr Tempo (später weniger), Landung ohne Abrollen
-  airSlide: 0.32, airSlideWin: 0.45
+  airSlide: 0.32, airSlideWin: 0.45,
+  // The Rivals v0.2: Klettern ~30 % schneller (Zeitfaktor in den Kletter-Zuständen)
+  climbK: 1.3
 };
 export const TUNE_DEF = Object.assign({}, TUNE);
 // Welt im Maßstab der Bewegung: Die Bewegung rechnet in 1,8-m-Einheiten, die Figur ist k-mal so groß (k = Größe / 1,8).
@@ -188,7 +190,8 @@ export class Mover {
     if (inp.slide) this.slideBuf = { side: "L", t: 0 };
     if (inp.both) this.bothBuf = 0.3;
     this.acc += dt; let n = 0;
-    while (this.acc >= STEP && n < 12) { this.prev.copy(this.pos); this.step(STEP, inp); this.acc -= STEP; n++; inp.jump = false; inp.crouch = false; inp.slide = null; }
+    // Klettern, Hängen, Hochziehen, Flanke laufen um climbK schneller ab (gleiche Bahn, kürzere Zeit → Waffe schneller wieder bereit)
+    while (this.acc >= STEP && n < 12) { this.prev.copy(this.pos); const m = this.mode; this.step(m === "hang" || m === "vault" || m === "climb" || m === "pullup" ? STEP * TUNE.climbK : STEP, inp); this.acc -= STEP; n++; inp.jump = false; inp.crouch = false; inp.slide = null; }
     if (n >= 12) this.acc = 0;
     // Anzeige zwischen den Physik-Schritten glätten, Stufen weich ausgleichen
     if (this.prev.distanceToSquared(this.pos) > 4) this.prev.copy(this.pos);

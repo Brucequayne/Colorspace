@@ -24,8 +24,9 @@ PolyRunner bleibt unverändert). Style-Editor aus Euro Flight Simulator, Distanz
 | `bake.js` | Licht backen: Raytracing auf allen Kernen (Web Worker), BVH, direktes Licht + Abpraller (Farbbluten), Himmels-Verdeckung, Volumen-Licht. Qualität `BAKE_Q` (Vorschau, Mittel, Hoch) |
 | `runner.js` | Test-Dummy aus PolyRunner (Skelett + Low-Poly-Körper, prozedurale Animation) |
 | `move.js` | Bewegung (feste 120 Schritte/s), alle Zahlen in `TUNE`. `canClimb` (Einhandwaffe), `speedK` (Mobilität) |
+| `gunrig.js` | Physische Waffe (seit v0.2): Haltung vor der Kamera (Hüfte/Visier), Trägheit (Drehfeder, Steifigkeit = Handhabung), Kollision 30×/s (Lauf vom Körper bis zur Mündung: erst zurückziehen, dann abknicken hoch/seitlich/runter, danach wieder gerade), Einschießen auf den Punkt unter dem Fadenkreuz, Mündung + Schuss-Start auf der Laufachse. `rigOf(w)` = Kennpunkte einer Waffe |
 | `weapons.js` | Waffen: `BASE_WEAPONS` (Pistole, MP), `derive()` = 4 Hauptwerte → Spielwerte, Schaden mit Abfall, Sprühmuster, Platzhalter-Modelle, Sounds (WebAudio, synthetisch) |
-| `avatar.js` | Andere Spieler: Dummy + Waffe in der Hand, Namensschild, Treffer-Prüfung (Kopf-Kugel + Körper-Kapseln an den Knochen) |
+| `avatar.js` | Spielfiguren (auch die eigene, seit v0.2 sichtbar; Kopf in der Ego-Ansicht nur für die Kamera ausgeblendet): Dummy + physische Waffe (GunRig), Hände per IK an Griff und Stütze, Namensschild, Treffer-Prüfung (Kopf-Kugel + Körper-Kapseln an den Knochen) |
 | `match.js` | Spielmodi (`MODES`, bisher nur `ffa`), FFA-Regeln: 100 LP, Respawn 3 s, Regeneration nach 5 s, Punkte-/Zeitlimit, Spawn mit größtem Abstand |
 | `net.js` | Online: WebRTC-Datenkanäle, Vermittlung über den PeerJS-Server (`NET`), Einladungscode, Host + Gäste (Stern) |
 | `play.js` | Spielen (Training, Online, Test aus dem Editor): Ego-Kamera, Viewmodel, HUD, Schießen (Hitscan), Bots, Pause, Aufnahme fürs Replay |
@@ -34,7 +35,7 @@ PolyRunner bleibt unverändert). Style-Editor aus Euro Flight Simulator, Distanz
 | `stilstd.js` | Standard-Look (`STD_STYLE`, Version `STD_STYLE_VER`) |
 | `maps.js` | Eingebaute Maps (`MAPS`): Testarena. Geladen wird `rivals/maps/Testarena.json` (Licht vorgebacken, Qualität Mittel); fehlt die Datei, baut `testArena()` sie aus Code (ohne Bake). Neue Map: Datei aus dem Editor exportieren, nach `rivals/maps/` legen, Eintrag in `MAPS` |
 | `menu.js` | Hauptmenü: Spielen (Modus → FFA → Lobby), Loadout, Training, Einstellungen, versteckter Reiter oben rechts (Code 282828): Map-Editor, Waffen-Editor, Replay-Editor |
-| `weaponed.js` | Waffen-Editor: Mobilität, Präzision, Kontrolle, Handhabung + Grundwerte, abgeleitete Werte, Schadens-Kurve, Export/Import |
+| `weaponed.js` | Waffen-Editor: Mobilität, Präzision, Kontrolle, Handhabung + Grundwerte, abgeleitete Werte, Schadens-Kurve, Export/Import. Bereich „Modell & Lauf“: GLB importieren, Lauf-Säule, Griff, Stütze, Visier (Gizmo) |
 | `gizmo.js` | Gizmo (TransformControls) für Formen und Objekte: Verschieben, Drehen, Skalieren |
 | `editor.js` | Map-Editor: Bauen/Ziehen (wie PolyRunner), Malen, Gelände, Böden, Spawns, Lichter, Volumen, Sonden, Himmel, Backen, Datei, Test |
 | `main.js` | Hülle: Zustände `menu`, `play`, `editor`, `weaponed`, `replay`, Schleife, CSS |
@@ -54,6 +55,7 @@ Sprung), linke Maus schießen, rechte Maus zielen, R nachladen, 1/2/Q/Mausrad Wa
 - **Zweihandwaffen** (`oneHand: false`, z. B. Sturmgewehr): `canClimb = false` → kein Wand-Hochlaufen, kein Hängen, nur Kanten bis 1 m.
   Wallrun und Slide gehen weiter.
 - Fallschaden ist aus (`safe`/`stumble`/`deadly` = 999).
+- Klettern, Hängen, Hochziehen, Flanke laufen `climbK`-mal schneller (1,3 = 30 %): gleiche Bahn, Zeit gestaucht.
 
 ## Map-Format (.json)
 
@@ -105,17 +107,22 @@ bake: { v: 1, at, q, D, aw, ah, k, png,               // Atlas aw × ah, D Texel
 { id, name, cls, slot: "primary"|"secondary", oneHand, mode: "semi"|"auto", dmg, head, rpm, mag, reserve, reload,
   near, far, minDmg,                          // voller Schaden bis near m, ab far m nur noch minDmg %
   mobility, precision, control, handling,     // vier Hauptwerte 1–100
-  zoom, tracer, color, accent, model?, sounds? }   // model/sounds: für Noahs Modelle und Sounds vorgesehen
+  zoom, tracer, color, accent,
+  glb?, glbName?,                             // eigenes Modell (GLB als Base64), sonst Platzhalter nach cls
+  rig?: { s, b0, b1, up, g, f, v, noFore?,    // im Modell-Raum: Maßstab, Lauf hinten/Mündung, Oberseite, Griff, Stütze, Visier
+          d: { mz, sv, fz, back } } }         // dieselben Punkte im Waffen-Raum (Griff = 0, Lauf −Z, oben +Y, Meter), back = Schaftlänge
 ```
 
 - Mobilität: Lauftempo mit der Waffe (100 = wie ohne Waffe, 1 = sehr langsam; `moveK = 0,3 + 0,7 · m`), auch beim Zielen.
 - Präzision: Streuung aus der Hüfte und im Visier bei Einzelschüssen.
 - Kontrolle: Rückstoß, Verziehen zur Seite, Aufblühen der Streuung im Dauerfeuer, Rückkehr.
-- Handhabung: Zeit ins Visier, Nachladen, Waffenwechsel, Schießen nach dem Sprint.
+- Handhabung: Zeit ins Visier, Nachladen, Waffenwechsel, Schießen nach dem Sprint, dazu wie straff die Waffe dem Blick folgt (Trägheit).
+- Waffen liegen seit v0.2 in IndexedDB (wegen der Modelle). Online schickt jeder Spieler seine Waffen (mit Modell) einmal an alle (`w`, Nachfrage `wq`).
 
 ## Bekannte Grenzen
 
 - Modelle und Sounds sind Platzhalter (kommen von Noah). Keine Vegetation.
 - Flächenlicht in der Echtzeit-Vorschau nur angenähert (Scheinwerfer), gebacken korrekt.
 - Formen skalieren verwirft ihre gemalte Textur.
+- Die Waffen-Kollision prüft die Laufachse (ein Strahl), nicht jede Kante des Modells. Andere Spieler zeigen die Waffen-Haltung aus Blick + eigener Kollisionsrechnung.
 - Ohne TURN-Server klappt Online in manchen Netzen nicht.

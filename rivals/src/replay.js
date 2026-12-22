@@ -138,12 +138,13 @@ export class Replay {
   fxClear() { this.fx.forEach((F) => { this.engine.scene.remove(F.o); F.o.geometry.dispose(); F.o.material.dispose(); }); this.fx = []; }
   camera(dt) {
     const cam = this.engine.camera, A = this.av.get(this.sel), st = A && A._st, k = this.keys;
+    this.av.forEach((a) => { const fp = a === A && this.cam === "ego"; if (a.fp !== fp) a.setFP(fp); });   // Ego-Kamera: Kopf der Figur ausblenden
     if (this.cam === "free" || !st) {
       const F = this.free, f = new THREE.Vector3(Math.sin(F.yaw) * Math.cos(F.pitch), Math.sin(F.pitch), Math.cos(F.yaw) * Math.cos(F.pitch)), r = new THREE.Vector3(-Math.cos(F.yaw), 0, Math.sin(F.yaw)), sp = (k.ShiftLeft || k.ShiftRight ? 18 : 6) * dt;
       if (k.KeyW) F.p.addScaledVector(f, sp); if (k.KeyS) F.p.addScaledVector(f, -sp); if (k.KeyD) F.p.addScaledVector(r, sp); if (k.KeyA) F.p.addScaledVector(r, -sp); if (k.KeyE) F.p.y += sp; if (k.KeyQ) F.p.y -= sp;
       cam.position.copy(F.p); cam.rotation.set(F.pitch, F.yaw + Math.PI, 0, "YXZ");
     } else if (this.cam === "ego") {
-      cam.position.set(st.p.x, st.p.y + (st.low ? 0.85 : 1.62), st.p.z); cam.rotation.set(st.pitch, st.yaw + Math.PI, 0, "YXZ");
+      A.eyePos(st.yaw, cam.position); cam.rotation.set(st.pitch, st.yaw + Math.PI, 0, "YXZ");
     } else {
       const back = new THREE.Vector3(-Math.sin(st.yaw), 0, -Math.cos(st.yaw)), tgt = st.p.clone(); tgt.y += 1.5;
       const want = tgt.clone().addScaledVector(back, 3.4); want.y += 0.6;

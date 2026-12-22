@@ -7,7 +7,9 @@
 // Dazu Grundwerte: Schaden, Kopf-Faktor, Feuerrate, Magazin, Reserve, Nachladezeit, Reichweite mit Abfall, Feuermodus, Einhand (= volles Klettern).
 // Modelle und Sounds sind Platzhalter, bis Noahs Modelle und Sounds kommen (def.model / def.sounds sind dafür vorgesehen).
 import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { store, KEYS, clamp, lerp } from "riv/core.js";
+import { rigOf } from "riv/gunrig.js";
 
 export const WEAPON_FORMAT = "rivals-weapon";
 export const BASE_WEAPONS = [
@@ -23,8 +25,10 @@ export const STATS = [
   { k: "handling", de: "Handhabung", en: "Handling", hint: ["Zeit ins Visier, Nachladen, Waffenwechsel, Schießen nach dem Sprint", "Time to aim down sights, reload, weapon swap, firing after sprinting"] }
 ];
 
+let _wRaw = null, _wSaved = null;   // Waffen mit GLB können groß sein: nur neu einlesen, wenn sich der Speicher geändert hat
 export function weaponList() {
-  const saved = store.get(KEYS.weapons, null), out = BASE_WEAPONS.map((w) => Object.assign({}, w));
+  const raw = store.raw(KEYS.weapons); if (raw !== _wRaw) { _wRaw = raw; try { _wSaved = raw ? JSON.parse(raw) : null; } catch (e) { _wSaved = null; } }
+  const saved = _wSaved, out = BASE_WEAPONS.map((w) => Object.assign({}, w));
   if (saved && Array.isArray(saved.list)) saved.list.forEach((w) => { if (!w || !w.id) return; const i = out.findIndex((x) => x.id === w.id); const nw = Object.assign({}, i >= 0 ? out[i] : BASE_WEAPONS[0], w); if (i >= 0) out[i] = nw; else out.push(nw); });
   return out;
 }
@@ -56,10 +60,39 @@ export function sprayAt(i) { return [Math.sin(i * 0.9) * 0.6 + Math.sin(i * 0.37
 const MATS = {};
 function mat(hex, rough, metal) { const k = hex + rough + metal; return MATS[k] || (MATS[k] = new THREE.MeshStandardMaterial({ color: new THREE.Color(hex), roughness: rough, metalness: metal, flatShading: true })); }
 function box(g, w, h, d, x, y, z, m, rx) { const me = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); me.position.set(x, y, z); if (rx) me.rotation.x = rx; g.add(me); return me; }
+// ---------- GLB-Modelle (seit v0.2, aus dem Waffen-Editor): einmal einlesen, danach Kopien ----------
+const GLB = new Map();
+export function b64ToBuf(b64) { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; }
+export function bufToB64(buf) { const u = new Uint8Array(buf); let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
+export function parseGLB(b64) {
+  const key = b64.length + ":" + b64.slice(0, 64) + b64.slice(-64);
+  if (!GLB.has(key)) GLB.set(key, new Promise((res) => { try { new GLTFLoader().parse(b64ToBuf(b64), "", (g) => res(g.scene), () => res(null)); } catch (e) { res(null); } }));
+  return GLB.get(key);
+}
+// Modell-Raum → Waffen-Raum: Lauf (b0 → b1) wird −Z, "oben" wird +Y, Griff g wird Ursprung, Maßstab s
+export function rigMatrix(r) {
+  const b0 = new THREE.Vector3().fromArray(r.b0), b1 = new THREE.Vector3().fromArray(r.b1), up = new THREE.Vector3().fromArray(r.up || [0, 1, 0]), g = new THREE.Vector3().fromArray(r.g || r.b0);
+  const f = b1.clone().sub(b0); if (f.lengthSq() < 1e-10) f.set(0, 0, -1); f.normalize();
+  const Z = f.clone().negate(), Yv = up.clone().addScaledVector(f, -up.dot(f)); if (Yv.lengthSq() < 1e-8) Yv.set(0, 1, 0).addScaledVector(f, -f.y); Yv.normalize();
+  const Xv = new THREE.Vector3().crossVectors(Yv, Z).normalize();
+  const R = new THREE.Matrix4().makeBasis(Xv, Yv, Z).transpose();
+  return new THREE.Matrix4().makeScale(r.s || 1, r.s || 1, r.s || 1).multiply(R).multiply(new THREE.Matrix4().makeTranslation(-g.x, -g.y, -g.z));
+}
+function glbModel(w, g) {
+  const M = rigMatrix(w.rig);
+  parseGLB(w.glb).then((scene) => {
+    if (!scene) return;
+    const m = scene.clone(true), wrap = new THREE.Group(); wrap.matrixAutoUpdate = false; wrap.matrix.copy(M); wrap.add(m);
+    m.traverse((o) => { o.userData.shared = true; if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; o.userData.noProbe = true; } });
+    if (g.userData.fp) wrap.traverse((o) => { o.layers.mask = g.userData.fp; });
+    g.add(wrap); g.userData.glb = wrap;
+  });
+}
 export function buildModel(w) {
   const g = new THREE.Group(), body = mat(w.color || "#2B2D31", 0.55, 0.35), acc = mat(w.accent || "#8A8F98", 0.45, 0.5), grip = mat("#1B1C1F", 0.8, 0);
   const muzzle = new THREE.Object3D();
-  if (w.cls === "smg") {
+  if (w.glb && w.rig && w.rig.d) { glbModel(w, g); muzzle.position.copy(rigOf(w).muzzle); }
+  else if (w.cls === "smg") {
     box(g, 0.055, 0.075, 0.34, 0, 0.055, -0.13, body);          // Gehäuse
     box(g, 0.035, 0.035, 0.12, 0, 0.06, -0.36, acc);            // Lauf
     box(g, 0.04, 0.12, 0.045, 0, -0.035, 0.0, grip, 0.25);      // Griff
@@ -81,7 +114,8 @@ export function buildModel(w) {
   const fl = new THREE.Mesh(new THREE.OctahedronGeometry(0.05, 0), new THREE.MeshBasicMaterial({ color: 0xFFD27A, transparent: true, opacity: 0.95, depthWrite: false, fog: false }));
   fl.scale.set(0.8, 0.8, 1.8); fl.visible = false; muzzle.add(fl); g.userData.flash = fl;
   const pl = new THREE.PointLight(0xFFB050, 0, 6, 2); muzzle.add(pl); g.userData.flashLight = pl;
-  g.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+  g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; } });
+  fl.castShadow = false;
   return g;
 }
 

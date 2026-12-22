@@ -56,7 +56,7 @@ const CSS = `
 .rv-mfoot{display:flex;justify-content:space-between;gap:16px;padding:14px max(5vw,250px) 14px 5vw;color:#6E7176;font-size:12px}.rv-mfoot a{color:#A9ACB2;text-decoration:none;font-weight:600}.rv-mfoot a:hover{color:#fff}
 /* Spiel-HUD */
 .rv-hud{position:absolute;inset:0}.rv-hud>*{pointer-events:none}
-.rv-xh{position:absolute;left:50%;top:50%;width:0;height:0;--g:6px}.rv-xh i{position:absolute;background:#fff;box-shadow:0 0 2px rgba(0,0,0,.7)}
+.rv-xh{position:absolute;left:50%;top:50%;width:0;height:0;--g:6px}.rv-bd{position:absolute;left:-4px;top:-4px;width:8px;height:8px;border:1.5px solid rgba(255,255,255,.9);box-shadow:0 0 0 1px rgba(0,0,0,.45);pointer-events:none;opacity:0;transition:border-color .1s}.rv-bd.rv-blk{border-color:#ED6A5E}.rv-xh i{position:absolute;background:#fff;box-shadow:0 0 2px rgba(0,0,0,.7)}
 .rv-xh i:nth-child(1){width:2px;height:8px;left:-1px;top:calc(-1 * var(--g) - 8px)}.rv-xh i:nth-child(2){width:2px;height:8px;left:-1px;top:var(--g)}
 .rv-xh i:nth-child(3){height:2px;width:8px;top:-1px;left:calc(-1 * var(--g) - 8px)}.rv-xh i:nth-child(4){height:2px;width:8px;top:-1px;left:var(--g)}
 .rv-xh b{position:absolute;left:-10px;top:-10px;width:20px;height:20px;opacity:0;transition:opacity .08s;background:linear-gradient(45deg,transparent 45%,#fff 45%,#fff 55%,transparent 55%),linear-gradient(-45deg,transparent 45%,#fff 45%,#fff 55%,transparent 55%)}
