@@ -464,3 +464,10 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **Export:** Maps über 4 MB als `EFMAPGZ1:` + Base64(gzip). Auspacken in Python: `gzip.decompress(base64.b64decode(txt[9:]))`. Der entpackte Inhalt ist das alte JSON-Format.
 - **Neue Hauptkarte einspielen:** entpackten Text mit `gzip -9 -n` nach `maps/MainMap.txt.gz`, `STD_NAME` in `sceneio.js` anpassen. Über 25 MB gepackt: Text teilen, jede Hälfte packen und in `STD_FILE` mit Komma auflisten.
 - **Flugzeug:** `ef-std-7`.
+
+## v0.39.1 (22.12.2026): Ruhige Wolken, 105 % Schub, Raste bei 94 %
+- **Blickstrahlen (`stylepost.js`, HEAD):** `wPos` = Kamera + `vRay(uv)` × Tiefe (`uRayX/Y/Z`, `uNF`), nicht mehr über die umgekehrte Gesamt-Matrix (zu ungenau weit weg vom Mittelpunkt). `isSky` erst ab 0,9999999.
+- **Wolken:** eigene Durchgänge in halber Auflösung (`wolken()`): `WSCHATT` (x Schatten, y Abstand, z Höhennebel mit Muster) und `WOLKEN` (vormultipliziert), beide mit festem 4×4-Versatz (`bayer`), danach `WBLUR` (5×5, Ränder halb = genau ein 4×4-Mittel). Das Muster hebt sich nur auf, wenn Versatz und Mittel zusammenpassen, also beide zusammen ändern. `GRADE` setzt sie mit Abstandsgewicht ein (eigener Abstand des Punkts, nicht `nearUv`, sonst heller Saum an Bergen).
+- **Schub (`flight.js`):** `N1_VOLL` 1,05 nur bei Hebel = 1, `this.n` geht dann leicht über 1. Autopilot nutzt höchstens 99 %. Umkehrschub unverändert.
+- **Raste:** `RASTE` 0,94. `schub(dx, v)` für Tasten, Rad, Gamepad (450 ms Halt, ab Tempo 0,7 Hebelwege/s kein Halt), `raste(v)` beim Ziehen mit der Maus.
+- **Passagiere:** `PAX_START` 85, begrenzt auf `seats`. Testflug aus dem Flugzeug-Creator nimmt die Zahl von dort.

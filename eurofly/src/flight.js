@@ -55,6 +55,8 @@ addTexts({
   fGwLock: L2("Laden und Tanken nur im Stand am Boden.", "Loading and fuelling only when stopped on the ground."), fGwTitle: L2("Gewicht", "Weight"), fCamC: L2("Verfolger", "Chase"), fCamK: L2("Cockpit", "Cockpit"), fN1: L2("N1", "N1"), fVs: L2("V/S", "V/S"), fGs: L2("GS", "GS"), fOvsp: L2("OVERSPEED", "OVERSPEED")
 });
 
+const PAX_START = 85;
+const N1_VOLL = 1.05, RASTE = 0.94;   // v0.39.1: Hebel ganz vorn = N1 105 % (Startleistung), 99 % bleiben 99 %; Raste für die Steigleistung
 const REV_Z = 0.2;   // Schubhebel: unterste 20 % der Schiene = Umkehrschub
 const G = 9.81, FLAP_POS = [0, 0.25, 0.5, 0.75, 1], FLAP_TXT = ["0", "1", "2", "3", "F"], SUB = 8;
 const v3 = () => new THREE.Vector3();
@@ -62,7 +64,7 @@ const v3 = () => new THREE.Vector3();
 export class Flight {
   constructor(app, opts) {
     this.app = app; this.world = app.world; this.eng = app.engine; this.opts = opts || {}; this.inp = app.input;
-    this.d = normPlane(this.opts.planeDef || aktuellesFlugzeug());
+    this.d = normPlane(this.opts.planeDef || aktuellesFlugzeug()); if (!this.opts.planeDef && this.d.seats > 0) this.d.pax = Math.min(PAX_START, this.d.seats);   /* v0.39.1: jeder Flug beginnt mit 85 Passagieren (Testflug aus dem Creator: Zahl von dort), im Flug über ⚖ Gewicht änderbar */
     this.nEng = Math.max(1, anzahlTriebwerke(this.d.mdl));
     const P = flugzeugAusModell(this.d, this.eng.renderer); this.P = P; this.M = P.M; this.eng.scene.add(P.group); this.rec = new Recorder(P.legs.length); this.simT = 0;
     // Rest-Szene: weite Sicht für die 24-km-Fläche, Kamera-Nahbereich größer (Tiefenpuffer)
@@ -154,7 +156,7 @@ export class Flight {
     // Danach bleibt die Umkehr draußen, bis der Hebel wieder auf Leerlauf oder darüber steht. Schub erst bei ganz ausgefahrener Umkehr.
     const revT = Math.max(0.2, d.revTime || 1.8);
     if (this.thr < 0 && (this.revDep > 0 || this.alleRaeder)) this.revDep = Math.min(1, this.revDep + dt / revT); else if (this.thr >= 0) this.revDep = Math.max(0, this.revDep - dt / revT);
-    const want = this.fuel > 0 && !this.crashed ? (this.thr >= 0 ? this.thr * (this.revDep > 0.02 ? 0 : 1) : this.revDep > 0.97 ? -this.thr : 0) : 0;
+    const want = this.fuel > 0 && !this.crashed ? (this.thr >= 0 ? (this.thr > 0.9999 ? (N1_VOLL - idle) / (1 - idle) : this.thr) * (this.revDep > 0.02 ? 0 : 1) : this.revDep > 0.97 ? -this.thr : 0) : 0;
     this.n += clamp(want - this.n, -dt / (d.spool * 0.7), dt / d.spool);
     const thrust = this.fuel > 0 && !this.crashed ? thrMax * (idle + (1 - idle) * this.n) * schubFaktor(A.sigma, M) : 0;   /* dünnere Luft = weniger Schub */
     this.lps = this.fuel > 0 && !this.crashed ? (d.burnIdle + (d.burn - d.burnIdle) * this.n) / 3600 * this.nEng * verbrauchFaktor(A.sigma, M) : 0;
@@ -299,7 +301,7 @@ export class Flight {
       const dz = (a) => (Math.abs(a) < 0.1 ? 0 : (a - Math.sign(a) * 0.1) / 0.9), b = (i) => !!(pad.buttons[i] && pad.buttons[i].pressed), was = this.padPrev || {};
       const ax = dz(pad.axes[0] || 0), ay = dz(pad.axes[1] || 0), rx = dz(pad.axes[2] || 0);
       if (ax) ri = ax; if (ay) pi = ay; if (rx) yi = rx;
-      const rt = pad.buttons[7] ? pad.buttons[7].value : 0, lt = pad.buttons[6] ? pad.buttons[6].value : 0; if (lt > 0.15 && !(this.padLT > 0.15) && this.thr <= 0) this.revOk = true; this.padLT = lt; if (rt || lt) this.schub((rt - lt) * dt * 0.5);
+      const rt = pad.buttons[7] ? pad.buttons[7].value : 0, lt = pad.buttons[6] ? pad.buttons[6].value : 0; if (lt > 0.15 && !(this.padLT > 0.15) && this.thr <= 0) this.revOk = true; this.padLT = lt; if (rt || lt) this.schub((rt - lt) * dt * 0.5, (lt - rt) * 0.8);
       if (b(0)) br = 1;
       const tap = (i, fn) => { if (b(i) && !was[i]) fn(); };
       tap(2, () => this.klappen(1)); tap(1, () => this.klappen(-1)); tap(3, () => this.fahrwerk()); tap(5, () => this.luftbremse()); tap(4, () => this.kamera()); tap(9, () => this.pause(!this.paused));
@@ -313,9 +315,19 @@ export class Flight {
     this.apT = (this.apT || 0) + dt; if (this.apT > 0.4) { this.apT = 0; this.apPanel(false); }
     return ctl;
   }
+  // Ziehen mit der Maus: langsam von oben kommend hält der Hebel bei 94 %, bis man gut 5 % weiter zieht; bei schnellem Zug geht er durch (v0.39.1)
+  raste(v) {
+    const L = this.levDrag; if (!L) return v; const t = performance.now(), dt = Math.max(1, t - L.t) / 1000; L.tempo += ((L.z - v) / dt - L.tempo) * Math.min(1, dt / 0.05); L.z = v; L.t = t;
+    if (L.fest) { if (v > RASTE || v < RASTE - 0.055) L.fest = false; else return RASTE; }
+    else if (L.von > RASTE + 1e-6 && v <= RASTE && L.tempo < 0.7 && v > RASTE - 0.055) { L.fest = true; L.von = RASTE; return RASTE; }
+    L.von = v; return v;
+  }
   // Schubhebel bewegen: Leerlauf rastet ein. Unter Leerlauf (Umkehrschub) nur nach neuem Ziehen/Drücken an der Raste (revOk).
-  schub(dx) {
-    const a = this.thr, b = clamp(a + dx, -1, 1);
+  // v (Hebelwege je Sekunde): langsam nach unten rastet kurz bei 94 % ein, schnell geht durch (v0.39.1)
+  schub(dx, v) {
+    const a = this.thr, b = clamp(a + dx, -1, 1), jetzt = performance.now();
+    if (dx > 0) this.rasteT = 0; else if (a === RASTE && this.rasteT > jetzt) return;
+    if (a > RASTE + 1e-4 && b <= RASTE + 1e-4 && dx < 0 && !(v > 0.7)) { this.thr = RASTE; this.rasteT = jetzt + 450; this.hebel(); return; }
     if ((a > 0 && b < 0) || (a < 0 && b > 0)) { this.thr = 0; this.idleHold = true; }
     else if (a === 0 && this.idleHold) this.thr = 0;   /* an der Raste stehen bleiben, bis der Hebel neu bewegt wird */
     else if (a === 0 && b < 0 && !this.revOk) this.thr = 0;
@@ -394,7 +406,7 @@ export class Flight {
     const r = this.root = el("div", "ef-flight");
     const lever = (id, lab, marks) => '<div class="ef-lev" data-lev="' + id + '"><b>' + lab + '</b><div class="ef-lslot">' + (marks || []).map((mk) => '<i style="bottom:' + mk[0] * 100 + '%">' + mk[1] + "</i>").join("") + '<span class="ef-lhandle"></span></div><em></em></div>';
     r.innerHTML = '<canvas class="ef-pfd"></canvas>' +
-      '<div class="ef-levers">' + lever("thr", t("fThr"), [[REV_Z, "IDLE"], [REV_Z + (1 - REV_Z) / 2, "50"], [1, "MAX"], [0, "REV"]]) + lever("flaps", t("fFlaps"), FLAP_POS.map((v, i) => [1 - v, FLAP_TXT[i]])) + lever("sb", t("fSb"), [[1, "RET"], [0.5, "½"], [0, "FULL"]]) +
+      '<div class="ef-levers">' + lever("thr", t("fThr"), [[REV_Z, "IDLE"], [REV_Z + (1 - REV_Z) / 2, "50"], [REV_Z + (1 - REV_Z) * RASTE, "\u2013"], [1, "MAX"], [0, "REV"]]) + lever("flaps", t("fFlaps"), FLAP_POS.map((v, i) => [1 - v, FLAP_TXT[i]])) + lever("sb", t("fSb"), [[1, "RET"], [0.5, "½"], [0, "FULL"]]) +
       '<div class="ef-lev ef-lgear" data-lev="gear"><b>' + t("fGear") + '</b><div class="ef-lslot"><i style="bottom:100%">' + t("fUp") + '</i><i style="bottom:0%">' + t("fDn") + '</i><span class="ef-lhandle ef-gwheel"></span></div><div class="ef-glights"><span></span><span></span><span></span></div></div></div>' +
       '<div class="ef-fwarn"></div><div class="ef-fhelp">' + t("fHelp") + "</div>" +
       '<button class="ef-gwbtn" data-fp="gw">' + t("fGw") + '</button><div class="ef-gwpan" hidden></div>' +
@@ -431,14 +443,14 @@ export class Flight {
       const id = L.getAttribute("data-lev"), slot = L.querySelector(".ef-lslot");
       const val = (e) => { const b = slot.getBoundingClientRect(); return clamp(1 - (e.clientY - b.top) / b.height, 0, 1); };
       const setv = (x) => {
-        if (id === "thr") { let v = x >= REV_Z ? (x - REV_Z) / (1 - REV_Z) : -(1 - x / REV_Z); const st = this.levDrag ? this.levDrag.start : 0; if (st > 0.001) v = Math.max(0, v); else if (st < -0.001) v = Math.min(0, v); this.thr = v; if (v > 0) this.revOk = false; }   /* Ziehen von oben rastet bei Leerlauf ein; erst neu ansetzen an der Raste geht in den Umkehrschub */
+        if (id === "thr") { let v = x >= REV_Z ? (x - REV_Z) / (1 - REV_Z) : -(1 - x / REV_Z); const st = this.levDrag ? this.levDrag.start : 0; if (st > 0.001) v = Math.max(0, v); else if (st < -0.001) v = Math.min(0, v); v = this.raste(v); this.thr = v; if (v > 0) this.revOk = false; }   /* Ziehen von oben rastet bei Leerlauf ein; erst neu ansetzen an der Raste geht in den Umkehrschub */
         else if (id === "flaps") { this.flapI = Math.round((1 - x) * (FLAP_POS.length - 1)); } else if (id === "sb") this.sbL = Math.round((1 - x) * 4) / 4; else if (id === "gear") this.fahrwerk(x < 0.5);
         this.hebel();
       };
-      L.addEventListener("pointerdown", (e) => { e.preventDefault(); if (id === "gear") { this.fahrwerk(); return; } L.setPointerCapture(e.pointerId); this.levDrag = { id: id, start: this.thr, f: (ev) => setv(val(ev)) }; setv(val(e)); });
+      L.addEventListener("pointerdown", (e) => { e.preventDefault(); if (id === "gear") { this.fahrwerk(); return; } L.setPointerCapture(e.pointerId); this.levDrag = { id: id, start: this.thr, von: this.thr, z: this.thr, t: performance.now(), tempo: 0, fest: false, f: (ev) => setv(val(ev)) }; setv(val(e)); });
       L.addEventListener("pointermove", (e) => { if (this.levDrag && this.levDrag.id === id) this.levDrag.f(e); });
       L.addEventListener("pointerup", () => { this.levDrag = null; });
-      L.addEventListener("wheel", (e) => { e.preventDefault(); e.stopPropagation(); const s = e.deltaY < 0 ? 1 : -1; if (id === "thr") { const now = performance.now(); if (now - (this.wheelT || 0) > 350) { this.idleHold = false; if (this.thr <= 0 && s < 0) this.revOk = true; } this.wheelT = now; this.schub(s * 0.05); } else if (id === "flaps") this.klappen(-s); else if (id === "sb") this.luftbremse(clamp(this.sbL - s * 0.25, 0, 1)); else this.fahrwerk(s < 0); this.hebel(); }, { passive: false });
+      L.addEventListener("wheel", (e) => { e.preventDefault(); e.stopPropagation(); const s = e.deltaY < 0 ? 1 : -1; if (id === "thr") { const now = performance.now(); if (now - (this.wheelT || 0) > 350) { this.idleHold = false; if (this.thr <= 0 && s < 0) this.revOk = true; } const wv = 50 / Math.max(1, now - (this.wheelT || 0)); this.wheelT = now; this.schub(s * 0.05, wv); } else if (id === "flaps") this.klappen(-s); else if (id === "sb") this.luftbremse(clamp(this.sbL - s * 0.25, 0, 1)); else this.fahrwerk(s < 0); this.hebel(); }, { passive: false });
     });
     this.hebel();
   }
@@ -499,7 +511,7 @@ export class Flight {
     let gT = clamp((A.alt - alt) * 0.003, -0.12, 0.12); if (lang && gT > 0) gT = 0;
     ctl.pitch = clamp((gT - this.gamma) * 4, -0.7, 0.7);
     /* Schub: Geschwindigkeitsfehler → Hebel (langsam nachführen) */
-    const e = A.spd - ias; this.thr = clamp(this.thr + clamp(e * 0.0012, -0.12, 0.12) * dt * 3, 0, 1); this.revOk = false; this.hebel();
+    const e = A.spd - ias; this.thr = clamp(this.thr + clamp(e * 0.0012, -0.12, 0.12) * dt * 3, 0, 0.99); this.revOk = false; this.hebel();
   }
   // Replay (v0.26): aus dem Pausenmenü
   replayStart() {
@@ -627,7 +639,7 @@ export class Flight {
     });
     this.rilleT = (this.rilleT || 0) + dt; if (this.rille && this.rille.length && this.rilleT > 0.6) { this.rilleT = 0; this.rille.forEach((r) => Z.grasQ.push(r)); this.rille.length = 0; Z.grasWeg(); }
     need += (this.masse - Z.mWeg) * G * Math.sin(this.pitchA || 0);   /* bergauf braucht mehr */
-    const max = this.fuel > 0 ? this.d.thrust * 1000 * this.nEng * this.z.schubMittel() * (this.atm ? schubFaktor(this.atm.sigma, this.mach || 0) : 1) : 0, alt = this.sumpf || 0;
+    const max = this.fuel > 0 ? N1_VOLL * this.d.thrust * 1000 * this.nEng * this.z.schubMittel() * (this.atm ? schubFaktor(this.atm.sigma, this.mach || 0) : 1) : 0, alt = this.sumpf || 0;
     this.sumpf = !n || this.air ? 0 : Vg > (alt > 1 ? 1.2 : 0.4) ? 1 : need > max * 0.97 ? 3 : 2; this.sumpfT = this.sumpf === alt ? (this.sumpfT || 0) + dt : 0;
     if (this.sumpf === 3 && this.sumpfT > 1.2 && !this.sumpfAn) { this.sumpfAn = true; this.app.toast(t("fFestT"), 6500); } if (!this.sumpf) this.sumpfAn = false;
   }

@@ -413,6 +413,16 @@ function buildOne(p, ctx) {
   const fq = (g, F, u0, v0, u1, v1, w, c) => g.quad(F.P(u0, v0, w), F.P(u1, v0, w), F.P(u1, v1, w), F.P(u0, v1, w), c, F.N);
   const fbox = (g, F, u0, u1, v0, v1, w0, w1, c, skip) => g.hexa((i, j, k) => F.P(i ? u1 : u0, j ? v1 : v0, k ? w1 : w0), F.U, Y, F.N, c, skip == null ? 1 : skip);
 
+  /* Hülle für den LOD-Export (seit v0.28): der Generator weiß genau, wo Wände, Giebel und Dachflächen liegen, und schreibt sie hier als wenige einfache Flächen mit.
+     lod.js malt darauf später das fertige Haus. k: "w" = Wandstück einer Fassade, "f" = Fläche aus 3–4 Punkten, "b" = Kasten an einer Fassade oder frei, "c" = Rohr/Kegel.
+     nah = nur in der nahen Stufe (LOD1), same = Flächen mit gleichem Namen teilen sich ein Bild, proj "top" = Bild von oben */
+  const LD = [];
+  const ldW = (F, t, s, a, b, v0, v1) => { if (b - a > 0.02 && v1 - v0 > 0.02) LD.push({ k: "w", t: t.i, s: s, O: F.O, U: F.U, N: F.N, a: a, b: b, v0: v0, v1: v1, c: v0 < gfH - 0.01 && t.i === 0 ? col.gf : col.facade }); };
+  const ldF = (pts, n, c, o) => LD.push(Object.assign({ k: "f", pts: pts, n: n, c: c }, o));
+  const ldB = (F, a, b, v0, v1, w0, w1, c, o) => LD.push(Object.assign({ k: "b", P: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => F.P(i & 1 ? b : a, i & 2 ? v1 : v0, i & 4 ? w1 : w0)), c: c }, o));
+  const ldX = (x0, y0, z0, x1, y1, z1, c, o) => LD.push(Object.assign({ k: "b", P: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => [i & 1 ? x1 : x0, i & 2 ? y1 : y0, i & 4 ? z1 : z0]), c: c }, o));
+  const ldC = (x, y0, y1, z, r0, r1, c, o) => LD.push(Object.assign({ k: "c", x: x, z: z, y0: y0, y1: y1, r0: r0, r1: r1, n: 8, c: c }, o));
+
   /* 3D-Mauerwerk: Fugenebene zurückgesetzt, jeder Stein als Körper. Das Raster ist dasselbe wie in der Textur. */
   function masonry3D(g, F, u0, v0, u1, v1, M, c) {
     const dp = p.brickDepth, e = 1e-4;
@@ -1078,7 +1088,7 @@ function buildOne(p, ctx) {
           fbox(gT, F, 0, len, f0 + sp - 0.04, f0 + sp + 0.04, -0.02, 0.06, fc);
         }
         if (p.balcType === "galerie" && balcAt(t, s, f, -1) === "galerie") {
-          fbox(gT, F, 0, len, f0 - 0.16, f0 + 0.02, 0, p.balcD, col.balc, 1);
+          fbox(gT, F, 0, len, f0 - 0.16, f0 + 0.02, 0, p.balcD, col.balc, 1); if (p.railType !== "staebe") ldB(F, 0, len, f0 - 0.16, f0 + 1, 0, p.balcD, p.railType === "glas" ? sh(col.glass, 1.2) : col.balc, { nah: true, balk: true, c2: sh(col.balc, 0.75) });
           railing(F, 0.02, len - 0.02, p.balcD, f0 + 0.02, true); block(0, len);
         }
         for (let b = 0; b < nb; b++) {
@@ -1109,7 +1119,7 @@ function buildOne(p, ctx) {
           }
           if (bt === "krag") {
             const bwid = bw * p.balcW, u0 = cx - bwid / 2, u1 = cx + bwid / 2;
-            fbox(gT, F, u0, u1, f0 - 0.16, f0 + 0.02, 0, p.balcD, col.balc, 1);
+            fbox(gT, F, u0, u1, f0 - 0.16, f0 + 0.02, 0, p.balcD, col.balc, 1); if (p.railType !== "staebe") ldB(F, u0, u1, f0 - 0.16, f0 + 1, 0, p.balcD, p.railType === "glas" ? sh(col.glass, 1.2) : col.balc, { nah: true, balk: true, c2: sh(col.balc, 0.75) });
             railing(F, u0 + 0.02, u1 - 0.02, p.balcD, f0 + 0.02, true); block(u0 - 0.1, u1 + 0.1);
           }
         }
@@ -1139,7 +1149,7 @@ function buildOne(p, ctx) {
           fbox(gT, F, x0 - 0.35, x1 + 0.35, 0, 0.16, 0, 0.55, sh(STONE, 1.05), 1); if (det) fbox(gT, F, x0 - 0.2, x1 + 0.2, 0, 0.08, 0.55, 0.85, sh(STONE, 0.95), 1);
           block(x0 - 0.5, x1 + 0.5);
           if (p.canopy === "eingang" || p.canopy === "markisen") {
-            const cy = y1 + 0.15; fbox(gT, F, x0 - 0.6, x1 + 0.6, cy, cy + 0.16, 0, 1.5, col.canopy, 1); block(x0 - 0.7, x1 + 0.7);
+            const cy = y1 + 0.15; fbox(gT, F, x0 - 0.6, x1 + 0.6, cy, cy + 0.16, 0, 1.5, col.canopy, 1); ldB(F, x0 - 0.6, x1 + 0.6, cy, cy + 0.16, 0, 1.5, col.canopy, { nah: true }); block(x0 - 0.7, x1 + 0.7);
             if (det) [x0 - 0.4, x1 + 0.4].forEach((u) => gM.beam(F.P(u, cy + 1.0, 0.02), F.P(u, cy + 0.16, 1.4), F.U, 0.035, 0.035, col.metal));
           }
         } else if (style === "laden") {
@@ -1180,7 +1190,7 @@ function buildOne(p, ctx) {
       }
       if (p.gfBand) cutU(F, -0.08, len + 0.08, gfH - 0.04).forEach((q) => fbox(gT, F, q[0], q[1], gfH - 0.14, gfH + 0.06, 0, 0.1, col.accent));
       if (s === 0 && p.canopy === "durchgehend") {
-        const cy = gfH - 0.55; fbox(gT, F, 0.1, len - 0.1, cy, cy + 0.15, 0, 1.8, col.canopy, 1); fbox(gT, F, 0.1, len - 0.1, cy - 0.22, cy, 1.72, 1.8, sh(col.canopy, 0.8), 1);
+        const cy = gfH - 0.55; fbox(gT, F, 0.1, len - 0.1, cy, cy + 0.15, 0, 1.8, col.canopy, 1); ldB(F, 0.1, len - 0.1, cy - 0.22, cy + 0.15, 0, 1.8, col.canopy, { nah: true }); fbox(gT, F, 0.1, len - 0.1, cy - 0.22, cy, 1.72, 1.8, sh(col.canopy, 0.8), 1);
         if (det) for (let k = 1; k < nb; k += 2) gM.beam(F.P(k * bw, gfH + 0.7, 0.02), F.P(k * bw, cy + 0.15, 1.7), F.U, 0.04, 0.04, col.metal);
       }
     }
@@ -1254,13 +1264,13 @@ function buildOne(p, ctx) {
         const [a, b] = dockRange;
         if (p.dockCanopy) {
           const cy = Math.min(H - 0.4, dv1 + 1.0);
-          fbox(gT, F, a - 0.6, b + 0.6, cy, cy + 0.25, 0, 4.2, col.canopy, 1); fbox(gT, F, a - 0.6, b + 0.6, cy - 0.3, cy, 4.1, 4.2, sh(col.canopy, 0.8), 1);
+          fbox(gT, F, a - 0.6, b + 0.6, cy, cy + 0.25, 0, 4.2, col.canopy, 1); ldB(F, a - 0.6, b + 0.6, cy - 0.3, cy + 0.25, 0, 4.2, col.canopy); fbox(gT, F, a - 0.6, b + 0.6, cy - 0.3, cy, 4.1, 4.2, sh(col.canopy, 0.8), 1);
           if (det) for (let u = a; u <= b + 0.01; u += Math.max(4, (b - a) / Math.max(1, Math.round((b - a) / 6)))) gM.beam(F.P(u, Math.min(H - 0.1, cy + 2.4), 0.02), F.P(u, cy + 0.25, 4.0), F.U, 0.04, 0.04, col.metal);
           block(a - 0.7, b + 0.7);
         }
         if (p.apron) {
           const A0 = a - 3, A1 = b + 3, wd = 20;
-          gB.quad(F.P(A0, 0.012, 0), F.P(A1, 0.012, 0), F.P(A1, 0.012, wd), F.P(A0, 0.012, wd), ASPHALT, Y);
+          gB.quad(F.P(A0, 0.012, 0), F.P(A1, 0.012, 0), F.P(A1, 0.012, wd), F.P(A0, 0.012, wd), ASPHALT, Y); ldF([F.P(A0, 0.02, 0), F.P(A1, 0.02, 0), F.P(A1, 0.02, wd), F.P(A0, 0.02, wd)], Y, ASPHALT, { boden: true });
           holes[s].filter((h) => h.k === "dock").forEach((h) => {
             [h.u0 - 0.4, h.u1 + 0.4].forEach((u) => gB.quad(F.P(u - 0.07, 0.02, 1.5), F.P(u + 0.07, 0.02, 1.5), F.P(u + 0.07, 0.02, 17), F.P(u - 0.07, 0.02, 17), PAINT, Y));
             if (det) [h.u0 + 0.1, h.u1 - 0.3].forEach((u) => fbox(gT, F, u, u + 0.2, 0, 0.25, 0.3, 2.2, YELLOW, 2));
@@ -1283,6 +1293,7 @@ function buildOne(p, ctx) {
     return lo <= hi ? [lo, hi] : null;
   }
   function roofFace(pts, nd, c, no3D) {
+    if (!no3D) ldF(pts, nd, c, { roof: true });
     if (!RTX) { if (pts.length === 3) gR.tri(pts[0], pts[1], pts[2], c, nd); else gR.quad(pts[0], pts[1], pts[2], pts[3], c, nd); return; }
     const a = pts[0], sA = V.norm(V.sub(pts[1], a)); let n = V.norm(V.cross(V.sub(pts[1], a), V.sub(pts[2], a))); if (V.dot(n, nd) < 0) n = V.mul(n, -1);
     let tA = V.norm(V.cross(n, sA)); if (tA[1] < 0) tA = V.mul(tA, -1);
@@ -1332,11 +1343,12 @@ function buildOne(p, ctx) {
   function flatRoof(t, FAC, edge) {
     const H = t.y1, up = T[t.i + 1];
     gR.quad([t.x0, H, t.z1], [t.x1, H, t.z1], [t.x1, H, t.z0], [t.x0, H, t.z0], col.roof, Y);
+    ldF([[t.x0, H, t.z1], [t.x1, H, t.z1], [t.x1, H, t.z0], [t.x0, H, t.z0]], Y, col.roof, { roof: true, flach: true });
     const ph = p.parapet;
     for (let s = 0; s < 4; s++) {
       const F = FAC[s];
       freeEdges(F, up).forEach(([a, b]) => {
-        if (edge === "attika" && ph > 0.02) { fbox(gW, F, a, b, H, H + ph, -0.25, 0, sh(col.facade, 0.97), 0); fbox(gT, F, a - (a < 0.01 ? 0.04 : 0), b + (b > F.len - 0.01 ? 0.04 : 0), H + ph, H + ph + 0.06, -0.3, 0.05, col.accent, 2); }
+        if (edge === "attika" && ph > 0.02) { ldW(F, t, s, a, b, H, H + ph + 0.06); LD.push({ k: "p", t: t.i, s: s, O: F.O, U: F.U, N: F.N, a: a, b: b, v0: H, v1: H + ph + 0.06, w: -0.28, c: sh(col.facade, 0.97), c2: col.accent, nah: true }); fbox(gW, F, a, b, H, H + ph, -0.25, 0, sh(col.facade, 0.97), 0); fbox(gT, F, a - (a < 0.01 ? 0.04 : 0), b + (b > F.len - 0.01 ? 0.04 : 0), H + ph, H + ph + 0.06, -0.3, 0.05, col.accent, 2); }
         else if (edge === "gelaender") railing(F, a + 0.05, b - 0.05, -0.08, H, false);
       });
     }
@@ -1351,6 +1363,7 @@ function buildOne(p, ctx) {
       const inner = rt === "sattel" ? (alongX ? [x0, x1, cz, cz] : [cx, cx, z0, z1]) : (wx ? [cx - Lh, cx + Lh, cz, cz] : [cx, cx, cz - Lh, cz + Lh]);
       frustum([x0, x1, z0, z1], inner, yb, yt, col.roof, rt === "sattel" ? (alongX ? "x" : "z") : null);
       if (rt === "sattel") {
+        (alongX ? [-1, 1].map((sg) => [[cx + sg * W / 2, H, sg < 0 ? t.z0 : t.z1], [cx + sg * W / 2, H, sg < 0 ? t.z1 : t.z0], [cx + sg * W / 2, yt, cz]]) : [-1, 1].map((sg) => [[sg > 0 ? t.x0 : t.x1, H, cz + sg * D / 2], [sg > 0 ? t.x1 : t.x0, H, cz + sg * D / 2], [cx, yt, cz + sg * D / 2]])).forEach((q, i) => ldF(q, alongX ? [i ? 1 : -1, 0, 0] : [0, 0, i ? 1 : -1], col.facade, { wand: true }));
         if (alongX) [-1, 1].forEach((sg) => gW.tri([cx + sg * W / 2, H, t.z0], [cx + sg * W / 2, H, t.z1], [cx + sg * W / 2, yt, cz], col.facade, [sg, 0, 0]));
         else [-1, 1].forEach((sg) => gW.tri([t.x0, H, cz + sg * D / 2], [t.x1, H, cz + sg * D / 2], [cx, yt, cz + sg * D / 2], col.facade, [0, 0, sg]));
         if (!hall && p.facade === "fachwerk") (alongX ? [1, 3] : [0, 2]).forEach((s) => fwGable(FAC[s], FAC[s].len, H, yt));
@@ -1371,6 +1384,7 @@ function buildOne(p, ctx) {
       roofFace([[t.x0 - oh, yf, t.z1 + oh], [t.x1 + oh, yf, t.z1 + oh], [t.x1 + oh, yk, t.z0 - oh], [t.x0 - oh, yk, t.z0 - oh]], [0, 1, 0.3], col.roof);
       [-1, 1].forEach((sg) => gW.tri([cx + sg * W / 2, H, t.z1], [cx + sg * W / 2, H, t.z0], [cx + sg * W / 2, H + tn * D, t.z0], col.facade, [sg, 0, 0]));
       gW.quad([t.x0, H, t.z0], [t.x1, H, t.z0], [t.x1, H + tn * D, t.z0], [t.x0, H + tn * D, t.z0], col.facade, [0, 0, -1]);
+      [-1, 1].forEach((sg) => ldF([[cx + sg * W / 2, H, t.z1], [cx + sg * W / 2, H, t.z0], [cx + sg * W / 2, H + tn * D, t.z0]], [sg, 0, 0], col.facade, { wand: true })); ldF([[t.x1, H, t.z0], [t.x0, H, t.z0], [t.x0, H + tn * D, t.z0], [t.x1, H + tn * D, t.z0]], [0, 0, -1], col.facade, { wand: true });
       info.roofY = (x, z) => H + tn * (t.z1 - z); info.eaves = [0]; info.eaveY = yf; info.ohU = oh; return info;
     }
     if (rt === "mansarde") {
@@ -1386,6 +1400,7 @@ function buildOne(p, ctx) {
           fbox(gW, F, bcx - gw / 2 - 0.12, bcx + gw / 2 + 0.12, v0 - 0.1, v1 + 0.15, -ins, wf, sh(col.roof, 0.9), 1);
           fq(gG, F, bcx - gw / 2, v0, bcx + gw / 2, v1, wf + 0.01, glassCol(rng(hash(seedW, 5000 + s * 100 + b))(), 0.5));
           fbox(gT, F, bcx - gw / 2 - 0.16, bcx + gw / 2 + 0.16, v1 + 0.15, v1 + 0.27, -ins, wf + 0.1, col.accent, 1);
+          ldB(F, bcx - gw / 2 - 0.12, bcx + gw / 2 + 0.12, v0 - 0.1, v1 + 0.27, -ins, wf, sh(col.roof, 0.9), { nah: true, vorn: "gaube" + s, c2: col.accent });
         }
       });
       /* Höhe des Daches über einem Punkt (Hotfix v0.13: Schornsteine stehen jetzt über dem oberen Dachteil) */
@@ -1398,6 +1413,11 @@ function buildOne(p, ctx) {
       for (let k = 0; k < n; k++) {
         const a = pts[k], b = pts[k + 1], nd = [(a[0] + b[0]) / 2 - cx, (a[1] + b[1]) / 2 - yc, 0];
         roofFace([[a[0], a[1], t.z1 + oh], [b[0], b[1], t.z1 + oh], [b[0], b[1], t.z0 - oh], [a[0], a[1], t.z0 - oh]], nd, col.roof, true);
+      }
+      {   /* LOD: Bogen aus 8 Streifen mit einem Bild von oben, Stirnseiten als Vieleck */
+        const L8 = Array.from({ length: 9 }, (_, k) => { const x = -W / 2 + W * k / 8; return [cx + x, yc + Math.sqrt(Math.max(0, Rr * Rr - x * x))]; });
+        for (let k = 0; k < 8; k++) { const a = L8[k], b = L8[k + 1]; ldF([[a[0], a[1], t.z1 + oh], [b[0], b[1], t.z1 + oh], [b[0], b[1], t.z0 - oh], [a[0], a[1], t.z0 - oh]], [(a[0] + b[0]) / 2 - cx, (a[1] + b[1]) / 2 - yc, 0], col.roof, { roof: true, proj: "top" }); }
+        [t.z1, t.z0].forEach((z, i) => { const q = L8.map((e) => [e[0], e[1], z]); ldF(i ? q : q.reverse(), [0, 0, i ? -1 : 1], col.facade, { wand: true }); });
       }
       [t.z1, t.z0].forEach((z, i) => { const c = [cx, H, z]; for (let k = 0; k < n; k++) gW.tri(c, [pts[k][0], pts[k][1], z], [pts[k + 1][0], pts[k + 1][1], z], col.facade, [0, 0, i ? -1 : 1]); });
       if (p.skylights > 0) {
@@ -1414,6 +1434,8 @@ function buildOne(p, ctx) {
         gG.quad([t.x0, H, zb], [t.x1, H, zb], [t.x1, H + r, zb], [t.x0, H + r, zb], sh(col.glass, 1.15), [0, 0, -1]);
         if (det) for (let x = t.x0 + bw; x < t.x1 - 0.1; x += bw) gT.box(x - 0.04, H, zb - 0.06, x + 0.04, H + r, zb, col.frame, 0);
         [t.x0, t.x1].forEach((x, j) => gW.tri([x, H, za], [x, H, zb], [x, H + r, zb], col.facade, [j ? 1 : -1, 0, 0]));
+        ldF([[t.x0, H, za], [t.x1, H, za], [t.x1, H + r, zb], [t.x0, H + r, zb]], [0, 1, 0.4], col.roof, { roof: true, proj: "top" }); ldF([[t.x1, H, zb], [t.x0, H, zb], [t.x0, H + r, zb], [t.x1, H + r, zb]], [0, 0, -1], col.glass, { wand: true, same: "shed", nah0: 0.25 });
+        [t.x0, t.x1].forEach((x, j) => ldF([[x, H, za], [x, H, zb], [x, H + r, zb]], [j ? 1 : -1, 0, 0], col.facade, { wand: true, same: "zahn" + j }));
       }
       info.roofY = (x, z) => { const q = (t.z1 - z) / dz; return H + r * (q - Math.floor(q)); }; info.eaves = [1, 3]; info.eaveY = H; return info;
     }
@@ -1426,6 +1448,7 @@ function buildOne(p, ctx) {
     const FAC = facOf(t); t.FAC = FAC; FAC.forEach((F, s) => prepF(F, t, s));
     if (t.kind === "hall") hallBase(t, FAC);
     else { if (t.i === 0) blockGF(t, FAC); blockUpper(t, FAC); }
+    FAC.forEach((F, s) => ldW(F, t, s, 0, F.len, t.y0, t.y1)); if (t.i > 0) { const q = T[t.i - 1]; if (t.x0 < q.x0 - 0.05 || t.x1 > q.x1 + 0.05 || t.z0 < q.z0 - 0.05 || t.z1 > q.z1 + 0.05) ldF([[t.x0, t.y0, t.z0], [t.x1, t.y0, t.z0], [t.x1, t.y0, t.z1], [t.x0, t.y0, t.z1]], [0, -1, 0], sh(col.facade, 0.8), { glatt: true }); }
     if (t.i > 0) gW.quad([t.x0, t.y0 - 0.01, t.z1], [t.x1, t.y0 - 0.01, t.z1], [t.x1, t.y0 - 0.01, t.z0], [t.x0, t.y0 - 0.01, t.z0], sh(col.facade, 0.8), [0, -1, 0]);
     if (t.top) {
       /* Flügel eines Grundrisses (seit v0.20): Satteldach/Walmdach läuft bis zum First des Nachbarflügels weiter, so entstehen echte Kehlen */
@@ -1599,12 +1622,12 @@ function buildOne(p, ctx) {
     const y0 = topT.y1;
     if (p.spires > 0) { const ax = Math.ceil(2.4 / cw), sxs = p.spires > 1 ? [-topT.W * 0.22, topT.W * 0.22] : [0]; sxs.forEach((dx) => { const ix = Math.floor((topT.cx + dx - 1.2 - gx0) / cw), iz = Math.floor((topT.cz - 1.2 - gz0) / cw); if (ix >= 0 && iz >= 0 && ix + ax <= nx && iz + ax <= nz) mark(ix, iz, ax, ax); }); }
     if (blockTop && p.roofHut) { const q = place(3.4, 2.8); if (q) {
-      const [x, z] = q, hh = 2.7; gW.box(x - 1.5, y0, z - 1.2, x + 1.5, y0 + hh, z + 1.2, sh(col.facade, 0.95), 2);
+      const [x, z] = q, hh = 2.7; ldX(x - 1.5, y0, z - 1.2, x + 1.5, y0 + hh + 0.14, z + 1.2, sh(col.facade, 0.95), { c2: col.accent }); gW.box(x - 1.5, y0, z - 1.2, x + 1.5, y0 + hh, z + 1.2, sh(col.facade, 0.95), 2);
       gT.box(x - 1.65, y0 + hh, z - 1.35, x + 1.65, y0 + hh + 0.14, z + 1.35, col.accent, 0);
       gT.box(x - 0.45, y0, z + 1.2, x + 0.45, y0 + 2.1, z + 1.24, col.door, 2);
     } }
     if (blockTop && p.waterTank) { const q = place(3.0, 3.0); if (q) {
-      const [x, z] = q, lh = 2.1, r = 1.3, th = 2.5, n = det ? 12 : 8;
+      const [x, z] = q, lh = 2.1, r = 1.3, th = 2.5, n = det ? 12 : 8; [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, c]) => ldX(x + a * 0.95 - 0.1, y0, z + c * 0.95 - 0.1, x + a * 0.95 + 0.1, y0 + lh, z + c * 0.95 + 0.1, sh(WOOD, 0.7), { nah: true })); ldC(x, y0 + lh, y0 + lh + 0.12 + th, z, r, r, WOOD); ldC(x, y0 + lh + 0.12 + th, y0 + lh + 1.02 + th, z, r + 0.1, 0, sh(WOOD, 0.75));
       [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, c]) => gT.box(x + a * 0.95 - 0.08, y0, z + c * 0.95 - 0.08, x + a * 0.95 + 0.08, y0 + lh, z + c * 0.95 + 0.08, sh(WOOD, 0.7), 2));
       if (det) { gM.beam([x - 0.95, y0 + 0.3, z - 0.95], [x + 0.95, y0 + lh - 0.2, z + 0.95], [0, 1, 0], 0.04, 0.04, col.metal); gM.beam([x + 0.95, y0 + 0.3, z - 0.95], [x - 0.95, y0 + lh - 0.2, z + 0.95], [0, 1, 0], 0.04, 0.04, col.metal); }
       gT.box(x - 1.2, y0 + lh, z - 1.2, x + 1.2, y0 + lh + 0.12, z + 1.2, sh(WOOD, 0.8), 0);
@@ -1624,7 +1647,7 @@ function buildOne(p, ctx) {
       }
     }
     for (let i = 0; i < Math.round(p.acUnits); i++) { const q = place(1.5, 1.9); if (!q) break;
-      const [x, z] = q, ac = sh(col.metal, 1.3), hh = 1.05;
+      const [x, z] = q, ac = sh(col.metal, 1.3), hh = 1.05; ldX(x - 0.6, y0, z - 0.8, x + 0.6, y0 + hh, z + 0.8, ac, { nah: true });
       gM.box(x - 0.6, y0, z - 0.8, x + 0.6, y0 + hh, z + 0.8, ac, 2);
       if (det) { [-0.38, 0.38].forEach((dz) => gM.cyl([x, y0 + hh, z + dz], [x, y0 + hh + 0.02, z + dz], 0.3, 8, DARK, false)); for (let k = 1; k < 5; k++) gM.box(x + 0.6, y0 + hh * k / 5 - 0.02, z - 0.7, x + 0.62, y0 + hh * k / 5 + 0.02, z + 0.7, sh(col.metal, 0.55), 0); }
     }
@@ -1663,7 +1686,7 @@ function buildOne(p, ctx) {
     const x = topT.cx + (RA() - 0.5) * Math.max(0, topT.W - 2.4), z = topT.cz + (RA() - 0.5) * Math.max(0, topT.D - 2.4);
     const ry = Math.max(RT.roofY(x - 0.35, z - 0.35), RT.roofY(x + 0.35, z + 0.35), RT.roofY(x - 0.35, z + 0.35), RT.roofY(x + 0.35, z - 0.35));
     const top = ry + (RT.flat ? 1.4 : 1.0), cc = sh(col.facade, 0.78);
-    gW.box(x - 0.35, topT.y1 - 0.1, z - 0.35, x + 0.35, top, z + 0.35, cc, 2);
+    gW.box(x - 0.35, topT.y1 - 0.1, z - 0.35, x + 0.35, top, z + 0.35, cc, 2); ldX(x - 0.38, topT.y1 - 0.1, z - 0.38, x + 0.38, top + 0.12, z + 0.38, cc, { c2: col.accent });
     gT.box(x - 0.42, top, z - 0.42, x + 0.42, top + 0.12, z + 0.42, col.accent, 0);
   }
   /* Antennenmasten auf der Spitze (seit v0.13) */
@@ -1671,7 +1694,7 @@ function buildOne(p, ctx) {
     const xs = p.spires > 1 ? [-topT.W * 0.22, topT.W * 0.22] : [0], n = det ? 8 : 5;
     xs.forEach((dx) => {
       const x = topT.cx + dx, z = topT.cz, yb = RT.flat ? topT.y1 : RT.roofY(x, z) - 0.2, hh = p.spireH;
-      gM.box(x - 1.1, yb, z - 1.1, x + 1.1, yb + 1.2, z + 1.1, sh(col.metal, 0.7), 2);
+      gM.box(x - 1.1, yb, z - 1.1, x + 1.1, yb + 1.2, z + 1.1, sh(col.metal, 0.7), 2); ldX(x - 1.1, yb, z - 1.1, x + 1.1, yb + 1.2, z + 1.1, sh(col.metal, 0.7)); ldC(x, yb + 1.2, yb + 1.2 + hh, z, Math.min(0.7, 0.08 + hh * 0.008), 0.04, sh(col.metal, 1.15), { n: 5 });
       gM.m.tube([[x, yb + 1.2, z], [x, yb + 1.2 + hh * 0.55, z], [x, yb + 1.2 + hh, z]], [Math.min(0.7, 0.08 + hh * 0.008), Math.min(0.4, 0.06 + hh * 0.005), 0.04], n, () => sh(col.metal, 1.15), { capEnd: true });
       if (det) for (let k = 1; k < 5; k++) { const y = yb + 1.2 + hh * 0.18 * k; gM.cyl([x, y, z], [x, y + 0.25, z], Math.min(0.8, 0.14 + hh * 0.009) * (1 - 0.15 * k), n, sh(col.metal, 0.75), true); }
       gT.box(x - 0.08, yb + 1.2 + hh, z - 0.08, x + 0.08, yb + 1.4 + hh, z + 0.08, hex2lin("#c0392b"), 0);
@@ -1687,13 +1710,18 @@ function buildOne(p, ctx) {
       const RS = rng(hash(seedW, 31000 + i)), hh = p.stackH * (1 + (RS() - 0.5) * 0.25 * p.vary), onRoof = yb > 0.01;
       let y0 = yb;
       if (!onRoof) {   /* Sockel */
-        const s = R0 * 1.25 + 0.3, bh = Math.min(4, 1.2 + hh * 0.08);
+        const s = R0 * 1.25 + 0.3, bh = Math.min(4, 1.2 + hh * 0.08); ldX(x - s, 0, z - s, x + s, bh + 0.3, z + s, sh(sc, 0.82), { c2: sh(col.accent, 0.9) });
         gC.box(x - s, 0, z - s, x + s, bh, z + s, sh(sc, 0.82), 2); gC.box(x - s - 0.12, bh, z - s - 0.12, x + s + 0.12, bh + 0.3, z + s + 0.12, sh(col.accent, 0.9), 0);
         y0 = bh + 0.3;
       }
       const metal = st === "metall", r0 = metal ? R0 * 0.55 : R0, r1 = metal ? r0 : R0 * (st === "ziegel" ? 0.58 : 0.7), top = y0 + hh;
       const rAt = (y) => r0 + (r1 - r0) * clamp((y - y0) / hh, 0, 1), soot = DARK;
       const ring = (y, h, k, c) => gC.cyl([x, y, z], [x, y + h, z], rAt(y) * k, NS, c, true);
+      {   /* LOD: Rohr in Ringen, damit Rußkante und Streifen bleiben */
+        const R3 = (a, b, c) => ldC(x, a, b, z, rAt(a), rAt(b), c), oben = top - (metal ? 0.25 : 1.05); let y = y0; const bis = (yy, c) => { if (yy > y + 0.05) { R3(y, yy, c); y = yy; } }, gc = metal ? sh(col.metal, 1.05) : sc;
+        if (!metal && p.stackBands && st === "beton") { bis(top - 1.1 - 4 * hh * 0.035, gc); for (let k = 3; k >= 0; k--) bis(top - 1.1 - k * hh * 0.035, k % 2 ? hex2lin("#e8e4dc") : hex2lin("#b5362b")); }
+        bis(oben, gc); LD.push({ k: "c", x: x, z: z, y0: y, y1: top, r0: rAt(top) * 1.12, r1: rAt(top) * 1.12, n: 8, c: metal ? sh(col.metal, 0.6) : mixc(sc, soot, 0.45), deckel: DARK });
+      }
       const nSeg = metal ? 2 : 8, pts = [], rad = [];
       for (let k = 0; k <= nSeg; k++) { const y = y0 + hh * k / nSeg; pts.push([x, y, z]); rad.push(rAt(y)); }
       gC.m.tube(pts, rad, NS, (t) => mixc(metal ? sh(col.metal, 1.05) : sc, soot, Math.max(0, (t - 0.8) / 0.2) * 0.55), { capEnd: true });
@@ -1844,7 +1872,7 @@ function buildOne(p, ctx) {
   /* Fassaden für den Detail-Painter: Pinseltupfer werden auf u/v der getroffenen Fassade umgerechnet */
   const facades = [];
   T.forEach((t) => t.FAC.forEach((F, s) => facades.push({ t: t.i, s: s, O: F.O, U: F.U, N: F.N, len: F.len, base: F.base, top: F.paintTop })));
-  return { parts: parts.filter((q) => q.mesh.idx.length), meta: { facades: facades } };
+  return { parts: parts.filter((q) => q.mesh.idx.length), meta: { facades: facades, lod: { tief: p.reveal || 0.1, L: LD } } };
 }
 
 
@@ -1951,7 +1979,24 @@ function buildWings(E, p0, ctx) {
   const H0 = layout(Object.assign({}, q, { tiers: 0 })).T[0].y1, flat = !pit && roof !== "pult" && roof !== "mansarde";
   const yTop = H0 + (flat ? p0.parapet + 0.4 : 0.06);
   const inW = (W, x, y, z) => x > W.x0 - 0.035 && x < W.x1 + 0.035 && z > W.z0 - 0.035 && z < W.z1 + 0.035 && y > -0.6 && y < yTop;
-  const merged = new Map(), facades = [];
+  const merged = new Map(), facades = [], LD = [];
+  /* Hülle für das LOD je Flügel: verschieben, gemeinsame Innenwände herausschneiden, alles weglassen, was ganz in einem anderen Flügel steckt (seit v0.28) */
+  const ldFluegel = (list, ox, oz, others) => {
+    const mv = (q) => [q[0] + ox, q[1], q[2] + oz], tief = (q, m) => others.some((W) => q[0] > W.x0 + m && q[0] < W.x1 - m && q[2] > W.z0 + m && q[2] < W.z1 - m);
+    list.forEach((e) => {
+      if (e.k === "w" || e.k === "p") {
+        const O = mv(e.O), ax = Math.abs(e.U[0]) > 0.5; let seg = [[e.a, e.b]];
+        others.forEach((W) => {
+          const l = ax ? O[2] : O[0], lo = ax ? W.z0 : W.x0, hi = ax ? W.z1 : W.x1; if (l < lo - 0.02 || l > hi + 0.02) return;
+          const s = ax ? e.U[0] : e.U[2], o0 = ax ? O[0] : O[2], c = [((ax ? W.x0 : W.z0) - o0) * s, ((ax ? W.x1 : W.z1) - o0) * s].sort((a, b) => a - b), out = [];
+          seg.forEach(([a, b]) => { if (c[1] <= a + 0.01 || c[0] >= b - 0.01) { out.push([a, b]); return; } if (c[0] > a + 0.05) out.push([a, c[0]]); if (c[1] < b - 0.05) out.push([c[1], b]); }); seg = out;
+        });
+        seg.forEach(([a, b]) => LD.push(Object.assign({}, e, { O: O, a: a, b: b })));
+      } else if (e.k === "f") { const pts = e.pts.map(mv); if (e.wand && pts.every((q) => tief(q, 0.05))) return; LD.push(Object.assign({}, e, { pts: pts, same: e.same ? e.same + "|" + ox + "|" + oz : undefined })); }
+      else if (e.k === "b") { const P = e.P.map(mv), c = P.reduce((m, q) => [m[0] + q[0] / 8, 0, m[2] + q[2] / 8], [0, 0, 0]), y = P[0][1]; if (y < H0 - 0.3 && tief(c, 0)) return; LD.push(Object.assign({}, e, { P: P })); }
+      else LD.push(Object.assign({}, e, { x: e.x + ox, z: e.z + oz }));
+    });
+  };
   WG.forEach((A, k) => {
     const pk = Object.assign({}, q, { bays: A.r.w, baysZ: A.r.d, tiers: 0, _wing: { ext: A.ext, k: k } });
     pk.strokes = (p0.strokes || []).filter((st) => st.t === k).map((st) => Object.assign({}, st, { t: 0 }));
@@ -1968,6 +2013,7 @@ function buildWings(E, p0, ctx) {
       if (!g) { g = { part: Object.assign({}, part), chunks: [] }; merged.set(part.name, g); }
       g.chunks.push({ M: M, keep: keep, ox: ox, oz: oz });
     });
+    ldFluegel(out.meta.lod.L, ox, oz, others);
     if (out.meta && out.meta.facades) out.meta.facades.forEach((fc) => facades.push(Object.assign({}, fc, { t: k, O: [fc.O[0] + ox, fc.O[1], fc.O[2] + oz] })));
   });
   const parts = [];
@@ -1988,7 +2034,7 @@ function buildWings(E, p0, ctx) {
     const mesh = { pos: pos, nor: nor, col: col, idx: idx }; if (uv) mesh.uv = uv;
     g.part.mesh = mesh; if (N) parts.push(g.part);
   });
-  return { parts: parts, meta: { facades: facades, info: infoOf(E, p0) } };
+  return { parts: parts, meta: { facades: facades, info: infoOf(E, p0), lod: { tief: q.reveal || 0.1, L: LD } } };
 }
 
 /* Reiter „Grundriss“: Raster am Boden, markierte Zellen, darüber die Flügel als durchsichtige Körper */
@@ -2087,7 +2133,7 @@ function onParam(k, p) {
 }
 
 registerEditor({
-  id: "building", name: L2("Building Creator", "Building Creator"), version: "0.21", lod: true, heavy: true, tabBuild: true,
+  id: "building", name: L2("Building Creator", "Building Creator"), version: "0.28", lod: true, heavy: true, tabBuild: true,
   desc: L2("Prozedurale Gebäude: Stadthäuser, Fachwerkhäuser, Hochhäuser mit Abstufungen, Hallen, Hangars und Fabriken. Eigener Grundriss per Raster. Größe per Pfeil ziehen, Fassaden, Fenster, Balkone, Tore, Dach, Regenrinnen.", "Procedural buildings: city blocks, stepped high-rises, halls, hangars and factories. Drag arrows for size, facades, windows, balconies, doors, roofs, gutters."),
   icon: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M10 58V14h30v44zM40 58V26h14v32z" fill="currentColor"/><g fill="var(--c-card)"><rect x="16" y="20" width="6" height="7" rx="1"/><rect x="28" y="20" width="6" height="7" rx="1"/><rect x="16" y="33" width="6" height="7" rx="1"/><rect x="28" y="33" width="6" height="7" rx="1"/><rect x="21" y="46" width="8" height="12" rx="1"/><rect x="44" y="32" width="6" height="6" rx="1"/><rect x="44" y="44" width="6" height="6" rx="1"/></g></svg>',
   groups: [G.gen, G.size, G.tiers, G.hall, G.fac, G.fdet, G.win, G.balc, G.gf, G.tech, G.roof, G.rass, G.col, G.fab, G.pbr, G.pipe, G.ivy, G.brk, G.grid], params: PARAMS, presets: PRESETS, keep: ["seed", "detail", "pipeId"].concat(PAINT_KEYS), build: build, handles: handles, onParam: onParam,

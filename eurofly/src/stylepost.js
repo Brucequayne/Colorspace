@@ -14,10 +14,13 @@ import * as THREE from "three";
 const VS = "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }";
 const HEAD = `
 varying vec2 vUv;
-uniform sampler2D tIn; uniform sampler2D tDep; uniform vec2 uRes; uniform float uTime; uniform float uFar; uniform mat4 uInvVP; uniform vec3 uCam; uniform vec4 uLy[4];
+uniform sampler2D tIn; uniform sampler2D tDep; uniform vec2 uRes; uniform float uTime; uniform float uFar; uniform vec3 uRayX, uRayY, uRayZ, uNF; uniform vec3 uCam; uniform vec4 uLy[4];
 float dRaw(vec2 uv) { return texture2D(tDep, uv).x; }
-vec3 wPos(vec2 uv) { vec4 c = vec4(uv * 2.0 - 1.0, dRaw(uv) * 2.0 - 1.0, 1.0); vec4 w = uInvVP * c; return w.xyz / w.w; }
-bool isSky(vec2 uv) { return dRaw(uv) >= 0.99999; }
+/* v0.39.1: Lage eines Bildpunkts = Kamera + Blickstrahl × Tiefe. Vorher lief das über die umgekehrte Gesamt-Matrix; weit weg vom Kartenmittelpunkt (30–80 km) verlor die
+   Grafikkarte dabei so viele Nachkommastellen, dass Richtung und Abstand von Bild zu Bild zitterten. uNF = (nah · fern, fern, fern − nah) */
+vec3 vRay(vec2 uv) { vec2 n = uv * 2.0 - 1.0; return uRayX * n.x + uRayY * n.y + uRayZ; }
+vec3 wPos(vec2 uv) { return uCam + vRay(uv) * (uNF.x / max(uNF.y - dRaw(uv) * uNF.z, 1e-6)); }
+bool isSky(vec2 uv) { return dRaw(uv) >= 0.9999999; }   /* nur wirklich leerer Himmel; bis v0.39 zählte alles ab etwa 28 km dazu, Berge kippten dort hin und her */
 float dist(vec2 uv) { return isSky(uv) ? uFar : distance(wPos(uv), uCam); }
 float lw1(vec4 L, float d, float h) { if (L.w < 0.5) return 0.0; float v = L.w < 1.5 ? d : h; float s = max(L.z, 0.01); return smoothstep(L.x - s, L.x + s, v) * (1.0 - smoothstep(L.y - s, L.y + s, v)); }
 /* v0.27.1: Layer-Gewichte aus dem NÄCHSTEN Pixel der Umgebung (Radius ~4 px) statt aus dem eigenen. An Rändern von Vordergrund-Objekten (Flugzeug) liefert der Tiefenpuffer
@@ -248,10 +251,8 @@ void main() {
   gl_FragColor = vec4(acc / tot, 1.0);
 }`;
 const NV = 24;
-const GRADE = `uniform vec4 uG[${NV * 4}]; uniform float uHf, uHfH, uHfFall, uAer, uAerD, uTm; uniform vec3 uHfCol, uAerCol;
-uniform vec4 uHfN, uHfP, uHfO;
-uniform vec4 uCl[10], uClS, uCx[4], uClQ; uniform vec3 uClC[4], uClSC;
-float hfH(vec3 p) { vec3 q = fract(p * 0.1031); q += dot(q, q.zyx + 31.32); return fract((q.x + q.y) * q.z); }
+/* Rauschen und Wolkendichte (Höhennebel und Wolken) */
+const NOISE = `float hfH(vec3 p) { vec3 q = fract(p * 0.1031); q += dot(q, q.zyx + 31.32); return fract((q.x + q.y) * q.z); }
 float hfV(vec3 x) {
   vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(hfH(i), hfH(i + vec3(1.0, 0.0, 0.0)), f.x), mix(hfH(i + vec3(0.0, 1.0, 0.0)), hfH(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
@@ -270,6 +271,86 @@ float clD(vec3 q, vec4 A, vec4 B, vec4 Pp, vec4 O) {
   return s * smoothstep(0.0, e, fy) * (1.0 - smoothstep(max(top - e, 0.0), top, fy));
 }
 float clHG(float c, float g) { return (1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * c, 0.0001), 1.5); }
+`;
+/* Wolken (v0.32/v0.33, neu geordnet v0.39.1): Der Sichtstrahl wird mit der Schicht geschnitten und darin abgetastet. Bis v0.39 waren es 10 Proben mit Zufallsversatz je Bildpunkt direkt im Bild;
+   der Versatz klebte am Bildschirm, beim Drehen und Steigen liefen die Wolken darunter durch – das sah man als Flimmern. Jetzt: halbe Auflösung, dafür mehr Proben, ein festes 4×4-Versatzmuster
+   und danach ein 4×4-Mittel (WBLUR), das dieses Muster genau aufhebt: 16-mal so viele Proben, kein Rauschen mehr, und trotzdem weniger Arbeit für die Grafikkarte. */
+const WKOPF = `uniform vec4 uCl[10], uClS, uCx[4], uClQ; uniform vec3 uClC[4], uClSC;
+${NOISE}
+float bayer() { ivec2 p = ivec2(gl_FragCoord.xy) & 3; int i = p.y * 4 + p.x; float m[16]; m[0] = 0.0; m[1] = 8.0; m[2] = 2.0; m[3] = 10.0; m[4] = 12.0; m[5] = 4.0; m[6] = 14.0; m[7] = 6.0; m[8] = 3.0; m[9] = 11.0; m[10] = 1.0; m[11] = 9.0; m[12] = 15.0; m[13] = 7.0; m[14] = 13.0; m[15] = 5.0; return (m[i] + 0.5) / 16.0; }`;
+const WOLKEN = WKOPF + `
+void main() {
+  bool sk = isSky(vUv); vec3 ray = vRay(vUv), vdir = normalize(ray), Ls = uClS.xyz; float dd = sk ? 150000.0 : distance(wPos(vUv), uCam), cj = bayer(), lmN = uClQ.y, nS = uClQ.w; vec4 aus = vec4(0.0);
+  for (int li = 0; li < 2; li++) {
+    vec4 F = uCl[li * 5 + 4]; if (F.z < 0.5) continue;
+    vec4 A = uCl[li * 5], B = uCl[li * 5 + 1], Pp = uCl[li * 5 + 2], O = uCl[li * 5 + 3], X = uCx[li * 2], Y = uCx[li * 2 + 1], O2 = O; O2.w = min(O.w, 2.0);
+    float t0, t1;
+    if (abs(vdir.y) < 0.00001) { if (uCam.y < A.x || uCam.y > A.x + A.y) continue; t0 = 0.0; t1 = dd; }
+    else { float ta = (A.x - uCam.y) / vdir.y, tb = (A.x + A.y - uCam.y) / vdir.y; t0 = max(min(ta, tb), 0.0); t1 = min(max(ta, tb), dd); }
+    if (t1 <= t0) continue;
+    t1 = min(t1, t0 + 30000.0);
+    float seg = t1 - t0, Tr = 1.0, top = A.x + A.y, self = uClQ.x > 0.5 ? X.y : 0.0, cv = dot(vdir, Ls), kr = 0.75 * seg / (t0 + seg + 1.0);   /* kr: nahe Proben dichter, wenn der Strahl in der Schicht beginnt */
+    float ph = min(mix(clHG(cv, -0.25), clHG(cv, Y.y), 0.4), 4.5) * 0.9, pwk = X.z * (1.0 - 0.7 * max(cv, 0.0));
+    vec3 col = vec3(0.0), tA = mix(vec3(1.0), uClSC, X.w), cA = uClC[li * 2] * tA, cB = uClC[li * 2 + 1] * mix(vec3(1.0), tA, 0.4) * mix(1.0, mix(0.35, 1.0, Y.x), self);
+    for (int i = 0; i < 28; i++) {
+      if (float(i) >= nS || Tr < 0.01) break; float u = (float(i) + cj) / nS, ts = t0 + seg * mix(u, u * u, kr), st = seg / nS * (1.0 - kr + 2.0 * kr * u);
+      vec3 q = uCam + vdir * ts; float dn = clD(q, A, B, Pp, O);
+      if (dn < 0.002) continue;
+      float fy = clamp((q.y - A.x) / A.y, 0.0, 1.0), lit = mix(1.0, smoothstep(0.0, 0.85, fy), B.w);
+      if (self > 0.001) {
+        float lm = clamp((top - q.y) / max(Ls.y, 0.05), 0.0, 1800.0), ods = 0.0;
+        for (int k = 0; k < 5; k++) { if (float(k) >= lmN) break; ods += clD(q + Ls * (lm * (float(k) + 0.5) / lmN), A, B, Pp, O2); }
+        ods *= lm / lmN * A.z;
+        float en = clamp(exp(-ods) * (1.0 - pwk * exp(-ods * 4.0)) * ph, 0.0, 2.2);
+        lit = mix(lit, en, self);
+      }
+      vec3 cs = mix(cB, cA, min(lit, 1.0)) * (1.0 + max(lit - 1.0, 0.0) * 0.6);
+      float a = 1.0 - exp(-dn * A.z * st); col += Tr * a * cs; Tr *= 1.0 - a;
+    }
+    float al = (1.0 - Tr) * exp(-(t0 + t1) * 0.5 / max(F.x, 1000.0));
+    if (al > 0.0005) { vec3 cc = col / max(1.0 - Tr, 0.0001); cc *= (1.0 + (1.0 - self) * F.y * pow(max(cv, 0.0), 6.0) * 0.8) * uClS.w; aus = vec4(aus.rgb * (1.0 - al) + cc * al, aus.a * (1.0 - al) + al); }
+  }
+  gl_FragColor = aus;
+}`;
+/* x = Wolkenschatten auf dem Boden, y = Abstand des Bildpunkts (für das Einsetzen an Kanten), z = Höhennebel mit Muster (v0.31, mittlere Dichte entlang des Strahls) */
+const WSCHATT = WKOPF + `
+uniform float uHf, uHfH, uHfFall; uniform vec4 uHfN, uHfP, uHfO;
+void main() {
+  bool sk = isSky(vUv); vec3 wp = wPos(vUv), Ls = uClS.xyz; float d = sk ? 1e6 : distance(wp, uCam), cj = bayer(), shN = uClQ.z, sunUp = smoothstep(0.03, 0.2, Ls.y), hell = 1.0;
+  if (!sk && shN > 0.5 && sunUp > 0.001) for (int li = 0; li < 2; li++) {
+    vec4 F = uCl[li * 5 + 4], X = uCx[li * 2]; if (F.z < 0.5 || X.x < 0.001) continue;
+    vec4 A = uCl[li * 5], B = uCl[li * 5 + 1], Pp = uCl[li * 5 + 2], O = uCl[li * 5 + 3]; O.w = min(O.w, 2.0);
+    float top = A.x + A.y; if (wp.y >= top) continue;
+    float t0 = max((A.x - wp.y) / Ls.y, 0.0), t1 = min((top - wp.y) / Ls.y, t0 + 20000.0); if (t1 <= t0) continue;
+    float seg = t1 - t0, od = 0.0;
+    for (int i = 0; i < 4; i++) { if (float(i) >= shN) break; od += clD(wp + Ls * (t0 + seg * ((float(i) + cj) / shN)), A, B, Pp, O); }
+    hell *= 1.0 - (1.0 - exp(-od / shN * seg * A.z)) * X.x * sunUp * exp(-d / max(F.x, 1000.0) * 0.6);
+  }
+  float nb = 0.0;
+  if (uHf > 0.0 && (uHfN.x > 0.001 || uHfN.w > 0.5)) {
+    vec3 dir = normalize(vRay(vUv)); float dd = sk ? uFar : d, wd = uHfN.z * 0.5 + 0.02, thr = 1.0 - uHfN.y;
+    for (int i = 0; i < 8; i++) {
+      vec3 q = uCam + dir * dd * ((float(i) + cj) / 8.0);
+      vec2 pp = vec2(q.x * uHfP.x + q.z * uHfP.y, -q.x * uHfP.y + q.z * uHfP.x); pp = vec2(pp.x / uHfP.w, pp.y) * uHfP.z + uHfO.xy;
+      float n = clamp((hfF(vec3(pp, uHfO.z), uHfO.w) - 0.5) * 2.4 + 0.5, 0.0, 1.0), top = uHfH + (n - 0.5) * 2.0 * uHfN.w, md = mix(1.0, smoothstep(thr - wd, thr + wd, n), uHfN.x);
+      nb += clamp(exp(-(q.y - top) / max(uHfFall, 1.0)), 0.0, 1.0) * md / 8.0;
+    }
+  }
+  gl_FragColor = vec4(1.0 - hell, min(d, 60000.0), nb, 1.0);
+}`;
+/* 4×4-Mittel (Ränder halb), hebt das Versatzmuster auf; nur Punkte mit ähnlichem Abstand. uTeil 0 = Wolken, 1 = Schatten */
+const WBLUR = `uniform sampler2D tCl, tClS; uniform vec2 uClR; uniform float uTeil;
+void main() {
+  vec4 m = vec4(0.0); float ws = 0.0, d0 = texture2D(tClS, vUv).y;
+  for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
+    vec2 q = clamp(vUv + vec2(float(x), float(y)) / uClR, 0.5 / uClR, 1.0 - 0.5 / uClR); vec4 t2 = texture2D(tClS, q); float w = (x == -2 || x == 2 ? 0.5 : 1.0) * (y == -2 || y == 2 ? 0.5 : 1.0) * (abs(log(max(d0, 1.0) / max(t2.y, 1.0))) < 0.35 ? 1.0 : 0.0);
+    m += (uTeil < 0.5 ? texture2D(tCl, q) : t2) * w; ws += w;
+  }
+  m /= max(ws, 0.0001); if (uTeil > 0.5) m.y = d0; gl_FragColor = m;
+}`;
+const GRADE = `uniform vec4 uG[${NV * 4}]; uniform float uHf, uHfH, uHfFall, uAer, uAerD, uTm; uniform vec3 uHfCol, uAerCol;
+uniform vec4 uHfN, uHfP, uHfO;
+uniform sampler2D tCl, tClS; uniform vec2 uClR; uniform float uClAn;
 vec3 tmap(vec3 c) {
   c = max(c, 0.0);
   if (uTm < 0.5) return clamp(c, 0.0, 1.0);
@@ -296,76 +377,22 @@ void main() {
   }
   vec2 nu = nearUv(vUv); bool sk = isSky(nu); vec3 wp = wPos(nu); float d = sk ? uFar : distance(wp, uCam);   /* Nächster Pixel der Umgebung: sauberer Rand um Vordergrund (v0.27.1) */
   if (uAer > 0.0) c = mix(c, uAerCol, (1.0 - exp(-d / max(uAerD, 1.0))) * uAer);
+  /* Wolken, Wolkenschatten und gemusterter Höhennebel kommen fertig geglättet aus eigenen Durchgängen in halber Auflösung (v0.39.1, siehe WOLKEN). Einsetzen: die vier Nachbarpunkte nach
+     Abstand gewichtet, damit an Bergen und am Flugzeug nichts überläuft. hb = (Schatten, Abstand, Nebel) */
+  vec4 cl = vec4(0.0); vec3 hb = vec3(0.0); bool nm = uHfN.x > 0.001 || uHfN.w > 0.5;
+  if (uClAn > 0.5) {
+    vec2 g = vUv * uClR - 0.5, b0 = floor(g), f = g - b0; float ws = 0.0; bool sk1 = isSky(vUv); float dn = sk1 ? 1e6 : distance(wPos(vUv), uCam);   /* eigener Abstand, nicht der des nächsten Nachbarn: sonst heller Saum an Bergkanten */
+    for (int i = 0; i < 4; i++) {
+      vec2 o = vec2(i == 1 || i == 3 ? 1.0 : 0.0, i > 1 ? 1.0 : 0.0), q = (clamp(b0 + o, vec2(0.0), uClR - 1.0) + 0.5) / uClR; vec4 t = texture2D(tCl, q), t2 = texture2D(tClS, q);
+      float wg = (o.x > 0.5 ? f.x : 1.0 - f.x) * (o.y > 0.5 ? f.y : 1.0 - f.y) + 0.001; wg *= exp(-abs(log(max(min(dn, 60000.0), 1.0) / max(t2.y, 1.0))) * 14.0) + 1e-5; cl += t * wg; hb += t2.xyz * wg; ws += wg;
+    }
+    cl /= ws; hb /= ws;
+  }
   if (uHf > 0.0) {
-    vec3 dir = normalize(wp - uCam); float acc = 0.0, cnt = 6.0;
-    if (uHfN.x > 0.001 || uHfN.w > 0.5) {
-      /* v0.31: Noise-Muster. Dichte und Höhe der Nebeloberfläche hängen vom Ort (und von der Zeit) ab. 8 Proben mit Versatz pro Pixel gegen Streifen */
-      cnt = 8.0; float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), wd = uHfN.z * 0.5 + 0.02, thr = 1.0 - uHfN.y;
-      for (int i = 0; i < 8; i++) {
-        vec3 q = uCam + dir * d * ((float(i) + jit) / 8.0);
-        vec2 pp = vec2(q.x * uHfP.x + q.z * uHfP.y, -q.x * uHfP.y + q.z * uHfP.x); pp = vec2(pp.x / uHfP.w, pp.y) * uHfP.z + uHfO.xy;
-        float n = clamp((hfF(vec3(pp, uHfO.z), uHfO.w) - 0.5) * 2.4 + 0.5, 0.0, 1.0);
-        float top = uHfH + (n - 0.5) * 2.0 * uHfN.w, md = mix(1.0, smoothstep(thr - wd, thr + wd, n), uHfN.x);
-        acc += clamp(exp(-(q.y - top) / max(uHfFall, 1.0)), 0.0, 1.0) * md;
-      }
-    } else {
-      for (int i = 0; i < 6; i++) { float y = uCam.y + dir.y * d * (float(i) + 0.5) / 6.0; acc += clamp(exp(-(y - uHfH) / max(uHfFall, 1.0)), 0.0, 1.0); }
-    }
-    c = mix(c, uHfCol, (1.0 - exp(-d * acc / cnt * uHf * 0.003)));
+    float acc = 0.0; if (nm) acc = hb.z; else { vec3 dir = normalize(vRay(nu)); for (int i = 0; i < 6; i++) { float y = uCam.y + dir.y * d * (float(i) + 0.5) / 6.0; acc += clamp(exp(-(y - uHfH) / max(uHfFall, 1.0)), 0.0, 1.0) / 6.0; } }
+    c = mix(c, uHfCol, (1.0 - exp(-d * acc * uHf * 0.003)));
   }
-  /* v0.32/v0.33: zwei Wolkenschichten. Der Sichtstrahl wird mit der Schicht geschnitten, darin 10 Proben mit dem gleichen Noise-Muster wie der Höhennebel.
-     v0.33: (1) Wolkenschatten auf dem Boden (Strahl zur Sonne durch die Schicht), (2) Licht-Strahl je Probe zur Sonne (Selbstschatten, Tiefe),
-     (3) Vorwärtsstreuung, Powder-Effekt, Sonnenfarbe, Umgebungslicht, (4) Farben werden von vorne nach hinten gesammelt statt eine Farbe je Schicht */
-  {
-    vec3 vdir = normalize(wp - uCam), Ls = uClS.xyz; float dd = sk ? 150000.0 : d, cj = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)) + 0.37));
-    float lmN = uClQ.y, shN = uClQ.z, sunUp = smoothstep(0.03, 0.2, Ls.y);
-    if (!sk && uClQ.w > 0.5 && sunUp > 0.001) {
-      for (int li = 0; li < 2; li++) {
-        vec4 F = uCl[li * 5 + 4], X = uCx[li * 2]; if (F.z < 0.5 || X.x < 0.001) continue;
-        vec4 A = uCl[li * 5], B = uCl[li * 5 + 1], Pp = uCl[li * 5 + 2], O = uCl[li * 5 + 3]; O.w = min(O.w, 2.0);
-        float top = A.x + A.y; if (wp.y >= top) continue;
-        float t0 = max((A.x - wp.y) / Ls.y, 0.0), t1 = min((top - wp.y) / Ls.y, t0 + 20000.0); if (t1 <= t0) continue;
-        float seg = t1 - t0, od = 0.0;
-        for (int i = 0; i < 4; i++) { if (float(i) >= shN) break; od += clD(wp + Ls * (t0 + seg * ((float(i) + cj) / shN)), A, B, Pp, O); }
-        float k = (1.0 - exp(-od / shN * seg * A.z)) * X.x * sunUp * exp(-d / max(F.x, 1000.0) * 0.6);
-        c *= mix(vec3(1.0), vec3(0.40, 0.47, 0.62), k);
-      }
-    }
-    for (int li = 0; li < 2; li++) {
-      vec4 F = uCl[li * 5 + 4]; if (F.z < 0.5) continue;
-      vec4 A = uCl[li * 5], B = uCl[li * 5 + 1], Pp = uCl[li * 5 + 2], O = uCl[li * 5 + 3], X = uCx[li * 2], Y = uCx[li * 2 + 1], O2 = O; O2.w = min(O.w, 2.0);
-      float t0, t1;
-      if (abs(vdir.y) < 0.0001) { if (uCam.y < A.x || uCam.y > A.x + A.y) continue; t0 = 0.0; t1 = dd; }
-      else { float ta = (A.x - uCam.y) / vdir.y, tb = (A.x + A.y - uCam.y) / vdir.y; t0 = max(min(ta, tb), 0.0); t1 = min(max(ta, tb), dd); }
-      if (t1 <= t0) continue;
-      t1 = min(t1, t0 + 30000.0);
-      float seg = t1 - t0, Tr = 1.0, top = A.x + A.y, self = uClQ.x > 0.5 ? X.y : 0.0, cv = dot(vdir, Ls);
-      float ph = min(mix(clHG(cv, -0.25), clHG(cv, Y.y), 0.4), 4.5) * 0.9, pwk = X.z * (1.0 - 0.7 * max(cv, 0.0));
-      vec3 col = vec3(0.0), tA = mix(vec3(1.0), uClSC, X.w), cA = uClC[li * 2] * tA, cB = uClC[li * 2 + 1] * mix(vec3(1.0), tA, 0.4) * mix(1.0, mix(0.35, 1.0, Y.x), self);
-      for (int i = 0; i < 10; i++) {
-        vec3 q = uCam + vdir * (t0 + seg * ((float(i) + cj) / 10.0));
-        float dn = clD(q, A, B, Pp, O);
-        if (dn < 0.002) continue;
-        float fy = clamp((q.y - A.x) / A.y, 0.0, 1.0), lit = mix(1.0, smoothstep(0.0, 0.85, fy), B.w);
-        if (self > 0.001) {
-          float lm = clamp((top - q.y) / max(Ls.y, 0.05), 0.0, 1800.0), ods = 0.0;
-          for (int k = 0; k < 5; k++) { if (float(k) >= lmN) break; ods += clD(q + Ls * (lm * (float(k) + 0.5) / lmN), A, B, Pp, O2); }
-          ods *= lm / lmN * A.z;
-          float en = clamp(exp(-ods) * (1.0 - pwk * exp(-ods * 4.0)) * ph, 0.0, 2.2);
-          lit = mix(lit, en, self);
-        }
-        vec3 cs = mix(cB, cA, min(lit, 1.0)) * (1.0 + max(lit - 1.0, 0.0) * 0.6);
-        float a = 1.0 - exp(-dn * A.z * seg / 10.0);
-        col += Tr * a * cs; Tr *= 1.0 - a;
-      }
-      float al = (1.0 - Tr) * exp(-(t0 + t1) * 0.5 / max(F.x, 1000.0));
-      if (al > 0.002) {
-        vec3 cc = col / max(1.0 - Tr, 0.0001);
-        cc *= (1.0 + (1.0 - self) * F.y * pow(max(cv, 0.0), 6.0) * 0.8) * uClS.w;
-        c = mix(c, cc, al);
-      }
-    }
-  }
+  if (uClAn > 0.5) { if (!sk) c *= mix(vec3(1.0), vec3(0.40, 0.47, 0.62), hb.x); c = c * (1.0 - cl.a) + cl.rgb; }
   c = mix(c, P[12].rgb, P[9].z);
   c *= exp2(P[0].x);
   float tmp = P[1].z, tnt = P[1].w; c *= vec3(1.0 + tmp * 0.25 + tnt * 0.05, 1.0 - tnt * 0.2, 1.0 - tmp * 0.25 + tnt * 0.05);
@@ -476,7 +503,9 @@ export class StylePost {
   constructor() {
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.quad.frustumCulled = false;
     this.scene = new THREE.Scene(); this.scene.add(this.quad); this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-    this.CU = { tDep: { value: null }, uRes: { value: new THREE.Vector2() }, uTime: { value: 0 }, uFar: { value: 1e4 }, uInvVP: { value: new THREE.Matrix4() }, uCam: { value: new THREE.Vector3() }, uLy: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) } };
+    this.CU = { tDep: { value: null }, uRes: { value: new THREE.Vector2() }, uTime: { value: 0 }, uFar: { value: 1e4 }, uRayX: { value: new THREE.Vector3() }, uRayY: { value: new THREE.Vector3() }, uRayZ: { value: new THREE.Vector3() }, uNF: { value: new THREE.Vector3() }, uCam: { value: new THREE.Vector3() }, uLy: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) } };
+    /* Wolken: gemeinsame Werte der Durchgänge (v0.39.1) */
+    this.WU = { uCl: { value: Array.from({ length: 10 }, () => new THREE.Vector4()) }, uClS: { value: new THREE.Vector4(0, 1, 0, 1) }, uClC: { value: Array.from({ length: 4 }, () => new THREE.Vector3()) }, uCx: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, uClQ: { value: new THREE.Vector4() }, uClSC: { value: new THREE.Vector3(1, 1, 1) }, tCl: { value: null }, tClS: { value: null }, uClR: { value: new THREE.Vector2(1, 1) }, uClAn: { value: 0 }, uHf: { value: 0 }, uHfH: { value: 0 }, uHfFall: { value: 1 }, uHfN: { value: new THREE.Vector4() }, uHfP: { value: new THREE.Vector4() }, uHfO: { value: new THREE.Vector4() } };
     this.mats = {}; this.size = [0, 0]; this.prevVP = new THREE.Matrix4(); this.hasPrev = false; this.gArr = new Array(NV * 4).fill(0).map(() => new THREE.Vector4());
   }
   mat(id, fs, own) {
@@ -493,9 +522,16 @@ export class StylePost {
   resize(w, h) {
     if (this.size[0] === w && this.size[1] === h) return; this.size = [w, h];
     [this.sRT, this.A, this.B].forEach((x) => { if (x) { x.dispose(); if (x.depthTexture) x.depthTexture.dispose(); } });
-    Object.keys(this.q || {}).forEach((k) => this.q[k].dispose()); this.q = {};
+    Object.keys(this.q || {}).forEach((k) => this.q[k].dispose()); this.q = {}; this.wAlt = null;
     this.sRT = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(w, h, THREE.FloatType) });
     this.A = rt(w, h); this.B = rt(w, h);
+  }
+  /* Wolken und Wolkenschatten in halber Auflösung zeichnen und glätten → WU.tCl, WU.tClS */
+  wolken(r, mit) {
+    const W = this.WU, w = Math.ceil(this.size[0] / 2), h = Math.ceil(this.size[1] / 2), z = (k) => { if (!this.q[k]) this.q[k] = rt(w, h, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, type: k[2] === "s" ? THREE.FloatType : THREE.HalfFloatType }); return this.q[k]; };
+    W.uClR.value.set(w, h); this.pass(r, this.mat("wschatt", WSCHATT, W), z("wos1")); if (mit || this.wAlt !== mit) this.pass(r, this.mat("wolken", WOLKEN, W), z("wow1"));
+    const m = this.mat("wblur", WBLUR, { tCl: { value: null }, tClS: { value: null }, uClR: W.uClR, uTeil: { value: 0 } }), U = m.uniforms; U.tCl.value = z("wow1").texture; U.tClS.value = z("wos1").texture;
+    if (mit || this.wAlt !== mit) { U.uTeil.value = 0; this.pass(r, m, z("wow2")); } this.wAlt = mit; U.uTeil.value = 1; this.pass(r, m, z("wos2")); W.tCl.value = z("wow2").texture; W.tClS.value = z("wos2").texture; r.setRenderTarget(null);
   }
   quart(k) { if (!this.q[k]) this.q[k] = rt(Math.ceil(this.size[0] / 4), Math.ceil(this.size[1] / 4)); return this.q[k]; }
   pass(r, m, target) { this.quad.material = m; r.setRenderTarget(target); r.render(this.scene, this.cam); }
@@ -515,7 +551,7 @@ export class StylePost {
     camera.updateMatrixWorld(); const vp = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     if (!this.hasPrev) { this.prevVP.copy(vp); this.hasPrev = true; }
     r.setRenderTarget(this.sRT); r.render(scene, camera); r.setRenderTarget(null);
-    CU.tDep.value = this.sRT.depthTexture; CU.uRes.value.set(w, h); CU.uTime.value = time; CU.uFar.value = camera.far * 0.98; CU.uInvVP.value.copy(vp).invert(); CU.uCam.value.copy(camera.position);
+    CU.tDep.value = this.sRT.depthTexture; CU.uRes.value.set(w, h); CU.uTime.value = time; CU.uFar.value = camera.far * 0.98; { const M = camera.matrixWorld.elements, P = camera.projectionMatrix.elements, tx = 1 / P[0], ty = 1 / P[5], ox = P[8] * tx, oy = P[9] * ty, a = camera.near, b = camera.far; CU.uRayX.value.set(M[0], M[1], M[2]).multiplyScalar(tx); CU.uRayY.value.set(M[4], M[5], M[6]).multiplyScalar(ty); CU.uRayZ.value.set(-M[8] + M[0] * ox + M[4] * oy, -M[9] + M[1] * ox + M[5] * oy, -M[10] + M[2] * ox + M[6] * oy); CU.uNF.value.set(a * b, b, b - a); } CU.uCam.value.copy(camera.position);
     S.L.forEach((L, i) => { CU.uLy.value[i].set(+L.from || 0, L.mode !== "hoehe" && +L.to >= 127999 ? 1e9 : +L.to || 0, Math.max(0.01, +L.soft || 0), i > 0 && L.on ? (L.mode === "hoehe" ? 2 : 1) : 0); });
     let cur = this.sRT.texture;
     // Bewegungsunschärfe
@@ -529,15 +565,15 @@ export class StylePost {
     }
     // Atmosphäre + Farbe (je Layer)
     {
-      const m = this.mat("grade", GRADE, { uG: { value: this.gArr }, uHf: { value: 0 }, uHfH: { value: 0 }, uHfFall: { value: 1 }, uHfN: { value: new THREE.Vector4() }, uHfP: { value: new THREE.Vector4() }, uHfO: { value: new THREE.Vector4() }, uCl: { value: Array.from({ length: 10 }, () => new THREE.Vector4()) }, uClS: { value: new THREE.Vector4(0, 1, 0, 1) }, uClC: { value: Array.from({ length: 4 }, () => new THREE.Vector3()) }, uCx: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, uClQ: { value: new THREE.Vector4() }, uClSC: { value: new THREE.Vector3(1, 1, 1) }, uAer: { value: 0 }, uAerD: { value: 1 }, uTm: { value: 0 }, uHfCol: { value: new THREE.Vector3() }, uAerCol: { value: new THREE.Vector3() } }), U = m.uniforms;
+      const m = this.mat("grade", GRADE, { uG: { value: this.gArr }, uHf: this.WU.uHf, uHfH: this.WU.uHfH, uHfFall: this.WU.uHfFall, uHfN: this.WU.uHfN, uHfP: this.WU.uHfP, uHfO: this.WU.uHfO, tCl: this.WU.tCl, tClS: this.WU.tClS, uClR: this.WU.uClR, uClAn: this.WU.uClAn, uAer: { value: 0 }, uAerD: { value: 1 }, uTm: { value: 0 }, uHfCol: { value: new THREE.Vector3() }, uAerCol: { value: new THREE.Vector3() } }), U = m.uniforms;
       S.L.forEach((L, i) => this.packLayer(L, i));
-      U.uHf.value = P.hfog / 100; U.uHfH.value = P.hfogH; U.uHfFall.value = P.hfogFall; linV(P.hfogCol, U.uHfCol.value);
+      let wolkenAn = false; U.uHf.value = P.hfog / 100; U.uHfH.value = P.hfogH; U.uHfFall.value = P.hfogFall; linV(P.hfogCol, U.uHfCol.value);
       {
         /* v0.32: Wolkenschichten 1 und 2. Zug und Wandel laufen wie beim Höhennebel über die echte Zeit */
         const Z = this._cw || (this._cw = { t: null, dr: [0, 0], ev: [0, 0] }), dt = Z.t == null ? 0 : Math.min(0.25, Math.max(0, time - Z.t)); Z.t = time;
-        const sun = this.sunDir || new THREE.Vector3(0, 1, 0), nz = (v, lo, hi) => Math.max(lo, Math.min(hi, +v || 0));
-        for (let li = 0; li < 2; li++) {
-          const k = "c" + (li + 1), on = !!P[k + "On"], b = li * 5, V = U.uCl.value;
+        const W = this.WU, sun = this.sunDir || new THREE.Vector3(0, 1, 0), nz = (v, lo, hi) => Math.max(lo, Math.min(hi, +v || 0));
+        let an = false; for (let li = 0; li < 2; li++) {
+          const k = "c" + (li + 1), on = !!P[k + "On"], b = li * 5, V = W.uCl.value; an = an || on;
           if (on) { Z.dr[li] += nz(P[k + "Spd"], 0, 1000) * dt; Z.ev[li] += nz(P[k + "Evo"], 0, 100) / 100 * 0.05 * dt; }
           const sz = Math.max(100, +P[k + "Size"] || 5000), str = Math.max(0.25, (+P[k + "Str"] || 100) / 100), a = (+P[k + "Dir"] || 0) * Math.PI / 180, sd = +P[k + "Seed"] || 0;
           V[b].set(+P[k + "H"] || 0, Math.max(10, +P[k + "T"] || 500), nz(P[k + "Dens"], 0, 100) / 100 * 0.012, nz(P[k + "Edge"], 0, 100) / 100);
@@ -545,16 +581,17 @@ export class StylePost {
           V[b + 2].set(Math.sin(a), Math.cos(a), 1 / sz, str);
           V[b + 3].set(-Z.dr[li] / (sz * str) + sd * 17.13, sd * 7.31, Z.ev[li] + sd * 3.7, Math.max(1, Math.min(4, Math.round(+P[k + "Oct"] || 3))));
           V[b + 4].set(Math.max(1000, +P[k + "Fade"] || 60000), nz(P[k + "Silver"], 0, 100) / 100, on ? 1 : 0, 0);
-          linV(P[k + "Col"], U.uClC.value[li * 2]); linV(P[k + "ColB"], U.uClC.value[li * 2 + 1]);
-          U.uCx.value[li * 2].set(nz(P[k + "Shd"], 0, 100) / 100, nz(P[k + "Self"], 0, 100) / 100, nz(P[k + "Pow"], 0, 100) / 100, nz(P[k + "SunC"], 0, 100) / 100);
-          U.uCx.value[li * 2 + 1].set(nz(P[k + "Amb"], 0, 100) / 100, 0.15 + 0.55 * nz(P[k + "Silver"], 0, 100) / 100, 0, 0);
+          linV(P[k + "Col"], W.uClC.value[li * 2]); linV(P[k + "ColB"], W.uClC.value[li * 2 + 1]);
+          W.uCx.value[li * 2].set(nz(P[k + "Shd"], 0, 100) / 100, nz(P[k + "Self"], 0, 100) / 100, nz(P[k + "Pow"], 0, 100) / 100, nz(P[k + "SunC"], 0, 100) / 100);
+          W.uCx.value[li * 2 + 1].set(nz(P[k + "Amb"], 0, 100) / 100, 0.15 + 0.55 * nz(P[k + "Silver"], 0, 100) / 100, 0, 0);
         }
-        U.uClS.value.set(sun.x, sun.y, sun.z, Math.max(0.12, Math.min(1, sun.y * 3 + 0.25)));
+        W.uClS.value.set(sun.x, sun.y, sun.z, Math.max(0.12, Math.min(1, sun.y * 3 + 0.25)));
         {   /* v0.33: Qualität des Wolkenlichts (0 aus = Aussehen wie v0.32) und Sonnenfarbe nach Sonnenhöhe (rötlich bei tiefer Sonne) */
           const q = Math.max(0, Math.min(2, Math.round(+P.cQual || 0))), t = Math.max(0, Math.min(1, (sun.y - 0.04) / 0.41)), w = t * t * (3 - 2 * t);
-          U.uClQ.value.set(q, [0, 3, 5][q], [0, 2, 4][q], q > 0 ? 1 : 0);
-          U.uClSC.value.set(1 - 0 * w, 0.36 + (0.93 - 0.36) * w, 0.14 + (0.85 - 0.14) * w);
+          W.uClQ.value.set(q, [0, 3, 5][q], [0, 2, 4][q], [12, 18, 28][q]);   /* Lichtproben, Schattenproben, Proben je Sichtstrahl (mal 16 durch das Mittel) */
+          W.uClSC.value.set(1 - 0 * w, 0.36 + (0.93 - 0.36) * w, 0.14 + (0.85 - 0.14) * w);
         }
+        wolkenAn = an;
       }
       {
         /* v0.31: Muster des Höhennebels. Versatz in Rauschkoordinaten, Zug und Wandel laufen über die echte Zeit weiter (nicht über die Bildrate) */
@@ -566,6 +603,7 @@ export class StylePost {
         U.uHfP.value.set(Math.sin(a), Math.cos(a), 1 / sz, str);
         U.uHfO.value.set(-H.drift / (sz * str) + sd * 17.13, sd * 7.31, H.evo + sd * 3.7, Math.max(1, Math.min(4, Math.round(+P.hfogOct || 3))));
       }
+      { const nb = P.hfog > 0 && (P.hfogN > 0 || P.hfogWave > 0.5), an = wolkenAn || nb; this.WU.uClAn.value = an ? 1 : 0; if (an) this.wolken(r, wolkenAn); }
       U.uAer.value = P.aerial / 100; U.uAerD.value = P.aerialDist; linV(P.aerialCol, U.uAerCol.value);
       U.uTm.value = { keine: 0, aces: 1, filmic: 2, agx: 3, reinhard: 4 }[S.grade.tm] || 0;
       cur = this.step(r, m, cur);

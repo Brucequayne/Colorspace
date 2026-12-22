@@ -11,7 +11,7 @@ export const PLANE_DEF = {
   name: "Testflugzeug", color: "#E9EAEC",
   mass: 42000,        // Leergewicht (kg, betriebsbereit ohne Kerosin und Zuladung; bis v0.12 mit Zuladung)
   seats: 150,         // Sitzplätze (0 = reiner Frachter, seit v0.14)
-  pax: 110,           // Passagiere beim Testflug (je 100 kg mit Gepäck)
+  pax: 85,            // Passagiere beim Testflug (je 100 kg mit Gepäck)
   cargo: 2000,        // Fracht beim Testflug (kg) – Zuladung = Passagiere + Fracht (bis v0.13 ein Wert „payload“)
   maxPayload: 20000,  // Höchste Zuladung (kg)
   mtow: 78000,        // Höchstes Abfluggewicht (kg, MTOW): Leergewicht + Kerosin + Zuladung

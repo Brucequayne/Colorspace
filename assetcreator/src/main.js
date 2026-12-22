@@ -25,7 +25,8 @@ addTexts({
   vGrid: L2("Raster", "Grid"), vShadow: L2("Schatten", "Shadows"), vWire: L2("Drahtgitter", "Wireframe"), vScale: L2("Maßstab 1,8 m", "Scale 1.8 m"), vFit: L2("Ansicht", "Fit view"),
   tris: L2("Dreiecke", "Triangles"), verts: L2("Punkte", "Vertices"), nosave: L2("Speichern im Browser nicht möglich", "Cannot save in the browser"),
   badFile: L2("Das ist keine Asset-Creator-Projektdatei.", "This is not an Asset Creator project file."), badEd: L2("Dieser Editor ist in dieser Version nicht vorhanden: {e}", "This editor is not available in this version: {e}"),
-  glbLod: L2("Mit LOD exportieren", "Export with LOD"), glbLodT: L2("Exportiert das Modell und zusätzlich eine LOD-Version aus 5 Planes mit gerenderten Ansichten (ZIP mit beiden Dateien).", "Exports the model plus a LOD version made of 5 planes with rendered views (ZIP with both files)."), lodWork: L2("Rendere LOD-Ansichten …", "Rendering LOD views …"), lodDone: L2("Export mit LOD", "Export with LOD"), lodFail: L2("LOD konnte nicht erstellt werden.", "Could not build the LOD."),
+  glbLod: L2("Mit LOD exportieren", "Export with LOD"), glbLodT: L2("Exportiert das Modell und zwei einfache Stufen dazu: LOD1 (nah) und LOD2 (fern). Alle drei Dateien liegen in einer ZIP.", "Exports the model plus two simple levels: LOD1 (near) and LOD2 (far). All three files are in one ZIP."), lodWork: L2("Baue LOD-Stufen …", "Building LOD levels …"), lodDone: L2("Export mit LOD", "Export with LOD"), lodFail: L2("LOD konnte nicht erstellt werden.", "Could not build the LOD."),
+  lodV0: L2("Ansicht: Original", "View: original"), lodVT: L2("Zeigt das Haus als Original, LOD1 oder LOD2. Jede Änderung am Haus schaltet zurück auf das Original.", "Shows the house as original, LOD1 or LOD2. Any change to the house switches back to the original."),
   exported: L2("GLB exportiert", "GLB exported"), empty: L2("Nichts zu exportieren.", "Nothing to export."),
   hint: L2("Ziehen: drehen · Rechtsklick/Shift: verschieben · Rad: zoomen", "Drag: rotate · right-click/Shift: pan · wheel: zoom"),
   hintH: L2("Pfeile ziehen: Größe ändern", "Drag arrows: change size"),
@@ -151,7 +152,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 function shell() {
   return '<div class="ac" id="ac-root"><div class="acm" id="ac-menu"></div>' +
     '<div class="ace" id="ac-edit" hidden><header class="ac-top"><button type="button" class="acb gh" data-act="menu">← <span>' + t("menu") + '</span></button>' +
-    '<div class="ac-title" id="ac-title"></div><span id="ac-extras"></span><button type="button" class="acb" data-act="glblod" id="ac-glblod" hidden title="' + t("glbLodT") + '">⬇ ' + t("glbLod") + '</button><button type="button" class="acb pri" data-act="glb">⬇ ' + t("glb") + '</button></header>' +
+    '<div class="ac-title" id="ac-title"></div><span id="ac-extras"></span><button type="button" class="acb" data-act="lodview" id="ac-lodview" hidden title="' + t("lodVT") + '"></button><button type="button" class="acb" data-act="glblod" id="ac-glblod" hidden title="' + t("glbLodT") + '">⬇ ' + t("glbLod") + '</button><button type="button" class="acb pri" data-act="glb">⬇ ' + t("glb") + '</button></header>' +
     '<div class="ac-main"><aside class="ac-side"><div class="acp"><input type="text" id="ac-name" maxlength="60" aria-label="' + t("pname") + '" placeholder="' + t("pname") + '">' +
     '<button type="button" class="acb" data-act="undo" id="ac-undo" title="Ctrl+Z">↶ ' + t("undo") + '</button><button type="button" class="acb" data-act="redo" id="ac-redo" title="Ctrl+Y">↷ ' + t("redo") + '</button><button type="button" class="acb" data-act="new">' + t("nw") + '</button>' +
     '<button type="button" class="acb" data-act="psave" title="' + t("psaveT") + '">' + t("psave") + '</button><button type="button" class="acb" data-act="pload" title="' + t("ploadT") + '">' + t("pload") + '</button><input type="file" id="ac-file" accept=".json,application/json" hidden></div>' +
@@ -243,7 +244,7 @@ function rebuild(quick) {
   applyBuild(out, t0, quick); return Promise.resolve();
 }
 function applyBuild(out, t0, quick) {
-  V.parts = out.parts; V.meta = out.meta || null; V.quick = !!quick; vp.setParts(out.parts);
+  V.parts = out.parts; V.meta = out.meta || null; V.quick = !!quick; vp.setParts(out.parts); lodZurueck();
   if (V.fitNext) { V.fitNext = false; vp.fit(); }
   vp.setHandles(V.ed.handles ? V.ed.handles(V.params) : []);
   updBrush(); updExtras(); statLine(out.parts, performance.now() - t0, quick);
@@ -471,7 +472,7 @@ function openEditor(id, params, name) {
   vp.onHandle = onHandle;
   V.root.querySelector('[data-tg="handles"]').hidden = !ed.handles;
   V.root.querySelector('[data-act="seed"]').hidden = !ed.params.some((q) => q.k === "seed");
-  V.root.querySelector('#ac-glblod').hidden = !ed.lod;   /* LOD-Export nur für Editoren, die es anbieten (Building Creator, seit v0.21) */
+  V.root.querySelector('#ac-lodview').hidden = !ed.lod; lodZurueck(); V.root.querySelector('#ac-glblod').hidden = !ed.lod;   /* LOD-Export nur für Editoren, die es anbieten (Building Creator, seit v0.21) */
   V.root.querySelector("#ac-hint").textContent = ed.handles ? t("hintH") + " · " + t("hint") : t("hint");
   V.root.querySelector("#ac-upform").hidden = true; V.root.querySelector("#ac-upinfo").hidden = true;
   renderUserPresets();
@@ -490,11 +491,13 @@ function applyPreset(id) {
 /* ---------- Aktionen ---------- */
 function fileBase() { return Store.safeName(V.name, tl(V.ed.name)); }
 /* Export ohne Hilfsteile (seit v0.20): zeigt die Ansicht gerade nur Hilfen (z. B. Grundriss-Raster), wird das Modell voll gebaut */
-function exportParts() {
+function exportModell() {
   if (!V.parts) return null;
-  if (V.meta && V.meta.helper) { try { return V.ed.build(V.params, { quick: false }).parts.filter((q) => !q.helper); } catch (e) { console.error(e); return null; } }
-  return V.parts.filter((q) => !q.helper);
+  let o = { parts: V.parts, meta: V.meta };
+  if (V.meta && V.meta.helper) { try { o = V.ed.build(V.params, { quick: false }); } catch (e) { console.error(e); return null; } }
+  return { parts: o.parts.filter((q) => !q.helper), lod: o.meta && o.meta.lod };
 }
+function exportParts() { const m = exportModell(); return m && m.parts; }
 async function doExport() {
   if (V.pal && V.pal.on) return exportPack();
   if (V.quick) { clearTimeout(V.finT); await rebuild(false); }
@@ -504,26 +507,41 @@ async function doExport() {
   const buf = await buildGLB(parts, { name: V.name || tl(V.ed.name), version: AC.VERSION });
   Store.download(fileBase() + ".glb", buf, "model/gltf-binary"); toast(t("exported") + " · " + (buf.byteLength / 1024).toFixed(0) + " KB");
 }
-/* Export mit LOD (seit v0.21): Original und LOD-Version (5 Planes mit gerenderten Ansichten, gleiche Maße) zusammen als ZIP */
+/* Export mit LOD (seit v0.21, neue Technik v0.28): Original, LOD1 und LOD2 zusammen als ZIP */
 async function doExportLod() {
   if (V.pal && V.pal.on) return;
   if (V.quick) { clearTimeout(V.finT); await rebuild(false); }
-  const parts = exportParts();
+  const M = exportModell(), parts = M && M.parts;
   if (!parts || !parts.some((p) => p.mesh.idx.length)) { toast(t("empty"), true); return; }
-  toast(t("lodWork"));
+  toast(t("lodWork")); await new Promise((r) => setTimeout(r, 30));
   try {
-    const base = fileBase(), name = V.name || tl(V.ed.name);
-    const full = await buildGLB(parts, { name: name, version: AC.VERSION });
-    const L = await baueLOD(parts, { name: base }); if (!L) { toast(t("empty"), true); return; }
-    const lod = await buildGLB(L.parts, { name: name + " LOD", version: AC.VERSION });
-    Store.download(base + "_mit_LOD.zip", Store.zip([{ name: base + ".glb", data: full }, { name: base + "_LOD.glb", data: lod }]), "application/zip");
-    toast(t("lodDone") + " · " + (full.byteLength / 1024).toFixed(0) + " KB + LOD " + (lod.byteLength / 1024).toFixed(0) + " KB");
+    const base = fileBase(), name = V.name || tl(V.ed.name), loc = AC.lang === "en" ? "en-US" : "de-DE";
+    const files = [{ name: base + ".glb", data: await buildGLB(parts, { name: name, version: AC.VERSION }) }];
+    const L = await baueLOD(parts, M.lod, { name: base }); if (!L) { toast(t("lodFail"), true); return; }
+    for (let i = 0; i < L.stufen.length; i++) files.push({ name: base + "_LOD" + (i + 1) + ".glb", data: await buildGLB(L.stufen[i].parts, { name: name + " LOD" + (i + 1), version: AC.VERSION }) });
+    Store.download(base + "_mit_LOD.zip", Store.zip(files), "application/zip");
+    toast(t("lodDone") + " · " + files.map((f, i) => (i ? "LOD" + i + " " + L.stufen[i - 1].tris.toLocaleString(loc) + " △ " : "") + (f.data.byteLength / 1024).toFixed(0) + " KB").join(" + "));
   } catch (e) { console.error(e); toast(t("lodFail"), true); }
+}
+/* Ansicht Original / LOD1 / LOD2 (seit v0.28) */
+function lodKnopf() { const b = V && V.root && V.root.querySelector("#ac-lodview"); if (b) b.textContent = "👁 " + (V.lodV ? "LOD" + V.lodV : t("lodV0")); }
+function lodZurueck() { V.lodV = 0; V.lodC = null; lodKnopf(); }
+async function lodAnsicht() {
+  if (V.lodW || (V.pal && V.pal.on)) return;
+  if (V.quick) { clearTimeout(V.finT); await rebuild(false); }
+  const n = ((V.lodV || 0) + 1) % 3, quelle = V.parts;
+  if (n && !V.lodC) {
+    V.lodW = true; toast(t("lodWork")); await new Promise((r) => setTimeout(r, 30));
+    try { const M = exportModell(), L = M && await baueLOD(M.parts, M.lod, { name: "LOD" }); if (!V || !V.ed || V.parts !== quelle) return; if (!L) { toast(t("lodFail"), true); return; } V.lodC = L.stufen; }
+    catch (e) { console.error(e); toast(t("lodFail"), true); return; } finally { if (V) V.lodW = false; }
+  }
+  V.lodV = n; const P = n ? V.lodC[n - 1].parts : V.parts; vp.setParts(P, true); statLine(P, 0, false); lodKnopf();
 }
 function onAct(a) {
   if (a === "menu") requestLeave();
   else if (a === "glb") doExport();
   else if (a === "glblod") doExportLod();
+  else if (a === "lodview") lodAnsicht();
   else if (a === "undo") goHist(-1); else if (a === "redo") goHist(1);
   else if (a === "fit") vp && vp.fit();
   else if (a === "seed") { V.params.seed = 1 + Math.floor(Math.random() * 99999); syncUI(); commit(); schedule(); }

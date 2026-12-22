@@ -10,7 +10,7 @@
     "workers.js",          // Rechnen auf allen Kernen: Worker-Pool für Terrain Generator und Rock Creator (seit v0.27)
     "mesh.js",             // gemeinsames Netz-Format (Positionen, Normalen, Vertex-Farben), Röhren, Kugeln
     "glb.js",              // GLB-Export (glTF 2.0 binär)
-    "lod.js",              // LOD-Export: Gebäude als 5 Planes mit gerenderten Ansichten (seit v0.21)
+    "lod.js",              // LOD-Export: Low-Poly-Hülle mit aufgemalter Fassade, LOD1 und LOD2 (seit v0.21, neu v0.28)
     "store.js",            // Autospeicher im Browser, Projektdateien
     "viewport.js",         // 3D-Ansicht mit Bahnkamera
     "panel.js",            // Einstellungs-Leiste aus dem Parameter-Schema
