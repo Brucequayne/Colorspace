@@ -132,3 +132,8 @@ bake: { v: 1, at, q, D, aw, ah, k, png,               // Atlas aw × ah, D Texel
 - Formen skalieren verwirft ihre gemalte Textur.
 - Die Waffen-Kollision prüft die Laufachse (ein Strahl), nicht jede Kante des Modells. Andere Spieler zeigen die Waffen-Haltung aus Blick + eigener Kollisionsrechnung.
 - Ohne TURN-Server klappt Online in manchen Netzen nicht.
+
+## Performance-Regeln (seit v0.23)
+- **Nie die Zahl der Lichter im Spiel ändern** (Licht hinzufügen/entfernen oder `visible` umschalten, auch indirekt über ein Eltern-Objekt): three.js übersetzt dann alle Shader neu → Standbild. Lichter an- und ausschalten nur über `intensity`. Darum hat keine Waffe ein eigenes Licht; das Mündungsfeuer ist ein einziges `PointLight` in `play.js` (`this.mflash`).
+- **Effekt-Materialien:** Für jede Art bleibt ein unsichtbarer Halter in der Szene (`this.keep`), damit das Shader-Programm beim Freigeben der Effekte nicht verworfen wird.
+- Beim Spielstart `renderer.compileAsync(scene, camera)`.

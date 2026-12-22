@@ -114,7 +114,10 @@ export function buildModel(w) {
   // Mündungsfeuer (nur kurz sichtbar)
   const fl = new THREE.Mesh(new THREE.OctahedronGeometry(0.05, 0), new THREE.MeshBasicMaterial({ color: 0xFFD27A, transparent: true, opacity: 0.95, depthWrite: false, fog: false }));
   fl.scale.set(0.8, 0.8, 1.8); fl.visible = false; muzzle.add(fl); g.userData.flash = fl;
-  const pl = new THREE.PointLight(0xFFB050, 0, 6, 2); muzzle.add(pl); g.userData.flashLight = pl;
+  // v0.23: kein eigenes Licht je Waffe mehr. Jede Waffe hatte ein PointLight – wurde eine Waffe ein-/ausgeblendet (Tod, Respawn,
+  // Klettern, Waffenwechsel), änderte sich die Zahl der Lichter und three.js musste ALLE Shader neu übersetzen (Standbild bis 1 s).
+  // Das Mündungsfeuer-Licht ist jetzt ein einziges, immer vorhandenes Licht im Spiel (play.js).
+  g.userData.flashLight = null;
   g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; } });
   fl.castShadow = false;
   return g;

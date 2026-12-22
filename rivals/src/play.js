@@ -86,6 +86,8 @@ export class Play {
     this.ms = null; this.netT = 0; this.snapT = 0; this.botsMove = store.get(KEYS.ui, {}).botsMove !== false;
     this.pw = {};   // Waffen der anderen Spieler (Werte + Modell), je Spieler: { id: def }
     if (this.net) { this.bindNet(); this.bgTicker(); this.sendDefs(); if (!this.net.isHost) this.net.send({ t: "wq" }); }
+    // Shader vorab im Hintergrund übersetzen (parallel, ohne Ruckler), statt beim ersten Sichtkontakt mitten im Spiel
+    try { const r = this.engine.renderer; if (r.compileAsync) r.compileAsync(this.engine.scene, this.engine.camera).catch(() => {}); } catch (e) { /* egal */ }
     this.bind();
     this.paused = false; this.click = true;
     this.pause(false); this.$("#rv-click").hidden = false;
@@ -93,6 +95,13 @@ export class Play {
   $(s) { return this.root.querySelector(s); }
   // ---------- Eigene Figur (seit v0.2 sichtbar: Körper, Arme, Füße) mit physischer Waffe ----------
   buildBody() {
+    // Ein einziges Mündungsfeuer-Licht, immer in der Szene (Stärke 0 = aus). Nie ein-/ausblenden: sonst übersetzt three.js alle Shader neu.
+    this.mflash = new THREE.PointLight(0xFFB050, 0, 6, 2); this.engine.scene.add(this.mflash);
+    // Effekt-Materialien (Leuchtspur, Einschuss, Staub) werden nach jedem Schuss freigegeben. Damit three.js ihr Shader-Programm dabei
+    // nicht jedes Mal wegwirft und beim nächsten Schuss neu übersetzt, bleibt je Art ein unsichtbarer „Halter“ in der Szene.
+    const kg = new THREE.BufferGeometry(); kg.setAttribute("position", new THREE.Float32BufferAttribute([0, -500, 0, 0, -500, 0, 0, -500, 0], 3));
+    this.keep = [new THREE.Line(kg, new THREE.LineBasicMaterial({ transparent: true, opacity: 0, fog: false })), new THREE.Mesh(kg, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }))];
+    this.keep.forEach((o) => { o.frustumCulled = false; o.userData.noProbe = true; this.engine.scene.add(o); });
     this.me = new Avatar(this.engine.scene, this.world, { id: this.myId, name: this.myName, color: this.myColor, weapon: this.slots[0].w, label: false, fp: true });
     this.me.setVisible(false); this.me.alive = false; this.camOff = new THREE.Vector3();
     this.setSlot(0, true);
@@ -407,7 +416,7 @@ export class Play {
     this.recoil.vy += (pat[0] * D.pattern + (Math.random() - 0.5)) * D.kickSide * adsK * 10;
     this.bloom = Math.min(D.bloomMax, this.bloom + D.bloom);
     this.kickT = 1; this.sfx.shot(W, { v: 0.55 });
-    const G = this.me.gun.userData, fl = G.flash; fl.visible = true; fl.rotation.z = Math.random() * 3; G.flashLight.intensity = 3; this.flashT = 0.04;
+    const G = this.me.gun.userData, fl = G.flash; fl.visible = true; fl.rotation.z = Math.random() * 3; this.mflash.position.copy(mz); this.mflash.intensity = 3; this.flashT = 0.04;
   }
   spread() {
     const D = this.cur.D, m = this.mover, sp = Math.hypot(m.vel.x, m.vel.z), air = !m.grounded && m.mode !== "wallrun";
@@ -468,7 +477,7 @@ export class Play {
     const R = this.recoil; this.pitch = clamp(this.pitch + R.vp * dt * DEG, -1.52, 1.52); this.yaw += R.vy * dt * DEG; R.p += R.vp * dt; R.y += R.vy * dt;
     R.vp *= Math.exp(-22 * dt); R.vy *= Math.exp(-22 * dt);
     if (!firing || this.time - this.lastShot > D.interval * 1.5) { const back = Math.min(Math.abs(R.p) * 0.5, D.recover * dt); if (R.p > 0) { this.pitch -= back * DEG; R.p -= back * 2; } R.p = Math.max(0, R.p); R.y *= Math.exp(-3 * dt); }
-    if (this.flashT > 0) { this.flashT -= dt; if (this.flashT <= 0 && this.me.gun) { this.me.gun.userData.flash.visible = false; this.me.gun.userData.flashLight.intensity = 0; } }
+    if (this.flashT > 0) { this.flashT -= dt; if (this.flashT <= 0) { if (this.me.gun) this.me.gun.userData.flash.visible = false; this.mflash.intensity = 0; } }
     // Kamera
     const md = mv.mode, eyeT = md === "slide" ? EYE_SLIDE : mv.low ? EYE_LOW : EYE;
     this.eye = damp(this.eye, eyeT, 14, dt);
@@ -577,7 +586,7 @@ export class Play {
     cv.removeEventListener("wheel", this.h.wheel); cv.removeEventListener("contextmenu", this.h.ctx);
     window.removeEventListener("keyup", this.h.kup); document.removeEventListener("pointerlockchange", this.h.lock); window.removeEventListener("blur", this.h.blur);
     if (document.exitPointerLock && this.locked()) document.exitPointerLock();
-    this.me.dispose();
+    this.me.dispose(); this.engine.scene.remove(this.mflash); this.mflash.dispose(); this.keep.forEach((o) => { this.engine.scene.remove(o); o.material.dispose(); }); this.keep[0].geometry.dispose();
     this.bots.forEach((b) => b.dispose()); this.avatars.forEach((A) => A.av.dispose()); this.avatars.clear();
     this.fx.forEach((F) => { this.engine.scene.remove(F.o); F.o.geometry.dispose(); F.o.material.dispose(); });
     if (this.net && this.o.closeNet !== false) { this.net.close(); }
