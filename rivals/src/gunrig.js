@@ -13,6 +13,8 @@ const BOX = {
   smg: { muzzle: [0, 0.06, -0.43], sight: [0, 0.112, -0.02], fore: [0, -0.005, -0.23], back: 0.2 }
 };
 // Rig einer Waffe: Mündung, Visierpunkt, Stützhand, Länge hinter dem Griff (Schaft) und die Haltepunkte vor der Kamera
+export const HOLD = { x: 0, y: 0, z: 0, roll: 0, ads: 0 };
+export function holdOf(w) { const h = (w && w.hold) || {}, o = {}; for (const k in HOLD) { const v = +h[k]; o[k] = isFinite(v) ? v : 0; } return o; }
 export function rigOf(w) {
   if (w && w._rig) return w._rig;
   let R;
@@ -22,6 +24,10 @@ export function rigOf(w) {
   R.front = Math.max(0.05, -R.muzzle.z);
   R.hip = stock ? new THREE.Vector3(0.15, -0.21, -0.3) : new THREE.Vector3(0.16, -0.2, -0.42);
   R.ads = new THREE.Vector3(0, -R.sight.y, -(stock ? clamp(R.back + 0.07, 0.22, 0.42) : 0.34) - Math.max(0, R.sight.z));
+  // Haltung je Waffe (Waffen-Editor, seit v0.21): Versatz in cm (Seite, Höhe, Abstand), Verkanten in Grad, Visier-Abstand in cm
+  const H = holdOf(w);
+  R.hip.x += H.x / 100; R.hip.y += H.y / 100; R.hip.z -= H.z / 100; R.ads.z -= H.ads / 100;
+  R.roll = H.roll * Math.PI / 180;
   if (w) Object.defineProperty(w, "_rig", { value: R, enumerable: false, configurable: true });
   return R;
 }
@@ -49,6 +55,7 @@ export class GunRig {
     if (o.conv) { const dw = o.conv.clone().sub(gripT); if (dw.lengthSq() > 1) { dw.normalize(); const fa = FWD.clone().applyQuaternion(qAim), ang = fa.angleTo(dw);
       if (ang > 1e-4) { const qd = new THREE.Quaternion().setFromUnitVectors(fa, dw); if (ang > 0.21) qd.slerp(new THREE.Quaternion(), 1 - 0.21 / ang); qT.premultiply(qd); } } }
     if (o.rot) qT.multiply(_q2.setFromEuler(_e.set(o.rot[0], o.rot[1], o.rot[2], "YXZ")));
+    if (rig.roll) qT.multiply(_q2.setFromEuler(_e.set(0, 0, rig.roll * (1 - s), "YXZ")));   // Verkanten: nur aus der Hüfte
     const dT = _c.copy(FWD).applyQuaternion(qT);
     // --- Kollision (30×/s): Lauf vom Körper (Augentiefe neben dem Kopf) bis zur Mündung frei? ---
     this.colT -= dt;

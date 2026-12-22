@@ -25,6 +25,7 @@ PolyRunner bleibt unverändert). Style-Editor aus Euro Flight Simulator, Distanz
 | `runner.js` | Test-Dummy aus PolyRunner (Skelett + Low-Poly-Körper, prozedurale Animation) |
 | `move.js` | Bewegung (feste 120 Schritte/s), alle Zahlen in `TUNE`. `canClimb` (Einhandwaffe), `speedK` (Mobilität) |
 | `gunrig.js` | Physische Waffe (seit v0.2): Haltung vor der Kamera (Hüfte/Visier), Trägheit (Drehfeder, Steifigkeit = Handhabung), Kollision 30×/s (Lauf vom Körper bis zur Mündung: erst zurückziehen, dann abknicken hoch/seitlich/runter, danach wieder gerade), Einschießen auf den Punkt unter dem Fadenkreuz, Mündung + Schuss-Start auf der Laufachse. `rigOf(w)` = Kennpunkte einer Waffe |
+| `shotsynth.js` | Schuss-Synthesizer (seit v0.21): Schichten Knall, Körper, Bass, Mechanik, Hall, Echo + Sättigung, Low/High Cut; `playShot()` live und offline, WAV-Export, Vorlagen `SHOT_PRESETS`. Sound-Format `rivals-sound` (an der Waffe `w.sound` oder als Datei) |
 | `weapons.js` | Waffen: `BASE_WEAPONS` (Pistole, MP), `derive()` = 4 Hauptwerte → Spielwerte, Schaden mit Abfall, Sprühmuster, Platzhalter-Modelle, Sounds (WebAudio, synthetisch) |
 | `avatar.js` | Spielfiguren (auch die eigene, seit v0.2 sichtbar; Kopf in der Ego-Ansicht nur für die Kamera ausgeblendet): Dummy + physische Waffe (GunRig), Hände per IK an Griff und Stütze, Namensschild, Treffer-Prüfung (Kopf-Kugel + Körper-Kapseln an den Knochen) |
 | `match.js` | Spielmodi (`MODES`, bisher nur `ffa`), FFA-Regeln: 100 LP, Respawn 3 s, Regeneration nach 5 s, Punkte-/Zeitlimit, Spawn mit größtem Abstand |
@@ -35,7 +36,7 @@ PolyRunner bleibt unverändert). Style-Editor aus Euro Flight Simulator, Distanz
 | `stilstd.js` | Standard-Look (`STD_STYLE`, Version `STD_STYLE_VER`) |
 | `maps.js` | Eingebaute Maps (`MAPS`): Testarena. Geladen wird `rivals/maps/Testarena.json` (Licht vorgebacken, Qualität Mittel); fehlt die Datei, baut `testArena()` sie aus Code (ohne Bake). Neue Map: Datei aus dem Editor exportieren, nach `rivals/maps/` legen, Eintrag in `MAPS` |
 | `menu.js` | Hauptmenü: Spielen (Modus → FFA → Lobby), Loadout, Training, Einstellungen, versteckter Reiter oben rechts (Code 282828): Map-Editor, Waffen-Editor, Replay-Editor |
-| `weaponed.js` | Waffen-Editor: Mobilität, Präzision, Kontrolle, Handhabung + Grundwerte, abgeleitete Werte, Schadens-Kurve, Export/Import. Bereich „Modell & Lauf“: GLB importieren, Lauf-Säule, Griff, Stütze, Visier (Gizmo) |
+| `weaponed.js` | Waffen-Editor: Mobilität, Präzision, Kontrolle, Handhabung + Grundwerte, abgeleitete Werte, Schadens-Kurve, Export/Import. Bereiche „Modell & Lauf“ (GLB, Lauf-Säule, Griff, Stütze, Visier), „Haltung“ (Dummy-Vorschau Seite/Ego) und „Sound“ (Schuss-Ersteller) |
 | `gizmo.js` | Gizmo (TransformControls) für Formen und Objekte: Verschieben, Drehen, Skalieren |
 | `editor.js` | Map-Editor: Bauen/Ziehen (wie PolyRunner), Malen, Gelände, Böden, Spawns, Lichter, Volumen, Sonden, Himmel, Backen, Datei, Test |
 | `main.js` | Hülle: Zustände `menu`, `play`, `editor`, `weaponed`, `replay`, Schleife, CSS |
@@ -108,6 +109,8 @@ bake: { v: 1, at, q, D, aw, ah, k, png,               // Atlas aw × ah, D Texel
   near, far, minDmg,                          // voller Schaden bis near m, ab far m nur noch minDmg %
   mobility, precision, control, handling,     // vier Hauptwerte 1–100
   zoom, tracer, color, accent,
+  sound?,                                    // Schuss-Sound (rivals-sound, siehe shotsynth.js), sonst Vorlage nach cls
+  hold?: { x, y, z, roll, ads },             // Haltung: Versatz Seite/Höhe/Abstand in cm, Verkanten in Grad (Hüfte), Visier-Abstand in cm
   glb?, glbName?,                             // eigenes Modell (GLB als Base64), sonst Platzhalter nach cls
   rig?: { s, b0, b1, up, g, f, v, noFore?,    // im Modell-Raum: Maßstab, Lauf hinten/Mündung, Oberseite, Griff, Stütze, Visier
           d: { mz, sv, fz, back } } }         // dieselben Punkte im Waffen-Raum (Griff = 0, Lauf −Z, oben +Y, Meter), back = Schaftlänge

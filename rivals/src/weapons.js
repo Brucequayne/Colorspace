@@ -10,6 +10,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { store, KEYS, clamp, lerp } from "riv/core.js";
 import { rigOf } from "riv/gunrig.js";
+import { playShot, soundOf } from "riv/shotsynth.js";
 
 export const WEAPON_FORMAT = "rivals-weapon";
 export const BASE_WEAPONS = [
@@ -162,6 +163,8 @@ export class Sfx {
     const os = c.createOscillator(), g = c.createGain(); os.type = type || "sine"; os.frequency.value = freq;
     g.gain.setValueAtTime(v || 0.2, c.currentTime); g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + dur); os.connect(g); g.connect(this.out); os.start(); os.stop(c.currentTime + dur + 0.02);
   }
+  // Schuss-Sound der Waffe (Schuss-Ersteller, shotsynth.js); o: { v, pan, dist }
+  shot(w, o) { const c = this.ensure(); if (!c) return; playShot(c, this.out, soundOf(w), o); }
   hit(head) { this.tone(head ? 1650 : 1150, 0.07, head ? 0.18 : 0.12, "square"); }
   kill() { this.tone(880, 0.12, 0.16, "triangle"); setTimeout(() => this.tone(1320, 0.18, 0.16, "triangle"), 70); }
   dispose() { if (this.ctx) this.ctx.close(); this.ctx = null; }

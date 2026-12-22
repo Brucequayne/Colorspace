@@ -20,7 +20,7 @@ addTexts({
   sSens: L2("Mausempfindlichkeit", "Mouse sensitivity"), sAds: L2("Empfindlichkeit im Visier", "Aim-down-sights sensitivity"), sInv: L2("Maus Y umkehren", "Invert mouse Y"), sFov: L2("Sichtfeld (horizontal)", "Field of view (horizontal)"),
   sVol: L2("Lautstärke", "Volume"), sScale: L2("Auflösung", "Resolution"), sShadow: L2("Schatten", "Shadows"), sStyle: L2("Spiel-Look (Style) im Spiel", "Game look (style) in game"), sSpeed: L2("Tempo-Anzeige (zum Einstellen der Bewegung)", "Speed readout (for tuning movement)"),
   sOn: L2("An", "On"), sOff: L2("Aus", "Off"),
-  dCode: L2("Zugangscode", "Access code"), dWrong: L2("Falscher Code", "Wrong code"), dOpen: L2("Öffnen", "Open"), dMap: L2("Map-Editor", "Map editor"), dWeapon: L2("Waffen-Editor", "Weapon editor"), dReplay: L2("Replay-Editor", "Replay editor"),
+  dCode: L2("Zugangscode", "Access code"), dWrong: L2("Falscher Code", "Wrong code"), dOpen: L2("Öffnen", "Open"), dMap: L2("Map-Editor", "Map editor"), dShots: L2("Schuss-Ersteller", "Shot creator"), dWeapon: L2("Waffen-Editor", "Weapon editor"), dReplay: L2("Replay-Editor", "Replay editor"),
   dInfo: L2("Werkzeuge zum Bauen: Maps (Formen, Gelände, Böden, Licht, Volumen, Backen), Waffen-Werte, Replays mit Style-Editor.", "Building tools: maps (shapes, terrain, floors, lights, volumes, baking), weapon stats, replays with style editor."),
   mFoot: L2("Version {v} · Grundgerüst · Platzhalter-Figur und -Waffen", "Version {v} · foundation · placeholder character and weapons")
 });
@@ -61,7 +61,7 @@ export class Menu {
       this.rng("sSens", "sens", 0.1, 4, 0.05, S.sens, "") + this.rng("sAds", "adsSens", 0.2, 1.5, 0.05, S.adsSens, "") + this.rng("sFov", "fov", 80, 120, 1, S.fov, "°") + this.rng("sVol", "vol", 0, 1, 0.05, S.vol, "") +
       this.seg("sInv", "invert", [[false, "sOff"], [true, "sOn"]]) + this.seg("sScale", "scale", [[0.6, "60 %"], [0.8, "80 %"], [1, "100 %"]]) + this.seg("sShadow", "shadows", [[true, "sOn"], [false, "sOff"]]) +
       this.seg("sStyle", "style", [[true, "sOn"], [false, "sOff"]]) + this.seg("sSpeed", "showSpeed", [[false, "sOff"], [true, "sOn"]]) + "</div>";
-    else if (k === "dev") b.innerHTML = store.raw(KEYS.dev) === DEV_CODE ? '<div class="rv-card"><h2>' + t("tDev") + "</h2><p>" + t("dInfo") + '</p><div class="rv-col"><button class="rv-pri rv-big" data-m="editor">' + t("dMap") + '</button><button class="rv-big" data-m="weaponed">' + t("dWeapon") + '</button><button class="rv-big" data-m="replay">' + t("dReplay") + "</button></div></div>"
+    else if (k === "dev") b.innerHTML = store.raw(KEYS.dev) === DEV_CODE ? '<div class="rv-card"><h2>' + t("tDev") + "</h2><p>" + t("dInfo") + '</p><div class="rv-col"><button class="rv-pri rv-big" data-m="editor">' + t("dMap") + '</button><button class="rv-big" data-m="weaponed">' + t("dWeapon") + '</button><button class="rv-big" data-m="shots">' + t("dShots") + '</button><button class="rv-big" data-m="replay">' + t("dReplay") + "</button></div></div>"
       : '<div class="rv-card"><h2>' + t("tDev") + '</h2><label class="rv-l">' + t("dCode") + '</label><div class="rv-row"><input type="password" inputmode="numeric" id="rv-dcode" autocomplete="off"><button data-m="code">' + t("dOpen") + '</button></div><p id="rv-dmsg" class="rv-err"></p></div>';
   }
   rng(lab, k, a, b, st, v, u) { return '<label class="rv-l">' + t(lab) + ' <em data-out="' + k + '">' + (+v).toFixed(st < 1 ? (st < 0.1 ? 2 : 1) : 0) + u + '</em></label><input type="range" data-rng="' + k + '" data-u="' + u + '" min="' + a + '" max="' + b + '" step="' + st + '" value="' + v + '">'; }
@@ -115,6 +115,7 @@ export class Menu {
     if (m === "train") { const id = ui.trmap || this.app.mapList()[0].id; this.app.startGame({ kind: "training", map: id, bots: ui.bots == null ? 4 : ui.bots }); }
     else if (m === "code") this.tryCode();
     else if (m === "editor" || m === "weaponed" || m === "replay") this.app.go(m);
+    else if (m === "shots") this.app.go("weaponed", { mode: "sound" });
     else if (m === "host") this.host();
     else if (m === "join") this.join();
     else if (m === "leave") this.leaveLobby();

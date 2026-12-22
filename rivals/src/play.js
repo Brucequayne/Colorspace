@@ -372,7 +372,8 @@ export class Play {
   // ---------- Schießen ----------
   canFire() {
     const m = this.mover.mode; if (!this.alive || this.paused || this.ended) return false;
-    return !(m === "hang" || m === "vault" || m === "climb") && this.me.busyK < 0.35 && this.swapT <= 0 && this.reloadT <= 0 && this.sprintT <= 0;
+    // v0.21: Abzug geht immer (Sprint, Klettern, Wand) – der Schuss geht dorthin, wohin die Waffe gerade zeigt. Nur Wechseln und Nachladen sperren.
+    return this.swapT <= 0 && this.reloadT <= 0;
   }
   startReload() { const S = this.cur; if (this.reloadT > 0 || S.mag >= S.w.mag || S.res <= 0 || !this.alive) return; this.reloadT = S.D.reload; this.reloadDur = S.D.reload; this.sfx.play("mag", { v: 0.5 }); }
   fire() {
@@ -404,7 +405,7 @@ export class Play {
     this.recoil.vp += D.kick * (0.85 + Math.random() * 0.3) * adsK * 14;
     this.recoil.vy += (pat[0] * D.pattern + (Math.random() - 0.5)) * D.kickSide * adsK * 10;
     this.bloom = Math.min(D.bloomMax, this.bloom + D.bloom);
-    this.kickT = 1; this.sfx.play(W.cls === "smg" ? "smg" : "pistol", { v: 0.55 });
+    this.kickT = 1; this.sfx.shot(W, { v: 0.55 });
     const G = this.me.gun.userData, fl = G.flash; fl.visible = true; fl.rotation.z = Math.random() * 3; G.flashLight.intensity = 3; this.flashT = 0.04;
   }
   spread() {
@@ -422,7 +423,7 @@ export class Play {
       const dust = new THREE.Mesh(new THREE.IcosahedronGeometry(0.08, 0), new THREE.MeshBasicMaterial({ color: 0xD8D2C4, transparent: true, opacity: 0.7, depthWrite: false }));
       dust.position.copy(e).addScaledVector(n, 0.05); dust.userData.noProbe = true; this.engine.scene.add(dust); this.fx.push({ o: dust, t: 0, d: 0.35, grow: 4, fade: true });
     }
-    if (!mine && m.id) { const av = this.avOf(m.id); if (av && this.alive) { const d = av.pos.distanceTo(this.mover.pos), pan = clamp(new THREE.Vector3().subVectors(av.pos, this.mover.pos).normalize().dot(new THREE.Vector3(-Math.cos(this.yaw), 0, Math.sin(this.yaw))) * -1, -1, 1); this.sfx.play(W.cls === "smg" ? "smg" : "pistol", { v: clamp(0.5 / (1 + d * 0.06), 0.04, 0.5), pan: pan, f: clamp(4000 - d * 40, 900, 4000) }); } }
+    if (!mine && m.id) { const av = this.avOf(m.id); if (av && this.alive) { const d = av.pos.distanceTo(this.mover.pos), pan = clamp(new THREE.Vector3().subVectors(av.pos, this.mover.pos).normalize().dot(new THREE.Vector3(-Math.cos(this.yaw), 0, Math.sin(this.yaw))) * -1, -1, 1); this.sfx.shot(W, { v: clamp(0.5 / (1 + d * 0.06), 0.04, 0.5), pan: pan, dist: d }); } }
   }
   fxUpdate(dt) {
     for (let i = this.fx.length - 1; i >= 0; i--) {
