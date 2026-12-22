@@ -1,5 +1,6 @@
 // ===== main.js · Hülle des Asset Creators: Startmenü, Editor, Aufbau, Export, Autospeicher =====
 // Seit v0.11: eigenes Vollbild (ohne Color-Space-Kopfzeile), Startmenü mit allen Creators, Creme-Design.
+import { freeAll as freeWorkers } from "ac/workers.js";
 import { AC, EDITORS, L2, t, tl, addTexts, fmt, defaultsOf, sanitize, editorById, rng, hash, clamp } from "ac/core.js";
 import { moved } from "ac/mesh.js";
 import { PLANNED } from "ac/editors/index.js";
@@ -204,9 +205,9 @@ function updExtras() {
   const html = list.map((x) => '<button type="button" class="acb" data-extra="' + x.id + '" style="margin-right:8px">⬇ ' + esc(tl(x.l)) + '</button>').join("");
   if (box.innerHTML !== html) box.innerHTML = html;
 }
-function doExtra(id) {
+async function doExtra(id) {
   const x = (V.ed.extras || []).find((q) => q.id === id); if (!x) return;
-  if (V.quick) { clearTimeout(V.finT); rebuild(false); }
+  if (V.quick) { clearTimeout(V.finT); await rebuild(false); }
   const out = V.parts && x.make(V.params, exportParts(), fileBase());
   if (!out) { toast(t("empty"), true); return; }
   Store.download(out.name, out.data, out.mime || "text/plain"); toast(t("exported") + " · " + out.name);
@@ -230,10 +231,18 @@ function statLine(parts, ms, quick) {
   parts.forEach((p) => { tr += p.mesh.idx.length / 3; vt += p.mesh.pos.length / 3; });
   V.root.querySelector("#ac-stat").innerHTML = t("tris") + ' <b class="' + (tr > 150000 ? "hot" : "") + '">' + tr.toLocaleString(loc) + '</b> · ' + t("verts") + ' <b>' + vt.toLocaleString(loc) + '</b> · ' + Math.round(ms) + ' ms' + (quick ? " · " + t("preview") : "");
 }
+/* v0.27: Editoren mit buildAsync (Rock Creator) rechnen die volle Qualität auf allen Kernen; ein neuer Aufbau verwirft alte Ergebnisse */
 function rebuild(quick) {
   if (V.pal && V.pal.on) return rebuildPalette();
-  const t0 = performance.now(); let out;
-  try { out = V.ed.build(V.params, { quick: !!quick, tab: V.tab }); } catch (e) { console.error(e); toast(String(e.message || e), true); return; }
+  const t0 = performance.now(), tok = (V.btok = (V.btok || 0) + 1); let out;
+  if (!quick && V.ed.buildAsync) {
+    const st = V.root.querySelector("#ac-stat"); if (st && st.innerHTML.indexOf("⏳") < 0) st.innerHTML += " · ⏳";
+    return V.ed.buildAsync(V.params, { quick: false, tab: V.tab }).then((o) => { if (V && V.btok === tok && V.ed) applyBuild(o, t0, false); }).catch((e) => { console.error(e); toast(String(e.message || e), true); });
+  }
+  try { out = V.ed.build(V.params, { quick: !!quick, tab: V.tab }); } catch (e) { console.error(e); toast(String(e.message || e), true); return Promise.resolve(); }
+  applyBuild(out, t0, quick); return Promise.resolve();
+}
+function applyBuild(out, t0, quick) {
   V.parts = out.parts; V.meta = out.meta || null; V.quick = !!quick; vp.setParts(out.parts);
   if (V.fitNext) { V.fitNext = false; vp.fit(); }
   vp.setHandles(V.ed.handles ? V.ed.handles(V.params) : []);
@@ -414,7 +423,7 @@ async function exportPack() {
   for (let i = 0; i < n; i++) {
     toast(fmt(t("palWork"), { i: i + 1, n: n }));
     await new Promise((r) => setTimeout(r, 20));
-    const out = V.ed.build(variantParams(i), { quick: false }); built.push(out.parts);
+    const out = V.ed.buildAsync ? await V.ed.buildAsync(variantParams(i), { quick: false }) : V.ed.build(variantParams(i), { quick: false }); built.push(out.parts);
     files.push({ name: base + "_" + String(i + 1).padStart(2, "0") + ".glb", data: await buildGLB(out.parts, { name: base + " " + (i + 1), version: AC.VERSION }) });
   }
   files.push({ name: base + "_Pack.glb", data: await buildGLB(arrange(built), { name: base + " Pack", version: AC.VERSION }) });
@@ -424,6 +433,7 @@ async function exportPack() {
 
 /* ---------- Bildschirme ---------- */
 function showMenu() {
+  freeWorkers();   /* Rechen-Worker freigeben (v0.27) */
   closeApp(); closeLeave(); destroyStage();
   if (vp) { vp.dispose(); vp = null; }
   /* alles vom Werkzeug freigeben (seit v0.19): nichts läuft im Hintergrund weiter */
@@ -487,7 +497,7 @@ function exportParts() {
 }
 async function doExport() {
   if (V.pal && V.pal.on) return exportPack();
-  if (V.quick) { clearTimeout(V.finT); rebuild(false); }
+  if (V.quick) { clearTimeout(V.finT); await rebuild(false); }
   const parts = exportParts();
   if (!parts || !parts.some((p) => p.mesh.idx.length)) { toast(t("empty"), true); return; }
   toast(t("exporting"));
@@ -497,7 +507,7 @@ async function doExport() {
 /* Export mit LOD (seit v0.21): Original und LOD-Version (5 Planes mit gerenderten Ansichten, gleiche Maße) zusammen als ZIP */
 async function doExportLod() {
   if (V.pal && V.pal.on) return;
-  if (V.quick) { clearTimeout(V.finT); rebuild(false); }
+  if (V.quick) { clearTimeout(V.finT); await rebuild(false); }
   const parts = exportParts();
   if (!parts || !parts.some((p) => p.mesh.idx.length)) { toast(t("empty"), true); return; }
   toast(t("lodWork"));

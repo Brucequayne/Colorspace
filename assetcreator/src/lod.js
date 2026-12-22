@@ -112,7 +112,7 @@ function dp(prof, tol) {   /* Douglas-Peucker auf einer Linie von HÃ¶henwerten â
 function fuellen(a) { let last = NaN; for (let i = 0; i < a.length; i++) { if (!isNaN(a[i])) last = a[i]; else if (!isNaN(last)) a[i] = last; } last = NaN; for (let i = a.length - 1; i >= 0; i--) { if (!isNaN(a[i])) last = a[i]; else if (!isNaN(last)) a[i] = last; } return a; }
 async function dachNetz(used, B, maxM) {
   const W = B.mx[0] - B.mn[0], D = B.mx[2] - B.mn[2], H = B.mx[1] - B.mn[1], gw = Math.max(16, Math.round(96 * (W >= D ? 1 : W / D))), gh = Math.max(16, Math.round(96 * (D >= W ? 1 : D / W)));
-  const R = new THREE.WebGLRenderer({ antialias: false, alpha: true, preserveDrawingBuffer: true, premultipliedAlpha: false }); R.setPixelRatio(1); R.setSize(gw, gh, false); R.setClearColor(0x000000, 0);
+  const R = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance", alpha: true, preserveDrawingBuffer: true, premultipliedAlpha: false }); R.setPixelRatio(1); R.setSize(gw, gh, false); R.setClearColor(0x000000, 0);
   const sc = new THREE.Scene(), geos = [];
   const mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { y0: { value: B.mn[1] }, hh: { value: Math.max(H, 1e-3) } },
     vertexShader: "varying float vy; void main(){ vy = position.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
@@ -176,7 +176,7 @@ export async function baueLOD(parts, o) {
   for (let k = 0; k < 8 && (lay.w > lim || lay.h > lim); k++) { ppm *= Math.min(lim / lay.w, lim / lay.h) * 0.98; w0 = wahl(ppm); lay = w0.l; }
   lay = aufteilen(V, ppm, w0.m);
   const maxTile = Math.max(...V.map((v) => Math.max(v.pw, v.ph)));
-  const R = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true, premultipliedAlpha: true });
+  const R = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance", alpha: true, preserveDrawingBuffer: true, premultipliedAlpha: true });
   R.setPixelRatio(1); R.outputColorSpace = THREE.SRGBColorSpace; R.setClearColor(0x000000, 0);
   const atlas = document.createElement("canvas"); atlas.width = lay.w; atlas.height = lay.h; const ctx = atlas.getContext("2d", { willReadFrequently: true });
   const cache = new Map(), mats = [], geos = [], maskMeshes = [];

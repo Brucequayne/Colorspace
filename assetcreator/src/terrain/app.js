@@ -6,6 +6,9 @@ import { AC, L2, tl, clamp, rng, hash } from "ac/core.js";
 import * as Store from "ac/store.js";
 import { buildGLB } from "ac/glb.js";
 import * as EN from "ac/terrain/engine.js";
+import { make as makePool } from "ac/workers.js";
+/* v0.27: Rechnen auf allen Kernen (Generatoren, Filter, Erosion, Färben). null = ohne Worker wie früher */
+let POOL = null; const pool = () => { if (POOL === false) return null; if (!POOL) POOL = makePool("ac/terrain/engine.js") || false; return POOL || null; };
 import * as BR from "ac/terrain/brushes.js";
 import { createTerrainView } from "ac/terrain/view.js";
 
@@ -140,29 +143,32 @@ async function evaluate() {
   let lab = "";
   try {
     const tick = async (f) => { if (!S || my !== S.gen) throw ABORT; status("⏳ " + T2("Berechne", "Computing") + " " + esc(lab) + " … " + Math.round(f * 100) + " %"); await new Promise((r) => setTimeout(r, 0)); if (!S || my !== S.gen) throw ABORT; };
-    const res = await EN.evalStack(S.P.layers, { grid: S.grid, cache: S.cache, rasters: (id, kind) => rasterOrEmpty(kind, id, S.grid), version: verOf, tick: tick, label: (L) => { lab = L.name; } });
+    const res = await EN.evalStack(S.P.layers, { grid: S.grid, cache: S.cache, rasters: (id, kind) => rasterOrEmpty(kind, id, S.grid), version: verOf, tick: tick, label: (L) => { lab = L.name; }, pool: pool() });
     if (my !== S.gen) throw ABORT;
-    finish(res, performance.now() - t0);
+    await finish(res, performance.now() - t0, my);
   } catch (e) { if (e !== ABORT) { console.error(e); toast(String(e.message || e), true); } }
   finally { if (S) { S.busy = false; if (S.gen !== my) evaluate(); } }
 }
-function finish(res, ms) {
+async function finish(res, ms, my) {
   const g = S.grid, h = new Float32Array(res.h);
   const band = Math.max(4, Math.round(Math.min(g.nx, g.nz) * 0.04));
   if (S.nEdges && Object.keys(S.nEdges).length) EN.pinEdges(h, g.nx, g.nz, S.nEdges, band);
   S.final = h; S.steps = res.steps;
-  recolor(true);
+  S.slope = EN.slopeMap(h, g); if (!S.col || S.col.length !== g.nx * g.nz * 3) S.col = new Uint8Array(g.nx * g.nz * 3);
+  const col = new Uint8Array(g.nx * g.nz * 3); await EN.colorizePar(h, g, S.P.tlayers, (id) => raster("tex", id), S.P.base, col, S.slope, pool());
+  if (!S || (my != null && my !== S.gen)) throw ABORT; S.col = col;
   S.view.setTerrain(h, S.col, g, S.hasView); S.hasView = true;
   let lo = Infinity, hi = -Infinity; for (let k = 0; k < h.length; k++) { if (h[k] < lo) lo = h[k]; if (h[k] > hi) hi = h[k]; }
   S.P.tiles[tileKey()] = { min: lo, max: hi, t: Date.now() };
   if (S.P.tab === "tex" && S.hrShown !== heightRange().join(",")) render();   /* Höhen-Regler an neuen Bereich anpassen */
   statLine(ms); saveProjectSoon(); saveEdgesSoon();
 }
-function recolor(noUpdate) {
-  const g = S.grid; if (!S.final) return;
-  S.slope = EN.slopeMap(S.final, g);
-  if (!S.col || S.col.length !== g.nx * g.nz * 3) S.col = new Uint8Array(g.nx * g.nz * 3);
-  EN.colorize(S.final, g, S.P.tlayers, (id) => raster("tex", id), S.P.base, S.col, null, S.slope);
+let recN = 0;
+async function recolor(noUpdate) {
+  const g = S.grid; if (!S.final) return; const my = ++recN, h = S.final;
+  S.slope = EN.slopeMap(h, g);
+  const col = new Uint8Array(g.nx * g.nz * 3); await EN.colorizePar(h, g, S.P.tlayers, (id) => raster("tex", id), S.P.base, col, S.slope, pool());
+  if (!S || my !== recN || S.final !== h) return; S.col = col;
   if (!noUpdate) S.view.setColors(S.col);
 }
 let recT = 0;
@@ -580,7 +586,7 @@ async function exportHeights() {
   const cache = new Map(), res = {};
   const ras = (id, kind) => { const k = rk(kind, id); if (res[k] !== undefined) return res[k]; const r = S.R.get(k); res[k] = r ? EN.resample(r.data, r.w, r.h, eg.nx, eg.nz, kind === "sculpt" ? Float32Array : Uint8Array) : rasterOrEmpty(kind, id, eg); return res[k]; };
   let lab = "";
-  const out = await EN.evalStack(S.P.layers, { grid: eg, cache: cache, rasters: ras, version: () => "", label: (L) => { lab = L.name; }, tick: async (f) => { busyOverlay("⏳ " + T2("Volle Auflösung", "Full resolution") + " " + eg.nx + " × " + eg.nz + " · " + lab + " " + Math.round(f * 100) + " %"); await new Promise((r) => setTimeout(r, 0)); } });
+  const out = await EN.evalStack(S.P.layers, { grid: eg, cache: cache, rasters: ras, version: () => "", pool: pool(), label: (L) => { lab = L.name; }, tick: async (f) => { busyOverlay("⏳ " + T2("Volle Auflösung", "Full resolution") + " " + eg.nx + " × " + eg.nz + " · " + lab + " " + Math.round(f * 100) + " %"); await new Promise((r) => setTimeout(r, 0)); } });
   const h = new Float32Array(out.h), e = EN.edgesOf(S.final, g.nx, g.nz);
   EN.pinEdges(h, eg.nx, eg.nz, { n: EN.resample1(e.n, eg.nx), s: EN.resample1(e.s, eg.nx), w: EN.resample1(e.w, eg.nz), e: EN.resample1(e.e, eg.nz) }, Math.max(4, Math.round(Math.min(eg.nx, eg.nz) * 0.03)));
   return { g: eg, h: h };
@@ -598,7 +604,8 @@ async function texturePack(E, T) {
   const tg = EN.gridOf(S.P.sizeX, S.P.sizeZ, T, T, S.P.tile[0], S.P.tile[1]), ht = EN.resample(E.h, E.g.nx, E.g.nz, T, T, Float32Array);
   const ms = {}; const mask = (id) => { const k = rk("tex", id); if (ms[k] !== undefined) return ms[k]; const r = S.R.get(k); ms[k] = r ? EN.resample(r.data, r.w, r.h, T, T, Uint8Array) : null; return ms[k]; };
   const col = new Uint8Array(T * T * 3), sl = EN.slopeMap(ht, tg), step = Math.max(1, Math.floor(T / 32));
-  for (let j = 0; j < T; j += step) { EN.colorize(ht, tg, S.P.tlayers, mask, S.P.base, col, [0, j, T - 1, Math.min(T - 1, j + step - 1)], sl); busyOverlay("⏳ " + T2("Textur", "Texture") + " " + T + " px · " + Math.round(j / T * 100) + " %"); await new Promise((r) => setTimeout(r, 0)); }
+  if (pool()) await EN.colorizePar(ht, tg, S.P.tlayers, mask, S.P.base, col, sl, pool(), (f) => busyOverlay("⏳ " + T2("Textur", "Texture") + " " + T + " px · " + Math.round(f * 100) + " %"));
+  else for (let j = 0; j < T; j += step) { EN.colorize(ht, tg, S.P.tlayers, mask, S.P.base, col, [0, j, T - 1, Math.min(T - 1, j + step - 1)], sl); busyOverlay("⏳ " + T2("Textur", "Texture") + " " + T + " px · " + Math.round(j / T * 100) + " %"); await new Promise((r) => setTimeout(r, 0)); }
   const nor = new Uint8Array(T * T * 3);
   for (let j = 0; j < T; j++) for (let i = 0; i < T; i++) {
     const a = i > 0 ? i - 1 : i, b = i < T - 1 ? i + 1 : i, c = j > 0 ? j - 1 : j, d = j < T - 1 ? j + 1 : j;

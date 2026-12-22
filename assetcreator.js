@@ -7,6 +7,7 @@
 (function () {
   var MODULES = [
     "core.js",             // Namensraum, Texte (L2), Zufall, Farben, Editor-Register
+    "workers.js",          // Rechnen auf allen Kernen: Worker-Pool für Terrain Generator und Rock Creator (seit v0.27)
     "mesh.js",             // gemeinsames Netz-Format (Positionen, Normalen, Vertex-Farben), Röhren, Kugeln
     "glb.js",              // GLB-Export (glTF 2.0 binär)
     "lod.js",              // LOD-Export: Gebäude als 5 Planes mit gerenderten Ansichten (seit v0.21)

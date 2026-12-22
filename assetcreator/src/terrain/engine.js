@@ -155,13 +155,42 @@ export function thermal(h, nx, nz, cell, talusDeg, iters, amount, bounds, weight
     for (let q = 0; q < 4; q++) { const d = hk - h[nb[q]]; if (d > T) { const m = mv * (d - T) / tot; h[nb[q]] += m; h[k] -= m; } }
   }
 }
-/* volle Erosion eines Feldes (Layer und Generator „Gebirge erosiv“) */
-export async function erodeField(h, g, o, tick) {
-  const E = makeEroder(g.nx, g.nz, (g.dx + g.dz) / 2, o.radius), r = rng(hash(o.seed | 0, 4242));
-  const n = Math.round(o.drops * g.nx * g.nz), opt = { erode: o.erode, deposit: o.deposit, evap: o.evap, inertia: o.inertia, capacity: o.capacity, minSlope: 0.01, steps: o.steps, gravity: 4 };
-  for (let i = 0; i < n; i++) {
-    droplet(h, E, 1 + r() * (g.nx - 3), 1 + r() * (g.nz - 3), opt, null, null);
-    if ((i & 8191) === 8191 && tick) await tick(i / n);
+/* volle Erosion eines Feldes (Layer und Generator „Gebirge erosiv“).
+   v0.27 mit Pool: das Feld wird in Kacheln geteilt (Seite ≥ 2 × Tropfen-Reichweite). In vier Farben-Durchgängen rechnen alle Kacheln
+   einer Farbe gleichzeitig – sie liegen so weit auseinander, dass sich ihre Tropfen nie berühren. Jede Kachel bekommt ihr Stück
+   samt Rand, ihre Tropfen starten in der Kachel und laufen höchstens bis in den Rand. Kein Aufsummieren, keine Löcher.
+   Die Kachel-Aufteilung hängt nur vom Raster ab: gleicher Seed = gleiches Gelände auf jedem Rechner. */
+export function erodeTile(h, rw, rh, cell, o, seed, n, sx0, sz0, sx1, sz1) {
+  const E = makeEroder(rw, rh, cell, o.radius), r = rng(seed), b = [0, 0, rw - 2, rh - 2];
+  const opt = { erode: o.erode, deposit: o.deposit, evap: o.evap, inertia: o.inertia, capacity: o.capacity, minSlope: 0.01, steps: o.steps, gravity: 4 };
+  for (let i = 0; i < n; i++) droplet(h, E, sx0 + r() * (sx1 - sx0), sz0 + r() * (sz1 - sz0), opt, b, null);
+  return h;
+}
+export async function erodeField(h, g, o, tick, pool) {
+  const n = Math.round(o.drops * g.nx * g.nz), nx = g.nx, nz = g.nz, cell = (g.dx + g.dz) / 2;
+  const M = Math.ceil(o.steps + o.radius / cell + 3), Ts = Math.max(2 * M + 2, Math.ceil(Math.max(nx, nz) / 8)), tx = Math.ceil((nx - 2) / Ts), tz = Math.ceil((nz - 2) / Ts);
+  if (pool && n > 20000 && tx * tz >= 8) {
+    const PASSES = 4, tiles = []; let done = 0;
+    for (let b = 0; b < tz; b++) for (let a = 0; a < tx; a++) { const x0 = 1 + a * Ts, z0 = 1 + b * Ts, x1 = Math.min(nx - 2, x0 + Ts), z1 = Math.min(nz - 2, z0 + Ts); tiles.push({ a: a, b: b, x0: x0, z0: z0, x1: x1, z1: z1, n: Math.round(n * ((x1 - x0) * (z1 - z0)) / ((nx - 3) * (nz - 3)) / PASSES) }); }
+    const total = PASSES * tiles.length, seed0 = hash(o.seed | 0, 4242);
+    for (let ps = 0; ps < PASSES; ps++) for (let col = 0; col < 4; col++) {
+      const list = tiles.filter((T) => (T.a & 1) + 2 * (T.b & 1) === col);
+      await Promise.all(list.map((T) => {
+        const rx0 = Math.max(0, T.x0 - M), rz0 = Math.max(0, T.z0 - M), rx1 = Math.min(nx - 1, T.x1 + M), rz1 = Math.min(nz - 1, T.z1 + M), rw = rx1 - rx0 + 1, rh = rz1 - rz0 + 1, part = new Float32Array(rw * rh);
+        for (let j = 0; j < rh; j++) part.set(h.subarray((rz0 + j) * nx + rx0, (rz0 + j) * nx + rx0 + rw), j * rw);
+        return pool.run("erodeTile", [part, rw, rh, cell, o, hash(seed0, ps * 10007 + T.b * 131 + T.a), T.n, T.x0 - rx0, T.z0 - rz0, T.x1 - rx0, T.z1 - rz0], [part.buffer]).then(async (r) => {
+          for (let j = 0; j < rh; j++) h.set(r.subarray(j * rw, j * rw + rw), (rz0 + j) * nx + rx0);
+          done++; if (tick) await tick(done / total);
+        });
+      }));
+    }
+  } else {
+    const E = makeEroder(g.nx, g.nz, (g.dx + g.dz) / 2, o.radius), r = rng(hash(o.seed | 0, 4242));
+    const opt = { erode: o.erode, deposit: o.deposit, evap: o.evap, inertia: o.inertia, capacity: o.capacity, minSlope: 0.01, steps: o.steps, gravity: 4 };
+    for (let i = 0; i < n; i++) {
+      droplet(h, E, 1 + r() * (g.nx - 3), 1 + r() * (g.nz - 3), opt, null, null);
+      if ((i & 8191) === 8191 && tick) await tick(i / n);
+    }
   }
   if (o.talus) thermal(h, g.nx, g.nz, (g.dx + g.dz) / 2, o.talus, 6, 0.6);
   /* Tropfen-Treppchen glätten: nur kleine Ausreißer, Rinnen bleiben */
@@ -192,7 +221,20 @@ export const LTYPES = [
 export const ltype = (id) => LTYPES.find((t) => t.id === id);
 
 /* ---------- Generatoren und Filter ---------- */
-async function genField(L, g, tick) {
+/* Teil-Raster (Zeilen j0 … j1−1) für die Worker */
+export function subGrid(g, j0, j1) { return Object.assign({}, g, { oz: g.oz + j0 * g.dz, nz: j1 - j0 }); }
+export async function genRows(L, g) { return genBase(L, g, null); }
+async function genField(L, g, tick, pool) {
+  let out;
+  if (pool && g.nx * g.nz > 40000) {
+    out = new Float32Array(g.nx * g.nz); let done = 0;
+    await pool.rows(g.nz, "genRows", (a, b) => [L, subGrid(g, a, b)], async (a, b, r) => { out.set(r, a * g.nx); done += b - a; if (tick) await tick(done / g.nz); });
+  } else out = await genBase(L, g, tick);
+  const P = L.p, T = L.type;
+  if (T === "erosiv" && P.erosion > 0) await erodeErosiv(out, L, g, tick, pool);
+  return out;
+}
+async function genBase(L, g, tick) {
   const P = L.p, n = simplex(L.seed), n2 = simplex(L.seed + 101), out = new Float32Array(g.nx * g.nz), T = L.type;
   for (let j = 0; j < g.nz; j++) {
     const z = g.oz + j * g.dz, o = j * g.nx;
@@ -232,21 +274,29 @@ async function genField(L, g, tick) {
     }
     if ((j & 31) === 31 && tick) await tick(j / g.nz);
   }
-  if (T === "erosiv" && P.erosion > 0) {
-    await erodeField(out, g, { seed: L.seed, drops: 0.08 + P.erosion * 0.32, erode: 0.35 + 0.35 * P.erosion, deposit: 0.25, evap: 0.015, inertia: 0.1, capacity: 8, steps: 60, radius: Math.max((g.dx + g.dz) * 0.9, P.scale * 0.004 * (1.4 - P.rills)), talus: 32 + 12 * (1 - P.talus) }, tick);
-  }
   return out;
 }
-async function filterField(L, h, g, tick) {
+async function erodeErosiv(out, L, g, tick, pool) {
+  const P = L.p;
+  await erodeField(out, g, { seed: L.seed, drops: 0.08 + P.erosion * 0.32, erode: 0.35 + 0.35 * P.erosion, deposit: 0.25, evap: 0.015, inertia: 0.1, capacity: 8, steps: 60, radius: Math.max((g.dx + g.dz) * 0.9, P.scale * 0.004 * (1.4 - P.rills)), talus: 32 + 12 * (1 - P.talus) }, tick, pool);
+}
+/* Zeilen-Filter für die Worker: h und Hang nur für die eigenen Zeilen */
+export async function filterRows(L, h, g, sl) { return filterField(L, h, g, null, null, sl); }
+async function filterField(L, h, g, tick, pool, slIn) {
   const P = L.p, T = L.type, nx = g.nx, nz = g.nz, out = new Float32Array(h), cell = (g.dx + g.dz) / 2;
-  if (T === "erosion") await erodeField(out, g, { seed: L.seed, drops: P.amount, erode: P.erode, deposit: P.deposit, evap: 0.02, inertia: 0.06, capacity: 5, steps: P.steps, radius: P.radius, talus: P.talus }, tick);
+  if (pool && (T === "detail" || T === "terrassen") && nx * nz > 40000) {
+    const sl = T === "detail" && P.slope > 0 ? slopeMap(h, g) : null; let done = 0;
+    await pool.rows(nz, "filterRows", (a, b) => [L, h.slice(a * nx, b * nx), subGrid(g, a, b), sl ? sl.slice(a * nx, b * nx) : null], async (a, b, r) => { out.set(r, a * nx); done += b - a; if (tick) await tick(done / nz); });
+    return out;
+  }
+  if (T === "erosion") await erodeField(out, g, { seed: L.seed, drops: P.amount, erode: P.erode, deposit: P.deposit, evap: 0.02, inertia: 0.06, capacity: 5, steps: P.steps, radius: P.radius, talus: P.talus }, tick, pool);
   else if (T === "thermisch") thermal(out, nx, nz, cell, P.angle, P.iters, 1);
   else if (T === "glaetten") return blur(h, nx, nz, P.radius / cell, 3);
   else if (T === "terrassen") {
     const n = simplex(L.seed);
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i, x = g.ox + i * g.dx, z = g.oz + j * g.dz, st = P.step * (1 + P.noise * 0.4 * n(x / (P.step * 8), z / (P.step * 8))), q = h[k] / st, f = q - Math.floor(q); out[k] = (Math.floor(q) + sstep(1 - (1 - P.sharp) * 0.95 - 0.04, 1, f)) * st; }
   } else if (T === "detail") {
-    const n = simplex(L.seed), sl = P.slope > 0 ? slopeMap(h, g) : null;
+    const n = simplex(L.seed), sl = P.slope > 0 ? (slIn || slopeMap(h, g)) : null;
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i, x = g.ox + i * g.dx, z = g.oz + j * g.dz; let a = P.height * fbm(n, x / P.scale, z / P.scale, P.oct, 2, 0.5); if (sl) a *= lerp(1, sstep(15, 45, sl[k]), P.slope); out[k] += a; }
   } else if (T === "insel") {
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
@@ -286,8 +336,8 @@ export async function evalStack(layers, ctx) {
     if (ctx.label) ctx.label(L);
     let raw = ctx.cache.get("raw:" + rawSig);
     if (!raw) {
-      if (T.kind === "gen") raw = await genField(L, g, ctx.tick);
-      else if (T.kind === "filter") raw = await filterField(L, h, g, ctx.tick);
+      if (T.kind === "gen") raw = await genField(L, g, ctx.tick, ctx.pool);
+      else if (T.kind === "filter") raw = await filterField(L, h, g, ctx.tick, ctx.pool);
       else raw = ctx.rasters(L.id, "sculpt") || new Float32Array(N);
       ctx.cache.set("raw:" + rawSig, raw);
     }
@@ -387,6 +437,18 @@ export function colorize(h, g, tlayers, masks, base, out, rect, slope) {
     /* leichte Hang-Schattierung als Höhlen-/Kanten-Andeutung */
     out[k * 3] = clamp(r * 255, 0, 255); out[k * 3 + 1] = clamp(gg * 255, 0, 255); out[k * 3 + 2] = clamp(b * 255, 0, 255);
   }
+}
+
+/* v0.27: Farben auf allen Kernen – jedes Stück bekommt nur seine Zeilen (Höhe, Hang, Masken) */
+export function colorRows(h, g, tlayers, masks, base, slope) { const out = new Uint8Array(g.nx * g.nz * 3); colorize(h, g, tlayers, (id) => masks[id] || null, base, out, null, slope); return out; }
+export async function colorizePar(h, g, tlayers, masks, base, out, slope, pool, prog) {
+  const nx = g.nx, sl = slope || slopeMap(h, g), act = tlayers.filter((T) => T.on);
+  if (!pool || nx * g.nz < 250000) { colorize(h, g, tlayers, masks, base, out, null, sl); return out; }
+  const M = {}; act.forEach((T) => { const m = masks(T.id); if (m) M[T.id] = m; });
+  const tl = act.map((T) => { const c = Object.assign({}, T); delete c._c1; delete c._c2; return c; }); let done = 0;
+  await pool.rows(g.nz, "colorRows", (a, b) => { const mm = {}; for (const id in M) mm[id] = M[id].slice(a * nx, b * nx); return [h.slice(a * nx, b * nx), subGrid(g, a, b), tl, mm, base, sl.slice(a * nx, b * nx)]; },
+    (a, b, r) => { out.set(r, a * nx * 3); done += b - a; if (prog) prog(done / g.nz); });
+  return out;
 }
 
 /* ---------- PNG schreiben (8 bit RGB/Grau oder 16 bit Grau) ---------- */

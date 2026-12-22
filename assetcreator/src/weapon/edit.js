@@ -43,7 +43,7 @@ export class Modeller {
     this.host = host; this.h = hooks || {}; this.doc = null; this.act = null; this.modus = 0; this.sel = new Set(); this.op = null; this.hist = []; this.hi = 0;
     this.xray = false; this.vorschau = false; this.prev = null; this.gleiten = false; this.prop = false; this.propR = 0.05; this.propH = 0.2; this.anker = null;
     const u = hooks && hooks.ui ? hooks.ui() : {}; if (u.prop) { this.prop = !!u.prop.on; this.propR = clamp(+u.prop.r || 0.05, 0.003, 0.6); this.propH = clamp(u.prop.h == null ? 0.2 : +u.prop.h, 0, 1); } this.gleiten = !!u.gleiten;
-    const renderer = this.renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.shadowMap.enabled = false;
+    const renderer = this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" }); renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.shadowMap.enabled = false;
     host.appendChild(renderer.domElement); const cv = this.cv = renderer.domElement; cv.style.cssText = "display:block;width:100%;height:100%;touch-action:none;outline:none"; cv.tabIndex = 0;
     this.scene = new THREE.Scene(); this.scene.background = new THREE.Color(0xcfc6b2);
     this.camera = new THREE.PerspectiveCamera(40, 1, 0.004, 200); this.cam = { yaw: 2.35, pitch: 0.32, dist: 0.62, t: new THREE.Vector3(0, 0.03, 0) };

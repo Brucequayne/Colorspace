@@ -6,6 +6,7 @@
 // Detail-Regler = grobe Dreieckszahl (N = √(Dreiecke / 12)). Feine Details, die das Netz nicht trägt, landen in der Normal-Map.
 import { L2, registerEditor, rng, hex2lin, clamp, hash } from "ac/core.js";
 import { MeshBuilder, V, icosa } from "ac/mesh.js";
+import { make as makePool } from "ac/workers.js";
 
 const G = {
   gen: { id: "gen", l: L2("Allgemein", "General") },
@@ -264,7 +265,47 @@ function makeField(p, N) {
 }
 
 /* ---------- Bauen ---------- */
-function build(p, ctx) {
+/* ---------- v0.27: Rechnen auf allen Kernen ----------
+   Die Worker laden dieses Modul selbst und bauen dasselbe Feld (gleicher Seed = gleiches Ergebnis). Gerechnet werden die
+   Netz-Punkte je Würfelfläche (rkSamples) und die Textur in Zeilen-Stücken (rkBake); zusammengesetzt wird im Hauptthread. */
+let FC = { key: "", F: null };
+function fieldOf(p, N) { const k = JSON.stringify(p) + "|" + N; if (FC.key !== k) FC = { key: k, F: makeField(p, N) }; return FC.F; }
+export function rkSamples(p, N, f, wantColor) {
+  const F = fieldOf(p, N), n = (N + 1) * (N + 1), r = new Float32Array(n), col = wantColor ? new Float32Array(n * 3) : null;
+  for (let j = 0, q = 0; j <= N; j++) for (let i = 0; i <= N; i++, q++) { const s = F.sample(dirOf(f, i / N * 2 - 1, j / N * 2 - 1), wantColor); r[q] = s.r; if (col) { const c = toLin(s.col); col[q * 3] = c[0]; col[q * 3 + 1] = c[1]; col[q * 3 + 2] = c[2]; } }
+  return { r: r, col: col };
+}
+export function rkBake(p, N, T, pad, f, y0, y1) {
+  const F = fieldOf(p, N), inner = T - 2 * pad, rows = y1 - y0, col = new Uint8ClampedArray(T * rows * 4), hgt = new Float32Array(T * rows);
+  for (let py = y0; py < y1; py++) for (let px = 0; px < T; px++) {
+    const a = ((px + 0.5 - pad) / inner) * 2 - 1, b = ((py + 0.5 - pad) / inner) * 2 - 1, s = F.sample(dirOf(f, a, b), true), q = (py - y0) * T + px, o = q * 4;
+    col[o] = s.col[0] * 255; col[o + 1] = s.col[1] * 255; col[o + 2] = s.col[2] * 255; col[o + 3] = 255; hgt[q] = s.fine + s.r * 0.02;
+  }
+  return { col: col, hgt: hgt };
+}
+const POOL = { p: null };
+async function buildAsync(p, ctx) {
+  if (ctx && ctx.quick) return build(p, ctx);
+  const pool = POOL.p || (POOL.p = makePool("ac/editors/rock.js"));
+  if (!pool) return build(p, ctx);
+  p = JSON.parse(JSON.stringify(p));
+  const N = clamp(Math.round(Math.sqrt(p.detail / 12)), 1, 128), tex = p.texture, T = +p.texRes, pad = 2;
+  try {
+    const sampP = Promise.all([0, 1, 2, 3, 4, 5].map((f) => pool.run("rkSamples", [p, N, f, !tex])));
+    let texData = null;
+    if (tex) {
+      const W = 3 * T, H = 2 * T, D = new Uint8ClampedArray(W * H * 4), hgt = new Float32Array(W * H), per = Math.max(8, Math.ceil(T / Math.max(1, Math.round(pool.size * 1.5 / 6)))), jobs = [];
+      for (let f = 0; f < 6; f++) for (let y = 0; y < T; y += per) {
+        const y1 = Math.min(T, y + per), cx = (f % 3) * T, cy = Math.floor(f / 3) * T;
+        jobs.push(pool.run("rkBake", [p, N, T, pad, f, y, y1]).then((r) => { for (let py = y; py < y1; py++) { const Y = cy + py; D.set(r.col.subarray((py - y) * T * 4, (py - y + 1) * T * 4), (Y * W + cx) * 4); hgt.set(r.hgt.subarray((py - y) * T, (py - y + 1) * T), Y * W + cx); } }));
+      }
+      await Promise.all(jobs); texData = { D: D, hgt: hgt };
+    }
+    const samp = await sampP;
+    return build(p, ctx, samp, texData);
+  } catch (e) { console.warn("Rock Creator: Worker nicht verfügbar, rechne im Hauptthread", e); POOL.p = null; return build(p, ctx); }
+}
+function build(p, ctx, samp, texData) {
   const quick = ctx && ctx.quick;
   let N = clamp(Math.round(Math.sqrt(p.detail / 12)), 1, 128);
   if (quick) N = Math.min(N, 40);
@@ -276,10 +317,10 @@ function build(p, ctx) {
   for (let f = 0; f < 6; f++) {
     const col = f % 3, row = Math.floor(f / 3);
     for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
-      const d = dirOf(f, i / N * 2 - 1, j / N * 2 - 1), s = F.sample(d, !tex), r = s.r * scale;
+      const d = dirOf(f, i / N * 2 - 1, j / N * 2 - 1), q = j * (N + 1) + i, s = samp ? { r: samp[f].r[q], cl: samp[f].col ? [samp[f].col[q * 3], samp[f].col[q * 3 + 1], samp[f].col[q * 3 + 2]] : null } : F.sample(d, !tex), r = s.r * scale;
       verts.push(d[0] * r, d[1] * r, d[2] * r); dirs.push(d);
       uvs.push((col * T + pad + (i / N) * (T - 2 * pad)) / (3 * T), (row * T + pad + (j / N) * (T - 2 * pad)) / (2 * T));
-      const c = tex ? [1, 1, 1] : toLin(s.col); cols.push(c[0], c[1], c[2]);
+      const c = tex ? [1, 1, 1] : s.cl || toLin(s.col); cols.push(c[0], c[1], c[2]);
     }
     const F0 = FACES[f], cr = V.dot(V.cross(F0[1], F0[2]), F0[0]) > 0;
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
@@ -306,7 +347,7 @@ function build(p, ctx) {
   mb.pos = verts; mb.nor = Array.from(nor); mb.col = cols; mb.idx = idx; mb.uv = uvs;
   const mesh = mb.finish(flat);
   const part = { name: "Stein", mesh: mesh, rough: 0.88 - p.polish * 0.3 };
-  if (tex) part.tex = bake(F, p, T, pad, quick);
+  if (tex) part.tex = bake(F, p, T, pad, quick, texData);
   const parts = [part];
 
   /* 3D-Moos: kleine Polster auf den bemoosten Flächen */
@@ -334,10 +375,11 @@ function build(p, ctx) {
 }
 
 /* Textur backen: Farbe je Texel aus demselben Feld, Normal-Map aus der feinen Höhe (Differenzen zu den Nachbar-Texeln) */
-function bake(F, p, T, pad, quick) {
+function bake(F, p, T, pad, quick, pre) {
   const W = 3 * T, H = 2 * T, cv = document.createElement("canvas"); cv.width = W; cv.height = H;
-  const ctx = cv.getContext("2d"), img = ctx.createImageData(W, H), hgt = new Float32Array(W * H), D = img.data, inner = T - 2 * pad;
-  for (let f = 0; f < 6; f++) {
+  const ctx = cv.getContext("2d"), img = ctx.createImageData(W, H), hgt = pre ? pre.hgt : new Float32Array(W * H), D = img.data, inner = T - 2 * pad;
+  if (pre) D.set(pre.D);
+  else for (let f = 0; f < 6; f++) {
     const col = f % 3, row = Math.floor(f / 3);
     for (let py = 0; py < T; py++) for (let px = 0; px < T; px++) {
       const a = ((px + 0.5 - pad) / inner) * 2 - 1, b = ((py + 0.5 - pad) / inner) * 2 - 1;
@@ -389,7 +431,7 @@ registerEditor({
   id: "rock", name: L2("Rock Creator", "Rock Creator"), version: "0.14", heavy: true,
   desc: L2("Steine von Low Poly bis hochdetailliert mit Textur: Steintypen, Grundformen, Schichten, Risse, Kerben und Moos mit dem Pinsel malen.", "Rocks from low poly to highly detailed with textures: rock types, base shapes, layers, cracks, paint notches and moss with a brush."),
   icon: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M8 50l6-20 14-12 16 4 12 14 2 14z" fill="currentColor"/><path d="M28 18l4 14-18 -2M32 32l12-10M32 32l8 18" stroke="var(--c-card)" stroke-width="2.5" fill="none" stroke-linejoin="round"/></svg>',
-  groups: [G.gen, G.form, G.surf, G.tex, G.notch, G.moss], params: PARAMS, presets: PRESETS, keep: ["seed", "strokes"], build: build, onParam: onParam,
+  groups: [G.gen, G.form, G.surf, G.tex, G.notch, G.moss], params: PARAMS, presets: PRESETS, keep: ["seed", "strokes"], build: build, buildAsync: buildAsync, onParam: onParam,
   brushes: [{ id: "kerbe", l: L2("Kerben", "Notches"), clr: L2("Alle Kerben löschen", "Clear all notches") }, { id: "moos", l: L2("Moos", "Moss"), clr: L2("Alles Moos löschen", "Clear all moss") }, { id: "weg", l: L2("Radierer", "Eraser") }],
   dab: dab, brushRadius: brushRadius,
   palette: [{ k: "size", type: "pct", l: L2("Größe ±", "Size ±"), def: 25, max: 80 }, { k: "stretchY", type: "pct", l: L2("Höhe ±", "Height ±"), def: 15, max: 60 }, { k: "stretchX", type: "pct", l: L2("Breite ±", "Width ±"), def: 15, max: 60 }, { k: "angular", type: "add", l: L2("Kantigkeit ±", "Angularity ±"), def: 0.1, max: 0.5 }]
