@@ -34,7 +34,7 @@ export class Ueberlast {
       if (!L.length) { [1, -1].forEach((s) => neu({ key: art[0] + "v" + (s > 0 ? "L" : "R"), art: art, n: 0, s: s, w: 1, m: [] })); return; }   /* Modell ohne sichtbare Teile: je Seite ein gedachtes */
       L.forEach((q, n) => { const x = teilX(q[0].pt), b = teilBox(q[0].pt), A = {}; [1, -1].forEach((s) => { A[s] = neu({ key: art[0] + n + (s > 0 ? "L" : "R"), art: art, n: L.length > 1 ? n + 1 : 0, s: s, w: Math.max(0.1, (x[1] - x[0]) * (b.z1 - b.z0)), an: q[0], m: (Z.klMesh || []).filter((k) => k.qi === q[1] && k.s === s) }); }); this.an[q[1]] = A; });
     });
-    /* v0.39.5: Flaptracks folgen ihrer Klappe, auch wenn sie klemmt; ohne feste Spitze brechen sie mit ihr ab (klMesh in zerstoerung.js) */
+    /* v0.39.5: Flaptracks folgen ihrer Klappe, auch wenn sie klemmt, und brechen mit ihr ab (klMesh in zerstoerung.js) */
     (P.teile || []).forEach((an, qi) => { if (an.kl) this.an[qi] = this.an[P.teile.findIndex((q) => q.pt === an.kl)]; });
     this.reset();
   }

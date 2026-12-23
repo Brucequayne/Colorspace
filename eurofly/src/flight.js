@@ -84,7 +84,7 @@ export class Flight {
     this.S = fluegelFlaeche(this.d.mdl); this.vrRef = Math.sqrt((this.d.mtow || this.d.mass + this.d.tank * KEROSIN) * G / auftriebK(this.d, this.S, RHO0));
     this.kD0 = widerstandK(this.d, this.nEng); this.atm = atmo(0); this.mach = 0; this.lps = 0; this.quiet = [];
     this.camRef = (app.settings.camRef === "welt") ? "welt" : "flug"; this.camPF = 0;   /* J (seit v0.11): Kamera dreht mit dem Flugzeug („flug“) oder bleibt an den Welt-Achsen („welt“) */
-    this.camMode = 0; this.camDist = this.camDist0 = Math.max(25, L * 1.25 + S * 0.25); this.look = { yaw: 0, pitch: 0, drag: null }; this.pan = { x: 0, y: 0 }; this.camQ = new THREE.Quaternion();
+    this.camMode = 0; this.camDist = this.camDist0 = Math.max(25, L * 1.25 + S * 0.25); this.nahR = Math.hypot(L, S) / 2; this.look = { yaw: 0, pitch: 0, drag: null }; this.pan = { x: 0, y: 0 }; this.camQ = new THREE.Quaternion();
     this.tmp = {}; this.paused = false;
     this.sndAn = app.settings.efSnd !== false; this.tonStart();
     this.wind = new Wind(app); this.windV = v3(); this.windS = v3(); this.windB = v3(); this.Vair = 0; this.aUp = 0;   /* Wind (v0.28): windV am Flugzeug, windB in Bodennähe (für Rauch) */
@@ -349,6 +349,12 @@ export class Flight {
     const up = v != null ? !v : this.gearL > 0.5;
     if (up && this.legs.some((s) => s.on)) { this.toast(t("fGearWow")); return; }   // Sperre: nicht mit Gewicht auf den Rädern
     const runter = !up && this.gearL < 0.5; this.gearL = up ? 0 : 1; this.hebel(); if (runter && this.Z) this.Z.ausfahren();   /* v0.35: Fahrwerk-Störung beim Ausfahren */
+  }
+  /* v0.41: Vordere Grenze des Bildes. Ist nichts in der Nähe der Kamera (Außenansicht, über den Baumwipfeln), rückt sie von 0,8 auf bis zu 6,4 m vor. Dann unterscheidet die Grafikkarte
+     Entfernungen achtmal feiner: in 5 km auf 25 cm statt auf 2 m, ferne Flächen dicht übereinander flackern nicht */
+  nahbereich(c) {
+    let n = 0.8; if (this.camMode === 0 && !this.rp && !this.crashed) { const p = c.position, w = Math.min((p.distanceTo(this.p) - this.nahR) * 0.4, (p.y - this.world.terrain.heightAt(p.x, p.z) - 30) * 0.25); while (n < 6 && w > n * (n * 2 > c.near ? 2.3 : 2)) n *= 2; }
+    if (Math.abs(c.near - n) > 1e-3) { c.near = n; c.updateProjectionMatrix(); }
   }
   kamera() { this.camMode = (this.camMode + 1) % 2; this.look.yaw = 0; this.look.pitch = 0; this.pan.x = this.pan.y = 0; this.camPF = 0; }
   // J: Verfolger-Kamera dreht mit dem Flugzeug oder bleibt starr an den Welt-Achsen; der Blick springt beim Umschalten nicht
@@ -812,6 +818,7 @@ export class Flight {
       if (cam.fov !== 55) { cam.fov = 55; cam.updateProjectionMatrix(); }
     }
     this.eng.focus(this.p);
+    this.nahbereich(cam);
     if (this.eng.style) this.eng.style.ctx.fokus = cam.position.distanceTo(this.p);
   }
   // Triebwerk-Sound: Fan-Drehzahl (n), Umkehrschub, Fahrtwind, Cockpit gedämpft

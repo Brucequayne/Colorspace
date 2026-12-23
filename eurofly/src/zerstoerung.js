@@ -133,7 +133,7 @@ export class Zerstoerung {
       pcs.forEach((g2, i) => {
         if (!g2) return; let T;
         if (ru) T = slw; else if (el) T = i ? hlL : hlR; else { const s = i > ns ? 1 : i < ns ? -1 : 0; T = s === 0 ? mitte : seg[s][s > 0 ? i - ns - 1 : ns - 1 - i]; }
-        const an = P.teile[qi], kq = an.kl ? P.teile.findIndex((q) => q.pt === an.kl) : -1, kl = Q.pt.t === "flap" || Q.pt.t === "brake" || (kq >= 0 && !an.kn), sl = kl && T === mitte ? zerlegen(g2, 0, [0]) : [g2];
+        const an = P.teile[qi], kq = an.kl ? P.teile.findIndex((q) => q.pt === an.kl) : -1, kl = Q.pt.t === "flap" || Q.pt.t === "brake" || kq >= 0, sl = kl && T === mitte ? zerlegen(g2, 0, [0]) : [g2];
         sl.forEach((g3, k3) => { if (!g3) return; const o3 = mesh(Q.mesh, g3, T); o3.userData.an = P.teile[qi]; if (kl) this.klMesh.push({ qi: kq >= 0 ? kq : qi, an: an, s: sl.length > 1 ? (k3 ? 1 : -1) : T.seite, T: T, m: o3 }); });
         if (Q.pt.t === "ail") T.ail = 1; if (el) T.elev = 1; if (ta) T.tail = 1; if (ru) T.rud = 1;
       });

@@ -13,7 +13,7 @@
 // (p' = [z, y, −x]), die Felge dort gebaut und das Ergebnis zurückgedreht. So schaut der „Fan“ nach vorne.
 import * as THREE from "three";
 import { Flex, flexHinges, halbSpann } from "ef/wingflex.js";
-import { TeilAnim, teile, teilPruefen, achseAuto, achse, teilX, klappeVon, binden, TEIL_NAME, amFluegel } from "ef/klappen.js";
+import { TeilAnim, teile, teilPruefen, achseAuto, achse, teilX, klappeVon, TEIL_NAME, amFluegel } from "ef/klappen.js";
 import { rumpfMitOeffnungen, hatOeffnungen, fensterReihen, tuerReihen, fenPruefen, tuerPruefen, tuerStellen, tuerTris } from "ef/fenster.js";
 import { flNormal, meshTris, bodyGeo, tireGeo, geoAus, cylTire, reifenMass, bodyBox, istFelgenFlaeche, feinReifen, cloneMesh, felgeTris } from "ef/carmesh.js";
 
@@ -136,18 +136,18 @@ function unterkante(M, x, z) {
 }
 /* Lage der Klappenachse an der Stelle x: [y, z] */
 function achsStelle(q, x) { const A = achse(q), d = A.Q[0] - A.P[0], u = Math.abs(d) < 1e-3 ? 0 : (x - A.P[0]) / d; return [A.P[1] + (A.Q[1] - A.P[1]) * u, A.P[2] + (A.Q[2] - A.P[2]) * u]; }
-/* Neues Flaptrack: Kanu-Form unter dem Flügel, von etwa der Flügelmitte bis hinter die Klappe, ein Ringpaar genau an der Klappenachse (dort knickt es).
-   Klappe = klappe oder die mit den wenigsten Flaptracks; je Klappe nacheinander bei 25 %, 75 %, 50 % … ihrer Breite */
+/* Neues Flaptrack (v0.41): schlichter halber Zylinder, flache Seite oben an der Flügel-Unterseite, die Rundung mit KANTEN Längskanten nach unten. Alles Weitere formt Noah selbst.
+   Sitzt unter der gewählten Klappe (sonst unter der mit den wenigsten Flaptracks) an der Hinterkante und ist zuerst fest am Flügel; verbunden wird im Teil-Fenster */
+const KANTEN = 16;
 export function neuesFlaptrack(m, nr, klappe) {
-  const K = teile(m).filter((q) => q.t === "flap"), zahl = (q) => teile(m).filter((x) => klappeVon(m, x) === q).length, kl = klappe || K.slice().sort((a, b) => zahl(a) - zahl(b))[0] || null, W = m.wing, b2 = halbSpann(m);
-  let x = b2 * 0.35; if (kl) { const X = teilX(kl), P = [0.25, 0.75, 0.5, 0.1, 0.9, 0.38, 0.62]; x = X[0] + (X[1] - X[0]) * P[zahl(kl) % P.length]; }
-  const w = schnittBox(W, 0, Math.min(b2 - 0.02, x)) || bodyBox(W), kb = kl && schnittBox(kl, 0, x), tief = w.z1 - w.z0, zA = kl ? achsStelle(kl, x)[1] : w.z0 + 0.25 * tief, zE = Math.min(w.z0, kb ? kb.z0 : 1e9) - Math.min(0.9, 0.14 * tief), zV = Math.min(w.z1 - 0.12 * tief, zA + Math.max(1, 0.32 * tief));
-  const hb = Math.min(0.32, Math.max(0.1, 0.045 * tief)), hh = hb * 2.5, un = (z) => { const zz = Math.max(w.z0 + 0.02, Math.min(w.z1 - 0.02, z)), a = unterkante(W, x, zz), k = kl ? unterkante(kl, x, Math.max(kb ? kb.z0 + 0.02 : -1e9, Math.min(kb ? kb.z1 - 0.02 : 1e9, z))) : null; return z > zA ? (a == null ? w.y0 : a) : Math.min(a == null ? 1e9 : a, k == null ? 1e9 : k, w.y1); };
-  const S = [[zV, 0.12], [zV + (zA - zV) * 0.3, 0.62], [zV + (zA - zV) * 0.65, 0.92], [zA + 0.16, 1], [zA - 0.16, 1], [zA + (zE - zA) * 0.45, 0.86], [zA + (zE - zA) * 0.78, 0.5], [zE, 0.1]], N = 12, pt = { p: [], f: [] }, P = { c: "#D7D9DC", r: 0.45, m: 0.2 };
-  S.forEach((s) => { const ein = s[0] > zA || !kl ? hh * 0.22 : 0.03, top = un(s[0]) + ein, h = hh * s[1] * (0.6 + 0.4 * s[1]) + ein;   /* so tief steckt das Teil im Flügel; in der dünnen Klappe nur wenig, sonst schaut es oben heraus */ for (let i = 0; i < N; i++) { const a = (i + 0.5) / N * Math.PI * 2; pt.p.push([x + Math.cos(a) * hb * s[1] * 1.08, top - h / 2 + Math.sin(a) * h / 2 * 1.08, s[0]]); } });
-  for (let k = 0; k < S.length - 1; k++) for (let i = 0; i < N; i++) { const j = (i + 1) % N, a = (i + 1) / N * Math.PI * 2; face(pt, [k * N + i, k * N + j, (k + 1) * N + j, (k + 1) * N + i], [Math.cos(a), Math.sin(a), 0], P); }
-  face(pt, Array.from({ length: N }, (_, i) => i), [0, 0, 1], P); face(pt, Array.from({ length: N }, (_, i) => (S.length - 1) * N + i), [0, 0, -1], P);
-  pt.t = "track"; pt.n = TEIL_NAME.track + " " + ((nr || 0) + 1); binden(m, pt, kl); return teilPruefen(pt);
+  const K = teile(m).filter((q) => q.t === "flap"), mitte = (q) => { const X = teilX(q); return (X[0] + X[1]) / 2; }, zahl = (q) => { const X = teilX(q); return teile(m).filter((x) => x.t === "track" && mitte(x) >= X[0] && mitte(x) <= X[1]).length; }, kl = klappe || K.slice().sort((a, b) => zahl(a) - zahl(b))[0] || null, W = m.wing, b2 = halbSpann(m);
+  let x = b2 * 0.35; if (kl) { const X = teilX(kl), P = [0.5, 0.25, 0.75, 0.1, 0.9, 0.38, 0.62]; x = X[0] + (X[1] - X[0]) * P[zahl(kl) % P.length]; }
+  const w = schnittBox(W, 0, Math.min(b2 - 0.02, x)) || bodyBox(W), tief = w.z1 - w.z0, r = Math.min(0.24, Math.max(0.1, 0.045 * tief)), L = Math.min(2.4, Math.max(0.8, 0.45 * tief)), zH = w.z0 + 0.05, zV = zH + L, un = (z) => { const y = unterkante(W, x, Math.max(w.z0 + 0.03, Math.min(w.z1 - 0.03, z))); return (y == null ? w.y0 : y) + 0.02; };
+  const pt = { p: [], f: [] }, P = { c: "#D7D9DC", r: 0.45, m: 0.2 }, N = KANTEN;
+  [[zV, un(zV)], [zH, un(zH)]].forEach((e) => { for (let i = 0; i < N; i++) { const a = i / (N - 1) * Math.PI; pt.p.push([x + Math.cos(a) * r, e[1] - Math.sin(a) * r, e[0]]); } });
+  for (let i = 0; i < N - 1; i++) { const a = (i + 0.5) / (N - 1) * Math.PI; face(pt, [i, i + 1, N + i + 1, N + i], [Math.cos(a), -Math.sin(a), 0], P); }
+  face(pt, [0, N - 1, 2 * N - 1, N], [0, 1, 0], P); face(pt, Array.from({ length: N }, (_, i) => i), [0, 0, 1], P); face(pt, Array.from({ length: N }, (_, i) => N + i), [0, 0, -1], P);
+  pt.t = "track"; pt.n = TEIL_NAME.track + " " + ((nr || 0) + 1); return teilPruefen(pt);
 }
 /* Flaptrack entlang der Klappe (oder des Flügels) auf die Mitte x schieben: folgt der Pfeilung und der Unterseite */
 export function trackNach(m, pt, x) {

@@ -11,9 +11,8 @@
 //   a = [Ausschlag nach links in °, nach rechts in °] (Hinterkante); Steuerwert + = nach rechts (Nase rechts). Beide Hälften drehen zur gleichen Seite.
 // Seit v0.39.4 Taileron "tail" (Höhenleitwerk, Nicken UND Rollen): links und rechts drehen beim Nicken gleich, beim Rollen gegenläufig.
 //   a wie beim Höhenruder, mx = Roll-Anteil in % (Ausschlag beim vollen Rollen), ganz = aus dem Höhenleitwerk herausgeschnitten (ganzes Leitwerk dreht, Achse bei 45 % der Tiefe).
-// Seit v0.39.5 Flaptrack "track" (Verkleidung der Klappenschiene unter dem Flügel): hat keine eigene Achse, sondern hängt an einer Klappe und macht deren Bewegung mit.
-//   kl = Kennung der Klappe (pt.id der Klappe; fehlt sie oder gibt es sie nicht mehr: fest am Flügel), mx = Mitgehen in % (100 = genau wie die Klappe),
-//   kn = true: nur der Teil hinter der Klappenachse bewegt sich, die Spitze bleibt am Flügel (Knick im Shader, weich über KNICK Meter).
+// Seit v0.39.5 Flaptrack "track" (Verkleidung der Klappenschiene): hat keine eigene Achse. Seit v0.41 wie „Parent“ in Blender: kl = Kennung der Klappe (pt.id), an der es klebt; ohne kl fest am Flügel.
+//   Verbunden bleibt es bei eingefahrener Klappe genau, wo es ist, und macht ab da jede Bewegung der Klappe starr mit (Winkel und Verschiebung). Es bricht auch mit ihr ab.
 // Die Drehung läuft im Vertex-Shader (Uniforms je Teil), folgt außerdem der Flügelbiegung (wingflex.js), wenn der Flügel Biegepunkte hat.
 import * as THREE from "three";
 import { FLEX_N } from "ef/wingflex.js";
@@ -28,7 +27,6 @@ export const istSteuer = (pt) => pt && (pt.t === "ail" || pt.t === "elev" || pt.
 /* Biegt sich das Teil mit dem Flügel? (Höhen- und Seitenruder sitzen am Leitwerk) */
 export const amFluegel = (pt) => pt.t !== "elev" && pt.t !== "tail" && pt.t !== "rud";
 export const TEIL_NAME = { flap: "Klappe", brake: "Airbrake", ail: "Querruder", elev: "Höhenruder", tail: "Taileron", rud: "Seitenruder", track: "Flaptrack" };
-const KNICK = 0.3;   /* Länge des Übergangs (m) zwischen fester Spitze und beweglichem Teil eines Flaptracks */
 export const MIX_DEF = 50;   /* Roll-Anteil der Tailerons in % */
 
 export const teile = (m) => (m && Array.isArray(m.parts) ? m.parts : []);
@@ -93,7 +91,7 @@ function stufenWert(pt, A, s) {
 /* Muss vor dem Speichern/Laden stimmen: Winkelliste der richtigen Länge, Achse vorhanden */
 export function teilPruefen(pt) {
   if (TYPEN.indexOf(pt.t) < 0) pt.t = "flap";
-  if (pt.t === "track") { pt.a = []; pt.s = []; delete pt.ax; delete pt.ar; delete pt.id; pt.mx = isFinite(pt.mx) ? clamp(+pt.mx, 0, 100) : 100; pt.kn = pt.kn !== false; if (!pt.n) pt.n = TEIL_NAME.track; return pt; }
+  if (pt.t === "track") { pt.a = []; pt.s = []; delete pt.ax; delete pt.ar; delete pt.id; delete pt.mx; delete pt.kn; if (!pt.n) pt.n = TEIL_NAME.track; return pt; }
   delete pt.kl; delete pt.kn;
   if (istSteuer(pt)) { if (!Array.isArray(pt.a) || pt.a.length !== 2) pt.a = WINKEL_DEF[pt.t].slice(); pt.s = []; if (pt.t === "tail") pt.mx = isFinite(pt.mx) ? clamp(+pt.mx, 0, 100) : MIX_DEF; else delete pt.mx; if (!pt.ax) pt.ax = achseAuto(pt); if (!pt.n) pt.n = TEIL_NAME[pt.t]; return pt; }
   const n = STUFEN[pt.t].length; if (!Array.isArray(pt.a)) pt.a = WINKEL_DEF[pt.t].slice(); delete pt.mx; while (pt.a.length < n) pt.a.push(pt.a[pt.a.length - 1] || 0); pt.a.length = n;
@@ -105,13 +103,11 @@ export function teilPruefen(pt) {
 const GLSL_COMMON = "uniform vec3 uAxP;\nuniform vec3 uAxD;\nuniform float uAng;\nuniform float uAngR;\nuniform float uSl;\nuniform float uSlR;\nvec3 rotAx(vec3 v, vec3 k, float a) { return v * cos(a) + cross(k, v) * sin(a) + k * dot(k, v) * (1.0 - cos(a)); }\n";
 const GLSL_FLEX = "uniform float uDef[" + (FLEX_N + 1) + "];\nuniform float uB2;\nvec2 flexAt(float x) { float a = clamp(abs(x) / uB2 * " + FLEX_N + ".0, 0.0, " + FLEX_N + ".0 - 0.0001); int i = int(a); float f = a - float(i); return vec2(mix(uDef[i], uDef[i + 1], f), (uDef[i + 1] - uDef[i]) * " + FLEX_N + ".0 / uB2); }\n";
 
-/* Flaptrack mit fester Spitze: Anteil der Bewegung nach der Lage zur Klappenachse (an der gleichen Stelle x), davor 0, dahinter 1 */
-const GLSL_KNICK = "float knick(vec3 q) { float zA = uAxP.z + (q.x - uAxP.x) * uAxD.z / max(0.05, uAxD.x); return 1.0 - smoothstep(zA - " + (KNICK / 2).toFixed(3) + ", zA + " + (KNICK / 2).toFixed(3) + ", q.z); }\n";
 
 /* Ein bewegliches Teil: Uniforms und Material-Patch. flexUni = fx.uni (Flügelbiegung) oder null, kl = Klappe eines Flaptracks (v0.39.5) */
 export class TeilAnim {
   constructor(pt, flexUni, kl) {
-    this.pt = pt; this.kl = pt.t === "track" ? kl || null : null; this.kn = !!(this.kl && pt.kn); this.flex = flexUni || null; this.uni = { axP: { value: new THREE.Vector3() }, axD: { value: new THREE.Vector3(1, 0, 0) }, ang: { value: 0 }, angR: { value: 0 }, sl: { value: 0 }, slR: { value: 0 } }; this.s = 0; this.r = null;
+    this.pt = pt; this.kl = pt.t === "track" ? kl || null : null; this.flex = flexUni || null; this.uni = { axP: { value: new THREE.Vector3() }, axD: { value: new THREE.Vector3(1, 0, 0) }, ang: { value: 0 }, angR: { value: 0 }, sl: { value: 0 }, slR: { value: 0 } }; this.s = 0; this.r = null;
     this.init();
   }
   /* Achse oder Winkel wurden geändert */
@@ -121,7 +117,7 @@ export class TeilAnim {
   /* r (v0.39.4): Taileron = Rollen −1…+1; Klappe/Luftbremse = Stellung der rechten Seite, wenn sie von der linken abweicht (klemmt) */
   setze(s, r) {
     this.s = s; this.r = r; const t = this.pt.t;
-    if (t === "track") { const K = this.kl, k = K ? (this.pt.mx == null ? 100 : this.pt.mx) / 100 : 0, u = this.uni; if (r == null) r = s; u.ang.value = K ? -winkel(K, s) * DEG * k : 0; u.angR.value = K ? -winkel(K, r) * DEG * k : 0; u.sl.value = K ? schub(K, s) * k : 0; u.slR.value = K ? schub(K, r) * k : 0; return; }
+    if (t === "track") { const K = this.kl, u = this.uni; if (r == null) r = s; const w0 = K ? winkel(K, 0) : 0, s0 = K ? schub(K, 0) : 0; u.ang.value = K ? -(winkel(K, s) - w0) * DEG : 0; u.angR.value = K ? -(winkel(K, r) - w0) * DEG : 0; u.sl.value = K ? schub(K, s) - s0 : 0; u.slR.value = K ? schub(K, r) - s0 : 0; return; }
     if (t === "tail") { const m = (this.pt.mx == null ? MIX_DEF : this.pt.mx) / 100 * (r || 0); this.uni.ang.value = -winkel(this.pt, clamp(m - s, -1, 1)) * DEG; this.uni.angR.value = -winkel(this.pt, clamp(-m - s, -1, 1)) * DEG; this.uni.sl.value = this.uni.slR.value = 0; return; }
     if (t === "ail") { this.uni.ang.value = -winkel(this.pt, s) * DEG; this.uni.angR.value = -winkel(this.pt, -s) * DEG; this.uni.sl.value = this.uni.slR.value = 0; return; }
     if (t === "rud") { const w = winkel(this.pt, s) * DEG * (this.uni.axD.value.y < 0 ? -1 : 1); this.uni.ang.value = w; this.uni.angR.value = -w; this.uni.sl.value = this.uni.slR.value = 0; return; }   /* v0.38: rechte Hälfte wird gespiegelt gerechnet → Gegenwinkel = gleiche Richtung */
@@ -132,17 +128,17 @@ export class TeilAnim {
   macheMats(mats) { return mats.map((mm) => this.patch(mm.clone(), false)); }
   tiefe() { return this.patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), true); }
   patch(mat, depth) {
-    const u = this.uni, fl = this.flex, kn = this.kn, W = kn ? " * kw" : "";
+    const u = this.uni, fl = this.flex;
     mat.onBeforeCompile = (sh) => {
       sh.uniforms.uAxP = u.axP; sh.uniforms.uAxD = u.axD; sh.uniforms.uAng = u.ang; sh.uniforms.uAngR = u.angR; sh.uniforms.uSl = u.sl; sh.uniforms.uSlR = u.slR;
       if (fl) { sh.uniforms.uDef = fl.def; sh.uniforms.uB2 = fl.b2; }
-      let v = sh.vertexShader.replace("#include <common>", "#include <common>\n" + GLSL_COMMON + (kn ? GLSL_KNICK : "") + (fl ? GLSL_FLEX : ""));
-      if (!depth) v = v.replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\n{ float sg = position.x < 0.0 ? -1.0 : 1.0; " + (kn ? "float kw = knick(vec3(position.x * sg, position.y, position.z)); " : "") + "vec3 n = rotAx(vec3(objectNormal.x * sg, objectNormal.y, objectNormal.z), uAxD, (sg > 0.0 ? uAng : uAngR)" + W + "); objectNormal = vec3(n.x * sg, n.y, n.z);" +
+      let v = sh.vertexShader.replace("#include <common>", "#include <common>\n" + GLSL_COMMON + (fl ? GLSL_FLEX : ""));
+      if (!depth) v = v.replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\n{ float sg = position.x < 0.0 ? -1.0 : 1.0; vec3 n = rotAx(vec3(objectNormal.x * sg, objectNormal.y, objectNormal.z), uAxD, (sg > 0.0 ? uAng : uAngR)); objectNormal = vec3(n.x * sg, n.y, n.z);" +
         (fl ? " vec2 fx = flexAt(position.x); float ph = atan(fx.y); float cs = cos(ph), sn = sin(ph) * sg; objectNormal = vec3(objectNormal.x * cs - objectNormal.y * sn, objectNormal.x * sn + objectNormal.y * cs, objectNormal.z);" : "") + " }");
-      v = v.replace("#include <begin_vertex>", "#include <begin_vertex>\n{ float sg = position.x < 0.0 ? -1.0 : 1.0; vec3 q = vec3(position.x * sg, position.y, position.z); " + (kn ? "float kw = knick(q); " : "") + "q = uAxP + rotAx(q - uAxP, uAxD, (sg > 0.0 ? uAng : uAngR)" + W + ") + vec3(0.0, 0.0, -1.0) * (sg > 0.0 ? uSl : uSlR)" + W + "; transformed = vec3(q.x * sg, q.y, q.z);" + (fl ? " transformed.y += flexAt(position.x).x;" : "") + " }");
+      v = v.replace("#include <begin_vertex>", "#include <begin_vertex>\n{ float sg = position.x < 0.0 ? -1.0 : 1.0; vec3 q = vec3(position.x * sg, position.y, position.z); q = uAxP + rotAx(q - uAxP, uAxD, (sg > 0.0 ? uAng : uAngR)) + vec3(0.0, 0.0, -1.0) * (sg > 0.0 ? uSl : uSlR); transformed = vec3(q.x * sg, q.y, q.z);" + (fl ? " transformed.y += flexAt(position.x).x;" : "") + " }");
       sh.vertexShader = v;
     };
-    mat.customProgramCacheKey = () => "eftl" + (depth ? "d" : "s") + (fl ? "f" : "n") + (kn ? "k" : "");
+    mat.customProgramCacheKey = () => "eftl" + (depth ? "d" : "s") + (fl ? "f" : "n");
     mat.needsUpdate = true; return mat;
   }
 }

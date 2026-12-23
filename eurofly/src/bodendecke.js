@@ -19,7 +19,10 @@ import { statisch } from "ef/buendel.js";
 
 const NC = 32;   /* Büschel je Kachel-Kante */
 /* je Qualität: kleinster Büschel-Abstand (m), Verhältnis Reichweite / Büschel-Abstand, Zahl der Stufen (jede doppelt so weit) */
-const QUAL = [{ s0: 1.6, n: 50, st: 5 }, { s0: 1.15, n: 74, st: 6 }, { s0: 0.85, n: 104, st: 7 }];
+const QUAL = [{ s0: 1.6, n: 50, st: 5 }, { s0: 1.15, n: 74, st: 6 }, { s0: 0.85, n: 104, st: 6 }];
+/* v0.41: Zwischen diesen Entfernungen (m) laufen die Büschel aus, dahinter malt der Boden das Muster selbst (deckmuster.js). Weiter weg wären es 20 bis 50 m breite, fast flache Dreiecke,
+   die sich alle gegenseitig durchschneiden: Mit jeder kleinen Bewegung liegt ein anderes vorn, das war das Flackern zwischen 2 und 7 km */
+const AUS = [900, 1700];
 /* Bodenarten mit Decke: Höhe (Faktor), Farbstreuung */
 const ART = { 0: { h: 1, v: 0.12 }, 1: { h: 0.9, v: 0.11 }, 2: { h: 1.6, v: 0.15 }, 8: { h: 1.5, v: 0.15 } };
 const STEIL = 0.8;
@@ -39,18 +42,18 @@ export class Bodendecke {
     if (this.mats[i]) return this.mats[i]; const m = new THREE.MeshLambertMaterial({ flatShading: true }), U = this.uL[i] || (this.uL[i] = { value: new THREE.Vector4() });
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uDe = U; Object.keys(FS_U).forEach((k) => { sh.uniforms[k] = FS_U[k]; });
-      /* uDe: Beginn der Stufe (< 0 = erste), Ende, Büschel-Abstand, letzte Stufe. aO: Ort + Breite, aN: Hang + Höhe + Drehung, aG: Hang der nächsten Stufe, aF: Farbe + „gibt es auch in der nächsten Stufe“ */
+      /* uDe: Beginn der Stufe (< 0 = erste), Ende, Büschel-Abstand, letzte Stufe (Anteil von „Ende“, bei dem alles versunken ist, sonst 0). aO: Ort + Breite, aN: Hang + Höhe + Drehung, aG: Hang der nächsten Stufe, aF: Farbe + „gibt es auch in der nächsten Stufe“ */
       sh.vertexShader = "attribute vec4 aO; attribute vec4 aN; attribute vec2 aG; attribute vec4 aF; uniform vec4 uDe; varying vec3 vDC; varying vec3 vDN; varying float vDM;\n" + sh.vertexShader.replace("#include <begin_vertex>", `
         vec3 deO = (modelMatrix * vec4(aO.xyz, 1.0)).xyz; float deD = distance(cameraPosition, deO), deT = clamp(deD / uDe.y * 2.0 - 1.0, 0.0, 1.0), deW = uDe.z * (1.0 + deT);
-        float deK = uDe.w > 0.5 ? 1.0 - smoothstep(0.74, 0.99, deD / uDe.y) : aF.a > 0.5 ? 1.0 : 1.0 - smoothstep(0.62, 0.96, deD / uDe.y); if (deD < uDe.x || deD > uDe.y + 0.05 || aN.z <= 0.0) deK = 0.0;
+        float deK = uDe.w > 0.0 ? 1.0 - smoothstep(uDe.w * 0.53, uDe.w, deD / uDe.y) : aF.a > 0.5 ? 1.0 : 1.0 - smoothstep(0.62, 0.96, deD / uDe.y); if (deD < uDe.x || deD > uDe.y + 0.05 || aN.z <= 0.0) deK = 0.0;
         float deC = cos(aN.w), deS = sin(aN.w), deB = deW * aO.w; vec2 deG = mix(aN.xy, aG, deT); vec3 transformed = position; transformed.xz = mat2(deC, -deS, deS, deC) * transformed.xz * deB;
         transformed.y = position.y * aN.z * min(deW * 0.4, 0.55 + 0.085 * deW) * deK + dot(transformed.xz, deG) - (0.05 + deB * 0.05) - (1.0 - deK) * (0.2 + 0.25 * deB); transformed += aO.xyz; if (deK < 0.002) transformed = aO.xyz;
-        vDC = aF.rgb * aF.rgb * (0.93 + 0.14 * position.y); vDN = normalize(normalMatrix * vec3(-deG.x, 1.0, -deG.y)); vDM = 0.62 + 0.14 * smoothstep(300.0, 2500.0, deD);`)
+        vDC = aF.rgb * aF.rgb * (0.93 + 0.14 * position.y); vDN = normalize(normalMatrix * vec3(-deG.x, 1.0, -deG.y)); vDM = 0.62 + 0.3 * smoothstep(350.0, 1300.0, deD);`)
         .replace("#include <project_vertex>", "#include <project_vertex>\ngl_Position.z += projectionMatrix[3][2] * 0.004 * smoothstep(60.0, 500.0, deD);");
       sh.fragmentShader = "varying vec3 vDC; varying vec3 vDN; varying float vDM;\n" + FS_DECL + sh.fragmentShader.replace("#include <color_fragment>", "diffuseColor.rgb = vDC;").replace("#include <aomap_fragment>", FS_FRAG)
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(mix(normal, normalize(vDN), vDM));");   /* halb Büschel, halb Hang: Struktur, aber gleiche Grundhelligkeit wie der Boden */
     };
-    m.customProgramCacheKey = () => "efdecke2"; return (this.mats[i] = m);
+    m.customProgramCacheKey = () => "efdecke3"; return (this.mats[i] = m);
   }
   drop(c) { if (c.m) { this.group.remove(c.m); c.m.geometry.dispose(); } }
   reset() { this.cells.forEach((c) => this.drop(c)); this.cells.clear(); this.key = ""; this.flaechen = null; this.todo = []; }
@@ -74,8 +77,8 @@ export class Bodendecke {
     const V = this.veg, W = V.world, T = W.terrain; if (!V.limit || !T) { if (this.cells.size) this.reset(); DECK_U.uDk.value.set(0, 0, 0, 0); return; }
     const q = (V.q || 1) >= 1 ? 2 : V.q >= 0.6 ? 1 : 0; if (q !== this.q) { this.q = q; this.reset(); }
     const Q = QUAL[q], hs = T.size / 2, gy = T.heightAt(clamp(cam.x, -hs, hs), clamp(cam.z, -hs, hs)), alt = Math.max(0, cam.y - gy), top = this.stufe(Q.st - 1); this.alt = alt;
-    for (let i = 0; i < Q.st; i++) { const S = this.stufe(i); this.mat(i); this.uL[i].value.set(i ? S.R / 2 : -1, S.R, S.s, i === Q.st - 1 ? 1 : 0); }
-    DECK_U.uDk.value.set(1, top.R * 0.7, top.R * 0.98, top.s * 0.9);
+    for (let i = 0; i < Q.st; i++) { const S = this.stufe(i); this.mat(i); this.uL[i].value.set(i ? S.R / 2 : -1, S.R, S.s, i === Q.st - 1 ? Math.min(0.99, AUS[1] / S.R) : 0); }
+    { const e = Math.min(top.R * 0.99, AUS[1]); DECK_U.uDk.value.set(1, e * AUS[0] / AUS[1], e * 0.97, 11); }
     const key = Math.round(cam.x / 12) + "," + Math.round(cam.z / 12) + "," + Math.round(alt / 12) + "," + q;
     if (key !== this.key) {
       this.key = key; this.todo = []; const f = this.vor || (this.vor = new THREE.Vector3()); if (this.lc) f.set(cam.x - this.lc.x, 0, cam.z - this.lc.z); this.lc = { x: cam.x, z: cam.z }; if (f.lengthSq() > 0) f.normalize();

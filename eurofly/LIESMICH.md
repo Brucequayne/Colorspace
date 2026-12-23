@@ -540,3 +540,11 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **`procveg.js`**: nahe Kacheln (Art 0) haben je Pflanze zwei Netze mit gemeinsamen Matrizen (`userData.lodP` 1 = normal, 2 = LOD). Fernring-Bäume (Art 2) erscheinen erst ab `fernD` (hinter den dichten Bäumen), dafür Walddichte nah ×1,25. Schatten der Bäume richten sich nach der heutigen Entfernung (800 m).
 - **`zeit.js`** (neu): Tageszeit-Knopf im Flug, `settings.efZeit` (Stunden) oder null = Uhrzeit der Karte. Geht nur an die Engine (`eng.setEnv`), `world.env.time` bleibt unverändert.
 - **Nacht**: `engine.tagK` (1 Tag, 0 Nacht) dunkelt feste Farben des Looks ab (`style.js` Himmel/Nebel, `stylepost.js` Wolken/Dunst/Höhennebel). Am Tag unverändert.
+
+## v0.41 · Ruhige Ferne, Flaptracks zum Verbinden
+
+- **`bodendecke.js`**: Büschel laufen zwischen `AUS` (900–1700 m) aus, feinste Qualität nur noch 6 Stufen. Weiter weg waren es 20–50 m breite, fast flache Dreiecke, die sich gegenseitig durchschneiden (Flackern 2–7 km). `uDe.w` = Anteil von „Ende“, bei dem alles versunken ist.
+- **`deckmuster.js`**: malt ab dort das Muster (kleinste Zelle 11 m). Zellkanten werden über die Bildpunkt-Breite geglättet (`dkZelle` mit d1, d2), harte Kanten flimmern sonst selbst.
+- **`flight.js` `nahbereich()`**: vordere Kameragrenze 0,8 bis 6,4 m, je nach Abstand zu Flugzeug und Boden (nur Außenansicht, nicht im Replay oder nach einem Absturz).
+- **Flaptracks** (`klappen.js`, `planemesh.js`, `planebau.js`): neues Teil = halber Zylinder (`KANTEN` = 16 Längskanten), fest am Flügel. `tkStart/tkKlick/tkVerbinden` verbinden es mit einer Klappe (`kl`). Bewegung = Klappe minus Klappe in Stellung 0, dadurch verrutscht beim Verbinden nichts. Weggefallen: `kn` (Knick) und `mx` (Mitgehen) bei Flaptracks.
+- **Daten**: TESTFLUGZEUG `ef-std-9`, Standard-Look `STD_STYLE_VER` 0.41.
