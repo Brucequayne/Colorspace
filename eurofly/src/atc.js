@@ -92,7 +92,7 @@ export class Atc {
   zeige() {
     const st = this.st; if (!st) { this.fl.toast(t("atNoClr")); return; }
     this.clearVis(); const g = this.vis = new THREE.Group(), e = st.e, rw = st.rw, road = rw.road, M = this.mk;
-    const mat = new THREE.MeshBasicMaterial({ color: 0x4FD8E8, transparent: true, opacity: 0.4, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    const mat = new THREE.MeshBasicMaterial({ color: 0x4FD8E8, transparent: true, opacity: 0.4, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
     this.vmats = [[mat, 0.4]];
     /* v0.39.4: alles außer der leuchtenden Bahnfläche liegt in der Marker-Ebene (marker.js) und wird vom Look nicht verändert */
     const kante = M.mat("#5BF0FF", { br: 1.4, px: 0.0022 }), tor = M.mat("#5BF0FF", { br: 2.4, px: 0.0032 }), pfad = M.mat("#FFE45C", { br: 1.2, px: 0.0022, rand: "#3A2C00" }), strahl = M.mat("#5BF0FF", { br: 6, px: 0.0042, a: 0.85, kern: 0.5, rand: "#0E7F92" });
@@ -124,7 +124,7 @@ export class Atc {
   // ---------- jedes Bild ----------
   update(dt) {
     const fl = this.fl, cam = fl.eng.camera; cam.updateMatrixWorld(); cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
-    const cv = fl.eng.renderer.domElement, W = cv.clientWidth, H = cv.clientHeight, st = this.st, tmp = v3();
+    const cv = fl.eng.renderer.domElement, W = fl.eng.vw || cv.clientWidth, H = fl.eng.vh || cv.clientHeight, st = this.st, tmp = v3();
     /* Punkte im Himmel */
     this.dots.childNodes.forEach((b) => {
       const f = this.world.apInfo[+b.getAttribute("data-i")]; if (!f) return;

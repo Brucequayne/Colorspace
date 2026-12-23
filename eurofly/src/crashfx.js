@@ -264,7 +264,7 @@ export class CrashFx {
     const sg = new THREE.BufferGeometry(); sg.setAttribute("position", new THREE.Float32BufferAttribute([-0.5, 0, -0.35, 0.55, 0.06, -0.2, 0.05, 0.16, 0.12, 0.55, 0.06, -0.2, 0.3, -0.02, 0.5, 0.05, 0.16, 0.12, -0.5, 0, -0.35, 0.05, 0.16, 0.12, -0.35, 0.02, 0.4, -0.35, 0.02, 0.4, 0.05, 0.16, 0.12, 0.3, -0.02, 0.5], 3)); sg.computeVertexNormals();
     this.schM = new THREE.InstancedMesh(sg, new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, flatShading: true }), 260); this.schM.setColorAt(0, new THREE.Color(1, 1, 1)); this.schM.count = 0; this.schM.frustumCulled = false; this.schM.castShadow = true; this.schM.receiveShadow = true; sc.add(this.schM); this.sch = [];
     /* zwei feste Feuer-Lichter (Helligkeit 0 = aus): die Zahl der Lichter in der Szene ändert sich nie */
-    this.lichter = [0, 1].map(() => { const L = new THREE.PointLight(0xFF8A3A, 0, 90, 2); sc.add(L); return L; });
+    this.lichter = [0, 1].map(() => { const L = new THREE.PointLight(0xFF8A3A, 0, 90, 2); L.layers.enableAll(); sc.add(L); return L; });
   }
   /* v0.36: Effekt-Protokoll fürs Replay. Im Flug (zeit gesetzt) wird jeder Ausstoß mit Zeit gemerkt, im Replay spielt abspielen() ihn wieder ab */
   merk(f, p, v, k, c) { if (this.zeit == null || !(k > 0)) return; if (this.log.length > 40000) this.log.splice(0, 10000); this.log.push({ t: this.zeit, f: f, x: p.x, y: p.y, z: p.z, vx: v ? v.x : 0, vy: v ? v.y : 0, vz: v ? v.z : 0, k: k, c: c }); }

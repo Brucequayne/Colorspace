@@ -275,8 +275,10 @@ export class Objekte {
     if (K.detail) { const g = new THREE.Group(); K.A._m.teile.forEach((q) => { const m = new THREE.Mesh(q.geo, GLOW); m.renderOrder = 5; g.add(m); }); K.detail.add(g); K.gd = g; }
   }
   // Steht (x, z) in einem Katalog-Objekt? (Flugzeug, Pflanzen) y = null → nur Grundriss
-  belegt(x, z, rand, y) {
-    for (const o of this.list) {
+  /* Objekte im Umkreis r (v0.40): Vorauswahl für viele belegt()-Abfragen an einer Stelle */
+  nahe(x, z, r) { return this.list.filter((o) => { const A = OBJEKTE[o.e.k]; return A && A.kat && Math.abs(o.e.x - x) < A.rad + r && Math.abs(o.e.z - z) < A.rad + r; }); }
+  belegt(x, z, rand, y, liste) {
+    for (const o of liste || this.list) {
       const A = OBJEKTE[o.e.k]; if (!A || !A.kat) continue; const e = o.e, g = (rand || 0);
       if (Math.abs(e.x - x) > A.rad + g || Math.abs(e.z - z) > A.rad + g) continue;
       const a = (e.a || 0) * DEGR, dx = x - e.x, dz = z - e.z, lx = dx * Math.cos(a) - dz * Math.sin(a), lz = dx * Math.sin(a) + dz * Math.cos(a), b = A.box;

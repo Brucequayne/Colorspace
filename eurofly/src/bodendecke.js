@@ -1,27 +1,34 @@
-// ===== bodendecke.js · Pflanzendecke bis zum Horizont (seit Euro Flight Simulator v0.39.9) =====
+// ===== bodendecke.js · Pflanzendecke bis zum Horizont (seit v0.39.9, neu aufgebaut in v0.40) =====
 // Damit Wiesen und Waldboden nie nackt aussehen, liegt überall auf Gras, trockenem Gras, Waldboden und Buschland eine geschlossene Decke aus einfachen Büscheln:
 // flache Pyramiden aus 3 Dreiecken in der Farbe des Bodens. Wie groß ein Büschel ist, hängt von der Entfernung zur Kamera ab: nah kniehoch, weiter weg immer größer.
-//  · Stufen: jede Stufe reicht doppelt so weit wie die vorige und hat doppelt so große Büschel. Am Bildschirm sind sie dadurch überall etwa gleich groß,
-//    und jede Stufe braucht gleich viele – egal wie weit man schaut. Am Übergang wachsen die einen aus dem Boden, während die anderen darin versinken.
-//  · Kacheln (32 × 32 Büschel) werden einmal ausgerechnet und behalten, bis sie außer Reichweite sind. Höhe und Hang stecken in den Daten, den Rest macht die Grafikkarte.
-//  · Jenseits der letzten Stufe malt der Gelände-Shader dasselbe Muster als Farbe und Licht auf den Boden (DECK_* unten, eingebaut in terrain.js): kostet keine Dreiecke.
+//  · v0.40: Jedes Büschel ist von nah bis fern DASSELBE (gleicher Ort, gleiche Farbe, gleiche Drehung). Es wächst stufenlos mit der Entfernung, und je weiter weg, desto mehr
+//    Nachbarn versinken im Boden: auf doppelter Entfernung steht noch jedes vierte, dafür doppelt so groß. Vorher hatte jede Stufe eigene Büschel, die sich an den
+//    Übergängen ständig gegenseitig ersetzten – das war das Flackern.
+//  · Stufen sind nur noch Pakete für die Grafikkarte: Stufe i zeichnet von R/2 bis R (jeweils doppelt so weit wie die vorige). Der Wechsel ist unsichtbar.
+//  · Tiefe: aus einigen Kilometern unterscheidet der Tiefenpuffer nur noch Meter. Die Büschel werden deshalb 0,4 % näher einsortiert (nur die Tiefe, nicht das Bild),
+//    sonst streiten sie sich mit dem Boden.
+//  · Kacheln (32 × 32 Büschel) werden einmal ausgerechnet und behalten, bis sie außer Reichweite sind.
+//  · Jenseits der letzten Stufe malt der Gelände-Shader ein passendes Muster auf den Boden (deckmuster.js): kostet keine Dreiecke.
 // Frei bleiben: Flughäfen (mit 30 m Rand), Straßen, Städte, Grundstücke, Gebäude, Wasser und steile Hänge.
 import * as THREE from "three";
-import { rng, fbm, clamp } from "ef/core.js";
+import { fbm, clamp } from "ef/core.js";
 import { LAYER_COL } from "ef/terrain.js";
 import { FS_U, FS_DECL, FS_FRAG } from "ef/fernschatten.js";
 import { DECK_U } from "ef/deckmuster.js";
+import { statisch } from "ef/buendel.js";
 
 const NC = 32;   /* Büschel je Kachel-Kante */
 /* je Qualität: kleinster Büschel-Abstand (m), Verhältnis Reichweite / Büschel-Abstand, Zahl der Stufen (jede doppelt so weit) */
-const QUAL = [{ s0: 1.6, n: 44, st: 5 }, { s0: 1.15, n: 60, st: 6 }, { s0: 0.85, n: 80, st: 7 }];
+const QUAL = [{ s0: 1.6, n: 50, st: 5 }, { s0: 1.15, n: 74, st: 6 }, { s0: 0.85, n: 104, st: 7 }];
 /* Bodenarten mit Decke: Höhe (Faktor), Farbstreuung */
-const ART = { 0: { h: 1, v: 0.16 }, 1: { h: 0.9, v: 0.14 }, 2: { h: 1.6, v: 0.2 }, 8: { h: 1.5, v: 0.2 } };
+const ART = { 0: { h: 1, v: 0.12 }, 1: { h: 0.9, v: 0.11 }, 2: { h: 1.6, v: 0.15 }, 8: { h: 1.5, v: 0.15 } };
 const STEIL = 0.8;
+/* fester Zufall aus Gitterplatz und Kennzahl (32 Bit) */
+function mix(a, b, c) { let h = Math.imul(a, 0x9E3779B1) ^ Math.imul(b, 0x85EBCA77) ^ Math.imul(c + 1, 0xC2B2AE3D); h = Math.imul(h ^ (h >>> 15), 0x2C1B3C6D); h = Math.imul(h ^ (h >>> 12), 0x297A2D39); return (h ^ (h >>> 15)) >>> 0; }
 
 export class Bodendecke {
   constructor(veg) {
-    this.veg = veg; this.group = new THREE.Group(); this.group.name = "bodendecke"; veg.group.add(this.group); this.cells = new Map(); this.todo = []; this.key = ""; this.sp = []; this.q = 2; this.R = 0; this.flaechen = null;
+    this.veg = veg; this.group = new THREE.Group(); this.group.name = "bodendecke"; statisch(this.group); veg.group.add(this.group); this.cells = new Map(); this.todo = []; this.key = ""; this.sp = []; this.q = 2; this.flaechen = null;
     this.uL = [];   /* Grenzen je Stufe (gemeinsame Uniforms) */
     /* Büschel: 3-seitige Pyramide, Spitze etwas versetzt. Grundkreis 1, Höhe 1 */
     const E = [0, 1, 2].map((i) => { const a = i * Math.PI * 2 / 3; return [Math.cos(a), 0, Math.sin(a)]; }), S = [0.14, 1, -0.1], p = []; for (let i = 0; i < 3; i++) p.push(...E[(i + 1) % 3], ...E[i], ...S);
@@ -32,15 +39,18 @@ export class Bodendecke {
     if (this.mats[i]) return this.mats[i]; const m = new THREE.MeshLambertMaterial({ flatShading: true }), U = this.uL[i] || (this.uL[i] = { value: new THREE.Vector4() });
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uDe = U; Object.keys(FS_U).forEach((k) => { sh.uniforms[k] = FS_U[k]; });
-      sh.vertexShader = "attribute vec4 aO; attribute vec4 aN; attribute vec4 aF; uniform vec4 uDe; varying vec3 vDC; varying vec3 vDN;\n" + sh.vertexShader.replace("#include <begin_vertex>", `
-        vec3 deO = (modelMatrix * vec4(aO.xyz, 1.0)).xyz; float deD = distance(cameraPosition, deO), deK = smoothstep(uDe.x, uDe.y, deD) * (1.0 - smoothstep(uDe.z, uDe.w, deD)) * step(0.001, aN.z);
-        float deC = cos(aN.w), deS = sin(aN.w); vec3 transformed = position; transformed.xz = mat2(deC, -deS, deS, deC) * transformed.xz * aO.w;
-        transformed.y = position.y * aN.z * deK + dot(transformed.xz, aN.xy) - (0.05 + aO.w * 0.05) - (1.0 - deK) * (0.25 + 0.3 * aO.w); transformed += aO.xyz; if (deK < 0.002) transformed = aO.xyz;
-        vDC = aF.rgb * aF.rgb * (0.9 + 0.2 * position.y); vDN = normalize(normalMatrix * vec3(-aN.x, 1.0, -aN.y));`);
-      sh.fragmentShader = "varying vec3 vDC; varying vec3 vDN;\n" + FS_DECL + sh.fragmentShader.replace("#include <color_fragment>", "diffuseColor.rgb = vDC;").replace("#include <aomap_fragment>", FS_FRAG)
-        .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(mix(normal, normalize(vDN), 0.5));");   /* halb Büschel, halb Hang: Struktur, aber gleiche Grundhelligkeit wie der Boden */
+      /* uDe: Beginn der Stufe (< 0 = erste), Ende, Büschel-Abstand, letzte Stufe. aO: Ort + Breite, aN: Hang + Höhe + Drehung, aG: Hang der nächsten Stufe, aF: Farbe + „gibt es auch in der nächsten Stufe“ */
+      sh.vertexShader = "attribute vec4 aO; attribute vec4 aN; attribute vec2 aG; attribute vec4 aF; uniform vec4 uDe; varying vec3 vDC; varying vec3 vDN; varying float vDM;\n" + sh.vertexShader.replace("#include <begin_vertex>", `
+        vec3 deO = (modelMatrix * vec4(aO.xyz, 1.0)).xyz; float deD = distance(cameraPosition, deO), deT = clamp(deD / uDe.y * 2.0 - 1.0, 0.0, 1.0), deW = uDe.z * (1.0 + deT);
+        float deK = uDe.w > 0.5 ? 1.0 - smoothstep(0.74, 0.99, deD / uDe.y) : aF.a > 0.5 ? 1.0 : 1.0 - smoothstep(0.62, 0.96, deD / uDe.y); if (deD < uDe.x || deD > uDe.y + 0.05 || aN.z <= 0.0) deK = 0.0;
+        float deC = cos(aN.w), deS = sin(aN.w), deB = deW * aO.w; vec2 deG = mix(aN.xy, aG, deT); vec3 transformed = position; transformed.xz = mat2(deC, -deS, deS, deC) * transformed.xz * deB;
+        transformed.y = position.y * aN.z * min(deW * 0.4, 0.55 + 0.085 * deW) * deK + dot(transformed.xz, deG) - (0.05 + deB * 0.05) - (1.0 - deK) * (0.2 + 0.25 * deB); transformed += aO.xyz; if (deK < 0.002) transformed = aO.xyz;
+        vDC = aF.rgb * aF.rgb * (0.93 + 0.14 * position.y); vDN = normalize(normalMatrix * vec3(-deG.x, 1.0, -deG.y)); vDM = 0.62 + 0.14 * smoothstep(300.0, 2500.0, deD);`)
+        .replace("#include <project_vertex>", "#include <project_vertex>\ngl_Position.z += projectionMatrix[3][2] * 0.004 * smoothstep(60.0, 500.0, deD);");
+      sh.fragmentShader = "varying vec3 vDC; varying vec3 vDN; varying float vDM;\n" + FS_DECL + sh.fragmentShader.replace("#include <color_fragment>", "diffuseColor.rgb = vDC;").replace("#include <aomap_fragment>", FS_FRAG)
+        .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(mix(normal, normalize(vDN), vDM));");   /* halb Büschel, halb Hang: Struktur, aber gleiche Grundhelligkeit wie der Boden */
     };
-    m.customProgramCacheKey = () => "efdecke"; return (this.mats[i] = m);
+    m.customProgramCacheKey = () => "efdecke2"; return (this.mats[i] = m);
   }
   drop(c) { if (c.m) { this.group.remove(c.m); c.m.geometry.dispose(); } }
   reset() { this.cells.forEach((c) => this.drop(c)); this.cells.clear(); this.key = ""; this.flaechen = null; this.todo = []; }
@@ -64,13 +74,13 @@ export class Bodendecke {
     const V = this.veg, W = V.world, T = W.terrain; if (!V.limit || !T) { if (this.cells.size) this.reset(); DECK_U.uDk.value.set(0, 0, 0, 0); return; }
     const q = (V.q || 1) >= 1 ? 2 : V.q >= 0.6 ? 1 : 0; if (q !== this.q) { this.q = q; this.reset(); }
     const Q = QUAL[q], hs = T.size / 2, gy = T.heightAt(clamp(cam.x, -hs, hs), clamp(cam.z, -hs, hs)), alt = Math.max(0, cam.y - gy), top = this.stufe(Q.st - 1); this.alt = alt;
-    for (let i = 0; i < Q.st; i++) { const S = this.stufe(i); this.mat(i); this.uL[i].value.set(i ? S.R * 0.43 : -2, i ? S.R * 0.5 : -1, i === Q.st - 1 ? S.R * 0.8 : S.R, i === Q.st - 1 ? S.R : S.R * 1.13); }
-    DECK_U.uDk.value.set(1, top.R * 0.72, top.R, top.s * 0.9);
+    for (let i = 0; i < Q.st; i++) { const S = this.stufe(i); this.mat(i); this.uL[i].value.set(i ? S.R / 2 : -1, S.R, S.s, i === Q.st - 1 ? 1 : 0); }
+    DECK_U.uDk.value.set(1, top.R * 0.7, top.R * 0.98, top.s * 0.9);
     const key = Math.round(cam.x / 12) + "," + Math.round(cam.z / 12) + "," + Math.round(alt / 12) + "," + q;
     if (key !== this.key) {
       this.key = key; this.todo = []; const f = this.vor || (this.vor = new THREE.Vector3()); if (this.lc) f.set(cam.x - this.lc.x, 0, cam.z - this.lc.z); this.lc = { x: cam.x, z: cam.z }; if (f.lengthSq() > 0) f.normalize();
       for (let i = 0; i < Q.st; i++) {
-        const S = this.stufe(i), R2 = Math.pow(S.R * (i === Q.st - 1 ? 1 : 1.13) + 14, 2) - alt * alt; if (R2 <= 0) continue; const R = Math.sqrt(R2), inn = i ? S.R * 0.43 - 14 : -1, h = S.CS / 2;
+        const S = this.stufe(i), rs = 14 + S.R * 0.1, R2 = Math.pow(S.R + rs, 2) - alt * alt; if (R2 <= 0) continue; const R = Math.sqrt(R2), inn = i ? S.R * 0.5 - rs : -1, h = S.CS / 2;   /* rs: Vorrat, damit Kacheln fertig sind, bevor sie gebraucht werden */
         for (let a = Math.floor((cam.x - R) / S.CS); a <= Math.floor((cam.x + R) / S.CS); a++) for (let b = Math.floor((cam.z - R) / S.CS); b <= Math.floor((cam.z + R) / S.CS); b++) {
           const x = (a + 0.5) * S.CS, z = (b + 0.5) * S.CS; if (Math.abs(x) > hs + h || Math.abs(z) > hs + h) continue; const dx = Math.max(0, Math.abs(x - cam.x) - h), dz = Math.max(0, Math.abs(z - cam.z) - h); if (dx * dx + dz * dz > R2) continue;
           const wm = Math.hypot(Math.abs(x - cam.x) + h, Math.abs(z - cam.z) + h, alt); if (wm < inn) continue;
@@ -78,40 +88,49 @@ export class Bodendecke {
         }
       }
       this.todo.sort((p, r) => p.p - r.p);
-      this.cells.forEach((c, k) => { const S = this.stufe(c.i), far = Math.hypot(c.x - cam.x, c.z - cam.z, alt); if (far > S.R * 1.13 + c.h * 2.6 + 20) { this.drop(c); this.cells.delete(k); } });
+      this.cells.forEach((c, k) => { const S = this.stufe(c.i), far = Math.hypot(c.x - cam.x, c.z - cam.z, alt); if (far > S.R * 1.12 + c.h * 2.6 + 20) { this.drop(c); this.cells.delete(k); } });
     }
     const t0 = performance.now(); let n = 0; while (this.todo.length && (n === 0 || performance.now() - t0 < ms)) { const j = this.todo.shift(); if (!this.cells.has(j.k)) { this.bau(j); n++; } }
-    /* Kacheln, die gerade ganz im Bereich einer feineren Stufe liegen oder zu hoch überflogen werden, nicht zeichnen */
-    this.cells.forEach((c) => { if (!c.m) return; const S = this.stufe(c.i), dx = Math.abs(c.x - cam.x), dz = Math.abs(c.z - cam.z), al = Math.max(0, cam.y - c.y1), nah = Math.hypot(Math.max(0, dx - c.h), Math.max(0, dz - c.h), al), weit = Math.hypot(dx + c.h, dz + c.h, cam.y - c.y0); c.m.visible = nah < S.R * 1.13 && (c.i === 0 || weit > S.R * 0.43); });
+    /* Kacheln außerhalb des Bereichs ihrer Stufe nicht zeichnen */
+    this.cells.forEach((c) => { if (!c.m) return; const S = c.S, dx = Math.abs(c.x - cam.x), dz = Math.abs(c.z - cam.z), al = Math.max(0, cam.y - c.y1), nah = Math.hypot(Math.max(0, dx - c.h), Math.max(0, dz - c.h), al), weit = Math.hypot(dx + c.h, dz + c.h, cam.y - c.y0); c.m.visible = nah < S.R + 1 && (c.i === 0 || weit > S.R * 0.5 - 1); });
   }
   bau(j) {
-    const V = this.veg, W = V.world, T = W.terrain, S = this.stufe(j.i), s = S.s, CS = S.CS, x0 = j.a * CS, z0 = j.b * CS, cx = x0 + CS / 2, cz = z0 + CS / 2, R = rng(((j.a * 73856093) ^ (j.b * 19349663) ^ ((j.i + 11) * 83492791)) >>> 0), wy = T.waterU.value;
-    const O = new Float32Array(NC * NC * 4), N = new Float32Array(NC * NC * 4), F = new Uint8Array(NC * NC * 4); let n = 0, y0 = 1e9, y1 = -1e9;
-    const L = this.sperren().filter((A) => cx + CS / 2 + s > A.x0 && cx - CS / 2 - s < A.x1 && cz + CS / 2 + s > A.z0 && cz - CS / 2 - s < A.z1), nr = W.roadDist(cx, cz) < CS * 0.71 + 6 + s, hs = W.houses && W.houses.length > 0 && s < 30, sp = s < 8 ? this.sp.filter((q) => Math.abs(q[0] - cx) < CS / 2 + q[2] + s && Math.abs(q[1] - cz) < CS / 2 + q[2] + s) : [], hol = [], bt = s < 14 ? W.bauten : null, ob = s < 14 ? W.objs : null, e = Math.max(1.2, s * 0.5), hy = CS / 2;
+    const V = this.veg, W = V.world, T0 = W.terrain, S = this.stufe(j.i), s = S.s, s2 = s * 2, s0 = QUAL[this.q].s0, letzte = j.i === QUAL[this.q].st - 1, CS = S.CS, x0 = j.a * CS, z0 = j.b * CS, cx = x0 + CS / 2, cz = z0 + CS / 2, wy = T0.waterU.value;
+    /* liegt die Kachel ganz in einem Gelände-Stück, wird dieses direkt gefragt (spart die Suche je Abfrage) */
+    let T = T0; if (T0.tileAt) { const Q = T0.tileAt(cx, cz), r = CS / 2 + s2; if (Q && Math.abs(cx - Q.ox) + r < Q.size / 2 && Math.abs(cz - Q.oz) + r < Q.size / 2) T = Q; }
+    const O = new Float32Array(NC * NC * 4), N = new Float32Array(NC * NC * 4), G = new Float32Array(NC * NC * 2), F = new Uint8Array(NC * NC * 4); let n = 0, y0 = 1e9, y1 = -1e9;
+    const rr = CS / 2 + s2, L = this.sperren().filter((A) => cx + rr > A.x0 && cx - rr < A.x1 && cz + rr > A.z0 && cz - rr < A.z1), nr = W.roadDist(cx, cz) < CS * 0.71 + 6 + s2, hs = W.houses && W.houses.length > 0, sp = s < 8 ? this.sp.filter((q) => Math.abs(q[0] - cx) < CS / 2 + q[2] + s2 && Math.abs(q[1] - cz) < CS / 2 + q[2] + s2) : [], hol = [], bt = W.bauten, ob = W.objs && W.objs.nahe(cx, cz, CS * 0.71 + s2), hy = CS / 2;
+    /* hat hier ein Büschel mit dem Abstand w Platz? (größere brauchen mehr) */
+    const frei = (x, z, y, w, gx, gz) => {
+      if (wy > -1e8 && (y < wy + 0.25 || y - (Math.abs(gx) + Math.abs(gz)) * w < wy)) return false; if (1 / Math.sqrt(1 + gx * gx + gz * gz) < STEIL) return false;
+      if (L.length && this.gesperrt(L, x, z, w * 0.75)) return false; if (nr && W.roadDist(x, z) < 1.2 + w * 0.8) return false; if (hs && w < 30 && W.onPlot(x, z, w * 0.5)) return false;
+      if (w < 14 && (bt && bt.belegt(x, z, w * 0.6) || ob.length && W.objs.belegt(x, z, w * 0.6, null, ob))) return false; return true;
+    }, hang = (x, z, e) => clamp((T.heightAt(x + e, z) - T.heightAt(x - e, z)) / (2 * e), -1, 1), hang2 = (x, z, e) => clamp((T.heightAt(x, z + e) - T.heightAt(x, z - e)) / (2 * e), -1, 1), e1 = Math.max(1.2, s * 0.5), e2 = Math.max(1.2, s);
     for (let a = 0; a < NC; a++) for (let b = 0; b < NC; b++) {
-      const x = x0 + (a + 0.15 + 0.7 * R()) * s, z = z0 + (b + 0.15 + 0.7 * R()) * s, r1 = R(), r2 = R(), r3 = R(), r4 = R(); if (!T.inside(x, z)) continue; const la = T.layerAt(x, z), A = ART[la]; if (!A) continue;
-      const y = T.heightAt(x, z); if (y < wy + 0.25) continue; const gx = clamp((T.heightAt(x + e, z) - T.heightAt(x - e, z)) / (2 * e), -1, 1), gz = clamp((T.heightAt(x, z + e) - T.heightAt(x, z - e)) / (2 * e), -1, 1); if (1 / Math.sqrt(1 + gx * gx + gz * gz) < STEIL) continue; if (wy > -1e8 && y - (Math.abs(gx) + Math.abs(gz)) * s < wy) continue;
-      if (L.length && this.gesperrt(L, x, z, s * 0.75)) continue; if (nr && W.roadDist(x, z) < 1.2 + s * 0.8) continue; if (hs && W.onPlot(x, z, s * 0.5)) continue;
-      if (bt && bt.belegt(x, z, s * 0.6)) continue; if (ob && ob.belegt(x, z, s * 0.6)) continue;
-      const o = n * 4, wd = s * (0.92 + 0.35 * r1), H = A.h * Math.min(s * 0.4, 0.55 + 0.085 * s) * (0.55 + 0.85 * r2 * r2 + 0.3 * r4); O[o] = x - cx; O[o + 1] = y; O[o + 2] = z - cz; O[o + 3] = wd; N[o] = gx; N[o + 1] = gz; N[o + 2] = H; N[o + 3] = r3 * 6.283; y0 = Math.min(y0, y - s); y1 = Math.max(y1, y + H);
+      /* von der groben Stufe zur feinsten hinunter: immer dasselbe der vier Kinder. So ist jedes grobe Büschel auch in allen feineren Stufen vorhanden */
+      const A0 = j.a * NC + a, B0 = j.b * NC + b; let A = A0, B = B0; for (let k = j.i; k > 0; k--) { const c = mix(A, B, k) & 3; A = A * 2 + (c & 1); B = B * 2 + (c >> 1); }
+      const h = mix(A, B, 77), h2 = mix(A, B, 91), r1 = (h & 255) / 255, r2 = ((h >>> 8) & 255) / 255, r3 = ((h >>> 16) & 255) / 255, r4 = (h >>> 24) / 255, x = (A + 0.15 + 0.7 * (h2 & 65535) / 65535) * s0, z = (B + 0.15 + 0.7 * (h2 >>> 16) / 65535) * s0;
+      if (!T0.inside(x, z)) continue; const la = T.layerAt(x, z), AR = ART[la]; if (!AR) continue; const y = T.heightAt(x, z), gx = hang(x, z, e1), gz = hang2(x, z, e1); if (!frei(x, z, y, s, gx, gz)) continue;
+      const wahl = mix(A0 >> 1, B0 >> 1, j.i + 1) & 3; let bleibt = !letzte && wahl === ((A0 & 1) | (B0 & 1) << 1), hx = gx, hz = gz; if (!letzte) { hx = hang(x, z, e2); hz = hang2(x, z, e2); if (bleibt) bleibt = frei(x, z, y, s2, hx, hz); }
+      const o = n * 4, wd = 0.92 + 0.35 * r1, H = AR.h * (0.55 + 0.85 * r2 * r2 + 0.3 * r4); O[o] = x - cx; O[o + 1] = y; O[o + 2] = z - cz; O[o + 3] = wd; N[o] = gx; N[o + 1] = gz; N[o + 2] = H; N[o + 3] = r3 * 6.283; G[n * 2] = hx; G[n * 2 + 1] = hz; y0 = Math.min(y0, y - s2); y1 = Math.max(y1, y + H * Math.min(s2 * 0.4, 0.55 + 0.085 * s2));
       /* Farbe: Bodenart mit weichen Flecken (heller/dunkler, gelblicher/satter) und eigener Streuung je Büschel */
-      const c = LAYER_COL[la], fl = (fbm(x * 0.012, z * 0.012, 23, 2) - 0.5) * 2, k = 0.955 + A.v * (r4 - 0.5) * 2 + 0.2 * fl, w = 0.13 * (r1 - 0.5) + 0.22 * fl; F[o] = 255 * Math.sqrt(clamp(c.r * k * (1 + w), 0, 1)); F[o + 1] = 255 * Math.sqrt(clamp(c.g * k, 0, 1)); F[o + 2] = 255 * Math.sqrt(clamp(c.b * k * (1 - w), 0, 1)); F[o + 3] = 255;
+      const c = LAYER_COL[la], fl = (fbm(x * 0.012, z * 0.012, 23, 2) - 0.5) * 2, k = 0.955 + AR.v * (r4 - 0.5) * 2 + 0.2 * fl, w = 0.13 * (r1 - 0.5) + 0.22 * fl; F[o] = 255 * Math.sqrt(clamp(c.r * k * (1 + w), 0, 1)); F[o + 1] = 255 * Math.sqrt(clamp(c.g * k, 0, 1)); F[o + 2] = 255 * Math.sqrt(clamp(c.b * k * (1 - w), 0, 1)); F[o + 3] = bleibt ? 255 : 0;
       if (sp.length) { let t = 1e9; for (const q of sp) if ((x - q[0]) ** 2 + (z - q[1]) ** 2 < (q[2] + s * 0.55) ** 2) t = Math.min(t, q[3]); if (t < 1e9) hol.push([n, H, t, false]); }
       n++;
     }
-    const C = { x: cx, z: cz, h: hy, i: j.i, n: n, m: null, y0: y0, y1: y1, hol: hol };
+    const C = { x: cx, z: cz, h: hy + s0, i: j.i, S: S, n: n, m: null, y0: y0, y1: y1, hol: hol };
     if (n) {
-      const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", this.pos); g.setAttribute("normal", this.nor); g.setAttribute("aO", new THREE.InstancedBufferAttribute(O.slice(0, n * 4), 4)); g.setAttribute("aN", new THREE.InstancedBufferAttribute(N.slice(0, n * 4), 4)); g.setAttribute("aF", new THREE.InstancedBufferAttribute(F.slice(0, n * 4), 4, true)); g.instanceCount = n;
-      const ym = (y0 + y1) / 2; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, ym, 0), Math.hypot(hy * 1.415 + s, (y1 - y0) / 2)); g.boundingBox = new THREE.Box3(new THREE.Vector3(-hy - s, y0, -hy - s), new THREE.Vector3(hy + s, y1, hy + s));
-      const m = C.m = new THREE.Mesh(g, this.mat(j.i)); m.position.set(cx, 0, cz); m.receiveShadow = true; m.castShadow = false; m.matrixAutoUpdate = false; m.updateMatrix(); m.userData.noProbe = true; m.raycast = () => {}; this.group.add(m); if (hol.length) this.stellenC(C, this.tt == null ? 1e9 : this.tt);
+      const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", this.pos); g.setAttribute("normal", this.nor); const at = (nm, A, k, nn) => g.setAttribute(nm, new THREE.InstancedBufferAttribute(A.slice(0, n * k), k, nn)); at("aO", O, 4); at("aN", N, 4); at("aG", G, 2); at("aF", F, 4, true); g.instanceCount = n;
+      const ym = (y0 + y1) / 2, sr = hy + s2 * 1.3; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, ym, 0), Math.hypot(sr * 1.415, (y1 - y0) / 2)); g.boundingBox = new THREE.Box3(new THREE.Vector3(-sr, y0, -sr), new THREE.Vector3(sr, y1, sr));
+      const m = C.m = new THREE.Mesh(g, this.mat(j.i)); m.position.set(cx, 0, cz); m.receiveShadow = true; m.castShadow = false; m.userData.noProbe = true; m.raycast = () => {}; this.group.add(m); if (hol.length) this.stellenC(C, this.tt == null ? 1e9 : this.tt);
     }
     this.cells.set(j.k, C);
   }
   // ---------- Bodenspuren (Schadensmodell): dort verschwindet die Decke, im Replay erst zur richtigen Zeit ----------
   spuren(pts) {
     pts.forEach((q) => this.sp.push([q[0], q[1], q[2], q[3]])); if (this.sp.length > 6000) this.sp.splice(0, 1000);
-    this.cells.forEach((c) => { if (!c.m) return; const s = this.stufe(c.i).s; if (s >= 8) return; const P = pts.filter((q) => Math.abs(q[0] - c.x) < c.h + q[2] + s && Math.abs(q[1] - c.z) < c.h + q[2] + s); if (!P.length) return; const O = c.m.geometry.attributes.aO.array, N = c.m.geometry.attributes.aN.array;
-      for (let i = 0; i < c.n; i++) { if (N[i * 4 + 2] <= 0) continue; for (const q of P) if ((O[i * 4] + c.x - q[0]) ** 2 + (O[i * 4 + 2] + c.z - q[1]) ** 2 < (q[2] + s * 0.55) ** 2) { c.hol.push([i, N[i * 4 + 2], q[3], false]); N[i * 4 + 2] = 0; c.hol[c.hol.length - 1][3] = true; c.m.geometry.attributes.aN.needsUpdate = true; break; } } });
+    this.cells.forEach((c) => { if (!c.m) return; const s = c.S.s; if (s >= 8) return; const P = pts.filter((q) => Math.abs(q[0] - c.x) < c.h + q[2] + s && Math.abs(q[1] - c.z) < c.h + q[2] + s); if (!P.length) return; const O = c.m.geometry.attributes.aO.array, N = c.m.geometry.attributes.aN.array;
+      for (let i = 0; i < c.n; i++) { if (N[i * 4 + 2] <= 0) continue; for (const q of P) if ((O[i * 4] + c.x - q[0]) ** 2 + (O[i * 4 + 2] + c.z - q[1]) ** 2 < (q[2] + s * 0.55) ** 2) { c.hol.push([i, N[i * 4 + 2], q[3], true]); N[i * 4 + 2] = 0; c.m.geometry.attributes.aN.needsUpdate = true; break; } } });
   }
   stellenC(c, tt) { const N = c.m.geometry.attributes.aN; let ch = false; c.hol.forEach((h) => { const w = h[2] <= tt; if (w === h[3]) return; h[3] = w; N.array[h[0] * 4 + 2] = w ? 0 : h[1]; ch = true; }); if (ch) N.needsUpdate = true; }
   stellen(tt) { this.tt = tt; this.cells.forEach((c) => { if (c.m && c.hol.length) this.stellenC(c, tt); }); }

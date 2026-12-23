@@ -74,7 +74,7 @@ function decal(group, c, u, h, top, bottom, color) {
   const P = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map((k) => [c.x + rt.x * k[0] * pw / 2 + u.x * k[1] * ph / 2, c.z + rt.z * k[0] * pw / 2 + u.z * k[1] * ph / 2]);
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P.flatMap((p) => [p[0], c.y, p[1]]), 3));
   g.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); g.setIndex([0, 1, 2, 0, 2, 3]);
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, side: THREE.DoubleSide }));
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, side: THREE.DoubleSide, forceSinglePass: true }));
   m.frustumCulled = false; group.add(m);
 }
 export function apDecals(world) {

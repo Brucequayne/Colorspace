@@ -53,6 +53,7 @@
     "klappen.js",     // Klappen und Luftbremsen (seit v0.22)
     "fenster.js",     // Fenster und Türen im Rumpf (seit v0.30)
     "welt.js",        // Welt aus Kacheln (seit v0.20)
+    "buendel.js", "leistung.js",   // weniger Zeichenbefehle, Leistungsanzeige (seit v0.40)
     "bodendecke.js", "deckmuster.js",   // Pflanzendecke bis zum Horizont (seit v0.39.9)
     "procveg.js",     // prozedurale Vegetation aus der Bodenart (seit v0.19)
     "terrainimport.js",   // Gelände-Import aus Höhenkarte und Biome-Maske (seit v0.19)

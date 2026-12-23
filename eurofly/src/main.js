@@ -5,6 +5,7 @@ import { PR, KEYS, store, el, storeUsage, kb } from "ef/core.js";
 import { Engine } from "ef/engine.js";
 import { World } from "ef/world.js";
 import { Input } from "ef/input.js";
+import { Leistung } from "ef/leistung.js";   /* Leistungsanzeige (v0.40) */
 import { Menu } from "ef/menu.js";
 import { Editor } from "ef/editor.js";
 import { PlaneEditor } from "ef/planeeditor.js";
@@ -839,13 +840,15 @@ export function mount(host, lang, stamp) {
   app.toast = (msg, ms) => { const tEl = el("div", "ef-toast", ""); tEl.textContent = msg; ui.appendChild(tEl); setTimeout(() => tEl.remove(), ms || 2600); };
   const onFull = () => { const u = storeUsage(3); app.toast((PR.lang === "de" ? "Speichern fehlgeschlagen: Browser-Speicher voll (" + kb(u.sum) + "). Größte Einträge: " : "Saving failed: browser storage full (" + kb(u.sum) + "). Largest entries: ") + u.top.map((q) => q[0] + " " + kb(q[1])).join(", "), 7000); };
   window.addEventListener("ef-storefull", onFull); app.onFull = onFull;
-  app.onKey = (e) => { if (app.mode && app.mode.key && app.mode.key(e)) e.preventDefault(); };
-  app.onResize = () => engine.resize();
+  app.lf = new Leistung(app);
+  app.onKey = (e) => { if (e.code === "KeyL" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && e.target.type !== "range")) { app.lf.schalten(); e.preventDefault(); return; } if (app.mode && app.mode.key && app.mode.key(e)) e.preventDefault(); };
+  app.onResize = () => { engine.resize(); app.lf.klemmen(); };
   window.addEventListener("keydown", app.onKey); window.addEventListener("resize", app.onResize);
   const loop = (now) => {
     app.raf = requestAnimationFrame(loop);
     const dt = Math.min(0.05, (now - app.last) / 1000); app.last = now;
-    world.update(dt); if (app.mode) app.mode.update(dt); engine.render();
+    const lf = app.lf.an ? app.lf : null; if (lf) lf.beginn(now);
+    world.update(dt); if (lf) lf.teil("welt"); if (app.mode) app.mode.update(dt); if (lf) lf.teil("flug"); engine.render(); if (lf) lf.ende();
   };
   const start = () => app.go("menu");
   if (ok) { start(); app.ready = Promise.resolve(); }

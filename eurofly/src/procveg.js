@@ -4,6 +4,7 @@
 // bei großen Karten. Von Hand gemalte Pflanzen haben Vorrang: Wo in einem 64-m-Feld schon mehr als 3 gleich große Pflanzen stehen, erzeugt dieses Modul dort
 // nichts; der Radierer sperrt Felder (32 m) dauerhaft. Bodenart-Nummern wie LAYERS in terrain.js (0 Gras, 1 trocken, 2 Wald, 3 Erde, 4 Kies, 5 Sand, 6 Fels, 7 Schnee, 8 Buschland).
 import * as THREE from "three";
+import { Buendel, statisch } from "ef/buendel.js";
 import { rng, fbm, clamp } from "ef/core.js";
 
 const CS_B = 400, CS_S = 64, CS_F = 1024, SP_F = 36, FERN = 16, CS_M = 128, SP_M = 1.4 * Math.SQRT2, CS_X = 256, SP_X = 1.4 * Math.sqrt(12);   /* v0.39.5: äußerer Gras-Ring (2× bis 4× Gras-Sichtweite, nur Vegetation „Hoch“): 1/12 der Dichte (v0.39.9, vorher 1/7: dazwischen liegt jetzt die Bodendecke), dafür größere Büschel aus wenigen Halmen */   /* v0.25.3: Gras-Zwischenstufe (Ring von 1× bis 2× Gras-Sichtweite, Raster √2-fach = halbe Dichte) */   /* v0.24.1: Fernring für Low-Detail-Bäume (Sichtweite ×16, Raster 36 m, ¼ der Dichte) */   /* Kachelgröße Bäume/Steine, Kleinkram (m) */
@@ -41,7 +42,7 @@ const kk = (cx, cz) => (cx + 512) * 1024 + cz + 512, nk = (x, z) => (Math.floor(
 
 export class ProcVeg {
   constructor(veg, TYPES) {
-    this.veg = veg; this.TYPES = TYPES; this.on = false; this.d = 1; this.wd = 1; this.no = new Set(); this.cells = new Map(); this.group = new THREE.Group(); this.group.name = "procveg"; veg.group.add(this.group);
+    this.veg = veg; this.TYPES = TYPES; this.on = false; this.d = 1; this.wd = 1; this.no = new Set(); this.cells = new Map(); this.group = new THREE.Group(); this.group.name = "procveg"; statisch(this.group); veg.group.add(this.group); this.buF = new Buendel(this.group, 2048); this.buX = new Buendel(this.group, 512);   /* v0.40: ferne Bäume und fernes Gras zusammengefasst */
     this.last = ""; this.aps = null; this.R = { b: 0, s: 0, f: 0, m: 0, x: 0 };
   }
   setOn(v) { v = !!v; if (v !== this.on) { this.on = v; this.reset(); } }
@@ -51,7 +52,8 @@ export class ProcVeg {
   reset() { this.cells.forEach((c) => this.drop(c)); this.cells.clear(); this.last = ""; this.aps = null; if (this.veg.decke) this.veg.decke.reset(); }
   /* nur die Kacheln verwerfen, die ein Rechteck berühren (v0.39: Pinseln setzt nicht mehr alles zurück) */
   resetBox(x0, z0, x1, z1) { let da = false; if (this.veg.decke) this.veg.decke.resetBox(x0, z0, x1, z1); this.cells.forEach((c, k) => { if (c.x + c.h < x0 || c.x - c.h > x1 || c.z + c.h < z0 || c.z - c.h > z1) return; this.drop(c); this.cells.delete(k); da = true; }); if (da) this.last = ""; }
-  drop(c) { c.meshes.forEach((m) => { this.group.remove(m); m.dispose(); }); }
+  drop(c) { const B = this.bu(c); c.meshes.forEach((m) => { if (B) B.raus(m); this.group.remove(m); m.dispose(); }); }
+  bu(c) { return c.kind === 2 ? this.buF : c.kind === 4 ? this.buX : null; }
   /* Radierer: Felder dauerhaft sperren und die betroffenen Kacheln neu erzeugen */
   /* Bäume/Felsen mit Stamm in der Nähe (Schadensmodell, v0.35): nur die nahen Kacheln (Art 0) */
   baeume(x, z, R, cb) {
@@ -86,16 +88,18 @@ export class ProcVeg {
     return false;
   }
   /* jedes Bild aufrufen; cam = Kameraposition */
-  update(cam) {
+  update(cam, ms) {
     const V = this.veg, W = V.world, T = W.terrain;
     if (!this.on) { if (this.cells.size) this.reset(); return; }
     const gy = T.heightAt(clamp(cam.x, -T.size / 2, T.size / 2), clamp(cam.z, -T.size / 2, T.size / 2)), alt = cam.y - gy;
-    const Rb = alt > 4500 ? 0 : 1600, Rs = alt > 700 ? 0 : V.limit ? Math.min(Math.max(V.dist.value, 120), 900) : 220;   /* v0.23.1: bis 900 m (doppelte Gras-Sichtweite) */
+    const Rb = alt > 4500 ? 0 : 1600, fh = V.limit ? Math.round(clamp(1 - (alt - 120) / 230, 0, 1) * 8) / 8 : 1, Rs = alt > 700 ? 0 : V.limit ? Math.min(Math.max(V.dist.value, 120), 900) : 220;   /* v0.23.1: bis 900 m (doppelte Gras-Sichtweite) */
     const Rf = Rb ? Math.min(Rb * FERN, Math.max(Rb, V.world.env && V.world.env.view || 16000)) : 0, Rm = Rs * 2, Rx = V.limit && (V.q || 1) >= 1 && Rm ? Math.max(Rm, Math.min(Rm * 2, 2400)) : 0;   /* Rx (v0.39.5): sichtbares Gras bei „Hoch“ doppelt so weit */
     V.distN.value = Rs; V.distM.value = Rm || 1e6; V.distX.value = Rx > Rm ? Rx : 1e6;
-    const key = Math.round(cam.x / 24) + "," + Math.round(cam.z / 24) + "," + Rb + "," + Rs + "," + Rf + "," + Rx + "," + this.on + this.d + "," + this.wd + "," + (V.q || 1);
+    /* v0.40: Mit der Höhe rücken die Gras-Ringe zusammen (ab 350 m weg): von oben wären die Halme nur noch flimmernde Punkte, die Bodendecke übernimmt */
+    { const g = V.limit ? clamp(1 - (alt - 120) / 230, 0, 1) : 1; if (g < 1) { V.distM.value = Rs + (Rm - Rs) * g; V.distX.value = Rx > Rm ? V.distM.value + (Rx - Rm) * g : 1e6; } }
+    const key = Math.round(cam.x / 24) + "," + Math.round(cam.z / 24) + "," + Rb + "," + Rs + "," + Rf + "," + Rx + "," + this.on + this.d + "," + fh + "," + Math.round(V.hoeheF * 8) + "," + this.wd + "," + (V.q || 1);
     if (key !== this.last) {
-      this.last = key; this.R.b = Rb; this.R.s = Rs; this.R.f = Rf; this.R.m = Rm; this.R.x = Rx; this.todo = [];
+      this.last = key; this.fh = fh; this.R.b = Rb; this.R.s = Rs; this.R.f = Rf; this.R.m = Rm; this.R.x = Rx; this.todo = [];
       const want = (CS, R, kind) => {
         if (!R) return;
         const c0x = Math.floor((cam.x - R) / CS), c1x = Math.floor((cam.x + R) / CS), c0z = Math.floor((cam.z - R) / CS), c1z = Math.floor((cam.z + R) / CS);
@@ -107,28 +111,34 @@ export class ProcVeg {
           const k = kind * 1048576 + kk(a, b); if (!this.cells.has(k)) this.todo.push({ k: k, a: a, b: b, kind: kind, CS: CS, d: d });
         }
       };
-      want(CS_B, Rb, 0); want(CS_S, Rs, 1); want(CS_F, Rf, 2); want(CS_M, Rm, 3); if (Rx > Rm) want(CS_X, Rx, 4); this.todo.sort((p, q) => p.d - q.d);
+      want(CS_B, Rb, 0); want(CS_S, Rs, 1); want(CS_F, Rf, 2); if (fh > 0) want(CS_M, Rs + (Rm - Rs) * fh, 3); if (Rx > Rm && fh > 0) want(CS_X, Rs + (Rm - Rs) * fh + (Rx - Rm) * fh, 4); this.todo.sort((p, q) => p.d - q.d);
       /* zu weit entfernte Kacheln löschen (mit Reserve, damit am Rand nichts flackert) */
       this.cells.forEach((c, k) => { const R = c.kind === 4 ? Rx : c.kind === 3 ? Rm : c.kind === 2 ? Rf : c.kind ? Rs : Rb; if (Math.hypot(c.x - cam.x, c.z - cam.z) > R + c.h * 2.2 + 40) { this.drop(c); this.cells.delete(k); } });
       this.fernSicht(cam);
     }
     const t0 = performance.now();
-    while (this.todo && this.todo.length && performance.now() - t0 < 7) { const q = this.todo.shift(); if (!this.cells.has(q.k)) this.gen(q, cam); }
+    let neu = false; while (this.todo && this.todo.length && performance.now() - t0 < (ms || 7)) { const q = this.todo.shift(); if (!this.cells.has(q.k)) { this.gen(q, cam); neu = true; } }
+    if (neu) this.fernSicht(cam); this.buF.pflege(1.5); this.buX.pflege(1.5);
   }
   /* Fernring (v0.24.1): Kacheln, die ganz im Nahbereich liegen, werden nicht gezeichnet (dort stehen die dichten Bäume) */
   fernSicht(cam) {
-    const lm = this.R.m * 0.8; this.cells.forEach((c) => { if (c.kind !== 4) return; const v = Math.hypot(c.x - cam.x, c.z - cam.z) + c.h * 1.42 > lm; c.meshes.forEach((m) => { m.visible = v; }); });
-    const ls = this.R.s * 0.8; this.cells.forEach((c) => { if (c.kind !== 3) return; const v = Math.hypot(c.x - cam.x, c.z - cam.z) + c.h * 1.42 > ls; c.meshes.forEach((m) => { m.visible = v; }); });   /* Ring: ganz im Nahbereich nicht zeichnen (v0.25.3) */
-    const lim = this.R.b; this.cells.forEach((c) => { if (c.kind !== 2) return; const v = Math.hypot(c.x - cam.x, c.z - cam.z) > lim - c.h * 1.42; c.meshes.forEach((m) => { m.visible = v; }); }); }
+    const V = this.veg;
+    const lm = this.R.m * 0.8; this.cells.forEach((c) => { if (c.kind !== 4) return; const v = Math.hypot(c.x - cam.x, c.z - cam.z) + c.h * 1.42 > lm && Math.hypot(c.x - cam.x, c.z - cam.z) - c.h * 1.42 < V.distX.value && this.fh > 0; this.zeige(c, v); });
+    const ls = this.R.s * 0.8; this.cells.forEach((c) => { if (c.kind !== 3) return; const v = Math.hypot(c.x - cam.x, c.z - cam.z) + c.h * 1.42 > ls && Math.hypot(c.x - cam.x, c.z - cam.z) - c.h * 1.42 < V.distM.value && this.fh > 0; c.meshes.forEach((m) => { m.visible = v; }); });   /* Ring: ganz im Nahbereich nicht zeichnen (v0.25.3) */
+    const lim = this.R.b; this.cells.forEach((c) => { if (c.kind !== 2) return; const v = Math.hypot(c.x - cam.x, c.z - cam.z) > lim - c.h * 1.42; this.zeige(c, v); });
+    this.cells.forEach((c) => { if (c.kind !== 1) return; const d = Math.hypot(c.x - cam.x, c.z - cam.z), v = V.hoeheF > 0 && d - c.h * 1.42 < V.distV.value + 30; c.meshes.forEach((m) => { m.visible = v; if (m.userData.gt) this.veg.grasLod(m, m.userData.gt, d); }); }); }
+  /* Kachel (im Paket) zeigen oder verstecken. Neue Kacheln erscheinen erst mit dem Paket (0,2 s später), schon gezeigte bleiben durchgehend sichtbar */
+  zeige(c, v) { const B = this.bu(c); if (!!c.an === v) return; c.an = v; c.meshes.forEach((m) => { if (v) B.rein(m, c.x, c.z, !!c.alt); else B.raus(m); }); c.alt = true; }
   gen(q, cam) {
-    const V = this.veg, W = V.world, T = W.terrain, R = rng(((q.a * 73856093) ^ (q.b * 19349663) ^ (q.kind * 83492791)) >>> 0), CS = q.CS, x0 = q.a * CS, z0 = q.b * CS;
+    const V = this.veg, W = V.world, T0 = W.terrain, R = rng(((q.a * 73856093) ^ (q.b * 19349663) ^ (q.kind * 83492791)) >>> 0), CS = q.CS, x0 = q.a * CS, z0 = q.b * CS;
     const by = {}, push = (t, x, y, z, rot, s) => { (by[t] || (by[t] = [])).push(x, y, z, rot, s); };
-    const wy = T.waterU.value, d = this.d * (V.q || 1), wd = this.wd, bigCls = q.kind === 0 ? 0 : 1;
+    const wy = T0.waterU.value, d = this.d * (V.q || 1), wd = this.wd, bigCls = q.kind === 0 ? 0 : 1;
     /* Straße in der Nähe der Kachel? Nur dann wird je Pflanze gemessen */
-    const cx = x0 + CS / 2, cz = z0 + CS / 2, rd0 = W.roadDist(cx, cz), nearRoad = rd0 < CS * 0.71 + 12, hasPl = W.houses && W.houses.length > 0, bt = W.bauten;
+    const cx = x0 + CS / 2, cz = z0 + CS / 2, rd0 = W.roadDist(cx, cz), nearRoad = rd0 < CS * 0.71 + 12, hasPl = W.houses && W.houses.length > 0, bt = W.bauten, ob = W.objs ? W.objs.nahe(cx, cz, CS * 0.71 + 24) : [];
+    let T = T0; if (T0.tileAt) { const Q = T0.tileAt(cx, cz), r = CS / 2 + 40; if (Q && Math.abs(cx - Q.ox) + r < Q.size / 2 && Math.abs(cz - Q.oz) + r < Q.size / 2) T = Q; }   /* v0.40: Gelände-Stück direkt fragen */
     const sp = q.kind === 0 ? SP_B : q.kind === 2 ? SP_F : q.kind === 3 ? SP_M : q.kind === 4 ? SP_X : SP_S, n = Math.floor(CS / sp);
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-      const x = x0 + (i + R()) * sp, z = z0 + (j + R()) * sp; if (!T.inside(x, z)) continue;
+      const x = x0 + (i + R()) * sp, z = z0 + (j + R()) * sp; if (!T0.inside(x, z)) continue;
       const L = T.layerAt(x, z), rule = RULE[L]; if (!rule) continue;
       let r1 = R(), r2 = R(), r3 = R();
       if (q.kind === 1 || q.kind === 3 || q.kind === 4) {   /* ---- Kleinkram (kind 3 = Ring mit halber Dichte: gleiche Wahrscheinlichkeit, aber Raster √2-fach weit) ---- */
@@ -159,12 +169,12 @@ export class ProcVeg {
         if (!m) continue;
         for (let e = 0; e < nT; e++) {
           const px = e ? x + (R() - 0.5) * sp : x, pz = e ? z + (R() - 0.5) * sp : z, rr = e ? R() : r2;
-          if (e && !T.inside(px, pz)) continue;
+          if (e && !T0.inside(px, pz)) continue;
           const y = T.heightAt(px, pz); if (y < wy + 0.3) continue;
           if (T.upAt(px, pz) < STEIL) continue;   /* v0.23: gleiche Grenze für Bäume, Büsche und Felsbrocken */
           if (nearRoad && W.roadDist(px, pz) < 5.5) continue;
           if (bt && bt.belegt(px, pz, 2)) continue;
-          if (W.objs && W.objs.belegt(px, pz, 3)) continue;
+          if (ob.length && W.objs.belegt(px, pz, 3, null, ob)) continue;
           if (hasPl && W.onPlot(px, pz, 2)) continue;
           if (this.inAirport(px, pz)) continue;
           push(pick(m, rr), px, y, pz, (e ? R() : r3) * 6.28, m === "felsen" ? 0.8 + R() * 1.3 : (s0 + R() * (s1 - s0)) * (q.kind === 2 ? 1.5 : 1));
@@ -180,10 +190,9 @@ export class ProcVeg {
       if (base) { const lg = V.lodGeo(base); if (lg) { geo = lg; mat = V.matOf(base, "lodlow"); } else { geo = V.geoOf(t); mat = V.matOf(t); } } else { geo = q.kind === 4 ? V.ringGeo(t, true) : q.kind === 3 ? V.ringGeo(t) : V.geoOf(t); mat = V.matOf(t, q.kind === 4 ? "ring2" : q.kind === 3 ? "ring" : undefined); }
       const m = new THREE.InstancedMesh(geo, mat, cnt);
       for (let i = 0; i < cnt; i++) { const k = i * 5; qq.setFromAxisAngle(up, a[k + 3]); sc.setScalar(a[k + 4]); p.set(a[k], a[k + 1] - 0.08 * a[k + 4], a[k + 2]); mx.compose(p, qq, sc); m.setMatrixAt(i, mx); }
-      m.castShadow = !!TY.shadow && near && q.kind === 0; m.receiveShadow = true; m.computeBoundingSphere(); this.group.add(m); meshes.push(m); total += cnt; tm[t] = m;
+      m.castShadow = !!TY.shadow && near && q.kind === 0; m.receiveShadow = true; m.computeBoundingSphere(); if (q.kind === 1 && TY.blades && !base) m.userData.gt = t; if (q.kind === 2 || q.kind === 4) m.visible = false; this.group.add(m); meshes.push(m); total += cnt; tm[t] = m;
     });
     this.cells.set(q.k, { meshes: meshes, x: cx, z: cz, h: CS / 2, kind: q.kind, n: total, trees: trees.length ? trees : null, tm: tm });
     if (V.onCell) V.onCell(this.cells.get(q.k));   /* v0.36: umgefallene Bäume und fehlendes Gras auf neu erzeugten Kacheln wiederherstellen */
-    this.fernSicht(cam);
   }
 }

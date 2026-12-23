@@ -4,6 +4,7 @@
 // Gezeichnet wird in 10 × 10 Kacheln, damit beim Pinseln nur die betroffenen Kacheln neu gebaut werden.
 import * as THREE from "three";
 import { FS_U, FS_DECL, FS_FRAG } from "ef/fernschatten.js";
+import { statisch } from "ef/buendel.js";
 import { DECK_U, DECK_DECL, DECK_FARBE, DECK_NORMAL } from "ef/deckmuster.js";
 import { clamp, lerp, hash2, b64, unb64, L2, tl } from "ef/core.js";
 
@@ -40,7 +41,7 @@ export class Terrain {
     this.size = size; this.res = res; this.cell = size / res; this.n = res + 1; this.org = -size / 2;
     this.h = new Float32Array(this.n * this.n); this.hr = new Float32Array(this.n * this.n); this.paint = new Uint8Array(this.n * this.n);
     this.CH = res % 36 === 0 ? 36 : [40, 32, 30, 24, 20, 16, 12, 10, 8, 5, 4].find((c) => res % c === 0) || res; this.nch = res / this.CH;   // Kachelgröße muss im Raster aufgehen (kleine Maps seit v0.17.1)
-    this.group = new THREE.Group(); this.group.position.set(ox, 0, oz); this.chunks = [];
+    this.group = new THREE.Group(); this.group.position.set(ox, 0, oz); statisch(this.group); this.chunks = []; this.bund = null;
     this.mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     /* Wasserspiegel (v0.17.8): Gelände unter dem Wasserstand wird gar nicht gezeichnet (Fragment für Fragment, exakt), das Wasser liegt dahinter.
        So gibt es zwischen Gelände und Wasser keinen Tiefenstreit mehr (das war das Flackern). -1e9 = aus. */
@@ -70,14 +71,23 @@ export class Terrain {
     if (now) this.chunks.forEach((c) => this.buildChunk(c)); else this.queue = this.chunks.slice();
     this.patches.forEach((P) => P.tiles.forEach((T) => { this.group.add(T.m); this.pBuild(P, T); }));   /* v0.24: Detail-Flächen (Flughäfen) auch bauen – in der Kachel-Welt wurden sie vorher nie gebaut, rund um die Pisten fehlte der Boden */
   }
+  /* v0.40: ferne Gelände-Kacheln (gröberes Raster) in 16 große Netze statt 256 kleine legen. Gleiche Dreiecke, viel weniger Zeichenbefehle */
+  buendeln() {
+    if (this.bund || !this.meshed || this.queue.length || this.stride < 2 || this.nch % 4) return; const n = this.nch / 4, L = Array.from({ length: n * n }, () => []); this.bund = []; this.chunks.forEach((c) => { L[Math.floor(c.cz / 4) * n + Math.floor(c.cx / 4)].push(c); });
+    L.forEach((l) => {
+      const g = new THREE.BufferGeometry(); ["position", "normal", "color"].forEach((k) => { let s = 0; l.forEach((c) => { s += c.m.geometry.attributes[k].array.length; }); const A = new Float32Array(s); let o = 0; l.forEach((c) => { const q = c.m.geometry.attributes[k].array; A.set(q, o); o += q.length; }); g.setAttribute(k, new THREE.BufferAttribute(A, 3)); });
+      g.computeBoundingSphere(); g.computeBoundingBox(); const m = new THREE.Mesh(g, this.mat); m.renderOrder = -3; m.receiveShadow = true; m.castShadow = true; m.userData.terrain = true; this.group.add(m); this.bund.push(m); l.forEach((c) => { c.m.visible = false; });
+    });
+  }
+  entbuendeln() { if (!this.bund) return; this.bund.forEach((m) => { this.group.remove(m); m.geometry.dispose(); }); this.bund = null; this.chunks.forEach((c) => { c.m.visible = !!c.st; }); }
   dropMeshes() {
-    this.meshed = false; this.queue = [];
+    this.entbuendeln(); this.meshed = false; this.queue = [];
     this.chunks.forEach((c) => { this.group.remove(c.m); c.m.geometry.dispose(); }); this.chunks = [];
     this.patches.forEach((P) => P.tiles.forEach((T) => this.group.remove(T.m)));
   }
   setStride(k, now) {
     k = this.CH % k === 0 ? k : 1; if (!this.meshed) { this.makeMeshes(k, now); return; } if (k === this.stride) return;
-    this.stride = k; if (now) { this.queue = []; this.chunks.forEach((c) => this.buildChunk(c)); } else this.queue = this.chunks.slice();
+    this.entbuendeln(); this.stride = k; if (now) { this.queue = []; this.chunks.forEach((c) => this.buildChunk(c)); } else this.queue = this.chunks.slice();
   }
   /* Warteschlange abarbeiten (Welt-Kacheln): höchstens ms Millisekunden; gibt zurück, ob noch etwas offen ist */
   pump(ms) { const t0 = performance.now(); while (this.queue.length && performance.now() - t0 < ms) { const c = this.queue.shift(); if (c.m.parent) this.buildChunk(c); } return this.queue.length > 0; }
@@ -181,6 +191,7 @@ export class Terrain {
   }
   patchAt(x, z) { for (const P of this.patches) if (x >= P.x0 && z >= P.z0 && x <= P.x0 + P.nx * P.c && z <= P.z0 + P.nz * P.c) return P; return null; }
   buildChunk(ch) {
+    this.entbuendeln();
     const CH = this.CH, K = this.stride, NQ = CH / K, nv = NQ * NQ * 6; let g = ch.m.geometry;
     if (ch.st !== K || !g.attributes.position) {   /* Größe passt nicht (anderer stride): Puffer neu */
       /* v0.23: immer eine ganz neue Geometrie statt neuer Attribute an der alten – manche Grafiktreiber zeichneten sonst mit veralteten Puffern weiter (fehlende Geländeblöcke) */

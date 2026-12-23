@@ -7,6 +7,7 @@ import { MODELS } from "ef/models.js";
 import { LODG, LOD_DATEI, lodLaden } from "ef/veglod.js";
 import { ProcVeg } from "ef/procveg.js";
 import { Bodendecke } from "ef/bodendecke.js";
+import { Buendel, statisch } from "ef/buendel.js";
 
 // sp = Mindestabstand, col = Kollisionsradius bei Größe 1 (0 = keine Kollision; bei Bäumen nur der Stamm), blades = Gras aus Halmen
 export const VEG_Q = { high: 1, mid: 0.6, low: 0.3 };   /* Grafikeinstellung Vegetationsdichte (v0.23): Anteil der Pflanzen, der gezeichnet wird */
@@ -70,7 +71,7 @@ export const DEFAULT_GROUPS = [
 
 export class Vegetation {
   constructor(world) {
-    this.world = world; this.group = new THREE.Group();
+    this.world = world; this.group = new THREE.Group(); statisch(this.group);   /* v0.40 */
     /* v0.39: Pflanzen liegen in Blöcken und Feldern statt in einer großen Liste je Typ. Jede Änderung fasst nur die berührten Felder an.
        gen/g: Copy-on-write. stand() merkt sich die Blöcke (kostet fast nichts), danach geänderte Blöcke und Felder werden vorher kopiert. */
     this.ver = 0; this.vm = 0; this.bl = new Map(); this.gen = 1; this.anz = 0; this.sv = new Set();   /* sv: seit dem letzten Speichern geänderte Blöcke */
@@ -80,10 +81,12 @@ export class Vegetation {
     this.geo = {}; this.mat = {};
     // Gras-Sichtweite (seit v0.19): Gras, Blumen und Kleinkram liegen in Kacheln (TILE m), weiter entfernte Kacheln werden nicht gezeichnet,
     // davor schrumpfen die Halme weich weg. limit = false (Map-Editor): alles sichtbar
-    this.dist = { value: 200 }; this.limit = true;
+    this.dist = { value: 200 }; this.distV = { value: 200 }; this.hoeheF = 1;   /* v0.40: distV = Sichtweite nach Flughöhe (aus 400 m Höhe ist ein Grasbüschel kleiner als ein Bildpunkt und flimmert nur noch) */
+    this.limit = true;
     this.distN = { value: 0 }; this.distM = { value: 1e6 }; this.distX = { value: 1e6 };   /* Gras-Zwischenstufe (v0.25.3): innerer und äußerer Radius des Rings (setzt procveg.js) */
     
     /* LOD (seit v0.15.5): Modus und Modelle; die Dateien laden im Hintergrund, danach werden betroffene Typen neu gebaut */
+    this.buB = new Buendel(this.group, 1536);   /* ferne gemalte Bäume, zusammengefasst (v0.40) */
     this.decke = new Bodendecke(this);   /* Pflanzendecke bis zum Horizont (v0.39.9) */
     this.proc = new ProcVeg(this, TYPES);   /* prozedurale Vegetation aus der Bodenart (v0.19) */
     this.q = 1;   /* Vegetationsdichte der Grafikeinstellung (v0.23): 1 = Hoch (wie in der Karte), Mittel/Niedrig zeigen nur einen festen Anteil */
@@ -100,18 +103,24 @@ export class Vegetation {
   }
   name(t) { return tl(TYPES[t].n); }
   geoOf(t) { if (!this.geo[t]) this.geo[t] = TYPES[t].lodOnly ? (LODG[TYPES[t].lodOnly] || MODELS[TYPES[t].lodOnly]()) : MODELS[t](); return this.geo[t]; }
+  /* v0.40: Gras ab etwa 150 m – jeder Halm nur noch ein Dreieck statt drei (der Knick im Halm ist dort kleiner als ein Bildpunkt). n = Anteil der Halme, k = Breite */
+  halmGeo(t, n, k) {
+    const key = "halm:" + t + ":" + n; if (this.geo[key]) return this.geo[key]; const g = this.geoOf(t), at = g.attributes, ges = at.position.count, H = t === "flowers" ? 90 : ges, nb = Math.floor(H / 9), keep = Math.max(5, Math.ceil(nb * n)), r = new THREE.BufferGeometry();
+    ["position", "color", "normal"].forEach((nm) => { const A = at[nm].array, o = []; for (let b = 0; b < keep; b++) { const p = b * 27, L = [p, p + 3, p + 24]; if (nm !== "position") L.forEach((q) => o.push(A[q], A[q + 1], A[q + 2])); else { const mx = (A[p] + A[p + 3]) / 2, mz = (A[p + 2] + A[p + 5]) / 2; L.forEach((q, i) => o.push(i < 2 ? mx + (A[q] - mx) * k : A[q], A[q + 1], i < 2 ? mz + (A[q + 2] - mz) * k : A[q + 2])); } } for (let i = H * 3; i < ges * 3; i++) o.push(A[i]); r.setAttribute(nm, new THREE.Float32BufferAttribute(o, 3)); });
+    r.computeBoundingSphere(); r.computeBoundingBox(); return (this.geo[key] = r);
+  }
+  /* Halme eines Gras-Netzes nach Entfernung der Kachel zur Kamera: voll oder vereinfacht (v0.40) */
+  grasLod(m, t, d) { const w = m.userData.lod2 ? d > 150 : d > 175; if (w === !!m.userData.lod2) return; m.userData.lod2 = w; m.geometry = w ? this.halmGeo(t, 1, 1.25) : this.geoOf(t); }
   ringGeo(t, weit) {
     if (weit) {   /* v0.39.5: äußerer Ring – ein Drittel der Halme, dafür breiter und etwas höher, damit sie aus 1 km noch zu sehen sind */
-      const k = "ring2:" + t; if (this.geo[k]) return this.geo[k]; const g = this.geoOf(t), nb = Math.floor(g.attributes.position.count / 9), keep = Math.min(g.attributes.position.count, Math.max(5, Math.ceil(nb * 0.34)) * 9), r = new THREE.BufferGeometry();
+      const k = "ring2:" + t; if (this.geo[k]) return this.geo[k]; const g = this.halmGeo(t, 0.34, 1.25), keep = g.attributes.position.count, r = new THREE.BufferGeometry();
       ["position", "color", "normal"].forEach((n) => { const at = g.attributes[n]; r.setAttribute(n, new THREE.Float32BufferAttribute(at.array.slice(0, keep * at.itemSize), at.itemSize)); });
       r.scale(2.6, 1.45, 2.6); r.attributes.normal = new THREE.Float32BufferAttribute(g.attributes.normal.array.slice(0, keep * 3), 3); r.computeBoundingSphere(); r.computeBoundingBox(); this.geo[k] = r; return r;
     }
     /* Ring-Gras (v0.25.3): nur die erste Hälfte der Halme, spart Dreiecke in der Ferne */
     if (!TYPES[t].blades || t === "flowers") return this.geoOf(t);
     const k = "ring:" + t; if (this.geo[k]) return this.geo[k];
-    const g = this.geoOf(t), nb = Math.floor(g.attributes.position.count / 9), keep = Math.max(6, Math.ceil(nb * 0.5)) * 9, r = new THREE.BufferGeometry();
-    ["position", "color", "normal"].forEach((n) => { const at = g.attributes[n]; r.setAttribute(n, new THREE.Float32BufferAttribute(at.array.slice(0, keep * at.itemSize), at.itemSize)); });
-    r.computeBoundingSphere(); r.computeBoundingBox(); this.geo[k] = r; return r;
+    return (this.geo[k] = this.halmGeo(t, 0.3, 2.2));
   }
   lodGeo(t) { return LODG[t] || null; }
   matOf(t, kind) {
@@ -122,7 +131,7 @@ export class Vegetation {
     if (sway || small || kind) m.onBeforeCompile = (sh) => {
       // Gras: Rückseiten der Halme nicht abdunkeln (sonst kehrt sich die Normale nach unten um → schwarze Flecken)
       if (bl) sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_begin>", THREE.ShaderChunk.normal_fragment_begin.replace(/gl_FrontFacing \? 1\.0 : - 1\.0/, "1.0"));   // Wind: Höhe × Windstärke × Typ in Windrichtung, Böen mit Phase je Pflanze aus ihrer Lage
-      sh.uniforms.uTime = U.time; sh.uniforms.uWind = U.wind; sh.uniforms.uWindDir = U.windDir; sh.uniforms.uDist = U.dist; if (ring) { sh.uniforms.uDistN = weit ? U.distM : U.distN; sh.uniforms.uDistM = weit ? U.distX : U.distM; }
+      sh.uniforms.uTime = U.time; sh.uniforms.uWind = U.wind; sh.uniforms.uWindDir = U.windDir; sh.uniforms.uDist = U.distV; if (ring) { sh.uniforms.uDistN = weit ? U.distM : U.distN; sh.uniforms.uDistM = weit ? U.distX : U.distM; }
       // Kleinkram: ab 80 % der Sichtweite weich wegschrumpfen
       /* Ring (v0.25.3): wächst zwischen 80 % und 100 % des inneren Radius ein und schrumpft vor dem äußeren Radius wieder weg */
       if (ring) sh.vertexShader = "uniform float uDistN; uniform float uDistM;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n#ifdef USE_INSTANCING\n{ float gd = distance(cameraPosition.xz, (modelMatrix * instanceMatrix[3]).xz); transformed *= smoothstep(uDistN * 0.8, uDistN, gd) * (1.0 - smoothstep(uDistM * 0.8, uDistM, gd)); }\n#endif");
@@ -273,7 +282,7 @@ export class Vegetation {
   alleNeu(sofort) { this.uS.forEach((u, k) => this.dS.add(k)); this.uB.forEach((u, k) => this.dB.add(k)); this.sKey = ""; if (sofort) this.sofort = true; }
   refresh(all) { if (all) this.alleNeu(true); }
   lodVon(B) { if (B.lod) return B.lod; const L = B.lod = new Map(); B.f.forEach((F) => { if (!F.n0) return; const k = fkey(div(F.fx, LODF), div(F.fz, LODF)); let l = L.get(k); if (!l) L.set(k, (l = [])); l.push(F); }); return L; }
-  dropU(U, k) { const u = U.get(k); if (!u) return; u.m.forEach((m) => { this.group.remove(m); m.dispose(); }); U.delete(k); }
+  dropU(U, k) { const u = U.get(k); if (!u) return; u.m.forEach((m) => { this.buB.raus(m); this.group.remove(m); m.dispose(); }); U.delete(k); }
   /* Welche Felder und Baum-Kacheln werden gebraucht? Nur wenn sich die Kamera 32 m bewegt hat oder sich etwas geändert hat */
   bedarf(cam) {
     const R = Math.min(2500, this.dist.value) + FELD * 0.75, Rb = this.sichtB, key = Math.round(cam.x / 32) + "," + Math.round(cam.z / 32) + "," + Math.round(R) + "," + Math.round(Rb) + "," + this.bl.size; if (key === this.sKey) return; this.sKey = key;
@@ -286,7 +295,7 @@ export class Vegetation {
     this.uB.forEach((u, k) => { if (Math.hypot(u.cx - cam.x, u.cz - cam.z) > Rb * 1.05 + LOD_TILE * 2) this.dropU(this.uB, k); });
   }
   bauen(cam) {
-    this.bedarf(cam); const t0 = performance.now(), ms = this.sofort ? 1500 : 7, voll = () => performance.now() - t0 > ms;
+    this.bedarf(cam); const t0 = performance.now(), ms = this.sofort ? 1500 : 5, voll = () => performance.now() - t0 > ms;
     const R = Math.min(2500, this.dist.value) + FELD;
     if (this.dS.size) for (const k of this.dS) { this.dS.delete(k); const fx = div(k, 4096) - 2048, fz = k % 4096 - 2048; if (this.uS.has(k) || Math.hypot((fx + 0.5) * FELD - cam.x, (fz + 0.5) * FELD - cam.z) < R) this.baueS(k, fx, fz); if (voll()) break; }
     if (this.dB.size && !voll()) for (const k of this.dB) { this.dB.delete(k); const lx = div(k, 4096) - 2048, lz = k % 4096 - 2048; if (this.uB.has(k) || Math.hypot((lx + 0.5) * LOD_TILE - cam.x, (lz + 0.5) * LOD_TILE - cam.z) < this.sichtB) this.baueB(k, lx, lz); if (voll()) break; }
@@ -304,7 +313,7 @@ export class Vegetation {
   /* Gras, Blumen, Kleinkram eines Feldes */
   baueS(k, fx, fz) {
     this.dropU(this.uS, k); const F = this.feldF(fx, fz); if (!F || !F.n1) return; const u = { m: [], cx: (fx + 0.5) * FELD, cz: (fz + 0.5) * FELD };
-    Object.keys(F.by).forEach((t) => { if (TYPES[t].sp >= BIG) return; const M = this.matrizen(t, t, [F]); if (M.length) u.m.push(this.netz(this.geoOf(t), this.matOf(t), new THREE.InstancedBufferAttribute(M, 16), TYPES[t].shadow, { cx: u.cx, cz: u.cz })); });
+    Object.keys(F.by).forEach((t) => { if (TYPES[t].sp >= BIG) return; const M = this.matrizen(t, t, [F]); if (M.length) u.m.push(this.netz(this.geoOf(t), this.matOf(t), new THREE.InstancedBufferAttribute(M, 16), TYPES[t].shadow, { cx: u.cx, cz: u.cz, gt: TYPES[t].blades ? t : null })); });
     this.uS.set(k, u); this.culled = null; if (this.onCell && u.m.length) this.onCell({ kind: 1, x: u.cx, z: u.cz, h: FELD / 2, meshes: u.m, trees: null, tm: {} });
   }
   // Bäume und Steine (seit v0.15.5 mit LOD): je Kachel ein Mesh mit dem normalen Modell und eines mit dem LOD (gleiche Matrizen!).
@@ -325,18 +334,23 @@ export class Vegetation {
   lodCull(cam) {
     const thr = this.lodD.value, H = LOD_TILE / 2;
     this.uB.forEach((U) => U.m.forEach((m) => {
-      const u = m.userData; if (u.nurLod) { m.visible = true; return; }
+      const u = m.userData;
       const dx = Math.abs(u.cx - cam.x), dz = Math.abs(u.cz - cam.z), dmin = Math.hypot(Math.max(0, dx - H), Math.max(0, dz - H)), dmax = Math.hypot(dx + H, dz + H);
-      m.visible = u.lod ? dmax >= thr : dmin < thr;
+      if (u.nurLod) { if (dmin > (m.userData.bu ? 1300 : 1500)) this.buB.rein(m, u.cx, u.cz, true); else { if (m.userData.bu) this.buB.raus(m); m.visible = true; } return; }
+      if (u.lod && dmin > (m.userData.bu ? 1300 : 1500) && dmin > thr) { this.buB.rein(m, u.cx, u.cz, true); return; }   /* v0.40: weit weg im Paket zeichnen */
+      if (m.userData.bu) this.buB.raus(m); m.visible = u.lod ? dmax >= thr : dmin < thr;
     }));
   }
   // Kacheln außerhalb der Sichtweite ausblenden (jedes Bild, nur wenn sich die Kamera ein Stück bewegt hat). Seit v0.39 auch im Editor: der Shader schrumpft weiter entfernte Halme ohnehin auf null
   cull(cam) {
-    this.proc.update(cam); this.bauen(cam); this.decke.update(cam, this.proc.todo && this.proc.todo.length ? 2.5 : 5);
-    const k2 = Math.round(cam.x / 40) + "," + Math.round(cam.z / 40) + "," + this.lodD.value + "," + this.lodMode; if (k2 !== this.lodKey) { this.lodKey = k2; this.lodCull(cam); }
-    const lim = this.dist.value, key = Math.round(cam.x / 8) + "," + Math.round(cam.z / 8) + "," + lim;
+    /* v0.40: weniger Rechenzeit je Bild fürs Nachwachsen (gleichmäßigere Bildrate), nur in den ersten Sekunden nach dem Laden mehr */
+    const jetzt = performance.now(); if (!this.t0) this.t0 = jetzt; const frisch = jetzt - this.t0 < 4000; if (this.lcx != null && Math.hypot(cam.x - this.lcx, cam.z - this.lcz) > 1500) this.t0 = jetzt; this.lcx = cam.x; this.lcz = cam.z;
+    { const T = this.world.terrain, h = T ? cam.y - T.heightAt(clamp(cam.x, -T.size / 2, T.size / 2), clamp(cam.z, -T.size / 2, T.size / 2)) : 0; this.hoeheF = this.limit ? clamp(1 - (h - 220) / 260, 0, 1) : 1; this.distV.value = this.limit ? Math.max(0.01, this.dist.value * this.hoeheF) : this.dist.value; }
+    this.proc.update(cam, frisch ? 8 : 3.5); this.bauen(cam); this.decke.update(cam, frisch ? 5 : this.proc.todo && this.proc.todo.length ? 1.5 : 3);
+    const k2 = Math.round(cam.x / 40) + "," + Math.round(cam.z / 40) + "," + this.lodD.value + "," + this.lodMode; if (k2 !== this.lodKey) { this.lodKey = k2; this.lodCull(cam); } this.buB.pflege(1.5);
+    const lim = this.hoeheF > 0 ? this.dist.value * this.hoeheF : -1e4, key = Math.round(cam.x / 8) + "," + Math.round(cam.z / 8) + "," + lim;
     if (key === this.culled) return; this.culled = key;
-    const r = lim + FELD * 0.75; this.uS.forEach((u) => { const v = Math.hypot(u.cx - cam.x, u.cz - cam.z) < r; u.m.forEach((m) => { m.visible = v; }); });
+    const r = lim + FELD * 0.75; this.uS.forEach((u) => { const d = Math.hypot(u.cx - cam.x, u.cz - cam.z), v = d < r; u.m.forEach((m) => { m.visible = v; if (v && m.userData.gt) this.grasLod(m, m.userData.gt, d); }); });
   }
   update(dt, wind, dirDeg) { this.time.value += dt; this.wind.value = wind; const a = (dirDeg || 0) * DEG; this.windDir.value.set(Math.sin(a), Math.cos(a)); }
   // ---------- Speichern ----------

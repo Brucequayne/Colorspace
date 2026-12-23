@@ -522,3 +522,13 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **`bodendecke.js`** (neu, `veg.decke`): Büschel aus 3 Dreiecken in Bodenfarbe auf Gras, trockenem Gras, Waldboden, Buschland. Stufen mit doppelter Reichweite und doppelter Größe (`QUAL` je Vegetationsqualität), Kacheln mit 32 × 32 Instanzen, `spuren()`/`stellen(tt)` für Schneisen (auch im Replay). Nicht im Map-Editor. Gesperrte Radierer-Felder werden trotzdem bedeckt.
 - **`deckmuster.js`** (neu): dasselbe Muster als Shader im Gelände jenseits der letzten Stufe (`DECK_U.uDk`). Flughafen-Flächen nutzen `terrain.matP` ohne Muster.
 - `procveg.js`: äußerer Gras-Ring auf 1/12 der Dichte (vorher 1/7), dazwischen liegt jetzt die Bodendecke.
+
+## v0.40 · Ruhige Bodendecke, Leistung, Leistungsanzeige
+
+- **`bodendecke.js`**: Büschel sind über alle Stufen dieselben. Ein grobes Büschel ist über `mix()` immer eines der vier Kinder der nächstfeineren Stufe (gleicher Ort, Farbe, Drehung). `aF.a` = gibt es auch in der nächsten Stufe; die übrigen versinken zwischen 62 und 96 % der Stufe. Größe stufenlos (`deW`), Hang je Stufe überblendet (`aN.xy` → `aG`). Tiefe 0,4 % nach vorn (`gl_Position.z`), damit der Tiefenpuffer in der Ferne eindeutig ist.
+- **`deckmuster.js`**: drei feste Zellgrößen, jede blendet über `dFdx/dFdy` aus, sobald sie kleiner als wenige Bildpunkte wird.
+- **`buendel.js`** (neu): `Buendel` fasst ferne Instanz-Netze gleicher Geometrie und gleichen Materials zusammen (`procveg.buF` ferne Bäume, `buX` äußerer Gras-Ring, `veg.buB` gemalte Bäume ab 1500 m). `statisch(gruppe)`: Lage der Kinder wird nur beim Einhängen gerechnet. Wer Objekte darin bewegt, muss `gruppe.userData.lage = true` setzen.
+- **Gelände** (`terrain.js`): Kacheln mit gröberem Raster werden zu 16 Netzen gebündelt (`buendeln`/`entbuendeln`), im Map-Editor nie.
+- **Gras**: ab 150 m ein Dreieck je Halm (`halmGeo`, `grasLod`). Die Ringe schrumpfen mit der Flughöhe (120–350 m), Nahgras ab 220–480 m Höhe (`hoeheF`, `distV`).
+- **Material-Prüfung**: Lichter liegen in allen Ebenen (`layers.enableAll`), sonst prüft three.js nach jedem Schatten-Durchgang alle Materialien neu. Neue Lichter bitte ebenso anlegen. Flache durchsichtige Flächen mit `forceSinglePass`.
+- **`leistung.js`** (neu): Leistungsanzeige, Taste L (`app.lf`). Schleife in `main.js` ruft `beginn/teil/ende`. Grafikkarte über `EXT_disjoint_timer_query_webgl2`. Einstellungen `leistung` (aus/klein/gross), `leistungM`, `leistungPos`.

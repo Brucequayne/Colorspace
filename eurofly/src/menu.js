@@ -20,7 +20,7 @@ addTexts({
 
 export class Menu {
   constructor(app) {
-    this.app = app; const s = app.settings, d = aktuellesFlugzeug();
+    this.app = app; const s = app.settings; if (!s.leistung) s.leistung = "aus"; const d = aktuellesFlugzeug();
     const seg = (k, opts) => '<div class="ef-seg">' + opts.map((o) => '<button data-set="' + k + '" data-v="' + o[0] + '" aria-pressed="' + (String(s[k]) === String(o[0])) + '">' + t(o[1]) + "</button>").join("") + "</div>";
     this.root = el("div", "ef-menu",
       '<div class="ef-mbox"><h1>EURO FLIGHT<span>SIMULATOR</span></h1><p class="ef-msub">' + t("mSub") + "</p>" +
@@ -33,7 +33,7 @@ export class Menu {
       '<details class="ef-set"><summary>' + t("mSet") + "</summary>" +
       "<label>" + t("sShadow") + "</label>" + seg("shadows", [[false, "sOff"], ["low", "sLow"], ["mid", "sMid"], ["high", "sHigh"]]) +
       "<label>" + t("sScale") + "</label>" + seg("scale", [[0.6, "60 %"], [0.8, "80 %"], [1, "100 %"]]) + "<label>" + t("sObj") + "</label>" + seg("objDetail", [["low", "sLow"], ["mid", "sMid"], ["high", "sHigh"]]) + '<p class="ef-dim">' + t("sObjH") + "</p>" +
-      "<label>" + t("sVeg") + "</label>" + seg("vegDens", [["low", "sLow"], ["mid", "sMid"], ["high", "sHigh"]]) + '<p class="ef-dim">' + t("sVegH") + "</p></details>" +
+      "<label>" + t("sVeg") + "</label>" + seg("vegDens", [["low", "sLow"], ["mid", "sMid"], ["high", "sHigh"]]) + '<p class="ef-dim">' + t("sVegH") + "</p><label>" + t("sPerf") + "</label>" + seg("leistung", [["aus", "sOff"], ["klein", "sPKlein"], ["gross", "sPGross"]]) + '<p class="ef-dim">' + t("sPerfH") + "</p></details>" +
       '<a class="ef-mlink" href="#">← ' + t("mBack") + "</a></div>" +
       '<div class="ef-mfoot"><span>' + t("mFoot").replace("{v}", PR.VERSION) + "</span></div>");
     app.ui.appendChild(this.root);
@@ -46,7 +46,7 @@ export class Menu {
   }
   click(e) {
     const sb = e.target.closest("[data-set]");
-    if (sb) { const k = sb.getAttribute("data-set"), raw = sb.getAttribute("data-v"), v = raw === "false" ? false : raw === "true" ? true : isNaN(+raw) ? raw : +raw; const S = this.app.settings; S[k] = v; store.set(KEYS.settings, S); this.app.engine.quality({ shadows: S.shadows, scale: S.scale, shadowDist: S.shadowDist || "near" }); if (this.app.world) { this.app.world.veg.setLod(S.objDetail); this.app.world.veg.setQ(VEG_Q[S.vegDens] || 1); } sb.parentNode.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === sb))); return; }
+    if (sb) { const k = sb.getAttribute("data-set"), raw = sb.getAttribute("data-v"), v = raw === "false" ? false : raw === "true" ? true : isNaN(+raw) ? raw : +raw; const S = this.app.settings; S[k] = v; if (k === "leistung") { if (v !== "aus") S.leistungM = v; this.app.lf.zeige(v); sb.parentNode.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === sb))); return; } store.set(KEYS.settings, S); this.app.engine.quality({ shadows: S.shadows, scale: S.scale, shadowDist: S.shadowDist || "near" }); if (this.app.world) { this.app.world.veg.setLod(S.objDetail); this.app.world.veg.setQ(VEG_Q[S.vegDens] || 1); } sb.parentNode.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === sb))); return; }
     if (e.target.closest(".ef-mlink")) { e.preventDefault(); location.hash = ""; return; }
     const b = e.target.closest("[data-m]"); if (!b) return; const m = b.getAttribute("data-m");
     if (m === "flight") { if (this.sw && !this.sw.weg) return; this.root.hidden = true; this.sw = new StartWahl(this.app, { fertig: () => this.app.go("flight"), abbruch: () => { this.root.hidden = false; } }); }   /* v0.37: erst Flughafen und Startbahn wählen */

@@ -59,7 +59,7 @@ export class Welt {
       if (!want) { if (t.meshed && d > view + 5000) t.dropMeshes(); }
       else if (!t.meshed) { t.makeMeshes(want, false); t.dist = d; }
       else if (t.stride !== want) { t.setStride(want, false); t.dist = d; }
-      t.dist = d; if (t.queue.length) todo.push(t);
+      t.dist = d; if (t.queue.length) todo.push(t); else if (all) t.entbuendeln(); else if (!t.bund) t.buendeln();   /* v0.40 */
     });
     todo.sort((a, b) => a.dist - b.dist); const t0 = performance.now();
     for (const t of todo) { const left = (ms || 6) - (performance.now() - t0); if (left <= 0) break; t.pump(left); }

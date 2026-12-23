@@ -63,7 +63,8 @@ export class Engine {
     this.flares = [[0, 0.5, 0, "#FFF2CF", 0.55], [0.32, 0.05, 0, "#ED6A5E", 0.35], [0.5, 0.11, 1, "#62929E", 0.35], [0.72, 0.035, 0, "#F2E6A0", 0.45], [1.0, 0.16, 1, "#C6C5B9", 0.22], [1.25, 0.07, 0, "#62929E", 0.3], [1.55, 0.24, 1, "#ED6A5E", 0.16], [1.8, 0.05, 0, "#FFF2CF", 0.25]]
       .map((f) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: f[2] ? this.ringTex : this.glowTex, color: f[3], transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false })); this.flareScene.add(m); return { m: m, t: f[0], s: f[1], o: f[4] }; });
     this.hemi = new THREE.HemisphereLight(0xBFD8F0, 0x4A4636, 1.0); this.scene.add(this.hemi);
-    const s = this.sun = new THREE.DirectionalLight(0xFFFFFF, 2.4);
+    this.hemi.layers.enableAll();   /* v0.40: Lichter in allen Ebenen. Sonst sahen die Schatten-Durchgänge (nur Ebene 2 oder 3) „keine Lichter“, und three.js prüfte danach jedes Bild alle Materialien neu */
+    const s = this.sun = new THREE.DirectionalLight(0xFFFFFF, 2.4); s.layers.enableAll();
     s.castShadow = true; s.shadow.mapSize.set(2048, 2048);
     const sc = s.shadow.camera; sc.left = -90; sc.right = 90; sc.top = 90; sc.bottom = -90; sc.near = 1; sc.far = 700;
     s.shadow.bias = -0.0003; s.shadow.normalBias = 0.5;
@@ -152,6 +153,7 @@ export class Engine {
   }
   resize() {
     const w = this.host.clientWidth || window.innerWidth, h = this.host.clientHeight || window.innerHeight;
+    this.vw = w; this.vh = h;   /* v0.40: gemerkt, damit niemand je Bild das Layout abfragt */
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1) * this.q.scale);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / Math.max(1, h); this.camera.updateProjectionMatrix();

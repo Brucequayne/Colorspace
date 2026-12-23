@@ -607,7 +607,7 @@ export class Zerstoerung {
   /* Halme eines Gras-Netzes, die auf einer Spur stehen, mit der Zeit der Spur merken */
   grasScan(m, pts) {
       const M0 = this.tmp.gm || (this.tmp.gm = new THREE.Matrix4()), pp = this.tmp.gpp || (this.tmp.gpp = v3());
-      if (!m.isInstancedMesh || m.material.side !== THREE.DoubleSide) return; if (!m.boundingSphere) m.computeBoundingSphere(); const bs = m.boundingSphere;
+      if (!m.isInstancedMesh || m.material.side !== THREE.DoubleSide || m.userData.bund || m.userData.bu) return; if (!m.boundingSphere) m.computeBoundingSphere(); const bs = m.boundingSphere;
       const near = pts.filter((q) => Math.hypot(bs.center.x - q[0], bs.center.z - q[1]) < bs.radius + q[2]); if (!near.length) return; let ch = false;
       for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, M0); if (M0.elements[0] === 0 && M0.elements[5] === 0) continue; pp.setFromMatrixPosition(M0); for (const q of near) { if ((pp.x - q[0]) ** 2 + (pp.z - q[1]) ** 2 < q[2] * q[2]) { this.gras.push({ mesh: m, i: i, M0: M0.clone(), t: q[3], w: false }); break; } } }
   }

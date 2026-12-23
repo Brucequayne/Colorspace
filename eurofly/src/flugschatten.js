@@ -59,7 +59,7 @@ export class FlugSchatten {
     U.uPSM.value = this.leer;
     this.meshes.forEach((o) => { mats.push(o.material); o.material = o.customDepthMaterial || this.dmat; });
     sc.background = null; sc.fog = null; r.shadowMap.autoUpdate = false; r.xr.enabled = false;
-    try { r.setRenderTarget(this.rt); r.autoClear = true; r.clear(true, true, false); r.render(sc, c); } catch (er) { console.warn("Flugzeugschatten fehlgeschlagen", er); }
+    try { r.setRenderTarget(this.rt); r.autoClear = true; r.clear(true, true, false); r.render(this.meshes.every((o) => { let q = o; while (q && q !== this.g) q = q.parent; return !!q; }) ? this.g : sc, c); }   /* v0.40: nur das Flugzeug durchsuchen, nicht die ganze Welt (außer es liegen abgerissene Teile herum) */ catch (er) { console.warn("Flugzeugschatten fehlgeschlagen", er); }
     r.setRenderTarget(rt0); r.autoClear = ac; sc.background = bg; sc.fog = fog; r.shadowMap.autoUpdate = sm; r.xr.enabled = xr;
     this.meshes.forEach((o, i) => { o.material = mats[i]; });
     U.uPSM.value = this.rt.depthTexture; U.uPSMat.value.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
