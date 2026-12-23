@@ -3,12 +3,13 @@
 import { L2 } from "ac/core.js";
 import { bauteile } from "ac/scifi/retro80/bauteile.js";
 import { typen } from "ac/scifi/retro80/typen.js";
+import { stil } from "ac/scifi/retro80/stil.js";   /* Zuordnung für den Baukasten (seit v0.34) */
 
 const pal = (id, de, en, c) => ({ id: id, l: L2(de, en), c: c });
 export const retro80 = {
   id: "retro80", name: L2("80s Retro-Futurismus", "80s retro-futurism"), jahr: "1977–1989",
   desc: L2("Große Körper mit breiten 45°-Schrägen, abgestufte Dächer, lange Schlitzfenster, Technik in dunklen Fugen.", "Large volumes with wide 45° slopes, stepped roofs, long slit windows, machinery in dark gaps."),
-  typen: typen, bauteile: bauteile,
+  typen: typen, bauteile: bauteile, stil: stil,
   /* Reihenfolge der Farben: siehe FARBEN in scifi/index.js */
   paletten: [
     /* die ersten drei sind die drei Häuser aus dem Referenzbild 9b7 */

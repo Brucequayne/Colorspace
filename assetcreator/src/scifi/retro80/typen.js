@@ -1,7 +1,7 @@
 // ===== scifi/retro80/typen.js · die 11 Gebäudetypen im Style „80s Retro-Futurismus“ (seit v0.3) =====
 // Seit der Überarbeitung nach Referenzbild 9b7 teilen sich alle Gebäude denselben Aufbau (modul, fluegel, scheibe); verschieden ist nur die Struktur.
 // Jede Funktion bekommt (K = Baukasten, T = Bauteile dieses Styles, q = Maße aus types.js) und gibt einen Info-Text zurück.
-import { add, sub, mul, lerp3, cross, norm, len, sh, face, teil, clamp, TAU, UP } from "ac/scifi/kit.js";
+import { add, sub, mul, lerp3, cross, norm, len, sh, face, teil, clamp, sitze, TAU, UP } from "ac/scifi/kit.js";
 import { L2 } from "ac/core.js";
 import { turmH } from "ac/scifi/types.js";
 
@@ -183,7 +183,7 @@ function wolkenkratzer(K, T, q) {
   return L2(q.f + " Stockwerke, " + num(y + q.spitze) + " m hoch", q.f + " floors, " + num(y + q.spitze) + " m tall");
 }
 /* achteckige Landeplattform mit 45°-Unterseite und Randlichtern */
-function landeplatz(K, T, x, y, z, r) {
+export function landeplatz(K, T, x, y, z, r) {
   const C = K.C, B = T.block(rect(x, z, r * 2, r * 2), y - r * 0.42, y, { u: r * 0.3, k: Math.min(0.2, r * 0.04), cut: r * 0.586, rand: 0, deckC: C.roof, boden: true }), e = Math.max(0.03, r * 0.004); [0, 1, 2, 3].forEach((s) => { const F = B.F[s]; K.fq("glow", F, F.w * 0.2, F.w * 0.8, F.h * 0.35, F.h * 0.6, 0.02, sh(C.glow, 0.3)); });
   const p = (q, i) => { const w = (i - 0.5) / 8 * TAU, g = r * q / Math.cos(TAU / 16); return [x + Math.sin(w) * g, y + e, z + Math.cos(w) * g]; }, ri = (a, b, m, c, k) => { for (let i = 0; i < 8; i++) { if (k && i % k) continue; K.quad(m, p(b, i), p(b, i + 1), p(a, i + 1), p(a, i), c); } }; ri(0.6, 0.66, "tech", C.mark); ri(0.84, 0.9, "tech", C.acc, 2);
   const L = (a, b, c, d, f) => K.quad("tech", [x + r * a, y + e * f, z + r * d], [x + r * b, y + e * f, z + r * d], [x + r * b, y + e * f, z + r * c], [x + r * a, y + e * f, z + r * c], C.mark); L(-0.26, -0.16, -0.34, 0.34, 1); L(0.16, 0.26, -0.34, 0.34, 1); L(-0.16, 0.16, -0.05, 0.05, 1);
@@ -280,7 +280,7 @@ function arena(K, T, q) {
   /* Ränge */
   let o = 0.9, y = by, plaetze = 0; const gang = (i) => i % 5 === 2; for (let f = 0; f < q.f; f++) {
     const hr = 0.4 + f * 0.045, o0 = o, ya = y;
-    for (let k = 0; k < q.reihen; k++) { const y1 = y + hr; innen("hull", o, y, o, y1, sh(C.hull, 0.72)); for (let i = 0; i < N; i++) { const g = gang(i); K.quad("hull", pt(i, o + tr, y1), pt(i + 1, o + tr, y1), pt(i + 1, o, y1), pt(i, o, y1), sh(C.hull, g ? 1 : 0.8)); if (!g && !K.lo) { const m = 0.32, e = 0.04, c = sh(Math.floor((i + 3) / 5 + f) % 2 ? C.hull2 : C.tech, (Math.floor((i + 3) / 5 + f) % 2 ? 0.86 : 1.35) + (k % 2) * 0.08), p = (s, w, yy) => pt(s ? i + 1 - e : i + e, w, yy); K.quad("tech", p(0, o + tr - 0.1, y1 + 0.03), p(1, o + tr - 0.1, y1 + 0.03), p(1, o + tr - 0.1 - m, y1 + 0.34), p(0, o + tr - 0.1 - m, y1 + 0.34), c); K.quad("tech", p(1, o + tr - 0.45, y1 + 0.03), p(0, o + tr - 0.45, y1 + 0.03), p(0, o + tr - 0.42, y1 + 0.35), p(1, o + tr - 0.42, y1 + 0.35), c); } } const cc = c0 + o * 0.586; plaetze += (4 * (a + o - cc) + 4 * (b + o - cc) + 4 * cc * 1.414) * 0.8 / 0.55; y = y1; o += tr; }
+    for (let k = 0; k < q.reihen; k++) { const y1 = y + hr; innen("hull", o, y, o, y1, sh(C.hull, 0.72)); for (let i = 0; i < N; i++) { const g = gang(i); K.quad("hull", pt(i, o + tr, y1), pt(i + 1, o + tr, y1), pt(i + 1, o, y1), pt(i, o, y1), sh(C.hull, g ? 1 : 0.8)); if (!g && !K.lo) { const m = 0.32, e = 0.04, c = sh(Math.floor((i + 3) / 5 + f) % 2 ? C.hull2 : C.tech, (Math.floor((i + 3) / 5 + f) % 2 ? 0.86 : 1.35) + (k % 2) * 0.08), p = (s, w, yy) => pt(s ? i + 1 - e : i + e, w, yy); if (K.hi) { sitze(K, pt, i, o + tr, y1, m, c); continue; } K.quad("tech", p(0, o + tr - 0.1, y1 + 0.03), p(1, o + tr - 0.1, y1 + 0.03), p(1, o + tr - 0.1 - m, y1 + 0.34), p(0, o + tr - 0.1 - m, y1 + 0.34), c); K.quad("tech", p(1, o + tr - 0.45, y1 + 0.03), p(0, o + tr - 0.45, y1 + 0.03), p(0, o + tr - 0.42, y1 + 0.35), p(1, o + tr - 0.42, y1 + 0.35), c); } } const cc = c0 + o * 0.586; plaetze += (4 * (a + o - cc) + 4 * (b + o - cc) + 4 * cc * 1.414) * 0.8 / 0.55; y = y1; o += tr; }
     lodR(o, y, o0, ya, lerp3(C.hull2, C.tech, 0.4), { top: true }); ring("gnd", o + wm, y, o, y, sh(C.ground, 0.95)); lodR(o + wm, y, o, y, C.ground, { top: true }); o += wm;
     if (f < q.f - 1) { const h = 2.9; innen("hull", o, y, o, y + h - 0.9, C.hull); innen("hull", o, y + h - 0.9, o - 0.9, y + h, sh(C.hull, 0.8)); lodR(o, y, o, y + h, C.hull, { innen: true }); for (let i = 0; i < N; i++) { const F = segI(i, o - 0.02, y, h); if (gang(i)) { K.poly("tech", T.acht(F.w * 0.2, F.w * 0.8, 0, 1.9, 0.4, 0, true).map((p) => F.P(p[0], p[1], 0.03)), T.DK); K.fq("glow", F, F.w * 0.28, F.w * 0.72, 1.94, 2.0, 0.04, sh(C.glow, 0.3)); } else T.schlitz(F, F.w * 0.08, F.w * 0.92, 0.9, 1.6, { R: R, lit: 0.5 }); } y += h; o -= 0.9; ring("hull", o + 0.4, y, o, y, sh(C.hull, 1.05)); }
   }

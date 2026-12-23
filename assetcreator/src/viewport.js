@@ -69,7 +69,30 @@ export function createViewport(host) {
     if (small) { fig.position.x = c.x - s.x * 0.5 - 0.5; fig.position.z = -0.35; } else { fig.position.x = Math.max(s.x, s.z) * 0.5 + 1.2; fig.position.z = 0; }
   }
 
-  function clear() { group.children.slice().forEach((m) => { group.remove(m); m.geometry.dispose(); ["map", "normalMap"].forEach((k) => { if (m.material[k]) m.material[k].dispose(); }); m.material.dispose(); }); }
+  /* ---------- Bauteile anklicken (seit v0.34, Sci-Fi-Baukasten) ----------
+     teile = Kästen aus meta.teile { id, x, z, g, w, d, h, y0, y1 }; je Netz stehen in userData.teile die Dreiecks-Bereiche */
+  let TEILE = [], wahlIds = [], hoverId = 0, klick = null, klickCb = null, geistCb = null, bewegt = 0; const wGroup = new THREE.Group(); wGroup.renderOrder = 990; scene.add(wGroup);
+  const geist = new THREE.Group(); geist.visible = false; scene.add(geist); { const bg = new THREE.BoxGeometry(1, 1, 1); geist.add(new THREE.Mesh(bg, new THREE.MeshBasicMaterial({ color: 0x5b8a86, transparent: true, opacity: 0.32, depthWrite: false }))); geist.add(new THREE.LineSegments(new THREE.EdgesGeometry(bg), new THREE.LineBasicMaterial({ color: 0x2f5a56, depthTest: false, transparent: true }))); }
+  function wLeer() { wGroup.children.slice().forEach((m) => { wGroup.remove(m); if (m.userData.geteilt) m.geometry.deleteAttribute("position"); m.geometry.dispose(); m.material.dispose(); }); }
+  function kastenLinien(k, farbe, op, fest) { const b = new THREE.BoxGeometry(k.w + 0.06, k.h + 0.06, k.d + 0.06), e = new THREE.EdgesGeometry(b); b.dispose(); const l = new THREE.LineSegments(e, new THREE.LineBasicMaterial({ color: farbe, transparent: true, opacity: op, depthTest: !fest })); l.position.set(k.x, k.y0 + k.h / 2, k.z); l.rotation.y = k.g * Math.PI / 180; l.renderOrder = 991; wGroup.add(l); }
+  function wahlZeigen() {
+    wLeer(); wahlIds.forEach((id) => { const k = TEILE.find((t) => t.id === id); if (k) kastenLinien(k, 0x2f6f69, 0.95, true); });
+    if (hoverId && wahlIds.indexOf(hoverId) < 0) { const k = TEILE.find((t) => t.id === hoverId); if (k) kastenLinien(k, 0x3a342b, 0.55, false); }
+    group.children.forEach((m) => { const L = m.userData.teile; if (!L) return; L.forEach((t) => { const an = wahlIds.indexOf(t.id) >= 0; if (!an) return; const g = new THREE.BufferGeometry(); g.setAttribute("position", m.geometry.getAttribute("position")); g.setIndex(new THREE.BufferAttribute(m.geometry.index.array.slice(t.a * 3, t.b * 3), 1)); const o = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x3fa79c, transparent: true, opacity: wahlIds.length > 6 ? 0.1 : 0.13, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2, side: m.material.side })); o.userData.geteilt = true; o.frustumCulled = false; wGroup.add(o); }); }); dirty = true;
+  }
+  /* Strahl gegen gedrehte Kästen, dann genau gegen die Dreiecke der getroffenen Teile */
+  function treffer(e, grob) {
+    setRay(e); const O = ray.ray.origin, D = ray.ray.direction, L = []; TEILE.forEach((k) => { const a = k.g * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), x = O.x - k.x, z = O.z - k.z, o = [x * c - z * s, O.y, x * s + z * c], d = [D.x * c - D.z * s, D.y, D.x * s + D.z * c], ob = grob ? 0.4 : Math.max(5, k.h * 0.5), r = grob ? 0.3 : 3, A = [-k.w / 2 - r, k.y0 - (grob ? 0 : 4), -k.d / 2 - r], B = [k.w / 2 + r, k.y1 + ob, k.d / 2 + r]; let t0 = 0, t1 = 1e9; for (let i = 0; i < 3; i++) { if (Math.abs(d[i]) < 1e-9) { if (o[i] < A[i] || o[i] > B[i]) return; continue; } let p = (A[i] - o[i]) / d[i], q = (B[i] - o[i]) / d[i]; if (p > q) { const h = p; p = q; q = h; } t0 = Math.max(t0, p); t1 = Math.min(t1, q); if (t0 > t1) return; } L.push({ id: k.id, t: t0, a: k.a }); }); L.sort((a, b) => a.t - b.t);
+    if (grob) { const f = L.find((q) => q.a !== "platz") || L[0]; return f ? { id: f.id } : null; } let best = 1e9, id = 0, n = null; const M = group.children.filter((m) => m.userData.teile && m.material.opacity >= 1);
+    for (let q = 0; q < L.length; q++) { if (L[q].t > best) break; for (let j = 0; j < M.length; j++) { const T = M[j].userData.teile, P = M[j].geometry.getAttribute("position").array; for (let i = 0; i < T.length; i++) { if (T[i].id !== L[q].id) continue; for (let f = T[i].a * 9; f < T[i].b * 9; f += 9) {
+      const ax = P[f], ay = P[f + 1], az = P[f + 2], e1x = P[f + 3] - ax, e1y = P[f + 4] - ay, e1z = P[f + 5] - az, e2x = P[f + 6] - ax, e2y = P[f + 7] - ay, e2z = P[f + 8] - az, px = D.y * e2z - D.z * e2y, py = D.z * e2x - D.x * e2z, pz = D.x * e2y - D.y * e2x, det = e1x * px + e1y * py + e1z * pz; if (det < 1e-10) continue; const tx = O.x - ax, ty = O.y - ay, tz = O.z - az, u = (tx * px + ty * py + tz * pz) / det; if (u < 0 || u > 1) continue; const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x, v = (D.x * qx + D.y * qy + D.z * qz) / det; if (v < 0 || u + v > 1) continue; const t = (e2x * qx + e2y * qy + e2z * qz) / det; if (t > 0.01 && t < best) { best = t; id = L[q].id; n = [e1y * e2z - e1z * e2y, e1z * e2x - e1x * e2z, e1x * e2y - e1y * e2x]; } } } } }
+    if (id) { const l = Math.hypot(n[0], n[1], n[2]) || 1; return { id: id, p: [O.x + D.x * best, O.y + D.y * best, O.z + D.z * best], n: [n[0] / l, n[1] / l, n[2] / l] }; }
+    return ray.ray.intersectPlane(GPLANE, GHIT) && GHIT.length() < 900 ? { id: 0, p: [GHIT.x, 0, GHIT.z], n: [0, 1, 0] } : null;
+  }
+  function geistZeigen(k) { geist.visible = !!k; if (k) { geist.position.set(k.x, k.y0 + k.h / 2, k.z); geist.rotation.y = k.g * Math.PI / 180; geist.scale.set(k.w, Math.max(0.1, k.h), k.d); } dirty = true; }
+  function schweben(e) { const jetzt = performance.now(); if (jetzt - bewegt < 45) return; bewegt = jetzt; if (geistCb) { const h = treffer(e); geistZeigen(h ? geistCb(h) : null); cv.style.cursor = "crosshair"; return; } const h = TEILE.length ? treffer(e, true) : null, id = h ? h.id : 0; if (id !== hoverId) { hoverId = id; wahlZeigen(); } if (!hoverG) cv.style.cursor = id ? "pointer" : ""; }
+
+  function clear() { wLeer(); group.children.slice().forEach((m) => { group.remove(m); m.geometry.dispose(); ["map", "normalMap"].forEach((k) => { if (m.material[k]) m.material[k].dispose(); }); m.material.dispose(); }); }
   function texOf(cache, canvas, wrap, srgb) {
     if (cache.has(canvas)) return cache.get(canvas);
     const t = new THREE.CanvasTexture(canvas); t.flipY = false; t.anisotropy = 4;
@@ -96,7 +119,7 @@ export function createViewport(host) {
         if (p.tex.normal) { mat.normalMap = texOf(cache, p.tex.normal, p.tex.wrap, false); const ns = p.tex.nscale || 1; mat.normalScale = new THREE.Vector2(ns, -ns); }
       }
       const m = new THREE.Mesh(g, mat);
-      m.castShadow = alpha >= 1 && !p.vtxAlpha && !p.unlit; m.receiveShadow = !p.unlit; group.add(m);
+      m.castShadow = alpha >= 1 && !p.vtxAlpha && !p.unlit; m.receiveShadow = !p.unlit; m.userData.teile = p.teile || null; group.add(m);
     });
     bbox.setFromObject(group); if (bbox.isEmpty()) bbox.set(new THREE.Vector3(-1, 0, -1), new THREE.Vector3(1, 2, 1));
     layoutScene();
@@ -111,11 +134,11 @@ export function createViewport(host) {
       const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ color: h.color, depthTest: false, depthWrite: false, transparent: true, opacity: 0.92 });
       const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1, 8), mat); shaft.position.y = 0.5;
       const cone = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.36, 14), mat); cone.position.y = 1.15;
-      const ball = new THREE.Mesh(new THREE.SphereGeometry(h.planar ? 0.17 : 0.08, 14, 10), mat);
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(h.planar ? 0.14 : h.klein ? 0.095 : 0.08, 14, 10), mat);
       const pickMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, depthTest: false });
-      const pick = h.planar ? new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8), pickMat) : new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 1.15, 8), pickMat);
-      if (!h.planar) pick.position.y = 0.88;
-      (h.planar ? [ball, pick] : [shaft, cone, ball, pick]).forEach((m) => { m.renderOrder = 999; g.add(m); });
+      const pick = h.planar || h.klein ? new THREE.Mesh(new THREE.SphereGeometry(h.klein ? 0.22 : 0.3, 10, 8), pickMat) : new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 1.15, 8), pickMat);
+      if (!h.planar && !h.klein) pick.position.y = 0.88;
+      (h.planar || h.klein ? [ball, pick] : [shaft, cone, ball, pick]).forEach((m) => { m.renderOrder = 999; g.add(m); });
       if (h.planar) { const r2 = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.27, 32), mat); r2.rotation.x = -Math.PI / 2; r2.renderOrder = 999; g.add(r2); }
       g.position.set(h.pos[0], h.pos[1], h.pos[2]);
       if (!h.planar) g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(h.dir[0], h.dir[1], h.dir[2]).normalize());
@@ -162,7 +185,7 @@ export function createViewport(host) {
   const ptr = new Map(); let pinch = 0;
   cv.addEventListener("contextmenu", (e) => e.preventDefault());
   cv.addEventListener("pointerdown", (e) => {
-    if (e.button === 0 && !drag && !painting) {
+    klick = null; if (e.button === 0 && !drag && !painting) {
       const g = hitHandle(e);
       if (g) {
         const h = g.userData.h, p0 = new THREE.Vector3(...h.pos);
@@ -175,6 +198,7 @@ export function createViewport(host) {
         if (hit) { painting = { id: e.pointerId, last: hit.p }; cv.setPointerCapture(e.pointerId); paint.onDab(hit, "start"); showRing(hit); return; }
       }
     }
+    if (klickCb && !paint && e.button === 0 && !ptr.size) klick = { id: e.pointerId, x: e.clientX, y: e.clientY };
     cv.setPointerCapture(e.pointerId); ptr.set(e.pointerId, { x: e.clientX, y: e.clientY, b: e.button, sh: e.shiftKey }); if (ptr.size === 2) pinch = 0; cv.focus(); });
   cv.addEventListener("pointermove", (e) => {
     if (drag) {
@@ -190,7 +214,7 @@ export function createViewport(host) {
       return;
     }
     const p = ptr.get(e.pointerId);
-    if (!p) { if (e.pointerType === "mouse") { if (paint) showRing(hitModel(e)); else setHover(hitHandle(e)); } return; }
+    if (!p) { if (e.pointerType === "mouse") { if (paint) showRing(hitModel(e)); else { setHover(hitHandle(e)); if (klickCb) { if (hoverG) { if (hoverId) { hoverId = 0; wahlZeigen(); } } else schweben(e); } } } return; }
     const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
     if (ptr.size === 2) {
       const a = [...ptr.values()], d = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y);
@@ -206,8 +230,9 @@ export function createViewport(host) {
     if (drag && e.pointerId === drag.id) { const d = drag; drag = null; cv.style.cursor = paint ? "crosshair" : ""; if (onHandle) onHandle(d.h, d.d, "end"); return; }
     if (painting && e.pointerId === painting.id) { painting = null; if (paint) paint.onDab(null, "end"); return; }
     ptr.delete(e.pointerId); pinch = 0;
+    if (klick && klick.id === e.pointerId && e.type === "pointerup" && klickCb && Math.hypot(e.clientX - klick.x, e.clientY - klick.y) < 6) { const k = klick; klick = null; void k; klickCb(treffer(e), e); } else klick = null;
   };
-  cv.addEventListener("pointerleave", () => { if (!painting) showRing(null); });
+  cv.addEventListener("pointerleave", () => { if (!painting) showRing(null); if (hoverId) { hoverId = 0; wahlZeigen(); } if (geist.visible) geistZeigen(null); });
   cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
   cv.addEventListener("wheel", (e) => { e.preventDefault(); cam.dist = Math.min(Math.max(cam.dist * Math.exp(e.deltaY * 0.0012), 0.05), 3000); updateCam(); }, { passive: false });
   cv.tabIndex = 0;
@@ -217,6 +242,10 @@ export function createViewport(host) {
 
   return {
     setParts: setParts, setOpt: setOpt, setHandles: setHandles,
+    /* Bauteile (seit v0.34): Kästen setzen, Auswahl zeigen, Klick melden, Vorschau beim Setzen. null schaltet alles ab */
+    setTeile(list, ids) { TEILE = list || []; wahlIds = (ids || []).slice(); if (hoverId && !TEILE.some((t) => t.id === hoverId)) hoverId = 0; wahlZeigen(); },
+    setWahl(ids) { wahlIds = ids.slice(); wahlZeigen(); }, setKlick(f) { klickCb = f; if (!f) { TEILE = []; wahlIds = []; hoverId = 0; geistCb = null; geistZeigen(null); wahlZeigen(); } }, setGeist(f) { geistCb = f; if (!f) { geistZeigen(null); cv.style.cursor = ""; } }, _treffer: treffer,
+    zeige(k) { const r = Math.hypot(k.x1 - k.x0, k.y1 - k.y0, k.z1 - k.z0) / 2; cam.target.set((k.x0 + k.x1) / 2, (k.y0 + k.y1) / 2, (k.z0 + k.z1) / 2); cam.dist = Math.max(4, r / Math.sin(camera.fov * Math.PI / 360) * 1.5); updateCam(); },
     /* Weltraum-Ansicht (seit v0.23, Planet Creator): dunkler Hintergrund mit Sternen, kein Boden, kein Raster */
     setSpace(on) {
       space = !!on; scene.background = new THREE.Color(space ? 0x04060d : 0xd3cab7); hemi.intensity = space ? 0.32 : 1.15; ground.visible = !space; fig.visible = space ? false : opt.scale;
@@ -245,6 +274,6 @@ export function createViewport(host) {
     _cam(az, el, dist, t) { cam.az = az; cam.el = el; cam.dist = dist; cam.target.set(t[0], t[1], t[2]); updateCam(); },
     _project(p) { const r = cv.getBoundingClientRect(), q = screenOf(new THREE.Vector3(p[0], p[1], p[2])); return { x: r.left + q[0], y: r.top + q[1] }; }, set onHandle(f) { onHandle = f; }, get dragging() { return !!drag; }, _handleScreen(id) { const g = hGroup.children.find((c) => c.userData.h.id === id); if (!g) return null; const r = cv.getBoundingClientRect(), a = screenOf(g.position.clone()), b = screenOf(g.position.clone().add(new THREE.Vector3(...(g.userData.h.dir || [1, 0, 0])).multiplyScalar(cam.dist * 0.075 * 1.1))); return { x: r.left + b[0], y: r.top + b[1], ax: b[0] - a[0], ay: b[1] - a[1] }; }, fit: fit, resize: resize, opt: opt, canvas: cv,
     render() { renderer.render(scene, camera); },
-    dispose() { disposed = true; cancelAnimationFrame(raf); ro.disconnect(); clear(); clearHandles(); if (grid) { grid.geometry.dispose(); grid.material.dispose(); } renderer.dispose(); renderer.forceContextLoss();   /* Grafikspeicher sofort freigeben (seit v0.19) */ if (cv.parentNode) cv.parentNode.removeChild(cv); }
+    dispose() { disposed = true; cancelAnimationFrame(raf); ro.disconnect(); clear(); clearHandles(); geist.children.forEach((m) => { m.geometry.dispose(); m.material.dispose(); }); if (grid) { grid.geometry.dispose(); grid.material.dispose(); } renderer.dispose(); renderer.forceContextLoss();   /* Grafikspeicher sofort freigeben (seit v0.19) */ if (cv.parentNode) cv.parentNode.removeChild(cv); }
   };
 }

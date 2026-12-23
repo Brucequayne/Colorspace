@@ -3,12 +3,13 @@
 import { L2 } from "ac/core.js";
 import { bauteile } from "ac/scifi/outsider/bauteile.js";
 import { typen } from "ac/scifi/outsider/typen.js";
+import { stil } from "ac/scifi/outsider/stil.js";   /* Zuordnung für den Baukasten (seit v0.34) */
 
 const pal = (id, de, en, c) => ({ id: id, l: L2(de, en), c: c });
 export const outsider = {
   id: "outsider", name: L2("Desert Outsiders", "Desert Outsiders"),
   desc: L2("Runde Ecken, dunkle Pult- und Tonnendächer, helle Lamellenbänder über Warnstreifen, Pillenfenster, gezackte Schiebetüren.", "Rounded corners, dark shed and barrel roofs, pale slat bands above hazard stripes, pill windows, zigzag sliding doors."),
-  typen: typen, bauteile: bauteile,
+  typen: typen, bauteile: bauteile, stil: stil,
   /* hull = Wände, hull2 = Lamellen, roof = Dachschalen, glass = dunkelrotes Glas, water färbt auch die Isolatoren */
   paletten: [
     pal("staub", "Wüstenstaub", "Desert dust", { hull: "#ecddbc", hull2: "#fff6dc", acc: "#ee6c2c", tech: "#4b4f48", metal: "#a9a392", roof: "#87927f", ground: "#d3bf97", dust: "#c79a5e", mark: "#4d4032", glass: "#5e2b26", plant: "#7f8a50", water: "#4a86b4", warm: "#ff9c4e", glow: "#58dcc8", neon: "#ff4a30" }),

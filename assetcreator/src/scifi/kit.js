@@ -25,19 +25,46 @@ export const teil = (F, u0, u1, v0, v1, d) => face(F.P(u0, v0, d || 0), F.U, F.V
 class Netz {
   constructor(uvT) { this.pos = []; this.nor = []; this.col = []; this.uv = uvT ? [] : null; this.T = uvT || 0; this.n = 0; }
   v(p, n, c, t) { this.pos.push(p[0], p[1], p[2]); this.nor.push(n[0], n[1], n[2]); this.col.push(c[0], c[1], c[2]); if (this.uv) this.uv.push(t[0], t[1]); this.n++; }
-  out() { const idx = new Uint32Array(this.n); for (let i = 0; i < this.n; i++) idx[i] = i; const o = { pos: new Float32Array(this.pos), nor: new Float32Array(this.nor), col: new Float32Array(this.col), idx: idx }; if (this.uv) o.uv = new Float32Array(this.uv); return o; }
 }
 
 /* Materialien: Name im GLB und Eigenschaften. tex: hull | slab. licht = leuchtet in einer festen Farbe */
 const MAT = {
   hull: { name: "Hülle", rough: 0.82, tex: "hull" }, tech: { name: "Technik", rough: 0.62, metal: 0.12 }, metal: { name: "Metall", rough: 0.42, metal: 0.3 },
-  glass: { name: "Glas", rough: 0.12, metal: 0.1 }, sol: { name: "Solarmodule", rough: 0.18, metal: 0.2 }, warm: { name: "Licht Fenster", rough: 0.5, licht: "warm" }, glow: { name: "Licht Akzent", rough: 0.5, licht: "glow" }, neon: { name: "Licht Neon", rough: 0.5, licht: "neon" },
+  glass: { name: "Glas", rough: 0.12, metal: 0.1 }, sol: { name: "Solarmodule", rough: 0.18, metal: 0.2 }, warm: { name: "Licht Fenster", rough: 0.5, licht: "warm" }, warm2: { name: "Licht Fenster gedimmt", rough: 0.5, licht: "warm", st: 0.34 }, glow: { name: "Licht Akzent", rough: 0.5, licht: "glow" }, neon: { name: "Licht Neon", rough: 0.5, licht: "neon" },
   gnd: { name: "Boden", rough: 0.95, tex: "slab" }, feld: { name: "Sand und Rasen", rough: 1 }, org: { name: "Pflanzen", rough: 0.9 }, wat: { name: "Wasser", rough: 0.08, metal: 0.05, alpha: 0.78 }
 };
 
-/* o: { seed, lo (einfach), C: { warm, glow, neon, … linear }, wear, glow (Stärke), texSize } */
+/* Fertige Teile aus Rohdaten { Material: { pos, nor, col, uv?, n } }; idx läuft einfach durch. teile = { Material: [{ id, a, b }] } (Bereiche je Bauteil, seit v0.34) */
+export function fertigeTeile(D, o, teile) {
+  const C = o.C, parts = []; Object.keys(MAT).forEach((k) => {
+    const g = D[k]; if (!g || !g.n) return; const d = MAT[k], idx = new Uint32Array(g.n); for (let i = 0; i < g.n; i++) idx[i] = i; const m = { pos: g.pos, nor: g.nor, col: g.col, idx: idx }; if (g.uv) m.uv = g.uv; const p = { name: d.name, mesh: m, rough: d.rough, metal: d.metal || 0 };
+    if (d.tex) p.tex = d.tex === "hull" ? hullTex(o.wear, o.texSize, o.fein) : slabTex(o.wear, o.texSize);
+    if (d.licht) p.emissive = C[d.licht].map((v) => v * o.glow * 0.85 * (d.st || 1));
+    if (d.alpha) p.alpha = d.alpha; if (teile && teile[k]) p.teile = teile[k]; parts.push(p);
+  }); return parts;
+}
+/* Drehung um Y (g in Grad) und Verschiebung */
+export const lage = (x, y, z, g) => { const a = (g || 0) * Math.PI / 180; return { x: x, y: y, z: z, c: Math.cos(a), s: Math.sin(a) }; };
+export const hin = (M, p) => [M.x + p[0] * M.c + p[2] * M.s, M.y + p[1], M.z - p[0] * M.s + p[2] * M.c], her = (M, p) => { const x = p[0] - M.x, z = p[2] - M.z; return [x * M.c - z * M.s, p[1] - M.y, x * M.s + z * M.c]; };
+const dreh = (M, n) => [n[0] * M.c + n[2] * M.s, n[1], -n[0] * M.s + n[2] * M.c];
+function lodLage(e, M) { if (e.pts) { e.pts = e.pts.map((p) => hin(M, p)); e.n = dreh(M, e.n); } if (e.P) e.P = e.P.map((p) => hin(M, p)); if (e.k === "c") { const q = hin(M, [e.x, 0, e.z]); e.x = q[0]; e.z = q[2]; e.y0 += M.y; e.y1 += M.y; } return e; }
+/* Bauteile zusammenfügen (seit v0.34): list = [{ id, D: Rohdaten, L: LOD-Hülle, M: Lage }] → { parts, meta } */
+export function fuege(list, o) {
+  const G = {}, T = {}, L = []; Object.keys(MAT).forEach((k) => {
+    let n = 0; list.forEach((e) => { if (e.D[k]) n += e.D[k].n; }); if (!n) return; const g = G[k] = { n: n, pos: new Float32Array(n * 3), nor: new Float32Array(n * 3), col: new Float32Array(n * 3), uv: MAT[k].tex ? new Float32Array(n * 2) : null }, t = T[k] = []; let b = 0;
+    list.forEach((e) => {
+      const q = e.D[k]; if (!q) return; const M = e.M, P = q.pos, N = q.nor, gp = g.pos, gn = g.nor; let j = b * 3;
+      for (let i = 0; i < q.n * 3; i += 3, j += 3) { gp[j] = M.x + P[i] * M.c + P[i + 2] * M.s; gp[j + 1] = M.y + P[i + 1]; gp[j + 2] = M.z - P[i] * M.s + P[i + 2] * M.c; gn[j] = N[i] * M.c + N[i + 2] * M.s; gn[j + 1] = N[i + 1]; gn[j + 2] = -N[i] * M.s + N[i + 2] * M.c; }
+      g.col.set(q.col, b * 3); if (g.uv && q.uv) g.uv.set(q.uv, b * 2); t.push({ id: e.id, a: b / 3, b: (b + q.n) / 3 }); b += q.n;
+    });
+  });
+  list.forEach((e) => e.L.forEach((q) => { const z = lodLage(Object.assign({}, q), e.M); if (z.same) z.same = e.id + ":" + z.same; if (typeof z.vorn === "string") z.vorn = e.id + ":" + z.vorn; L.push(z); }));
+  return { parts: fertigeTeile(G, o, T), meta: { lod: { tief: 0.3, L: L } } };
+}
+
+/* o: { seed, lo (einfach), fein (hoch), C: { warm, glow, neon, … linear }, wear, glow (Stärke), texSize } */
 export function makeKit(o) {
-  const M = {}, L = [], C = o.C, K = { C: C, lo: !!o.lo, wear: o.wear, L: L, eps: 0.02, lodMin: 6 };
+  const M = {}, L = [], C = o.C, K = { C: C, lo: !!o.lo, hi: !!o.fein, wear: o.wear, L: L, eps: 0.02, weit: 1, lodMin: 6, GR: [] };
   const N = (m) => M[m] || (M[m] = new Netz(MAT[m].tex ? TILE[MAT[m].tex] : 0));
   K.r = (id) => rng(hash(o.seed | 0, id | 0));
 
@@ -51,9 +78,55 @@ export function makeKit(o) {
   /* Viereck a unten links, b unten rechts, c oben rechts, d oben links (von außen gesehen) */
   function quad(m, a, b, c, d, col, top) { tri(m, a, b, c, col, col, top || col); tri(m, a, c, d, col, top || col, top || col); }
   /* konvexes Vieleck, gegen den Uhrzeigersinn von außen */
-  function poly(m, pts, col) { for (let i = 1; i + 1 < pts.length; i++) tri(m, pts[0], pts[i], pts[i + 1], col); }
+  const dunkel = (m) => (m === "warm" && K.dim && K.dim() < 0.42 ? "warm2" : m);   /* Baukasten (seit v0.34): ein Teil der Fenster ist gedimmt */
+  function poly(m, pts, col) {
+    m = dunkel(m); if (K.hi && m === "glass" && pts.length > 2) {   /* Glas auf Hoch: nach oben heller, wie eine Spiegelung des Himmels */
+      let a = Infinity, b = -Infinity; pts.forEach((p) => { a = Math.min(a, p[1]); b = Math.max(b, p[1]); }); const f = (p) => himmel(col, (p[1] - a) / Math.max(0.01, b - a)); for (let i = 1; i + 1 < pts.length; i++) tri(m, pts[0], pts[i], pts[i + 1], f(pts[0]), f(pts[i]), f(pts[i + 1])); return;
+    }
+    for (let i = 1; i + 1 < pts.length; i++) tri(m, pts[0], pts[i], pts[i + 1], col);
+  }
+  const himmel = (c, t) => [c[0] * (0.7 + t * 0.9) + t * t * 0.035, c[1] * (0.7 + t * 0.9) + t * t * 0.045, c[2] * (0.7 + t * 0.9) + t * t * 0.055];
   K.tri = tri; K.quad = quad; K.poly = poly;
-  K.fq = (m, F, u0, u1, v0, v1, w, col) => quad(m, F.P(u0, v0, w), F.P(u1, v0, w), F.P(u1, v1, w), F.P(u0, v1, w), col);
+  K.fq = (m, F, u0, u1, v0, v1, w, col) => {
+    m = dunkel(m); quad(m, F.P(u0, v0, w), F.P(u1, v0, w), F.P(u1, v1, w), F.P(u0, v1, w), K.hi && m === "glass" ? himmel(col, 0) : col, K.hi && m === "glass" ? himmel(col, 1) : undefined);
+    if (K.hi && (m === "warm" || m === "warm2") && u1 - u0 > 0.42 && v1 - v0 > 0.24) innen(F, u0, u1, v0, v1, w);
+  };
+  /* Auf Hoch sieht man hinter hellen Fenstern etwas: Jalousie, Möbel, Personen als Schattenriss (eigener Zufall, damit die Form gleich bleibt) */
+  const RI = rng(hash(o.seed | 0, 90210)), DUNK = [0.05, 0.036, 0.02];
+  function innen(F, u0, u1, v0, v1, w) {
+    const b = u1 - u0, h = v1 - v0, k = RI(), z = w + 0.004 + K.eps * 0.12, q = (a, c, d, e, f) => quad("tech", F.P(u0 + b * a, v0 + h * d, z), F.P(u0 + b * c, v0 + h * d, z), F.P(u0 + b * c, v0 + h * e, z), F.P(u0 + b * a, v0 + h * e, z), f || DUNK);
+    if (k < 0.34) { const n = Math.max(2, Math.min(9, Math.round(h / 0.13))), t = Math.ceil(n * (0.3 + RI() * 0.6)); for (let i = 0; i < t; i++) q(0, 1, 1 - (i + 0.62) / n, 1 - i / n, [0.13, 0.1, 0.066]); }
+    else if (k < 0.62) { let a = RI() * 0.2; while (a < 0.9) { const c = Math.min(1, a + 0.1 + RI() * 0.25); q(a, c, 0, 0.16 + RI() * 0.36); a = c + 0.06 + RI() * 0.3; } }
+    else if (k < 0.8) { const a = 0.12 + RI() * 0.6, s = Math.min(0.24, 0.42 / b); q(a, a + s, 0, 0.62); q(a + s * 0.27, a + s * 0.73, 0.62, 0.86); }
+    else { const n = Math.max(2, Math.round(b / 0.7)); for (let i = 1; i < n; i++) q(i / n - 0.02 / b, i / n + 0.02 / b, 0, 1); }
+  }
+
+  /* Blattwerk auf Hoch: viele kleine Blätter auf einem dunklen Kern statt glatter Ballen. n Blätter, Blattgröße g */
+  K.laub = (c, rx, ry, rz, n, g, col, R) => {
+    K.kugel("org", c, rx * 0.68, ry * 0.62, rz * 0.68, sh(col, 0.3), 0, sh(col, 0.62));
+    for (let i = 0; i < n; i++) {
+      const y = 1 - 1.7 * (i + 0.5) / n, r = Math.sqrt(Math.max(0, 1 - y * y)), a = i * 2.39996 + R() * 0.5, N = [Math.cos(a) * r, y, Math.sin(a) * r], k = 0.7 + R() * 0.42, p = [c[0] + N[0] * rx * k, c[1] + N[1] * ry * k, c[2] + N[2] * rz * k];
+      const D = norm([N[0] + (R() - 0.5) * 1.1, N[1] * 0.7 + 0.35 + (R() - 0.5) * 0.8, N[2] + (R() - 0.5) * 1.1]), X = norm(cross(D, Math.abs(D[1]) > 0.9 ? [1, 0, 0] : UP)), Y = cross(D, X), w = R() * 6.28, U = add(mul(X, Math.cos(w)), mul(Y, Math.sin(w))), V = add(mul(X, -Math.sin(w)), mul(Y, Math.cos(w))), l = g * (0.75 + R() * 0.6), h = (0.62 + 0.3 * y + R() * 0.34), q = sh(col, h), e = l * 0.42;
+      quad("org", add(p, mul(U, -l)), add(p, mul(V, -e)), add(p, mul(U, l)), add(p, mul(V, e)), q, sh(q, 1.18));
+    }
+  };
+  /* Offene Tür auf Hoch: Blick in einen Laden mit Decke, Regalen, Tresen und Leuten statt einer leeren hellen Fläche. eigener Zufall */
+  K.laden = (F, u0, u1, h, w) => {
+    const b = u1 - u0, z = K.eps * 0.12 + 0.004, q = (a, c, d, e, l, f) => { const g = w + z * (l || 1); quad("tech", F.P(u0 + b * a, h * d, g), F.P(u0 + b * c, h * d, g), F.P(u0 + b * c, h * e, g), F.P(u0 + b * a, h * e, g), f); }, W = [0.2, 0.125, 0.07], X = [0.11, 0.07, 0.04], ware = [[0.16, 0.05, 0.03], [0.04, 0.08, 0.09], [0.2, 0.16, 0.1], [0.06, 0.07, 0.04], [0.1, 0.04, 0.06]];
+    q(0.02, 0.98, 0, 0.16, 1, [0.16, 0.1, 0.055]); q(0.02, 0.2, 0.16, 0.8, 1, W); q(0.8, 0.98, 0.16, 0.8, 1, W);   /* Boden und Seitenwände, dazwischen leuchtet die Rückwand */
+    const s = RI() < 0.5, a = s ? 0.24 : 0.52, c = a + 0.24, m = 4; for (let i = 0; i < m; i++) { const y = 0.24 + i * 0.14; q(a, c, y, y + 0.014, 2, X); let x = a + 0.01; while (x < c - 0.03) { const l = 0.025 + RI() * 0.05; if (RI() < 0.82) q(x, Math.min(c, x + l), y + 0.014, y + 0.05 + RI() * 0.06, 2, ware[Math.floor(RI() * 5)]); x += l + 0.008; } } q(a - 0.012, a, 0.16, 0.8, 2, X); q(c, c + 0.012, 0.16, 0.8, 2, X);
+    const t = s ? 0.54 : 0.2; q(t, t + 0.3, 0.1, 0.36, 3, X); q(t - 0.015, t + 0.315, 0.36, 0.385, 3, [0.3, 0.2, 0.12]); q(t + 0.05, t + 0.12, 0.385, 0.45, 3, ware[1]);
+    const n = RI() < 0.75 ? 1 : 0, g = t + 0.12 + RI() * 0.1, r = Math.min(0.13, 0.46 / b), y = Math.min(0.72, 1.72 / h); if (n) { q(g - r * 0.5, g + r * 0.5, 0.385, y - 0.09, 2, DUNK); q(g - r * 0.22, g + r * 0.22, y - 0.08, y, 2, DUNK); q(g - r * 0.16, g + r * 0.16, y - 0.1, y - 0.07, 2, DUNK); }
+    [0.3, 0.6].forEach((u) => { q(u + 0.045, u + 0.055, 0.8, 0.98, 2, X); q(u, u + 0.1, 0.785, 0.8, 2, X); });
+  };
+
+  /* offenes Tor auf Hoch: Blick in eine Lagerhalle mit Trägern, Regalen und Kisten */
+  K.lager = (F, u0, u1, h, w) => {
+    const b = u1 - u0, z = K.eps * 0.12 + 0.004, X = [0.1, 0.066, 0.04], q = (a, c, d, e, l, f) => { const g = w + z * l; a = clamp(a, 0, 1); c = clamp(c, 0, 1); quad("tech", F.P(u0 + b * a, h * d, g), F.P(u0 + b * c, h * d, g), F.P(u0 + b * c, h * e, g), F.P(u0 + b * a, h * e, g), f); }, K2 = [[0.2, 0.09, 0.035], [0.09, 0.075, 0.05], [0.15, 0.13, 0.1], [0.05, 0.075, 0.08], [0.17, 0.05, 0.03]];
+    q(0, 1, 0, 0.07, 1, [0.15, 0.1, 0.06]); const n = Math.max(3, Math.min(9, Math.round(b / 1.5))), m = Math.max(2, Math.min(6, Math.round(h / 1.3)));
+    for (let i = 0; i < n; i++) { if (RI() < 0.22) continue; const a = (i + 0.06) / n, c = (i + 0.94) / n, o = 0.42 + RI() * 0.36; q(a, a + 0.05 / n, 0.07, o, 2, X); q(c - 0.05 / n, c, 0.07, o, 2, X); for (let j = 0; j < m; j++) { const y = 0.07 + (o - 0.07) * j / m, l = (o - 0.07) / m; q(a, c, y, y + l * 0.1, 2, X); let x = a + 0.08 / n; while (x < c - 0.2 / n) { const e = (0.16 + RI() * 0.26) / n; if (RI() < 0.8) q(x, Math.min(c - 0.06 / n, x + e), y + l * 0.1, y + l * (0.4 + RI() * 0.45), 1, K2[Math.floor(RI() * 5)]); x += e + 0.03 / n; } } }
+    q(0.02, 0.98, 0.86, 0.885, 2, X); const t = Math.max(4, n * 2); for (let i = 0; i < t; i++) { const a = (i + 0.5) / t; q(a - 0.004, a + 0.004, 0.8, 0.86, 2, X); if (i % 2) q(a - 0.03, a + 0.03, 0.785, 0.8, 2, X); }
+  };
 
   /* ---------- LOD-Hülle (siehe lod.js) ---------- */
   K.lf = (pts, n, c, e) => { L.push(Object.assign({ k: "f", pts: pts, n: n, c: c }, e)); };
@@ -68,6 +141,13 @@ export function makeKit(o) {
     quad(m, p(0, 1, 1), p(1, 1, 1), p(1, 1, 0), p(0, 1, 0), col); if (unten !== false && y0 > 0.02) quad(m, p(0, 0, 0), p(1, 0, 0), p(1, 0, 1), p(0, 0, 1), sh(col, 0.75));
   };
   /* Kasten an einer Fassade, vorne um b schmaler (abgeschrägte Kanten); ohne Rückseite */
+  /* Feine Teile (Detailgrad Hoch): Leiste nur mit sichtbaren Flächen, Schraube als flache Pyramide */
+  K.leiste = (m, F, u0, u1, v0, v1, w0, w1, col) => {
+    const q = (u, v, w) => F.P(u, v, w), d = sh(col, 0.72); K.quad(m, q(u0, v0, w1), q(u1, v0, w1), q(u1, v1, w1), q(u0, v1, w1), col);
+    if (u1 - u0 > v1 - v0) { K.quad(m, q(u0, v1, w1), q(u1, v1, w1), q(u1, v1, w0), q(u0, v1, w0), sh(col, 1.12)); K.quad(m, q(u0, v0, w0), q(u1, v0, w0), q(u1, v0, w1), q(u0, v0, w1), d); }
+    else { K.quad(m, q(u1, v0, w1), q(u1, v0, w0), q(u1, v1, w0), q(u1, v1, w1), d); K.quad(m, q(u0, v0, w0), q(u0, v0, w1), q(u0, v1, w1), q(u0, v1, w0), d); }
+  };
+  K.niet = (m, F, u, v, r, w, h, col) => { const a = F.P(u, v, w + h), P = [F.P(u - r, v - r, w), F.P(u + r, v - r, w), F.P(u + r, v + r, w), F.P(u - r, v + r, w)]; for (let i = 0; i < 4; i++) K.poly(m, [P[i], P[(i + 1) % 4], a], sh(col, i === 2 ? 1.1 : i ? 0.9 : 0.75)); };
   K.fbox = (m, F, u0, u1, v0, v1, w0, w1, col, b, hinten) => {
     b = b || 0; const a = [F.P(u0, v0, w0), F.P(u1, v0, w0), F.P(u1, v1, w0), F.P(u0, v1, w0)], q = [F.P(u0 + b, v0 + b, w1), F.P(u1 - b, v0 + b, w1), F.P(u1 - b, v1 - b, w1), F.P(u0 + b, v1 - b, w1)];
     quad(m, q[0], q[1], q[2], q[3], col); quad(m, a[0], a[1], q[1], q[0], sh(col, 0.82)); quad(m, a[1], a[2], q[2], q[1], sh(col, 0.95)); quad(m, a[2], a[3], q[3], q[2], sh(col, 1.05)); quad(m, a[3], a[0], q[0], q[3], sh(col, 0.95));
@@ -82,7 +162,7 @@ export function makeKit(o) {
 
   /* ---------- Drehkörper um eine beliebige Achse: prof = [[Lage auf der Achse, Radius, Farbfaktor?], …], e.kant = flache Flächen (n = 8 → achteckig) ---------- */
   K.lathe = (m, O, ax, n, prof, col, e) => {
-    e = e || {}; const senk = ax[1] > 0.999, X = senk ? [0, 0, 1] : norm(cross(Math.abs(ax[1]) > 0.9 ? [1, 0, 0] : UP, ax)), Z = senk ? [1, 0, 0] : cross(ax, X), sx = e.sx || 1, sz = e.sz || 1, T = N(m).T;
+    e = e || {}; if (K.hi && !e.kant && n >= 8) n = Math.round(n * 1.5); const senk = ax[1] > 0.999, X = senk ? [0, 0, 1] : norm(cross(Math.abs(ax[1]) > 0.9 ? [1, 0, 0] : UP, ax)), Z = senk ? [1, 0, 0] : cross(ax, X), sx = e.sx || 1, sz = e.sz || 1, T = N(m).T;
     const kant = e.kant, a0 = e.a0 || (kant ? -Math.PI / n : 0), a1 = e.a1 != null ? e.a1 : a0 + TAU, rund = e.a1 == null, dir = [];
     for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n, c = Math.cos(a), s = Math.sin(a); dir.push({ p: add(mul(X, c * sz), mul(Z, s * sx)), n: norm(add(mul(X, c / sz), mul(Z, s / sx))) }); }
     const pt = (q, i) => add(add(O, mul(ax, q[0])), mul(dir[i].p, q[1]));
@@ -105,7 +185,7 @@ export function makeKit(o) {
   K.cyl = (m, a, b, r, n, col, r2) => { const d = sub(b, a), l = len(d); if (l < 1e-4) return; K.lathe(m, a, mul(d, 1 / l), n, [[0, r], [l, r2 == null ? r : r2]], col, { cap: true, cap0: true }); };
   /* Rohr entlang einer Linie, Knicke werden gerundet */
   K.rohr = (m, pts, r, n, col) => {
-    const out = [pts[0]], NB = K.lo ? 2 : 3; for (let i = 1; i < pts.length - 1; i++) { const a = pts[i - 1], b = pts[i], c = pts[i + 1], l1 = len(sub(b, a)), l2 = len(sub(c, b)), e = Math.min(r * 2.2, l1 * 0.48, l2 * 0.48), p = lerp3(b, a, e / l1), q = lerp3(b, c, e / l2); for (let j = 0; j <= NB; j++) { const t = j / NB; out.push(add(add(mul(p, (1 - t) * (1 - t)), mul(b, 2 * t * (1 - t))), mul(q, t * t))); } } out.push(pts[pts.length - 1]);
+    if (K.hi) n = Math.round(n * 1.4); const out = [pts[0]], NB = K.lo ? 2 : K.hi ? 5 : 3; for (let i = 1; i < pts.length - 1; i++) { const a = pts[i - 1], b = pts[i], c = pts[i + 1], l1 = len(sub(b, a)), l2 = len(sub(c, b)), e = Math.min(r * 2.2, l1 * 0.48, l2 * 0.48), p = lerp3(b, a, e / l1), q = lerp3(b, c, e / l2); for (let j = 0; j <= NB; j++) { const t = j / NB; out.push(add(add(mul(p, (1 - t) * (1 - t)), mul(b, 2 * t * (1 - t))), mul(q, t * t))); } } out.push(pts[pts.length - 1]);
     let u = null; const R = [], P = out.filter((p, i) => !i || len(sub(p, out[i - 1])) > 1e-4);
     P.forEach((p, i) => { const t = norm(sub(P[Math.min(i + 1, P.length - 1)], P[Math.max(i - 1, 0)])); if (!u) u = norm(cross(t, Math.abs(t[1]) < 0.9 ? UP : [1, 0, 0])); u = norm(sub(u, mul(t, dot(u, t)))); const w = cross(t, u); R.push(Array.from({ length: n + 1 }, (_, k) => { const a = k / n * TAU, d = add(mul(u, Math.cos(a)), mul(w, Math.sin(a))); return { p: add(p, mul(d, r)), n: d }; })); });
     for (let i = 0; i + 1 < R.length; i++) for (let k = 0; k < n; k++) { const a = R[i][k], b = R[i][k + 1], c = R[i + 1][k + 1], d = R[i + 1][k]; tri(m, a.p, b.p, c.p, col, col, col, a.n, b.n, c.n); tri(m, a.p, c.p, d.p, col, col, col, a.n, c.n, d.n); }
@@ -130,7 +210,7 @@ export function makeKit(o) {
     return P;
   }
   K.hull = (m, r, prof, col, e) => {
-    e = e || {}; const seg = e.seg || 1, cut = e.cut == null ? 0.6 : e.cut, y0 = prof[0][0], dirt = e.dirt === false ? 0 : (y0 < 0.3 ? 0.5 : 0.25) * (0.35 + 0.65 * K.wear);
+    e = e || {}; const seg = K.hi && e.seg > 1 ? Math.round(e.seg * 1.6) : e.seg || 1, cut = e.cut == null ? 0.6 : e.cut, y0 = prof[0][0], dirt = e.dirt === false ? 0 : (y0 < 0.3 ? 0.5 : 0.25) * (0.35 + 0.65 * K.wear);
     const PR = []; prof.forEach((q, i) => { PR.push(q); const n = prof[i + 1]; if (dirt && n && n[0] - q[0] > 3 && q[0] - y0 < 2.2) PR.push([q[0] + 1.4, mitt(q[1], n[1], 1.4 / (n[0] - q[0])), q[2]]); });
     const cAt = (q) => { const k = dirt * Math.exp(-Math.max(0, q[0] - y0) / 1.1); return sh(lerp3(col, C.dust, k * 0.75), (q[2] || 1) * (1 - k * 0.28)); };
     const RG = PR.map((q) => ring(r, q[1], cut, seg)), n = RG[0].length;
@@ -143,7 +223,7 @@ export function makeKit(o) {
       }
     }
     const lq = PR[PR.length - 1], lr = RG[RG.length - 1]; if (!e.offen) poly(e.deckM || m, lr.map((q) => [q.x, lq[0], q.z]), e.deckC || cAt(lq));
-    if (y0 > 0.05 && e.boden !== false) poly(m, RG[0].map((q) => [q.x, y0, q.z]).reverse(), sh(col, 0.6));
+    if (e.unten || y0 > 0.05 && e.boden !== false) poly(m, RG[0].map((q) => [q.x, y0, q.z]).reverse(), sh(col, 0.6));
     /* Hauptwand = höchstes Stück */
     let mi = 0, mh = 0; for (let k = 0; k + 1 < prof.length; k++) { const h = prof[k + 1][0] - prof[k][0]; if (h > mh) { mh = h; mi = k; } }
     const cc = Math.max(0, cut), F = [], G = [], gm = [0, 1, 2, 3].map((s) => Math.min(...prof.map((q) => ein(q[1], s)))); for (let s = 0; s < 4; s++) { F.push(K.flaeche(r, cc, prof[mi], prof[mi + 1] || prof[mi], s)); const g = K.flaeche(r, cc, [y0, gm], [y0 + mh, gm], s); G.push(g); }
@@ -191,15 +271,29 @@ export function makeKit(o) {
     if (e.enden !== false) { const A = prof.map((q) => P(q, z1)), B = prof.map((q) => P(q, z0)).reverse(); poly(m, A, col); poly(m, B, col); if (e.lod) { K.lf(A, [0, 0, 1], sh(col, 0.76), { wand: true, nah0: e.vor || 1.35 }); K.lf(B, [0, 0, -1], sh(col, 0.76), { wand: true, nah0: e.vor || 1.35 }); } }
   };
 
-  /* ---------- Fertige Teile für Ansicht und GLB ---------- */
-  K.fertig = () => {
-    const parts = []; Object.keys(MAT).forEach((k) => {
-      const g = M[k]; if (!g || !g.n) return; const d = MAT[k], p = { name: d.name, mesh: g.out(), rough: d.rough, metal: d.metal || 0 };
-      if (d.tex) p.tex = d.tex === "hull" ? hullTex(o.wear, o.texSize) : slabTex(o.wear, o.texSize);
-      if (d.licht) p.emissive = C[d.licht].map((v) => v * o.glow * 0.85);
-      if (d.alpha) p.alpha = d.alpha; parts.push(p);
-    });
-    return { parts: parts, meta: { lod: { tief: 0.3, L: L } } };
+  /* ---------- Gruppen (seit v0.34) ---------- alles, was fn baut, danach um Y drehen und verschieben. K.welt(p) = Punkt außerhalb aller Gruppen */
+  K.gruppe = (G, fn) => {
+    const n0 = {}; Object.keys(M).forEach((k) => { n0[k] = M[k].n; }); const l0 = L.length; K.GR.push(G); let r; try { r = fn(); } finally { K.GR.pop(); }
+    Object.keys(M).forEach((k) => { const g = M[k], P = g.pos, N = g.nor; for (let i = (n0[k] || 0) * 3; i < g.n * 3; i += 3) { const x = P[i], z = P[i + 2], a = N[i], b = N[i + 2]; P[i] = G.x + x * G.c + z * G.s; P[i + 1] += G.y; P[i + 2] = G.z - x * G.s + z * G.c; N[i] = a * G.c + b * G.s; N[i + 2] = -a * G.s + b * G.c; } });
+    for (let i = l0; i < L.length; i++) lodLage(L[i], G); return r;
   };
+  K.welt = (p) => { for (let i = K.GR.length - 1; i >= 0; i--) p = hin(K.GR[i], p); return p; };
+  K.stand = () => Object.keys(M).reduce((a, k) => a + M[k].n / 3, 0);
+
+  /* ---------- Fertige Teile für Ansicht und GLB ---------- */
+  K.daten = () => { const D = {}; Object.keys(M).forEach((k) => { const g = M[k]; if (g.n) D[k] = { n: g.n, pos: new Float32Array(g.pos), nor: new Float32Array(g.nor), col: new Float32Array(g.col), uv: g.uv ? new Float32Array(g.uv) : null }; }); return { D: D, L: L }; };
+  K.fertig = () => { const q = K.daten(); return { parts: fertigeTeile(q.D, o), meta: { lod: { tief: 0.3, L: L } } }; };
   return K;
+}
+
+/* Einzelne Sitzschalen auf einem Tribünensegment i (Detailgrad Hoch, seit v0.34): pt(i, Abstand, Höhe) gibt den Weltpunkt */
+export function sitze(K, pt, i, o, y, m, c) {
+  const a = pt(i, o, y), b = pt(i + 1, o, y), n = Math.max(1, Math.min(4, Math.round(Math.hypot(b[0] - a[0], b[2] - a[2]) / 0.62)));
+  for (let k = 0; k < n; k++) {
+    const u = i + (k + 0.08) / n, v = i + (k + 0.92) / n, A = (s, w, h) => pt(s ? v : u, w, y + h), d = c.map((q) => q * 0.7);
+    K.quad("tech", A(0, o - 0.1 - m, 0.34), A(1, o - 0.1 - m, 0.34), A(1, o - 0.1 - m, 0.22), A(0, o - 0.1 - m, 0.22), d);   /* Kante der Sitzfläche */
+    K.quad("tech", A(0, o - 0.1, 0.03), A(1, o - 0.1, 0.03), A(1, o - 0.1 - m, 0.34), A(0, o - 0.1 - m, 0.34), c);
+    K.quad("tech", A(1, o - 0.45, 0.03), A(0, o - 0.45, 0.03), A(0, o - 0.42, 0.42), A(1, o - 0.42, 0.42), c);
+    K.quad("tech", A(0, o - 0.42, 0.42), A(0, o - 0.47, 0.42), A(1, o - 0.47, 0.42), A(1, o - 0.42, 0.42), d);
+  }
 }

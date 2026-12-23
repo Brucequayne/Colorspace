@@ -3,12 +3,13 @@
 import { L2 } from "ac/core.js";
 import { bauteile } from "ac/scifi/crossaint/bauteile.js";
 import { typen } from "ac/scifi/crossaint/typen.js";
+import { stil } from "ac/scifi/crossaint/stil.js";   /* Zuordnung für den Baukasten (seit v0.34) */
 
 const pal = (id, de, en, c) => ({ id: id, l: L2(de, en), c: c });
 export const crossaint = {
   id: "crossaint", name: L2("Y2K Crossaint", "Y2K Crossaint"),
   desc: L2("Weltstadt der 2000er: geschachtelte Bogenschalen, Pylone mit runder Schulter, Untertassen-Kuppeln, Nadeln und dicht belegte Dächer.", "World city of the 2000s: nested arch shells, pylons with round shoulders, saucer domes, spires and densely packed roofs."),
-  typen: typen, bauteile: bauteile,
+  typen: typen, bauteile: bauteile, stil: stil,
   /* hull = Schalen, hull2 = Rippen und zweite Schale, roof = Kuppeln, metal = Fensterränder und Tore, glow = Lichtlinien */
   paletten: [
     pal("hauptstadt", "Hauptstadt", "Capital", { hull: "#f3eee2", hull2: "#dccfb8", acc: "#9a5a3a", tech: "#3f4854", metal: "#cfcabd", roof: "#a9b5b0", ground: "#c9c1b0", dust: "#a08a68", mark: "#4a4640", glass: "#1f3248", plant: "#6f8a58", water: "#4c8fb8", warm: "#ffd58c", glow: "#7fd4ff", neon: "#ff6aa8" }),

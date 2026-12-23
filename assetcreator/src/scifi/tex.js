@@ -35,9 +35,11 @@ function blot(W, r, n, col, al, big) {
   }
 }
 
+/* Ist die Hüllen-Textur schon fertig gezeichnet? (Vorschau beim Ziehen nimmt sonst die schnelle) */
+export const hullDa = (wear, size, fein) => CACHE.has("h" + Math.round(wear * 10) / 10 + "|" + size + (fein ? "|f" : ""));
 /* Hüllenplatten: unregelmäßige Platten mit Fugen, Klappen, Schlitzen, Nieten, Laufspuren. wear 0 … 1 = Verschmutzung */
-export function hullTex(wear, size) {
-  wear = Math.round(wear * 10) / 10; const key = "h" + wear + "|" + size; if (CACHE.has(key)) return CACHE.get(key);
+export function hullTex(wear, size, fein) {   /* fein (v0.34, Detailgrad Hoch): zusätzliche dünne Teilfugen, Schraubenreihen, kleine Klappen, feine Kratzer. Eigener Zufallsstrom, ohne fein bleibt das Bild gleich */
+  wear = Math.round(wear * 10) / 10; const key = "h" + wear + "|" + size + (fein ? "|f" : ""); if (CACHE.has(key)) return CACHE.get(key);
   const T = TILE.hull, cv = mk(size), hc = mk(size), A = wrapper(cv, T), H = wrapper(hc, T), r = rng(7741), px = T / size; A.cT = T;
   A.rect(0, 0, T, T, "#e9e7e3"); H.rect(0, 0, T, T, "rgb(150,150,150)");
   const seam = Math.max(px * 1.6, 0.022), P = [];
@@ -68,9 +70,26 @@ export function hullTex(wear, size) {
     }
     if (r() < 0.12) for (let x = q[0] + 0.12; x < q[0] + w - 0.06; x += 0.42) { A.rect(x, q[1] + 0.07, 0.03, 0.03, "rgba(50,46,42,0.4)"); H.rect(x, q[1] + 0.07, 0.035, 0.035, "rgb(205,205,205)"); }
   });
+  if (fein) {
+    const q0 = rng(90417), d = Math.max(px * 1.05, 0.011), niet = (x, y, k) => { A.rect(x - 0.013, y - 0.013, 0.026, 0.026, "rgba(46,42,38," + (k || 0.42) + ")"); H.rect(x - 0.016, y - 0.016, 0.032, 0.032, "rgb(212,212,212)"); };
+    const fuge = (x, y, w, h) => { A.rect(x, y, w, h, "rgba(48,44,40,0.30)"); H.rect(x, y, w, h, "rgb(96,96,96)"); };
+    P.forEach((p) => {
+      const [x, y, w, h] = p, k = q0(), nu = Math.max(1, Math.round(w / (0.9 + q0() * 0.7))), nv = Math.max(1, Math.round(h / (0.8 + q0() * 0.8)));
+      for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {   /* Unterplatten: jede einen Hauch anders */
+        const a = x + w * i / nu, b = y + h * j / nv, e = w / nu, f = h / nv, z = q0();
+        A.rect(a, b, e, f, z < 0.5 ? "rgba(70,64,58," + (z * 0.075).toFixed(3) + ")" : "rgba(255,253,248," + ((z - 0.5) * 0.13).toFixed(3) + ")");
+        if (q0() < 0.16) { const m = 0.1 + q0() * 0.1; fuge(a + m, b + m, e - 2 * m, d); fuge(a + m, b + f - m, e - 2 * m, d); fuge(a + m, b + m, d, f - 2 * m); fuge(a + e - m, b + m, d, f - 2 * m); [[m, m], [e - m, m], [m, f - m], [e - m, f - m]].forEach((g) => niet(a + g[0] + (g[0] > m ? -0.05 : 0.05), b + g[1] + (g[1] > m ? -0.05 : 0.05), 0.5)); }
+        else if (q0() < 0.09) { const n = 5 + Math.floor(q0() * 5), l = Math.min(e * 0.5, 0.34); for (let t = 0; t < n; t++) { A.rect(a + e * 0.25, b + f * 0.3 + t * 0.045, l, 0.018, "rgba(26,24,22,0.66)"); H.rect(a + e * 0.25, b + f * 0.3 + t * 0.045, l, 0.018, "rgb(66,66,66)"); } }
+      }
+      for (let i = 1; i < nu; i++) fuge(x + w * i / nu, y, d, h); for (let j = 1; j < nv; j++) fuge(x, y + h * j / nv, w, d);
+      const s2 = 0.16 + Math.round(k * 2) * 0.05; if (k < 0.72) for (let a = x + 0.09; a < x + w - 0.04; a += s2) { niet(a, y + 0.055); if (k < 0.4) niet(a, y + h - 0.045); }
+      if (k > 0.3 && k < 0.8) for (let b = y + 0.12; b < y + h - 0.05; b += s2) niet(x + 0.055, b, 0.36);
+      for (let i = 0; i < 5; i++) { const a = x + q0() * w, b = y + q0() * h, l = 0.05 + q0() * 0.4; A.rect(a, b, q0() < 0.5 ? l : 0.008, q0() < 0.5 ? 0.008 : l * 0.5, q0() < 0.5 ? "rgba(255,255,255,0.22)" : "rgba(60,54,48,0.20)"); }
+    });
+  }
   /* Verwitterung: Laufspuren unter den Fugen, Flecken, Abplatzer */
   if (wear > 0) {
-    const n = Math.round(170 * wear);
+    const n = Math.round((fein ? 300 : 170) * wear);
     for (let i = 0; i < n; i++) {
       const q = P[Math.floor(r() * P.length)], w = 0.05 + r() * 0.4, x = q[0] + r() * q[2], l = 0.6 + r() * 3.4, al = (0.04 + r() * 0.12) * (0.5 + wear * 0.7), c = r() < 0.6 ? "72,60,48" : "50,48,46";
       A.rep(x, q[1], w, l, (a, b, e, f) => { const g = A.c.createLinearGradient(0, b, 0, b + f); g.addColorStop(0, "rgba(" + c + "," + al + ")"); g.addColorStop(1, "rgba(" + c + ",0)"); A.c.fillStyle = g; A.c.fillRect(a, b, e, f); });

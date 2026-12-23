@@ -21,7 +21,7 @@ addTexts({
   soon: L2("Kommt bald", "Coming soon"), start: L2("Starten", "Start"), last: L2("Zuletzt: {n}", "Last: {n}"), unnamed: L2("ohne Namen", "unnamed"),
   menu: L2("Menü", "Menu"), exit: L2("Color Space", "Color Space"),
   intro: L2("Baue eigene 3D-Assets mit Reglern und exportiere sie als GLB für Blender, Godot, Unity oder Unreal. Wähle einen Creator.", "Build your own 3D assets with sliders and export them as GLB for Blender, Godot, Unity or Unreal. Pick a creator."),
-  foot: L2("Alles bleibt auf deinem Gerät. Jeder Creator speichert seinen Stand automatisch im Browser.", "Everything stays on your device. Each creator saves its state automatically in the browser."),
+  foot: L2("Alles bleibt auf deinem Gerät. Gespeichert wird nur als Datei über „Speichern“.", "Everything stays on your device. Your work is only kept when you save it as a file."),
   vGrid: L2("Raster", "Grid"), vShadow: L2("Schatten", "Shadows"), vWire: L2("Drahtgitter", "Wireframe"), vScale: L2("Maßstab 1,8 m", "Scale 1.8 m"), vFit: L2("Ansicht", "Fit view"),
   tris: L2("Dreiecke", "Triangles"), verts: L2("Punkte", "Vertices"), nosave: L2("Speichern im Browser nicht möglich", "Cannot save in the browser"),
   badFile: L2("Das ist keine Asset-Creator-Projektdatei.", "This is not an Asset Creator project file."), badEd: L2("Dieser Editor ist in dieser Version nicht vorhanden: {e}", "This editor is not available in this version: {e}"),
@@ -29,6 +29,7 @@ addTexts({
   lodV0: L2("Ansicht: Original", "View: original"), lodVT: L2("Zeigt das Haus als Original, LOD1 oder LOD2. Jede Änderung am Haus schaltet zurück auf das Original.", "Shows the house as original, LOD1 or LOD2. Any change to the house switches back to the original."),
   exported: L2("GLB exportiert", "GLB exported"), empty: L2("Nichts zu exportieren.", "Nothing to export."),
   hint: L2("Ziehen: drehen · Rechtsklick/Shift: verschieben · Rad: zoomen", "Drag: rotate · right-click/Shift: pan · wheel: zoom"),
+  hintW: L2("Teil anklicken, Pfeile ziehen: Seiten und Höhe · orange Punkte: Schrägen · gelb: verschieben · lila: drehen", "Click a part, drag arrows: sides and height · orange dots: slopes · yellow: move · purple: rotate"),
   hintH: L2("Pfeile ziehen: Größe ändern", "Drag arrows: change size"),
   vHandles: L2("Pfeile", "Arrows"), seedNew: L2("Neuer Seed", "New seed"),
   upTitle: L2("Eigene Vorlagen", "Your presets"), upNew: L2("＋ Aktuelle Einstellungen als Vorlage", "＋ Save current settings as preset"),
@@ -127,6 +128,7 @@ const CSS = `
 .acnk b{display:block;font-size:14px}.acnk span{display:block;font-size:12px;color:var(--c-soft);margin-top:2px}
 .acnk i{display:flex;height:10px;border-radius:5px;overflow:hidden;margin-top:8px}.acnk i em{flex:1}
 .acnr{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:0 0 6px}
+.acnkl{display:flex;gap:4px;margin:0 0 6px}.acnkl button{flex:1;border:1px solid var(--c-line);background:var(--c-card);border-radius:10px;padding:7px 8px;font-size:12.5px;line-height:1.25;cursor:pointer;color:var(--c-soft)}.acnkl button:hover{border-color:var(--c-acc);color:var(--c-ink)}.acnkl button[aria-pressed=true]{border-color:var(--c-acc);box-shadow:inset 0 0 0 1px var(--c-acc);color:var(--c-ink);font-weight:600}
 .acnr button{display:flex;flex-direction:column;align-items:center;gap:4px;background:var(--c-card);border:1px solid var(--c-line);border-radius:12px;padding:8px 4px;font-size:12px;line-height:1.2;cursor:pointer;min-width:0}
 .acnr button:hover{border-color:var(--c-acc)}.acnr svg{width:28px;height:28px;color:var(--c-acc)}
 .acnr button[aria-pressed=true]{background:var(--c-acc);border-color:var(--c-acc);color:var(--c-accink);--c-card:var(--c-acc)}.acnr button[aria-pressed=true] svg{color:var(--c-accink)}
@@ -168,18 +170,18 @@ function shell() {
     '<div class="ac-main"><aside class="ac-side"><div class="acp"><input type="text" id="ac-name" maxlength="60" aria-label="' + t("pname") + '" placeholder="' + t("pname") + '">' +
     '<button type="button" class="acb" data-act="undo" id="ac-undo" title="Ctrl+Z">↶ ' + t("undo") + '</button><button type="button" class="acb" data-act="redo" id="ac-redo" title="Ctrl+Y">↷ ' + t("redo") + '</button><button type="button" class="acb" data-act="new">' + t("nw") + '</button>' +
     '<button type="button" class="acb" data-act="psave" title="' + t("psaveT") + '">' + t("psave") + '</button><button type="button" class="acb" data-act="pload" title="' + t("ploadT") + '">' + t("pload") + '</button><input type="file" id="ac-file" accept=".json,application/json" hidden></div>' +
-    '<div id="ac-nav" hidden></div>' +
     '<div class="actabs" id="ac-tabs" role="tablist" hidden></div>' +
+    '<div id="ac-nav" hidden></div>' +
     '<div class="acpal" id="ac-pal" hidden></div>' +
     '<div class="acbox" id="ac-brush" hidden><div class="acl">' + t("brush") + '</div><div class="acch" id="ac-tools"></div><p class="acsm" id="ac-bhint"></p><div class="acch" id="ac-clr"></div></div>' +
     '<div id="ac-pre"><div class="acl">' + t("preset") + '</div><div class="acch" id="ac-presets"></div>' +
     '<div class="acl">' + t("upTitle") + '</div><div class="acch" id="ac-upresets"></div><button type="button" class="acb gh" data-act="upnew" style="padding-left:0">' + t("upNew") + '</button>' +
     '<div class="acupf" id="ac-upform" hidden><input type="text" id="ac-upname" maxlength="40" placeholder="' + t("upName") + '"><button type="button" class="acb pri" data-act="upsave">' + t("upSave") + '</button></div><p class="acsm" id="ac-upinfo" hidden>' + t("upInfo") + '</p></div>' +
-    '<div id="ac-params"></div></aside>' +
+    '<div id="ac-werk" hidden></div><div id="ac-params"></div></aside>' +
     '<section class="ac-view"><div class="ac-stage" id="ac-stage" hidden></div><div class="ac-cv" id="ac-cv"></div><div class="ac-tools">' +
     ["handles", "grid", "shadows", "wire", "scale"].map((k) => '<label class="ac-tg" data-tg="' + k + '"><input type="checkbox" data-opt="' + k + '"' + (k === "grid" || k === "shadows" || k === "handles" ? " checked" : "") + '>' + t({ handles: "vHandles", grid: "vGrid", shadows: "vShadow", wire: "vWire", scale: "vScale" }[k]) + '</label>').join("") +
     '<button type="button" class="acb" data-act="pal" id="ac-palbtn">▦ ' + t("pal") + '</button><button type="button" class="acb" data-act="seed">🎲 ' + t("seedNew") + '</button><button type="button" class="acb" data-act="fit">⌖ ' + t("vFit") + ' (F)</button><span class="ac-views" id="ac-views"></span></div>' +
-    '<div class="ac-stat" id="ac-stat"></div><div class="ac-hint" id="ac-hint">' + t("hint") + '</div><div class="ac-toast" id="ac-toast"></div></section></div></div></div>';
+    '<div class="ac-stat" id="ac-stat"></div><div class="ac-hint" id="ac-hint">' + t("hint") + '</div><div class="acw-bar" id="ac-wbar" hidden></div><div class="ac-toast" id="ac-toast"></div></section></div></div></div>';
 }
 
 function menuHTML() {
@@ -202,13 +204,14 @@ function toast(msg, err) {
 
 /* ---------- Zustand ---------- */
 /* Panel und Mal-Fläche (Stage) zugleich auffrischen */
-function syncUI() { if (panel) panel.sync(V.params); if (V.stage) V.stage.sync(V.params); renderNav(); }
+function syncUI() { if (panel) panel.sync(V.params); if (V.stage) V.stage.sync(V.params); renderNav(); if (V.werk) V.werk.sync(); }
 /* Auswahl über den Reglern (seit v0.3): Editor liefert nav(params) → [{ k, art: seg | karten | raster, l, opts }]. Reiter und Vorlagen können show(params) haben */
 function renderNav() {
-  const box = V.root.querySelector("#ac-nav"), ed = V.ed; if (!box || !ed) return; box.hidden = !ed.nav; if (!ed.nav) { box.innerHTML = ""; return; }
+  const box = V.root.querySelector("#ac-nav"), ed = V.ed; if (!box || !ed) return; box.hidden = !ed.nav || !!(ed.werk && V.tab === ed.werk.tab); if (!ed.nav) { box.innerHTML = ""; return; }
   const knopf = (n, o, cls, inner) => '<button type="button" class="' + cls + '" data-nav="' + n.k + '" data-val="' + esc(o.v) + '" aria-pressed="' + (V.params[n.k] === o.v) + '">' + inner + '</button>';
   const html = ed.nav(V.params).map((n) => (n.l ? '<div class="acl">' + esc(tl(n.l)) + '</div>' : "") + (n.art === "seg" ? '<div class="acnseg">' + n.opts.map((o) => knopf(n, o, "", esc(tl(o.l)))).join("") + '</div>'
     : n.art === "karten" ? n.opts.map((o) => knopf(n, o, "acnk", '<b>' + esc(tl(o.l)) + '</b><span>' + esc(tl(o.d)) + '</span><i>' + o.farben.map((c) => '<em style="background:' + esc(c) + '"></em>').join("") + '</i>')).join("")
+    : n.art === "klein" ? '<div class="acnkl">' + n.opts.map((o) => knopf(n, o, "", esc(tl(o.l)))).join("") + '</div>'
     : '<div class="acnr">' + n.opts.map((o) => knopf(n, o, "", (o.icon || "") + '<span>' + esc(tl(o.l)) + '</span>')).join("") + '</div>') + (n.fuss ? '<p class="acsm">' + esc(tl(n.fuss)) + '</p>' : "")).join("");
   if (V.navHtml !== html || !box.innerHTML) { box.innerHTML = V.navHtml = html; }
   const tabs = tabList(); if (V.tab && tabs.length && !tabs.some((q) => q.id === V.tab)) setTab(tabs[0].id); renderTabs(); renderPresets();
@@ -225,7 +228,7 @@ function commit() {
 }
 function resetHist() { V.hist = [snap()]; V.hi = 0; updUndo(); }
 function updUndo() { V.root.querySelector("#ac-undo").disabled = V.hi <= 0; V.root.querySelector("#ac-redo").disabled = V.hi >= V.hist.length - 1; }
-function goHist(d) { const i = V.hi + d; if (i < 0 || i >= V.hist.length) return; V.hi = i; V.params = JSON.parse(V.hist[i]); syncUI(); updUndo(); updExtras(); schedule(); }
+function goHist(d) { const i = V.hi + d; if (i < 0 || i >= V.hist.length) return; V.hi = i; V.params = JSON.parse(V.hist[i]); syncUI(); werkGriffe(); updUndo(); updExtras(); schedule(); }
 function setParam(k, v) { V.params[k] = v; if (V.ed.refit && V.ed.refit(k)) V.fitNext = true; if (V.ed.onParam && V.ed.onParam(k, V.params)) syncUI(); updBrush(); updExtras(); schedule(); }
 /* Zusatz-Exporte eines Editors (seit v0.15, z. B. Blender-Material) */
 function updExtras() {
@@ -274,10 +277,19 @@ function rebuild(quick) {
 function applyBuild(out, t0, quick) {
   V.parts = out.parts; V.meta = out.meta || null; V.quick = !!quick; vp.setParts(out.parts); lodZurueck();
   if (V.fitNext) { V.fitNext = false; vp.fit(); }
-  vp.setHandles(V.ed.handles ? V.ed.handles(V.params) : []);
+  vp.setHandles(V.ed.handles ? V.ed.handles(V.params) : []); werkBild();
   updBrush(); updExtras(); statLine(out.parts, performance.now() - t0, quick);
   if (out.meta && out.meta.info) { const st = V.root.querySelector("#ac-stat"); if (st) st.innerHTML += " · " + esc(out.meta.info); }
 }
+/* ---------- Bauteile (seit v0.34, Sci-Fi-Baukasten): ed.werk = { create(api), on(params), tab } ---------- */
+const werkAn = () => !!(V && V.werk && vp && V.ed.werk.on(V.params) && !(V.pal && V.pal.on) && !V.lodV);
+function werkBild() { const hi = V.root.querySelector("#ac-hint"); if (hi && V.ed && V.ed.werk) { hi.textContent = werkAn() ? t("hintW") : t("hintH") + " · " + t("hint"); hi.hidden = !V.root.querySelector("#ac-wbar").hidden; } if (!V.werk || !vp) return; if (!werkAn()) { vp.setKlick(null); return; } vp.setKlick((hit, e) => { if (werkAn()) V.werk.klick(hit, e); }); vp.setTeile(V.meta && V.meta.teile, V.werk.wahl()); vp.setGeist(V.werk.setzt() ? V.werk.geist : null); }
+function werkGriffe() { if (!vp || !V.ed || !V.werk) return; { const hi = V.root.querySelector("#ac-hint"); if (hi) hi.hidden = !V.root.querySelector("#ac-wbar").hidden; } vp.setHandles(V.ed.handles && !(V.pal && V.pal.on) ? V.ed.handles(V.params) : []); if (werkAn()) { vp.setWahl(V.werk.wahl()); vp.setGeist(V.werk.setzt() ? V.werk.geist : null); } }
+function werkStart() {
+  werkEnde(); if (!V.ed.werk) return; const side = V.root.querySelector(".ac-side");
+  V.werk = V.ed.werk.create({ box: V.root.querySelector("#ac-werk"), bar: V.root.querySelector("#ac-wbar"), get: () => V.params, commit: commit, neu: schedule, toast: toast, lang: () => AC.lang, tab: () => V.tab, scroll: (y) => { if (y != null) side.scrollTop = y; return side.scrollTop; }, griffe: werkGriffe, zeigeTab: () => { if (V.tab !== V.ed.werk.tab) setTab(V.ed.werk.tab); } }); V.werk.sync();
+}
+function werkEnde() { if (V && V.werk) { V.werk.destroy(); V.werk = null; } }
 /* Seit v0.19 kein Zwischenspeichern mehr: Fortschritt lebt nur im geöffneten Werkzeug, speichern = Projektdatei */
 function saveNow() { /* absichtlich leer */ }
 function autosave() { /* absichtlich leer */ }
@@ -345,6 +357,7 @@ function setTab(id) {
   else renderTools();
   V.root.querySelector(".ac-side").scrollTop = 0;
   applyStage();
+  renderNav(); if (V.werk) V.werk.sync();
   if (V.ed.tabBuild) schedule();   /* Editor zeigt je Reiter etwas anderes (Building: Grundriss-Raster, seit v0.20) */
 }
 
@@ -427,7 +440,7 @@ function arrange(list) {
 }
 function rebuildPalette() {
   const t0 = performance.now(), list = [];
-  for (let i = 0; i < V.pal.n; i++) { try { list.push(V.ed.build(variantParams(i), { quick: true }).parts); } catch (e) { console.error(e); } }
+  for (let i = 0; i < V.pal.n; i++) { try { list.push(V.ed.build(variantParams(i), { quick: true, palette: true }).parts); } catch (e) { console.error(e); } }
   const all = arrange(list); V.parts = null; V.quick = true; vp.setParts(all, true); vp.setHandles([]);
   if (V.fitNext) { V.fitNext = false; vp.fit(); }
   statLine(all, performance.now() - t0, true);
@@ -446,7 +459,7 @@ function renderPal() {
 function togglePal(on) {
   V.pal = palState(); V.pal.on = on == null ? !V.pal.on : on;
   if (V.pal.on && V.tool) setTool(null);
-  renderPal(); renderTools(); schedule(); (V.fitNext = true);
+  renderPal(); renderTools(); werkGriffe(); schedule(); (V.fitNext = true);
 }
 async function exportPack() {
   const n = V.pal.n, files = [], built = [], base = fileBase();
@@ -464,7 +477,7 @@ async function exportPack() {
 /* ---------- Bildschirme ---------- */
 function showMenu() {
   freeWorkers();   /* Rechen-Worker freigeben (v0.27) */
-  closeApp(); closeLeave(); destroyStage();
+  closeApp(); closeLeave(); destroyStage(); werkEnde();
   if (vp) { vp.dispose(); vp = null; }
   /* alles vom Werkzeug freigeben (seit v0.19): nichts läuft im Hintergrund weiter */
   clearTimeout(V.finT); V.pend = false;
@@ -483,7 +496,7 @@ function closeApp() { if (!V.app) return; V.app.unmount(); V.app = null; const e
 function openEditor(id, params, name) {
   const ed = editorById(id); if (!ed) return;
   if (ed.app) { if (vp) { vp.dispose(); vp = null; } openApp(ed); return; }
-  closeApp(); destroyStage();
+  closeApp(); destroyStage(); werkEnde();
   V.root.querySelector("#ac-menu").hidden = true; V.root.querySelector("#ac-edit").hidden = false;
   if (!vp) vp = createViewport(V.root.querySelector("#ac-cv"));
   V.root.querySelectorAll("[data-opt]").forEach((c) => vp.setOpt(c.dataset.opt, c.checked));
@@ -505,7 +518,7 @@ function openEditor(id, params, name) {
   V.root.querySelector("#ac-hint").textContent = ed.handles ? t("hintH") + " · " + t("hint") : t("hint");
   V.root.querySelector("#ac-upform").hidden = true; V.root.querySelector("#ac-upinfo").hidden = true;
   renderUserPresets();
-  V.tool = null; V.lastTool = null; V.meta = null; V.pal = palState(); V.pal.on = false; V.tab = ed.tabs ? ed.tabs[0].id : null; panel.setTab(V.tab, V.params); renderTabs(); renderNav(); renderPal(); renderTools(); vp.setPaint(null); renderViews(); applyStage();
+  V.tool = null; V.lastTool = null; V.meta = null; V.pal = palState(); V.pal.on = false; V.tab = ed.tabs ? ed.tabs[0].id : null; panel.setTab(V.tab, V.params); renderTabs(); renderNav(); renderPal(); renderTools(); vp.setPaint(null); renderViews(); applyStage(); werkStart();
   V.root.querySelector("#ac-palbtn").hidden = !ed.palette;
   updExtras(); resetHist(); schedule(); requestAnimationFrame(() => { if (vp) { vp.resize(); vp.fit(); } });
 }
@@ -565,7 +578,7 @@ async function lodAnsicht() {
     try { const M = exportModell(), L = M && await baueLOD(M.parts, M.lod, { name: "LOD" }); if (!V || !V.ed || V.parts !== quelle) return; if (!L) { toast(t("lodFail"), true); return; } V.lodC = L.stufen; }
     catch (e) { console.error(e); toast(t("lodFail"), true); return; } finally { if (V) V.lodW = false; }
   }
-  V.lodV = n; const P = n ? V.lodC[n - 1].parts : V.parts; vp.setParts(P, true); statLine(P, 0, false); lodKnopf();
+  V.lodV = n; const P = n ? V.lodC[n - 1].parts : V.parts; vp.setParts(P, true); werkBild(); statLine(P, 0, false); lodKnopf();
 }
 function onAct(a) {
   if (a === "menu") requestLeave();
@@ -639,16 +652,17 @@ function onKey(e) {
   if (!V || !V.ed || V.app) return; const tg = e.target, tag = tg && tg.tagName;
   if (tag === "TEXTAREA" || tag === "SELECT" || (tag === "INPUT" && /^(text|number)$/.test(tg.type))) return;
   const k = e.key.toLowerCase();
+  if (V.werk && !(V.pal && V.pal.on) && !(tag === "INPUT" && /^Arrow/.test(e.key)) && V.werk.taste(e)) { e.preventDefault(); return; }
   if ((e.ctrlKey || e.metaKey) && k === "z") { e.preventDefault(); goHist(e.shiftKey ? 1 : -1); }
   else if ((e.ctrlKey || e.metaKey) && k === "y") { e.preventDefault(); goHist(1); }
-  else if (k === "f" && !e.ctrlKey && !e.metaKey && !e.altKey) vp && vp.fit();
+  else if (k === "f" && !e.ctrlKey && !e.metaKey && !e.altKey) { const L = werkAn() ? V.werk.wahl() : [], T = V.meta && V.meta.teile ? V.meta.teile.filter((q) => L.indexOf(q.id) >= 0) : []; if (vp && T.length) { const r = (q) => Math.max(q.w, q.d) / 2; vp.zeige({ x0: Math.min(...T.map((q) => q.x - r(q))), x1: Math.max(...T.map((q) => q.x + r(q))), z0: Math.min(...T.map((q) => q.z - r(q))), z1: Math.max(...T.map((q) => q.z + r(q))), y0: Math.min(...T.map((q) => q.y0)), y1: Math.max(...T.map((q) => q.y1)) }); } else if (vp) vp.fit(); }
   else if (k === "escape" && V.tool) setTool(null);
 }
 
 export function mount(el, lang, stamp) {
   unmount();
   AC.lang = lang === "en" ? "en" : "de"; AC.stamp = stamp || "";
-  const st = document.createElement("style"); st.id = "ac-css"; st.textContent = CSS; document.head.appendChild(st);
+  const st = document.createElement("style"); st.id = "ac-css"; st.textContent = CSS + EDITORS.map((e) => e.css || "").join(""); document.head.appendChild(st);
   el.innerHTML = shell();
   V = { host: el, root: el.querySelector("#ac-root"), style: st, params: null, parts: null, hist: [], hi: 0, pend: false, ed: null, name: "", ov: document.documentElement.style.overflow };
   document.documentElement.style.overflow = "hidden";
@@ -672,7 +686,7 @@ export function mount(el, lang, stamp) {
 export function unmount() {
   if (!V) return;
   closeApp();
-  window.removeEventListener("keydown", onKey); window.removeEventListener("beforeunload", onUnload);
+  werkEnde(); window.removeEventListener("keydown", onKey); window.removeEventListener("beforeunload", onUnload);
   clearTimeout(saveT); clearTimeout(toastT); if (vp) vp.dispose(); vp = null; panel = null;
   if (V.style && V.style.parentNode) V.style.parentNode.removeChild(V.style);
   document.documentElement.style.overflow = V.ov || "";

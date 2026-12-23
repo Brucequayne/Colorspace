@@ -1,5 +1,5 @@
 // ===== core.js · Namensraum, Texte (L2), Zufall, Farben, Editor-Register =====
-export const AC = { lang: "de", VERSION: "0.33", stamp: "" };
+export const AC = { lang: "de", VERSION: "0.34", stamp: "" };
 export function L2(de, en) { return { de: de, en: en }; }
 export function tl(v) { return v && typeof v === "object" ? (v[AC.lang] || v.de) : v; }
 const TX = {};
@@ -37,6 +37,7 @@ export function sanitize(ed, src) {
   if (!src || typeof src !== "object") return o;
   ed.params.forEach((p) => {
     const v = src[p.k]; if (v === undefined) return;
+    if (p.san) { o[p.k] = p.san(v); return; }   /* eigene Prüfung des Editors (seit v0.34, Sci-Fi: Bauteile) */
     if (p.type === "strokes") { if (Array.isArray(v)) o[p.k] = v.filter((q) => q && Array.isArray(q.d) && q.d.length === 3).slice(0, 4000); return; }
     if (p.type === "cells") { if (Array.isArray(v)) o[p.k] = v.filter((q) => Array.isArray(q) && q.length === 2 && isFinite(q[0]) && isFinite(q[1])).map((q) => [Math.round(clamp(+q[0], -40, 40)), Math.round(clamp(+q[1], -40, 40))]).slice(0, 3000); return; }   /* Raster-Zellen (seit v0.20, Grundriss) */
     if (p.type === "points") { if (Array.isArray(v)) o[p.k] = v.filter((q) => Array.isArray(q) && q.length === 3 && q.every((x) => isFinite(+x))).slice(0, p.maxN || 12).map((q) => q.map((x, i) => Math.round(clamp(+x, p.lo[i], p.hi[i]) * 1000) / 1000)); return; }   /* frei setzbare 3D-Punkte (seit v0.26, Tree Creator: Ankerpunkte) */
