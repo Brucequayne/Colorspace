@@ -8,6 +8,7 @@
 //  · Triebwerke: jedes einzeln (1L, 1R, bei vier Triebwerken auch 2L, 2R). Normaler Verschleiß 0,0001 %/s im Leerlauf bis 0,0003 %/s bei 95 % N1 (v0.27: 1/5 von vorher, v0.29.4: nochmal 1/20).
 //    Über 95 % N1 läuft ein Timer: nach 30 s Volllast kommt die Warnung und es gibt 1 % Verschleiß pro Sekunde. Unter 95 % kühlt der Timer wieder ab.
 //    Bei 0 % fällt das Triebwerk aus; ab 30 % lässt die Leistung langsam nach.
+//  · Fahrwerksbeine, Klappen, Luftbremsen (v0.39.4): z.tl = { Schlüssel: { v: Prozent, f: feste Stellung oder null } }, Regeln in ueberlast.js.
 // Werte pro Flugzeug (Name) im Browser gespeichert; Wartung (kostenlos, später mit Economy) setzt alles auf 100 %.
 import { t, addTexts, L2, clamp, lerp, store, KEYS } from "ef/core.js";
 
@@ -56,16 +57,17 @@ export class Zustand {
   constructor(name, namen) {
     this.name = name || "?"; this.namen = namen; const n = namen.length;
     this.fed = 100; this.reif = 100; this.brem = 100; this.tw = new Array(n).fill(100); this.heiss = new Array(n).fill(0);
-    this.letzte = null; this.dirty = false; this.saveT = 0;
+    this.letzte = null; this.dirty = false; this.saveT = 0; this.tl = {};
     let s = null; try { s = (store.get(KEYS.zustand, {}) || {})[this.name]; } catch (e) { s = null; }
     if (s && Array.isArray(s.tw) && s.tw.length === n) { this.fed = clamp(+s.fed, 0, 100); this.reif = clamp(+s.reif, 0, 100); this.brem = clamp(+s.brem, 0, 100); this.tw = s.tw.map((v) => clamp(+v, 0, 100)); }
+    if (s && s.tl && typeof s.tl === "object") Object.keys(s.tl).slice(0, 200).forEach((k) => { const q = s.tl[k]; if (Array.isArray(q) && isFinite(q[0])) this.tl[k] = { v: clamp(+q[0], 0, 100), f: q[1] == null || !isFinite(q[1]) ? null : clamp(+q[1], 0, 1) }; });
     if (![this.fed, this.reif, this.brem].every(isFinite)) { this.fed = this.reif = this.brem = 100; this.tw.fill(100); }
   }
-  wartung() { this.fed = this.reif = this.brem = 100; this.tw.fill(100); this.heiss.fill(0); this.dirty = true; this.speichern(true); }
+  wartung() { this.fed = this.reif = this.brem = 100; this.tw.fill(100); this.heiss.fill(0); Object.keys(this.tl).forEach((k) => { this.tl[k].v = 100; this.tl[k].f = null; }); this.dirty = true; this.speichern(true); }
   speichern(jetzt) {
     if (!jetzt) { if (!this.dirty) return; }
     this.dirty = false;
-    try { const all = store.get(KEYS.zustand, {}) || {}; all[this.name] = { fed: r2(this.fed), reif: r2(this.reif), brem: r2(this.brem), tw: this.tw.map((v) => Math.round(v * 10000) / 10000) }; store.set(KEYS.zustand, all); } catch (e) {}
+    try { const all = store.get(KEYS.zustand, {}) || {}, tl = {}; Object.keys(this.tl).forEach((k) => { const q = this.tl[k]; if (q.v < 100 || q.f != null) tl[k] = q.f != null ? [r2(q.v), q.f] : [r2(q.v)]; }); all[this.name] = { tl: tl, fed: r2(this.fed), reif: r2(this.reif), brem: r2(this.brem), tw: this.tw.map((v) => Math.round(v * 10000) / 10000) }; store.set(KEYS.zustand, all); } catch (e) {}
   }
   // Landung: Sinkrate (m/s), Bodentempo (m/s), Quergeschwindigkeit (m/s), Referenztempo (m/s). Gibt { f, r, absturz } zurück.
   landung(sink, speed, lat, vref) {

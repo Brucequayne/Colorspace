@@ -264,11 +264,22 @@ float clN(vec3 q, vec4 Pp, vec4 O) {
   return clamp((hfF(vec3(pp, O.z), O.w) - 0.5) * 2.4 + 0.5, 0.0, 1.0);
 }
 /* v0.33: Dichte der Wolke an einem Punkt (gleiche Formel wie bei der Sicht, wird für Licht- und Schattenstrahlen mitbenutzt) */
-float clD(vec3 q, vec4 A, vec4 B, vec4 Pp, vec4 O) {
-  float e = 0.05 + A.w * 0.45, thr = 1.0 - B.x, wd = B.y * 0.5 + 0.02;
-  float s = smoothstep(thr - wd, thr + wd, clN(q, Pp, O));
-  float fy = clamp((q.y - A.x) / A.y, 0.0, 1.0), top = mix(1.0, 0.25 + 0.75 * s, B.z);
-  return s * smoothstep(0.0, e, fy) * (1.0 - smoothstep(max(top - e, 0.0), top, fy));
+/* v0.39.4: K = Struktur 0…1. Eine sehr große, weiche Maske teilt den Himmel in ruhige und raue Gegenden (clR = wie rau hier). Raue Gegenden: gefaltete Kanten in zwei Größen, die auch
+   mit der Höhe wechseln (Türme, Fetzen, zerrissene Unterseite) und scharfe Ränder; ruhige Gegenden: weichere Ränder als bisher. K = 0 ergibt genau das Bild bis v0.39.3 */
+float clR = 0.0, clB = 1.0;   /* clB = Helligkeit der Falten im Inneren (dunkle Täler, helle Kuppen) */
+float clD(vec3 q, vec4 A, vec4 B, vec4 Pp, vec4 O, float K) {
+  float e = 0.05 + A.w * 0.45, thr = 1.0 - B.x, wd = B.y * 0.5 + 0.02, n = clN(q, Pp, O), fy = clamp((q.y - A.x) / A.y, 0.0, 1.0), un = 0.0; clR = 0.0; clB = 1.0;
+  if (K > 0.001) {
+    if (n < thr - wd * 1.6 - 0.5 * K) return 0.0;
+    vec2 pp = vec2(q.x * Pp.x + q.z * Pp.y, -q.x * Pp.y + q.z * Pp.x); pp = vec2(pp.x / Pp.w, pp.y) * Pp.z + O.xy;
+    float m = smoothstep(0.34, 0.66, hfV(vec3(pp * 0.17 + 5.3, O.z * 0.3 + 2.7))); clR = K * mix(0.18 + 0.4 * K * K, 1.0, m);
+    vec3 pd = vec3(pp * 3.9, O.z * 1.7 + fy * 0.7); float b = 1.0 - abs(2.0 * hfV(pd) - 1.0);
+    if (O.w > 2.5) b = b * 0.62 + 0.38 * (1.0 - abs(2.0 * hfV(pd * 2.7 + 9.4) - 1.0));
+    b = clamp((b - 0.42) / 0.5, 0.0, 1.0); b = b * b * (3.0 - 2.0 * b);
+    n += (b - 0.55) * 0.6 * clR; un = clR * 0.6 * (1.0 - b); clB = mix(1.0, 0.36 + 0.86 * b, clR); wd *= mix(1.0 + 0.6 * K, 1.0 - 0.5 * K, m);
+  }
+  float s = smoothstep(thr - wd, thr + wd, n), top = mix(1.0, 0.25 + 0.75 * s, B.z);
+  return s * smoothstep(un, un + e, fy) * (1.0 - smoothstep(max(top - e, 0.0), top, fy));
 }
 float clHG(float c, float g) { return (1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * c, 0.0001), 1.5); }
 `;
@@ -294,17 +305,18 @@ void main() {
     vec3 col = vec3(0.0), tA = mix(vec3(1.0), uClSC, X.w), cA = uClC[li * 2] * tA, cB = uClC[li * 2 + 1] * mix(vec3(1.0), tA, 0.4) * mix(1.0, mix(0.35, 1.0, Y.x), self);
     for (int i = 0; i < 28; i++) {
       if (float(i) >= nS || Tr < 0.01) break; float u = (float(i) + cj) / nS, ts = t0 + seg * mix(u, u * u, kr), st = seg / nS * (1.0 - kr + 2.0 * kr * u);
-      vec3 q = uCam + vdir * ts; float dn = clD(q, A, B, Pp, O);
+      vec3 q = uCam + vdir * ts; float dn = clD(q, A, B, Pp, O, Y.z), rau = clR, fal = clB;
       if (dn < 0.002) continue;
       float fy = clamp((q.y - A.x) / A.y, 0.0, 1.0), lit = mix(1.0, smoothstep(0.0, 0.85, fy), B.w);
       if (self > 0.001) {
         float lm = clamp((top - q.y) / max(Ls.y, 0.05), 0.0, 1800.0), ods = 0.0;
-        for (int k = 0; k < 5; k++) { if (float(k) >= lmN) break; ods += clD(q + Ls * (lm * (float(k) + 0.5) / lmN), A, B, Pp, O2); }
+        for (int k = 0; k < 5; k++) { if (float(k) >= lmN) break; ods += clD(q + Ls * (lm * (float(k) + 0.5) / lmN), A, B, Pp, O2, Y.z); }
         ods *= lm / lmN * A.z;
         float en = clamp(exp(-ods) * (1.0 - pwk * exp(-ods * 4.0)) * ph, 0.0, 2.2);
         lit = mix(lit, en, self);
       }
-      vec3 cs = mix(cB, cA, min(lit, 1.0)) * (1.0 + max(lit - 1.0, 0.0) * 0.6);
+      lit *= (1.0 - 0.35 * rau * (1.0 - fy)) * fal;   /* raue Wolken: dunkler Bauch */
+      vec3 cs = mix(cB * (1.0 - 0.4 * rau * rau) * mix(1.0, fal, 0.8), cA, min(lit, 1.0)) * (1.0 + max(lit - 1.0, 0.0) * 0.6);
       float a = 1.0 - exp(-dn * A.z * st); col += Tr * a * cs; Tr *= 1.0 - a;
     }
     float al = (1.0 - Tr) * exp(-(t0 + t1) * 0.5 / max(F.x, 1000.0));
@@ -318,12 +330,12 @@ uniform float uHf, uHfH, uHfFall; uniform vec4 uHfN, uHfP, uHfO;
 void main() {
   bool sk = isSky(vUv); vec3 wp = wPos(vUv), Ls = uClS.xyz; float d = sk ? 1e6 : distance(wp, uCam), cj = bayer(), shN = uClQ.z, sunUp = smoothstep(0.03, 0.2, Ls.y), hell = 1.0;
   if (!sk && shN > 0.5 && sunUp > 0.001) for (int li = 0; li < 2; li++) {
-    vec4 F = uCl[li * 5 + 4], X = uCx[li * 2]; if (F.z < 0.5 || X.x < 0.001) continue;
+    vec4 F = uCl[li * 5 + 4], X = uCx[li * 2]; if (F.z < 0.5 || X.x < 0.001) continue; float Kst = uCx[li * 2 + 1].z;
     vec4 A = uCl[li * 5], B = uCl[li * 5 + 1], Pp = uCl[li * 5 + 2], O = uCl[li * 5 + 3]; O.w = min(O.w, 2.0);
     float top = A.x + A.y; if (wp.y >= top) continue;
     float t0 = max((A.x - wp.y) / Ls.y, 0.0), t1 = min((top - wp.y) / Ls.y, t0 + 20000.0); if (t1 <= t0) continue;
     float seg = t1 - t0, od = 0.0;
-    for (int i = 0; i < 4; i++) { if (float(i) >= shN) break; od += clD(wp + Ls * (t0 + seg * ((float(i) + cj) / shN)), A, B, Pp, O); }
+    for (int i = 0; i < 4; i++) { if (float(i) >= shN) break; od += clD(wp + Ls * (t0 + seg * ((float(i) + cj) / shN)), A, B, Pp, O, Kst); }
     hell *= 1.0 - (1.0 - exp(-od / shN * seg * A.z)) * X.x * sunUp * exp(-d / max(F.x, 1000.0) * 0.6);
   }
   float nb = 0.0;
@@ -583,7 +595,7 @@ export class StylePost {
           V[b + 4].set(Math.max(1000, +P[k + "Fade"] || 60000), nz(P[k + "Silver"], 0, 100) / 100, on ? 1 : 0, 0);
           linV(P[k + "Col"], W.uClC.value[li * 2]); linV(P[k + "ColB"], W.uClC.value[li * 2 + 1]);
           W.uCx.value[li * 2].set(nz(P[k + "Shd"], 0, 100) / 100, nz(P[k + "Self"], 0, 100) / 100, nz(P[k + "Pow"], 0, 100) / 100, nz(P[k + "SunC"], 0, 100) / 100);
-          W.uCx.value[li * 2 + 1].set(nz(P[k + "Amb"], 0, 100) / 100, 0.15 + 0.55 * nz(P[k + "Silver"], 0, 100) / 100, 0, 0);
+          W.uCx.value[li * 2 + 1].set(nz(P[k + "Amb"], 0, 100) / 100, 0.15 + 0.55 * nz(P[k + "Silver"], 0, 100) / 100, nz(P[k + "Struct"], 0, 100) / 100, 0);
         }
         W.uClS.value.set(sun.x, sun.y, sun.z, Math.max(0.12, Math.min(1, sun.y * 3 + 0.25)));
         {   /* v0.33: Qualität des Wolkenlichts (0 aus = Aussehen wie v0.32) und Sonnenfarbe nach Sonnenhöhe (rötlich bei tiefer Sonne) */

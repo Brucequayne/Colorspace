@@ -104,7 +104,7 @@ export class SoftBody {
     for (let i = 0; i < nh; i++) { this.wid[-1][i] = wi[nh - 1 - i]; this.wid[1][i] = wi[nh + 1 + i]; }
     { const cz = this.mitteVon(E[this.wc]).z + cg[2]; let k = 0; st.forEach((z, i) => { if (i < ne && Math.abs((z + st[i + 1]) / 2 - cz) < Math.abs((st[k] + st[k + 1]) / 2 - cz)) k = i; }); for (let q = Math.max(0, k - 1); q <= Math.min(ne - 1, k + 1); q++) [0, SEK - 1, 1, SEK - 2].forEach((j) => link(this.wc, rid[q][j], 4, 1.2)); }
     // Leitwerke
-    const tp = (T) => (T.geos[0] ? T.geos[0].o : []);
+    const tp = (T) => (T.tail ? T.geos.reduce((a, g) => a.concat(Array.from(g.o)), []) : T.geos[0] ? T.geos[0].o : []);   /* v0.39.4: mit Taileron zählt das ganze Leitwerk */
     Z.teile.forEach((T) => {
       if (T.art === "hlw") { const P = tp(T); if (!P.length) return; let xe = 0; for (let i = 0; i < P.length; i += 3) xe = Math.max(xe, Math.abs(P[i])); const s = T.seite, x0 = 0.05, xm = xe * 0.5, SS = [x0, xm, xe].map((x) => schnitt(P, s * x, 0, 2, 1, 0.35)); if (s < 0) SS.reverse(); const id = kasten(T, SS, 0, 2, 1, 0.6), inn = s < 0 ? id[1] : id[0]; T.sbE = id; link(inn, nahe(inn, "rumpf"), 8, 0.7); }
       if (T.art === "slw") { const P = tp(T); if (!P.length) return; let y0 = 1e9, y1 = -1e9; for (let i = 0; i < P.length; i += 3) { y0 = Math.min(y0, P[i + 1]); y1 = Math.max(y1, P[i + 1]); } const id = kasten(T, [y0, (y0 + y1) / 2, y1].map((y) => schnitt(P, y, 1, 2, 0, 0.5)), 1, 2, 0, 0.6); T.sbE = id; link(id[0], nahe(id[0], "rumpf"), 8, 0.7); }

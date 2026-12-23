@@ -99,11 +99,42 @@ function neuesSeitenruder(m, nr) {
   face(pt, [1, 2, 6, 5], [1, 0, 0], P); face(pt, [3, 7, 6, 2], [0, 1, 0], P); face(pt, [0, 1, 5, 4], [0, -1, 0], P); face(pt, [4, 5, 6, 7], [0, 0, 1], P); face(pt, [0, 3, 2, 1], [0, 0, -1], P); if (a.i1 > 0.01) face(pt, [0, 4, 7, 3], [-1, 0, 0], P);
   pt.t = "rud"; pt.n = TEIL_NAME.rud + " " + ((nr || 0) + 1); pt.ax = achseAuto(pt); return teilPruefen(pt);
 }
+/* Taileron (v0.39.4): Das Höhenleitwerk wird außerhalb des Rumpfs abgeschnitten (Schnittflächen geschlossen) und dreht als Ganzes. Vorhandene Höhenruder werden mit eingebaut.
+   Gibt null zurück, wenn sich das Leitwerk nicht sinnvoll teilen lässt (dann kommt ein Kasten an die Hinterkante wie beim Höhenruder) */
+function teileNetz(M, x) {
+  const neu = () => ({ p: [], f: [], id: new Map() }), I = neu(), A = neu(), seg = [];
+  const pkt = (T, k, q) => { if (!T.id.has(k)) { T.id.set(k, T.p.length); T.p.push(q.slice()); } return T.id.get(k); };
+  M.f.forEach((f) => {
+    const vi = [], va = [], cut = [];
+    for (let i = 0; i < f.v.length; i++) {
+      const a = f.v[i], b = f.v[(i + 1) % f.v.length], P = M.p[a], Q = M.p[b], ina = P[0] < x; (ina ? vi : va).push(pkt(ina ? I : A, a, P));
+      if (ina !== Q[0] < x) { const u = (x - P[0]) / (Q[0] - P[0]), c = [x, P[1] + (Q[1] - P[1]) * u, P[2] + (Q[2] - P[2]) * u], k = "c" + Math.min(a, b) + "_" + Math.max(a, b); vi.push(pkt(I, k, c)); va.push(pkt(A, k, c)); cut.push(k); }
+    }
+    if (vi.length > 2) I.f.push(Object.assign({}, f, { v: vi })); if (va.length > 2) A.f.push(Object.assign({}, f, { v: va })); if (cut.length === 2) seg.push(cut);
+  });
+  const P0 = Object.assign({ c: "#C9CDD2", r: 0.5, m: 0.3 }, M.f[0] ? { c: M.f[0].c, r: M.f[0].r, m: M.f[0].m } : {});
+  while (seg.length > 2) {   /* Schnittkanten zu Ringen verketten und schließen */
+    const R = seg.shift().slice(); for (let ok = true; ok;) { ok = false; for (let i = 0; i < seg.length; i++) { const e = seg[i], l = R[R.length - 1], n = e[0] === l ? e[1] : e[1] === l ? e[0] : null; if (n == null) continue; seg.splice(i, 1); if (n !== R[0]) { R.push(n); ok = true; } break; } }
+    if (R.length > 2) { face(I, R.map((k) => I.id.get(k)), [1, 0, 0], P0); face(A, R.map((k) => A.id.get(k)), [-1, 0, 0], P0); }
+  }
+  return { innen: { p: I.p, f: I.f }, aussen: { p: A.p, f: A.f } };
+}
+const netzDazu = (T, Q) => { const n = T.p.length; Q.p.forEach((q) => T.p.push(q.slice())); Q.f.forEach((f) => T.f.push(Object.assign({}, f, { v: f.v.map((i) => i + n) }))); };
+function neuesTaileron(m, nr) {
+  const H = m.htail, b = bodyBox(H), sp = H.p.reduce((q, a) => Math.max(q, a[0]), 0), r = schnittBox(m.body, 2, (b.z0 + b.z1) / 2), amRumpf = r && b.y0 < r.y1 + 0.1 && b.y1 > r.y0; if (sp < 0.8) return null;
+  const x = Math.round(Math.min(sp * 0.45, Math.max(sp * 0.08, amRumpf ? r.x1 + 0.06 : 0)) * 1000) / 1000 + 0.0003, S = teileNetz(H, x); if (S.innen.f.length < 3 || S.aussen.f.length < 3) return null;
+  const pt = { p: S.aussen.p, f: S.aussen.f, t: "tail", ganz: true, n: TEIL_NAME.tail + " " + ((nr || 0) + 1) }; m.htail = Object.assign({}, H, S.innen);
+  m.parts = (m.parts || []).filter((q) => { if (q.t !== "elev") return true; netzDazu(pt, q); return false; });
+  pt.ax = achseAuto(pt); return teilPruefen(pt);
+}
+/* Ein aus dem Leitwerk geschnittenes Taileron wird gelöscht: Netz zurück ins Höhenleitwerk */
+export function taileronZurueck(m, pt) { if (pt && pt.ganz) netzDazu(m.htail, pt); }
 /* Neue Klappe oder Luftbremse (seit v0.22): flacher Kasten auf dem Flügel, folgt Hinterkante (Klappe) oder Oberseite (Luftbremse) */
 export function neuesTeil(m, typ, nr) {
   if (typ === "rud") return neuesSeitenruder(m, nr);
+  if (typ === "tail" && !nr) { const T = neuesTaileron(m, nr); if (T) return T; }
   /* v0.29: Querruder (außen an der Flügel-Hinterkante) und Höhenruder (Hinterkante des Höhenleitwerks) kommen dazu */
-  const elev = typ === "elev", ail = typ === "ail", flap = typ === "flap" || ail || elev, src = elev ? m.htail : m.wing, b2 = elev ? Math.max(0.5, src.p.reduce((q, a) => Math.max(q, a[0]), 0)) : halbSpann(m), cl = {};
+  const elev = typ === "elev" || typ === "tail", ail = typ === "ail", flap = typ === "flap" || ail || elev, src = elev ? teile(m).find((q) => q.ganz) || m.htail : m.wing, b2 = elev ? Math.max(0.5, src.p.reduce((q, a) => Math.max(q, a[0]), 0)) : halbSpann(m), cl = {};
   src.p.forEach((q) => { const k = Math.round(q[0] * 10) / 10, c = cl[k] || (cl[k] = { x: q[0], z0: 1e9, z1: -1e9, y0: 1e9, y1: -1e9 }); c.z0 = Math.min(c.z0, q[2]); c.z1 = Math.max(c.z1, q[2]); c.y0 = Math.min(c.y0, q[1]); c.y1 = Math.max(c.y1, q[1]); });
   const L = Object.keys(cl).map((k) => cl[k]).sort((a, b) => a.x - b.x), at = (x, key) => {
     if (x <= L[0].x) return L[0][key]; for (let i = 1; i < L.length; i++) if (x <= L[i].x) { const u = (x - L[i - 1].x) / Math.max(1e-6, L[i].x - L[i - 1].x); return L[i - 1][key] + (L[i][key] - L[i - 1][key]) * u; } return L[L.length - 1][key];
@@ -224,8 +255,10 @@ export function alleBeine(m) {
   return out;
 }
 // Maße und Schwerpunkt: Schwerpunkt längs knapp vor dem Hauptfahrwerk (Bugrad trägt ≈ 8 %), Höhe = Rumpfmitte
+/* Kasten des Höhenleitwerks samt herausgeschnittenem Taileron */
+function hlwBox(m) { const g = teile(m).filter((q) => q.ganz); return bodyBox(g.length ? { p: g.reduce((a, q) => a.concat(q.p), m.htail.p) } : m.htail); }
 export function masse(m) {
-  const bb = bodyBox(m.body), wb = bodyBox(m.wing), hb = bodyBox(m.htail), vb = bodyBox(m.vtail); let ex = 0, ey0 = 1e9, ez0 = 1e9, ez1 = -1e9; const er = reifenMass(gedreht(m.eng));   // Triebwerk-Radius (gedreht: Achse x)
+  const bb = bodyBox(m.body), wb = bodyBox(m.wing), hb = hlwBox(m), vb = bodyBox(m.vtail); let ex = 0, ey0 = 1e9, ez0 = 1e9, ez1 = -1e9; const er = reifenMass(gedreht(m.eng));   // Triebwerk-Radius (gedreht: Achse x)
   const eb = bodyBox({ p: m.eng.p.map((q) => [Math.abs(q[0]), q[1], q[2]]) });
   const pR = istProp(m) ? propParams(m).d / 2 : 0;
   alleTriebwerke(m).forEach((e) => { ex = Math.max(ex, Math.abs(e.p[0]) + Math.max(er.R, pR)); ey0 = Math.min(ey0, e.p[1] + eb.y0); ez0 = Math.min(ez0, e.p[2] + eb.z0); ez1 = Math.max(ez1, e.p[2] + eb.z1); });

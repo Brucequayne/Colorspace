@@ -15,6 +15,8 @@
     "airport.js",     // Flughäfen: Zonen, Pisten- und Parkplatz-Namen (seit v0.16)
     "wasser.js",      // Wasserspiegel: Ebene mit einstellbarer Höhe, Farbe und Spiegelung (seit v0.17.6)
     "stadt.js",       // Kosmetische Städte: Straßenmuster (einzeln, Raster, Voronoi) und graue Stadtflächen (seit v0.17)
+    "marker.js",      // Anflug-Marken über dem fertigen Bild, unabhängig vom Look (seit v0.39.4)
+    "ueberlast.js",   // Schaden durch zu hohes Tempo an Fahrwerk, Klappen, Luftbremsen (seit v0.39.4)
     "atc.js",         // Flughafen im Flug: Punkte, Info-Fenster, Landeerlaubnis (seit v0.16)
     "rollfeld.js",    // Verbindungen von Pisten, Rollwegen, Parkplätzen als glatte Fläche (seit v0.39.2)
     "junction.js",    // Kreuzungen und Einmündungen

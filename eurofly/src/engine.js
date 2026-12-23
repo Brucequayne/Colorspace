@@ -217,6 +217,9 @@ export class Engine {
     this.lookPass.render(r, c, this.look, col, this.dofRT.depthTexture, w, h, this.lookCtx);
   }
   render() {
+    this.bild(); if (this.marker) { const S = this.style; this.marker.zeichnen(this.renderer, this.camera, S && S.aktiv() ? S.post && S.post.sRT && S.post.sRT.depthTexture : this.look || this.dof ? this.dofRT && this.dofRT.depthTexture : null); }   /* v0.39.4: Anflug-Marken über dem fertigen Bild */
+  }
+  bild() {
     this.place(); const r = this.renderer;
     if (!this.style) this.style = new StyleSystem(this);
     if (!this.fern) this.fern = new FernSchatten(this);

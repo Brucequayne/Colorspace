@@ -103,6 +103,17 @@ export class Minimap {
       c.fillStyle = "#4FD8E8"; c.beginPath(); c.arc(X, Y, 4, 0, Math.PI * 2); c.fill();
       c.fillStyle = "#fff"; c.strokeStyle = "rgba(0,0,0,.7)"; c.lineWidth = 3; c.strokeText(f.ap.name, X, Y - 9); c.fillText(f.ap.name, X, Y - 9);
     });
+    /* v0.39.4: Anfluglinie der freigegebenen Piste: gestrichelt auf der verlängerten Mittellinie, Marken alle 2 km, Pfeile zur Schwelle, Piste und Name hervorgehoben */
+    const ST = fl.atc && fl.atc.st; if (ST && ST.phase === "clear" && ST.e) {
+      const e = ST.e, o = ST.rw.ends.find((q) => q !== e) || e, LEN = 10000, at = (d, q) => [this.sx(e.T.x - e.u.x * d - e.u.z * (q || 0) * this.mpp), this.sy(e.T.z - e.u.z * d + e.u.x * (q || 0) * this.mpp)], linie = (A, B) => { c.beginPath(); c.moveTo(A[0], A[1]); c.lineTo(B[0], B[1]); c.stroke(); };
+      const R = [this.sx(o.T.x), this.sy(o.T.z)], S0 = at(0), S1 = at(LEN); c.lineCap = "butt";
+      c.fillStyle = "rgba(255,228,92,.16)"; c.beginPath(); c.moveTo(S0[0], S0[1]); [at(LEN, 16), at(LEN, -16)].forEach((q) => c.lineTo(q[0], q[1])); c.closePath(); c.fill();
+      c.strokeStyle = "rgba(0,0,0,.75)"; c.lineWidth = 5; linie(S0, S1); c.strokeStyle = "#FFE45C"; c.lineWidth = 2.5; c.setLineDash([9, 5]); linie(S0, S1); c.setLineDash([]);
+      c.lineWidth = 2; for (let k = 2; k <= LEN / 1000; k += 2) linie(at(k * 1000, -5), at(k * 1000, 5));
+      const pf = 1000 / this.mpp > 14 ? 2000 : 5000; c.lineJoin = "round"; for (let d = pf / 2; d < LEN; d += pf) { const a = at(d + 5 * this.mpp, 5), m = at(d - 3 * this.mpp), b = at(d + 5 * this.mpp, -5); c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(m[0], m[1]); c.lineTo(b[0], b[1]); c.stroke(); }
+      c.strokeStyle = "#4FD8E8"; c.lineWidth = Math.max(4, ST.rw.w / this.mpp + 2); linie(S0, R);
+      c.font = "700 13px system-ui,sans-serif"; c.textAlign = "center"; const n = at(-0, 0), v = at(500 + 22 * this.mpp, 18); void n; c.strokeStyle = "rgba(0,0,0,.8)"; c.lineWidth = 4; c.strokeText(e.name, v[0], v[1] + 4); c.fillStyle = "#FFE45C"; c.fillText(e.name, v[0], v[1] + 4); c.font = "600 11px system-ui,sans-serif"; c.lineCap = "round";
+    }
     /* geflogene Strecke */
     if (L.length > 1) { c.strokeStyle = "rgba(237,106,94,.85)"; c.lineWidth = 2; c.setLineDash([5, 4]); c.beginPath(); L.forEach((q, i) => { const X = this.sx(q[0]), Y = this.sy(q[1]); if (i) c.lineTo(X, Y); else c.moveTo(X, Y); }); c.lineTo(this.sx(p.x), this.sy(p.z)); c.stroke(); c.setLineDash([]); }
     /* eigenes Flugzeug: roter Pfeil in Flugrichtung */

@@ -66,7 +66,8 @@ const ART = {
   hlw: { n: 4, luft: 0.045, dmax: 0.35, r: 0.6, bw: 0.4 },
   slw: { n: 4, luft: 0.035, dmax: 0.35, r: 0.6, bw: 0.4 },
   tw: { n: 9, dmax: 0.65, r: 0.8, bw: 1.2 },
-  bein: { n: 99, dmax: 1, r: 0.3, bw: 0.4 }
+  bein: { n: 99, dmax: 1, r: 0.3, bw: 0.4 },
+  klappe: { n: 9, dmax: 0.2, r: 0.4, bw: 0.3 }   /* v0.39.4: abgebrochene Klappe oder Luftbremse (nur als Trümmerteil, ueberlast.js) */
 };
 const v3 = () => new THREE.Vector3();
 const sst = (a, b, x) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
@@ -125,12 +126,15 @@ export class Zerstoerung {
     const vt = M.vtail, vPar = rumpfOf((vt.z0 + vt.z1) / 2), slw = neu({ id: "sl", art: "slw", parent: vPar, joint: C(0, Math.max(vt.y0, b.y1 - 0.5), (vt.z0 + vt.z1) / 2), achse: new THREE.Vector3(0, 1, 0) });
     { const g2 = N.vtail.geometry.clone(); grp.remove(N.vtail); mesh(N.vtail, g2, slw); }
     // ---- Klappen und Ruder: an den gleichen Stellen zerlegt ----
+    this.klMesh = [];   /* v0.39.4: Netz-Stücke der Klappen und Luftbremsen je Seite */
     (N.parts || []).forEach((Q, qi) => {
-      grp.remove(Q.mesh); const el = Q.pt.t === "elev", ru = Q.pt.t === "rud", pcs = zerlegen(Q.mesh.geometry, 0, ru ? [] : el ? [0] : wcuts);
+      grp.remove(Q.mesh); const ta = Q.pt.t === "tail", el = Q.pt.t === "elev" || ta, ru = Q.pt.t === "rud", pcs = zerlegen(Q.mesh.geometry, 0, ru ? [] : el ? [0] : wcuts);
       pcs.forEach((g2, i) => {
         if (!g2) return; let T;
         if (ru) T = slw; else if (el) T = i ? hlL : hlR; else { const s = i > ns ? 1 : i < ns ? -1 : 0; T = s === 0 ? mitte : seg[s][s > 0 ? i - ns - 1 : ns - 1 - i]; }
-        mesh(Q.mesh, g2, T).userData.an = P.teile[qi]; if (Q.pt.t === "ail") T.ail = 1; if (el) T.elev = 1; if (ru) T.rud = 1;
+        const kl = Q.pt.t === "flap" || Q.pt.t === "brake", sl = kl && T === mitte ? zerlegen(g2, 0, [0]) : [g2];
+        sl.forEach((g3, k3) => { if (!g3) return; const o3 = mesh(Q.mesh, g3, T); o3.userData.an = P.teile[qi]; if (kl) this.klMesh.push({ qi: qi, s: sl.length > 1 ? (k3 ? 1 : -1) : T.seite, T: T, m: o3 }); });
+        if (Q.pt.t === "ail") T.ail = 1; if (el) T.elev = 1; if (ta) T.tail = 1; if (ru) T.rud = 1;
       });
     });
     // ---- Triebwerke (Pylon) ----
@@ -286,8 +290,9 @@ export class Zerstoerung {
   }
   /* im Replay (rpT = gezeigte Zeit) gilt der Zustand von damals: das Bein klemmt oder fehlt erst ab dem Zeitpunkt, an dem es passiert ist */
   gearLeg(i) {
-    if (this.rpT != null) return this.klemm[i] && this.klemmT != null && this.klemmT <= this.rpT ? 0 : this.F.gear;
-    return this.klemm[i] || this.beinWeg[i] ? 0 : this.F.gear;
+    const f = this.F.ul ? this.F.ul.bein(i) : null;   /* v0.39.4: nach Überlast in dieser Stellung festgeklemmt */
+    if (this.rpT != null) return this.klemm[i] && this.klemmT != null && this.klemmT <= this.rpT ? 0 : f != null ? f : this.F.gear;
+    return this.klemm[i] || this.beinWeg[i] ? 0 : f != null ? f : this.F.gear;
   }
   /* Bein i abgerissen (im Replay: schon zu dieser Zeit)? Dann liegt es als Trümmerteil da und wird nicht mehr gestellt */
   beinAb(i) { const T = this.beinTeil[i]; return !!(T && T.tBruch != null && (this.rpT == null || T.tBruch <= this.rpT)); }
@@ -489,7 +494,7 @@ export class Zerstoerung {
     this.mWeg += mP; S.forEach((Y) => { this.mrWeg.addScaledVector(Y.cgB, Y.mass + Y.pay + Y.fuelS * F.fuel * KEROSIN); if (Y.art === "fluegel") { this.flWeg += Y.area / this.wA; this.alWeg.addScaledVector(Y.cgB, Y.area / this.wA); this.flexAus = true; if (this.flexT == null) this.flexT = F.simT; } });
     if (fuelL > 0) { F.fuel = Math.max(0, F.fuel - fuelL); S.forEach((Y) => { Y.fuelS0 = Y.fuelS; Y.fuelS = 0; }); const rest = this.teile.reduce((s2, Y) => s2 + (Y.weg ? 0 : Y.fuelS), 0); if (rest > 0) this.teile.forEach((Y) => { if (!Y.weg) Y.fuelS /= rest; }); }
     S.forEach((Y) => {
-      if (Y.ail) this.rollF = Math.max(0.25, this.rollF - 0.35); if (Y.elev || Y.art === "hlw") { this.pitchF = Math.max(0.15, this.pitchF - 0.42); this.htF = Math.max(0, this.htF - 0.5); }
+      if (Y.ail) this.rollF = Math.max(0.25, this.rollF - 0.35); if (Y.tail) this.rollF = Math.max(0.25, this.rollF - 0.2); if (Y.elev || Y.art === "hlw") { this.pitchF = Math.max(0.15, this.pitchF - 0.42); this.htF = Math.max(0, this.htF - 0.5); }
       if (Y.art === "slw") { this.yawF = 0.15; this.betaF = 0.1; }
       if (Y.art === "tw" && F.z && F.z.tw[Y.k] != null) { F.z.tw[Y.k] = 0; F.z.dirty = true; }
       if (Y.art === "bein") this.beinWeg[Y.leg] = true;
@@ -511,6 +516,17 @@ export class Zerstoerung {
       const v = F.v.length(); if (v > 45 && fuelL > 1500 && (why === "crush" || (X.vnMax || 0) > 8 || F.crashed)) this.explosion(X, clamp(fuelL / 8000, 0.4, 1));
     }
     if (X.art === "tw" && F.n > 0.15) this.zuenden(this.fx.quelle({ an: X.tr, lp: X.joint, art: "leck", k: 0.6, r: 1.1, life: 40, t0: F.simT, D: D }), F.simT);
+  }
+  /* v0.39.4: abgebrochene Klappe/Luftbremse als kleines Trümmerteil (kein Unfall, das Flugzeug fliegt weiter) */
+  klappeAb(X, M) {
+    const F = this.F, q = F.q, p = F.p, cg = F.M.cg, b = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9]; X.A = ART.klappe; X.weg = true; X.tBruch = F.simT; X.gPeak = 0;
+    M.forEach((k) => { const P = k.m.geometry.attributes.position.array; for (let i = 0; i < P.length; i += 3) for (let a = 0; a < 3; a++) { b[a * 2] = Math.min(b[a * 2], P[i + a]); b[a * 2 + 1] = Math.max(b[a * 2 + 1], P[i + a]); } });
+    const c = new THREE.Vector3((b[0] + b[1]) / 2 - cg[0], (b[2] + b[3]) / 2 - cg[1], (b[4] + b[5]) / 2 - cg[2]), ex = Math.max(0.3, (b[1] - b[0]) / 2), ey = Math.max(0.15, (b[3] - b[2]) / 2), ez = Math.max(0.3, (b[5] - b[4]) / 2), m = 25 + 30 * ex * ez; X.cgB = c.clone(); X.joint = c.clone(); X.mass = m;
+    const root = new THREE.Group(); root.position.copy(p); root.quaternion.copy(q); F.eng.scene.add(root); root.add(X.tr);
+    const pts = [[ex, 0, 0], [-ex, 0, 0], [0, ey, 0], [0, -ey, 0], [0, 0, ez], [0, 0, -ez]].map((o) => ({ T: X, p0: c.clone().add(new THREE.Vector3(o[0], o[1], o[2])), n0: new THREE.Vector3(o[0], o[1], o[2]).normalize(), D: v3(), hist: [], hd: v3(), wp: v3(), vp: v3(), r: v3(), gh: -1e9, gn: new THREE.Vector3(0, 1, 0), gk: "terrain", letzt: null, kand: [] }));
+    const wW = v3().copy(F.w).applyQuaternion(q), rw = c.clone().applyQuaternion(q), vel = F.v.clone().multiplyScalar(0.94).add(v3().crossVectors(wW, rw)); vel.y += 2;
+    const z = () => (Math.random() - 0.5) * 9, D = { root: root, S: [X], m: m, c: c, pos: p.clone().add(rw), q: q.clone(), v: vel, w: new THREE.Vector3(z() + 5, z(), z()), I: [m * (ey * ey + ez * ez) / 3, m * (ex * ex + ez * ez) / 3, m * (ex * ex + ey * ey) / 3], pts: pts, ruhe: 0, schlaf: false, gS: 1, vPrev: vel.clone(), t0: F.simT, r0: [p.x, p.y, p.z, q.x, q.y, q.z, q.w], fuelL: 0, A: 0 };
+    this.truemmer.push(D); this.ev.push({ t: F.simT, typ: "klappe", i: -1 }); this.knall(0.45, false, 1.3); this.fx.funken(D.pos, F.v, 8);
   }
   // ================= Feuer =================
   zuenden(Q, tt) { if (Q.tZ != null) return; Q.tZ = tt; this.feuerJe = true; if (!Q.D) this.F.toast(fmt(t("scFireMsg"), { n: Q.X ? this.nameVon(Q.X) : "" })); }
@@ -836,7 +852,7 @@ export class Zerstoerung {
     const B = F.root && F.root.querySelector(".ef-bericht"); if (B) B.hidden = true;
   }
   /* Jedes Teil dorthin hängen, wo es zur Zeit tt war. Geprüft wird, wo es wirklich hängt (v0.35 verließ sich auf einen Merker und ließ das Flugzeug zerstört) */
-  anbauen(tt) { const grp = this.F.P.group; this.teile.forEach((X) => { const D = X.tBruch != null && X.tBruch <= tt ? this.dOf(X) : null, z = D ? D.root : grp; if (X.tr.parent !== z) z.add(X.tr); }); }
+  anbauen(tt) { const grp = this.F.P.group; this.teile.forEach((X) => { const D = X.tBruch != null && X.tBruch <= tt ? this.dOf(X) : null, z = D ? D.root : grp; if (X.tr.parent !== z) z.add(X.tr); }); if (this.F.ul) this.F.ul.anbauen(tt); }
   flexSetzen() { const fl = this.F.P.flex, V = fl.uni.def.value; for (let i = 0; i < V.length; i++) V[i] = this.flexSnap[i]; fl.stellen(); }
   replayEnde() {
     this.rpT = null; this.fx.zeit = this.F.simT; this.anbauen(Infinity); this.sb.replayEnde();

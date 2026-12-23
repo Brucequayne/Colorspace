@@ -485,3 +485,17 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **Glatte Normalen:** `eckNormalen()` mittelt am unzerschnittenen Rumpf (35°-Regel wie `glatt()`), `normaleBei()` rechnet dazwischen. Dreiecke tragen sie als `n`, `geoAus()` reicht sie als `nv` weiter, `glatt()` übernimmt sie. Wände, Fenster und Kanten haben kein `n` und werden wie bisher gemittelt.
 - **Map:** MAINMAP 0.24 (27.603 Gebäude, 32 Straßen), gepackt 17,7 MB. **Flugzeug:** `ef-std-8`.
 - **`rollfeld.js`:** `hinter(…, lage)` prüft am Schnitt auch die Streckenlage, sonst blieb in Kurven ein Spalt von 15 cm.
+
+## v0.39.4 · Struktur in den Wolken, Anflug-Marken, Overspeed-Schaden, Tailerons, Ansicht im Bild
+
+- **Wolken** (`src/stylepost.js`: `clD`): neuer Wert Struktur `K` (Look-Schieber `c1Struct`/`c2Struct`, Wetter-Regler `struktur`). Eine große weiche Maske teilt den Himmel in raue und ruhige Gegenden.
+  Raue Gegenden bekommen gefaltete Kanten in zwei Größen (`b`), zerrissene Unterseiten (`un`), dunkle Falten (`clB`) und dunklere Bäuche. `K = 0` ist genau das Bild bis v0.39.3. Jeder Wetterwechsel würfelt `struktur` (`neueStruktur` in `src/wetter.js`).
+- **Anflug-Marken** (`src/marker.js`, neu): eigene Szene, die nach allen Bildeffekten gezeichnet wird (`Engine.render` → `marker.zeichnen`). Verdeckung über den Tiefenpuffer der Welt, hinter Hindernissen bleiben 22 % sichtbar.
+  `band()` zeichnet Streifen mit Mindestbreite am Bildschirm. Tore: `TORE`, `TOR_WEIT`, Dauer `ZEIGE_T` in `src/atc.js`. Nur die leuchtende Bahnfläche selbst liegt weiter in der Spielwelt.
+- **Karte** (`src/minimap.js`): Anfluglinie der freigegebenen Piste (10 km), solange `atc.st.phase === "clear"`.
+- **Overspeed-Schaden** (`src/ueberlast.js`, neu): Grenze `VO` = 60 % von `vmax` (wie die Warnung), wenig ausgefahren `VO_KLEIN` = 15 % mehr. `rate(art, s, r)` = % pro Sekunde. Werte liegen in `zustand.js` (`z.tl`), gespeichert je Flugzeug.
+  Unter 50 % kann ein Teil klemmen (`klemmt`), bei 0 % bricht es ab (`bricht`; Klappen über `Zerstoerung.klappeAb`, Beine über die normale Bruch-Warteschlange). `eff()`/`rollen()` geben die Wirkung an die Flugphysik.
+  Neustart ersetzt Abgebrochenes, Schäden und Klemmer bleiben bis zur Wartung. `u.log` macht das Replay richtig.
+- **Tailerons** (`src/klappen.js` Typ `tail`, `src/planemesh.js`: `neuesTaileron`): schneidet das Höhenleitwerk außerhalb des Rumpfs ab (`ganz: true`), baut vorhandene Höhenruder ein, Achse bei 45 % der Tiefe. `mx` = Roll-Anteil. Löschen setzt das Netz zurück ins Leitwerk.
+  Jedes Höhenruder lässt sich auch per Typ-Knopf in ein Taileron umwandeln.
+- **Ansicht** (`src/planebau.js`: `ansichtUI`): Ausklapper oben rechts im Bild statt Abschnitt in der Liste.

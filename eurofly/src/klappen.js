@@ -9,6 +9,8 @@
 //   a = [Ausschlag nach oben in °, Ausschlag nach unten in °] (Hinterkante); Steuerwert −1 … +1 (+ = Hinterkante nach unten). Höhenruder biegen nicht mit dem Flügel.
 // Seit v0.38 Seitenruder "rud" (Seitenleitwerk, Gieren): die Achse steht senkrecht, inneres Ende = unten, äußeres = oben (x: 0 = Mitte des Flugzeugs).
 //   a = [Ausschlag nach links in °, nach rechts in °] (Hinterkante); Steuerwert + = nach rechts (Nase rechts). Beide Hälften drehen zur gleichen Seite.
+// Seit v0.39.4 Taileron "tail" (Höhenleitwerk, Nicken UND Rollen): links und rechts drehen beim Nicken gleich, beim Rollen gegenläufig.
+//   a wie beim Höhenruder, mx = Roll-Anteil in % (Ausschlag beim vollen Rollen), ganz = aus dem Höhenleitwerk herausgeschnitten (ganzes Leitwerk dreht, Achse bei 45 % der Tiefe).
 // Die Drehung läuft im Vertex-Shader (Uniforms je Teil), folgt außerdem der Flügelbiegung (wingflex.js), wenn der Flügel Biegepunkte hat.
 import * as THREE from "three";
 import { FLEX_N } from "ef/wingflex.js";
@@ -16,13 +18,14 @@ import { FLEX_N } from "ef/wingflex.js";
 const DEG = Math.PI / 180, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const STUFEN = { flap: [0, 0.25, 0.5, 0.75, 1], brake: [0, 0.5, 1] };
 export const STUFEN_TXT = { flap: ["0", "1", "2", "3", "F"], brake: ["RET", "½", "FULL"] };
-export const WINKEL_DEF = { flap: [0, 5, 15, 25, 35], brake: [0, 20, 45], ail: [20, 15], elev: [25, 20], rud: [25, 25] };
-export const WINKEL_MAX = { flap: [-20, 70], brake: [-10, 80], ail: [0, 45], elev: [0, 45], rud: [0, 45] };
-export const TYPEN = ["flap", "brake", "ail", "elev", "rud"];
-export const istSteuer = (pt) => pt && (pt.t === "ail" || pt.t === "elev" || pt.t === "rud");
+export const WINKEL_DEF = { flap: [0, 5, 15, 25, 35], brake: [0, 20, 45], ail: [20, 15], elev: [25, 20], tail: [20, 15], rud: [25, 25] };
+export const WINKEL_MAX = { flap: [-20, 70], brake: [-10, 80], ail: [0, 45], elev: [0, 45], tail: [0, 45], rud: [0, 45] };
+export const TYPEN = ["flap", "brake", "ail", "elev", "tail", "rud"];
+export const istSteuer = (pt) => pt && (pt.t === "ail" || pt.t === "elev" || pt.t === "tail" || pt.t === "rud");
 /* Biegt sich das Teil mit dem Flügel? (Höhen- und Seitenruder sitzen am Leitwerk) */
-export const amFluegel = (pt) => pt.t !== "elev" && pt.t !== "rud";
-export const TEIL_NAME = { flap: "Klappe", brake: "Airbrake", ail: "Querruder", elev: "Höhenruder", rud: "Seitenruder" };
+export const amFluegel = (pt) => pt.t !== "elev" && pt.t !== "tail" && pt.t !== "rud";
+export const TEIL_NAME = { flap: "Klappe", brake: "Airbrake", ail: "Querruder", elev: "Höhenruder", tail: "Taileron", rud: "Seitenruder" };
+export const MIX_DEF = 50;   /* Roll-Anteil der Tailerons in % */
 
 export const teile = (m) => (m && Array.isArray(m.parts) ? m.parts : []);
 export function teilX(pt) { let a = 1e9, b = -1e9; pt.p.forEach((q) => { a = Math.min(a, q[0]); b = Math.max(b, q[0]); }); return [Math.max(0, a), Math.max(a + 0.05, b)]; }
@@ -52,11 +55,20 @@ export function achseAuto(pt) {
     const vz = (unten) => pt.p.reduce((z, q) => ((unten ? q[1] <= b.y0 + tol : q[1] >= b.y1 - tol) ? Math.max(z, q[2]) : z), -1e9);
     return { zi: r(vz(true)), zo: r(vz(false)), yi: r(b.y0), yo: r(b.y1), xi: r(x), xo: r(x) };
   }
+  if (pt.ganz) {   /* v0.39.4: ganzes Leitwerk dreht um eine waagerechte Querachse bei 45 % seiner mittleren Tiefe */
+    const x = teilX(pt), m = (x[0] + x[1]) / 2, r = (v) => Math.round(v * 100) / 100, c = pt.f && schnittX(pt, m); const b = c || teilBox(pt), z = r(b.z1 - 0.45 * (b.z1 - b.z0)), e = (q) => { const s = schnittX(pt, q); return s ? r((s.y0 + s.y1) / 2) : r((b.y0 + b.y1) / 2); };
+    return { zi: z, zo: z, yi: e(x[0] + 0.05), yo: e(x[1] - 0.05) };
+  }
   const x = teilX(pt), tol = Math.max(0.2, (x[1] - x[0]) * 0.12), end = (x0, inner) => {
     const v = pt.p.filter((q) => inner ? q[0] <= x0 + tol : q[0] >= x0 - tol); let z = -1e9, y = 0;
     v.forEach((q) => { z = Math.max(z, q[2]); y += q[1] / v.length; }); return [z, y];
   }, i = end(x[0], true), o = end(x[1], false);
   return { zi: Math.round(i[0] * 100) / 100, zo: Math.round(o[0] * 100) / 100, yi: Math.round(i[1] * 100) / 100, yo: Math.round(o[1] * 100) / 100 };
+}
+/* Umriss des Netzes an der Stelle x (z- und y-Grenzen) */
+function schnittX(pt, x) {
+  let z0 = 1e9, z1 = -1e9, y0 = 1e9, y1 = -1e9; pt.f.forEach((f) => { for (let i = 0; i < f.v.length; i++) { const A = pt.p[f.v[i]], B = pt.p[f.v[(i + 1) % f.v.length]], d = B[0] - A[0]; if ((A[0] - x) * (B[0] - x) > 0 || Math.abs(d) < 1e-6) continue; const u = (x - A[0]) / d, y = A[1] + (B[1] - A[1]) * u, z = A[2] + (B[2] - A[2]) * u; z0 = Math.min(z0, z); z1 = Math.max(z1, z); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } });
+  return z1 > z0 ? { z0: z0, z1: z1, y0: y0, y1: y1 } : null;
 }
 /* Winkel (°) bei Hebelstellung s (0…1): Stufen werden linear verbunden */
 export function winkel(pt, s) {
@@ -73,44 +85,47 @@ function stufenWert(pt, A, s) {
 /* Muss vor dem Speichern/Laden stimmen: Winkelliste der richtigen Länge, Achse vorhanden */
 export function teilPruefen(pt) {
   if (TYPEN.indexOf(pt.t) < 0) pt.t = "flap";
-  if (istSteuer(pt)) { if (!Array.isArray(pt.a) || pt.a.length !== 2) pt.a = WINKEL_DEF[pt.t].slice(); pt.s = []; if (!pt.ax) pt.ax = achseAuto(pt); if (!pt.n) pt.n = TEIL_NAME[pt.t]; return pt; }
+  if (istSteuer(pt)) { if (!Array.isArray(pt.a) || pt.a.length !== 2) pt.a = WINKEL_DEF[pt.t].slice(); pt.s = []; if (pt.t === "tail") pt.mx = isFinite(pt.mx) ? clamp(+pt.mx, 0, 100) : MIX_DEF; else delete pt.mx; if (!pt.ax) pt.ax = achseAuto(pt); if (!pt.n) pt.n = TEIL_NAME[pt.t]; return pt; }
   const n = STUFEN[pt.t].length; if (!Array.isArray(pt.a)) pt.a = WINKEL_DEF[pt.t].slice(); while (pt.a.length < n) pt.a.push(pt.a[pt.a.length - 1] || 0); pt.a.length = n;
   if (!Array.isArray(pt.s)) pt.s = []; while (pt.s.length < n) pt.s.push(0); pt.s.length = n;
   if (!pt.ax) pt.ax = achseAuto(pt); if (!pt.n) pt.n = pt.t === "flap" ? "Klappe" : "Airbrake";
   return pt;
 }
 
-const GLSL_COMMON = "uniform vec3 uAxP;\nuniform vec3 uAxD;\nuniform float uAng;\nuniform float uAngR;\nuniform float uSl;\nvec3 rotAx(vec3 v, vec3 k, float a) { return v * cos(a) + cross(k, v) * sin(a) + k * dot(k, v) * (1.0 - cos(a)); }\n";
+const GLSL_COMMON = "uniform vec3 uAxP;\nuniform vec3 uAxD;\nuniform float uAng;\nuniform float uAngR;\nuniform float uSl;\nuniform float uSlR;\nvec3 rotAx(vec3 v, vec3 k, float a) { return v * cos(a) + cross(k, v) * sin(a) + k * dot(k, v) * (1.0 - cos(a)); }\n";
 const GLSL_FLEX = "uniform float uDef[" + (FLEX_N + 1) + "];\nuniform float uB2;\nvec2 flexAt(float x) { float a = clamp(abs(x) / uB2 * " + FLEX_N + ".0, 0.0, " + FLEX_N + ".0 - 0.0001); int i = int(a); float f = a - float(i); return vec2(mix(uDef[i], uDef[i + 1], f), (uDef[i + 1] - uDef[i]) * " + FLEX_N + ".0 / uB2); }\n";
 
 /* Ein bewegliches Teil: Uniforms und Material-Patch. flexUni = fx.uni (Flügelbiegung) oder null */
 export class TeilAnim {
   constructor(pt, flexUni) {
-    this.pt = pt; this.flex = flexUni || null; this.uni = { axP: { value: new THREE.Vector3() }, axD: { value: new THREE.Vector3(1, 0, 0) }, ang: { value: 0 }, angR: { value: 0 }, sl: { value: 0 } }; this.s = 0;
+    this.pt = pt; this.flex = flexUni || null; this.uni = { axP: { value: new THREE.Vector3() }, axD: { value: new THREE.Vector3(1, 0, 0) }, ang: { value: 0 }, angR: { value: 0 }, sl: { value: 0 }, slR: { value: 0 } }; this.s = 0; this.r = null;
     this.init();
   }
   /* Achse oder Winkel wurden geändert */
-  init() { const A = achse(this.pt), P = new THREE.Vector3().fromArray(A.P), Q = new THREE.Vector3().fromArray(A.Q); this.uni.axP.value.copy(P); this.uni.axD.value.copy(Q.sub(P).normalize()); this.setze(this.s); }
+  init() { const A = achse(this.pt), P = new THREE.Vector3().fromArray(A.P), Q = new THREE.Vector3().fromArray(A.Q); this.uni.axP.value.copy(P); this.uni.axD.value.copy(Q.sub(P).normalize()); this.setze(this.s, this.r); }
   /* Hebelstellung 0…1 */
   /* Klappe/Luftbremse: Hebel 0…1. Querruder: Rollen −1…+1 (+ = nach rechts: linkes Ruder runter, rechtes hoch). Höhenruder: Nicken −1…+1 (+ = Nase hoch: Hinterkante hoch). */
-  setze(s) {
-    this.s = s; const t = this.pt.t;
-    if (t === "ail") { this.uni.ang.value = -winkel(this.pt, s) * DEG; this.uni.angR.value = -winkel(this.pt, -s) * DEG; this.uni.sl.value = 0; return; }
-    if (t === "rud") { const w = winkel(this.pt, s) * DEG * (this.uni.axD.value.y < 0 ? -1 : 1); this.uni.ang.value = w; this.uni.angR.value = -w; this.uni.sl.value = 0; return; }   /* v0.38: rechte Hälfte wird gespiegelt gerechnet → Gegenwinkel = gleiche Richtung */
-    if (t === "elev") { this.uni.ang.value = this.uni.angR.value = -winkel(this.pt, -s) * DEG; this.uni.sl.value = 0; return; }
-    this.uni.ang.value = this.uni.angR.value = (t === "flap" ? -1 : 1) * winkel(this.pt, s) * DEG; this.uni.sl.value = schub(this.pt, s);
+  /* r (v0.39.4): Taileron = Rollen −1…+1; Klappe/Luftbremse = Stellung der rechten Seite, wenn sie von der linken abweicht (klemmt) */
+  setze(s, r) {
+    this.s = s; this.r = r; const t = this.pt.t;
+    if (t === "tail") { const m = (this.pt.mx == null ? MIX_DEF : this.pt.mx) / 100 * (r || 0); this.uni.ang.value = -winkel(this.pt, clamp(m - s, -1, 1)) * DEG; this.uni.angR.value = -winkel(this.pt, clamp(-m - s, -1, 1)) * DEG; this.uni.sl.value = this.uni.slR.value = 0; return; }
+    if (t === "ail") { this.uni.ang.value = -winkel(this.pt, s) * DEG; this.uni.angR.value = -winkel(this.pt, -s) * DEG; this.uni.sl.value = this.uni.slR.value = 0; return; }
+    if (t === "rud") { const w = winkel(this.pt, s) * DEG * (this.uni.axD.value.y < 0 ? -1 : 1); this.uni.ang.value = w; this.uni.angR.value = -w; this.uni.sl.value = this.uni.slR.value = 0; return; }   /* v0.38: rechte Hälfte wird gespiegelt gerechnet → Gegenwinkel = gleiche Richtung */
+    if (t === "elev") { this.uni.ang.value = this.uni.angR.value = -winkel(this.pt, -s) * DEG; this.uni.sl.value = this.uni.slR.value = 0; return; }
+    const v = (t === "flap" ? -1 : 1) * DEG; if (r == null) r = s;
+    this.uni.ang.value = v * winkel(this.pt, s); this.uni.angR.value = v * winkel(this.pt, r); this.uni.sl.value = schub(this.pt, s); this.uni.slR.value = schub(this.pt, r);
   }
   macheMats(mats) { return mats.map((mm) => this.patch(mm.clone(), false)); }
   tiefe() { return this.patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), true); }
   patch(mat, depth) {
     const u = this.uni, fl = this.flex;
     mat.onBeforeCompile = (sh) => {
-      sh.uniforms.uAxP = u.axP; sh.uniforms.uAxD = u.axD; sh.uniforms.uAng = u.ang; sh.uniforms.uAngR = u.angR; sh.uniforms.uSl = u.sl;
+      sh.uniforms.uAxP = u.axP; sh.uniforms.uAxD = u.axD; sh.uniforms.uAng = u.ang; sh.uniforms.uAngR = u.angR; sh.uniforms.uSl = u.sl; sh.uniforms.uSlR = u.slR;
       if (fl) { sh.uniforms.uDef = fl.def; sh.uniforms.uB2 = fl.b2; }
       let v = sh.vertexShader.replace("#include <common>", "#include <common>\n" + GLSL_COMMON + (fl ? GLSL_FLEX : ""));
       if (!depth) v = v.replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\n{ float sg = position.x < 0.0 ? -1.0 : 1.0; vec3 n = rotAx(vec3(objectNormal.x * sg, objectNormal.y, objectNormal.z), uAxD, sg > 0.0 ? uAng : uAngR); objectNormal = vec3(n.x * sg, n.y, n.z);" +
         (fl ? " vec2 fx = flexAt(position.x); float ph = atan(fx.y); float cs = cos(ph), sn = sin(ph) * sg; objectNormal = vec3(objectNormal.x * cs - objectNormal.y * sn, objectNormal.x * sn + objectNormal.y * cs, objectNormal.z);" : "") + " }");
-      v = v.replace("#include <begin_vertex>", "#include <begin_vertex>\n{ float sg = position.x < 0.0 ? -1.0 : 1.0; vec3 q = vec3(position.x * sg, position.y, position.z); q = uAxP + rotAx(q - uAxP, uAxD, sg > 0.0 ? uAng : uAngR) + vec3(0.0, 0.0, -1.0) * uSl; transformed = vec3(q.x * sg, q.y, q.z);" + (fl ? " transformed.y += flexAt(position.x).x;" : "") + " }");
+      v = v.replace("#include <begin_vertex>", "#include <begin_vertex>\n{ float sg = position.x < 0.0 ? -1.0 : 1.0; vec3 q = vec3(position.x * sg, position.y, position.z); q = uAxP + rotAx(q - uAxP, uAxD, sg > 0.0 ? uAng : uAngR) + vec3(0.0, 0.0, -1.0) * (sg > 0.0 ? uSl : uSlR); transformed = vec3(q.x * sg, q.y, q.z);" + (fl ? " transformed.y += flexAt(position.x).x;" : "") + " }");
       sh.vertexShader = v;
     };
     mat.customProgramCacheKey = () => "eftl" + (depth ? "d" : "s") + (fl ? "f" : "n");
