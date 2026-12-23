@@ -5,8 +5,9 @@ import { L2, tl, hash, hex2lin, clamp } from "ac/core.js";
 import { makeKit } from "ac/scifi/kit.js";
 import { TYPES, typById, werte } from "ac/scifi/types.js";
 import { retro80 } from "ac/scifi/retro80/index.js";
+import { outsider } from "ac/scifi/outsider/index.js";
 
-export const STYLES = [retro80].filter((s) => { const f = TYPES.filter((t) => typeof s.typen[t.id] !== "function"); if (f.length) console.error("Sci-Fi-Style " + s.id + ": es fehlen " + f.map((t) => t.id).join(", ")); return !f.length; });
+export const STYLES = [retro80, outsider].filter((s) => { const f = TYPES.filter((t) => typeof s.typen[t.id] !== "function"); if (f.length) console.error("Sci-Fi-Style " + s.id + ": es fehlen " + f.map((t) => t.id).join(", ")); return !f.length; });
 export const styleById = (id) => STYLES.find((s) => s.id === id) || STYLES[0];
 export const isSF = (p) => p.era === "scifi";
 
@@ -18,7 +19,7 @@ export const GROUPS = [
   { id: "sfl", l: L2("Look: Farbwelt, Alter, Licht", "Look: colour world, age, light") },
   { id: "sfc", l: L2("Farben einzeln", "Individual colours"), closed: true }
 ];
-const palOpts = []; STYLES.forEach((s) => s.paletten.forEach((q) => palOpts.push({ v: s.id + "." + q.id, l: q.l, s: s.id }))); palOpts.push({ v: "eigen", l: L2("Eigene Farben", "Own colours") });
+const palOpts = []; STYLES.forEach((s) => s.paletten.forEach((q) => palOpts.push({ v: s.id + "." + q.id, l: L2(q.l.de + " (" + s.name.de + ")", q.l.en + " (" + s.name.en + ")"), s: s.id }))); palOpts.push({ v: "eigen", l: L2("Eigene Farben", "Own colours") });
 const SF = (f) => (p) => isSF(p) && (!f || f(p));
 const P0 = STYLES[0].paletten[0];
 export const PARAMS = [
