@@ -13,7 +13,7 @@
 // (p' = [z, y, −x]), die Felge dort gebaut und das Ergebnis zurückgedreht. So schaut der „Fan“ nach vorne.
 import * as THREE from "three";
 import { Flex, flexHinges, halbSpann } from "ef/wingflex.js";
-import { TeilAnim, teile, teilPruefen, achseAuto, TEIL_NAME, amFluegel } from "ef/klappen.js";
+import { TeilAnim, teile, teilPruefen, achseAuto, achse, teilX, klappeVon, binden, TEIL_NAME, amFluegel } from "ef/klappen.js";
 import { rumpfMitOeffnungen, hatOeffnungen, fensterReihen, tuerReihen, fenPruefen, tuerPruefen, tuerStellen, tuerTris } from "ef/fenster.js";
 import { flNormal, meshTris, bodyGeo, tireGeo, geoAus, cylTire, reifenMass, bodyBox, istFelgenFlaeche, feinReifen, cloneMesh, felgeTris } from "ef/carmesh.js";
 
@@ -129,8 +129,34 @@ function neuesTaileron(m, nr) {
 }
 /* Ein aus dem Leitwerk geschnittenes Taileron wird gelöscht: Netz zurück ins Höhenleitwerk */
 export function taileronZurueck(m, pt) { if (pt && pt.ganz) netzDazu(m.htail, pt); }
+/* ---------- Flaptracks (v0.39.5) ---------- */
+/* tiefster Punkt eines Netzes senkrecht über/unter (x, z) oder null */
+function unterkante(M, x, z) {
+  let y = null; M.f.forEach((f) => { const V = f.v.map((i) => M.p[i]); for (let k = 1; k < V.length - 1; k++) { const a = V[0], b = V[k], c = V[k + 1], d = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]); if (Math.abs(d) < 1e-7) continue; const u = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / d, v = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / d; if (u < -1e-4 || v < -1e-4 || u + v > 1.0001) continue; const h = u * a[1] + v * b[1] + (1 - u - v) * c[1]; if (y == null || h < y) y = h; } }); return y;
+}
+/* Lage der Klappenachse an der Stelle x: [y, z] */
+function achsStelle(q, x) { const A = achse(q), d = A.Q[0] - A.P[0], u = Math.abs(d) < 1e-3 ? 0 : (x - A.P[0]) / d; return [A.P[1] + (A.Q[1] - A.P[1]) * u, A.P[2] + (A.Q[2] - A.P[2]) * u]; }
+/* Neues Flaptrack: Kanu-Form unter dem Flügel, von etwa der Flügelmitte bis hinter die Klappe, ein Ringpaar genau an der Klappenachse (dort knickt es).
+   Klappe = klappe oder die mit den wenigsten Flaptracks; je Klappe nacheinander bei 25 %, 75 %, 50 % … ihrer Breite */
+export function neuesFlaptrack(m, nr, klappe) {
+  const K = teile(m).filter((q) => q.t === "flap"), zahl = (q) => teile(m).filter((x) => klappeVon(m, x) === q).length, kl = klappe || K.slice().sort((a, b) => zahl(a) - zahl(b))[0] || null, W = m.wing, b2 = halbSpann(m);
+  let x = b2 * 0.35; if (kl) { const X = teilX(kl), P = [0.25, 0.75, 0.5, 0.1, 0.9, 0.38, 0.62]; x = X[0] + (X[1] - X[0]) * P[zahl(kl) % P.length]; }
+  const w = schnittBox(W, 0, Math.min(b2 - 0.02, x)) || bodyBox(W), kb = kl && schnittBox(kl, 0, x), tief = w.z1 - w.z0, zA = kl ? achsStelle(kl, x)[1] : w.z0 + 0.25 * tief, zE = Math.min(w.z0, kb ? kb.z0 : 1e9) - Math.min(0.9, 0.14 * tief), zV = Math.min(w.z1 - 0.12 * tief, zA + Math.max(1, 0.32 * tief));
+  const hb = Math.min(0.32, Math.max(0.1, 0.045 * tief)), hh = hb * 2.5, un = (z) => { const zz = Math.max(w.z0 + 0.02, Math.min(w.z1 - 0.02, z)), a = unterkante(W, x, zz), k = kl ? unterkante(kl, x, Math.max(kb ? kb.z0 + 0.02 : -1e9, Math.min(kb ? kb.z1 - 0.02 : 1e9, z))) : null; return z > zA ? (a == null ? w.y0 : a) : Math.min(a == null ? 1e9 : a, k == null ? 1e9 : k, w.y1); };
+  const S = [[zV, 0.12], [zV + (zA - zV) * 0.3, 0.62], [zV + (zA - zV) * 0.65, 0.92], [zA + 0.16, 1], [zA - 0.16, 1], [zA + (zE - zA) * 0.45, 0.86], [zA + (zE - zA) * 0.78, 0.5], [zE, 0.1]], N = 12, pt = { p: [], f: [] }, P = { c: "#D7D9DC", r: 0.45, m: 0.2 };
+  S.forEach((s) => { const ein = s[0] > zA || !kl ? hh * 0.22 : 0.03, top = un(s[0]) + ein, h = hh * s[1] * (0.6 + 0.4 * s[1]) + ein;   /* so tief steckt das Teil im Flügel; in der dünnen Klappe nur wenig, sonst schaut es oben heraus */ for (let i = 0; i < N; i++) { const a = (i + 0.5) / N * Math.PI * 2; pt.p.push([x + Math.cos(a) * hb * s[1] * 1.08, top - h / 2 + Math.sin(a) * h / 2 * 1.08, s[0]]); } });
+  for (let k = 0; k < S.length - 1; k++) for (let i = 0; i < N; i++) { const j = (i + 1) % N, a = (i + 1) / N * Math.PI * 2; face(pt, [k * N + i, k * N + j, (k + 1) * N + j, (k + 1) * N + i], [Math.cos(a), Math.sin(a), 0], P); }
+  face(pt, Array.from({ length: N }, (_, i) => i), [0, 0, 1], P); face(pt, Array.from({ length: N }, (_, i) => (S.length - 1) * N + i), [0, 0, -1], P);
+  pt.t = "track"; pt.n = TEIL_NAME.track + " " + ((nr || 0) + 1); binden(m, pt, kl); return teilPruefen(pt);
+}
+/* Flaptrack entlang der Klappe (oder des Flügels) auf die Mitte x schieben: folgt der Pfeilung und der Unterseite */
+export function trackNach(m, pt, x) {
+  const X = teilX(pt), x0 = (X[0] + X[1]) / 2, kl = klappeVon(m, pt), W = m.wing, lage = (q) => { if (kl) { const z = achsStelle(kl, q)[1]; return [z, unterkante(W, q, z + 0.4)]; } const s = schnittBox(W, 0, Math.min(halbSpann(m) - 0.02, Math.max(0.02, q))) || bodyBox(W), z = s.z0 + 0.25 * (s.z1 - s.z0); return [z, unterkante(W, q, z)]; };
+  const hb = (X[1] - X[0]) / 2; x = Math.max(hb + 0.02, Math.min(halbSpann(m), x)); const A = lage(x0), B = lage(x), dz = B[0] - A[0], dy = A[1] != null && B[1] != null ? B[1] - A[1] : 0; pt.p.forEach((q) => { q[0] += x - x0; q[1] += dy; q[2] += dz; });
+}
 /* Neue Klappe oder Luftbremse (seit v0.22): flacher Kasten auf dem Flügel, folgt Hinterkante (Klappe) oder Oberseite (Luftbremse) */
-export function neuesTeil(m, typ, nr) {
+export function neuesTeil(m, typ, nr, klappe) {
+  if (typ === "track") return neuesFlaptrack(m, nr, klappe);
   if (typ === "rud") return neuesSeitenruder(m, nr);
   if (typ === "tail" && !nr) { const T = neuesTaileron(m, nr); if (T) return T; }
   /* v0.29: Querruder (außen an der Flügel-Hinterkante) und Höhenruder (Hinterkante des Höhenleitwerks) kommen dazu */
@@ -327,7 +353,7 @@ export function flugzeugAusModell(d, renderer) {
   if (fx) { const wo = new THREE.Mesh(c.wing.geo, fx.macheMats(c.wing.mats)); wo.position.set(-cg[0], -cg[1], -cg[2]); wo.castShadow = true; wo.receiveShadow = true; wo.customDepthMaterial = fx.tiefe(); g.add(wo); netz.wing = wo; } else netz.wing = add(c.wing, -cg[0], -cg[1], -cg[2]);
   netz.htail = add(c.htail, -cg[0], -cg[1], -cg[2]); netz.vtail = add(c.vtail, -cg[0], -cg[1], -cg[2]); netz.parts = [];
   const teileAn = teile(m).map((q, i) => {   /* Klappen und Luftbremsen (v0.22): eigene Material-Kopien, Drehung im Shader */
-    const an = new TeilAnim(q, fx && amFluegel(q) ? fx.uni : null), G = c.parts[i], o = new THREE.Mesh(G.geo, an.macheMats(G.mats)); o.position.set(-cg[0], -cg[1], -cg[2]); o.castShadow = true; o.receiveShadow = true; o.customDepthMaterial = an.tiefe(); g.add(o); netz.parts.push({ mesh: o, pt: q }); return an;
+    const an = new TeilAnim(q, fx && amFluegel(q) ? fx.uni : null, klappeVon(m, q)), G = c.parts[i], o = new THREE.Mesh(G.geo, an.macheMats(G.mats)); o.position.set(-cg[0], -cg[1], -cg[2]); o.castShadow = true; o.receiveShadow = true; o.customDepthMaterial = an.tiefe(); g.add(o); netz.parts.push({ mesh: o, pt: q }); return an;
   });
   const engs = [], props = [], fans = [], pr = propParams(m), po = propOffset(m);
   alleTriebwerke(m).forEach((e, k) => {

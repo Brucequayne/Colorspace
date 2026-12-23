@@ -6,6 +6,7 @@ import { L2, tl, clamp, DEG } from "ef/core.js";
 import { MODELS } from "ef/models.js";
 import { LODG, LOD_DATEI, lodLaden } from "ef/veglod.js";
 import { ProcVeg } from "ef/procveg.js";
+import { Bodendecke } from "ef/bodendecke.js";
 
 // sp = Mindestabstand, col = Kollisionsradius bei Größe 1 (0 = keine Kollision; bei Bäumen nur der Stamm), blades = Gras aus Halmen
 export const VEG_Q = { high: 1, mid: 0.6, low: 0.3 };   /* Grafikeinstellung Vegetationsdichte (v0.23): Anteil der Pflanzen, der gezeichnet wird */
@@ -80,9 +81,10 @@ export class Vegetation {
     // Gras-Sichtweite (seit v0.19): Gras, Blumen und Kleinkram liegen in Kacheln (TILE m), weiter entfernte Kacheln werden nicht gezeichnet,
     // davor schrumpfen die Halme weich weg. limit = false (Map-Editor): alles sichtbar
     this.dist = { value: 200 }; this.limit = true;
-    this.distN = { value: 0 }; this.distM = { value: 1e6 };   /* Gras-Zwischenstufe (v0.25.3): innerer und äußerer Radius des Rings (setzt procveg.js) */
+    this.distN = { value: 0 }; this.distM = { value: 1e6 }; this.distX = { value: 1e6 };   /* Gras-Zwischenstufe (v0.25.3): innerer und äußerer Radius des Rings (setzt procveg.js) */
     
     /* LOD (seit v0.15.5): Modus und Modelle; die Dateien laden im Hintergrund, danach werden betroffene Typen neu gebaut */
+    this.decke = new Bodendecke(this);   /* Pflanzendecke bis zum Horizont (v0.39.9) */
     this.proc = new ProcVeg(this, TYPES);   /* prozedurale Vegetation aus der Bodenart (v0.19) */
     this.q = 1;   /* Vegetationsdichte der Grafikeinstellung (v0.23): 1 = Hoch (wie in der Karte), Mittel/Niedrig zeigen nur einen festen Anteil */
     this.lodMode = "mid"; this.lodD = { value: LOD_ENTF.mid }; this.lodReady = false; this.lodKey = null;
@@ -98,7 +100,12 @@ export class Vegetation {
   }
   name(t) { return tl(TYPES[t].n); }
   geoOf(t) { if (!this.geo[t]) this.geo[t] = TYPES[t].lodOnly ? (LODG[TYPES[t].lodOnly] || MODELS[TYPES[t].lodOnly]()) : MODELS[t](); return this.geo[t]; }
-  ringGeo(t) {
+  ringGeo(t, weit) {
+    if (weit) {   /* v0.39.5: äußerer Ring – ein Drittel der Halme, dafür breiter und etwas höher, damit sie aus 1 km noch zu sehen sind */
+      const k = "ring2:" + t; if (this.geo[k]) return this.geo[k]; const g = this.geoOf(t), nb = Math.floor(g.attributes.position.count / 9), keep = Math.min(g.attributes.position.count, Math.max(5, Math.ceil(nb * 0.34)) * 9), r = new THREE.BufferGeometry();
+      ["position", "color", "normal"].forEach((n) => { const at = g.attributes[n]; r.setAttribute(n, new THREE.Float32BufferAttribute(at.array.slice(0, keep * at.itemSize), at.itemSize)); });
+      r.scale(2.6, 1.45, 2.6); r.attributes.normal = new THREE.Float32BufferAttribute(g.attributes.normal.array.slice(0, keep * 3), 3); r.computeBoundingSphere(); r.computeBoundingBox(); this.geo[k] = r; return r;
+    }
     /* Ring-Gras (v0.25.3): nur die erste Hälfte der Halme, spart Dreiecke in der Ferne */
     if (!TYPES[t].blades || t === "flowers") return this.geoOf(t);
     const k = "ring:" + t; if (this.geo[k]) return this.geo[k];
@@ -111,11 +118,11 @@ export class Vegetation {
     const mk = kind ? t + ":" + kind : t; if (this.mat[mk]) return this.mat[mk];
     const bl = TYPES[t].blades, m = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: !bl, side: bl ? THREE.DoubleSide : THREE.FrontSide }), sway = TYPES[t].sway, U = this;
     if (bl) m.emissive = new THREE.Color(0x10180A);   // Gras etwas Eigenleuchten, damit es im Schatten nicht schwarz wird
-    const small = TYPES[t].sp < BIG, ring = kind === "ring";
+    const small = TYPES[t].sp < BIG, ring = kind === "ring" || kind === "ring2", weit = kind === "ring2";
     if (sway || small || kind) m.onBeforeCompile = (sh) => {
       // Gras: Rückseiten der Halme nicht abdunkeln (sonst kehrt sich die Normale nach unten um → schwarze Flecken)
       if (bl) sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_begin>", THREE.ShaderChunk.normal_fragment_begin.replace(/gl_FrontFacing \? 1\.0 : - 1\.0/, "1.0"));   // Wind: Höhe × Windstärke × Typ in Windrichtung, Böen mit Phase je Pflanze aus ihrer Lage
-      sh.uniforms.uTime = U.time; sh.uniforms.uWind = U.wind; sh.uniforms.uWindDir = U.windDir; sh.uniforms.uDist = U.dist; if (ring) { sh.uniforms.uDistN = U.distN; sh.uniforms.uDistM = U.distM; }
+      sh.uniforms.uTime = U.time; sh.uniforms.uWind = U.wind; sh.uniforms.uWindDir = U.windDir; sh.uniforms.uDist = U.dist; if (ring) { sh.uniforms.uDistN = weit ? U.distM : U.distN; sh.uniforms.uDistM = weit ? U.distX : U.distM; }
       // Kleinkram: ab 80 % der Sichtweite weich wegschrumpfen
       /* Ring (v0.25.3): wächst zwischen 80 % und 100 % des inneren Radius ein und schrumpft vor dem äußeren Radius wieder weg */
       if (ring) sh.vertexShader = "uniform float uDistN; uniform float uDistM;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n#ifdef USE_INSTANCING\n{ float gd = distance(cameraPosition.xz, (modelMatrix * instanceMatrix[3]).xz); transformed *= smoothstep(uDistN * 0.8, uDistN, gd) * (1.0 - smoothstep(uDistM * 0.8, uDistM, gd)); }\n#endif");
@@ -325,7 +332,7 @@ export class Vegetation {
   }
   // Kacheln außerhalb der Sichtweite ausblenden (jedes Bild, nur wenn sich die Kamera ein Stück bewegt hat). Seit v0.39 auch im Editor: der Shader schrumpft weiter entfernte Halme ohnehin auf null
   cull(cam) {
-    this.proc.update(cam); this.bauen(cam);
+    this.proc.update(cam); this.bauen(cam); this.decke.update(cam, this.proc.todo && this.proc.todo.length ? 2.5 : 5);
     const k2 = Math.round(cam.x / 40) + "," + Math.round(cam.z / 40) + "," + this.lodD.value + "," + this.lodMode; if (k2 !== this.lodKey) { this.lodKey = k2; this.lodCull(cam); }
     const lim = this.dist.value, key = Math.round(cam.x / 8) + "," + Math.round(cam.z / 8) + "," + lim;
     if (key === this.culled) return; this.culled = key;

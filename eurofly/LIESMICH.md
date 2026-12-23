@@ -499,3 +499,26 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **Tailerons** (`src/klappen.js` Typ `tail`, `src/planemesh.js`: `neuesTaileron`): schneidet das Höhenleitwerk außerhalb des Rumpfs ab (`ganz: true`), baut vorhandene Höhenruder ein, Achse bei 45 % der Tiefe. `mx` = Roll-Anteil. Löschen setzt das Netz zurück ins Leitwerk.
   Jedes Höhenruder lässt sich auch per Typ-Knopf in ein Taileron umwandeln.
 - **Ansicht** (`src/planebau.js`: `ansichtUI`): Ausklapper oben rechts im Bild statt Abschnitt in der Liste.
+
+## v0.39.5 · Flaptracks, Gras doppelt so weit
+
+- **Flaptracks** (`src/klappen.js` Typ `track`): Teil in `m.parts` ohne eigene Achse. `kl` = Kennung der Klappe (`pt.id` der Klappe, vergibt `binden()`), `klappeVon(m, pt)` sucht sie. Fehlt sie: fest am Flügel.
+  `kn` = Spitze bleibt am Flügel (Knick an der Klappenachse im Shader, `GLSL_KNICK`, Übergang `KNICK` = 0,3 m), `mx` = Mitgehen in %. `TeilAnim` bekommt die Klappe als dritten Wert und rechnet mit deren Achse, Winkeln und Verschiebungen.
+  `src/planemesh.js`: `neuesFlaptrack` (Startform, sucht sich die Klappe mit den wenigsten Flaptracks), `trackNach` (entlang der Klappe schieben, auch beim Duplizieren).
+  Schaden: folgt der Klappe je Seite (`ueberlast.js`: `this.an`), ohne feste Spitze bricht es mit ihr ab (`klMesh.an` in `zerstoerung.js`).
+- **Gras** (`src/procveg.js`): dritter Ring (Kachel-Art 4, `CS_X`, `SP_X`) von 2× bis 4× Gras-Sichtweite, also 800–1600 m, nur bei Vegetation „Hoch“ und nicht im Map-Editor. 1/7 der Dichte, ein Drittel der Halme, dafür breitere und höhere Büschel (`ringGeo(t, true)`).
+  Die Ringe füllen jetzt auch gemalte Wiesen, deren eigenes Gras bei der einfachen Sichtweite endet.
+
+## v0.39.6 · Neuer Standard-Look
+
+- **`stilstd.js`**: `STD_STYLE` = Noahs Export „Standard-Look“ vom 23.12.2026 (aus v0.39.4, ohne `exportiert`/`version`), `STD_STYLE_VER = "0.39.6"`. Jeder Spieler bekommt ihn einmal beim ersten Start und er wird eingeschaltet. Enthält jetzt auch die Wolken-Struktur (`c1Struct` 40, `c2Struct` 25).
+
+## v0.39.9 · Wasser und geschlossene Pflanzendecke
+
+- **`wasserphysik.js`** (neu, `Z.wp`): Streifen je Bauteil (`stk`: r Rumpfscheibe, f Flügel/Höhenleitwerk, s Seitenleitwerk, t Gondel, b Rad). `kraefte()` läuft je Teilschritt aus `flight.schritt` (Auftrieb, Slamming nach Campbell/Weynberg, Reibung, Formwiderstand), Kräfte gehen in `T.fc/T.mc` wie beim Boden, also brechen Teile über dieselben Grenzlasten. Stellwerte in `WAS`.
+  Zu hart (`weichV` Sinkrate, `weichG` Verzögerung, `quer` Quertempo) → `Z.weich` → `softbody.js`; dort `sbVorbereiten` (je Bild) und `sbKnoten` (je Teilschritt). Volllaufen: `fluten()` (Türen, Risse `hp`, Ritzen), Wasser je Rumpfstück `T.wasser` in m³. `status`: 1 gleitet, 2 schwimmt, 3 läuft voll, 4 gesunken. Mit „Schadensmodell aus“ schwimmt das Flugzeug, ohne zu brechen oder vollzulaufen.
+- **`crashfx.js`**: Teilchen-Arten `tropfen` (gestreckte Tropfen) und `nebel` (weiche Sprites), `Schaum` (Flecken, deren Alter nur aus der Zeit `uT` kommt), Ausstoß über `spritzer`, `gischt`, `saeule` (im Protokoll fürs Replay). Ton: `wasser()`, `platsch()`, `knall(st, "w", k)`.
+- **`zerstoerung.js`**: `grund()`/`W2` = Boden oder Wasseroberfläche. Feuerquellen unter Wasser gehen aus. `ertrinken()` für Insassen in untergegangenen Rumpfstücken.
+- **`bodendecke.js`** (neu, `veg.decke`): Büschel aus 3 Dreiecken in Bodenfarbe auf Gras, trockenem Gras, Waldboden, Buschland. Stufen mit doppelter Reichweite und doppelter Größe (`QUAL` je Vegetationsqualität), Kacheln mit 32 × 32 Instanzen, `spuren()`/`stellen(tt)` für Schneisen (auch im Replay). Nicht im Map-Editor. Gesperrte Radierer-Felder werden trotzdem bedeckt.
+- **`deckmuster.js`** (neu): dasselbe Muster als Shader im Gelände jenseits der letzten Stufe (`DECK_U.uDk`). Flughafen-Flächen nutzen `terrain.matP` ohne Muster.
+- `procveg.js`: äußerer Gras-Ring auf 1/12 der Dichte (vorher 1/7), dazwischen liegt jetzt die Bodendecke.

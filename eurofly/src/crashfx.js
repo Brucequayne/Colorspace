@@ -45,17 +45,58 @@ void main() {
   gl_FragColor = vec4(vC * (0.55 + 0.65 * l) * (0.3 + 0.7 * uLight), 1.0);
   #include <fog_fragment>
 }`;
+/* Spritzwasser (v0.39.9): längliche Tropfen und Fetzen, die in Flugrichtung gestreckt sind */
+const TROPF_VS = `
+attribute vec3 aP; attribute vec4 aD; attribute vec4 aC; attribute vec3 aV; varying vec3 vC; varying vec3 vL; varying vec3 vW;
+#include <fog_pars_vertex>
+void main() {
+  if (aD.y < 0.004) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  float a = aD.z * 6.28 + aD.w * 3.0, ca = cos(a), sa = sin(a), sp = length(aV); vec3 p = position; p.xz = mat2(ca, -sa, sa, ca) * p.xz;
+  vec3 d = sp > 0.3 ? aV / sp : vec3(0.0, 1.0, 0.0), e = normalize(cross(d, abs(d.y) > 0.95 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0))), g = cross(e, d); float lg = 0.8 + min(1.5, sp * 0.08) * (0.4 + aC.a);
+  p = d * p.y * lg + e * p.x * (0.4 + 0.4 * aD.z) + g * p.z * 0.4; vL = p; vC = aC.rgb;
+  vec3 w = aP + p * aD.x * 0.5 * min(1.0, aD.y) * smoothstep(1.0, 4.0 + aD.x * 2.0, distance(cameraPosition, aP)); vW = w;
+  vec4 mvPosition = viewMatrix * vec4(w, 1.0); gl_Position = projectionMatrix * mvPosition;
+  #include <fog_vertex>
+}`;
+const TROPF_FS = `
+uniform float uLight; uniform vec3 uSonne; varying vec3 vC; varying vec3 vL; varying vec3 vW;
+#include <fog_pars_fragment>
+void main() {
+  vec3 n = normalize(cross(dFdx(vW), dFdy(vW))), V = normalize(cameraPosition - vW); if (dot(n, V) < 0.0) n = -n;
+  float l = floor((0.5 + 0.5 * dot(n, uSonne)) * 3.99) / 3.0, gl = max(0.0, dot(uSonne, -V)); vec3 c = mix(vec3(0.62, 0.82, 0.90), vec3(1.0), 0.5 + 0.5 * l) * vC;
+  gl_FragColor = vec4(c * (1.25 + 0.25 * gl) * (0.28 + 0.77 * uLight), 1.0);
+  #include <fog_fragment>
+}`;
+/* Sprühnebel: weiche, durchscheinende Wolken aus feinen Tropfen */
+const NEBEL_VS = `
+attribute vec3 aP; attribute vec4 aD; varying vec2 vQ; varying vec2 vK; varying float vD;
+#include <fog_pars_vertex>
+void main() {
+  if (aD.y < 0.004) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  vQ = position.xy; vK = vec2(aD.z, aD.w); vD = aD.y * smoothstep(2.0, 12.0, distance(cameraPosition, aP)); vec4 mvPosition = viewMatrix * vec4(aP, 1.0); mvPosition.xy += position.xy * aD.x; gl_Position = projectionMatrix * mvPosition;
+  #include <fog_vertex>
+}`;
+const NEBEL_FS = `
+uniform float uLight; uniform vec3 uSonne; varying vec2 vQ; varying vec2 vK; varying float vD;
+#include <fog_pars_fragment>
+float hs(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13); }
+float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hs(i), hs(i + vec2(1.0, 0.0)), f.x), mix(hs(i + vec2(0.0, 1.0)), hs(i + vec2(1.0, 1.0)), f.x), f.y); }
+void main() {
+  float d = length(vQ), n = vn(vQ * 2.6 + vK.x * 40.0 + vK.y * 0.8) * 0.65 + vn(vQ * 6.5 + vK.x * 70.0 - vK.y) * 0.35, a = (1.0 - smoothstep(0.15, 1.0, d + (n - 0.5) * 0.9)) * vD * 0.5 * (1.0 - 0.5 * vK.y); if (a < 0.01) discard;
+  gl_FragColor = vec4(mix(vec3(0.80, 0.89, 0.93), vec3(1.0), n) * (0.28 + 0.75 * uLight), a);
+  #include <fog_fragment>
+}`;
 const FLAMM = { gelb: [1.0, 0.83, 0.29], orange: [0.98, 0.55, 0.16], rot: [0.89, 0.27, 0.11], glut: [0.55, 0.13, 0.08] };
 class Teilchen {
-  constructor(scene, N, fs, additiv, engine) {
-    this.N = N; this.n = 0; this.engine = engine;
-    const g = this.geo = new THREE.InstancedBufferGeometry(), ik = new THREE.IcosahedronGeometry(1, 0); g.setAttribute("position", ik.attributes.position);
+  constructor(scene, N, fs, additiv, engine, art) {   /* art (v0.39.9): "tropfen" oder "nebel" */
+    this.N = N; this.n = 0; this.engine = engine; this.wasser = art === "tropfen";
+    const g = this.geo = new THREE.InstancedBufferGeometry(), ik = art === "tropfen" ? new THREE.OctahedronGeometry(1, 0) : new THREE.IcosahedronGeometry(1, 0); g.setAttribute("position", art === "nebel" ? new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0], 3) : ik.attributes.position);
     /* alles in festen Feldern (keine Objekte je Teilchen): Ort, Tempo, Alter, Lebensdauer, Größe, Deckkraft, Farben, Physik */
     const A = (k) => new Float32Array(N * k);
     this.P = A(3); this.D = A(4); this.C = A(4); this.V = A(3); this.T = A(2); this.S = A(3); this.K = A(6); this.Q = A(5);   /* T: Alter, Leben · S: s0, s1, Deckkraft · K: Farbe Anfang/Ende · Q: g, up, dr, Streckung, Boden */
     this.aP = new THREE.InstancedBufferAttribute(this.P, 3).setUsage(THREE.DynamicDrawUsage); this.aD = new THREE.InstancedBufferAttribute(this.D, 4).setUsage(THREE.DynamicDrawUsage); this.aC = new THREE.InstancedBufferAttribute(this.C, 4).setUsage(THREE.DynamicDrawUsage);
-    g.setAttribute("aP", this.aP); g.setAttribute("aD", this.aD); g.setAttribute("aC", this.aC); g.instanceCount = 0;
-    this.mat = new THREE.ShaderMaterial({ vertexShader: PVS, fragmentShader: fs, fog: true, defines: additiv ? { FLAMME: 1 } : {}, uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uLight: { value: 1 }, uSonne: { value: new THREE.Vector3(0.4, 0.8, 0.3) } }]) });
+    g.setAttribute("aP", this.aP); g.setAttribute("aD", this.aD); g.setAttribute("aC", this.aC); g.instanceCount = 0; if (this.wasser) g.setAttribute("aV", (this.aV = new THREE.InstancedBufferAttribute(this.V, 3).setUsage(THREE.DynamicDrawUsage)));
+    this.mat = new THREE.ShaderMaterial({ transparent: art === "nebel", depthWrite: art !== "nebel", vertexShader: art === "tropfen" ? TROPF_VS : art === "nebel" ? NEBEL_VS : PVS, fragmentShader: fs, fog: true, defines: additiv ? { FLAMME: 1 } : {}, uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uLight: { value: 1 }, uSonne: { value: new THREE.Vector3(0.4, 0.8, 0.3) } }]) });
     this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; scene.add(this.mesh);
   }
   /* p Ort, v Tempo, o: { life, s0, s1 (Größe Anfang/Ende), a (Deckkraft), c (Farbe [r,g,b]), c1 (Endfarbe), g (Schwerkraft-Anteil), up (Auftrieb), dr (Luftbremse), st (Streckung), boden } */
@@ -70,17 +111,17 @@ class Teilchen {
   }
   clear() { this.n = 0; this.geo.instanceCount = 0; }
   kopie(a, b) { const f = (A, k) => { for (let j = 0; j < k; j++) A[b * k + j] = A[a * k + j]; }; f(this.P, 3); f(this.V, 3); f(this.T, 2); f(this.S, 3); f(this.K, 6); f(this.Q, 5); f(this.D, 4); }
-  /* wind = Windvektor (Welt) für dieses Bild */
+  /* wind = Windvektor (Welt) für dieses Bild. wy gesetzt (Tropfen): Teilchen enden an der Wasseroberfläche */
   update(dt, wind) {
     this.mat.uniforms.uLight.value = licht(this.engine); if (this.engine.sunDir) this.mat.uniforms.uSonne.value.copy(this.engine.sunDir);
     const P = this.P, V = this.V, T = this.T, S = this.S, K = this.K, Q = this.Q, D = this.D, C = this.C, wx = wind ? wind.x : 0, wz = wind ? wind.z : 0;
     for (let i = this.n - 1; i >= 0; i--) {
-      T[i * 2] += dt; if (T[i * 2] > T[i * 2 + 1]) { this.n--; if (i !== this.n) this.kopie(this.n, i); continue; }
+      T[i * 2] += dt; if (T[i * 2] > T[i * 2 + 1] || (P[i * 3 + 1] < Q[i * 5 + 4] - 0.4 && this.wasser)) { this.n--; if (i !== this.n) this.kopie(this.n, i); continue; }
       const dr = Q[i * 5 + 2], o = i * 3;
       if (dr > 0) { const k = Math.min(1, dt * dr); V[o] += (wx - V[o]) * k; V[o + 2] += (wz - V[o + 2]) * k; }
       V[o + 1] += (Q[i * 5 + 1] - Q[i * 5] * 9.81) * dt; if (dr > 0) V[o + 1] -= V[o + 1] * Math.min(1, dt * dr * 0.5);
       P[o] += V[o] * dt; P[o + 1] += V[o + 1] * dt; P[o + 2] += V[o + 2] * dt;
-      if (P[o + 1] < Q[i * 5 + 4]) { P[o + 1] = Q[i * 5 + 4]; V[o + 1] = Math.abs(V[o + 1]) * 0.25; V[o] *= 0.6; V[o + 2] *= 0.6; }
+      if (P[o + 1] < Q[i * 5 + 4] && !this.wasser) { P[o + 1] = Q[i * 5 + 4]; V[o + 1] = Math.abs(V[o + 1]) * 0.25; V[o] *= 0.6; V[o + 2] *= 0.6; }
     }
     for (let i = 0; i < this.n; i++) {
       const u = T[i * 2] / T[i * 2 + 1], o4 = i * 4, k6 = i * 6;
@@ -88,7 +129,7 @@ class Teilchen {
       const uf = Math.floor(u * 4.99) / 4;   /* harte Farbstufen */
       C[o4] = K[k6] + (K[k6 + 3] - K[k6]) * uf; C[o4 + 1] = K[k6 + 1] + (K[k6 + 4] - K[k6 + 1]) * uf; C[o4 + 2] = K[k6 + 2] + (K[k6 + 5] - K[k6 + 2]) * uf; C[o4 + 3] = Q[i * 5 + 3];
     }
-    this.geo.instanceCount = this.n; if (this.n) { this.aP.needsUpdate = true; this.aD.needsUpdate = true; this.aC.needsUpdate = true; }
+    this.geo.instanceCount = this.n; if (this.n) { this.aP.needsUpdate = true; this.aD.needsUpdate = true; this.aC.needsUpdate = true; if (this.aV) this.aV.needsUpdate = true; }
   }
   dispose() { this.mesh.parent && this.mesh.parent.remove(this.mesh); this.geo.dispose(); this.mat.dispose(); }
 }
@@ -121,6 +162,57 @@ class Spuren {
   dispose() { this.mesh.parent && this.mesh.parent.remove(this.mesh); this.geo.dispose(); this.mat.dispose(); }
 }
 
+/* ---------- Schaum auf dem Wasser (v0.39.9) ----------
+   Jeder Fleck ist ein liegendes Viereck; der Shader malt daraus löchrigen Schaum, der mit dem Alter wächst, aufreißt und verschwindet. Das Alter kommt nur
+   aus der Zeit (uT): nach dem Anlegen kostet ein Fleck den Prozessor nichts mehr, und das Replay stimmt von selbst. Stärke < 0 = laufender Ring. */
+const SCH_N = 3600;
+const SCHAUM_VS = `
+attribute vec4 aA; attribute vec4 aB; uniform float uT; varying vec2 vP; varying vec2 vQ; varying vec4 vI;
+#include <fog_pars_vertex>
+void main() {
+  float a = (uT - aB.x) / aB.y; if (a < 0.0 || a > 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  float r = aA.z + aA.w * (1.0 - exp(-(uT - aB.x) / (aB.w < 0.0 ? 1.3 : 3.5))); vec2 q = position.xz * r * 1.15; vP = q + aA.xy; vQ = position.xz * 1.15; vI = vec4(a, abs(aB.w), aB.w < 0.0 ? 1.0 : 0.0, aB.z);
+  vec4 mvPosition = modelViewMatrix * vec4(vP.x, 0.0, vP.y, 1.0); gl_Position = projectionMatrix * mvPosition;
+  #include <fog_vertex>
+}`;
+const SCHAUM_FS = `
+uniform float uLight; varying vec2 vP; varying vec2 vQ; varying vec4 vI;
+#include <fog_pars_fragment>
+float hs(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13); }
+vec2 h2(vec2 p) { return vec2(hs(p), hs(p + 17.7)); }
+float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hs(i), hs(i + vec2(1.0, 0.0)), f.x), mix(hs(i + vec2(0.0, 1.0)), hs(i + vec2(1.0, 1.0)), f.x), f.y); }
+float blasen(vec2 p) { vec2 i = floor(p), f = fract(p); float a = 9.0, b = 9.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(float(x), float(y)), d = g + h2(i + g) - f; float l = dot(d, d); if (l < a) { b = a; a = l; } else if (l < b) b = l; } return sqrt(b) - sqrt(a); }   /* Abstand zur Zellwand: Netz aus Schaumstegen */
+void main() {
+  float d = length(vQ), alt = vI.x; if (d > 1.15) discard; float rand = vn(vP * 0.55 + vI.w * 9.0) * 0.6 + vn(vP * 1.7) * 0.4;
+  float da = 1.0 - smoothstep(0.55, 1.0, d + (rand - 0.5) * 0.7);
+  if (vI.z > 0.5) da = smoothstep(0.6, 0.86, d + (rand - 0.5) * 0.25) * (1.0 - smoothstep(0.9, 1.08, d + (rand - 0.5) * 0.25));
+  if (da < 0.02) discard;
+  float steg = 1.0 - smoothstep(0.02, mix(0.72, 0.08, smoothstep(0.0, 0.6, alt)), blasen(vP * 0.62 + rand));   /* jung: geschlossen weiß, alt: nur noch dünne Stege */
+  float hell = da * vI.y * (1.0 - smoothstep(0.3, 1.0, alt)) * smoothstep(0.0, 0.03, alt) * 0.42;   /* aufgewirbeltes Wasser voller Luftblasen: helles Türkis unter dem Schaum */
+  float a = da * steg * vI.y * (1.0 - smoothstep(0.55, 1.0, alt)) * smoothstep(0.0, 0.03, alt); a = smoothstep(0.1, 0.55, a) * 0.92; float al = max(a, hell); if (al < 0.015) discard; vec3 weiss = mix(vec3(0.76, 0.89, 0.93), vec3(0.97, 0.99, 1.0), steg * (1.0 - alt * 0.6)) * (0.25 + 0.75 * uLight), blau = vec3(0.30, 0.62, 0.72) * (0.2 + 0.8 * uLight);
+  gl_FragColor = vec4(mix(blau, weiss, clamp(a / al, 0.0, 1.0)), al);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  #include <fog_fragment>
+}`;
+class Schaum {
+  constructor(scene, engine) {
+    const g = this.geo = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute([-1, 0, -1, -1, 0, 1, 1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0, -1], 3)); this.engine = engine;
+    this.A = new Float32Array(SCH_N * 4); this.B = new Float32Array(SCH_N * 4); this.aA = new THREE.InstancedBufferAttribute(this.A, 4).setUsage(THREE.DynamicDrawUsage); this.aB = new THREE.InstancedBufferAttribute(this.B, 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute("aA", this.aA); g.setAttribute("aB", this.aB); g.instanceCount = 0; [this.aA, this.aB].forEach((q) => { q.onUpload(() => { q.voll = false; }); });   /* lange nicht gezeichnet: einmal alles statt vieler kleiner Stücke */
+    this.mat = new THREE.ShaderMaterial({ vertexShader: SCHAUM_VS, fragmentShader: SCHAUM_FS, fog: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uT: { value: 0 }, uLight: { value: 1 } }]) });
+    this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = -1.5; this.mesh.position.y = -4000; scene.add(this.mesh); this.clear();
+  }
+  clear() { this.n = 0; this.k = 0; this.O = null; this.geo.instanceCount = 0; }
+  /* Ort, Anfangsradius r, Wachstum g (m), Lebensdauer (s), Stärke 0…1 (negativ = Ring), Zeit */
+  add(x, z, r, g, life, st, tt) {
+    if (!this.O) { this.O = [Math.round(x), Math.round(z)]; this.mesh.position.x = this.O[0]; this.mesh.position.z = this.O[1]; } const i = this.k, o = i * 4; this.k = (i + 1) % SCH_N; this.n = Math.min(SCH_N, this.n + 1);
+    this.A[o] = x - this.O[0]; this.A[o + 1] = z - this.O[1]; this.A[o + 2] = r; this.A[o + 3] = g; this.B[o] = tt; this.B[o + 1] = life; this.B[o + 2] = Math.random(); this.B[o + 3] = st;
+    [this.aA, this.aB].forEach((q) => { if (q.updateRanges.length > 300) { q.clearUpdateRanges(); q.voll = true; } if (!q.voll) q.addUpdateRange(o, 4); q.needsUpdate = true; }); this.geo.instanceCount = this.n;
+  }
+  bis(tt, wy) { const u = this.mat.uniforms; u.uT.value = tt; u.uLight.value = licht(this.engine); this.mesh.position.y = this.n && wy > -1e8 ? wy + 0.05 : -4000; }
+  dispose() { this.mesh.parent && this.mesh.parent.remove(this.mesh); this.geo.dispose(); this.mat.dispose(); }
+}
+
 /* ---------- Geräusche ---------- */
 class Ton {
   constructor() { this.c = null; this.ok = false; }
@@ -129,7 +221,7 @@ class Ton {
     const len = c.sampleRate * 2, buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0); let b = 0; for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; b = 0.97 * b + 0.03 * w; d[i] = w * 0.6 + b * 2.2; }
     this.buf = buf; const out = masterOut(c);
     const loop = (f, q, typ) => { const s = c.createBufferSource(); s.buffer = buf; s.loop = true; const fl = c.createBiquadFilter(); fl.type = typ || "bandpass"; fl.frequency.value = f; fl.Q.value = q; const g = c.createGain(); g.gain.value = 0; s.connect(fl); fl.connect(g); g.connect(out); s.start(); return { s: s, f: fl, g: g }; };
-    this.kratz = loop(1800, 0.9); this.rumpel = loop(140, 0.7, "lowpass"); this.feuer = loop(600, 0.5); this.out = out;
+    this.kratz = loop(1800, 0.9); this.rumpel = loop(140, 0.7, "lowpass"); this.feuer = loop(600, 0.5); this.was = loop(850, 0.45); this.out = out;
   }
   /* pro Bild: kratz (Metall schleift, 0…1), hell (Asphalt 1, Erde 0), rumpel (Erde/Gras), feuer (0…1), k = Lautstärke nach Abstand */
   set(kratz, hell, rumpel, feuer, k, an) {
@@ -139,8 +231,16 @@ class Ton {
     this.rumpel.g.gain.setTargetAtTime(clamp(rumpel, 0, 1) * 0.9 * m, t, 0.06);
     this.feuer.g.gain.setTargetAtTime(clamp(feuer, 0, 1) * 0.35 * m * flack, t, 0.03);
   }
-  /* Aufschlag (st 0…1), Explosion (boom = true) */
+  /* Wasserrauschen (v0.39.9): x = Stärke 0…1 */
+  wasser(x, k, an) { if (!this.ok) { if (!an || x < 0.01) return; this.start(); if (!this.ok) return; } const t = this.c.currentTime; this.was.g.gain.setTargetAtTime(an ? clamp(x, 0, 1) * 0.85 * k : 0, t, 0.08); this.was.f.frequency.setTargetAtTime(450 + 1500 * clamp(x, 0, 1), t, 0.12); }
+  /* Platschen: heller Schlag, dann langes Zischen herabfallender Tropfen */
+  platsch(st, k) {
+    const c = this.c, t = c.currentTime, v = clamp(st, 0.05, 1) * k, teil = (typ, f0, f1, dur, g0, t0) => { const s = c.createBufferSource(); s.buffer = this.buf; const fl = c.createBiquadFilter(), g = c.createGain(); fl.type = typ; fl.Q.value = 0.5; fl.frequency.setValueAtTime(f0, t + t0); fl.frequency.exponentialRampToValueAtTime(f1, t + t0 + dur); g.gain.setValueAtTime(0.0001, t + t0); g.gain.linearRampToValueAtTime(Math.max(0.0002, g0 * v), t + t0 + 0.02 + t0 * 0.3); g.gain.exponentialRampToValueAtTime(0.0008, t + t0 + dur); s.connect(fl); fl.connect(g); g.connect(this.out); s.start(t + t0, Math.random()); s.stop(t + t0 + dur + 0.05); };
+    teil("lowpass", 900 + 900 * st, 130, 0.5 + 0.6 * st, 1.1, 0); teil("bandpass", 2600, 1100, 0.9 + 1.5 * st, 0.55, 0.05); if (st > 0.35) teil("bandpass", 4200, 2300, 1.2 + 1.3 * st, 0.3, 0.45);
+  }
+  /* Aufschlag (st 0…1), Explosion (boom = true), Wasser (boom = "w") */
   knall(st, boom, k) {
+    if (boom === "w") { if (!this.ok) this.start(); if (this.ok && k > 0) this.platsch(st, k); return; }
     if (!this.ok) this.start(); if (!this.ok) return; const c = this.c, t = c.currentTime, s = c.createBufferSource(); s.buffer = this.buf;
     const fl = c.createBiquadFilter(); fl.type = "lowpass"; const g = c.createGain(), dur = boom ? 3.2 : 0.35 + st * 0.5, v = clamp(st, 0.05, 1) * (boom ? 1.4 : 0.8) * k;
     fl.frequency.setValueAtTime(boom ? 2400 : 1400 + st * 2500, t); fl.frequency.exponentialRampToValueAtTime(boom ? 90 : 220, t + dur);
@@ -149,7 +249,7 @@ class Ton {
     const o = c.createOscillator(), og = c.createGain(); o.type = "sine"; o.frequency.setValueAtTime(boom ? 70 : 95, t); o.frequency.exponentialRampToValueAtTime(boom ? 28 : 40, t + dur * 0.8);
     og.gain.setValueAtTime(0, t); og.gain.linearRampToValueAtTime(v * (boom ? 1.2 : 0.7), t + 0.01); og.gain.exponentialRampToValueAtTime(0.001, t + dur * 0.8); o.connect(og); og.connect(this.out); o.start(t); o.stop(t + dur);
   }
-  stop() { if (!this.ok) return; [this.kratz, this.rumpel, this.feuer].forEach((L) => { try { L.s.stop(); L.g.disconnect(); } catch (e) {} }); this.ok = false; }
+  stop() { if (!this.ok) return; [this.kratz, this.rumpel, this.feuer, this.was].forEach((L) => { try { L.s.stop(); L.g.disconnect(); } catch (e) {} }); this.ok = false; }
 }
 
 /* ---------- Alles zusammen ---------- */
@@ -158,6 +258,7 @@ export class CrashFx {
   constructor(engine) {
     const sc = engine.scene; this.engine = engine; this.scene = sc;
     this.flamme = new Teilchen(sc, 2200, FLAME_FS, true, engine); this.rauch = new Teilchen(sc, 2200, SMOKE_FS, false, engine);
+    this.tropfen = new Teilchen(sc, 5200, TROPF_FS, false, engine, "tropfen"); this.nebel = new Teilchen(sc, 420, NEBEL_FS, false, engine, "nebel"); this.schaum = new Schaum(sc, engine);   /* v0.39.9 */
     this.spuren = new Spuren(sc); this.ton = new Ton(); this.quellen = []; this.wt = new THREE.Vector3(); this.tmp = { a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3() };
     /* Blechsplitter (v0.37): kleine Trümmer, deren Weg beim Entstehen ganz ausgerechnet wird – sie bleiben liegen und stimmen auch im Replay */
     const sg = new THREE.BufferGeometry(); sg.setAttribute("position", new THREE.Float32BufferAttribute([-0.5, 0, -0.35, 0.55, 0.06, -0.2, 0.05, 0.16, 0.12, 0.55, 0.06, -0.2, 0.3, -0.02, 0.5, 0.05, 0.16, 0.12, -0.5, 0, -0.35, 0.05, 0.16, 0.12, -0.35, 0.02, 0.4, -0.35, 0.02, 0.4, 0.05, 0.16, 0.12, 0.3, -0.02, 0.5], 3)); sg.computeVertexNormals();
@@ -170,9 +271,9 @@ export class CrashFx {
   abspielen(t0, t1) {
     const L = this.log; let lo = 0, hi = L.length; while (lo < hi) { const m = (lo + hi) >> 1; if (L[m].t <= t0) lo = m + 1; else hi = m; }
     const p = this.lp || (this.lp = new THREE.Vector3()), v = this.lv || (this.lv = new THREE.Vector3());
-    for (; lo < L.length && L[lo].t <= t1; lo++) { const e = L[lo]; p.set(e.x, e.y, e.z); v.set(e.vx, e.vy, e.vz); if (e.f === "explosion") this.explosion(p, e.k, v); else this[e.f](p, v, e.k, e.c); }
+    for (; lo < L.length && L[lo].t <= t1; lo++) { const e = L[lo]; if (this.nurWasser && e.f !== "spritzer" && e.f !== "gischt" && e.f !== "saeule") continue; p.set(e.x, e.y, e.z); v.set(e.vx, e.vy, e.vz); if (e.f === "explosion") this.explosion(p, e.k, v); else this[e.f](p, v, e.k, e.c); }
   }
-  clear() { this.log = []; this.zeit = null; this.sch.length = 0; this.schM.count = 0; this.flamme.clear(); this.rauch.clear(); this.spuren.clear(); this.quellen.length = 0; this.lichter.forEach((L) => { L.intensity = 0; }); this.blitz = 0; }
+  clear() { this.log = []; this.zeit = null; this.sch.length = 0; this.schM.count = 0; this.flamme.clear(); this.rauch.clear(); this.tropfen.clear(); this.nebel.clear(); this.schaum.clear(); this.spuren.clear(); this.quellen.length = 0; this.lichter.forEach((L) => { L.intensity = 0; }); this.blitz = 0; }
   /* Feuerquelle: an = Object3D (Ort lp in dessen Koordinaten) oder null (Welt-Ort wp); k = Stärke 0…1, r = Radius (m), life (s), art: "feuer" | "pool" | "leck" (Kerosin-Nebel, brennt nicht) */
   quelle(o) { const q = Object.assign({ t: 0, t0: 0, k: 1, r: 2, life: 60, art: "feuer", wp: new THREE.Vector3(), acc: 0, accR: 0 }, o); if (q.art !== "leck" && q.tZ == null) q.tZ = q.t0; if (o.wp) q.wp = o.wp.clone(); if (o.lp) q.lp = o.lp.clone(); this.quellen.push(q); return q; }
   splitter(p, v, n, W, tt, kraft) {
@@ -207,6 +308,28 @@ export class CrashFx {
   }
   staub(p, v, k) { const T = this.tmp; this.merk("staub", p, v, k); for (let i = 0; i < k; i++) { const d = T.a.set((Math.random() - 0.5) * 6, Math.random() * 3, (Math.random() - 0.5) * 6).addScaledVector(v, 0.3); this.rauch.add(p, d, { life: 1.6 + Math.random() * 2, s0: 1, s1: 2 + Math.random() * 2.4, a: 1, c: [0.55, 0.53, 0.5], c1: [0.68, 0.66, 0.63], dr: 1.2, up: 0.5 }); } }
   blaetter(p, v, k) { const T = this.tmp; this.merk("blaetter", p, v, k); for (let i = 0; i < k; i++) { const d = T.a.set((Math.random() - 0.5) * 7, Math.random() * 4, (Math.random() - 0.5) * 7).addScaledVector(v, 0.3); this.rauch.add(p, d, { life: 1.5 + Math.random() * 2, s0: 0.25, s1: 0.2, a: 0.95, c: [0.16, 0.28, 0.1], c1: [0.2, 0.26, 0.1], g: 0.25, dr: 1.5, boden: p.y - 30 }); } }
+  // ---------- Wasser (v0.39.9) ----------
+  wasserStand(wy, tt) { this.wy = wy; this.schaum.bis(tt, wy); }
+  /* Spritzwasser: k Tropfen an p; c = [Querrichtung x, z, halbe Breite, Tempo nach oben, Tropfengröße, Seite (−1/0/1)] */
+  spritzer(p, v, k, c) {
+    this.merk("spritzer", p, v, k, c); const T = this.tmp, wy = p.y;
+    for (let i = 0; i < k * 2; i++) {
+      const sd = c[5] || (Math.random() < 0.5 ? 1 : -1), w = Math.random(), up = c[3] * (0.35 + 0.9 * Math.random()), aus = c[3] * (0.25 + 0.75 * Math.random()) * sd, o = T.b.set(p.x + c[0] * c[2] * sd * (0.5 + 0.5 * w), wy, p.z + c[1] * c[2] * sd * (0.5 + 0.5 * w)), mit = 0.35 + 0.45 * Math.random();
+      const d = T.a.set(v.x * mit + c[0] * aus + (Math.random() - 0.5) * 2, up, v.z * mit + c[1] * aus + (Math.random() - 0.5) * 2), g = Math.random(), s = c[4] * (0.3 + 1.0 * Math.pow(Math.random(), 3));
+      this.tropfen.add(o, d, { life: 0.7 + up * 0.2, s0: s, s1: s * (0.7 + 0.3 * g), a: 1, c: [0.86 + 0.1 * g, 0.94 + 0.04 * g, 0.98], c1: [0.72 + 0.16 * g, 0.86 + 0.08 * g, 0.93], g: 1, dr: 0.55, st: 0.7 * g, boden: wy });
+    }
+  }
+  /* Sprühnebel: große helle Fetzen, die kurz in der Luft stehen und mit dem Wind ziehen */
+  gischt(p, v, k) { this.merk("gischt", p, v, k); const T = this.tmp; for (let i = 0; i < k; i++) { const d = T.a.set((Math.random() - 0.5) * 5 + v.x * 0.35, 1.5 + Math.random() * 3.5, (Math.random() - 0.5) * 5 + v.z * 0.35); this.nebel.add(p, d, { life: 1.3 + Math.random() * 1.8, s0: 1.4, s1: 3.5 + Math.random() * 4.5, a: 1, c: [0.9, 0.95, 0.98], c1: [0.95, 0.98, 1], g: 0.18, dr: 1.3, boden: p.y - 0.5 }); } }
+  /* Einschlag: Wasserkrone nach außen, Säule in der Mitte, Nebel. k 0…1,3, br = halbe Breite des Teils */
+  saeule(p, v, k, br) {
+    this.merk("saeule", p, v, k, br); const T = this.tmp, wy = p.y, n = Math.round(20 + 130 * k), H = 4 + 13 * k;
+    for (let i = 0; i < n; i++) { const w = Math.random() * 6.283, mi = Math.random() < 0.4, r = br * (mi ? 0.5 * Math.random() : 0.8 + 0.4 * Math.random()), up = H * (mi ? 0.7 + 0.6 * Math.random() : 0.4 + 0.5 * Math.random()), aus = (mi ? 0.12 : 0.55) * H * (0.5 + 0.7 * Math.random()), o = T.b.set(p.x + Math.cos(w) * r, wy, p.z + Math.sin(w) * r), d = T.a.set(Math.cos(w) * aus + v.x * 0.4, up, Math.sin(w) * aus + v.z * 0.4), g = Math.random(), s = (0.3 + 0.5 * k) * (0.35 + 1.1 * Math.pow(Math.random(), 2.5));
+      this.tropfen.add(o, d, { life: 0.8 + up * 0.21, s0: s, s1: s * (0.7 + 0.3 * g), a: 1, c: [0.88 + 0.1 * g, 0.95, 0.99], c1: [0.74 + 0.18 * g, 0.88 + 0.07 * g, 0.94], g: 1, dr: 0.3, st: 0.8 * g, boden: wy }); }
+    const L = this.zeit; this.zeit = null; this.gischt(p, v, Math.round(12 * k)); this.zeit = L;
+  }
+  /* Replay-Sprung: die letzten Sekunden Spritzwasser vorrechnen */
+  vorspulen(tt, wind) { let a = tt - 2.4; const z = this.zeit; this.zeit = null; for (let i = 0; i < 24; i++, a += 0.1) { this.nurWasser = true; this.abspielen(a, a + 0.1); this.nurWasser = false; this.tropfen.update(0.1, wind); this.nebel.update(0.1, wind); } this.zeit = z; }
   /* Bodenspur von a nach b; art: "erde" (Gelände) oder "kratzer" (Asphalt) */
   spur(a, b, w, art, time) { this.spuren.add(a.x, a.y, a.z, b.x, b.y, b.z, w, FARBE[art] || FARBE.erde, time); }
   ort(q, out) { if (q.sb && this.sb && this.sb.zeigt) return this.sb.ort(q.sb, out); if (q.an) { q.an.updateWorldMatrix(true, false); return out.copy(q.lp).applyMatrix4(q.an.matrixWorld); } return out.copy(q.wp); }
@@ -235,7 +358,7 @@ export class CrashFx {
     if (this.blitz > 0.01) { const L = this.lichter[1]; L.position.copy(this.blitzP); L.intensity = Math.max(L.intensity, this.blitz * 9000); L.distance = 220; this.blitz *= Math.exp(-dt * 3.5); }
     this.feuerSumme = best.reduce((s, q) => s + q.k / (1 + q.d / 60), 0);
     if (windAt && cam) windAt(cam.position, this.wt); else this.wt.set(0, 0, 0);
-    this.flamme.update(dt, this.wt); this.rauch.update(dt, this.wt);
+    this.flamme.update(dt, this.wt); this.rauch.update(dt, this.wt); this.tropfen.update(dt, this.wt); this.nebel.update(dt, this.wt);
   }
-  dispose() { this.flamme.dispose(); this.rauch.dispose(); this.spuren.dispose(); this.ton.stop(); this.schM.parent && this.schM.parent.remove(this.schM); this.schM.geometry.dispose(); this.schM.material.dispose(); this.lichter.forEach((L) => L.parent && L.parent.remove(L)); }
+  dispose() { this.flamme.dispose(); this.rauch.dispose(); this.tropfen.dispose(); this.nebel.dispose(); this.schaum.dispose(); this.spuren.dispose(); this.ton.stop(); this.schM.parent && this.schM.parent.remove(this.schM); this.schM.geometry.dispose(); this.schM.material.dispose(); this.lichter.forEach((L) => L.parent && L.parent.remove(L)); }
 }

@@ -34,6 +34,8 @@ export class Ueberlast {
       if (!L.length) { [1, -1].forEach((s) => neu({ key: art[0] + "v" + (s > 0 ? "L" : "R"), art: art, n: 0, s: s, w: 1, m: [] })); return; }   /* Modell ohne sichtbare Teile: je Seite ein gedachtes */
       L.forEach((q, n) => { const x = teilX(q[0].pt), b = teilBox(q[0].pt), A = {}; [1, -1].forEach((s) => { A[s] = neu({ key: art[0] + n + (s > 0 ? "L" : "R"), art: art, n: L.length > 1 ? n + 1 : 0, s: s, w: Math.max(0.1, (x[1] - x[0]) * (b.z1 - b.z0)), an: q[0], m: (Z.klMesh || []).filter((k) => k.qi === q[1] && k.s === s) }); }); this.an[q[1]] = A; });
     });
+    /* v0.39.5: Flaptracks folgen ihrer Klappe, auch wenn sie klemmt; ohne feste Spitze brechen sie mit ihr ab (klMesh in zerstoerung.js) */
+    (P.teile || []).forEach((an, qi) => { if (an.kl) this.an[qi] = this.an[P.teile.findIndex((q) => q.pt === an.kl)]; });
     this.reset();
   }
   st(u) { const T = this.F.z.tl; return T[u.key] || (T[u.key] = { v: 100, f: null }); }
@@ -52,7 +54,7 @@ export class Ueberlast {
   stand(u) { const tt = this.F.Z.rpT; if (tt != null) { const e = this.bei(u, tt); return e && e[1] === "fest" ? e[2] : this.hebel(u); } const S = this.st(u); return S.f != null ? S.f : this.hebel(u); }
   /* Bein i: feste Stellung oder null */
   bein(i) { const u = this.U[i]; if (!u || u.art !== "bein") return null; const tt = this.F.Z.rpT; if (tt != null) { const e = this.bei(u, tt); return e && e[1] === "fest" ? e[2] : null; } return this.st(u).f; }
-  stellen(an, qi) { const A = this.an[qi]; if (!A) { an.setze(an.pt.t === "flap" ? this.F.flaps : this.F.sb); return; } an.setze(this.stand(A[1]), this.stand(A[-1])); }
+  stellen(an, qi) { const A = this.an[qi]; if (!A) { an.setze(an.pt.t === "brake" ? this.F.sb : this.F.flaps); return; } an.setze(this.stand(A[1]), this.stand(A[-1])); }
   fehlt(u) { return u.ab || (u.m && u.m.length > 0 && u.m.every((k) => k.T.weg)); }
   /* Wirkung auf den Flug: Anteil der noch folgenden Teile + fester Anteil der klemmenden, dazu der Unterschied links − rechts */
   rechne() {
@@ -73,10 +75,10 @@ export class Ueberlast {
   /* sichtbares Teil als Trümmerstück abwerfen: Shader-Stellung und Biegung einfrieren */
   trennen(u) {
     const M = (u.m || []).filter((k) => !k.T.weg && k.m.parent === k.T.tr); if (!M.length) { this.F.Z.knall(0.5, false, 1.2); return; }
-    const s = this.stand(u), fl = u.an.flex, an = new TeilAnim(u.an.pt, fl ? { def: { value: Array.from(fl.def.value) }, b2: { value: fl.b2.value } } : null); an.setze(s, s);
+    const s = this.stand(u), fl = u.an.flex, fest = fl ? { def: { value: Array.from(fl.def.value) }, b2: { value: fl.b2.value } } : null, AN = new Map(), eis = (a) => { if (!AN.has(a)) { const n = new TeilAnim(a.pt, fest, a.kl); n.setze(s, s); AN.set(a, n); } return AN.get(a); };
     const X = { id: u.key, art: "klappe", ul: u, i: -1, seite: u.s, kids: [], pts: [], geos: [], tr: new THREE.Group() }; u.X = X;
     M.forEach((k) => { k.mF = null; });
-    M.forEach((k) => { k.mat = k.m.material; k.dep = k.m.customDepthMaterial; const L = an.macheMats([].concat(k.mat)); k.m.material = Array.isArray(k.mat) ? L : L[0]; k.m.customDepthMaterial = an.tiefe(); X.tr.add(k.m); });
+    M.forEach((k) => { k.mat = k.m.material; k.dep = k.m.customDepthMaterial; const an = eis(k.an || u.an), L = an.macheMats([].concat(k.mat)); k.m.material = Array.isArray(k.mat) ? L : L[0]; k.m.customDepthMaterial = an.tiefe(); X.tr.add(k.m); });
     this.F.Z.klappeAb(X, M);
   }
   anbauen(tt) { this.U.forEach((u) => { if (!u.X) return; const ab = this.bei(u, tt)[1] === "ab"; u.m.forEach((k) => { if (!k.mat) return; const z = ab ? u.X.tr : k.T.tr; if (k.m.parent !== z) { if (!k.mF) { k.mF = k.m.material; k.dF = k.m.customDepthMaterial; } z.add(k.m); k.m.material = ab ? k.mF : k.mat; k.m.customDepthMaterial = ab ? k.dF : k.dep; } }); }); }

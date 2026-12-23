@@ -1,5 +1,5 @@
 // ===== wasser.js · Wasserspiegel (seit v0.17.6; v0.25.6: gebackene Spiegelung, Küstenschaum, Fake-Wellen) =====
-// Eine ebene Fläche auf einstellbarer Höhe. Rein optisch: keine Kollision, kein Auftrieb.
+// Eine ebene Fläche auf einstellbarer Höhe. Hier nur die Optik; Kollision, Auftrieb und Sinken rechnet wasserphysik.js (v0.39.9).
 // v0.25.6:
 //  · Spiegelung: eine Würfelkarte (Cubemap) wird einmal „gebacken“ (Himmel + Landschaft von einem Punkt aus) statt jedes Bild neu zu rendern. Kostet im Flug fast nichts.
 //  · Küstenschaum: eine Uferkarte (Höhe des Geländes über dem Wasser, Fenster um die Kamera) sagt dem Wasser-Shader, wie tief es an jeder Stelle ist.

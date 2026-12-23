@@ -4,6 +4,7 @@
 // Gezeichnet wird in 10 × 10 Kacheln, damit beim Pinseln nur die betroffenen Kacheln neu gebaut werden.
 import * as THREE from "three";
 import { FS_U, FS_DECL, FS_FRAG } from "ef/fernschatten.js";
+import { DECK_U, DECK_DECL, DECK_FARBE, DECK_NORMAL } from "ef/deckmuster.js";
 import { clamp, lerp, hash2, b64, unb64, L2, tl } from "ef/core.js";
 
 export const LAYERS = [
@@ -44,13 +45,16 @@ export class Terrain {
     /* Wasserspiegel (v0.17.8): Gelände unter dem Wasserstand wird gar nicht gezeichnet (Fragment für Fragment, exakt), das Wasser liegt dahinter.
        So gibt es zwischen Gelände und Wasser keinen Tiefenstreit mehr (das war das Flackern). -1e9 = aus. */
     this.waterU = { value: -1e9 };
-    this.mat.onBeforeCompile = (sh) => {
+    this.matP = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });   /* v0.39.9: Flughafen-Flächen – ohne Pflanzendecke */
+    const bau = (deck) => (sh) => {
+      if (deck) { sh.uniforms.uDk = DECK_U.uDk; sh.fragmentShader = DECK_DECL + sh.fragmentShader.replace("#include <color_fragment>", DECK_FARBE).replace("#include <normal_fragment_maps>", DECK_NORMAL); }
       sh.uniforms.uWaterY = this.waterU;
       /* v0.23: Der Wasser-Test steht jetzt am Ende des Shaders und rechnet die Welthöhe aus vViewPosition. Stand er vorne (vor Licht/Schatten), fielen
          mit Nebel + Schatten auf manchen Grafiktreibern ganze Geländeblöcke weg – aus großer Höhe fehlte z. B. fast die ganze Nordinsel von Noahs Hauptkarte. */
       Object.keys(FS_U).forEach((k) => { sh.uniforms[k] = FS_U[k]; });   /* Fern-Schatten (v0.27.2) */
       sh.fragmentShader = "uniform float uWaterY;\n" + FS_DECL + sh.fragmentShader.replace("#include <aomap_fragment>", FS_FRAG).replace("#include <dithering_fragment>", "#include <dithering_fragment>\n{ float wyF = cameraPosition.y - (transpose(mat3(viewMatrix)) * vViewPosition).y; if (wyF < uWaterY - (0.03 + length(vViewPosition) * 4.0e-6)) discard; }   /* v0.29.4: Spielraum, damit Land genau auf Wasserhöhe nicht pro Pixel zwischen Land und Wasser springt */");
     };
+    this.mat.onBeforeCompile = bau(true); this.matP.onBeforeCompile = bau(false); this.mat.customProgramCacheKey = () => "efgelD"; this.matP.customProgramCacheKey = () => "efgel";
     this.carve = null;   // (x, z, grundhöhe, zellgröße) => gezeichnete Höhe (von der Welt, alle Straßen)
     this.patches = [];   // Detail-Flächen (seit v0.16.1): feineres Raster in Flughafen-Zonen
     if (!lazy) this.makeMeshes(1, true);
@@ -118,7 +122,7 @@ export class Terrain {
       const TS = 48; for (let b = 0; b < nz; b += TS) for (let a = 0; a < nx; a += TS) {
         const w = Math.min(TS, nx - a), h = Math.min(TS, nz - b), g = new THREE.BufferGeometry(), nv = w * h * 6;
         g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(nv * 3), 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(nv * 3), 3)); g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
-        const m = new THREE.Mesh(g, this.mat); m.renderOrder = -3; m.receiveShadow = true; m.castShadow = true; m.userData.terrain = true; if (this.meshed) this.group.add(m); P.tiles.push({ m: m, a0: a, b0: b, w: w, h: h });
+        const m = new THREE.Mesh(g, this.matP); m.renderOrder = -3; m.receiveShadow = true; m.castShadow = true; m.userData.terrain = true; if (this.meshed) this.group.add(m); P.tiles.push({ m: m, a0: a, b0: b, w: w, h: h });
       }
       for (let j = r[1]; j < r[3]; j++) for (let i = r[0]; i < r[2]; i++) this.skip[j * this.res + i] = 1;
       this.pFarben(P, quellen);

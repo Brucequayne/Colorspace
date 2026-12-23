@@ -158,10 +158,10 @@ export class Flight {
     // Danach bleibt die Umkehr draußen, bis der Hebel wieder auf Leerlauf oder darüber steht. Schub erst bei ganz ausgefahrener Umkehr.
     const revT = Math.max(0.2, d.revTime || 1.8);
     if (this.thr < 0 && (this.revDep > 0 || this.alleRaeder)) this.revDep = Math.min(1, this.revDep + dt / revT); else if (this.thr >= 0) this.revDep = Math.max(0, this.revDep - dt / revT);
-    const want = this.fuel > 0 && !this.crashed ? (this.thr >= 0 ? (this.thr > 0.9999 ? (N1_VOLL - idle) / (1 - idle) : this.thr) * (this.revDep > 0.02 ? 0 : 1) : this.revDep > 0.97 ? -this.thr : 0) : 0;
+    const want = this.fuel > 0 && !this.crashed && !this.nass ? (this.thr >= 0 ? (this.thr > 0.9999 ? (N1_VOLL - idle) / (1 - idle) : this.thr) * (this.revDep > 0.02 ? 0 : 1) : this.revDep > 0.97 ? -this.thr : 0) : 0;
     this.n += clamp(want - this.n, -dt / (d.spool * 0.7), dt / d.spool);
-    const thrust = this.fuel > 0 && !this.crashed ? thrMax * (idle + (1 - idle) * this.n) * schubFaktor(A.sigma, M) : 0;   /* dünnere Luft = weniger Schub */
-    this.lps = this.fuel > 0 && !this.crashed ? (d.burnIdle + (d.burn - d.burnIdle) * this.n) / 3600 * this.nEng * verbrauchFaktor(A.sigma, M) : 0;
+    const thrust = this.fuel > 0 && !this.crashed && !this.nass ? thrMax * (idle + (1 - idle) * this.n) * schubFaktor(A.sigma, M) : 0;   /* dünnere Luft = weniger Schub */
+    this.lps = this.fuel > 0 && !this.crashed && !this.nass ? (d.burnIdle + (d.burn - d.burnIdle) * this.n) / 3600 * this.nEng * verbrauchFaktor(A.sigma, M) : 0;
     if (this.fuel > 0) this.fuel = Math.max(0, this.fuel - this.lps * dt);
     const Fb = thrust * (1 - this.revDep * (1 + (d.revThrust == null ? 40 : d.revThrust) / 100)), Zs = this.z, sm = Zs.schubMittel();   /* Triebwerkszustand (v0.18): ausgefallene/schwache Triebwerke schieben weniger */
     F.addScaledVector(f, Fb * sm);
@@ -243,7 +243,7 @@ export class Flight {
       S.spin += vlong / Lg.R * dt;
     });
     // v0.35: Rumpf, Flügel, Leitwerk, Triebwerke an Boden, Häusern, Objekten, Bäumen – mit Grenzlast, Dellen und Bruch (zerstoerung.js)
-    onG += Z.kontakt(dt, m, F, tq);
+    onG += Z.kontakt(dt, m, F, tq); onG += Z.wp.kraefte(dt, m, F, tq);   /* v0.39.9: Wasser */
     this.alleRaeder = this.gear > 0.98 && this.legs.every((S) => S.on);
     const wasAir = this.air; this.air = onG === 0; if (this.air) this.airT += dt; else { if (wasAir && this.airT > 0.8 && !this.crashed) this.td = { age: 0, sink: Math.max(0, -v.y), speed: Math.hypot(v.x, v.z), lat: v.dot(l), legs: this.legHit }; this.airT = 0; }   /* Aufsetzen merken; Auswertung nach 0,35 s (v0.18) */
     Z.gelenke(m, F, dt);   /* v0.35: Biegemomente an den Anschlüssen der Bauteile */
@@ -272,7 +272,7 @@ export class Flight {
     if (this.air && this.airT > 0.6 && Vg > 40 && Math.abs(rIn) < 0.04 && Math.abs(yIn) < 0.05 && Math.abs(bank) < 3 * DEG && !(this.ap && this.ap.on) && Z.yawF > 0.5) {
       const tr = Math.atan2(v.x, v.z); if (this.spur == null) this.spur = this.airT < 3 && this.spurB != null ? this.spurB : tr; let dr = this.spur - tr; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); if (Math.abs(dr) > 6 * DEG) this.spur = tr; else { const z = clamp(dr * 0.55, -0.022, 0.022); ty += z; this.ruderY = clamp(yIn - z / Math.max(1e-3, d.yaw * DEG) * 0.6, -1, 1); }
     } else { this.spur = null; if (!this.air) this.spurB = Vg > 25 ? Math.atan2(v.x, v.z) : null; }
-    const kr = clamp(dt / Math.max(0.05, d.resp) * 3, 0, 1) * e;
+    const kr = clamp(dt / Math.max(0.05, d.resp) * 3, 0, 1) * e * (1 - 0.95 * clamp(Z.wp.nassA * 9 + (Z.wp.n ? Z.wp.gF * 9 : 0), 0, 1));   /* im Wasser kommen die Ruder nicht gegen das Wasser an */
     w.x += (tx - w.x) * kr * Z.pitchF; w.y += (ty - w.y) * kr * 0.8 * Z.yawF; w.z += (tz - w.z) * kr * Z.rollF;   /* v0.35: Ruder abgerissen = weniger Wirkung */
     if (Z.htF < 1 && this.air) w.x -= (1 - Z.htF) * clamp(alpha, -25, 25) * DEG * 1.6 * dt;   /* ohne Höhenleitwerk: Nicken wird instabil */
     {   /* v0.28: Bodenlenkung. Steht das Bugrad schräg, fährt das Flugzeug den Bogen, den der Lenkwinkel vorgibt (Radstand); unter 50 km/h volle Haftung, darüber weniger */
@@ -661,7 +661,7 @@ export class Flight {
         this.wind.at(this.p, this.hoehe || 0, this.windV); this.windS.lerp(this.windV, 1 - Math.exp(-dt / 1.5));
       }
       if (this.Z.sb.an) { this.Z.vorbereiten(dt); this.Z.sb.schritt(dt); this.air = false; }   /* v0.37: verformbarer Körper, bis wirklich jedes Stück liegt */
-      else if (!(this.crashed && this.Z.halt)) { const h = dt / SUB; this.Z.vorbereiten(dt); for (let i = 0; i < SUB && !this.Z.sb.an; i++) { this.schritt(h, ctl); this.Z.nachSchritt(); } }   /* v0.35: auch nach dem Absturz weiter, bis alles steht */
+      else if (!(this.crashed && this.Z.halt) || this.Z.wp.n) { const h = dt / SUB; this.Z.vorbereiten(dt); for (let i = 0; i < SUB && !this.Z.sb.an; i++) { this.schritt(h, ctl); this.Z.nachSchritt(); } }   /* v0.35: auch nach dem Absturz weiter, bis alles steht */
       this.ul.tick(dt); this.Z.update(dt);
       this.simT += dt; this.rec.push(this.simT, this);   /* Aufnahme fürs Replay (v0.26) */
       this.rauchAusstoss(dt); this.weicherBoden(dt);
@@ -692,17 +692,17 @@ export class Flight {
     P.group.position.copy(this.p); P.group.quaternion.copy(q);
     if (this.ct) { this.ctLoc.forEach((l, i) => this.ctPos[i].copy(l).applyQuaternion(q).add(this.p)); this.ct.update(ctDt, this.ctPos, ctStaerke(this.p.y), this.fuel > 0 && !this.crashed && this.n > 0.25); }
     if (P.fans && P.fans.length) {   /* Turbinen-Fans drehen (seit v0.15.4): Drehzahl folgt dem Triebwerk; bei hoher Drehzahl gedeckelt, sonst „rückwärts“ durch das Bildtempo */
-      const wf = this.fuel > 0 && !this.crashed ? 1.5 + 13 * this.n : 0; this.fanW = (this.fanW || 0) + (wf - (this.fanW || 0)) * Math.min(1, dt * (wf > this.fanW ? 0.7 : 0.35));
+      const wf = this.fuel > 0 && !this.crashed && !this.nass ? 1.5 + 13 * this.n : 0; this.fanW = (this.fanW || 0) + (wf - (this.fanW || 0)) * Math.min(1, dt * (wf > this.fanW ? 0.7 : 0.35));
       P.fans.forEach((F) => { F.a += F.dir * this.fanW * dt; F.node.rotation.z = F.a; });
     }
     if (P.props && P.props.length) {   /* Propeller drehen (seit v0.14): Drehzahl folgt dem Triebwerk, schnell = Scheibe statt einzelner Blätter */
-      const wz = this.fuel > 0 && !this.crashed ? 5 + 60 * this.n : 0; this.propW = (this.propW || 0) + (wz - (this.propW || 0)) * Math.min(1, dt * 0.8);
+      const wz = this.fuel > 0 && !this.crashed && !this.nass ? 5 + 60 * this.n : 0; this.propW = (this.propW || 0) + (wz - (this.propW || 0)) * Math.min(1, dt * 0.8);
       P.props.forEach((pp) => { pp.a += pp.dir * this.propW * dt; pp.rotor.rotation.z = pp.a; pp.disc.material.opacity = clamp((this.propW - 18) / 30, 0, 1) * 0.3; });
     }
     {   /* Klappen und Luftbremsen (v0.22), Querruder und Höhenruder (v0.29, Stellmotor: weich, ~0,15 s) */
       const kk = this.rp && !(dt > 0) ? 1 : 1 - Math.exp(-Math.max(0, dt) * 7);   /* Replay angehalten/gesprungen: Ruder sofort richtig stellen */
       this.ailS = (this.ailS || 0) + ((this.crashed ? 0 : this.ruderR || 0) - (this.ailS || 0)) * kk; this.elvS = (this.elvS || 0) + ((this.crashed ? 0 : this.ruderP || 0) - (this.elvS || 0)) * kk; this.rudS = (this.rudS || 0) + ((this.crashed ? 0 : this.ruderY || 0) - (this.rudS || 0)) * kk;
-      if (P.teile) P.teile.forEach((q, qi) => { const ty = q.pt.t; if (ty === "tail") { q.setze(this.elvS, this.ailS); return; } if (ty === "flap" || ty === "brake") { this.ul.stellen(q, qi); return; } q.setze(ty === "ail" ? this.ailS : ty === "rud" ? this.rudS : this.elvS); });
+      if (P.teile) P.teile.forEach((q, qi) => { const ty = q.pt.t; if (ty === "tail") { q.setze(this.elvS, this.ailS); return; } if (ty === "flap" || ty === "brake" || ty === "track") { this.ul.stellen(q, qi); return; } q.setze(ty === "ail" ? this.ailS : ty === "rud" ? this.rudS : this.elvS); });
     }
     if (P.flex && !this.Z.flexSteht()) {   /* Flügelbiegung (v0.21): nur Optik. Auf den Rädern trägt der Rumpf, in der Luft folgt das Gewicht des Flügels dem Lastvielfachen */
       const gf = this.legs.reduce((q, S) => q + (S.on ? 1 : 0), 0) / Math.max(1, this.legs.length), nA = this.crashed ? 0 : clamp(this.nA || 0, -2, 6);
@@ -729,7 +729,7 @@ export class Flight {
       this.wb.update(ctDt, this.tipW, ziel, (q, o) => W.at(q, q.y - gH, o), rt, this.eng.camera);
     }
     this.fwdFlat = (this.fwdFlat || v3()).set(0, 0, 1).applyQuaternion(q); this.fwdFlat.y = 0; if (this.fwdFlat.lengthSq() < 1e-6) this.fwdFlat.set(0, 0, 1); this.fwdFlat.normalize();
-    this.hoehe = Math.max(0, this.p.y - this.M.cg[1] - this.world.ground(this.p.x, this.p.z, this.tmp.gh || (this.tmp.gh = {})).h);
+    this.hoehe = Math.max(0, this.p.y - this.M.cg[1] - Math.max(this.Z.wp.wy, this.world.ground(this.p.x, this.p.z, this.tmp.gh || (this.tmp.gh = {})).h));   /* v0.39.9: Höhe über dem Wasser, nicht über dem Meeresgrund */
   }
 
   /* Drehgestelle (v0.28, nur Optik): Feder um das Gelenk in der Mitte; in der Luft hängen die hinteren Räder tiefer (BOGIE_LUFT).
@@ -805,7 +805,7 @@ export class Flight {
       const cq = new THREE.Quaternion().setFromEuler(new THREE.Euler(clamp(pit, -1.45, 1.45), yaw, 0, "YXZ"));
       const off = new THREE.Vector3(0, 0, -this.camDist).applyQuaternion(cq), tgt = this.p.clone().addScaledVector(new THREE.Vector3(0, 1, 0), this.M.H * 0.3);
       cam.position.copy(tgt).add(off);
-      const gh = this.world.ground(cam.position.x, cam.position.z, this.tmp.gc || (this.tmp.gc = {})).h + 1.5; if (cam.position.y < gh) cam.position.y = gh;
+      const gh = Math.max(this.Z.wp.wy, this.world.ground(cam.position.x, cam.position.z, this.tmp.gc || (this.tmp.gc = {})).h) + 1.5; if (cam.position.y < gh) cam.position.y = gh;
       cam.lookAt(tgt);
       if (this.pan.x || this.pan.y) { const P = this.pan; cam.position.addScaledVector(new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion), P.x).addScaledVector(new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion), P.y); if (cam.position.y < gh) cam.position.y = gh; }   /* v0.29.4: Kamera versetzen, Blickrichtung bleibt */
       if (cam.fov !== 55) { cam.fov = 55; cam.updateProjectionMatrix(); }
@@ -823,7 +823,7 @@ export class Flight {
   }
   ton() {
     if (!this.js) return; const A = this.abstand();
-    this.js.set(this.fuel > 0 && !this.crashed ? this.n : 0, this.sndAn && !this.paused && !this.crashed, { rev: this.revDep, wind: 0, kabine: this.camMode === 1, pegel: A.k, lp: A.lp });
+    this.js.set(this.fuel > 0 && !this.crashed ? this.n : 0, this.sndAn && !this.paused && !this.crashed && !(this.nass && this.n < 0.02), { rev: this.revDep, wind: 0, kabine: this.camMode === 1, pegel: A.k, lp: A.lp });
   }
   dispose() {
     if (this.rp) { if (this.rp.ui) this.rp.ui.remove(); this.rp = null; } if (this.app.styleEditor) this.app.styleEditor.toggle(false);

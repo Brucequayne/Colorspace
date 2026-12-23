@@ -284,9 +284,10 @@ export class SoftBody {
     }
     const gx = T.gx || (T.gx = new Float64Array(this.nmax * 2)); for (let i = 0; i < nK; i++) { gx[i * 2] = x[i * 3]; gx[i * 2 + 1] = x[i * 3 + 2]; }
     const hit = T.hit || (T.hit = { n: v3(), pen: 0, krone: false }), Pw = T.pw || (T.pw = v3()), bT = this.bT, bA = this.bnA, bB = this.bnB, bL = this.bL, bL0 = this.bL0, bF = this.bF, bE = this.bE, hh = h * h;
+    const wp = Z.wp, na = wp.da; if (na) wp.sbVorbereiten(this);   /* v0.39.9: Wasser */
     const maxSt = SBW.max * (0.8 + 0.6 * hash(this.samen + 5) + 1.1 * (this.hart || 0));
     for (let s = 0; s < n; s++) {
-      const N = this.nK;
+      const N = this.nK; if (na) wp.sbKnoten(this, h);
       for (let i = 0; i < N; i++) {
         if (this.schl[i]) continue; const o = i * 3; v[o + 1] -= G * h; const sp = Math.sqrt(v[o] * v[o] + v[o + 1] * v[o + 1] + v[o + 2] * v[o + 2]), d = Math.exp(-h * (0.02 + 0.0016 * sp)); v[o] *= d; v[o + 1] *= d; v[o + 2] *= d;
         x0[o] = x[o]; x0[o + 1] = x[o + 1]; x0[o + 2] = x[o + 2]; x[o] += v[o] * h; x[o + 1] += v[o + 1] * h; x[o + 2] += v[o + 2] * h;
@@ -338,7 +339,7 @@ export class SoftBody {
     // Schaden je Knoten (fürs Aussehen und die Insassen)
     E.forEach((e, i) => { if (!e.akt) return; const d = clamp(Math.max(this.stau[i] * 1.5, this.zug[i] * 3, this.zugQ[i] * 2.5) * (e.art === "k" ? 1.3 : 1), 0, 1); e.d = d; for (let c = 0; c < 8; c++) { const k = this.cn[i * 8 + c]; if (k >= 0 && d * 0.9 > this.dn[k]) this.dn[k] = d * 0.9; } });
     // Ruhe je Stück
-    this.G.forEach((g) => { if (g.schl) return; let m = 0; g.e.forEach((e) => { for (let c = 0; c < 8; c++) { const k = this.cn[e * 8 + c]; if (k >= 0) m = Math.max(m, v[k * 3] ** 2 + v[k * 3 + 1] ** 2 + v[k * 3 + 2] ** 2); } }); const kont = g.e.some((e) => { for (let c = 0; c < 8; c++) { const k = this.cn[e * 8 + c]; if (k >= 0 && this.fk[k] > 0) return true; } return false; }); g.v = Math.sqrt(m); if (kont && m < 0.35 * 0.35) g.ruhe += dt; else if (kont && m < 1.2 * 1.2) g.ruhe += dt * 0.3; else g.ruhe = 0; if (g.ruhe > 0.8) { g.schl = true; g.e.forEach((e) => { for (let c = 0; c < 8; c++) { const k = this.cn[e * 8 + c]; if (k >= 0) { this.schl[k] = 1; v[k * 3] = v[k * 3 + 1] = v[k * 3 + 2] = 0; } } }); } else wach = true; });
+    this.G.forEach((g) => { if (g.schl) return; let m = 0; g.e.forEach((e) => { for (let c = 0; c < 8; c++) { const k = this.cn[e * 8 + c]; if (k >= 0) m = Math.max(m, v[k * 3] ** 2 + v[k * 3 + 1] ** 2 + v[k * 3 + 2] ** 2); } }); const kont = g.e.some((e) => { for (let c = 0; c < 8; c++) { const k = this.cn[e * 8 + c]; if (k >= 0 && this.fk[k] > 0) return true; } return false; }); g.v = Math.sqrt(m); if (Z.wp.da && !kont) g.ruhe = F.simT - this.t0 > 78 ? 1 : 0; else if (kont && m < 0.35 * 0.35) g.ruhe += dt; else if (kont && m < 1.2 * 1.2) g.ruhe += dt * 0.3; else g.ruhe = 0; if (g.ruhe > 0.8) { g.schl = true; g.e.forEach((e) => { for (let c = 0; c < 8; c++) { const k = this.cn[e * 8 + c]; if (k >= 0) { this.schl[k] = 1; v[k * 3] = v[k * 3 + 1] = v[k * 3 + 2] = 0; } } }); } else wach = true; });
     this.G.forEach((g) => { const r = g.e.length < 9 ? 1.5 : 0; g.e.forEach((e) => { for (let c = 0; c < 8; c++) { const k = this.cn[e * 8 + c]; if (k >= 0) this.roll[k] = r; } }); });   /* kleine Stücke rollen nicht ewig weiter */
     this.wach = wach;
     // Hauptstück → Ort/Tempo des Flugzeugs (Kamera, Anzeigen)
@@ -354,7 +355,7 @@ export class SoftBody {
   effekte(dt) {
     const Z = this.Z, F = this.F, fx = Z.fx, v = this.v, x = this.x, O = this.O, tt = F.simT, a = this.tmp.ea || (this.tmp.ea = v3()), b = this.tmp.eb || (this.tmp.eb = v3()); let kr = 0, ru = 0, n = 0; const Mg = F.masse * G;
     for (let i = 0; i < this.nK; i++) {
-      const o = i * 3; if (this.fk[i] <= 0 || this.schl[i]) { this.letzt[i] = null; continue; } const sp = Math.hypot(v[o], v[o + 2]); if (sp < 2.5) { this.letzt[i] = null; continue; } n++; const k = clamp(this.fk[i] / 8 / Mg * 6, 0, 1);
+      const o = i * 3; if (this.fk[i] <= 0 || this.schl[i] || this.gh[i] < Z.wp.wy - 0.3) { this.letzt[i] = null; continue; } const sp = Math.hypot(v[o], v[o + 2]); if (sp < 2.5) { this.letzt[i] = null; continue; } n++; const k = clamp(this.fk[i] / 8 / Mg * 6, 0, 1);
       a.set(x[o] + O.x, this.gh[i] + 0.05, x[o + 2] + O.z); b.set(v[o], v[o + 1], v[o + 2]);
       if (this.gt[i]) { if (Math.random() < dt * 30) fx.funken(a, b, 2 + Math.round(6 * k)); Z.funkenT = 0.3; kr += 0.12 + k; } else { if (Math.random() < dt * 5 * (0.4 + k)) fx.dreck(a, b, 2 + Math.round(4 * k)); Z.dreckT = 0.3; ru += 0.1 + k; }
       const L = this.letzt[i]; if (!L) this.letzt[i] = a.clone(); else if (L.distanceToSquared(a) > 1.4) { fx.spur(L, a, 1.5, this.gt[i] ? "kratzer" : "erde", tt); if (!this.gt[i]) Z.grasQ.push([a.x, a.z, 1.6]); L.copy(a); }

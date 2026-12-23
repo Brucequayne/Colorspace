@@ -104,7 +104,7 @@ export class Replay {
   freiAnsFlugzeug() {
     const F = this.F, d = Math.max(30, F.camDist0 * 1.6), fw = new THREE.Vector3(0, 0, 1).applyQuaternion(F.q); fw.y = 0; if (fw.lengthSq() < 1e-6) fw.set(0, 0, 1); fw.normalize();
     this.fc.pos.copy(F.p).addScaledVector(fw, d).add(new THREE.Vector3(fw.z, 0, -fw.x).multiplyScalar(d * 0.5)); this.fc.pos.y += d * 0.15;
-    const gh = F.world.ground(this.fc.pos.x, this.fc.pos.z, {}).h + 2; if (this.fc.pos.y < gh) this.fc.pos.y = gh;
+    const gh = Math.max(F.Z.wp.wy, F.world.ground(this.fc.pos.x, this.fc.pos.z, {}).h) + 2; if (this.fc.pos.y < gh) this.fc.pos.y = gh;
     this.fc.follow = true; const cb = this.ui.querySelector('[data-rp="follow"]'); if (cb) cb.checked = true; this.sprung = true;
   }
   anzeige() {
@@ -162,7 +162,7 @@ export class Replay {
       if (I.k("KeyW")) this.fc.pos.addScaledVector(fw, v); if (I.k("KeyS")) this.fc.pos.addScaledVector(fw, -v);
       if (I.k("KeyD")) this.fc.pos.addScaledVector(rt, v); if (I.k("KeyA")) this.fc.pos.addScaledVector(rt, -v);
       if (I.k("KeyE")) this.fc.pos.y += v; if (I.k("KeyQ")) this.fc.pos.y -= v;
-      const gh = F.world.ground(this.fc.pos.x, this.fc.pos.z, this.gt || (this.gt = {})).h + 1; if (this.fc.pos.y < gh) this.fc.pos.y = gh;
+      const gh = Math.max(F.Z.wp.wy, F.world.ground(this.fc.pos.x, this.fc.pos.z, this.gt || (this.gt = {})).h) + 1; if (this.fc.pos.y < gh) this.fc.pos.y = gh;
       const tq = this.tq || (this.tq = new THREE.Quaternion());
       if (this.fc.follow) { const m = new THREE.Matrix4().lookAt(this.sp, F.p.clone().add(new THREE.Vector3(0, F.M.H * 0.3, 0)), new THREE.Vector3(0, 1, 0)); tq.setFromRotationMatrix(m); }
       else tq.setFromEuler(new THREE.Euler(this.fc.pitch, this.fc.yaw, 0, "YXZ"));
