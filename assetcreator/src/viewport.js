@@ -38,6 +38,8 @@ export function createViewport(host) {
   function updateCam() {
     const ce = Math.cos(cam.el);
     camera.position.set(cam.target.x + Math.sin(cam.az) * ce * cam.dist, cam.target.y + Math.sin(cam.el) * cam.dist, cam.target.z + Math.cos(cam.az) * ce * cam.dist);
+    /* Nahgrenze wächst mit dem Abstand (seit v0.3): sonst flimmern aufgesetzte Flächen an sehr hohen Gebäuden */
+    if (!small && !space) { const n = Math.max(0.08, Math.min(8, cam.dist * 0.004)); if (Math.abs(n - camera.near) > n * 0.05) { camera.near = n; camera.updateProjectionMatrix(); } }
     camera.lookAt(cam.target); scaleHandles(); dirty = true;
   }
   function scaleHandles() { const k = cam.dist * 0.075; hGroup.children.forEach((g) => g.scale.setScalar(k)); }

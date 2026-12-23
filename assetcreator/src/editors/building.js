@@ -9,6 +9,7 @@ import { L2, registerEditor, rng, hex2lin, clamp, hash } from "ac/core.js";
 import { MeshBuilder, V } from "ac/mesh.js";
 import { facadeTex, roofTex } from "ac/textures.js";
 import { brick as brickFn, brickRow, brickTile, bakeBrick, blenderScript } from "ac/procedural.js";
+import * as SCIFI from "ac/scifi/index.js";   /* Obergruppe Sci-Fi mit eigenen Styles und Gebäudetypen (seit v0.3) */
 
 const Y = [0, 1, 0], DEG = Math.PI / 180, MAXT = 4;
 const G = {
@@ -245,6 +246,10 @@ PARAMS.push(
   R("gridBrush", "grid", "Pinselgröße (Zellen)", "Brush size (cells)", 1, 5, 1, 1),
   { k: "cells", g: "hid", type: "cells", l: L2("Grundriss-Zellen", "Floor-plan cells"), def: [] }
 );
+/* Obergruppe (seit v0.3): era = gegenwart | scifi. Alle bisherigen Regler gelten nur für Gegenwärtig/Historisch, Seed und Detailgrad für beide */
+PARAMS.forEach((d) => { if (d.k === "seed" || d.k === "detail") return; const f = d.show; d.show = (p) => p.era !== "scifi" && (!f || f(p)); });
+SCIFI.PARAMS.forEach((d) => PARAMS.push(d));
+const SF = SCIFI.isSF;
 const PAINT_KEYS = PARAMS.filter((d) => G[d.g] && G[d.g].tab === "paint").map((d) => d.k);
 
 const HALL = { btype: "halle", bays: 8, baysZ: 6, bayW: 6, facade: "metall", tiers: 0, gutters: true, pipeEvery: 2, parapet: 0.7, overhang: 0.3, vents: 3, antennas: 0, chimneys: 0, spires: 0, roofHut: false, waterTank: false, glassVar: 0.15, reveal: 0.12 };
@@ -1948,6 +1953,7 @@ function cellsOf(p) {
 }
 
 function build(p, ctx) {
+  if (SF(p)) return SCIFI.build(p, ctx);
   if (ctx && ctx.tab === "grid") return gridView(p);
   const E = effective(p);
   if (!E.rects) { const out = buildOne(E.p, ctx); out.meta = Object.assign(out.meta || {}, { info: infoOf(E, p) }); return out; }
@@ -2102,6 +2108,7 @@ function dab(p, meta, hit, tool, ph) {
 
 /* Griffe in der 3D-Ansicht: hoch = Stockwerke (bzw. Hallenhöhe), X = Breite, Z = Tiefe (in ganzen Achsen), je Stufe */
 function handles(p) {
+  if (SF(p)) return SCIFI.handles(p);
   const E = effective(p);
   if (E.rects) {   /* Grundriss aus Flügeln (seit v0.20): nur der Stockwerk-Griff */
     const W = wingsOf(E), A = W[0], Lw = layout(Object.assign({}, E.p, { bays: A.r.w, baysZ: A.r.d, tiers: 0 }));
@@ -2123,6 +2130,7 @@ function handles(p) {
 
 /* Beim Wechsel des Haustyps passende Größen setzen (seit v0.13) */
 function onParam(k, p) {
+  if (SCIFI.onParam(k, p)) return true;
   if (k === "form" && p.form === "grid" && !(p.cells && p.cells.length)) { p.cells = cellsOf(Object.assign({}, p, { form: "rect" })); return true; }   /* eigener Grundriss startet mit der aktuellen Form (seit v0.20) */
   if (k === "pipeD") { p.strokes = (p.strokes || []).map((s) => (s.k === "rohr" && s.d && (s.d[2] | 0) === p.pipeId ? Object.assign({}, s, { r: p.pipeD }) : s)); return false; }
   if (k !== "btype") return false;
@@ -2133,12 +2141,13 @@ function onParam(k, p) {
 }
 
 registerEditor({
-  id: "building", name: L2("Building Creator", "Building Creator"), version: "0.28", lod: true, heavy: true, tabBuild: true,
-  desc: L2("Prozedurale Gebäude: Stadthäuser, Fachwerkhäuser, Hochhäuser mit Abstufungen, Hallen, Hangars und Fabriken. Eigener Grundriss per Raster. Größe per Pfeil ziehen, Fassaden, Fenster, Balkone, Tore, Dach, Regenrinnen.", "Procedural buildings: city blocks, stepped high-rises, halls, hangars and factories. Drag arrows for size, facades, windows, balconies, doors, roofs, gutters."),
+  id: "building", name: L2("Building Creator", "Building Creator"), version: "0.3", lod: true, heavy: true, tabBuild: true,
+  desc: L2("Prozedurale Gebäude: Gegenwärtig und historisch (Stadthäuser, Fachwerk, Hochhäuser, Hallen, Fabriken) und Sci-Fi mit eigenen Styles und 11 Gebäudetypen. Eigener Grundriss per Raster. Größe per Pfeil ziehen, Fassaden, Fenster, Balkone, Tore, Dach, Regenrinnen.", "Procedural buildings: contemporary and historic (city blocks, half-timbered, high-rises, halls, factories) and sci-fi with its own styles and 11 building types. Drag arrows for size, facades, windows, balconies, doors, roofs, gutters."),
   icon: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M10 58V14h30v44zM40 58V26h14v32z" fill="currentColor"/><g fill="var(--c-card)"><rect x="16" y="20" width="6" height="7" rx="1"/><rect x="28" y="20" width="6" height="7" rx="1"/><rect x="16" y="33" width="6" height="7" rx="1"/><rect x="28" y="33" width="6" height="7" rx="1"/><rect x="21" y="46" width="8" height="12" rx="1"/><rect x="44" y="32" width="6" height="6" rx="1"/><rect x="44" y="44" width="6" height="6" rx="1"/></g></svg>',
-  groups: [G.gen, G.size, G.tiers, G.hall, G.fac, G.fdet, G.win, G.balc, G.gf, G.tech, G.roof, G.rass, G.col, G.fab, G.pbr, G.pipe, G.ivy, G.brk, G.grid], params: PARAMS, presets: PRESETS, keep: ["seed", "detail", "pipeId"].concat(PAINT_KEYS), build: build, handles: handles, onParam: onParam,
+  nav: SCIFI.nav, refit: SCIFI.refit,
+  groups: [G.gen].concat(SCIFI.GROUPS, [G.size, G.tiers, G.hall, G.fac, G.fdet, G.win, G.balc, G.gf, G.tech, G.roof, G.rass, G.col, G.fab, G.pbr, G.pipe, G.ivy, G.brk, G.grid]), params: PARAMS, presets: PRESETS.map((q) => Object.assign({ show: (p) => !SF(p) }, q)).concat(SCIFI.PRESETS), keep: ["seed", "detail", "pipeId"].concat(PAINT_KEYS), build: build, handles: handles, onParam: onParam,
   /* Detail-Painter (seit v0.16): eigener Reiter mit Pinseln für Efeu und Brüche */
-  tabs: [{ id: "param", l: L2("Parameter", "Parameters") }, { id: "paint", l: L2("Detail-Painter", "Detail painter"), brush: true }, { id: "grid", l: L2("Grundriss", "Floor plan"), brush: true }],
+  tabs: [{ id: "param", l: L2("Parameter", "Parameters") }, { id: "paint", l: L2("Detail-Painter", "Detail painter"), brush: true, show: (p) => !SF(p) }, { id: "grid", l: L2("Grundriss", "Floor plan"), brush: true, show: (p) => !SF(p) }],
   brushes: [{ id: "efeu", l: L2("🌿 Efeu", "🌿 Ivy"), clr: L2("Allen Efeu löschen", "Clear all ivy") }, { id: "bruch", l: L2("🧱 Bruch", "🧱 Break"), clr: L2("Alle Brüche löschen", "Clear all breaks") },
     { id: "rohr", l: L2("🔧 Rohr", "🔧 Pipe"), clr: L2("Alle Rohre löschen", "Clear all pipes"),
       hint: L2("Rohr: Punkte nacheinander auf die Fassade klicken. Das Rohr läuft im rechten Winkel (erst waagerecht, dann senkrecht), auch um Hausecken herum. Enden gehen in die Wand, tiefe Punkte in den Boden. Rechts ziehen dreht.", "Pipe: click points one after another on the facade. The pipe runs at right angles (first horizontal, then vertical), around building corners too. Ends go into the wall, low points into the ground. Right-drag orbits."),
@@ -2162,9 +2171,10 @@ registerEditor({
     return false;
   },
   /* Zusatz-Export: Blender-Skript für das prozedurale Ziegel-Material (seit v0.15) */
-  extras: [{ id: "blend", l: L2("Blender-Material (.py)", "Blender material (.py)"), show: procOn, make: (p, parts, base) => {
+  extras: [{ id: "blend", l: L2("Blender-Material (.py)", "Blender material (.py)"), show: (p) => !SF(p) && procOn(p), make: (p, parts, base) => {
     const list = parts.filter((q) => q.proc).map((q) => ({ name: q.name, P: q.proc }));
     return list.length ? { name: base + "_Ziegel_Blender.py", data: blenderScript(list, base), mime: "text/x-python" } : null;
   } }],
+  paletteOf: (p) => (SF(p) ? SCIFI.palette(p) : null),
   palette: [{ k: "floors", type: "int", l: L2("Stockwerke ±", "Floors ±"), def: 2, max: 12 }, { k: "bays", type: "int", l: L2("Achsen Breite ±", "Bays width ±"), def: 1, max: 6 }, { k: "baysZ", type: "int", l: L2("Achsen Tiefe ±", "Bays depth ±"), def: 1, max: 4 }, { k: "hallH", type: "pct", l: L2("Hallenhöhe ±", "Hall height ±"), def: 10, max: 40 }]
 });

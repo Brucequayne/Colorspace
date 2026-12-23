@@ -10,13 +10,20 @@
     "workers.js",          // Rechnen auf allen Kernen: Worker-Pool für Terrain Generator und Rock Creator (seit v0.27)
     "mesh.js",             // gemeinsames Netz-Format (Positionen, Normalen, Vertex-Farben), Röhren, Kugeln
     "glb.js",              // GLB-Export (glTF 2.0 binär)
-    "lod.js",              // LOD-Export: Gebäude als 5 Planes mit gerenderten Ansichten (seit v0.21)
+    "lod.js",              // LOD-Export: Low-Poly-Hülle mit aufgemalter Fassade, LOD1 und LOD2 (seit v0.21, neu v0.28)
     "store.js",            // Autospeicher im Browser, Projektdateien
     "viewport.js",         // 3D-Ansicht mit Bahnkamera
     "panel.js",            // Einstellungs-Leiste aus dem Parameter-Schema
     "textures.js",         // prozedurale Fassaden- und Dachtexturen (seit v0.14)
     "procedural.js",       // prozedurale Materialien: Ziegel wie Blenders Brick Texture (seit v0.15)
     "editors/tree.js",     // Tree Creator (seit v0.1)
+    "scifi/tex.js",        // Sci-Fi-Gebäude: Texturen für Hüllplatten und Böden (seit v0.3)
+    "scifi/kit.js",        // Sci-Fi-Gebäude: Baukasten (Grundkörper, Fassadenflächen, LOD-Hülle), für alle Styles (seit v0.3)
+    "scifi/types.js",      // Sci-Fi-Gebäude: Typen mit Maßen und Vorlagen, für alle Styles (seit v0.3)
+    "scifi/retro80/bauteile.js", // Style 1 „80s Retro-Futurismus“: Bauteile (seit v0.3)
+    "scifi/retro80/typen.js",    // Style 1: die 11 Gebäudetypen (seit v0.3)
+    "scifi/retro80/index.js",    // Style 1: Farbwelten (seit v0.3)
+    "scifi/index.js",      // Sci-Fi-Gebäude: Liste der Styles, Parameter, Aufbau (seit v0.3)
     "editors/building.js", // Building Creator (seit v0.12)
     "editors/rock.js",     // Rock Creator (seit v0.14)
     "weapon/model.js",     // Weapon Creator: Grundformen, Netz-Werkzeuge (Loop Cut, Extrudieren …) (seit v0.24)

@@ -25,7 +25,8 @@ addTexts({
   vGrid: L2("Raster", "Grid"), vShadow: L2("Schatten", "Shadows"), vWire: L2("Drahtgitter", "Wireframe"), vScale: L2("Maßstab 1,8 m", "Scale 1.8 m"), vFit: L2("Ansicht", "Fit view"),
   tris: L2("Dreiecke", "Triangles"), verts: L2("Punkte", "Vertices"), nosave: L2("Speichern im Browser nicht möglich", "Cannot save in the browser"),
   badFile: L2("Das ist keine Asset-Creator-Projektdatei.", "This is not an Asset Creator project file."), badEd: L2("Dieser Editor ist in dieser Version nicht vorhanden: {e}", "This editor is not available in this version: {e}"),
-  glbLod: L2("Mit LOD exportieren", "Export with LOD"), glbLodT: L2("Exportiert das Modell und zusätzlich eine LOD-Version aus 5 Planes mit gerenderten Ansichten (ZIP mit beiden Dateien).", "Exports the model plus a LOD version made of 5 planes with rendered views (ZIP with both files)."), lodWork: L2("Rendere LOD-Ansichten …", "Rendering LOD views …"), lodDone: L2("Export mit LOD", "Export with LOD"), lodFail: L2("LOD konnte nicht erstellt werden.", "Could not build the LOD."),
+  glbLod: L2("Mit LOD exportieren", "Export with LOD"), glbLodT: L2("Exportiert das Modell und zwei einfache Stufen dazu: LOD1 (nah) und LOD2 (fern). Alle drei Dateien liegen in einer ZIP.", "Exports the model plus two simple levels: LOD1 (near) and LOD2 (far). All three files are in one ZIP."), lodWork: L2("Baue LOD-Stufen …", "Building LOD levels …"), lodDone: L2("Export mit LOD", "Export with LOD"), lodFail: L2("LOD konnte nicht erstellt werden.", "Could not build the LOD."),
+  lodV0: L2("Ansicht: Original", "View: original"), lodVT: L2("Zeigt das Haus als Original, LOD1 oder LOD2. Jede Änderung am Haus schaltet zurück auf das Original.", "Shows the house as original, LOD1 or LOD2. Any change to the house switches back to the original."),
   exported: L2("GLB exportiert", "GLB exported"), empty: L2("Nichts zu exportieren.", "Nothing to export."),
   hint: L2("Ziehen: drehen · Rechtsklick/Shift: verschieben · Rad: zoomen", "Drag: rotate · right-click/Shift: pan · wheel: zoom"),
   hintH: L2("Pfeile ziehen: Größe ändern", "Drag arrows: change size"),
@@ -117,6 +118,18 @@ const CSS = `
 .actabs{display:flex;gap:4px;background:var(--c-card);border:1px solid var(--c-line);border-radius:999px;padding:3px;margin:4px 0 6px}
 .actabs button{flex:1;border:0;background:transparent;border-radius:999px;padding:7px 10px;font-weight:600;font-size:13px;color:var(--c-soft);cursor:pointer;transition:background .15s,color .15s}
 .actabs button:hover{color:var(--c-ink)}.actabs button[aria-selected=true]{background:var(--c-acc);color:var(--c-accink)}
+/* Auswahl über den Reglern (seit v0.3): Obergruppe, Style, Gebäudetyp */
+.acnseg{display:flex;gap:4px;background:var(--c-card);border:1px solid var(--c-line);border-radius:14px;padding:4px;margin:8px 0 4px}
+.acnseg button{flex:1;border:0;background:transparent;border-radius:10px;padding:10px 8px;font-weight:600;font-size:14px;line-height:1.2;color:var(--c-soft);cursor:pointer}
+.acnseg button:hover{color:var(--c-ink)}.acnseg button[aria-pressed=true]{background:var(--c-acc);color:var(--c-accink)}
+.acnk{display:block;width:100%;text-align:left;background:var(--c-card);border:1px solid var(--c-line);border-radius:var(--r);padding:10px 12px;margin:0 0 6px;cursor:pointer}
+.acnk:hover{border-color:var(--c-acc)}.acnk[aria-pressed=true]{border-color:var(--c-acc);box-shadow:inset 0 0 0 1px var(--c-acc)}
+.acnk b{display:block;font-size:14px}.acnk span{display:block;font-size:12px;color:var(--c-soft);margin-top:2px}
+.acnk i{display:flex;height:10px;border-radius:5px;overflow:hidden;margin-top:8px}.acnk i em{flex:1}
+.acnr{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:0 0 6px}
+.acnr button{display:flex;flex-direction:column;align-items:center;gap:4px;background:var(--c-card);border:1px solid var(--c-line);border-radius:12px;padding:8px 4px;font-size:12px;line-height:1.2;cursor:pointer;min-width:0}
+.acnr button:hover{border-color:var(--c-acc)}.acnr svg{width:28px;height:28px;color:var(--c-acc)}
+.acnr button[aria-pressed=true]{background:var(--c-acc);border-color:var(--c-acc);color:var(--c-accink);--c-card:var(--c-acc)}.acnr button[aria-pressed=true] svg{color:var(--c-accink)}
 .acpal{background:var(--c-card);border:2px solid var(--c-acc);border-radius:var(--r);padding:6px 12px 10px;margin:8px 0}
 .acpv{width:42px;font-size:13px;text-align:right}
 .acbox{background:var(--c-card);border:1px solid var(--c-line);border-radius:var(--r);padding:4px 12px 8px;margin:8px 0}
@@ -151,10 +164,11 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 function shell() {
   return '<div class="ac" id="ac-root"><div class="acm" id="ac-menu"></div>' +
     '<div class="ace" id="ac-edit" hidden><header class="ac-top"><button type="button" class="acb gh" data-act="menu">← <span>' + t("menu") + '</span></button>' +
-    '<div class="ac-title" id="ac-title"></div><span id="ac-extras"></span><button type="button" class="acb" data-act="glblod" id="ac-glblod" hidden title="' + t("glbLodT") + '">⬇ ' + t("glbLod") + '</button><button type="button" class="acb pri" data-act="glb">⬇ ' + t("glb") + '</button></header>' +
+    '<div class="ac-title" id="ac-title"></div><span id="ac-extras"></span><button type="button" class="acb" data-act="lodview" id="ac-lodview" hidden title="' + t("lodVT") + '"></button><button type="button" class="acb" data-act="glblod" id="ac-glblod" hidden title="' + t("glbLodT") + '">⬇ ' + t("glbLod") + '</button><button type="button" class="acb pri" data-act="glb">⬇ ' + t("glb") + '</button></header>' +
     '<div class="ac-main"><aside class="ac-side"><div class="acp"><input type="text" id="ac-name" maxlength="60" aria-label="' + t("pname") + '" placeholder="' + t("pname") + '">' +
     '<button type="button" class="acb" data-act="undo" id="ac-undo" title="Ctrl+Z">↶ ' + t("undo") + '</button><button type="button" class="acb" data-act="redo" id="ac-redo" title="Ctrl+Y">↷ ' + t("redo") + '</button><button type="button" class="acb" data-act="new">' + t("nw") + '</button>' +
     '<button type="button" class="acb" data-act="psave" title="' + t("psaveT") + '">' + t("psave") + '</button><button type="button" class="acb" data-act="pload" title="' + t("ploadT") + '">' + t("pload") + '</button><input type="file" id="ac-file" accept=".json,application/json" hidden></div>' +
+    '<div id="ac-nav" hidden></div>' +
     '<div class="actabs" id="ac-tabs" role="tablist" hidden></div>' +
     '<div class="acpal" id="ac-pal" hidden></div>' +
     '<div class="acbox" id="ac-brush" hidden><div class="acl">' + t("brush") + '</div><div class="acch" id="ac-tools"></div><p class="acsm" id="ac-bhint"></p><div class="acch" id="ac-clr"></div></div>' +
@@ -188,7 +202,22 @@ function toast(msg, err) {
 
 /* ---------- Zustand ---------- */
 /* Panel und Mal-Fläche (Stage) zugleich auffrischen */
-function syncUI() { if (panel) panel.sync(V.params); if (V.stage) V.stage.sync(V.params); }
+function syncUI() { if (panel) panel.sync(V.params); if (V.stage) V.stage.sync(V.params); renderNav(); }
+/* Auswahl über den Reglern (seit v0.3): Editor liefert nav(params) → [{ k, art: seg | karten | raster, l, opts }]. Reiter und Vorlagen können show(params) haben */
+function renderNav() {
+  const box = V.root.querySelector("#ac-nav"), ed = V.ed; if (!box || !ed) return; box.hidden = !ed.nav; if (!ed.nav) { box.innerHTML = ""; return; }
+  const knopf = (n, o, cls, inner) => '<button type="button" class="' + cls + '" data-nav="' + n.k + '" data-val="' + esc(o.v) + '" aria-pressed="' + (V.params[n.k] === o.v) + '">' + inner + '</button>';
+  const html = ed.nav(V.params).map((n) => (n.l ? '<div class="acl">' + esc(tl(n.l)) + '</div>' : "") + (n.art === "seg" ? '<div class="acnseg">' + n.opts.map((o) => knopf(n, o, "", esc(tl(o.l)))).join("") + '</div>'
+    : n.art === "karten" ? n.opts.map((o) => knopf(n, o, "acnk", '<b>' + esc(tl(o.l)) + '</b><span>' + esc(tl(o.d)) + '</span><i>' + o.farben.map((c) => '<em style="background:' + esc(c) + '"></em>').join("") + '</i>')).join("")
+    : '<div class="acnr">' + n.opts.map((o) => knopf(n, o, "", (o.icon || "") + '<span>' + esc(tl(o.l)) + '</span>')).join("") + '</div>') + (n.fuss ? '<p class="acsm">' + esc(tl(n.fuss)) + '</p>' : "")).join("");
+  if (V.navHtml !== html || !box.innerHTML) { box.innerHTML = V.navHtml = html; }
+  const tabs = tabList(); if (V.tab && tabs.length && !tabs.some((q) => q.id === V.tab)) setTab(tabs[0].id); renderTabs(); renderPresets();
+}
+function renderPresets() {
+  const box = V.root.querySelector("#ac-presets"), html = (V.ed.presets || []).filter((p) => !p.show || p.show(V.params)).map((p) => '<button type="button" class="acb" data-preset="' + p.id + '">' + esc(tl(p.l)) + '</button>').join(""); if (V.preHtml !== html || !box.innerHTML) box.innerHTML = V.preHtml = html;
+}
+function navSet(k, v) { if (V.params[k] === v) return; setParam(k, v); syncUI(); commit(); if (V.pal && V.pal.on) renderPal(); }
+const palList = () => (V.ed.paletteOf && V.ed.paletteOf(V.params)) || V.ed.palette || [];
 function snap() { return JSON.stringify(V.params); }
 function commit() {
   const s = snap(); if (V.hist[V.hi] === s) return;
@@ -243,7 +272,7 @@ function rebuild(quick) {
   applyBuild(out, t0, quick); return Promise.resolve();
 }
 function applyBuild(out, t0, quick) {
-  V.parts = out.parts; V.meta = out.meta || null; V.quick = !!quick; vp.setParts(out.parts);
+  V.parts = out.parts; V.meta = out.meta || null; V.quick = !!quick; vp.setParts(out.parts); lodZurueck();
   if (V.fitNext) { V.fitNext = false; vp.fit(); }
   vp.setHandles(V.ed.handles ? V.ed.handles(V.params) : []);
   updBrush(); updExtras(); statLine(out.parts, performance.now() - t0, quick);
@@ -298,9 +327,10 @@ function applyUserPreset(id) {
 
 /* ---------- Reiter (seit v0.16): z. B. Parameter | Detail-Painter ---------- */
 const brushTab = () => !V.ed.tabs || V.ed.tabs.some((q) => q.id === V.tab && q.brush);
+const tabList = () => (V.ed.tabs || []).filter((q) => !q.show || q.show(V.params));
 function renderTabs() {
-  const box = V.root.querySelector("#ac-tabs"), tabs = V.ed.tabs || [];
-  box.hidden = !tabs.length;
+  const box = V.root.querySelector("#ac-tabs"), tabs = tabList();
+  box.hidden = tabs.length < 2;
   box.innerHTML = tabs.map((q) => '<button type="button" role="tab" data-tab="' + q.id + '" aria-selected="' + (V.tab === q.id) + '">' + esc(tl(q.l)) + '</button>').join("");
   V.root.querySelector("#ac-pre").hidden = !!tabs.length && (brushTab() || !!(tabs.find((q) => q.id === V.tab) || {}).nopre);
 }
@@ -366,14 +396,14 @@ function onDab(hit, ph) {
 /* ---------- Palette (seit v0.14): bis zu 12 Varianten aus dem aktuellen Modell, Export als ZIP ---------- */
 function palState() {
   if (!V.palAll) V.palAll = {};
-  if (!V.palAll[V.ed.id]) { const sp = {}; (V.ed.palette || []).forEach((s) => { sp[s.k] = s.def; }); V.palAll[V.ed.id] = { on: false, n: 6, seeds: true, spread: sp, salt: 1 + Math.floor(Math.random() * 99999) }; }
+  if (!V.palAll[V.ed.id]) { const sp = {}; palList().forEach((s) => { sp[s.k] = s.def; }); V.palAll[V.ed.id] = { on: false, n: 6, seeds: true, spread: sp, salt: 1 + Math.floor(Math.random() * 99999) }; }
   return V.palAll[V.ed.id];
 }
 function variantParams(i) {
   const q = JSON.parse(JSON.stringify(V.params)); if (i === 0) return q;
   const r = rng(hash(V.pal.salt, i));
   if (V.pal.seeds && "seed" in q) q.seed = 1 + Math.floor(r() * 99999);
-  (V.ed.palette || []).forEach((s) => {
+  palList().forEach((s) => {
     const def = V.ed.params.find((x) => x.k === s.k); if (!def) return;
     const a = V.pal.spread[s.k] != null ? V.pal.spread[s.k] : s.def, u = r() * 2 - 1; let v = q[s.k];
     if (s.type === "pct") v = v * (1 + u * a / 100); else if (s.type === "add") v = v + u * a; else v = Math.round(v + u * a);
@@ -409,7 +439,7 @@ function renderPal() {
   const sl = (key, min, max, step, val, lab) => '<div class="acr"><label>' + esc(lab) + '</label><div class="acv"><input type="range" data-pal="' + key + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + val + '"><span class="acpv">' + val + '</span></div></div>';
   box.innerHTML = '<div class="acl">' + t("palTitle") + '</div>' + sl("n", 2, 12, 1, P.n, t("palN")) +
     '<div class="acr acrow"><label>' + t("palSeeds") + '</label><input type="checkbox" data-pal="seeds"' + (P.seeds ? " checked" : "") + '></div>' +
-    (V.ed.palette || []).map((s) => sl("sp:" + s.k, 0, s.max, s.type === "pct" ? 1 : s.type === "add" ? 0.01 : 1, P.spread[s.k] != null ? P.spread[s.k] : s.def, tl(s.l))).join("") +
+    palList().map((s) => sl("sp:" + s.k, 0, s.max, s.type === "pct" ? 1 : s.type === "add" ? 0.01 : 1, P.spread[s.k] != null ? P.spread[s.k] : s.def, tl(s.l))).join("") +
     '<div class="acch"><button type="button" class="acb" data-act="palRoll">🎲 ' + t("palRoll") + '</button><button type="button" class="acb pri" data-act="palZip">⬇ ' + t("palZip") + '</button><button type="button" class="acb" data-act="pal">' + t("palDone") + '</button></div>' +
     '<p class="acsm">' + t("palPick") + '</p><div class="acch">' + Array.from({ length: P.n }, (_, i) => '<button type="button" class="acb" data-palpick="' + i + '">' + (i + 1) + '</button>').join("") + '</div><p class="acsm">' + t("palInfo") + '</p>';
 }
@@ -467,21 +497,22 @@ function openEditor(id, params, name) {
     set: setParam, commit: commit, get: () => V.params,
     roll: (k) => { V.params[k] = 1 + Math.floor(Math.random() * 99999); syncUI(); commit(); schedule(); }
   });
-  V.root.querySelector("#ac-presets").innerHTML = (ed.presets || []).map((p) => '<button type="button" class="acb" data-preset="' + p.id + '">' + esc(tl(p.l)) + '</button>').join("");
+  V.navHtml = V.preHtml = ""; renderPresets();
   vp.onHandle = onHandle;
   V.root.querySelector('[data-tg="handles"]').hidden = !ed.handles;
   V.root.querySelector('[data-act="seed"]').hidden = !ed.params.some((q) => q.k === "seed");
-  V.root.querySelector('#ac-glblod').hidden = !ed.lod;   /* LOD-Export nur für Editoren, die es anbieten (Building Creator, seit v0.21) */
+  V.root.querySelector('#ac-lodview').hidden = !ed.lod; lodZurueck(); V.root.querySelector('#ac-glblod').hidden = !ed.lod;   /* LOD-Export nur für Editoren, die es anbieten (Building Creator, seit v0.21) */
   V.root.querySelector("#ac-hint").textContent = ed.handles ? t("hintH") + " · " + t("hint") : t("hint");
   V.root.querySelector("#ac-upform").hidden = true; V.root.querySelector("#ac-upinfo").hidden = true;
   renderUserPresets();
-  V.tool = null; V.lastTool = null; V.meta = null; V.pal = palState(); V.pal.on = false; V.tab = ed.tabs ? ed.tabs[0].id : null; panel.setTab(V.tab, V.params); renderTabs(); renderPal(); renderTools(); vp.setPaint(null); renderViews(); applyStage();
+  V.tool = null; V.lastTool = null; V.meta = null; V.pal = palState(); V.pal.on = false; V.tab = ed.tabs ? ed.tabs[0].id : null; panel.setTab(V.tab, V.params); renderTabs(); renderNav(); renderPal(); renderTools(); vp.setPaint(null); renderViews(); applyStage();
   V.root.querySelector("#ac-palbtn").hidden = !ed.palette;
   updExtras(); resetHist(); schedule(); requestAnimationFrame(() => { if (vp) { vp.resize(); vp.fit(); } });
 }
 
 function applyPreset(id) {
   const pr = V.ed.presets.find((p) => p.id === id); if (!pr) return;
+  if (pr.keepAll) { V.params = sanitize(V.ed, Object.assign({}, V.params, pr.v)); syncUI(); commit(); schedule(); (V.fitNext = true); return; }   /* Vorlage ändert nur ihre eigenen Werte (seit v0.3, Sci-Fi: Style und Farben bleiben) */
   const keep = {}; (V.ed.keep || []).forEach((k) => { keep[k] = V.params[k]; });
   V.params = sanitize(V.ed, Object.assign(defaultsOf(V.ed), pr.v, keep));
   syncUI(); commit(); schedule(); (V.fitNext = true);
@@ -490,11 +521,13 @@ function applyPreset(id) {
 /* ---------- Aktionen ---------- */
 function fileBase() { return Store.safeName(V.name, tl(V.ed.name)); }
 /* Export ohne Hilfsteile (seit v0.20): zeigt die Ansicht gerade nur Hilfen (z. B. Grundriss-Raster), wird das Modell voll gebaut */
-function exportParts() {
+function exportModell() {
   if (!V.parts) return null;
-  if (V.meta && V.meta.helper) { try { return V.ed.build(V.params, { quick: false }).parts.filter((q) => !q.helper); } catch (e) { console.error(e); return null; } }
-  return V.parts.filter((q) => !q.helper);
+  let o = { parts: V.parts, meta: V.meta };
+  if (V.meta && V.meta.helper) { try { o = V.ed.build(V.params, { quick: false }); } catch (e) { console.error(e); return null; } }
+  return { parts: o.parts.filter((q) => !q.helper), lod: o.meta && o.meta.lod };
 }
+function exportParts() { const m = exportModell(); return m && m.parts; }
 async function doExport() {
   if (V.pal && V.pal.on) return exportPack();
   if (V.quick) { clearTimeout(V.finT); await rebuild(false); }
@@ -504,26 +537,41 @@ async function doExport() {
   const buf = await buildGLB(parts, { name: V.name || tl(V.ed.name), version: AC.VERSION });
   Store.download(fileBase() + ".glb", buf, "model/gltf-binary"); toast(t("exported") + " · " + (buf.byteLength / 1024).toFixed(0) + " KB");
 }
-/* Export mit LOD (seit v0.21): Original und LOD-Version (5 Planes mit gerenderten Ansichten, gleiche Maße) zusammen als ZIP */
+/* Export mit LOD (seit v0.21, neue Technik v0.28): Original, LOD1 und LOD2 zusammen als ZIP */
 async function doExportLod() {
   if (V.pal && V.pal.on) return;
   if (V.quick) { clearTimeout(V.finT); await rebuild(false); }
-  const parts = exportParts();
+  const M = exportModell(), parts = M && M.parts;
   if (!parts || !parts.some((p) => p.mesh.idx.length)) { toast(t("empty"), true); return; }
-  toast(t("lodWork"));
+  toast(t("lodWork")); await new Promise((r) => setTimeout(r, 30));
   try {
-    const base = fileBase(), name = V.name || tl(V.ed.name);
-    const full = await buildGLB(parts, { name: name, version: AC.VERSION });
-    const L = await baueLOD(parts, { name: base }); if (!L) { toast(t("empty"), true); return; }
-    const lod = await buildGLB(L.parts, { name: name + " LOD", version: AC.VERSION });
-    Store.download(base + "_mit_LOD.zip", Store.zip([{ name: base + ".glb", data: full }, { name: base + "_LOD.glb", data: lod }]), "application/zip");
-    toast(t("lodDone") + " · " + (full.byteLength / 1024).toFixed(0) + " KB + LOD " + (lod.byteLength / 1024).toFixed(0) + " KB");
+    const base = fileBase(), name = V.name || tl(V.ed.name), loc = AC.lang === "en" ? "en-US" : "de-DE";
+    const files = [{ name: base + ".glb", data: await buildGLB(parts, { name: name, version: AC.VERSION }) }];
+    const L = await baueLOD(parts, M.lod, { name: base }); if (!L) { toast(t("lodFail"), true); return; }
+    for (let i = 0; i < L.stufen.length; i++) files.push({ name: base + "_LOD" + (i + 1) + ".glb", data: await buildGLB(L.stufen[i].parts, { name: name + " LOD" + (i + 1), version: AC.VERSION }) });
+    Store.download(base + "_mit_LOD.zip", Store.zip(files), "application/zip");
+    toast(t("lodDone") + " · " + files.map((f, i) => (i ? "LOD" + i + " " + L.stufen[i - 1].tris.toLocaleString(loc) + " △ " : "") + (f.data.byteLength / 1024).toFixed(0) + " KB").join(" + "));
   } catch (e) { console.error(e); toast(t("lodFail"), true); }
+}
+/* Ansicht Original / LOD1 / LOD2 (seit v0.28) */
+function lodKnopf() { const b = V && V.root && V.root.querySelector("#ac-lodview"); if (b) b.textContent = "👁 " + (V.lodV ? "LOD" + V.lodV : t("lodV0")); }
+function lodZurueck() { V.lodV = 0; V.lodC = null; lodKnopf(); }
+async function lodAnsicht() {
+  if (V.lodW || (V.pal && V.pal.on)) return;
+  if (V.quick) { clearTimeout(V.finT); await rebuild(false); }
+  const n = ((V.lodV || 0) + 1) % 3, quelle = V.parts;
+  if (n && !V.lodC) {
+    V.lodW = true; toast(t("lodWork")); await new Promise((r) => setTimeout(r, 30));
+    try { const M = exportModell(), L = M && await baueLOD(M.parts, M.lod, { name: "LOD" }); if (!V || !V.ed || V.parts !== quelle) return; if (!L) { toast(t("lodFail"), true); return; } V.lodC = L.stufen; }
+    catch (e) { console.error(e); toast(t("lodFail"), true); return; } finally { if (V) V.lodW = false; }
+  }
+  V.lodV = n; const P = n ? V.lodC[n - 1].parts : V.parts; vp.setParts(P, true); statLine(P, 0, false); lodKnopf();
 }
 function onAct(a) {
   if (a === "menu") requestLeave();
   else if (a === "glb") doExport();
   else if (a === "glblod") doExportLod();
+  else if (a === "lodview") lodAnsicht();
   else if (a === "undo") goHist(-1); else if (a === "redo") goHist(1);
   else if (a === "fit") vp && vp.fit();
   else if (a === "seed") { V.params.seed = 1 + Math.floor(Math.random() * 99999); syncUI(); commit(); schedule(); }
@@ -532,7 +580,7 @@ function onAct(a) {
   else if (a === "pal") togglePal();
   else if (a === "palRoll") { V.pal.salt = 1 + Math.floor(Math.random() * 99999); schedule(); }
   else if (a === "palZip") exportPack();
-  else if (a === "new") { V.params = defaultsOf(V.ed); syncUI(); commit(); schedule(); (V.fitNext = true); }
+  else if (a === "new") { const n = defaultsOf(V.ed); if (V.ed.nav) V.ed.nav(V.params).forEach((q) => { n[q.k] = V.params[q.k]; if (q.k !== "era" && V.ed.onParam) V.ed.onParam(q.k, n); }); V.params = n; syncUI(); commit(); schedule(); (V.fitNext = true); }
   else if (a === "psave") saveFile();
   else if (a === "pload") V.root.querySelector("#ac-file").click();
 }
@@ -574,6 +622,7 @@ function loadFile(f) {
 function onClick(e) {
   const o = e.target.closest("[data-open]"); if (o) { openEditor(o.dataset.open); return; }
   const a = e.target.closest("[data-act]"); if (a) { onAct(a.dataset.act); return; }
+  const nv = e.target.closest("[data-nav]"); if (nv) { navSet(nv.dataset.nav, nv.dataset.val); return; }
   const p = e.target.closest("[data-preset]"); if (p) { applyPreset(p.dataset.preset); return; }
   const up = e.target.closest("[data-upreset]"); if (up) { applyUserPreset(up.dataset.upreset); return; }
   const ud = e.target.closest("[data-updel]"); if (ud) { saveUserPresets(userPresets().filter((u) => u.id !== ud.dataset.updel)); renderUserPresets(); return; }
