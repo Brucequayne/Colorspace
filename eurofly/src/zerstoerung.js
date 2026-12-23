@@ -120,11 +120,13 @@ export class Zerstoerung {
     const wingOf = (x) => { const s = x >= 0 ? 1 : -1, a = Math.abs(x); if (a < r0) return mitte; const L2s = seg[s]; for (let k = L2s.length - 1; k >= 0; k--) if (a >= L2s[k].x0) return L2s[k]; return mitte; };
     const rumpfOf = (z) => (z >= zF ? bug : z <= zR ? heck : mitte);
     // ---- Leitwerk ----
+    const vt = M.vtail, tLw = M.htail.y0 > (vt.y0 + vt.y1) / 2, vPar = rumpfOf((vt.z0 + vt.z1) / 2), slwNeu = () => neu({ id: "sl", art: "slw", parent: vPar, joint: C(0, Math.max(vt.y0, b.y1 - 0.5), (vt.z0 + vt.z1) / 2), achse: new THREE.Vector3(0, 1, 0) });   /* v0.42: T-Leitwerk: Höhenleitwerk sitzt oben auf dem Seitenleitwerk und bricht mit ihm ab */
+    let slw = tLw ? slwNeu() : null;
     const ht = M.htail, hpcs = zerlegen(N.htail.geometry, 0, [0]); grp.remove(N.htail);
-    const hPar = rumpfOf((ht.z0 + ht.z1) / 2), hy = (ht.y0 + ht.y1) / 2;
+    const hPar = slw || rumpfOf((ht.z0 + ht.z1) / 2), hy = (ht.y0 + ht.y1) / 2;
     const hlR = neu({ id: "hR", art: "hlw", seite: -1, parent: hPar, joint: C(0, hy, (ht.z0 + ht.z1) / 2) }), hlL = neu({ id: "hL", art: "hlw", seite: 1, parent: hPar, joint: C(0, hy, (ht.z0 + ht.z1) / 2) });
     if (hpcs[0]) mesh(N.htail, hpcs[0], hlR); if (hpcs[1]) mesh(N.htail, hpcs[1], hlL);
-    const vt = M.vtail, vPar = rumpfOf((vt.z0 + vt.z1) / 2), slw = neu({ id: "sl", art: "slw", parent: vPar, joint: C(0, Math.max(vt.y0, b.y1 - 0.5), (vt.z0 + vt.z1) / 2), achse: new THREE.Vector3(0, 1, 0) });
+    if (!slw) slw = slwNeu();
     { const g2 = N.vtail.geometry.clone(); grp.remove(N.vtail); mesh(N.vtail, g2, slw); }
     // ---- Klappen und Ruder: an den gleichen Stellen zerlegt ----
     this.klMesh = [];   /* v0.39.4: Netz-Stücke der Klappen und Luftbremsen je Seite */

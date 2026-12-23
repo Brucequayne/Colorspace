@@ -548,3 +548,8 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **`flight.js` `nahbereich()`**: vordere Kameragrenze 0,8 bis 6,4 m, je nach Abstand zu Flugzeug und Boden (nur Außenansicht, nicht im Replay oder nach einem Absturz).
 - **Flaptracks** (`klappen.js`, `planemesh.js`, `planebau.js`): neues Teil = halber Zylinder (`KANTEN` = 16 Längskanten), fest am Flügel. `tkStart/tkKlick/tkVerbinden` verbinden es mit einer Klappe (`kl`). Bewegung = Klappe minus Klappe in Stellung 0, dadurch verrutscht beim Verbinden nichts. Weggefallen: `kn` (Knick) und `mx` (Mitgehen) bei Flaptracks.
 - **Daten**: TESTFLUGZEUG `ef-std-9`, Standard-Look `STD_STYLE_VER` 0.41.
+
+## v0.42 · Militärtransporter
+
+- **`standardflugzeuge.js`**: neuer Eintrag `ef-std-mil-1` „TESTFLUGZEUG MILITÄR“ (hinter TESTFLUGZEUG, weil `STD_PLANES[0]` das Flugzeug für „Zurücksetzen“ ist). Normales Flugzeug-JSON, im Ersteller voll bearbeitbar. Flügel, Höhen- und Seitenleitwerk sind an Klappen und Rudern ausgeschnitten; die Flügelfläche zählt deshalb nur den festen Teil (177 m²), `liftK` 155 gleicht das aus.
+- **T-Leitwerk** (`zerstoerung.js`, `softbody.js`): Liegt das Höhenleitwerk über der Mitte des Seitenleitwerks, ist es dessen Kind (`hL`/`hR` < `sl`) und bricht mit ihm ab.
