@@ -222,3 +222,12 @@ Ersetzt die Planes-Technik aus v0.21 vollständig.
 - **Technik ohne eigene Handschrift** (Greeble, Schüssel, Gittermast, Pflanzen, Zaun, Solar) kommt aus `retro80/bauteile.js`; `outsider/bauteile.js` überschreibt alles, was dort kantig ist. Wer Style 1 ändert, muss deshalb Style 2 mit ansehen.
 - **Regler-Texte** in `types.js` gelten für beide Styles („Trapez oder Tonne“, „Achteck oder Oval“). Style 1 ist unverändert (geprüft: 33 Vorlagen × 2 Seeds bitgleich mit v0.3).
 - **Grenzen:** Der größte Wohnblock (160 × 120 m, 22 Stockwerke) kommt auf rund 610.000 Dreiecke; ab `K.grob` werden Fensterrahmen und Lamellen vereinfacht. Im LOD sind runde Ecken einfache Schrägen, Isolatoren Kegel, Fässer Zylinder.
+
+## v0.33 (23.12.2026): Style 3 „Y2K Crossaint“
+- **Ordner `scifi/crossaint/`:** `bauteile.js` (Formensprache, Regeln stehen oben in der Datei), `typen.js` (11 Gebäude), `index.js` (7 Farbwelten). Schreibweise des Namens stammt so von Noah. Eine v0.32 gibt es nicht. Vorlage: Stadtbild einer Weltstadt im Stil der frühen 2000er.
+- **Formregeln:** keine harten Kanten; geschachtelte Bogenschalen, die nach vorn kleiner werden (`croissant`); Pylone mit runder Schulter in Bündeln verschiedener Höhe (`pylon`); Kuppeln aus Ringen mit dunkler Technikfuge (`untertasse`); Nadeln, Hörner, dicht belegte Dächer (`kruste`). Fenster: `kapsel`, `raster`, `lamellen`, umlaufend `lamellenrund` und `lamellenring`. Öffnungen: `tuer`, `tor`.
+- **Grundlage `loft`:** Körper aus gestapelten Rundecken-Querschnitten. `pylon()` liefert `F(seite, y0, y1)` (Fassadenfläche), `deck` (Dachfläche) und `yk` (Beginn der Schulter). `haus()` in `typen.js` setzt Pylon, Fassade (`haut`) und Dachbelag zusammen. `sperr: [[a, b, true]]` hält einen Fassadenstreifen ganz frei, ohne `true` nur im Erdgeschoss.
+- **Abhängigkeiten:** Neutrale Technik kommt aus `retro80/bauteile.js`, dazu `umlauf`, `lodmantel` und `lueftrad` aus `outsider/bauteile.js`. Wer dort etwas ändert, muss Style 3 mit ansehen.
+- **`lod.js`:** neues optionales Feld `hin0` an Wandflächen (wie weit das LOD-Bild hinter die Fläche sieht, sonst 0,6 m). Nötig für tief liegendes Glas hinter Lamellen.
+- **Geprüft:** Style 1 und 2 bitgleich mit v0.31 (33 Vorlagen × 2 Styles × 2 Seeds), 660 Zufallsgebäude in Style 3 ohne Fehler.
+- **Grenzen:** größter Wohnblock rund 350.000 Dreiecke, größte Plaza rund 260.000. Im LOD werden runde Schultern zu Schrägen und Kuppeln zu Zwölfecken.

@@ -61,7 +61,7 @@ function flaechen(L, tief) {
     } else if (e.k === "f") {
       if (e.glatt) { farbe(e.pts, e.n, e.c, false); return; }
       const wand = e.wand;
-      bildF(e.pts, e.n, { proj: e.proj, same: e.same, bg: e.c, vor: wand ? (e.nah0 || 1.35) : e.flach ? 1.7 : e.boden ? 0.6 : 0.35, hinter: wand ? 0.6 : 0.4 });
+      bildF(e.pts, e.n, { proj: e.proj, same: e.same, bg: e.c, vor: wand ? (e.nah0 || 1.35) : e.flach ? 1.7 : e.boden ? 0.6 : 0.35, hinter: wand ? (e.hin0 || 0.6) : 0.4 });
     } else if (e.k === "b") {
       if (e.balk && balk) return;
       const P = e.P, m = P.reduce((q, v) => [q[0] + v[0] / 8, q[1] + v[1] / 8, q[2] + v[2] / 8], [0, 0, 0]);

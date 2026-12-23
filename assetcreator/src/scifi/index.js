@@ -6,8 +6,9 @@ import { makeKit } from "ac/scifi/kit.js";
 import { TYPES, typById, werte } from "ac/scifi/types.js";
 import { retro80 } from "ac/scifi/retro80/index.js";
 import { outsider } from "ac/scifi/outsider/index.js";
+import { crossaint } from "ac/scifi/crossaint/index.js";
 
-export const STYLES = [retro80, outsider].filter((s) => { const f = TYPES.filter((t) => typeof s.typen[t.id] !== "function"); if (f.length) console.error("Sci-Fi-Style " + s.id + ": es fehlen " + f.map((t) => t.id).join(", ")); return !f.length; });
+export const STYLES = [retro80, outsider, crossaint].filter((s) => { const f = TYPES.filter((t) => typeof s.typen[t.id] !== "function"); if (f.length) console.error("Sci-Fi-Style " + s.id + ": es fehlen " + f.map((t) => t.id).join(", ")); return !f.length; });
 export const styleById = (id) => STYLES.find((s) => s.id === id) || STYLES[0];
 export const isSF = (p) => p.era === "scifi";
 
