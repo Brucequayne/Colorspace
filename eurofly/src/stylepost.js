@@ -579,7 +579,7 @@ export class StylePost {
     {
       const m = this.mat("grade", GRADE, { uG: { value: this.gArr }, uHf: this.WU.uHf, uHfH: this.WU.uHfH, uHfFall: this.WU.uHfFall, uHfN: this.WU.uHfN, uHfP: this.WU.uHfP, uHfO: this.WU.uHfO, tCl: this.WU.tCl, tClS: this.WU.tClS, uClR: this.WU.uClR, uClAn: this.WU.uClAn, uAer: { value: 0 }, uAerD: { value: 1 }, uTm: { value: 0 }, uHfCol: { value: new THREE.Vector3() }, uAerCol: { value: new THREE.Vector3() } }), U = m.uniforms;
       S.L.forEach((L, i) => this.packLayer(L, i));
-      let wolkenAn = false; U.uHf.value = P.hfog / 100; U.uHfH.value = P.hfogH; U.uHfFall.value = P.hfogFall; linV(P.hfogCol, U.uHfCol.value);
+      let wolkenAn = false; U.uHf.value = P.hfog / 100; U.uHfH.value = P.hfogH; U.uHfFall.value = P.hfogFall; linV(P.hfogCol, U.uHfCol.value); const tg = this.tagK == null ? 1 : this.tagK, nl = 0.07 + 0.93 * tg; U.uHfCol.value.multiplyScalar(nl);   /* v0.40.1: Nacht */
       {
         /* v0.32: Wolkenschichten 1 und 2. Zug und Wandel laufen wie beim Höhennebel über die echte Zeit */
         const Z = this._cw || (this._cw = { t: null, dr: [0, 0], ev: [0, 0] }), dt = Z.t == null ? 0 : Math.min(0.25, Math.max(0, time - Z.t)); Z.t = time;
@@ -597,11 +597,11 @@ export class StylePost {
           W.uCx.value[li * 2].set(nz(P[k + "Shd"], 0, 100) / 100, nz(P[k + "Self"], 0, 100) / 100, nz(P[k + "Pow"], 0, 100) / 100, nz(P[k + "SunC"], 0, 100) / 100);
           W.uCx.value[li * 2 + 1].set(nz(P[k + "Amb"], 0, 100) / 100, 0.15 + 0.55 * nz(P[k + "Silver"], 0, 100) / 100, nz(P[k + "Struct"], 0, 100) / 100, 0);
         }
-        W.uClS.value.set(sun.x, sun.y, sun.z, Math.max(0.12, Math.min(1, sun.y * 3 + 0.25)));
+        W.uClS.value.set(sun.x, sun.y, sun.z, 0.07 + (Math.max(0.12, Math.min(1, sun.y * 3 + 0.25)) - 0.07) * tg);   /* v0.40.1: nachts nur Mondlicht (vorher zählte der Mond wie die Sonne) */
         {   /* v0.33: Qualität des Wolkenlichts (0 aus = Aussehen wie v0.32) und Sonnenfarbe nach Sonnenhöhe (rötlich bei tiefer Sonne) */
           const q = Math.max(0, Math.min(2, Math.round(+P.cQual || 0))), t = Math.max(0, Math.min(1, (sun.y - 0.04) / 0.41)), w = t * t * (3 - 2 * t);
           W.uClQ.value.set(q, [0, 3, 5][q], [0, 2, 4][q], [12, 18, 28][q]);   /* Lichtproben, Schattenproben, Proben je Sichtstrahl (mal 16 durch das Mittel) */
-          W.uClSC.value.set(1 - 0 * w, 0.36 + (0.93 - 0.36) * w, 0.14 + (0.85 - 0.14) * w);
+          W.uClSC.value.set(1, 0.36 + (0.93 - 0.36) * w, 0.14 + (0.85 - 0.14) * w); if (tg < 1) { const v = W.uClSC.value, n = 1 - tg; v.set(v.x + (0.62 - v.x) * n, v.y + (0.76 - v.y) * n, v.z + (1 - v.z) * n); }
         }
         wolkenAn = an;
       }
@@ -616,7 +616,7 @@ export class StylePost {
         U.uHfO.value.set(-H.drift / (sz * str) + sd * 17.13, sd * 7.31, H.evo + sd * 3.7, Math.max(1, Math.min(4, Math.round(+P.hfogOct || 3))));
       }
       { const nb = P.hfog > 0 && (P.hfogN > 0 || P.hfogWave > 0.5), an = wolkenAn || nb; this.WU.uClAn.value = an ? 1 : 0; if (an) this.wolken(r, wolkenAn); }
-      U.uAer.value = P.aerial / 100; U.uAerD.value = P.aerialDist; linV(P.aerialCol, U.uAerCol.value);
+      U.uAer.value = P.aerial / 100; U.uAerD.value = P.aerialDist; linV(P.aerialCol, U.uAerCol.value); U.uAerCol.value.multiplyScalar(nl);
       U.uTm.value = { keine: 0, aces: 1, filmic: 2, agx: 3, reinhard: 4 }[S.grade.tm] || 0;
       cur = this.step(r, m, cur);
     }

@@ -17,13 +17,13 @@ const MIX = {
   erde: [["grassdry", 70], ["grassshort", 30]],
   kies: [["pebbles", 70], ["stones", 30]],
   fels: [["stones", 70], ["pebbles", 30]],
-  laub: [["oak_l", 38], ["birch_l", 22], ["pine_l", 18], ["fir_l", 10], ["bush_l", 12]],
-  berg: [["fir_l", 44], ["pine_l", 38], ["birch_l", 6], ["bush_l", 12]],
-  hoch: [["pine_l", 65], ["bush_l", 35]],
-  gruppe: [["oak_l", 55], ["birch_l", 35], ["bush_l", 10]],
-  strauch: [["bush_l", 80], ["oak_l", 10], ["pine_l", 10]],
-  nurbusch: [["bush_l", 100]],
-  felsen: [["rock_l", 80], ["cliff_l", 20]]
+  laub: [["oak", 38], ["birch", 22], ["pine", 18], ["fir", 10], ["bush", 12]],
+  berg: [["fir", 44], ["pine", 38], ["birch", 6], ["bush", 12]],
+  hoch: [["pine", 65], ["bush", 35]],
+  gruppe: [["oak", 55], ["birch", 35], ["bush", 10]],
+  strauch: [["bush", 80], ["oak", 10], ["pine", 10]],
+  nurbusch: [["bush", 100]],
+  felsen: [["rock", 80], ["cliff", 20]]
 };
 /* Regeln je Bodenart: s = Kleinkram { d: Dichte je 100 m², m: Mischung }, b = Bäume/Büsche { d, clump: nur in Gruppen, wald: Lichtungen }, f = Felsbrocken je 100 m² */
 const RULE = {
@@ -97,6 +97,7 @@ export class ProcVeg {
     V.distN.value = Rs; V.distM.value = Rm || 1e6; V.distX.value = Rx > Rm ? Rx : 1e6;
     /* v0.40: Mit der Höhe rücken die Gras-Ringe zusammen (ab 350 m weg): von oben wären die Halme nur noch flimmernde Punkte, die Bodendecke übernimmt */
     { const g = V.limit ? clamp(1 - (alt - 120) / 230, 0, 1) : 1; if (g < 1) { V.distM.value = Rs + (Rm - Rs) * g; V.distX.value = Rx > Rm ? V.distM.value + (Rx - Rm) * g : 1e6; } }
+    V.fernD.value = Rb ? this.fernAb(Rb) : 0;
     const key = Math.round(cam.x / 24) + "," + Math.round(cam.z / 24) + "," + Rb + "," + Rs + "," + Rf + "," + Rx + "," + this.on + this.d + "," + fh + "," + Math.round(V.hoeheF * 8) + "," + this.wd + "," + (V.q || 1);
     if (key !== this.last) {
       this.last = key; this.fh = fh; this.R.b = Rb; this.R.s = Rs; this.R.f = Rf; this.R.m = Rm; this.R.x = Rx; this.todo = [];
@@ -120,11 +121,14 @@ export class ProcVeg {
     let neu = false; while (this.todo && this.todo.length && performance.now() - t0 < (ms || 7)) { const q = this.todo.shift(); if (!this.cells.has(q.k)) { this.gen(q, cam); neu = true; } }
     if (neu) this.fernSicht(cam); this.buF.pflege(1.5); this.buX.pflege(1.5);
   }
+  /* Ab welcher Entfernung stehen die groben Fernring-Bäume (v0.40.1)? Hinter den dichten Bäumen. Fehlen nahe Kacheln noch (gerade geladen, schneller Flug), rücken sie so lange heran */
+  fernAb(Rb) { let d = Rb - 90; const T = this.todo; if (T) for (let i = 0; i < T.length; i++) if (T[i].kind === 0) { d = Math.min(d, T[i].d - CS_B * 0.71); break; } return Math.max(500, d); }
   /* Fernring (v0.24.1): Kacheln, die ganz im Nahbereich liegen, werden nicht gezeichnet (dort stehen die dichten Bäume) */
   fernSicht(cam) {
     const V = this.veg;
     const lm = this.R.m * 0.8; this.cells.forEach((c) => { if (c.kind !== 4) return; const v = Math.hypot(c.x - cam.x, c.z - cam.z) + c.h * 1.42 > lm && Math.hypot(c.x - cam.x, c.z - cam.z) - c.h * 1.42 < V.distX.value && this.fh > 0; this.zeige(c, v); });
     const ls = this.R.s * 0.8; this.cells.forEach((c) => { if (c.kind !== 3) return; const v = Math.hypot(c.x - cam.x, c.z - cam.z) + c.h * 1.42 > ls && Math.hypot(c.x - cam.x, c.z - cam.z) - c.h * 1.42 < V.distM.value && this.fh > 0; c.meshes.forEach((m) => { m.visible = v; }); });   /* Ring: ganz im Nahbereich nicht zeichnen (v0.25.3) */
+    const thr = V.lodD.value; this.cells.forEach((c) => { if (c.kind !== 0) return; const d = Math.hypot(c.x - cam.x, c.z - cam.z), r = c.h * 1.42; c.meshes.forEach((m) => { const l = m.userData.lodP; if (l) m.visible = l === 1 ? d - r < thr : d + r > thr * 0.85; if (l !== 2) m.castShadow = !!m.userData.sch && d < 800; }); });   /* v0.40.1: nah das normale Modell, fern das LOD; Schatten nach heutiger Entfernung */
     const lim = this.R.b; this.cells.forEach((c) => { if (c.kind !== 2) return; const v = Math.hypot(c.x - cam.x, c.z - cam.z) > lim - c.h * 1.42; this.zeige(c, v); });
     this.cells.forEach((c) => { if (c.kind !== 1) return; const d = Math.hypot(c.x - cam.x, c.z - cam.z), v = V.hoeheF > 0 && d - c.h * 1.42 < V.distV.value + 30; c.meshes.forEach((m) => { m.visible = v; if (m.userData.gt) this.veg.grasLod(m, m.userData.gt, d); }); }); }
   /* Kachel (im Paket) zeigen oder verstecken. Neue Kacheln erscheinen erst mit dem Paket (0,2 s später), schon gezeigte bleiben durchgehend sichtbar */
@@ -159,7 +163,7 @@ export class ProcVeg {
         if (B) {
           p = B.d * d / DENS_B * (q.kind === 2 ? 4 : 1);   /* Fernring: Raster 4× so weit, aber nur ¼ der Dichte (Bäume dafür 1,5× größer) */
           if (B.clump) { const c = fbm(x * 0.004, z * 0.004, 5, 3); if (c < 0.52) p = 0; else p *= Math.min(1, (c - 0.52) * 6) * 3; }
-          if (B.wald) { const c = fbm(x * 0.007, z * 0.007, 11, 3); p *= clamp((c - 0.3) / 0.18, 0, 1) * wd; }
+          if (B.wald) { const c = fbm(x * 0.007, z * 0.007, 11, 3); p *= clamp((c - 0.3) / 0.18, 0, 1) * wd * (q.kind === 0 ? 1.25 : 1); }   /* v0.40.1: ×1,25, weil die groben Fernring-Bäume nicht mehr dazwischen stehen (Wald bleibt so dicht wie vorher) */
           if (p > 1) { nT = Math.floor(p) + (r1 < p - Math.floor(p) ? 1 : 0); r1 = 0; }   /* dichter als das 9-m-Raster: mehrere Bäume je Rasterpunkt (Walddichte über 100 %) */
           if (r1 < p) { const h = T.heightAt(x, z); m = B.m || (h < 900 ? "laub" : h < 1800 ? "berg" : "hoch"); if (h > 1800 && r2 > 0.55) m = null; if (h > 2300) m = null; }
         }
@@ -184,13 +188,16 @@ export class ProcVeg {
     const trees = [], tm = {};   /* v0.35: Stämme für die Flugzeug-Kollision (Typ, x, y, z, Größe, Instanz) */
     if (q.kind === 0) Object.keys(by).forEach((t) => { if (!this.TYPES[t].col) return; const a = by[t]; for (let i = 0; i < a.length; i += 5) trees.push(t, a[i], a[i + 1], a[i + 2], a[i + 4], i / 5); });
     const meshes = [], mx = new THREE.Matrix4(), qq = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), sc = new THREE.Vector3(), p = new THREE.Vector3(); let total = 0;
-    const near = Math.hypot(cx - cam.x, cz - cam.z) < 500;
+    const near = Math.hypot(cx - cam.x, cz - cam.z) < 800;
     Object.keys(by).forEach((t) => {
-      const a = by[t], cnt = a.length / 5, TY = this.TYPES[t], base = TY.lodOnly; let geo, mat;
-      if (base) { const lg = V.lodGeo(base); if (lg) { geo = lg; mat = V.matOf(base, "lodlow"); } else { geo = V.geoOf(t); mat = V.matOf(t); } } else { geo = q.kind === 4 ? V.ringGeo(t, true) : q.kind === 3 ? V.ringGeo(t) : V.geoOf(t); mat = V.matOf(t, q.kind === 4 ? "ring2" : q.kind === 3 ? "ring" : undefined); }
+      const a = by[t], cnt = a.length / 5, TY = this.TYPES[t], lg = q.kind === 0 || q.kind === 2 ? V.lodGeo(t) : null; let geo, mat;
+      if (lg && q.kind === 2) { geo = lg; mat = V.matOf(t, "fern"); } else if (lg) { geo = V.geoOf(t); mat = V.matOf(t, "full"); } else { geo = q.kind === 4 ? V.ringGeo(t, true) : q.kind === 3 ? V.ringGeo(t) : V.geoOf(t); mat = V.matOf(t, q.kind === 4 ? "ring2" : q.kind === 3 ? "ring" : undefined); }
       const m = new THREE.InstancedMesh(geo, mat, cnt);
       for (let i = 0; i < cnt; i++) { const k = i * 5; qq.setFromAxisAngle(up, a[k + 3]); sc.setScalar(a[k + 4]); p.set(a[k], a[k + 1] - 0.08 * a[k + 4], a[k + 2]); mx.compose(p, qq, sc); m.setMatrixAt(i, mx); }
-      m.castShadow = !!TY.shadow && near && q.kind === 0; m.receiveShadow = true; m.computeBoundingSphere(); if (q.kind === 1 && TY.blades && !base) m.userData.gt = t; if (q.kind === 2 || q.kind === 4) m.visible = false; this.group.add(m); meshes.push(m); total += cnt; tm[t] = m;
+      m.castShadow = !!TY.shadow && near && q.kind === 0; m.receiveShadow = true; m.computeBoundingSphere(); if (q.kind === 1 && TY.blades) m.userData.gt = t; if (q.kind === 0) m.userData.sch = !!TY.shadow; if (q.kind === 2 || q.kind === 4) m.visible = false; this.group.add(m); meshes.push(m); total += cnt; tm[t] = m;
+      if (lg && q.kind === 0) {   /* v0.40.1: zweites Netz mit dem Low-Detail-Modell für die Ferne, gleiche Matrizen (ein umgefallener Baum fällt in beiden) */
+        const l = new THREE.InstancedMesh(lg, V.matOf(t, "lod"), 0); l.instanceMatrix = m.instanceMatrix; l.count = cnt; l.receiveShadow = true; l.computeBoundingSphere(); m.userData.lodP = 1; l.userData.lodP = 2; this.group.add(l); meshes.push(l);
+      }
     });
     this.cells.set(q.k, { meshes: meshes, x: cx, z: cz, h: CS / 2, kind: q.kind, n: total, trees: trees.length ? trees : null, tm: tm });
     if (V.onCell) V.onCell(this.cells.get(q.k));   /* v0.36: umgefallene Bäume und fehlendes Gras auf neu erzeugten Kacheln wiederherstellen */

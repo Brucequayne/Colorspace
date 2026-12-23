@@ -58,7 +58,7 @@
     "procveg.js",     // prozedurale Vegetation aus der Bodenart (seit v0.19)
     "terrainimport.js",   // Gelände-Import aus Höhenkarte und Biome-Maske (seit v0.19)
     "importui.js",    // Editor: Import-Dialog (seit v0.19)
-    "startwahl.js", "wetter.js", "thema.js",   // Flughafen-Wahl, Wetter, Farben und Formen der Oberfläche (seit v0.37)
+    "startwahl.js", "wetter.js", "zeit.js", "thema.js",   // Flughafen-Wahl, Wetter, Tageszeit (v0.40.1), Farben und Formen der Oberfläche (seit v0.37)
     "wasserphysik.js", // Flugzeug im Wasser: Notwasserung, Auftrieb, Volllaufen (seit v0.39.9)
     "zustand.js",     // Zustand und Verschleiß: Federung, Reifen, Bremsen, Triebwerke (seit v0.18)
     "geoschnitt.js",  // Netze an Bruchstellen zerlegen (seit v0.35)

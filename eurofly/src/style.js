@@ -235,15 +235,16 @@ export class StyleSystem {
     h.intensity *= P.ambI / 100; h.color.lerp(lin(P.ambSky, T.c), P.ambMix / 100); h.groundColor.lerp(lin(P.ambGround, T.c), P.ambMix / 100);
     undo.push(() => { s.intensity = s0.i; s.color.copy(s0.c); s.shadow.intensity = s0.si; h.intensity = h0.i; h.color.copy(h0.c); h.groundColor.copy(h0.g); });
     // Nebel
+    const tg = e.tagK == null ? 1 : e.tagK, nl = 0.07 + 0.93 * tg;   /* v0.40.1: nachts gelten die festen Farben des Looks nur abgedunkelt */
     const f = e.scene.fog; if (f && f.isFog) {
       const f0 = { n: f.near, f: f.far, c: f.color.clone() }, d = Math.max(0.05, P.fogDens / 100);
-      f.near = f0.n * P.fogStart / 100 / d; f.far = f.near + Math.max(1, f0.f - f0.n) / d; f.color.lerp(lin(P.fogCol, T.c), P.fogColMix / 100);
+      f.near = f0.n * P.fogStart / 100 / d; f.far = f.near + Math.max(1, f0.f - f0.n) / d; f.color.lerp(lin(P.fogCol, T.c).multiplyScalar(nl), P.fogColMix / 100);
       undo.push(() => { f.near = f0.n; f.far = f0.f; f.color.copy(f0.c); });
     }
     // Himmel
     if (P.skyOn && e.sky) {
       const z0 = e.skyZen ? e.skyZen.clone() : null, hz0 = e.skyHor ? e.skyHor.clone() : null, col = e.sky.geometry.attributes.color, back = col.array.slice(), pos = e.sky.geometry.attributes.position;
-      const Z = lin(P.skyZen, new THREE.Color()), H = lin(P.skyHor, new THREE.Color()), c = T.c2;
+      const Z = lin(P.skyZen, new THREE.Color()), H = lin(P.skyHor, new THREE.Color()), c = T.c2; if (tg < 1 && z0) { Z.lerp(z0, 1 - tg); H.lerp(hz0, 1 - tg); }
       for (let i = 0; i < pos.count; i++) { const y = pos.getY(i); c.lerpColors(H, Z, clamp(Math.pow(Math.max(0, y), 0.6), 0, 1)); if (y < 0) c.copy(H).multiplyScalar(0.85); col.setXYZ(i, c.r, c.g, c.b); }
       col.needsUpdate = true; if (e.skyZen) { e.skyZen.copy(Z); e.skyHor.copy(H); }
       undo.push(() => { col.array.set(back); col.needsUpdate = true; if (z0) { e.skyZen.copy(z0); e.skyHor.copy(hz0); } });
@@ -279,7 +280,7 @@ export class StyleSystem {
   zeichne() {
     const e = this.engine, back = this.vorher();
     if (!this.post) this.post = new StylePost();
-    this.post.sunDir = e.sunDir;
+    this.post.sunDir = e.sunDir; this.post.tagK = e.tagK == null ? 1 : e.tagK;
     try { this.post.render(e.renderer, e.scene, e.camera, this.S, this.ctx, (performance.now() - this.t0) / 1000); }
     finally { back(); }
   }

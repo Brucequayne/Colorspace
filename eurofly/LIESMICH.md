@@ -532,3 +532,11 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **Gras**: ab 150 m ein Dreieck je Halm (`halmGeo`, `grasLod`). Die Ringe schrumpfen mit der Flughöhe (120–350 m), Nahgras ab 220–480 m Höhe (`hoeheF`, `distV`).
 - **Material-Prüfung**: Lichter liegen in allen Ebenen (`layers.enableAll`), sonst prüft three.js nach jedem Schatten-Durchgang alle Materialien neu. Neue Lichter bitte ebenso anlegen. Flache durchsichtige Flächen mit `forceSinglePass`.
 - **`leistung.js`** (neu): Leistungsanzeige, Taste L (`app.lf`). Schleife in `main.js` ruft `beginn/teil/ende`. Grafikkarte über `EXT_disjoint_timer_query_webgl2`. Einstellungen `leistung` (aus/klein/gross), `leistungM`, `leistungPos`.
+
+## v0.40.1 · Low-Detail-Bäume nur noch als LOD, Tageszeit im Flug
+
+- **Keine `_l`-Arten mehr** (`vegetation.js`): Low-Detail-Modelle sind nur noch LOD. `artVon("pine_l")` = `"pine"`, greift beim Laden (Datei und Browser-Speicher). `gruppenNormal()` stellt Pinsel-Gruppen um und entfernt g7/g8. `MainMap.txt.gz` enthält weiter `_l`-Einträge, das ist gewollt und kein Fehler.
+- **LOD-Grenze** `LOD_ENTF` (400 / 1000 / 2500 m), je Pflanze gestreut (`LOD_STREU`, 85–100 %). Material-Arten: `full`, `lod`, `fern`.
+- **`procveg.js`**: nahe Kacheln (Art 0) haben je Pflanze zwei Netze mit gemeinsamen Matrizen (`userData.lodP` 1 = normal, 2 = LOD). Fernring-Bäume (Art 2) erscheinen erst ab `fernD` (hinter den dichten Bäumen), dafür Walddichte nah ×1,25. Schatten der Bäume richten sich nach der heutigen Entfernung (800 m).
+- **`zeit.js`** (neu): Tageszeit-Knopf im Flug, `settings.efZeit` (Stunden) oder null = Uhrzeit der Karte. Geht nur an die Engine (`eng.setEnv`), `world.env.time` bleibt unverändert.
+- **Nacht**: `engine.tagK` (1 Tag, 0 Nacht) dunkelt feste Farben des Looks ab (`style.js` Himmel/Nebel, `stylepost.js` Wolken/Dunst/Höhennebel). Am Tag unverändert.

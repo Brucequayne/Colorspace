@@ -31,8 +31,14 @@ export const TYPES = {
   boulder: { n: L2("Großer Felsbrocken", "Boulder"), sp: 3.2, shadow: true, sway: 0, col: 1.55 },
   cliff: { n: L2("Fels (größer als ein Auto)", "Rock (larger than a car)"), sp: 5.5, shadow: true, sway: 0, col: 2.9 }
 };
-// Nur-Low-Detail-Varianten (seit v0.15.5): gleiche Werte wie das normale Modell, aber immer als LOD gezeichnet (für die Pinsel „… (low detail)“)
-Object.keys(LOD_DATEI).forEach((b) => { const B = TYPES[b]; TYPES[b + "_l"] = Object.assign({}, B, { n: L2(B.n.de + " (low detail)", B.n.en + " (low detail)"), lodOnly: b }); });
+/* v0.40.1: Die Low-Detail-Modelle sind nur noch LOD (Ansicht aus der Ferne) der normalen Pflanzen, keine eigenen Arten mehr. Alte Karten mit „pine_l“, „oak_l“ usw. werden beim Laden
+   auf die normalen Arten umgestellt (gleiche Stelle, Drehung und Größe), ebenso die Pinsel-Gruppen. */
+export const artVon = (t) => (/_l$/.test(t) && LOD_DATEI[t.slice(0, -2)] ? t.slice(0, -2) : t);
+function gruppenNormal(G) {
+  const L = G.filter((g) => !(/^g[78]$/.test(g.id) && /low detail/i.test(g.n || "")));
+  L.forEach((g) => { const o = []; (g.items || []).forEach((it) => { const a = artVon(it.t), d = o.find((q) => q.t === a); if (d) d.p = Math.min(100, d.p + it.p); else o.push(Object.assign({}, it, { t: a })); }); g.items = o; });
+  return L;
+}
 const LODT = {};   /* normale Typen, die ein LOD haben */
 Object.keys(LOD_DATEI).forEach((b) => { LODT[b] = true; });
 const FELD = 64, BLOCK = 24, LODF = 6;   /* v0.39: Feld = 64 m (Speicher und Gras-Netz), Block = 24 × 24 Felder = 1536 m (Rückgängig, Speichern), Baum-Kachel = 6 × 6 Felder = 384 m */
@@ -44,7 +50,8 @@ class Liste {
   push(x, z, rot, s) { if (this.n + 4 > this.a.length) { const b = new Float32Array(Math.ceil(this.a.length * 1.6 / 4) * 4 + 4); b.set(this.a); this.a = b; } const a = this.a, n = this.n; a[n] = x; a[n + 1] = z; a[n + 2] = rot; a[n + 3] = s; this.n = n + 4; }
   kopie() { return new Liste(this.a.slice(0, this.n), this.n); }
 }
-const LOD_ENTF = { low: 0, mid: 1000, high: 4000 };   /* ab dieser Entfernung zur Kamera wird das LOD gezeigt (low: überall nur LOD) */
+const LOD_ENTF = { low: 400, mid: 1000, high: 2500 };   /* ab dieser Entfernung zur Kamera wird das LOD gezeigt (v0.40.1: auch bei „Niedrig“ stehen im Vordergrund die normalen Modelle; „Hoch“ 2,5 statt 4 km, weil jetzt alle Bäume das normale Modell haben) */
+export const LOD_STREU = 0.85;   /* jeder Baum wechselt an einer etwas anderen Stelle (85–100 % der Entfernung), damit keine Linie im Wald zu sehen ist */
 // rot-Feld (seit v0.20.1, Format bleibt gleich): rot = Drehung (0–6,2) + 2π · code; code = frei (Bit 0) + 2 · Zufallszahl der Steinlage (0 = keine Kippung)
 // frei = mit dem Pinsel auf Straße oder Grundstück gemalt: wird beim Umbauen der Straße nicht mehr entfernt
 const TAU = Math.PI * 2, ROTMAX = { rock: 9, stonem: 9, stones: 9, pebbles: 9, boulder: 0.5, cliff: 0.45, slab: 0.2 };   // 9 = beliebig im Raum gedreht, sonst maximale Kippung (rad)
@@ -64,9 +71,7 @@ export const DEFAULT_GROUPS = [
   { id: "g3", n: "Wiese", items: [{ t: "grass", p: 40 }, { t: "grassshort", p: 25 }, { t: "grasslong", p: 15 }, { t: "grassdry", p: 8 }, { t: "flowers", p: 12 }], dens: 55, smin: 0.8, smax: 1.3, slopeMin: 0, slope: 35, road: 0.5 },
   { id: "g5", n: "Wildes Gras", items: [{ t: "grasslong", p: 45 }, { t: "grass", p: 25 }, { t: "grassdark", p: 15 }, { t: "grassdry", p: 15 }], dens: 75, smin: 0.85, smax: 1.4, slopeMin: 0, slope: 40, road: 0.5 },
   { id: "g6", n: "Steine gemischt", items: [{ t: "pebbles", p: 40 }, { t: "stones", p: 25 }, { t: "stonem", p: 18 }, { t: "boulder", p: 12 }, { t: "cliff", p: 5 }], dens: 4, smin: 0.7, smax: 1.4, slopeMin: 0, slope: 70, road: 2 },
-  { id: "g4", n: "Felsen", items: [{ t: "boulder", p: 50 }, { t: "cliff", p: 30 }, { t: "slab", p: 20 }], dens: 1, smin: 0.7, smax: 1.5, slopeMin: 0, slope: 80, road: 3 },
-  { id: "g7", n: "Nadelwald (low detail)", items: [{ t: "pine_l", p: 55 }, { t: "fir_l", p: 30 }, { t: "bush_l", p: 10 }, { t: "rock_l", p: 5 }], dens: 3, smin: 0.85, smax: 1.25, slopeMin: 0, slope: 38, road: 3 },
-  { id: "g8", n: "Laubwald (low detail)", items: [{ t: "oak_l", p: 50 }, { t: "birch_l", p: 25 }, { t: "bush_l", p: 25 }], dens: 2.5, smin: 0.85, smax: 1.2, slopeMin: 0, slope: 32, road: 3 }
+  { id: "g4", n: "Felsen", items: [{ t: "boulder", p: 50 }, { t: "cliff", p: 30 }, { t: "slab", p: 20 }], dens: 1, smin: 0.7, smax: 1.5, slopeMin: 0, slope: 80, road: 3 }
 ];
 
 export class Vegetation {
@@ -90,19 +95,19 @@ export class Vegetation {
     this.decke = new Bodendecke(this);   /* Pflanzendecke bis zum Horizont (v0.39.9) */
     this.proc = new ProcVeg(this, TYPES);   /* prozedurale Vegetation aus der Bodenart (v0.19) */
     this.q = 1;   /* Vegetationsdichte der Grafikeinstellung (v0.23): 1 = Hoch (wie in der Karte), Mittel/Niedrig zeigen nur einen festen Anteil */
-    this.lodMode = "mid"; this.lodD = { value: LOD_ENTF.mid }; this.lodReady = false; this.lodKey = null;
+    this.lodMode = "mid"; this.lodD = { value: LOD_ENTF.mid }; this.fernD = { value: 1500 };   /* fernD: ab hier stehen die Fernring-Bäume (procveg.js) */ this.lodReady = false; this.lodKey = null;
     lodLaden().then((n) => { this.lodReady = n > 0; this.proc.reset(); this.alleNeu(false); });
   }
   setQ(q) { q = clamp(+q || 1, 0.05, 1); const gk = q >= 0.6 ? 2 : 1; if (gk !== (this.grassK || 1)) { this.grassK = gk; if (this.distBase != null) this.setDist(this.distBase); this.proc.last = ""; }   /* v0.23.1: Gras/Wiese bei Hoch und Mittel doppelt so weit sichtbar */
     if (q === this.q) return; this.q = q; this.alleNeu(true); this.proc.reset(); }
   /* bleibt Instanz k bei der Dichte q sichtbar? Fester Zufall aus der Lage: beim Umschalten verschwinden immer dieselben Pflanzen */
   keepI(a, k) { if (this.q >= 1) return true; const h = Math.sin(a[k] * 12.9898 + a[k + 1] * 78.233) * 43758.5453; return h - Math.floor(h) < this.q; }
-  /* Objekt-Detail der Grafikeinstellung: low = nur LOD, mid = LOD ab 1 km, high = LOD ab 4 km */
+  /* Objekt-Detail der Grafikeinstellung: LOD ab 400 m, 1 km oder 2,5 km */
   setLod(m) {
-    if (!(m in LOD_ENTF)) m = "mid"; if (m === this.lodMode) return; this.lodMode = m; this.lodD.value = LOD_ENTF[m]; this.lodKey = null; this.culled = null; this.alleNeu(false);
+    if (!(m in LOD_ENTF)) m = "mid"; if (m === this.lodMode) return; this.lodMode = m; this.lodD.value = LOD_ENTF[m]; this.lodKey = null; this.culled = null; this.proc.last = "";
   }
   name(t) { return tl(TYPES[t].n); }
-  geoOf(t) { if (!this.geo[t]) this.geo[t] = TYPES[t].lodOnly ? (LODG[TYPES[t].lodOnly] || MODELS[TYPES[t].lodOnly]()) : MODELS[t](); return this.geo[t]; }
+  geoOf(t) { if (!this.geo[t]) this.geo[t] = MODELS[t](); return this.geo[t]; }
   /* v0.40: Gras ab etwa 150 m – jeder Halm nur noch ein Dreieck statt drei (der Knick im Halm ist dort kleiner als ein Bildpunkt). n = Anteil der Halme, k = Breite */
   halmGeo(t, n, k) {
     const key = "halm:" + t + ":" + n; if (this.geo[key]) return this.geo[key]; const g = this.geoOf(t), at = g.attributes, ges = at.position.count, H = t === "flowers" ? 90 : ges, nb = Math.floor(H / 9), keep = Math.max(5, Math.ceil(nb * n)), r = new THREE.BufferGeometry();
@@ -137,8 +142,8 @@ export class Vegetation {
       if (ring) sh.vertexShader = "uniform float uDistN; uniform float uDistM;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n#ifdef USE_INSTANCING\n{ float gd = distance(cameraPosition.xz, (modelMatrix * instanceMatrix[3]).xz); transformed *= smoothstep(uDistN * 0.8, uDistN, gd) * (1.0 - smoothstep(uDistM * 0.8, uDistM, gd)); }\n#endif");
       if (small && !ring) sh.vertexShader = "uniform float uDist;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n#ifdef USE_INSTANCING\n{ float gd = distance(cameraPosition.xz, (modelMatrix * instanceMatrix[3]).xz); transformed *= 1.0 - smoothstep(uDist * 0.8, uDist, gd); }\n#endif");
       if (kind && !ring) {   /* LOD-Umschaltung je Pflanze nach Entfernung zur Kamera: full verschwindet jenseits, lod diesseits der Grenze (seit v0.15.5) */
-        sh.uniforms.uLodD = U.lodD;
-        sh.vertexShader = "uniform float uLodD;\n" + sh.vertexShader.replace("#include <project_vertex>", "#ifdef USE_INSTANCING\n{ float lgd = distance(cameraPosition.xz, (modelMatrix * instanceMatrix[3]).xz); " + (kind === "full" ? "if (lgd > uLodD) transformed *= 0.0;" : kind === "lod" ? "if (lgd < uLodD) transformed *= 0.0;" : "") + " }\n#endif\n#include <project_vertex>");
+        sh.uniforms.uLodD = kind === "fern" ? U.fernD : U.lodD;
+        sh.vertexShader = "uniform float uLodD;\n" + sh.vertexShader.replace("#include <project_vertex>", "#ifdef USE_INSTANCING\n{ float lgd = distance(cameraPosition.xz, (modelMatrix * instanceMatrix[3]).xz), lgk = uLodD * (" + LOD_STREU.toFixed(2) + " + " + (1 - LOD_STREU).toFixed(2) + " * fract(sin(dot(instanceMatrix[3].xz, vec2(0.129898, 0.78233))) * 437.5453)); " + (kind === "full" ? "if (lgd > lgk) transformed *= 0.0;" : "if (lgd <= lgk) transformed *= 0.0;") + " }\n#endif\n#include <project_vertex>");
       }
       if (!sway) return;
       sh.vertexShader = "uniform float uTime;uniform float uWind;uniform vec2 uWindDir;\n" + sh.vertexShader.replace("#include <begin_vertex>",
@@ -232,7 +237,7 @@ export class Vegetation {
       if (!t || !this.ok(g, px, pz, true) || !this.free(px, pz, TYPES[t].sp, g.sp == null ? 1 : g.sp)) continue;
       if (this.world.bauten && this.world.bauten.belegt(px, pz, 0.8)) continue;
       if (this.world.objs && this.world.objs.belegt(px, pz, 0.8)) continue;   /* nicht in Gebäude (seit v0.15) */
-      const fre = this.blocked(g, px, pz) ? 1 : 0, seed = ROTMAX[TYPES[t].lodOnly || t] ? 1 + Math.floor(R() * 900) : 0;   // Steine: zufällige Raumdrehung bzw. Kippung (seit v0.20.1)
+      const fre = this.blocked(g, px, pz) ? 1 : 0, seed = ROTMAX[t] ? 1 + Math.floor(R() * 900) : 0;   // Steine: zufällige Raumdrehung bzw. Kippung (seit v0.20.1)
       this.add(t, px, pz, R() * 6.2 + TAU * (fre + 2 * seed), g.smin + R() * (g.smax - g.smin));
     }
   }
@@ -317,16 +322,15 @@ export class Vegetation {
     this.uS.set(k, u); this.culled = null; if (this.onCell && u.m.length) this.onCell({ kind: 1, x: u.cx, z: u.cz, h: FELD / 2, meshes: u.m, trees: null, tm: {} });
   }
   // Bäume und Steine (seit v0.15.5 mit LOD): je Kachel ein Mesh mit dem normalen Modell und eines mit dem LOD (gleiche Matrizen!).
-  // Nur-LOD-Typen („_l“) und die Einstellung „niedrig“ bauen nur das LOD. Welches gezeigt wird, entscheidet lodCull() nach Kamera-Entfernung.
+  // Welches gezeigt wird, entscheidet lodCull() nach Kamera-Entfernung, in der Übergangszone der Shader je Pflanze.
   baueB(k, lx, lz) {
     this.dropU(this.uB, k); const fs = [], ts = new Set(); for (let a = 0; a < LODF; a++) for (let b = 0; b < LODF; b++) { const F = this.feldF(lx * LODF + a, lz * LODF + b); if (F && F.n0) { fs.push(F); Object.keys(F.by).forEach((t) => { if (TYPES[t].sp >= BIG) ts.add(t); }); } }
     if (!fs.length) return; const u = { m: [], cx: (lx + 0.5) * LOD_TILE, cz: (lz + 0.5) * LOD_TILE };
     ts.forEach((t) => {
-      const base = TYPES[t].lodOnly || t, hat = (LODT[t] || TYPES[t].lodOnly) && (this.lodReady || TYPES[t].lodOnly), nurLod = !!TYPES[t].lodOnly || this.lodMode === "low", lg = LODG[base], M0 = this.matrizen(t, base, fs), sh = TYPES[t].shadow; if (!M0.length) return; const M = new THREE.InstancedBufferAttribute(M0, 16);   /* beide Modelle teilen sich die Matrizen */
-      const ud = (lod, nl) => ({ cx: u.cx, cz: u.cz, lod: lod, nurLod: nl });
-      if (!hat) { u.m.push(this.netz(this.geoOf(t), this.matOf(t), M, sh, ud(false, true))); return; }
-      if (!nurLod) u.m.push(this.netz(this.geoOf(t), this.matOf(t, "full"), M, sh, ud(false, false)));
-      if (lg) u.m.push(this.netz(lg, this.matOf(base, nurLod ? "lodlow" : "lod"), M, nurLod && sh, ud(true, nurLod))); else if (nurLod) u.m.push(this.netz(this.geoOf(t), this.matOf(t), M, sh, ud(true, true)));
+      const lg = this.lodReady && LODT[t] ? LODG[t] : null, M0 = this.matrizen(t, t, fs), sh = TYPES[t].shadow; if (!M0.length) return; const M = new THREE.InstancedBufferAttribute(M0, 16);   /* beide Modelle teilen sich die Matrizen */
+      const ud = (lod, nl) => ({ cx: u.cx, cz: u.cz, lod: lod, nurLod: nl });   /* nurLod: es gibt nur ein Modell, immer zeigen */
+      if (!lg) { u.m.push(this.netz(this.geoOf(t), this.matOf(t), M, sh, ud(false, true))); return; }
+      u.m.push(this.netz(this.geoOf(t), this.matOf(t, "full"), M, sh, ud(false, false))); u.m.push(this.netz(lg, this.matOf(t, "lod"), M, false, ud(true, false)));
     });
     this.uB.set(k, u); this.lodKey = null;
   }
@@ -338,7 +342,7 @@ export class Vegetation {
       const dx = Math.abs(u.cx - cam.x), dz = Math.abs(u.cz - cam.z), dmin = Math.hypot(Math.max(0, dx - H), Math.max(0, dz - H)), dmax = Math.hypot(dx + H, dz + H);
       if (u.nurLod) { if (dmin > (m.userData.bu ? 1300 : 1500)) this.buB.rein(m, u.cx, u.cz, true); else { if (m.userData.bu) this.buB.raus(m); m.visible = true; } return; }
       if (u.lod && dmin > (m.userData.bu ? 1300 : 1500) && dmin > thr) { this.buB.rein(m, u.cx, u.cz, true); return; }   /* v0.40: weit weg im Paket zeichnen */
-      if (m.userData.bu) this.buB.raus(m); m.visible = u.lod ? dmax >= thr : dmin < thr;
+      if (m.userData.bu) this.buB.raus(m); m.visible = u.lod ? dmax >= thr * LOD_STREU : dmin < thr;
     }));
   }
   // Kacheln außerhalb der Sichtweite ausblenden (jedes Bild, nur wenn sich die Kamera ein Stück bewegt hat). Seit v0.39 auch im Editor: der Shader schrumpft weiter entfernte Halme ohnehin auf null
@@ -367,13 +371,13 @@ export class Vegetation {
     const keep = !!(opt && opt.keepInst);
     if (!keep) {
       this.ver = ++this.vm; this.gen++; this.bl.forEach((B, k) => this.sv.add(k)); this.bl = new Map(); this.anz = 0; this.gitter = []; Array.from(this.uS.keys()).forEach((k) => this.dropU(this.uS, k)); Array.from(this.uB.keys()).forEach((k) => this.dropU(this.uB, k)); this.dS.clear(); this.dB.clear(); this.todo = []; this.ti = 0;
-      const lies = (I) => Object.keys(I).forEach((t) => {
-        if (!TYPES[t]) return; const a = I[t], big = TYPES[t].sp >= BIG; let lx = 1e9, lz = 1e9, F = null, L = null;
+      const lies = (I) => Object.keys(I).forEach((t0) => {
+        const t = artVon(t0); if (!TYPES[t]) return; const a = I[t0], big = TYPES[t].sp >= BIG; let lx = 1e9, lz = 1e9, F = null, L = null;
         for (let k = 0; k + 3 < a.length; k += 4) { const fx = div(a[k], FELD), fz = div(a[k + 1], FELD); if (fx !== lx || fz !== lz) { lx = fx; lz = fz; F = this.feldW(fx, fz); L = this.listeW(F, t); } L.push(a[k], a[k + 1], a[k + 2], a[k + 3]); if (big) F.n0++; else F.n1++; this.anz++; }
       });
       if (o && o.inst) lies(o.inst); if (o && o.teile) o.teile.forEach(lies); this.bl.forEach((B) => { B.lod = null; }); this.sKey = "";
     }
-    if (o && o.groups && o.groups.length) { this.groups = o.groups; this.groups.forEach((g) => { if (g.slopeMin == null) g.slopeMin = 0; }); DEFAULT_GROUPS.forEach((d) => { if (!this.groups.some((g) => g.id === d.id)) this.groups.push(JSON.parse(JSON.stringify(d))); }); }
+    if (o && o.groups && o.groups.length) { this.groups = gruppenNormal(o.groups); this.groups.forEach((g) => { if (g.slopeMin == null) g.slopeMin = 0; }); DEFAULT_GROUPS.forEach((d) => { if (!this.groups.some((g) => g.id === d.id)) this.groups.push(JSON.parse(JSON.stringify(d))); }); }
     this.proc.fromJSON(o && o.proc); if (!(opt && opt.noRefresh)) this.refresh(true);
   }
 }
