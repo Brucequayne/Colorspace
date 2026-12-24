@@ -36,9 +36,9 @@ const MAT = {
 
 /* Fertige Teile aus Rohdaten { Material: { pos, nor, col, uv?, n } }; idx läuft einfach durch. teile = { Material: [{ id, a, b }] } (Bereiche je Bauteil, seit v0.34) */
 export function fertigeTeile(D, o, teile) {
-  const C = o.C, parts = []; Object.keys(MAT).forEach((k) => {
-    const g = D[k]; if (!g || !g.n) return; const d = MAT[k], idx = new Uint32Array(g.n); for (let i = 0; i < g.n; i++) idx[i] = i; const m = { pos: g.pos, nor: g.nor, col: g.col, idx: idx }; if (g.uv) m.uv = g.uv; const p = { name: d.name, mesh: m, rough: d.rough, metal: d.metal || 0 };
-    if (d.tex) p.tex = d.tex === "hull" ? hullTex(o.wear, o.texSize, o.fein) : slabTex(o.wear, o.texSize);
+  const C = o.C, parts = [], TX = o.tex || {}, MX = o.mat || {};   /* tex, mat: eigene Texturen und Oberflächen eines Styles (seit v0.35) */ Object.keys(MAT).forEach((k) => {
+    const g = D[k]; if (!g || !g.n) return; const d = MX[k] ? Object.assign({}, MAT[k], MX[k]) : MAT[k], idx = new Uint32Array(g.n); for (let i = 0; i < g.n; i++) idx[i] = i; const m = { pos: g.pos, nor: g.nor, col: g.col, idx: idx }; if (g.uv) m.uv = g.uv; const p = { name: d.name, mesh: m, rough: d.rough, metal: d.metal || 0 };
+    if (d.tex) p.tex = d.tex === "hull" ? (TX.hull || hullTex)(o.wear, o.texSize, o.fein) : (TX.slab || slabTex)(o.wear, o.texSize, o.fein);
     if (d.licht) p.emissive = C[d.licht].map((v) => v * o.glow * 0.85 * (d.st || 1));
     if (d.alpha) p.alpha = d.alpha; if (teile && teile[k]) p.teile = teile[k]; parts.push(p);
   }); return parts;
@@ -65,7 +65,7 @@ export function fuege(list, o) {
 /* o: { seed, lo (einfach), fein (hoch), C: { warm, glow, neon, … linear }, wear, glow (Stärke), texSize } */
 export function makeKit(o) {
   const M = {}, L = [], C = o.C, K = { C: C, lo: !!o.lo, hi: !!o.fein, wear: o.wear, L: L, eps: 0.02, weit: 1, lodMin: 6, GR: [] };
-  const N = (m) => M[m] || (M[m] = new Netz(MAT[m].tex ? TILE[MAT[m].tex] : 0));
+  const N = (m) => M[m] || (M[m] = new Netz(MAT[m].tex ? (o.tile || TILE)[MAT[m].tex] : 0));
   K.r = (id) => rng(hash(o.seed | 0, id | 0));
 
   /* ---------- Dreiecke, Flächen ---------- */
@@ -129,10 +129,11 @@ export function makeKit(o) {
   };
 
   /* ---------- LOD-Hülle (siehe lod.js) ---------- */
-  K.lf = (pts, n, c, e) => { L.push(Object.assign({ k: "f", pts: pts, n: n, c: c }, e)); };
-  K.lbox = (x0, y0, z0, x1, y1, z1, c, e) => { L.push(Object.assign({ k: "b", P: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => [i & 1 ? x1 : x0, i & 2 ? y1 : y0, i & 4 ? z1 : z0]), c: c }, e)); };
-  K.lfbox = (F, u0, u1, v0, v1, w0, w1, c, e) => { L.push(Object.assign({ k: "b", P: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => F.P(i & 1 ? u1 : u0, i & 2 ? v1 : v0, i & 4 ? w1 : w0)), c: c }, e)); };
-  K.lcyl = (x, y0, y1, z, r0, r1, c, e) => { L.push(Object.assign({ k: "c", x: x, z: z, y0: y0, y1: y1, r0: r0, r1: r1, n: 8, c: c }, e)); };
+  const lt = o.lodTon ? (c) => sh(c, o.lodTon) : (c) => c;   /* dunkle Texturen: einfarbige LOD-Flächen angleichen (seit v0.35) */
+  K.lf = (pts, n, c, e) => { L.push(Object.assign({ k: "f", pts: pts, n: n, c: lt(c) }, e)); };
+  K.lbox = (x0, y0, z0, x1, y1, z1, c, e) => { L.push(Object.assign({ k: "b", P: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => [i & 1 ? x1 : x0, i & 2 ? y1 : y0, i & 4 ? z1 : z0]), c: lt(c) }, e)); };
+  K.lfbox = (F, u0, u1, v0, v1, w0, w1, c, e) => { L.push(Object.assign({ k: "b", P: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => F.P(i & 1 ? u1 : u0, i & 2 ? v1 : v0, i & 4 ? w1 : w0)), c: lt(c) }, e)); };
+  K.lcyl = (x, y0, y1, z, r0, r1, c, e) => { L.push(Object.assign({ k: "c", x: x, z: z, y0: y0, y1: y1, r0: r0, r1: r1, n: 8, c: lt(c) }, e)); };
 
   /* ---------- Quader ---------- */
   K.box = (m, x0, y0, z0, x1, y1, z1, col, unten) => {
@@ -213,8 +214,8 @@ export function makeKit(o) {
     e = e || {}; const seg = K.hi && e.seg > 1 ? Math.round(e.seg * 1.6) : e.seg || 1, cut = e.cut == null ? 0.6 : e.cut, y0 = prof[0][0], dirt = e.dirt === false ? 0 : (y0 < 0.3 ? 0.5 : 0.25) * (0.35 + 0.65 * K.wear);
     const PR = []; prof.forEach((q, i) => { PR.push(q); const n = prof[i + 1]; if (dirt && n && n[0] - q[0] > 3 && q[0] - y0 < 2.2) PR.push([q[0] + 1.4, mitt(q[1], n[1], 1.4 / (n[0] - q[0])), q[2]]); });
     const cAt = (q) => { const k = dirt * Math.exp(-Math.max(0, q[0] - y0) / 1.1); return sh(lerp3(col, C.dust, k * 0.75), (q[2] || 1) * (1 - k * 0.28)); };
-    const RG = PR.map((q) => ring(r, q[1], cut, seg)), n = RG[0].length;
-    for (let k = 0; k + 1 < PR.length; k++) {
+    const RG = PR.map((q) => ring(r, q[1], cut, seg)), n = RG[0].length, nurL = !!e.nurLod;   /* nurLod: nur Flächen und LOD-Hülle, keine Dreiecke (seit v0.35) */
+    if (!nurL) for (let k = 0; k + 1 < PR.length; k++) {
       const A = RG[k], B = RG[k + 1], ya = PR[k][0], yb = PR[k + 1][0], di = abst(PR[k][1], PR[k + 1][1]) * (typeof PR[k][1] === "number" && PR[k + 1][1] < PR[k][1] ? -1 : 1), dy = yb - ya, l = Math.hypot(di, dy); if (l < 1e-5) continue; const ca = cAt(PR[k]), cb = cAt(PR[k + 1]);
       for (let i = 0; i < n; i++) {
         const j = (i + 1) % n, a = [A[i].x, ya, A[i].z], b = [A[j].x, ya, A[j].z], c = [B[j].x, yb, B[j].z], d = [B[i].x, yb, B[i].z];
@@ -222,8 +223,8 @@ export function makeKit(o) {
         else { tri(m, a, b, c, ca, ca, cb); tri(m, a, c, d, ca, cb, cb); }
       }
     }
-    const lq = PR[PR.length - 1], lr = RG[RG.length - 1]; if (!e.offen) poly(e.deckM || m, lr.map((q) => [q.x, lq[0], q.z]), e.deckC || cAt(lq));
-    if (e.unten || y0 > 0.05 && e.boden !== false) poly(m, RG[0].map((q) => [q.x, y0, q.z]).reverse(), sh(col, 0.6));
+    const lq = PR[PR.length - 1], lr = RG[RG.length - 1]; if (!e.offen && !nurL) poly(e.deckM || m, lr.map((q) => [q.x, lq[0], q.z]), e.deckC || cAt(lq));
+    if (!nurL && (e.unten || y0 > 0.05 && e.boden !== false)) poly(m, RG[0].map((q) => [q.x, y0, q.z]).reverse(), sh(col, 0.6));
     /* Hauptwand = höchstes Stück */
     let mi = 0, mh = 0; for (let k = 0; k + 1 < prof.length; k++) { const h = prof[k + 1][0] - prof[k][0]; if (h > mh) { mh = h; mi = k; } }
     const cc = Math.max(0, cut), F = [], G = [], gm = [0, 1, 2, 3].map((s) => Math.min(...prof.map((q) => ein(q[1], s)))); for (let s = 0; s < 4; s++) { F.push(K.flaeche(r, cc, prof[mi], prof[mi + 1] || prof[mi], s)); const g = K.flaeche(r, cc, [y0, gm], [y0 + mh, gm], s); G.push(g); }
@@ -236,7 +237,7 @@ export function makeKit(o) {
         for (let i = 0; i < 8; i++) {
           const j = (i + 1) % 8, pts = [[Pa[i].x, a[0], Pa[i].z], [Pa[j].x, a[0], Pa[j].z], [Pb[j].x, b[0], Pb[j].z], [Pb[i].x, b[0], Pb[i].z]], wb = len(sub(pts[1], pts[0])), ec = Pa[i].k === 0, nn = norm(cross(sub(pts[1], pts[0]), sub(pts[2], pts[0]))); if (wb < 0.06 || !isFinite(nn[0])) continue;
           const gross = !ec && wb * Math.hypot(dy, dd) > K.lodMin && dy > 0.6;
-          K.lf(pts, nn, gross ? lc : sh(lc, 0.98), gross ? { wand: true, nah0: e.vor || 1.35 } : { glatt: true });
+          K.lf(pts, nn, gross ? lc : sh(lc, 0.98), gross ? (e.hin ? { wand: true, nah0: e.vor || 1.35, hin0: e.hin } : { wand: true, nah0: e.vor || 1.35 }) : { glatt: true });
         }
       }
       const ly = lq[0], Pt = ring(r, lq[1], cK, 1); if (!e.offen) K.lf(Pt.map((q) => [q.x, ly, q.z]), UP, sh(e.deckC || col, 0.86), { proj: "top" });

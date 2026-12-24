@@ -13,8 +13,9 @@ import { TYPES, typById, werte } from "ac/scifi/types.js";
 import { retro80 } from "ac/scifi/retro80/index.js";
 import { outsider } from "ac/scifi/outsider/index.js";
 import { crossaint } from "ac/scifi/crossaint/index.js";
+import { dystopian } from "ac/scifi/dystopian/index.js";
 
-export const STYLES = [retro80, outsider, crossaint].filter((s) => { const f = TYPES.filter((t) => typeof s.typen[t.id] !== "function" || typeof s.stil !== "function"); if (f.length) console.error("Sci-Fi-Style " + s.id + ": es fehlen " + f.map((t) => t.id).join(", ")); return !f.length; });
+export const STYLES = [retro80, outsider, crossaint, dystopian].filter((s) => { const f = TYPES.filter((t) => typeof s.typen[t.id] !== "function" || typeof s.stil !== "function"); if (f.length) console.error("Sci-Fi-Style " + s.id + ": es fehlen " + f.map((t) => t.id).join(", ")); return !f.length; });
 export const styleById = (id) => STYLES.find((s) => s.id === id) || STYLES[0];
 export const isSF = (p) => p.era === "scifi";
 
@@ -30,7 +31,7 @@ export const GROUPS = [
 const palOpts = []; STYLES.forEach((s) => s.paletten.forEach((q) => palOpts.push({ v: s.id + "." + q.id, l: L2(q.l.de + " (" + s.name.de + ")", q.l.en + " (" + s.name.en + ")"), s: s.id }))); palOpts.push({ v: "eigen", l: L2("Eigene Farben", "Own colours") });
 const SF = (f) => (p) => isSF(p) && (!f || f(p));
 /* Baukasten an? Eigener Plan (jemand hat Teile angefasst)? */
-export const istBau = (p) => isSF(p) && p.sfBau !== "klassisch";
+export const istBau = (p) => isSF(p) && (p.sfBau !== "klassisch" || !!styleById(p.sfStyle).nurBau);
 export const eigen = (p) => istBau(p) && Array.isArray(p.sfPlan) && p.sfPlan.length > 0;
 const P0 = STYLES[0].paletten[0];
 export const PARAMS = [
@@ -58,10 +59,11 @@ FARBEN.forEach((f) => PARAMS.push({ k: FK(f[0]), g: "sfc", type: "color", l: L2(
 export const FARB_KEYS = FARBEN.map((f) => FK(f[0]));
 
 function setPal(p, v) { const o = String(v).split("."), s = STYLES.find((q) => q.id === o[0]), q = s && s.paletten.find((e) => e.id === o[1]); if (!q) return; p.sfPal = v; FARBEN.forEach((f) => { p[FK(f[0])] = q.c[f[0]]; }); }
+let LOOK = null;   /* Startwerte des Looks (Alter, Licht), die ein Style mitbringt; beim Verlassen gehen unveränderte Werte zurück (seit v0.35) */
 /* Reaktion auf geänderte Werte; true = Panel neu zeichnen */
 export function onParam(k, p) {
   if (k === "sfPal") { setPal(p, p.sfPal); return true; }
-  if (k === "sfStyle") { const s = styleById(p.sfStyle); setPal(p, s.id + "." + s.paletten[0].id); return true; }
+  if (k === "sfStyle") { const s = styleById(p.sfStyle); setPal(p, s.id + "." + s.paletten[0].id); if (s.start) { Object.assign(p, s.start); LOOK = s.start; } else if (LOOK) { Object.keys(LOOK).forEach((k) => { if (p[k] === LOOK[k]) p[k] = PARAMS.find((d) => d.k === k).def; }); LOOK = null; } return true; }
   if (FARB_KEYS.includes(k) && p.sfPal !== "eigen") { p.sfPal = "eigen"; return true; }
   if (k === "sfDet") { p.detail = "hi"; return true; }
   if (k === "sfType" || k === "sfBau") { p.sfPlan = []; p.sfVar = 0; wahl([]); return true; }
@@ -76,18 +78,20 @@ TYPES.forEach((t) => t.presets.forEach((q, i) => { const v = { era: "scifi", sfT
 
 /* ---------- Bauplan ---------- entweder der eigene (sfPlan) oder der Grundplan des Typs aus Reglern und Seed */
 let PM = { k: "", P: null };
-function verwildern(P, w, seed) {   /* Form einzelner Teile nach Zufall ändern; w = 0 … 1 */
-  P.forEach((t) => { const r = rng(hash(seed, t.id * 31 + 7)); if (r() > w * 0.8 || !/koerper|rund/.test(t.a)) return; const alt = Object.assign({}, t); wuerfleForm(P, t.id, r); const eng = /tore|laeden/.test(val(alt, "eg")) && !alt.auf; if (eng || val(alt, "h") < 5) { ["dr", "vj"].forEach((k) => { delete t[k]; }); } if (kinder(P, t.id).length) { ["kv", "kr", "kh", "kl", "dr", "vj", "st"].forEach((k) => { if (alt[k] === undefined) delete t[k]; else t[k] = alt[k]; }); } ["kv", "kr", "kh", "kl"].forEach((k) => { if (t[k] < 0 && !alt.auf && !(alt.y > 0)) t[k] = Math.max(t[k], -1.5); }); if (alt.da !== undefined) { t.da = alt.da; if (alt.di !== undefined) t.di = alt.di; } if (alt.dh !== undefined) t.dh = alt.dh; t.s = alt.s; }); return P;
+/* Styles aus geraden Riegeln: Klötze verschieben und strecken statt Schrägen und Rundungen (seit v0.35) */
+function wildBeton(P, t, r, w) { if (t.a !== "koerper" || val(t, "h") < 2) return; const e = (0.3 + w) * (t.auf ? 1 : 0.4), k = kinder(P, t.id).length; const mv = (v, m) => Math.round((v || 0) * 100 + (r() - 0.5) * m * e * 100) / 100; if (t.auf && !k) { t.x = mv(t.x, t.w * 0.24); t.z = mv(t.z, t.d * 0.24); } if (!k) t.h = Math.round(Math.max(1.2, t.h * (1 + (r() - 0.4) * e * 0.5)) * 10) / 10; if (val(t, "fd") > 0.3) { t.pa = Math.round(r() * 80) / 100; t.ge = Math.round(r() * 100) / 100; if (r() < 0.4) t.fa = ["auto", "misch", "schlitz", "band", "raster", "lamellen"][Math.floor(r() * 6)]; } }
+function verwildern(P, w, seed, nurBau) {   /* Form einzelner Teile nach Zufall ändern; w = 0 … 1 */
+  P.forEach((t) => { const r = rng(hash(seed, t.id * 31 + 7)); if (r() > w * 0.8 || !/koerper|rund/.test(t.a)) return; if (nurBau) { wildBeton(P, t, r, w); return; } const alt = Object.assign({}, t); wuerfleForm(P, t.id, r); const eng = /tore|laeden/.test(val(alt, "eg")) && !alt.auf; if (eng || val(alt, "h") < 5) { ["dr", "vj"].forEach((k) => { delete t[k]; }); } if (kinder(P, t.id).length) { ["kv", "kr", "kh", "kl", "dr", "vj", "st"].forEach((k) => { if (alt[k] === undefined) delete t[k]; else t[k] = alt[k]; }); } ["kv", "kr", "kh", "kl"].forEach((k) => { if (t[k] < 0 && !alt.auf && !(alt.y > 0)) t[k] = Math.max(t[k], -1.5); }); if (alt.da !== undefined) { t.da = alt.da; if (alt.di !== undefined) t.di = alt.di; } if (alt.dh !== undefined) t.dh = alt.dh; t.s = alt.s; }); return P;
 }
 export function planVon(p) {
   const t = typById(p.sfType), s = styleById(p.sfStyle), q = werte(p, t), v = Math.abs(p.sfVar || 0), k = eigen(p) ? "e" + JSON.stringify(p.sfPlan) + "|" + v + (v ? "|" + p.seed : "") : [t.id, s.id, p.seed, p.sfWild, v, JSON.stringify(q)].join("|"); if (PM.k === k) return PM.P;
-  let P = eigen(p) ? kopie(p.sfPlan) : grundplan(t.id, q, p.seed, s.id); if (!eigen(p) && p.sfWild > 0.005) verwildern(P, p.sfWild, p.seed); if (v > 0.01) verwildern(P, v, hash(p.seed, 99)); PM = { k: k, P: P }; return P;
+  let P = eigen(p) ? kopie(p.sfPlan) : grundplan(t.id, q, p.seed, s.id); if (!eigen(p) && p.sfWild > 0.005) verwildern(P, p.sfWild, p.seed, s.nurBau); if (v > 0.01) verwildern(P, v, hash(p.seed, 99), s.nurBau); PM = { k: k, P: P }; return P;
 }
 verbinde({ planVon: planVon, istBau: istBau });
 const num = (n) => (Math.round(n * 10) / 10).toLocaleString("de-DE");
 export function build(p, ctx) {
   const t = typById(p.sfType), s = styleById(p.sfStyle), q = werte(p, t), C = {}, det = p.sfDet === "lo" || (p.detail === "lo" && p.sfDet === "mid") ? 0 : p.sfDet === "hi" && !(ctx && ctx.palette) ? 2 : 1; FARBEN.forEach((f) => { C[f[0]] = hex2lin(p[FK(f[0])]); });
-  C.plant2 = [C.plant[0] * 1.5, C.plant[1] * 1.25, C.plant[2] * 0.8]; C.bark = [0.09, 0.06, 0.04]; C.solar = [0.018, 0.028, 0.06]; const tx2 = Math.max(2048, +p.sfTex), schnell = ctx && ctx.quick && !hullDa(p.sfWear, det === 2 ? tx2 : +p.sfTex, det === 2), tex = schnell ? 512 : det === 2 ? tx2 : +p.sfTex;
+  C.plant2 = [C.plant[0] * 1.5, C.plant[1] * 1.25, C.plant[2] * 0.8]; C.bark = [0.09, 0.06, 0.04]; C.solar = [0.018, 0.028, 0.06]; const tx2 = Math.max(2048, +p.sfTex), schnell = ctx && ctx.quick && !((s.tex && s.tex.da) || hullDa)(p.sfWear, det === 2 ? tx2 : +p.sfTex, det === 2), tex = schnell ? 512 : det === 2 ? tx2 : +p.sfTex;
   if (istBau(p)) {
     const P = planVon(p), ges = {}; DETAIL.forEach((d) => { ges[d[0]] = p["sfg_" + d[0]]; }); const out = baue(P, { stil: s, C: C, seed: p.seed | 0, det: det, wear: p.sfWear, glow: p.sfGlow, lit: p.sfLit, texSize: tex, texFein: det === 2 && !schnell, ges: ges }), a = ausdehnung(P); out.meta.info = tl(t.name) + ": " + tl(L2(P.length + (P.length === 1 ? " Bauteil" : " Bauteile"), P.length + (P.length === 1 ? " part" : " parts"))) + ", " + num(a.x1 - a.x0) + " × " + num(a.z1 - a.z0) + " m"; return out;
   }
@@ -111,7 +115,7 @@ export function palette(p) { const VA = { k: "sfVar", type: "add", l: L2("Form d
 export function nav(p) {
   const N = [{ k: "era", art: "seg", opts: PARAMS[0].opts }]; if (!isSF(p)) return N;
   N.push({ k: "sfStyle", art: "karten", l: L2("Style", "Style"), opts: STYLES.map((s) => ({ v: s.id, l: s.name, d: s.desc, farben: ["hull", "hull2", "acc", "tech", "glow", "neon"].map((c) => (s.id === p.sfStyle ? p[FK(c)] : s.paletten[0].c[c])) })), fuss: L2("Weitere Styles folgen. Jeder Style hat dieselben Gebäudetypen, die Maße bleiben beim Wechsel erhalten.", "More styles will follow. Every style has the same building types, sizes stay the same when you switch.") });
-  N.push({ k: "sfType", art: "raster", l: eigen(p) ? L2("Gebäudetyp (Wechsel ersetzt deine eigene Form)", "Building type (switching replaces your own shape)") : L2("Gebäudetyp", "Building type"), opts: TYPES.map((t) => ({ v: t.id, l: t.name, icon: t.icon })) }); N.push({ k: "sfBau", art: "klein", l: L2("Bauweise", "Construction"), opts: PARAMS.find((d) => d.k === "sfBau").opts });
+  N.push({ k: "sfType", art: "raster", l: eigen(p) ? L2("Gebäudetyp (Wechsel ersetzt deine eigene Form)", "Building type (switching replaces your own shape)") : L2("Gebäudetyp", "Building type"), opts: TYPES.map((t) => ({ v: t.id, l: t.name, icon: t.icon })) }); if (!styleById(p.sfStyle).nurBau) N.push({ k: "sfBau", art: "klein", l: L2("Bauweise", "Construction"), opts: PARAMS.find((d) => d.k === "sfBau").opts });
   if (p.detail === "lo" && p.sfDet === "mid") p.sfDet = "lo";   /* alte Dateien mit „Einfach“ */
   N.push({ k: "sfDet", art: "klein", l: L2("Detailstufe (etwa halb, normal, doppelt so viele Dreiecke)", "Detail level (about half, normal, double the triangles)"), opts: PARAMS.find((d) => d.k === "sfDet").opts }); return N;
 }

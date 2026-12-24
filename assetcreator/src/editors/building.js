@@ -2142,11 +2142,12 @@ function onParam(k, p) {
 }
 
 registerEditor({
-  id: "building", name: L2("Building Creator", "Building Creator"), version: "0.34", lod: true, heavy: true, tabBuild: true,
+  id: "building", name: L2("Building Creator", "Building Creator"), version: "0.35", lod: true, heavy: true, tabBuild: true,
   desc: L2("Prozedurale Gebäude: Gegenwärtig und historisch (Stadthäuser, Fachwerk, Hochhäuser, Hallen, Fabriken) und Sci-Fi mit eigenen Styles und 11 Gebäudetypen. Eigener Grundriss per Raster. Größe per Pfeil ziehen, Fassaden, Fenster, Balkone, Tore, Dach, Regenrinnen.", "Procedural buildings: contemporary and historic (city blocks, half-timbered, high-rises, halls, factories) and sci-fi with its own styles and 11 building types. Drag arrows for size, facades, windows, balconies, doors, roofs, gutters."),
   icon: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M10 58V14h30v44zM40 58V26h14v32z" fill="currentColor"/><g fill="var(--c-card)"><rect x="16" y="20" width="6" height="7" rx="1"/><rect x="28" y="20" width="6" height="7" rx="1"/><rect x="16" y="33" width="6" height="7" rx="1"/><rect x="28" y="33" width="6" height="7" rx="1"/><rect x="21" y="46" width="8" height="12" rx="1"/><rect x="44" y="32" width="6" height="6" rx="1"/><rect x="44" y="44" width="6" height="6" rx="1"/></g></svg>',
   nav: SCIFI.nav, refit: SCIFI.refit, action: SCIFI.action, dragHandle: ziehe,
   /* Baukasten (seit v0.34): Bauteile anklicken, ziehen, hinzufügen */
+  trueb: (p) => SF(p) && !!SCIFI.styleById(p.sfStyle).trueb,   /* Style wünscht sich trübes Licht in der Ansicht (seit v0.35) */
   css: WERK_CSS, werk: { create: createWerk, on: SCIFI.istBau, tab: "teile" },
   groups: [G.gen].concat(SCIFI.GROUPS, [G.size, G.tiers, G.hall, G.fac, G.fdet, G.win, G.balc, G.gf, G.tech, G.roof, G.rass, G.col, G.fab, G.pbr, G.pipe, G.ivy, G.brk, G.grid]), params: PARAMS, presets: PRESETS.map((q) => Object.assign({ show: (p) => !SF(p) }, q)).concat(SCIFI.PRESETS), keep: ["seed", "detail", "pipeId"].concat(PAINT_KEYS), build: build, handles: handles, onParam: onParam,
   /* Detail-Painter (seit v0.16): eigener Reiter mit Pinseln für Efeu und Brüche */

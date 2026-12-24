@@ -4,12 +4,12 @@
 import { rng, clamp } from "ac/core.js";
 
 export const TILE = { hull: 14, slab: 8 };
-const CACHE = new Map();
-const mk = (n) => { const c = document.createElement("canvas"); c.width = c.height = n; return c; };
+export const CACHE = new Map();
+export const mk = (n) => { const c = document.createElement("canvas"); c.width = c.height = n; return c; };
 
 /* Höhenbild → Normal-Map (OpenGL-Richtung wie glTF: Grün = oben im Bild) */
-function normalFrom(hc, k) {
-  const n = hc.width, src = hc.getContext("2d").getImageData(0, 0, n, n).data, out = mk(n), ctx = out.getContext("2d"), img = ctx.createImageData(n, n), d = img.data;
+export function normalFrom(hc, k) {
+  const n = hc.width, src = hc.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, n, n).data, out = mk(n), ctx = out.getContext("2d"), img = ctx.createImageData(n, n), d = img.data;
   const H = (x, y) => src[(((y + n) % n) * n + ((x + n) % n)) * 4];
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     let nx = (H(x - 1, y) - H(x + 1, y)) / 255 * k, ny = (H(x, y + 1) - H(x, y - 1)) / 255 * k; const l = 1 / Math.hypot(nx, ny, 1); const i = (y * n + x) * 4;
@@ -17,18 +17,18 @@ function normalFrom(hc, k) {
   }
   ctx.putImageData(img, 0, 0); return out;
 }
-function grain(cv, amt, seed) {
+export function grain(cv, amt, seed) {
   const ctx = cv.getContext("2d"), img = ctx.getImageData(0, 0, cv.width, cv.height), d = img.data, r = rng(seed);
   for (let i = 0; i < d.length; i += 4) { const k = 1 + (r() - 0.5) * amt; d[i] = clamp(d[i] * k, 0, 255); d[i + 1] = clamp(d[i + 1] * k, 0, 255); d[i + 2] = clamp(d[i + 2] * k, 0, 255); }
   ctx.putImageData(img, 0, 0);
 }
 /* Zeichenfläche in Metern, die über die Ränder hinaus wiederholt */
-function wrapper(cv, T) {
+export function wrapper(cv, T) {
   const c = cv.getContext("2d"), s = cv.width / T;
   const rep = (x, y, w, h, f) => { for (let ox = -T; ox <= T; ox += T) for (let oy = -T; oy <= T; oy += T) if (x + ox < T && x + ox + w > 0 && y + oy < T && y + oy + h > 0) f((x + ox) * s, (y + oy) * s, w * s, h * s); };
   return { c: c, s: s, rep: rep, rect: (x, y, w, h, col) => rep(x, y, w, h, (a, b, e, f) => { c.fillStyle = col; c.fillRect(a, b, e, f); }) };
 }
-function blot(W, r, n, col, al, big) {
+export function blot(W, r, n, col, al, big) {
   for (let i = 0; i < n; i++) {
     const R = (0.3 + r() * 1.2) * big, x = r() * W.cT, y = r() * W.cT;
     W.rep(x - R, y - R, R * 2, R * 2, (a, b, w, h) => { const g = W.c.createRadialGradient(a + w / 2, b + h / 2, 0, a + w / 2, b + h / 2, w / 2); g.addColorStop(0, "rgba(" + col + "," + al + ")"); g.addColorStop(1, "rgba(" + col + ",0)"); W.c.fillStyle = g; W.c.fillRect(a, b, w, h); });

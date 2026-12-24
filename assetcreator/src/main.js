@@ -22,7 +22,7 @@ addTexts({
   menu: L2("Menü", "Menu"), exit: L2("Color Space", "Color Space"),
   intro: L2("Baue eigene 3D-Assets mit Reglern und exportiere sie als GLB für Blender, Godot, Unity oder Unreal. Wähle einen Creator.", "Build your own 3D assets with sliders and export them as GLB for Blender, Godot, Unity or Unreal. Pick a creator."),
   foot: L2("Alles bleibt auf deinem Gerät. Gespeichert wird nur als Datei über „Speichern“.", "Everything stays on your device. Your work is only kept when you save it as a file."),
-  vGrid: L2("Raster", "Grid"), vShadow: L2("Schatten", "Shadows"), vWire: L2("Drahtgitter", "Wireframe"), vScale: L2("Maßstab 1,8 m", "Scale 1.8 m"), vFit: L2("Ansicht", "Fit view"),
+  vGrid: L2("Raster", "Grid"), vShadow: L2("Schatten", "Shadows"), vWire: L2("Drahtgitter", "Wireframe"), vScale: L2("Maßstab 1,8 m", "Scale 1.8 m"), vTrueb: L2("Trübes Licht", "Overcast light"), vFit: L2("Ansicht", "Fit view"),
   tris: L2("Dreiecke", "Triangles"), verts: L2("Punkte", "Vertices"), nosave: L2("Speichern im Browser nicht möglich", "Cannot save in the browser"),
   badFile: L2("Das ist keine Asset-Creator-Projektdatei.", "This is not an Asset Creator project file."), badEd: L2("Dieser Editor ist in dieser Version nicht vorhanden: {e}", "This editor is not available in this version: {e}"),
   glbLod: L2("Mit LOD exportieren", "Export with LOD"), glbLodT: L2("Exportiert das Modell und zwei einfache Stufen dazu: LOD1 (nah) und LOD2 (fern). Alle drei Dateien liegen in einer ZIP.", "Exports the model plus two simple levels: LOD1 (near) and LOD2 (far). All three files are in one ZIP."), lodWork: L2("Baue LOD-Stufen …", "Building LOD levels …"), lodDone: L2("Export mit LOD", "Export with LOD"), lodFail: L2("LOD konnte nicht erstellt werden.", "Could not build the LOD."),
@@ -179,7 +179,7 @@ function shell() {
     '<div class="acupf" id="ac-upform" hidden><input type="text" id="ac-upname" maxlength="40" placeholder="' + t("upName") + '"><button type="button" class="acb pri" data-act="upsave">' + t("upSave") + '</button></div><p class="acsm" id="ac-upinfo" hidden>' + t("upInfo") + '</p></div>' +
     '<div id="ac-werk" hidden></div><div id="ac-params"></div></aside>' +
     '<section class="ac-view"><div class="ac-stage" id="ac-stage" hidden></div><div class="ac-cv" id="ac-cv"></div><div class="ac-tools">' +
-    ["handles", "grid", "shadows", "wire", "scale"].map((k) => '<label class="ac-tg" data-tg="' + k + '"><input type="checkbox" data-opt="' + k + '"' + (k === "grid" || k === "shadows" || k === "handles" ? " checked" : "") + '>' + t({ handles: "vHandles", grid: "vGrid", shadows: "vShadow", wire: "vWire", scale: "vScale" }[k]) + '</label>').join("") +
+    ["handles", "grid", "shadows", "wire", "scale", "trueb"].map((k) => '<label class="ac-tg" data-tg="' + k + '"><input type="checkbox" data-opt="' + k + '"' + (k === "grid" || k === "shadows" || k === "handles" ? " checked" : "") + '>' + t({ handles: "vHandles", grid: "vGrid", shadows: "vShadow", wire: "vWire", scale: "vScale", trueb: "vTrueb" }[k]) + '</label>').join("") +
     '<button type="button" class="acb" data-act="pal" id="ac-palbtn">▦ ' + t("pal") + '</button><button type="button" class="acb" data-act="seed">🎲 ' + t("seedNew") + '</button><button type="button" class="acb" data-act="fit">⌖ ' + t("vFit") + ' (F)</button><span class="ac-views" id="ac-views"></span></div>' +
     '<div class="ac-stat" id="ac-stat"></div><div class="ac-hint" id="ac-hint">' + t("hint") + '</div><div class="acw-bar" id="ac-wbar" hidden></div><div class="ac-toast" id="ac-toast"></div></section></div></div></div>';
 }
@@ -264,7 +264,10 @@ function statLine(parts, ms, quick) {
   V.root.querySelector("#ac-stat").innerHTML = t("tris") + ' <b class="' + (tr > 150000 ? "hot" : "") + '">' + tr.toLocaleString(loc) + '</b> · ' + t("verts") + ' <b>' + vt.toLocaleString(loc) + '</b> · ' + Math.round(ms) + ' ms' + (quick ? " · " + t("preview") : "");
 }
 /* v0.27: Editoren mit buildAsync (Rock Creator) rechnen die volle Qualität auf allen Kernen; ein neuer Aufbau verwirft alte Ergebnisse */
+/* Ein Style darf trübes Licht vorschlagen (seit v0.35). Geschaltet wird nur beim Wechsel, danach gilt der Haken in der Ansicht */
+function lichtWahl() { const soll = !!(V.ed.trueb && V.ed.trueb(V.params)); if (!vp || V.truebAuto === soll) return; V.truebAuto = soll; const c = V.root.querySelector('[data-opt="trueb"]'); if (c && c.checked !== soll) { c.checked = soll; vp.setOpt("trueb", soll); } }
 function rebuild(quick) {
+  lichtWahl();
   if (V.pal && V.pal.on) return rebuildPalette();
   const t0 = performance.now(), tok = (V.btok = (V.btok || 0) + 1); let out;
   if (!quick && V.ed.buildAsync) {
@@ -501,7 +504,7 @@ function openEditor(id, params, name) {
   if (!vp) vp = createViewport(V.root.querySelector("#ac-cv"));
   V.root.querySelectorAll("[data-opt]").forEach((c) => vp.setOpt(c.dataset.opt, c.checked));
   V.ed = ed;
-  vp.setSmall(!!ed.small); vp.setSpace(!!ed.space); ["grid", "scale"].forEach((k) => { const lb = V.root.querySelector('[data-tg="' + k + '"]'); if (lb) lb.hidden = !!ed.space; });   /* Weltraum: kein Raster, keine Mensch-Figur */ { const sc = V.root.querySelector('[data-opt="scale"]'); if (ed.scaleOn != null) { sc.checked = !!ed.scaleOn; vp.setOpt("scale", sc.checked); } }
+  vp.setSmall(!!ed.small); vp.setSpace(!!ed.space); ["grid", "scale"].forEach((k) => { const lb = V.root.querySelector('[data-tg="' + k + '"]'); if (lb) lb.hidden = !!ed.space; }); { const lb = V.root.querySelector('[data-tg="trueb"]'); if (lb) { lb.hidden = !ed.trueb; lb.firstElementChild.checked = false; } vp.setOpt("trueb", false); V.truebAuto = undefined; }   /* Weltraum: kein Raster, keine Mensch-Figur */ { const sc = V.root.querySelector('[data-opt="scale"]'); if (ed.scaleOn != null) { sc.checked = !!ed.scaleOn; vp.setOpt("scale", sc.checked); } }
   V.params = sanitize(ed, params || null);
   V.name = name != null ? name : ""; V.dirty = false;
   V.root.querySelector("#ac-name").value = V.name;

@@ -3,9 +3,10 @@
 // Solange niemand ein Teil anfasst, folgt der Plan den Reglern. Danach gehört er dem Nutzer (Parameter sfPlan).
 import { rng, hash, clamp } from "ac/core.js";
 import { TYPES, turmH } from "ac/scifi/types.js";
+import { plaene as dystopian } from "ac/scifi/dystopian/plaene.js";   /* eigene Kompositionen eines Styles (seit v0.35) */
 
 const rd = (v, s) => Math.round(v / (s || 0.25)) * (s || 0.25), W = (R, L) => L[Math.floor(R() * L.length)];
-const EIG = { retro80: { fb: 4.6, ec: 0.42 }, outsider: { fb: 3.9, ec: 0.42 }, crossaint: { fb: 2.8, ec: 0.42 } };
+const EIG = { retro80: { fb: 4.6, ec: 0.42 }, outsider: { fb: 3.9, ec: 0.42 }, crossaint: { fb: 2.8, ec: 0.42 }, dystopian: { fb: 4.4, ec: 0 } }, EIGENE = { dystopian: dystopian };
 
 function hof(n, q, r, tor) { if (q.hof === "keiner") return; const b = q.hofB, v = b * 1.35 + 1.5; n("platz", { x: 0, z: rd((v - b) / 2 + (r.z || 0)), w: rd(r.w + 2 * b), d: rd(r.d + b + v), ra: q.hof, gr: q.gruen, mo: 0.35, es: "vorne" }); void tor; }
 
@@ -92,5 +93,5 @@ const PL = {
 export function grundplan(typ, q, seed, stil) {
   const P = [], i = TYPES.findIndex((t) => t.id === typ), R = rng(hash(seed | 0, 4100 + i)), E = EIG[stil] || EIG.retro80; let id = 1;
   const n = (a, o) => { const t = Object.assign({ id: id++, a: a, x: 0, z: 0, s: 1 + Math.floor(R() * 99990) }, o); if (a === "koerper") { if (t.fb === undefined) t.fb = Math.round(E.fb * 10) / 10; if (t.ec === undefined) t.ec = E.ec; } Object.keys(t).forEach((k) => { if (typeof t[k] === "number" && k !== "id" && k !== "s") t[k] = Math.round(t[k] * 1000) / 1000; if (t[k] === undefined) delete t[k]; }); P.push(t); return t; };
-  PL[typ](q, R, n, E, stil); return P;
+  ((EIGENE[stil] && EIGENE[stil][typ]) || PL[typ])(q, R, n, E, stil); return P;
 }

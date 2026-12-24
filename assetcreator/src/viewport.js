@@ -30,17 +30,23 @@ export function createViewport(host) {
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 48), new THREE.MeshBasicMaterial({ color: 0x5b8a86, depthTest: false, transparent: true, opacity: 0.9, side: THREE.DoubleSide }));
   ring.renderOrder = 998; ring.visible = false; scene.add(ring);
 
-  const opt = { grid: true, shadows: true, wire: false, scale: false };
+  const opt = { grid: true, shadows: true, wire: false, scale: false, trueb: false };
   const cam = { az: 0.7, el: 0.28, dist: 14, target: new THREE.Vector3(0, 4, 0) };
   let dirty = true, raf = 0, radius = 6, disposed = false, hasFit = false, small = false, space = false, stars = null;   /* small: kleine Objekte wie Waffen (seit v0.22): 10-cm-Raster, nahe Kamera */
   const bbox = new THREE.Box3();
 
+  /* Trübes Licht (seit v0.35): bedeckter Himmel, tiefe Sonne, Dunst. Nur Ansicht, der Export bleibt gleich */
+  const dunst = new THREE.Fog(0x5c666a, 10, 100);
+  function licht() {
+    const t = !!opt.trueb && !space; scene.fog = t ? dunst : null; if (!space) scene.background = new THREE.Color(t ? 0x5c666a : 0xd3cab7);
+    hemi.color.set(t ? 0xaebac0 : 0xf3efe6); hemi.groundColor.set(t ? 0x4a4842 : 0x8a7d66); hemi.intensity = space ? 0.32 : t ? 0.95 : 1.15; sun.color.set(t ? 0xf0e6d2 : 0xfff1dc); sun.intensity = t ? 3.8 : 2.4; ground.material.color.set(t ? 0x57554e : 0xc6bba3); layoutScene(); updateCam();
+  }
   function updateCam() {
     const ce = Math.cos(cam.el);
     camera.position.set(cam.target.x + Math.sin(cam.az) * ce * cam.dist, cam.target.y + Math.sin(cam.el) * cam.dist, cam.target.z + Math.cos(cam.az) * ce * cam.dist);
     /* Nahgrenze wächst mit dem Abstand (seit v0.3): sonst flimmern aufgesetzte Flächen an sehr hohen Gebäuden */
     if (!small && !space) { const n = Math.max(0.08, Math.min(8, cam.dist * 0.004)); if (Math.abs(n - camera.near) > n * 0.05) { camera.near = n; camera.updateProjectionMatrix(); } }
-    camera.lookAt(cam.target); scaleHandles(); dirty = true;
+    if (scene.fog) { dunst.near = cam.dist * 0.7; dunst.far = cam.dist * 1.6 + radius * 3.4; } camera.lookAt(cam.target); scaleHandles(); dirty = true;
   }
   function scaleHandles() { const k = cam.dist * 0.075; hGroup.children.forEach((g) => g.scale.setScalar(k)); }
   function resize() {
@@ -58,13 +64,13 @@ export function createViewport(host) {
   function layoutScene() {
     const s = bbox.getSize(new THREE.Vector3()), c = bbox.getCenter(new THREE.Vector3());
     radius = Math.max(small ? 0.8 : 4, s.x, s.z, s.y * 0.7);
-    ground.scale.setScalar(radius * 2.2); ground.visible = !space;
+    ground.scale.setScalar(radius * (opt.trueb && !space ? 9 : 2.2)); ground.visible = !space;
     if (grid) { scene.remove(grid); grid.geometry.dispose(); grid.material.dispose(); grid = null; }
     let size = Math.ceil(radius * 2.2) * 2, div = Math.min(size, 120);
     if (small) { let unit = 0.1; while (radius * 4.4 / unit > 120) unit *= 5; size = Math.ceil(radius * 2.2 / unit) * unit * 2; div = Math.max(2, Math.round(size / unit)); }   /* 10-cm-Raster für kleine Objekte (seit v0.22) */
-    grid = new THREE.GridHelper(size, div, 0x9c9078, 0xb3a78f); grid.position.y = 0.001; grid.visible = opt.grid && !space; scene.add(grid);
+    const tr = opt.trueb && !space; grid = new THREE.GridHelper(size, div, tr ? 0x4b4a45 : 0x9c9078, tr ? 0x504e48 : 0xb3a78f); grid.position.y = 0.001; grid.visible = opt.grid && !space; scene.add(grid);
     const e = Math.max(radius, s.y * 0.8) * 1.3;
-    sun.position.set(c.x + e * 0.8, c.y + e * 1.6, c.z + e * 0.6); sun.target.position.set(c.x, 0, c.z); sun.target.updateMatrixWorld();
+    if (tr) sun.position.set(c.x + e * 1.5, c.y + e * 0.95, c.z + e * 0.5); else sun.position.set(c.x + e * 0.8, c.y + e * 1.6, c.z + e * 0.6); sun.target.position.set(c.x, 0, c.z); sun.target.updateMatrixWorld();
     const sc = sun.shadow.camera; sc.left = -e; sc.right = e; sc.top = e; sc.bottom = -e; sc.near = small ? 0.01 : 0.1; sc.far = e * 5; sc.updateProjectionMatrix();
     if (small) { fig.position.x = c.x - s.x * 0.5 - 0.5; fig.position.z = -0.35; } else { fig.position.x = Math.max(s.x, s.z) * 0.5 + 1.2; fig.position.z = 0; }
   }
@@ -178,6 +184,7 @@ export function createViewport(host) {
     if (k === "shadows") { sun.castShadow = v; ground.receiveShadow = v; group.children.forEach((m) => { m.material.needsUpdate = true; }); }
     if (k === "wire") group.children.forEach((m) => { m.material.wireframe = v; });
     if (k === "scale") fig.visible = v;
+    if (k === "trueb") licht();
     dirty = true;
   }
 
@@ -248,7 +255,7 @@ export function createViewport(host) {
     zeige(k) { const r = Math.hypot(k.x1 - k.x0, k.y1 - k.y0, k.z1 - k.z0) / 2; cam.target.set((k.x0 + k.x1) / 2, (k.y0 + k.y1) / 2, (k.z0 + k.z1) / 2); cam.dist = Math.max(4, r / Math.sin(camera.fov * Math.PI / 360) * 1.5); updateCam(); },
     /* Weltraum-Ansicht (seit v0.23, Planet Creator): dunkler Hintergrund mit Sternen, kein Boden, kein Raster */
     setSpace(on) {
-      space = !!on; scene.background = new THREE.Color(space ? 0x04060d : 0xd3cab7); hemi.intensity = space ? 0.32 : 1.15; ground.visible = !space; fig.visible = space ? false : opt.scale;
+      space = !!on; if (opt.trueb) { opt.trueb = false; licht(); } scene.background = new THREE.Color(space ? 0x04060d : 0xd3cab7); hemi.intensity = space ? 0.32 : 1.15; ground.visible = !space; fig.visible = space ? false : opt.scale;
       if (grid) grid.visible = opt.grid && !space;
       if (space && !stars) {
         const n = 900, a = new Float32Array(n * 3); let s = 12345; const r = () => { s = (Math.imul(s, 1664525) + 1013904223) | 0; return (s >>> 8) / 16777216; };
