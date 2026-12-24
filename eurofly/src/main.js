@@ -11,7 +11,7 @@ import { Editor } from "ef/editor.js";
 import { PlaneEditor } from "ef/planeeditor.js";
 import { Flight } from "ef/flight.js";
 import { Gruendung } from "ef/gruenden.js";   /* Neue Karriere (v0.43) */
-import { LAP_CSS } from "ef/laptop.js";
+import { LAP_CSS } from "ef/laptop.js"; import { PF_CSS } from "ef/prefabs.js";
 import { autosave, savedIsCurrent, loadStandard, istGespeichert, nachlesen, status } from "ef/sceneio.js";
 
 const CSS = `const CSS = \`
@@ -824,7 +824,7 @@ let A = null;
 export function mount(host, lang, stamp) {
   if (A) unmount();
   PR.lang = lang === "en" ? "en" : "de"; PR.stamp = stamp || "";
-  if (!document.getElementById("ef-css")) { const s = document.createElement("style"); s.id = "ef-css"; s.textContent = thema(CSS) + LAP_CSS; document.head.appendChild(s); }
+  if (!document.getElementById("ef-css")) { const s = document.createElement("style"); s.id = "ef-css"; s.textContent = thema(CSS) + LAP_CSS + PF_CSS; document.head.appendChild(s); }
   host.innerHTML = "";
   const root = el("div", "ef-root"); host.appendChild(root);
   const engine = new Engine(root), ui = el("div", "ef-ui"); root.appendChild(ui);

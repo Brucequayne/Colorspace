@@ -84,7 +84,7 @@ export function startModell() {
   return { v: 1, body: startRumpf(), wing: startFluegel(), htail: startHoehenleitwerk(), vtail: startSeitenleitwerk(), eng: startTriebwerk(), tf: cylTire(0.38, 0.26, 32), tr: cylTire(0.58, 0.42, 48), wf: [0.32, 12.5], wr: [3.6, -1.4], gy: 2.1, engs: [[5.8, 1.35, 2.4]] };
 }
 /* Schnitt eines Netzes mit der Ebene Koordinate a = c: Kasten der getroffenen Kanten oder null */
-function schnittBox(M, a, c) {
+export function schnittBox(M, a, c) {
   const b = [[1e9, -1e9], [1e9, -1e9], [1e9, -1e9]]; let n = 0;
   M.f.forEach((f) => { for (let i = 0; i < f.v.length; i++) { const A = M.p[f.v[i]], B = M.p[f.v[(i + 1) % f.v.length]], d = B[a] - A[a]; if ((A[a] - c) * (B[a] - c) > 0 || Math.abs(d) < 1e-6) continue; const u = (c - A[a]) / d; n++; for (let k = 0; k < 3; k++) { const v = A[k] + (B[k] - A[k]) * u; b[k][0] = Math.min(b[k][0], v); b[k][1] = Math.max(b[k][1], v); } } });
   return n ? { x0: b[0][0], x1: b[0][1], y0: b[1][0], y1: b[1][1], z0: b[2][0], z1: b[2][1] } : null;
@@ -183,7 +183,7 @@ export function normModell(m) {
   o.fen = fensterReihen(o).filter((q) => q && typeof q === "object").map(fenPruefen); if (!o.fen.length) delete o.fen;   /* Fenster und Türen (v0.30) */
   o.tuer = tuerReihen(o).filter((q) => q && typeof q === "object").map(tuerPruefen); if (!o.tuer.length) delete o.tuer;
   if (o.brk && !(isFinite(o.brk.v) && isFinite(o.brk.h))) delete o.brk;   /* Sollbruchstellen (v0.35) */
-  if (!Array.isArray(o.engs)) o.engs = S.engs; o.engs = o.engs.filter((e) => Array.isArray(e) && e.length === 3);
+  if (!Array.isArray(o.engs)) o.engs = S.engs; o.engs = o.engs.filter((e) => Array.isArray(e) && e.length === 3); if (o.engPa && (!Array.isArray(o.engPa) || !o.engPa.some(Boolean))) delete o.engPa;
   return o;
 }
 export function rundeModell(m) { ["body", "wing", "htail", "vtail", "eng", "tf", "tr"].concat(teile(m).map((q, i) => i)).forEach((k) => { const x = typeof k === "number" ? m.parts[k] : m[k]; x.p = x.p.map((q) => q.map(r3)); x.f.forEach((f) => { f.r = r3(f.r); f.m = r3(f.m); }); }); return m; }
@@ -262,6 +262,7 @@ export function propGeo(pr, renderer, sx) { const T = propellerTris(pr); return 
 export function propOffset(m) { const pr = propParams(m); return [0, 0, (pr.gondel ? bodyBox(m.eng).z1 : 0) + pr.dz]; }
 // Anzahl der Antriebe setzen (seit v0.14): Turbine 2 oder 4, Propeller 1 (vorne an der Nase), 2 oder 4. Stellen grob am Flügel.
 export function setzeAnzahl(m, n) {
+  delete m.engPa;   /* Parents der alten Stellen (v0.44) */
   const wb = bodyBox(m.wing), bb = bodyBox(m.body), eb = bodyBox(m.eng), R = reifenMass(gedreht(m.eng)).R, half = wb.W / 2, prop = istProp(m);
   if (!m.pr) m.pr = {};
   if (n === 1) { m.engs = [[0, Math.round((bb.y0 + bb.y1) / 2 * 100) / 100, Math.round((bb.z1 + 0.05) * 100) / 100]]; m.pr.gondel = false; return; }
@@ -280,10 +281,51 @@ export function alleBeine(m) {
     const g0 = reifenGruppen(m[b.k])[0]; let hw = 0; if (g0) g0.v.forEach((i) => { hw = Math.max(hw, Math.abs(m[b.k].p[i][0])); }); b.hw = hw || rm.hw; });   /* Beinabstand nach dem ersten Rad (v0.15.4) */
   return out;
 }
+// ---------- Rumpfteile (v0.44) ----------
+/* Modell fürs Spiel: alle Rumpfteile in den Rumpf eingebaut, damit Schaden, Zerbrechen, Verformen und Wasser sie wie bisher als Rumpf behandeln. Ohne Rumpfteile kommt m selbst zurück */
+export function rumpfGanz(m) {
+  const R = teile(m).filter((q) => q.t === "body"); if (!R.length) return m; const b = { p: m.body.p.slice(), f: m.body.f.slice() }; R.forEach((q) => netzDazu(b, q)); const o = Object.assign({}, m, { body: b, parts: teile(m).filter((q) => q.t !== "body") }); if (!o.parts.length) delete o.parts; return o;
+}
+/* zusammenhängende Körper eines Netzes: [[Flächen-Nummern] …], der größte (nach Oberfläche) zuerst */
+export function koerper(M) {
+  const A = (f) => { const n = [0, 0, 0]; f.v.forEach((i, k) => { const a = M.p[i], b = M.p[f.v[(k + 1) % f.v.length]]; n[0] += (a[1] - b[1]) * (a[2] + b[2]); n[1] += (a[2] - b[2]) * (a[0] + b[0]); n[2] += (a[0] - b[0]) * (a[1] + b[1]); }); return Math.hypot(n[0], n[1], n[2]) / 2; };
+  return reifenGruppen(M).map((g) => ({ f: g.f, a: g.f.reduce((s, fi) => s + A(M.f[fi]), 0) })).sort((a, b) => b.a - a.a).map((g) => g.f);
+}
+/* Flächen aus einem Netz herausnehmen: gibt das neue Netz zurück, M behält den Rest */
+export function herausnehmen(M, flaechen) {
+  const S = new Set(flaechen), nimm = (ok) => { const id = new Map(), p = [], f = []; M.f.forEach((q, fi) => { if (S.has(fi) !== ok) return; f.push(Object.assign({}, q, { v: q.v.map((i) => { if (!id.has(i)) { id.set(i, p.length); p.push(M.p[i].slice()); } return id.get(i); }) })); }); return { p: p, f: f }; };
+  const neu = nimm(true), rest = nimm(false); M.p = rest.p; M.f = rest.f; return neu;
+}
+const kNr = (m, base) => { const v = new Set(teile(m).map((q) => q.n)); let i = 1; while (v.has(base + " " + i)) i++; return base + " " + i; };
+/* Lose Körper im Rumpf zu eigenen Rumpfteilen machen (der größte bleibt der Rumpf). sehr kleine, die sich berühren, bleiben eigene Teile. Gibt die Anzahl zurück */
+export function koerperTrennen(m, Q) {
+  const M = Q || m.body, K = koerper(M); if (K.length < 2) return 0; const L = K.slice(1).map((f) => herausKopie(M, f)), alle = []; K.slice(1).forEach((f) => f.forEach((i) => alle.push(i))); herausnehmen(M, alle); if (!Array.isArray(m.parts)) m.parts = [];
+  L.forEach((n) => { n.t = "body"; n.n = Q ? kNr(m, String(Q.n || TEIL_NAME.body).replace(/ \d+$/, "")) : kNr(m, TEIL_NAME.body); if (Q && Q.pa) n.pa = Q.pa; m.parts.push(teilPruefen(n)); }); return L.length;
+}
+function herausKopie(M, fl) { const id = new Map(), o = { p: [], f: [] }; fl.forEach((fi) => { const q = M.f[fi]; o.f.push(Object.assign({}, q, { v: q.v.map((i) => { if (!id.has(i)) { id.set(i, o.p.length); o.p.push(M.p[i].slice()); } return id.get(i); }) })); }); return o; }
+/* Neues Rumpfteil: form = "quader" | "zylinder" | "halb" | "kuppel" | "tropfen"; seite = links und rechts je eins, sonst mittig (halbes Netz, wird gespiegelt) */
+export function neuesRumpfteil(m, form, seite) {
+  const b = bodyBox(m.body), zm = (b.z0 + b.z1) / 2, r = Math.max(0.3, b.W / 2 * 0.45), L = Math.max(1.2, (b.z1 - b.z0) * 0.14), P = { c: (m.body.f.find((f) => !f.t) || {}).c || "#D7D9DC", r: 0.45, m: 0.2 }, s = schnittBox(m.body, 2, zm + 0.013) || b, x0 = seite ? s.x1 : 0, y0 = seite ? (s.y0 + s.y1) / 2 : form === "kuppel" || form === "halb" ? s.y1 : s.y0; let q;
+  if (form === "quader") { q = startFluegel(r * 2, L, r, 0, P.c, 0); if (seite) q = voll(q); q.p.forEach((p) => { p[1] -= r / 2; }); }
+  else if (form === "zylinder") q = lathe([[-L / 2, r * 0.6], [L / 2, r * 0.6]], 24, 0, !seite, [P, P], () => P);
+  else if (form === "kuppel") { const n = 6; q = drehHoch(Array.from({ length: n + 1 }, (_, i) => { const a = i / n * Math.PI / 2; return [Math.cos(a) * r * 0.8, Math.sin(a) * r * 0.8]; }), 24, !seite, P); }
+  else { const n = 12, prof = Array.from({ length: n + 1 }, (_, i) => { const u = i / n, v = form === "tropfen" ? Math.pow(Math.sin(Math.PI * Math.pow(u, 0.75)), 0.8) : Math.pow(Math.sin(Math.PI * u), 0.55); return [(u - 0.5) * L * 1.6, Math.max(0.02, v * r * 0.75)]; }); q = lathe(prof, 24, 0, !seite, [P, P], () => P); }
+  q.p.forEach((p) => { p[0] = Math.max(0, r3(p[0] + x0)); p[1] = r3(p[1] + y0); p[2] = r3(p[2] + zm); });
+  q.t = "body"; q.n = kNr(m, TEIL_NAME.body); return teilPruefen(q);
+}
+/* gespiegelte Hälfte dazu, damit ein mittig gebautes Teil auch seitlich stehen kann */
+function voll(q) { const n = q.p.length, o = { p: q.p.map((p) => p.slice()), f: q.f.map((f) => Object.assign({}, f, { v: f.v.slice() })) }, id = q.p.map((p, i) => { if (Math.abs(p[0]) < 1e-6) return i; o.p.push([-p[0], p[1], p[2]]); return o.p.length - 1; }); void n; q.f.forEach((f) => o.f.push(Object.assign({}, f, { v: f.v.map((i) => id[i]).reverse() }))); return o; }
+/* Drehkörper um die Hochachse: prof = [[Radius, Höhe] …] von unten nach oben */
+function drehHoch(prof, N, half, P) {
+  const m = { p: [], f: [] }, K = half ? N / 2 + 1 : N, ring = prof.map((q) => { if (q[0] < 1e-3) { m.p.push([0, r3(q[1]), 0]); return [m.p.length - 1]; } const l = []; for (let k = 0; k < K; k++) { const a = half ? k / (K - 1) * Math.PI : k / N * Math.PI * 2; m.p.push([half && (k === 0 || k === K - 1) ? 0 : r3(q[0] * Math.sin(a)), r3(q[1]), r3(-q[0] * Math.cos(a))]); l.push(m.p.length - 1); } return l; });
+  for (let i = 0; i < ring.length - 1; i++) for (let k = 0; k < (half ? K - 1 : N); k++) { const a = ring[i], b = ring[i + 1], k1 = (k + 1) % a.length, v = b.length === 1 ? [a[k], a[k1], b[0]] : [a[k], a[k1], b[k1], b[k]], c = m.p[a[k]], d = m.p[a[k1]]; face(m, v, [(c[0] + d[0]) / 2 + 1e-4, 0.3, (c[2] + d[2]) / 2], P); }
+  face(m, ring[0].slice(), [0, -1, 0], P); return m;
+}
 // Maße und Schwerpunkt: Schwerpunkt längs knapp vor dem Hauptfahrwerk (Bugrad trägt ≈ 8 %), Höhe = Rumpfmitte
 /* Kasten des Höhenleitwerks samt herausgeschnittenem Taileron */
 function hlwBox(m) { const g = teile(m).filter((q) => q.ganz); return bodyBox(g.length ? { p: g.reduce((a, q) => a.concat(q.p), m.htail.p) } : m.htail); }
 export function masse(m) {
+  m = rumpfGanz(m);
   const bb = bodyBox(m.body), wb = bodyBox(m.wing), hb = hlwBox(m), vb = bodyBox(m.vtail); let ex = 0, ey0 = 1e9, ez0 = 1e9, ez1 = -1e9; const er = reifenMass(gedreht(m.eng));   // Triebwerk-Radius (gedreht: Achse x)
   const eb = bodyBox({ p: m.eng.p.map((q) => [Math.abs(q[0]), q[1], q[2]]) });
   const pR = istProp(m) ? propParams(m).d / 2 : 0;
@@ -337,7 +379,7 @@ export function rumpfGeo(m, renderer) { return hatOeffnungen(m) ? glatt(geoAus(r
 // relativ zum Schwerpunkt, R, nose, Lr: Beinlänge ungefedert (Anschlag → Radmitte) }.
 const CACHE = new Map();
 export function flugzeugAusModell(d, renderer) {
-  const m = d.mdl, key = JSON.stringify(m), M = masse(m), cg = M.cg;
+  const m = rumpfGanz(d.mdl), key = JSON.stringify(m), M = masse(m), cg = M.cg;
   let c = CACHE.get(key);
   if (!c) {
     const rad = (t, N) => reifenTeile(t).map((w) => ({ c: w.c, R: w.R, g: [tireGeo(feinReifen(w.t, N), renderer, false), tireGeo(feinReifen(w.t, N), renderer, true)] })), tf = rad(m.tf, 32), tr = rad(m.tr, 48);

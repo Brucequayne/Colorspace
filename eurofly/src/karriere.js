@@ -7,7 +7,7 @@ import { store, KEYS, clamp, L2, tl, hash2, PR } from "ef/core.js";
 import { STD_PLANES } from "ef/standardflugzeuge.js";
 import { normPlane, PAX_KG, KEROSIN, startStrecke } from "ef/flugzeug.js";
 import { masse, anzahlTriebwerke, fluegelFlaeche } from "ef/planemesh.js";
-import { HG, HG_LISTE, passt } from "ef/hangar.js";
+import { HG, HG_LISTE, HG_MAX, passt } from "ef/hangar.js";
 import { airportAt } from "ef/airport.js";
 
 export const ECO = {
@@ -21,7 +21,7 @@ export const ECO = {
   checks: { A: [5, 0.02], B: [10, 0.05], C: [25, 0.1], D: [100, 0.2] },   /* fällig nach Flugstunden, Gebühr als Anteil am Kaufpreis */
   fremd: 0.25, versicherung: 0.1, sbMax: 10, leicht: 1000, schwer: 15000, tot: 750000, woche: 7 * 864e5, holFix: 30000, holKm: 1500
 };
-export const MARKT = [{ id: "ef-std-9", preis: 18000000 }, { id: "ef-std-mil-2", preis: 25000000 }];
+export const MARKT = [{ id: "ef-std-9", preis: 18000000 }, { id: "ef-std-b250-1", preis: 23000000 }, { id: "ef-std-mil-2", preis: 25000000 }];
 export const CHECKS = ["A", "B", "C", "D"];
 export const WAREN = { pax: [L2("Geschäftsreisende", "Business travellers"), L2("Urlauber", "Holidaymakers"), L2("Sportteam und Fans", "Sports team and fans"), L2("Messegäste", "Trade fair guests"), L2("Reisegruppe", "Tour group"), L2("Pendler", "Commuters"), L2("Kreuzfahrtgäste", "Cruise guests")], fracht: [L2("Maschinenteile", "Machine parts"), L2("Medikamente", "Medicine"), L2("Post und Pakete", "Mail and parcels"), L2("Frische Ware", "Fresh produce"), L2("Elektronik", "Electronics"), L2("Autoteile", "Car parts"), L2("Bühnentechnik", "Stage equipment"), L2("Hilfsgüter", "Relief goods")] };
 export const euro = (n) => { const v = Math.round(n); return (PR.lang === "en" ? (v < 0 ? "−€" : "€") : "") + (PR.lang === "en" ? Math.abs(v) : v).toLocaleString(PR.lang === "en" ? "en" : "de-DE") + (PR.lang === "en" ? "" : " €"); };
@@ -132,7 +132,11 @@ export function mietEnde() { const a = aktiv(); if (!a || !a.miete || S.auftrag)
 export const holKosten = (world, f) => Math.round((ECO.holFix + ECO.holKm * distanz(world, f.ort.ap || S.hub, S.hub)) / 100) * 100;
 
 // ---------- Ausbau ----------
-export function ausbauen() { const n = S.stufe + 1; if (n > 2) return false; const p = HG[HG_LISTE[n]].preis; if (S.geld < p) return false; S.stufe = n; buchen("hangar", -p, tl(HG[HG_LISTE[n]].n)); const a = aktiv(); if (a && (a.ort.w === "hub" || a.ort.w === "halle")) a.ort = { w: imHangar(a) ? "halle" : "hub" }; sichern(); return true; }
+/* v0.44: Flugplatz nur klein, Regional bis mittel, International bis groß */
+export const maxStufe = (world) => { const f = world && info(world, S.hub); return f ? (HG_MAX[f.ap.kind] == null ? 2 : HG_MAX[f.ap.kind]) : 2; };
+/* Hangar größer als erlaubt (Karriere von vor v0.44 oder HUB verlegt): auf die erlaubte Stufe, der Kaufpreis der gestrichenen Stufen kommt zurück. Gibt die Erstattung zurück */
+export function stufePruefen(world) { const m = maxStufe(world); if (S.stufe <= m) return 0; let g = 0; for (let i = m + 1; i <= S.stufe; i++) g += HG[HG_LISTE[i]].preis; S.stufe = m; const a = aktiv(); if (a && a.ort.w === "halle" && !imHangar(a)) a.ort = { w: "hub" }; buchen("hangar", g, tl(HG[HG_LISTE[m]].n)); return g; }
+export function ausbauen(world) { const n = S.stufe + 1; if (n > maxStufe(world)) return false; const p = HG[HG_LISTE[n]].preis; if (S.geld < p) return false; S.stufe = n; buchen("hangar", -p, tl(HG[HG_LISTE[n]].n)); const a = aktiv(); if (a && (a.ort.w === "hub" || a.ort.w === "halle")) a.ort = { w: imHangar(a) ? "halle" : "hub" }; sichern(); return true; }
 
 // ---------- Absturz ----------
 /* s = { n, tot, schw, leicht } an Bord, total = Totalschaden, teil = Anteil Strukturschaden 0…1. Gibt den Bericht zurück und bucht alles */

@@ -12,11 +12,14 @@ import { objParts } from "ef/houses.js";
 import { audioCtx, masterOut } from "ef/jetsound.js";
 
 export const HG = {
-  klein: { k: "klein", n: L2("Hangar Klein", "Small hangar"), W: 28, D: 30, H: 8.5, weg: 18, stub: 22, preis: 0 },
+  klein: { k: "klein", n: L2("Hangar Klein", "Small hangar"), W: 28, D: 30, H: 8.5, weg: 18, stub: 32, preis: 0 },
   mittel: { k: "mittel", n: L2("Hangar Mittel", "Medium hangar"), W: 46, D: 49, H: 16, weg: 23, stub: 32, preis: 4500000 },
   gross: { k: "gross", n: L2("Hangar Groß", "Large hangar"), W: 72, D: 78, H: 21, weg: 30, stub: 42, preis: 14000000 }
 };
 export const HG_LISTE = ["klein", "mittel", "gross"];
+/* v0.44: größte Ausbaustufe je Flughafenart (0 = klein, 1 = mittel, 2 = groß) */
+export const HG_MAX = { field: 0, reg: 1, intl: 2 };
+const STUB_ALT = 22, STUB_NEU = 32;   /* v0.44: kleiner Hangar steht jetzt so weit vom Rollweg weg wie der mittlere */
 export const istHalle = (k) => typeof k === "string" && k.indexOf("sh_") === 0;
 export const halleVon = (e) => HG[e._gr] || HG[(e.k || "").slice(3)] || HG.klein;
 /* passt ein Flugzeug (Spannweite, Länge, Höhe in m) hinein? */
@@ -163,7 +166,11 @@ export function eintrag(k) {
     n: h0.n, sh: true, spieler: true, noAuto: true, col: 0, rad: Math.hypot(h0.W / 2 + BU.b + 2, h0.D + 2), box: [-h0.W / 2 - WD, h0.W / 2 + BU.b + WD * 2, bauH(h0) + Math.min(3, h0.W * 0.045), -h0.D - WD, 0.35], dim: [h0.W, h0.D, h0.H], sh0: h0,
     get _m() { return { teile: netze(h0).teile }; }, laden() { return Promise.resolve(A._m); }, build: halleBau,
     sync(o, world) {
-      const e = o.e, h = h0; let R = world.roads.find((r) => r.uid === e.rid); const key = [e.x, e.z, e.y, e.a || 0].map((v) => Math.round(v * 100)).join(","); if (R && R.boxKey === key) return false;
+      const e = o.e, h = h0; let R = world.roads.find((r) => r.uid === e.rid);
+      if (k === "klein" && R && R.pts.length > 1) {   /* v0.44: vor dem Update gesetzte kleine Hangars rücken 10 m zurück, das Ende am Rollweg bleibt */
+        const a = R.pts[0], b = R.pts[R.pts.length - 1]; if (Math.abs(Math.hypot(a.x - b.x, a.z - b.z) - STUB_ALT - 0.6) < 0.5) { const q = welt(e, 0, STUB_ALT - STUB_NEU); e.x = Math.round(q.x * 100) / 100; e.z = Math.round(q.z * 100) / 100; }
+      }
+      const key = [e.x, e.z, e.y, e.a || 0].map((v) => Math.round(v * 100)).join(","); if (R && R.boxKey === key) return false;
       const neu = wegPunkte(e, h); if (R && !R.boxKey && R.pts.length === neu.length && R.pts.every((p, i) => Math.hypot(p.x - neu[i].x, p.z - neu[i].z) < 0.3 && Math.abs(p.y - neu[i].y) < 0.3)) { R.boxKey = key; return false; }   /* gerade geladen: liegt schon richtig */
       if (!R) { R = world.addRoad(); e.rid = R.uid; } R.typ = "rollweg"; R.tw = h.weg; R.closed = false; R.pts = neu; R.boxKey = key; R.sample(); R.markBridges(); R.buildMesh(); return true;
     },

@@ -567,3 +567,12 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **`laptop.js`**: Laptop, Tablet (I), Test-Laptop im freien Flug, dazu das CSS (`LAP_CSS`). **`gruenden.js`**: neue Karriere, HUB verlegen, wenn der Hangar auf der Map fehlt.
 - **Gras** (`vegetation.js` `grasSetzen`): `pre.grasW` (Halme bis) und `pre.bueW` (Büschel bis) aus dem Style. Standard 1600/1700 m = Stand v0.42.
 - **Federung**: `FEDER_K` in `zustand.js`.
+
+## v0.44 · Bolder B-250, Prefabs, Rumpfteile, Parents
+
+- **`flugbau.js`** (neu): Baukasten ohne Three.js. `rumpf`, `fluegel`, `hoehenleitwerk`, `seitenleitwerk`, `turbofan`, `propgondel`, `raeder` bauen Netze aus Maß-Tabellen; Klappen, Ruder, Störklappen und Flaptracks passen genau in die Ausschnitte. `b250()` ist das ganze Flugzeug (wird beim ersten Zugriff gebaut, kein JSON). Der Rumpf hat von 7,4 bis 26 m hinter der Nase denselben Querschnitt mit Schnitten alle 1,55 m (zum Verlängern).
+- **`prefabs.js`** (neu): Reiter „Prefabs“. `herausloesen(m, art)` / `einsetzen(m, art, daten, passend)`, Arten rumpf, fluegel, leit, trieb, teil. `ank` am Rumpf = wo Flügel und Leitwerk sitzen. Mitgelieferte in `FERTIG` (aus flugbau.js oder aus den Standard-Flugzeugen), eigene in `KEYS.prefabs`.
+- **Rumpfteile** (`klappen.js` Art `body`, `planemesh.js` `neuesRumpfteil`, `koerperTrennen`): eigene Teile in `m.parts`. Im Spiel baut `rumpfGanz(m)` sie in den Rumpf ein (`flight.js`, `masse`, `flugzeugAusModell`), Schaden und Verformung kennen sie also nicht einzeln. Neue Rumpfteile hinten anhängen, die Nummern der Klappen im Zustand hängen an der Reihenfolge.
+- **Parents** (`klappen.js` `eltern`, `engEltern`, `kinder`): `pt.pa` bzw. `m.engPa[i]`, ohne Angabe gilt `elternStd`. `planebau.js` nimmt beim Bewegen eines ganzen Teils alle Kinder samt Achsen und Biegepunkten mit (`kinderMerken`, `kinderBewegen`). Ganze gespiegelte Teile skalieren um die Flugzeugmitte.
+- **Harkon-400**: Kennung bleibt `ef-std-mil-2` (Karrieren). `flugzeug.js` `harkon()` benennt vorhandene Flugzeuge einmal um und trennt die losen Körper ab, eigene Änderungen bleiben.
+- **Hangars**: `HG_MAX` je Flughafenart, `karriere.js` `maxStufe` / `stufePruefen` (zu große Hangars werden zurückgestuft, der Preis kommt zurück). Kleiner Hangar `stub` 32; `sync()` rückt früher gesetzte 10 m zurück.

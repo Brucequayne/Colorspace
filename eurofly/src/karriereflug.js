@@ -18,7 +18,7 @@ addTexts({
   kfRat: L2("Passagiere", "Passengers"), kfRatF: L2("Ladung", "Cargo"), kfRuhe0: L2("fühlen sich wohl", "feel comfortable"), kfRuhe1: L2("werden unruhig", "are getting uneasy"), kfRuhe2: L2("haben Angst", "are scared"), kfRF0: L2("liegt fest", "secure"), kfRF1: L2("verrutscht", "shifting"),
   kfDone: L2("Auftrag erledigt: {e}", "Contract complete: {e}"), kfDone2: L2("Bewertung {r} % · Reputation {p}", "Rating {r} % · reputation {p}"), kfMieteAb: L2("Miete abgezogen", "rental fee deducted"),
   kfHub: L2("Nur an deinem HUB", "Only at your HUB"), kfEnd: L2("Weiter in deinen Hangar", "Continue to your hangar"), kfEndS: L2("Abrechnung in {s} s …", "Settlement in {s} s …"), kfWrong: L2("Die Karriere passt nicht zu dieser Map: An deinem HUB steht kein Hangar. Wähle in der Karriere einen neuen HUB.", "The career doesn't match this map: there is no hangar at your HUB. Choose a new HUB in the career menu."),
-  kfSaved: L2("Gespeichert", "Saved"), kfRep: L2("Reputation", "Reputation"), kfCheck: L2("{c}-CHECK FÄLLIG", "{c} CHECK DUE")
+  kfStufe: L2("An deinem HUB geht seit v0.44 höchstens „{n}“. Dein Hangar wurde angepasst, {e} kommen zurück.", "Since v0.44 your HUB allows “{n}” at most. Your hangar was adjusted, {e} refunded."), kfSaved: L2("Gespeichert", "Saved"), kfRep: L2("Reputation", "Reputation"), kfCheck: L2("{c}-CHECK FÄLLIG", "{c} CHECK DUE")
 });
 
 const LADE_MIN = 7;
@@ -26,6 +26,7 @@ const LADE_MIN = 7;
 export function karriereStart(app, o) {
   const S = K.karriere(), W = app.world; if (!S) return false; if (!K.halleAn(W, S.hub)) { app.toast(t("kfWrong"), 7000); return false; }
   if (S.offen) { const u = S.offen; S.offen = null; K.unfall(W, u.s, u.total, u.teil, u.wo); o = { sitz: true, tab: "bericht" }; }
+  { const g = K.stufePruefen(W); if (g > 0) app.toast(fmt(t("kfStufe"), { n: tl(HG[HG_LISTE[S.stufe]].n), e: K.euro(g) }), 12000); }
   let f = K.aktiv(); if (!f) { const n = S.flz.find((q) => K.amHub(q)); if (n) { K.stellen(n); f = n; } }
   if (f && f.ort.w === "lager") K.stellen(f); if (f && f.ort.w === "halle" && !K.imHangar(f)) f.ort = { w: "hub" }; if (f && f.ort.w === "lage" && f.ort.map !== W.name) f.ort = { w: "hub" };
   const d = f ? K.flugDef(f) : K.typ(K.MARKT[0].id).d, m = S.auftrag; if (f && m && m.st >= 1) { if (m.art === "pax") { d.pax = m.st >= 2 ? m.n : 0; d.cargo = m.st >= 2 ? m.bei || 0 : 0; } else d.cargo = m.st >= 2 ? m.t * 1000 : 0; if (m.st === 1) m.st = 0; if (m.st === 3) m.st = 2; }

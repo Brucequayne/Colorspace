@@ -34,7 +34,7 @@ import { verschiebbar, platzieren } from "ef/popup.js";
 import { tuerStand, tuerStellen, tuerDauer } from "ef/fenster.js";
 import { ZuFuss } from "ef/zufuss.js"; import { KarriereFlug } from "ef/karriereflug.js"; import { inHalle } from "ef/laptop.js";   /* zu Fuß, Karriere (v0.43) */
 import { Zerstoerung } from "ef/zerstoerung.js";   /* Schadensmodell: Bruch, Trümmer, Feuer, Opfer (v0.35) */   /* Türen (seit v0.30) */   // frei verschiebbare Fenster (seit v0.18)
-import { istProp, propParams, propOffset, flugzeugAusModell, beinStellen, anzahlTriebwerke, alleTriebwerke, fluegelFlaeche } from "ef/planemesh.js";
+import { istProp, propParams, propOffset, flugzeugAusModell, rumpfGanz, beinStellen, anzahlTriebwerke, alleTriebwerke, fluegelFlaeche } from "ef/planemesh.js";
 
 addTexts({
   apBtn: L2("✈ Autopilot", "✈ Autopilot"), apTitle: L2("Autopilot", "Autopilot"), apSpd: L2("Geschwindigkeit (IAS)", "Speed (IAS)"), apHdg: L2("Kurs", "Heading"), apAlt: L2("Flughöhe", "Altitude"),
@@ -70,6 +70,7 @@ export class Flight {
     this.app = app; this.world = app.world; this.eng = app.engine; this.opts = opts || {}; this.inp = app.input;
     this.d = normPlane(this.opts.planeDef || aktuellesFlugzeug()); this.leer = !!this.opts.leer; this.motorAus = false;   /* v0.43: leer = kein Flugzeug da (Karriere ohne eigenes), motorAus = Triebwerke abgestellt, solange man ausgestiegen ist */
     if (!this.opts.planeDef && this.d.seats > 0) this.d.pax = Math.min(PAX_START, this.d.seats);   /* v0.39.1: jeder Flug beginnt mit 85 Passagieren (Testflug aus dem Creator: Zahl von dort), im Flug über ⚖ Gewicht änderbar */
+    this.d.mdl = rumpfGanz(this.d.mdl);   /* v0.44: Rumpfteile gehören im Flug zum Rumpf (Schaden, Verformung, Wasser) */
     this.nEng = Math.max(1, anzahlTriebwerke(this.d.mdl));
     const P = flugzeugAusModell(this.d, this.eng.renderer); this.P = P; this.M = P.M; this.eng.scene.add(P.group); this.rec = new Recorder(P.legs.length); this.simT = 0;
     // Rest-Szene: weite Sicht für die 24-km-Fläche, Kamera-Nahbereich größer (Tiefenpuffer)

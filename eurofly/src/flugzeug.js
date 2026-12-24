@@ -4,7 +4,9 @@
 // Luftwiderstand so, dass bei vollem Schub genau die Höchstgeschwindigkeit erreicht wird).
 // Fahrwerk: jedes Bein ist eine Feder mit hydraulischer Dämpfung (beim Ausfedern doppelt so stark wie beim Einfedern, wie ein Öl-Federbein).
 import { store, KEYS } from "ef/core.js";
-import { startModell, normModell } from "ef/planemesh.js";
+import { startModell, normModell, koerperTrennen } from "ef/planemesh.js";
+import { teile } from "ef/klappen.js";
+import { bodyBox } from "ef/carmesh.js";
 import { STD_PLANES } from "ef/standardflugzeuge.js";
 
 export const PLANE_DEF = {
@@ -72,6 +74,11 @@ export function normPlane(d) {
   o.mdl = normModell(o.mdl || startModell());
   return o;
 }
+/* v0.44: „TESTFLUGZEUG MILITÄR“ heißt jetzt Harkon-400, die losen Körper im Rumpf werden eigene Rumpfteile. Eigene Änderungen am Flugzeug bleiben */
+export function harkon(d) {
+  d.name = String(d.name).replace("TESTFLUGZEUG MILITÄR", "Harkon-400"); const vor = teile(d.mdl).length; if (!koerperTrennen(d.mdl)) return d;
+  teile(d.mdl).slice(vor).forEach((q) => { const b = bodyBox(q), x0 = q.p.reduce((a, p) => Math.min(a, p[0]), 1e9); q.n = x0 > 1.5 && b.W > 6 ? "Fahrwerkswanne" : b.y1 > 7.2 && b.W > 3 ? "Flügelmitte" : b.W < 1 && b.z1 > 19 ? "Tanksonde" : b.y1 < 2 ? "Rampenfuge vorn" : b.z1 - b.z0 < 0.5 ? "Rampenfuge hinten" : b.z1 < -8 ? "Rampenfuge seitlich" : q.n; if (q.n === "Flügelmitte") q.pa = "wing"; }); return d;
+}
 // Liste: { list: [def …], cur }
 export function loadPlanes() {
   const o = store.get(KEYS.planes, null);
@@ -84,6 +91,7 @@ export function loadPlanes() {
     if (sp.ersetzt) { const weg = sp.ersetzt.concat([sp.def.name]); C.list = C.list.filter((d) => weg.indexOf(d.name) < 0); C.list.push(normPlane(sp.def)); C.cur = C.list.length - 1; return; }   /* v0.24: überschreibt gleichnamige und ersetzte Flugzeuge */
     if (!C.list.some((d) => d.name === sp.def.name)) { C.list.push(normPlane(sp.def)); C.cur = C.list.length - 1; }
   });
+  if (seen.indexOf("v044-harkon") < 0) { seen.push("v044-harkon"); neu = true; C.list.forEach((d) => { if (/^TESTFLUGZEUG MILITÄR/.test(d.name || "")) harkon(d); }); }
   if (!C.list.length) C.list = [normPlane(STD_PLANES.length ? STD_PLANES[0].def : PLANE_DEF)];   /* v0.24: leere Liste → TESTFLUGZEUG */
   if (neu) store.set(KEYS.planes, C);
   return C;

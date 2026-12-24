@@ -1,6 +1,6 @@
 // ===== core.js · Namensraum, Texte, Speicher, Mathe, Zufall, Rauschen (aus Poly Racer übernommen) =====
-export const PR = { lang: "de", VERSION: "0.43", stamp: "" };   /* Euro Flight Simulator (seit 08.12.2026, Grundgerüst aus Raycrr v0.21.2) */
-export const KEYS = { scene: "eurofly-scene-v1", settings: "eurofly-settings-v1", dev: "eurofly-dev", ui: "eurofly-ui-v1", save: "eurofly-save-v1", houses: "eurofly-houses-v1", house: "eurofly-house-edit-v1", planes: "eurofly-planes-v1", zustand: "eurofly-zustand-v1", karriere: "eurofly-karriere-v1" };
+export const PR = { lang: "de", VERSION: "0.44", stamp: "" };   /* Euro Flight Simulator (seit 08.12.2026, Grundgerüst aus Raycrr v0.21.2) */
+export const KEYS = { scene: "eurofly-scene-v1", settings: "eurofly-settings-v1", dev: "eurofly-dev", ui: "eurofly-ui-v1", save: "eurofly-save-v1", houses: "eurofly-houses-v1", house: "eurofly-house-edit-v1", planes: "eurofly-planes-v1", zustand: "eurofly-zustand-v1", karriere: "eurofly-karriere-v1", prefabs: "eurofly-prefabs-v1" };
 export const DEV_CODE = "282828";   /* Masterpasswort fürs Dev-kit (seit v0.30) */
 
 const TX = {};
@@ -46,7 +46,7 @@ export const store = {
 // Beim Laden werden sie einmal in MEM gelesen, store.get/raw bleiben dadurch synchron. Alte Einträge im localStorage
 // werden beim ersten Start übernommen und erst gelöscht, wenn die Kopie in IndexedDB nachweislich gleich zurückgelesen wurde.
 // Geht IndexedDB nicht (z. B. gesperrt), bleibt alles wie früher im localStorage.
-const BIG = new Set([KEYS.scene, KEYS.houses, KEYS.house, KEYS.save, "eurofly-cars-v1", "eurofly-best-v2", "eurofly-spielautos-v1", "eurofly-planes-v1"]);
+const BIG = new Set([KEYS.scene, KEYS.houses, KEYS.house, KEYS.save, "eurofly-cars-v1", "eurofly-best-v2", "eurofly-spielautos-v1", "eurofly-planes-v1", "eurofly-prefabs-v1"]);
 const MEM = new Map(), KEEP = new Set(), KP = "eurofly-map-v2:";
 let DB = null, KARTE = null;
 const KBER = () => IDBKeyRange.bound(KP, KP + "\uffff");
