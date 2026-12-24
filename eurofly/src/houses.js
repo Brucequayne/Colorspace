@@ -350,7 +350,7 @@ function awningParts(def, E, y0, f, seed, out) {
   }
 }
 // Möbel (lokal um die Zellmitte, vorne = +z)
-function objParts(id, seed) {
+export function objParts(id, seed) {
   if (PARTS[id] && PARTS[id].fbx) { const g = fbxGeo(PARTS[id].fbx); return g ? [g] : []; }   // Blender-Modell (seit v0.25)
   const P = [], B = (w, h, d, x, y, z, c, ry) => P.push(part(new THREE.BoxGeometry(w, h, d), c, M(x, y, z, 1, 1, 1, ry || 0), 0, seed + P.length));
   if (id === "auto-rampe") {   /* geneigte Plattform 2,5 × 4,9 m, vorne (+z) hoch, Kanten in Koralle, Auffahrt hinten */

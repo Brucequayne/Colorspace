@@ -10,6 +10,8 @@ import { Menu } from "ef/menu.js";
 import { Editor } from "ef/editor.js";
 import { PlaneEditor } from "ef/planeeditor.js";
 import { Flight } from "ef/flight.js";
+import { Gruendung } from "ef/gruenden.js";   /* Neue Karriere (v0.43) */
+import { LAP_CSS } from "ef/laptop.js";
 import { autosave, savedIsCurrent, loadStandard, istGespeichert, nachlesen, status } from "ef/sceneio.js";
 
 const CSS = `const CSS = \`
@@ -822,7 +824,7 @@ let A = null;
 export function mount(host, lang, stamp) {
   if (A) unmount();
   PR.lang = lang === "en" ? "en" : "de"; PR.stamp = stamp || "";
-  if (!document.getElementById("ef-css")) { const s = document.createElement("style"); s.id = "ef-css"; s.textContent = thema(CSS); document.head.appendChild(s); }
+  if (!document.getElementById("ef-css")) { const s = document.createElement("style"); s.id = "ef-css"; s.textContent = thema(CSS) + LAP_CSS; document.head.appendChild(s); }
   host.innerHTML = "";
   const root = el("div", "ef-root"); host.appendChild(root);
   const engine = new Engine(root), ui = el("div", "ef-ui"); root.appendChild(ui);
@@ -835,7 +837,7 @@ export function mount(host, lang, stamp) {
   app.go = (name, opts) => {
     if (app.mode) app.mode.dispose();
     app.modeName = name; ui.setAttribute("data-mode", name);
-    app.mode = name === "editor" ? new Editor(app) : name === "planes" ? new PlaneEditor(app) : name === "flight" ? new Flight(app, opts) : new Menu(app, opts);
+    app.mode = name === "editor" ? new Editor(app) : name === "planes" ? new PlaneEditor(app) : name === "flight" ? new Flight(app, opts) : name === "gruenden" ? new Gruendung(app) : new Menu(app, opts);
   };
   app.toast = (msg, ms) => { const tEl = el("div", "ef-toast", ""); tEl.textContent = msg; ui.appendChild(tEl); setTimeout(() => tEl.remove(), ms || 2600); };
   const onFull = () => { const u = storeUsage(3); app.toast((PR.lang === "de" ? "Speichern fehlgeschlagen: Browser-Speicher voll (" + kb(u.sum) + "). Größte Einträge: " : "Saving failed: browser storage full (" + kb(u.sum) + "). Largest entries: ") + u.top.map((q) => q[0] + " " + kb(q[1])).join(", "), 7000); };

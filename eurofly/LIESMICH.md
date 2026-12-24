@@ -557,3 +557,13 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 ## v0.42.1 · Neuer Stand des Militärtransporters
 
 - **`standardflugzeuge.js`**: TESTFLUGZEUG MILITÄR ist jetzt Noahs eigener Export (`ef-std-mil-2`, ersetzt beim ersten Start das gleichnamige Flugzeug in der Liste). Für den nächsten Stand: neue id, `ersetzt: []` lassen.
+
+## v0.43 · Karriere, Spieler-Hangars, zu Fuß
+
+- **`hangar.js`**: Objekte `sh_klein/sh_mittel/sh_gross` (Reiter „Spieler“ im Map-Editor). Anker = Mitte der Torlinie, Halle bei −z. `HG` = lichte Maße, Preise, Rollweg-Stück. `sync()` legt den eigenen Rollweg an (`road.uid = e.rid`), `andocken()` dreht zum nächsten Rollweg. Laufzeitfelder mit `_` am Eintrag (`_gr` Größe, `_offen`, `_tor`, `_licht`) werden nicht gespeichert. Kollision = Kästen (`kasten`) für Figur, Kamera und Schadensmodell; Boden über `world.ground` (`kind: "halle"`). `HallenLicht` = zwei Strahler mit Schatten plus zwei Punktlichter, wandern zur nächsten Halle mit Licht.
+- **`figur.js`, `zufuss.js`**: Figur aus Leaarn; `flight.fuss` steuert Aus-/Einsteigen, Interaktionen (`suche`/`benutzen`), Sitzen, Kamera. `flight.motorAus` = Triebwerke aus, solange man draußen ist; `flight.leer` = kein Flugzeug da.
+- **`karriere.js`**: alle Regeln und Zahlen (`ECO`, `MARKT`) und der Spielstand (`KEYS.karriere`), keine Oberfläche. Neues Flugzeug zum Kaufen: Eintrag in `standardflugzeuge.js`, dann id + Preis in `MARKT`.
+- **`karriereflug.js`**: `karriereStart(app, o)` baut den Flug aus dem Spielstand; `KarriereFlug` = Aufträge, Laden, Bewertung (`bewerten`), Speichern (`merken`), Absturz. Der Zustand liegt je Flugzeug im Spielstand (`Zustand` bekommt eine `quelle`).
+- **`laptop.js`**: Laptop, Tablet (I), Test-Laptop im freien Flug, dazu das CSS (`LAP_CSS`). **`gruenden.js`**: neue Karriere, HUB verlegen, wenn der Hangar auf der Map fehlt.
+- **Gras** (`vegetation.js` `grasSetzen`): `pre.grasW` (Halme bis) und `pre.bueW` (Büschel bis) aus dem Style. Standard 1600/1700 m = Stand v0.42.
+- **Federung**: `FEDER_K` in `zustand.js`.

@@ -66,6 +66,8 @@
     "softbody.js",    // Flugzeug als verformbarer Körper beim Aufprall (seit v0.37)
     "zerstoerung.js", // Schadensmodell: Bauteile, Bruch, Trümmer, Dellen, Opfer (seit v0.35)
     "popup.js",       // frei verschiebbare Pop-up-Fenster (seit v0.18)
+    "hangar.js", "figur.js", "zufuss.js",   // Spieler-Hangars, Spielfigur, Aussteigen und Laufen (seit v0.43)
+    "karriere.js", "karriereflug.js", "laptop.js", "gruenden.js",   // Karriere: Regeln und Spielstand, Aufträge im Flug, Laptop, Neue Karriere (seit v0.43)
     "editor.js",      // Map-Editor
     "menu.js",        // Hauptmenü
     "main.js"         // Hülle: Start, Zustände, Schleife, Gestaltung

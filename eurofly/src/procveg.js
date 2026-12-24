@@ -92,13 +92,13 @@ export class ProcVeg {
     const V = this.veg, W = V.world, T = W.terrain;
     if (!this.on) { if (this.cells.size) this.reset(); return; }
     const gy = T.heightAt(clamp(cam.x, -T.size / 2, T.size / 2), clamp(cam.z, -T.size / 2, T.size / 2)), alt = cam.y - gy;
-    const Rb = alt > 4500 ? 0 : 1600, fh = V.limit ? Math.round(clamp(1 - (alt - 120) / 230, 0, 1) * 8) / 8 : 1, Rs = alt > 700 ? 0 : V.limit ? Math.min(Math.max(V.dist.value, 120), 900) : 220;   /* v0.23.1: bis 900 m (doppelte Gras-Sichtweite) */
-    const Rf = Rb ? Math.min(Rb * FERN, Math.max(Rb, V.world.env && V.world.env.view || 16000)) : 0, Rm = Rs * 2, Rx = V.limit && (V.q || 1) >= 1 && Rm ? Math.max(Rm, Math.min(Rm * 2, 2400)) : 0;   /* Rx (v0.39.5): sichtbares Gras bei „Hoch“ doppelt so weit */
+    const Rb = alt > 4500 ? 0 : 1600, aG = V.limit ? alt / (V.grasH || 1) : alt, fh = V.limit ? Math.round(clamp(1 - (aG - 120) / 230, 0, 1) * 8) / 8 : 1, Rs = aG > 700 ? 0 : V.limit ? Math.max(V.gs || 0, 12) : 220;   /* v0.23.1: bis 900 m (doppelte Gras-Sichtweite) */
+    const Rf = Rb ? Math.min(Rb * FERN, Math.max(Rb, V.world.env && V.world.env.view || 16000)) : 0, Rm = !Rs ? 0 : V.limit ? Math.max(V.gm || 0, Rs) : Rs * 2, Rx = V.limit && (V.q || 1) >= 1 && Rm ? Math.max(Rm, V.gx || 0) : 0;   /* Rx (v0.39.5): sichtbares Gras bei „Hoch“ doppelt so weit */
     V.distN.value = Rs; V.distM.value = Rm || 1e6; V.distX.value = Rx > Rm ? Rx : 1e6;
     /* v0.40: Mit der Höhe rücken die Gras-Ringe zusammen (ab 350 m weg): von oben wären die Halme nur noch flimmernde Punkte, die Bodendecke übernimmt */
-    { const g = V.limit ? clamp(1 - (alt - 120) / 230, 0, 1) : 1; if (g < 1) { V.distM.value = Rs + (Rm - Rs) * g; V.distX.value = Rx > Rm ? V.distM.value + (Rx - Rm) * g : 1e6; } }
+    { const g = V.limit ? clamp(1 - (aG - 120) / 230, 0, 1) : 1; if (g < 1) { V.distM.value = Rs + (Rm - Rs) * g; V.distX.value = Rx > Rm ? V.distM.value + (Rx - Rm) * g : 1e6; } }
     V.fernD.value = Rb ? this.fernAb(Rb) : 0;
-    const key = Math.round(cam.x / 24) + "," + Math.round(cam.z / 24) + "," + Rb + "," + Rs + "," + Rf + "," + Rx + "," + this.on + this.d + "," + fh + "," + Math.round(V.hoeheF * 8) + "," + this.wd + "," + (V.q || 1);
+    const key = Math.round(cam.x / 24) + "," + Math.round(cam.z / 24) + "," + Rb + "," + Rs + "," + Rm + "," + Rf + "," + Rx + "," + this.on + this.d + "," + fh + "," + Math.round(V.hoeheF * 8) + "," + this.wd + "," + (V.q || 1);
     if (key !== this.last) {
       this.last = key; this.fh = fh; this.R.b = Rb; this.R.s = Rs; this.R.f = Rf; this.R.m = Rm; this.R.x = Rx; this.todo = [];
       const want = (CS, R, kind) => {

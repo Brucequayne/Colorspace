@@ -21,6 +21,7 @@ import { reifenGruppen, istProp, propParams, propOffset, propGeo, propNode, setz
 import { teile, teilPruefen, teilX as teilXB, achse, achseAuto, achseFest, achseAbs, winkel, TeilAnim, STUFEN, STUFEN_TXT, WINKEL_DEF, WINKEL_MAX, TYPEN, TEIL_NAME, MIX_DEF, istSteuer, amFluegel, klappeVon, binden } from "ef/klappen.js";
 import { verschiebbar, platzieren } from "ef/popup.js";
 import { bruchStellen } from "ef/zerstoerung.js";   /* Sollbruchstellen (v0.35) */
+import { HG, HG_LISTE, grenzen, passt } from "ef/hangar.js";   /* Hangar-Größen als Kasten (v0.43) */
 const specAusModell = () => null;   /* Flugzeug: keine Auto-Physikwerte aus dem Modell */
 
 addTexts({
@@ -62,6 +63,7 @@ addTexts({
   cbTdup: L2("Reifen duplizieren", "Duplicate tyre"), cbTdupOk: L2("Reifen kopiert. Die Kopie ist gewählt: mit Verschieben an die gewünschte Stelle setzen.", "Tyre copied. The copy is selected: move it into place."),
   cbPlace: L2("Reifen setzen (Klick auf den Boden)", "Place tyre (click the ground)"), cbF2R: L2("Vorne → hinten übernehmen", "Copy front → rear"), cbR2F: L2("Hinten → vorne übernehmen", "Copy rear → front"),
   cbArch: L2("Radhaus ausschneiden", "Cut wheel arches"), cbArchL: L2("Luft im Radhaus", "Wheel arch clearance"),
+  cbHg: L2("Passt es in den Hangar?", "Does it fit the hangar?"), cbHg_klein: L2("Klein", "Small"), cbHg_mittel: L2("Mittel", "Medium"), cbHg_gross: L2("Groß", "Large"), cbHgJa: L2("Passt hinein", "It fits"), cbHgNein: L2("Passt nicht: {x}", "Doesn't fit: {x}"), cbHgB: L2("Spannweite", "span"), cbHgL: L2("Länge", "length"), cbHgH: L2("Höhe", "height"), cbHgT: L2("Gedrückt halten = nur solange zeigen, kurz klicken = an/aus", "Hold = show while pressed, short click = on/off"),
   cbView: L2("Ansicht", "View"), cbFront: L2("Vorne", "Front"), cbSide: L2("Seite", "Side"), cbTop: L2("Oben", "Top"), cbXray: L2("Röntgen", "X-ray"), cbRoad: L2("Landebahn", "Runway"),
   cbReset: L2("Teil neu (Grundform)", "New part (basic shape)"), cbResetQ: L2("Dieses Teil wirklich durch die Grundform ersetzen?", "Really replace this part with the basic shape?"),
   cbInfo: L2("Länge {l} · Spannweite {b} · Höhe {h} · Abstand Bug–Hauptfahrwerk {w} · {n} Triebwerke", "Length {l} · span {b} · height {h} · nose–main gear {w} · {n} engines"),
@@ -778,7 +780,19 @@ export class Bau {
     const b = (a, lab, key, an) => '<button data-cba="' + a + '"' + (an == null ? "" : ' aria-pressed="' + an + '"') + ">" + t(lab) + (key ? " <kbd>" + key + "</kbd>" : "") + "</button>", v = this.blick || "persp";
     A.hidden = false; A.classList.toggle("ef-auf", !!this.ansAuf);
     A.innerHTML = '<button class="ef-ceansk" data-cba="ansicht" aria-expanded="' + !!this.ansAuf + '" title="' + t("cbViewT") + '"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/></svg>' + t("cbView") + "<i>" + (this.ansAuf ? "▴" : "▾") + "</i></button>" +
-      (this.ansAuf ? '<div class="ef-ceansb"><div class="ef-ceansg">' + b("vpersp", "cbPersp", "", v === "persp") + b("vfront", "cbFront", "Num1", v === "front") + b("vback", "cbBack", "", v === "back") + b("vside", "cbSide", "Num3", v === "side") + b("vtop", "cbTop", "Num7", v === "top") + '</div><div class="ef-ceansg">' + b("xray", "cbXray", "", this.xray) + b("road", "cbRoad", "", this.road) + '</div><p class="ef-dim">' + t("cbRoadHint") + "</p></div>" : "");
+      (this.ansAuf ? '<div class="ef-ceansb"><div class="ef-ceansg">' + b("vpersp", "cbPersp", "", v === "persp") + b("vfront", "cbFront", "Num1", v === "front") + b("vback", "cbBack", "", v === "back") + b("vside", "cbSide", "Num3", v === "side") + b("vtop", "cbTop", "Num7", v === "top") + '</div><div class="ef-ceansg">' + b("xray", "cbXray", "", this.xray) + b("road", "cbRoad", "", this.road) + '</div><p class="ef-dim">' + t("cbRoadHint") + '</p><div class="ef-ceansg ef-ceanh"><b>' + t("cbHg") + "</b>" + HG_LISTE.map((k) => '<button data-hg="' + k + '" title="' + t("cbHgT") + '" aria-pressed="' + (this.hgK === k) + '">' + t("cbHg_" + k) + "<small>" + HG[k].W + "×" + HG[k].D + "×" + String(HG[k].H).replace(".", PR.lang === "en" ? "." : ",") + " m</small></button>").join("") + '</div><p class="ef-hgt">' + this.hangarText() + "</p></div>" : "");
+    if (!A._hg) { A._hg = true;   /* v0.43: Hangar-Grenzen, solange man drückt; kurzer Klick lässt sie stehen */
+      A.addEventListener("pointerdown", (e) => { const b = e.target.closest("[data-hg]"); if (!b) return; e.preventDefault(); const k = b.getAttribute("data-hg"), war = this.hgK, T0 = performance.now(); this.hangarZeigen(k); const auf = () => { window.removeEventListener("pointerup", auf); window.removeEventListener("pointercancel", auf); if (performance.now() - T0 > 350 || war === k) this.hangarZeigen(null); }; window.addEventListener("pointerup", auf); window.addEventListener("pointercancel", auf); });
+      A.addEventListener("keydown", (e) => { const b = e.target.closest("[data-hg]"); if (b && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); e.stopPropagation(); const k = b.getAttribute("data-hg"); this.hangarZeigen(this.hgK === k ? null : k); } });
+    }
+  }
+  /* Grenzen eines Spieler-Hangars um das Flugzeug (v0.43): Kasten der lichten Maße, mittig zur Flugzeuglänge; grün = passt, rot = passt nicht */
+  hangarMasse() { const q = masse(this.m); let a = 1e9, b = -1e9; [q.body, q.wing, q.htail, q.vtail].forEach((x) => { if (x && isFinite(x.z0) && isFinite(x.z1)) { a = Math.min(a, x.z0); b = Math.max(b, x.z1); } }); return { B: q.span, L: q.L, H: q.H, z: a < b ? (a + b) / 2 : 0 }; }
+  hangarText() { if (!this.hgK) return ""; const h = HG[this.hgK], q = this.hangarMasse(), X = [], nf = (v) => v.toFixed(1).replace(".", PR.lang === "en" ? "." : ","); if (q.B > h.W) X.push(t("cbHgB") + " +" + nf(q.B - h.W) + " m"); if (q.L > h.D) X.push(t("cbHgL") + " +" + nf(q.L - h.D) + " m"); if (q.H > h.H) X.push(t("cbHgH") + " +" + nf(q.H - h.H) + " m"); return X.length ? '<b class="ef-schl">✕ ' + t("cbHgNein").replace("{x}", X.join(", ")) + "</b>" : '<b class="ef-gut">✓ ' + t("cbHgJa") + "</b> (" + nf(q.B) + " × " + nf(q.L) + " × " + nf(q.H) + " m)"; }
+  hangarZeigen(k) {
+    if (this.hgG) { this.g.remove(this.hgG); this.hgG.traverse((o) => { if (o.geometry) { o.geometry.dispose(); o.material.dispose(); } }); this.hgG = null; } this.hgK = k;
+    if (k) { const h = HG[k], q = this.hangarMasse(); this.hgG = grenzen(k, passt(h, q.B, q.L, q.H) ? 0x5FCB6E : 0xED6A5E); this.hgG.position.z = q.z; this.g.add(this.hgG); }
+    if (this.ansEl && this.ansEl.isConnected && !this.ansEl.hidden) { const A = this.ansEl; A.querySelectorAll("[data-hg]").forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute("data-hg") === k))); const T = A.querySelector(".ef-hgt"); if (T) T.innerHTML = this.hangarText(); }
   }
   blickFrei() { if (!this.blick || this.blick === "persp") return; this.blick = "persp"; if (this.ansEl && this.ansEl.isConnected && !this.ansEl.hidden) this.ansichtUI(this.ansEl.parentNode); }
   popupWeg() { if (this.popEl) { this.popEl.remove(); this.popEl = null; } }

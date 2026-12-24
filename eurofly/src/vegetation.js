@@ -334,6 +334,13 @@ export class Vegetation {
     });
     this.uB.set(k, u); this.lodKey = null;
   }
+  /* v0.43: Gras-Distanz aus dem Style Editor (pre.grasW, pre.bueW). gs = dichter Nahbereich, gm = halbe Dichte, gx = bis hier stehen Halme, grasH = Faktor für die Flughöhe, ab der das Gras zusammenrückt */
+  grasSetzen() {
+    if (!this.limit) return; const e = this.world.engine, S = e && e.style, P = S && S.S && S.aktiv && S.aktiv() ? S.S.pre : null, W = clamp(P && isFinite(P.grasW) ? P.grasW : 1600, 20, 4000), q = this.q || 1, We = W * (q >= 1 ? 1 : q >= 0.6 ? 0.5 : 0.25);
+    this.bueW = clamp(P && isFinite(P.bueW) ? P.bueW : 1700, 50, 2800); this.grasH = clamp(W / 1600, 0.15, 2.5);
+    this.gs = Math.min(500, We / (q >= 1 ? 4 : 2)); this.gm = Math.min(We, q >= 1 ? Math.min(1200, Math.max(this.gs * 2, We * 0.35)) : We); this.gx = We;
+    if (this.dist.value !== this.gs) { this.dist.value = this.gs; this.culled = null; }
+  }
   setDist(d) { this.distBase = d; this.dist.value = d > 0 ? d * 2 * (this.grassK || 1) : 1e6;   /* Gras-Sichtweite doppelt (v0.17.8); grassK: Vegetationsdichte Hoch/Mittel nochmal doppelt (v0.23.1) */ this.culled = null; }
   lodCull(cam) {
     const thr = this.lodD.value, H = LOD_TILE / 2;
@@ -349,7 +356,8 @@ export class Vegetation {
   cull(cam) {
     /* v0.40: weniger Rechenzeit je Bild fürs Nachwachsen (gleichmäßigere Bildrate), nur in den ersten Sekunden nach dem Laden mehr */
     const jetzt = performance.now(); if (!this.t0) this.t0 = jetzt; const frisch = jetzt - this.t0 < 4000; if (this.lcx != null && Math.hypot(cam.x - this.lcx, cam.z - this.lcz) > 1500) this.t0 = jetzt; this.lcx = cam.x; this.lcz = cam.z;
-    { const T = this.world.terrain, h = T ? cam.y - T.heightAt(clamp(cam.x, -T.size / 2, T.size / 2), clamp(cam.z, -T.size / 2, T.size / 2)) : 0; this.hoeheF = this.limit ? clamp(1 - (h - 220) / 260, 0, 1) : 1; this.distV.value = this.limit ? Math.max(0.01, this.dist.value * this.hoeheF) : this.dist.value; }
+    this.grasSetzen();
+    { const T = this.world.terrain, h = T ? cam.y - T.heightAt(clamp(cam.x, -T.size / 2, T.size / 2), clamp(cam.z, -T.size / 2, T.size / 2)) : 0; this.hoeheF = this.limit ? clamp(1 - (h / this.grasH - 220) / 260, 0, 1) : 1; this.distV.value = this.limit ? Math.max(0.01, this.dist.value * this.hoeheF) : this.dist.value; }
     this.proc.update(cam, frisch ? 8 : 3.5); this.bauen(cam); this.decke.update(cam, frisch ? 5 : this.proc.todo && this.proc.todo.length ? 1.5 : 3);
     const k2 = Math.round(cam.x / 40) + "," + Math.round(cam.z / 40) + "," + this.lodD.value + "," + this.lodMode; if (k2 !== this.lodKey) { this.lodKey = k2; this.lodCull(cam); } this.buB.pflege(1.5);
     const lim = this.hoeheF > 0 ? this.dist.value * this.hoeheF : -1e4, key = Math.round(cam.x / 8) + "," + Math.round(cam.z / 8) + "," + lim;

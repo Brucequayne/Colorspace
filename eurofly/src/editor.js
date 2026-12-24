@@ -6,6 +6,9 @@ import { LAYERS, rasterFuer, MAP_STD } from "ef/terrain.js";
 import { TYPES } from "ef/vegetation.js";
 import { Road, TYPEN, BREITE } from "ef/road.js";
 import { OBJEKTE, objName, istAuto, einrasten, KAM_DEF, kameraPose, kameraFokus, objHoehe, hologramm } from "ef/objekte.js";
+import { HG, HG_LISTE, istHalle, andocken, halleHoehe, hologrammHalle, imGross } from "ef/hangar.js";   /* Reiter „Spieler“ (v0.43) */
+import { HOLO } from "ef/objekte.js";
+import { airportAt } from "ef/airport.js";
 import { spielAuto, farbName, SPIELAUTOS } from "ef/spielautos.js";
 import { GateMarkers, gateAt, normRace, raceOk } from "ef/race.js";   // Rennstrecke (seit Raycrr v0.12)
 import { download, dateiText, loadText, autosave, loadStandard, holeText, STD_MAP, STD_FILE, STD_NAME } from "ef/sceneio.js";
@@ -100,6 +103,9 @@ addTexts({
   okLive: L2("Kamera-Vorschau · {mm} mm · f/{fs} · Fokus {d} m", "Camera preview · {mm} mm · f/{fs} · focus {d} m"),
   fGame: L2("Aus dem Spiel laden", "Load from the game"), fGameH: L2("Lädt die Hauptkarte so, wie sie im Spiel ist (Standardkarte beim Spielstart). Danach bearbeiten und mit „Exportieren“ als .txt speichern.", "Loads the main map as it is in the game (the standard map at game start). Edit it, then save it as .txt with “Export”."),
   fScStd: L2("Hauptkarte (" + STD_NAME + ")", "Main map (" + STD_NAME + ")"),
+  tSpieler: L2("Spieler", "Player"), spH: L2("Hangars für die Karriere", "Career hangars"), spMax: L2("max. Spannweite {w} m · Länge {d} m · Höhe {h} m", "max. span {w} m · length {d} m · height {h} m"), spAuto: L2("Tor zum nächsten Rollweg drehen und andocken", "Turn the door to the nearest taxiway and dock"),
+  spHelp: L2("Klick setzt den Hangar, Ziehen verschiebt ihn, R dreht (Umschalt+R = 90°), Entf löscht. Vor dem Tor liegt automatisch ein Stück Rollweg; liegt ein Rollweg in der Nähe, dreht sich der Hangar dorthin und schließt nahtlos an. Gelb = eigener Rollweg, rot = Platz, den die größte Ausbaustufe später braucht. Pro Flughafen reicht einer, er muss in der Flughafen-Zone stehen.", "Click places the hangar, drag moves it, R rotates (Shift+R = 90°), Del deletes. A piece of taxiway is added in front of the door; if a taxiway is nearby, the hangar turns towards it and connects seamlessly. Yellow = its own taxiway, red = space the largest upgrade will need later. One per airport is enough; it must stand inside the airport zone."),
+  spList: L2("Flughäfen", "Airports"), spJa: L2("Hangar steht", "hangar placed"), spNein: L2("noch keiner", "none yet"), spKein: L2("Steht in keiner Flughafen-Zone und zählt deshalb nicht.", "Not inside an airport zone, so it doesn't count."),
   tObj: L2("Objekte", "Objects"), oAssets: L2("Assets", "Assets"), oRot: L2("Drehung (Q/E halten, R = 15°)", "Rotation (hold Q/E, R = 15°)"), oAuto: L2("Zur Straße ausrichten", "Face the road"),
   oCount: L2("{n} Objekte auf der Map", "{n} objects on the map"), oSel: L2("Gewähltes Objekt", "Selected object"), oDel: L2("Objekt löschen", "Delete object"),
   oHelp: L2("Mit dem Mauszeiger über die Karte fahren: Das Hologramm zeigt, wo das Objekt steht. Q und E drehen es (gehalten), Klick setzt es. Klick auf ein gesetztes Objekt wählt es (die Ränder leuchten), Ziehen verschiebt es. R dreht das gewählte Objekt um 15° (Umschalt: 90°), Entf löscht, Esc hebt die Auswahl auf. Bis 6 km sieht man das Modell, bis 16 km einen einfarbigen Quader, darüber nichts.", "Move the mouse over the map: the hologram shows where the object will stand. Q and E rotate it (hold), click places it. Click a placed object to select it (its edges glow), drag moves it. R rotates the selected object by 15° (Shift: 90°), Del deletes, Esc clears the selection. The model is shown up to 6 km, a single-colour box up to 16 km, nothing beyond."),
@@ -140,7 +146,7 @@ addTexts({
   apLevH: L2("Setzt das Gelände in der Zone auf diese Höhe (weicher Übergang 150 m nach außen) und legt alle Pisten, Rollwege und Parkspots der Zone flach darauf. Vorschlag: mittlere Pistenhöhe. Rückgängig mit Strg+Z.", "Sets the terrain inside the zone to this height (soft 150 m transition outside) and lays all runways, taxiways and parking stands of the zone flat on it. Suggested: mean runway height. Undo with Ctrl+Z."),
   apLevDone: L2("Zone auf {h} m eingeebnet", "Zone levelled to {h} m"), apNone: L2("Noch keine Flughafen-Zone. „Neue Zone“ wählen.", "No airport zone yet. Choose “New zone”.")
 });
-const TOOLS = [["terrain", "tTerrain"], ["paint", "tPaint"], ["road", "tRoad"], ["veg", "tVeg"], ["bau", "tBau"], ["obj", "tObj"], ["env", "tEnv"], ["file", "tFile"], ["airport", "tAirport"], ["infra", "tInfra"], ["city", "tCity"]]   /* Häuser und Rennen entfernt (v0.15.3) */;
+const TOOLS = [["terrain", "tTerrain"], ["paint", "tPaint"], ["road", "tRoad"], ["veg", "tVeg"], ["bau", "tBau"], ["obj", "tObj"], ["env", "tEnv"], ["file", "tFile"], ["airport", "tAirport"], ["infra", "tInfra"], ["city", "tCity"], ["spieler", "tSpieler"]]   /* Häuser und Rennen entfernt (v0.15.3) */;
 
 // Kamera (seit v0.17.1): Blendenreihe und Schärfebereich (Zerstreuungskreis 0,03 mm, Vollformat)
 const FSTOPS = [1.2, 1.4, 1.8, 2, 2.8, 4, 5.6, 8, 11, 16, 22];
@@ -149,7 +155,7 @@ export class Editor {
   constructor(app) {
     this.app = app; this.world = app.world; this.eng = app.engine;
     const u = store.get(KEYS.ui, {});
-    this.s = Object.assign({ tool: "terrain", tmode: "raise", tr: 22, ts: 0.5, layer: 0, pr: 12, psmin: 0, psmax: 90, vg: 0, vmode: "paint", vr: 18, vonly: false, rmode: "straight", rtyp: "zwei-gw", ok: "hangar1", oa: 0, oauto: true, rterr: 1, rh: 0, bstil: "europa", bmode: "paint", br: 60, bgap: 4, bdens: 20, brot: 0, bsmin: 90, bsmax: 115, bonly: false, bw: {}, rhard: 60, stw: 45, hk: "starter", ha: 0, gk: "start" }, u.ed || {});
+    this.s = Object.assign({ tool: "terrain", tmode: "raise", tr: 22, ts: 0.5, layer: 0, pr: 12, psmin: 0, psmax: 90, vg: 0, vmode: "paint", vr: 18, vonly: false, rmode: "straight", rtyp: "zwei-gw", ok: "hangar1", sk: "mittel", sauto: true, oa: 0, oauto: true, rterr: 1, rh: 0, bstil: "europa", bmode: "paint", br: 60, bgap: 4, bdens: 20, brot: 0, bsmin: 90, bsmax: 115, bonly: false, bw: {}, rhard: 60, stw: 45, hk: "starter", ha: 0, gk: "start" }, u.ed || {});
     if (!OBJEKTE[this.s.ok] || !OBJEKTE[this.s.ok].kat) this.s.ok = "hangar1";   /* alte Assets stehen nicht mehr zur Wahl (v0.25.1) */
     if (!this.s.pr20) { this.s.pr = Math.min(1600, (this.s.pr || 12) * 20); this.s.pr20 = 1; }   /* Bodenpinsel 20-mal so groß (v0.17.6), gespeicherten Wert einmal mit 20 malen */
     if (!this.s.vr2) { this.s.vr = Math.min(160, (this.s.vr || 18) * 2); this.s.vr2 = 1; }   /* Vegetationspinsel doppelt so groß (v0.17.6), gespeicherten Wert einmal verdoppeln */
@@ -256,6 +262,12 @@ export class Editor {
       if (O && OBJEKTE[O.e.k] && OBJEKTE[O.e.k].helper) h += '<div class="ef-box"><b>' + t("oSel") + '</b> <span class="ef-dim">' + esc(objName(O.e.k)) + "</span>" + this.helferUI(O, sl, chk) + '<div class="ef-btns"><button data-e="odel">' + t("oDel") + "</button></div></div>";
       else if (O) h += '<div class="ef-box"><b>' + t("oSel") + '</b> <span class="ef-dim">' + esc(objName(O.e.k)) + '</span>' + (istAuto(O.e.k) ? (() => { const A = spielAuto(OBJEKTE[O.e.k].auto); return '<p class="ef-dim">' + t("oLack") + '</p><div class="ef-lack">' + A.farben.map((f, i) => '<button data-olack="' + i + '" title="' + esc(farbName(A, i)) + '" aria-pressed="' + ((O.e.l || 0) === i) + '" style="background:' + f[1] + '"></button>').join("") + "</div>"; })() : "") + '<div class="ef-btns"><button data-e="odel">' + t("oDel") + "</button></div></div>";
       h += "<p>" + t("oHelp") + "</p>";
+    } else if (s.tool === "spieler") {
+      const O = this.osel && istHalle(this.osel.e.k) ? this.osel : null, nf = (v) => String(v).replace(".", PR.lang === "en" ? "." : ",");
+      h = "<h3>" + t("tSpieler") + "</h3><h4>" + t("spH") + '</h4><div class="ef-groups">' + HG_LISTE.map((k) => { const q = HG[k]; return '<button data-seg="sk" data-v="' + k + '" aria-pressed="' + (s.sk === k) + '"><span>' + esc(tl(q.n)) + '<small class="ef-dim" style="display:block">' + fmt(t("spMax"), { w: nf(q.W), d: nf(q.D), h: nf(q.H) }) + "</small></span></button>"; }).join("") + "</div>" +
+        chk("sauto", t("spAuto"), s.sauto) + sl("oa", t("oRot"), 0, 359, 1, Math.round(s.oa), "°");
+      if (O) { const F = airportAt(w, O.e.x, O.e.z); h += '<div class="ef-box"><b>' + t("oSel") + '</b> <span class="ef-dim">' + esc(objName(O.e.k)) + (F ? " · " + esc(F.ap.name) : "") + "</span>" + (F ? "" : '<p class="ef-senote">' + t("spKein") + "</p>") + '<div class="ef-btns"><button data-e="odel">' + t("oDel") + "</button></div></div>"; }
+      h += "<h4>" + t("spList") + '</h4><div class="ef-splist">' + (w.apInfo || []).map((f) => { const n = w.objs.hl.filter((o) => { const q = airportAt(w, o.e.x, o.e.z); return q && q.ap.id === f.ap.id; }).length; return "<div><span>" + esc(f.ap.name) + '</span><b class="' + (n ? "ef-gut" : "ef-dim") + '">' + (n ? "✓ " + t("spJa") : t("spNein")) + "</b></div>"; }).join("") + "</div><p>" + t("spHelp") + "</p>";
     } else if (s.tool === "veg") {
       const V = w.veg, G = V.groups, g = G[clamp(s.vg, 0, G.length - 1)];
       h = "<h3>" + t("tVeg") + "</h3>" + seg("vmode", [["paint", t("vPaint")], ["erase", t("vErase")]], s.vmode) + sl("vr", t("radius"), 4, 160, 1, s.vr, " m") + chk("vonly", t("vOnly"), s.vonly) +
@@ -377,7 +389,7 @@ export class Editor {
     let lab = this.root.querySelector("#ef-camlab"); if (o && !lab) { lab = el("div", "ef-camlab", ""); lab.id = "ef-camlab"; this.root.appendChild(lab); this.frame = el("div", "ef-camframe", ""); this.root.appendChild(this.frame); }
     if (!o && lab) { lab.remove(); if (this.frame) this.frame.remove(); this.frame = null; }
     this.root.classList.toggle("ef-camviewing", !!o);
-    if (this.s.tool === "obj") this.panel();
+    if (this.s.tool === "obj" || this.s.tool === "spieler") this.panel();
   }
   kamerasNeu() { this.world.objs.list.forEach((o) => { if (o.e.k === "kamera" && !(o.e.fd > 0)) this.world.objs.neu(o); }); }
   // Haus fein drehen (seit v0.27): Schritte bis 0,1°
@@ -530,7 +542,7 @@ export class Editor {
     if (k === "fname" || /^g/.test(k || "") || /^e/.test(k || "")) autosave(w);
     this.saveUI();
   }
-  setTool(tool) { if (tool !== "airport") { this.apNew = false; this.apDraw = null; } if (tool !== this.s.tool) this.stReset(); this.s.tool = tool; this.panel(); this.saveUI(); }
+  setTool(tool) { if ((tool === "spieler") !== (this.s.tool === "spieler")) this.osel = null; if (tool !== "airport") { this.apNew = false; this.apDraw = null; } if (tool !== this.s.tool) this.stReset(); this.s.tool = tool; this.panel(); this.saveUI(); }
   // Box (v0.13): hat sich die verknüpfte Boxengasse geändert → Straßen, Kreuzungen und Gelände neu
   boxCheck() { const w = this.world; if (!w.boxDirty) return; w.boxDirty = false; w.roadChanged(); this.rebuildHandles(); }
   // ---------- Rennstrecke (seit Raycrr v0.12) ----------
@@ -975,10 +987,11 @@ export class Editor {
     if (s.tool === "airport") { this.apDown(e); return; }
     if (s.tool === "infra" || s.tool === "city") { this.stDown(e); return; }
     if (s.tool === "race") { this.raceDown(e); return; }
-    if (s.tool === "obj") {   // Objekte (seit v0.19): wählen/ziehen oder neu setzen
+    if (s.tool === "obj" || s.tool === "spieler") {   // Objekte (seit v0.19): wählen/ziehen oder neu setzen
       const g = this.groundHit(e.clientX, e.clientY); if (!g) return;
-      const hit = w.objs.at(g.x, g.z, Math.max(1, this.cam.dist * 0.012));
+      const sp = s.tool === "spieler", hit0 = w.objs.at(g.x, g.z, Math.max(1, this.cam.dist * 0.012)), hit = hit0 && istHalle(hit0.e.k) === sp ? hit0 : null;
       if (hit) { this.osel = hit; this.push(); this.odrag = { o: hit, moved: false }; this.panel(); return; }
+      if (sp) { this.push(); this.osel = w.objs.add(this.halleEntwurf(g)); this.vegNeu(); this.boxCheck(); this.panel(); autosave(w); return; }
       const A = OBJEKTE[s.ok]; if (!A) return; this.push();
       const fa = s.oauto && !A.noAuto ? w.objs.faceRoad(g.x, g.z) : null, en = { k: s.ok, x: g.x, z: g.z, y: A.noAuto && !A.helper ? w.terrain.heightAt(g.x, g.z, true) : w.objs.groundY(g.x, g.z), a: fa != null ? fa : s.oa };
       if (A.kat) { en.a = Math.round(s.oa * 10) / 10; en.y = objHoehe(A, en, w); }
@@ -1023,7 +1036,7 @@ export class Editor {
     }
     if (this.gdrag && this.btn === 0) { this.raceMove(e); return; }
     if (this.odrag && this.btn === 0) {
-      const g = this.groundHit(e.clientX, e.clientY); if (g) { const o = this.odrag.o, W = this.world, nA = (OBJEKTE[o.e.k] || {}).noAuto; o.e.x = g.x; o.e.z = g.z; const hp = (OBJEKTE[o.e.k] || {}).helper; o.e.y = nA && !hp ? W.terrain.heightAt(g.x, g.z, true) : W.objs.groundY(g.x, g.z); if (OBJEKTE[o.e.k] && OBJEKTE[o.e.k].kat) o.e.y = objHoehe(OBJEKTE[o.e.k], o.e, W); if (nA) { if (hp) { W.objs.neu(o); if (o.e.k === "autoplatz") this.kamerasNeu(); } else W.objs.place(o); this.odrag.moved = true; return; } if (this.s.oauto) { const fa = W.objs.faceRoad(g.x, g.z); if (fa != null) o.e.a = fa; } einrasten(W, o.e); W.objs.place(o); this.odrag.moved = true; }
+      const g = this.groundHit(e.clientX, e.clientY); if (g) { const o = this.odrag.o, W = this.world, nA = (OBJEKTE[o.e.k] || {}).noAuto; if (!istHalle(o.e.k)) { o.e.x = g.x; o.e.z = g.z; } const hp = (OBJEKTE[o.e.k] || {}).helper; if (!istHalle(o.e.k)) o.e.y = nA && !hp ? W.terrain.heightAt(g.x, g.z, true) : W.objs.groundY(g.x, g.z); if (istHalle(o.e.k)) { if (!this.odrag.moved && Math.hypot(g.x - (this.odrag.gx == null ? (this.odrag.gx = g.x, this.odrag.gz = g.z, g.x) : this.odrag.gx), g.z - this.odrag.gz) < 1.5) return; const E = this.halleEntwurf(g, o.e.k.slice(3), o.e); Object.assign(o.e, { x: E.x, z: E.z, y: E.y, a: E.a }); } if (OBJEKTE[o.e.k] && OBJEKTE[o.e.k].kat) o.e.y = objHoehe(OBJEKTE[o.e.k], o.e, W); if (nA) { if (hp) { W.objs.neu(o); if (o.e.k === "autoplatz") this.kamerasNeu(); } else W.objs.place(o); this.odrag.moved = true; return; } if (this.s.oauto) { const fa = W.objs.faceRoad(g.x, g.z); if (fa != null) o.e.a = fa; } einrasten(W, o.e); W.objs.place(o); this.odrag.moved = true; }
       return;
     }
     if (this.hmove && this.btn < 0) {   // Verschieben (seit v0.18): Haus folgt der Maus
@@ -1068,9 +1081,9 @@ export class Editor {
     if ((e.code === "Delete" || e.code === "Backspace") && this.s.tool === "road") { const R = this.rd(); if (R && !this.pt()) { this.push(); this.world.removeRoad(R); if (!this.world.roads.length) this.world.addRoad(); this.selNone(); this.roadEdit(true); } return true; }
     if (this.camView && e.code === "Escape") { this.camViewSet(null); return true; }
     if (e.code === "KeyV" && !e.ctrlKey && !e.metaKey && (this.camView || this.s.tool !== "road")) { const o = this.camView ? null : this.osel && this.osel.e.k === "kamera" ? this.osel : this.world.objs.list.find((x) => x.e.k === "kamera"); if (this.camView || o) { this.camViewSet(o); return true; } }
-    if (this.s.tool === "obj") {
+    if (this.s.tool === "obj" || this.s.tool === "spieler") {
       if ((e.code === "Delete" || e.code === "Backspace") && this.osel) { this.push(); this.world.objs.remove(this.osel); this.osel = null; this.boxCheck(); this.panel(); autosave(this.world); return true; }
-      if (e.code === "KeyR") { const st = e.shiftKey ? 90 : 15; if (this.osel) { this.push(); this.osel.e.a = ((this.osel.e.a || 0) + st) % 360; this.world.objs.place(this.osel); this.vegNeu(); this.boxCheck(); autosave(this.world); } else { this.s.oa = (this.s.oa + st) % 360; } this.panel(); this.saveUI(); return true; }
+      if (e.code === "KeyR") { const st = e.shiftKey ? 90 : 15; if (this.osel) { this.push(); this.osel.e.a = ((this.osel.e.a || 0) + st) % 360; if (istHalle(this.osel.e.k)) this.osel.e.y = halleHoehe(this.world, this.osel.e); this.world.objs.place(this.osel); this.vegNeu(); this.boxCheck(); autosave(this.world); } else { this.s.oa = (this.s.oa + st) % 360; } this.panel(); this.saveUI(); return true; }
       if (e.code === "Escape" && this.osel) { this.osel = null; this.panel(); return true; }
     }
     if (this.s.tool === "house") {
@@ -1104,7 +1117,7 @@ export class Editor {
       const f = (inp.k("KeyW") ? 1 : 0) - (inp.k("KeyS") ? 1 : 0), s = (inp.k("KeyD") ? 1 : 0) - (inp.k("KeyA") ? 1 : 0);
       if (f || s) { const sx = Math.sin(c.yaw), sz = Math.cos(c.yaw); c.x += (-sx * f + sz * s) * sp; c.z += (-sz * f - sx * s) * sp; }
       const rot = (inp.k("KeyQ") ? 1 : 0) - (inp.k("KeyE") ? 1 : 0);
-      if (rot && s0.tool === "obj" && OBJEKTE[s0.ok] && OBJEKTE[s0.ok].kat) { s0.oa = (((s0.oa + rot * (inp.k("ShiftLeft", "ShiftRight") ? 12 : 70) * dt) % 360) + 360) % 360; this.oaUI(); }   /* Objekt-Vorschau drehen (seit v0.25.1) */
+      if (rot && (s0.tool === "spieler" || (s0.tool === "obj" && OBJEKTE[s0.ok] && OBJEKTE[s0.ok].kat))) { s0.oa = (((s0.oa + rot * (inp.k("ShiftLeft", "ShiftRight") ? 12 : 70) * dt) % 360) + 360) % 360; this.oaUI(); }   /* Objekt-Vorschau drehen (seit v0.25.1) */
       else if (rot) c.yaw += rot * 1.9 * dt;   // Q/E halten: Kamera drehen (seit v0.17)
     }
     const lim = this.world.terrain.size / 2 + 20; c.x = clamp(c.x, -lim, lim); c.z = clamp(c.z, -lim, lim);
@@ -1207,19 +1220,25 @@ Editor.prototype.oaUI = function () {
 };
 Editor.prototype.vegNeu = function () {
   const w = this.world, o = this.osel, A = o && OBJEKTE[o.e.k];
-  if (A && A.kat) w.veg.eraseWhere(o.e.x, o.e.z, A.rad + 40, (vx, vz) => w.objs.belegt(vx, vz, 0.8));
+  if (A && A.sh) w.veg.eraseWhere(o.e.x, o.e.z, 130, (vx, vz) => imGross(o.e, vx, vz, 1.5)); else if (A && A.kat) w.veg.eraseWhere(o.e.x, o.e.z, A.rad + 40, (vx, vz) => w.objs.belegt(vx, vz, 0.8));
   if (w.veg.proc) w.veg.proc.reset();
 };
 Editor.prototype.objVisual = function () {
-  const s = this.s, w = this.world, on = s.tool === "obj" && !this.camView, want = on ? this.osel : null;
-  if (want !== this.glowO) { if (this.glowO) w.objs.glow(this.glowO, false); if (want && OBJEKTE[want.e.k] && OBJEKTE[want.e.k].kat) w.objs.glow(want, true); this.glowO = want; }
-  const A = on ? OBJEKTE[s.ok] : null;
-  if (!A || !A.kat) { if (this.ogh) this.ogh.g.visible = false; return; }
-  const key = s.ok + "|" + (A._m ? 1 : 0);
-  if (!this.ogh || this.ogh.key !== key) { this.objAus2(); this.ogh = { key: key, g: hologramm(A) }; this.ogh.g.rotation.order = "YXZ"; this.eng.scene.add(this.ogh.g); if (!A._m) A.laden(); }
+  const s = this.s, w = this.world, sp = s.tool === "spieler", on = (s.tool === "obj" || sp) && !this.camView, want = on ? this.osel : null;
+  if (want !== this.glowO) { if (this.glowO) w.objs.glow(this.glowO, false); if (want && OBJEKTE[want.e.k] && (OBJEKTE[want.e.k].kat || OBJEKTE[want.e.k].sh)) w.objs.glow(want, true); this.glowO = want; }
+  const A = on ? OBJEKTE[sp ? "sh_" + s.sk : s.ok] : null;
+  if (!A || !(A.kat || A.sh)) { if (this.ogh) this.ogh.g.visible = false; return; }
+  const key = (sp ? "sh_" + s.sk : s.ok) + "|" + (A._m ? 1 : 0);
+  if (!this.ogh || this.ogh.key !== key) { this.objAus2(); this.ogh = { key: key, g: sp ? hologrammHalle(s.sk, HOLO) : hologramm(A) }; this.ogh.g.rotation.order = "YXZ"; this.eng.scene.add(this.ogh.g); if (!A._m) A.laden(); }
   const G = this.ogh.g, g = this.btn < 0 && this.ptrCanvas !== false ? this.groundHit(this.cx || 0, this.cy || 0) : null, over = g && w.objs.at(g.x, g.z, Math.max(1, this.cam.dist * 0.012));
   G.visible = !!g && !over;
-  if (G.visible) { const e = { x: g.x, z: g.z, a: s.oa }; G.position.set(g.x, objHoehe(A, e, w), g.z); G.rotation.y = s.oa * Math.PI / 180; G.updateMatrixWorld(true); }
+  if (G.visible && sp) { const e = this.halleEntwurf(g); G.position.set(e.x, e.y, e.z); G.rotation.y = e.a * Math.PI / 180; G.updateMatrixWorld(true); }
+  else if (G.visible) { const e = { x: g.x, z: g.z, a: s.oa }; G.position.set(g.x, objHoehe(A, e, w), g.z); G.rotation.y = s.oa * Math.PI / 180; G.updateMatrixWorld(true); }
+};
+/* Platz für einen neuen Spieler-Hangar an der Stelle g: am nächsten Rollweg andocken oder frei mit der eingestellten Drehung (v0.43) */
+Editor.prototype.halleEntwurf = function (g, k, alt) {
+  k = k || this.s.sk; const A = this.s.sauto ? andocken(this.world, g.x, g.z, k) : null, e = { k: "sh_" + k, x: g.x, z: g.z, y: 0, a: alt ? alt.a || 0 : Math.round(this.s.oa * 10) / 10, rid: alt ? alt.rid : undefined };
+  if (A) { e.x = A.x; e.z = A.z; e.a = Math.round(A.a * 10) / 10; } e.y = A && A.y != null ? A.y : halleHoehe(this.world, e); return e;
 };
 Editor.prototype.objAus2 = function () { if (this.ogh) { this.eng.scene.remove(this.ogh.g); this.ogh.g.traverse((m) => { if (m.isLine && m.geometry) m.geometry.dispose(); }); this.ogh = null; } };
 function confirmLite(msg) { try { return window.confirm(msg); } catch (e) { return true; } }

@@ -133,7 +133,9 @@ export class World {
   // y (seit v0.12): Höhe des abfragenden Punkts – wer unter einer Brücke fährt, bekommt das Gelände, nicht die Brücke
   // Mehrere Straßen übereinander: die höchste Fahrbahn, die nicht über dem abfragenden Punkt liegt
   ground(x, z, out, y) {
-    const o = out || {}, th = this.terrain.heightAt(x, z); let r = null;
+    const o = out || {};
+    if (this.objs && this.objs.hl.length) { const b = this.objs.boden(x, z); if (b != null && (y == null || y > b - 1.6)) { o.h = b; o.n = (this.nH || (this.nH = new THREE.Vector3())).set(0, 1, 0); o.mu = 1.35; o.rr = 0.013; o.kind = "halle"; return o; } }   /* Boden im Spieler-Hangar (v0.43) */
+    const th = this.terrain.heightAt(x, z); let r = null;
     for (const rd of this.roads) {
       if (rd.S.length < 2) continue; const q = rd.query(x, z); if (!q || q.h <= th - 0.6) continue;
       if (y != null && y < q.h - 1.6) continue;   // Fahrbahn liegt deutlich über dem Punkt (Brücke darüber)
@@ -213,11 +215,12 @@ export class World {
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const d = dist(ox + i * c, oz + j * c), w = d <= 0 ? 1 : d >= M ? 0 : 1 - smooth(d / M); if (w > 0) Q.h[j * Q.n + i] = lerp(Q.h[j * Q.n + i], H, w); }
     });
     this.roads.forEach((r) => { const TY = r.typ && TYPEN[r.typ]; if (!TY || !TY.mark) return; r.pts.forEach((p) => { if (dist(p.x, p.z) < 40) p.y = H + 0.15; }); });
+    this.objs.hl.forEach((o) => { if (inPoly(P, o.e.x, o.e.z)) { o.e.y = H + 0.15; this.objs.place(o); } });
     this.roadChanged(); this.bauten.dirty = true;
   }
   rebuildAll() { this.veg.proc.reset(); this.zonePatches(); this.buildRoads(); this.roadSig(); this.terrain.recalc(); this.terrain.rebuild(); this.veg.refresh(true); this.setEnv(); this.bauten.dirty = true; }   /* v0.30.2: Pflanzen-Suchgitter hängt nicht am Gelände, kein Neuaufbau mehr (veg.fromJSON baut es) */
   update(dt) { this.ledT = (this.ledT || 0) + dt; ledTick(this.ledT); this.water.tick(dt, this.engine.camera.position); if (this.terrain.update) { const f = this.focus || this.engine.camera.position; this.terrain.update(f.x, f.z, this.env.view || 16000, !!this.allTiles, 6); }   /* Kachel-Netze nach Kamera (v0.20) */
-    this.veg.update(dt, this.env.wind / 100, this.env.windDir); { const v = this.sichtEd || (this.env.view || 16000) + 2500; this.veg.sichtB = v; this.bauten.sicht = v; } this.veg.cull(this.engine.camera.position); this.houses.forEach((h) => h.update(dt, this.sensor)); this.bauten.update(); this.objs.lod(this.engine.camera.position); }
+    this.veg.update(dt, this.env.wind / 100, this.env.windDir); { const v = this.sichtEd || (this.env.view || 16000) + 2500; this.veg.sichtB = v; this.bauten.sicht = v; } this.veg.cull(this.engine.camera.position); this.houses.forEach((h) => h.update(dt, this.sensor)); this.bauten.update(); this.objs.bewegt = this.objs.hl.length ? this.objs.tick(dt, this.engine.camera.position) : false; this.objs.lod(this.engine.camera.position); }
   // road = Hauptstrecke (für ältere Versionen), roads = alle Straßen
   toJSON() { const rs = this.roads.filter((r) => r.pts.length > 1); return { v: 1, std: this.std || undefined, name: this.name, env: this.env, terrain: this.tiled ? undefined : this.terrain.toJSON(), welt: this.tiled ? this.terrain.toJSON() : undefined, road: this.road.toJSON(), roads: rs.map((r) => r.toJSON()), veg: this.veg.toJSON(), objs: this.objs.toJSON(), houses: this.houses.map((h) => houseOut(h.e)), bauten: this.bauten.count() ? this.bauten.toJSON() : undefined, airports: this.airports.length ? this.airports.map(airportOut) : undefined, stadt: this.stadt.isEmpty() ? undefined : this.stadt.toJSON(), race: raceOut(this.race) }; }
   /* opt.keepVeg (v0.30.2, Rückgängig): von Hand gesetzte Pflanzen sind dieselben wie jetzt – nicht neu laden */

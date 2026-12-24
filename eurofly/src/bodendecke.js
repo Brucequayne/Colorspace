@@ -22,7 +22,7 @@ const NC = 32;   /* Büschel je Kachel-Kante */
 const QUAL = [{ s0: 1.6, n: 50, st: 5 }, { s0: 1.15, n: 74, st: 6 }, { s0: 0.85, n: 104, st: 6 }];
 /* v0.41: Zwischen diesen Entfernungen (m) laufen die Büschel aus, dahinter malt der Boden das Muster selbst (deckmuster.js). Weiter weg wären es 20 bis 50 m breite, fast flache Dreiecke,
    die sich alle gegenseitig durchschneiden: Mit jeder kleinen Bewegung liegt ein anderes vorn, das war das Flackern zwischen 2 und 7 km */
-const AUS = [900, 1700];
+const AUS = 1700, AUS_A = 0.6;   /* v0.43: Ende einstellbar im Style Editor (pre.bueW), Beginn des Auslaufens = 60 % davon, stufenlos über alle Stufen */
 /* Bodenarten mit Decke: Höhe (Faktor), Farbstreuung */
 const ART = { 0: { h: 1, v: 0.12 }, 1: { h: 0.9, v: 0.11 }, 2: { h: 1.6, v: 0.15 }, 8: { h: 1.5, v: 0.15 } };
 const STEIL = 0.8;
@@ -32,6 +32,7 @@ function mix(a, b, c) { let h = Math.imul(a, 0x9E3779B1) ^ Math.imul(b, 0x85EBCA
 export class Bodendecke {
   constructor(veg) {
     this.veg = veg; this.group = new THREE.Group(); this.group.name = "bodendecke"; statisch(this.group); veg.group.add(this.group); this.cells = new Map(); this.todo = []; this.key = ""; this.sp = []; this.q = 2; this.flaechen = null;
+    this.uA = { value: new THREE.Vector2(AUS * AUS_A, AUS) };
     this.uL = [];   /* Grenzen je Stufe (gemeinsame Uniforms) */
     /* Büschel: 3-seitige Pyramide, Spitze etwas versetzt. Grundkreis 1, Höhe 1 */
     const E = [0, 1, 2].map((i) => { const a = i * Math.PI * 2 / 3; return [Math.cos(a), 0, Math.sin(a)]; }), S = [0.14, 1, -0.1], p = []; for (let i = 0; i < 3; i++) p.push(...E[(i + 1) % 3], ...E[i], ...S);
@@ -41,11 +42,11 @@ export class Bodendecke {
   mat(i) {
     if (this.mats[i]) return this.mats[i]; const m = new THREE.MeshLambertMaterial({ flatShading: true }), U = this.uL[i] || (this.uL[i] = { value: new THREE.Vector4() });
     m.onBeforeCompile = (sh) => {
-      sh.uniforms.uDe = U; Object.keys(FS_U).forEach((k) => { sh.uniforms[k] = FS_U[k]; });
+      sh.uniforms.uDe = U; sh.uniforms.uDa = this.uA; Object.keys(FS_U).forEach((k) => { sh.uniforms[k] = FS_U[k]; });
       /* uDe: Beginn der Stufe (< 0 = erste), Ende, Büschel-Abstand, letzte Stufe (Anteil von „Ende“, bei dem alles versunken ist, sonst 0). aO: Ort + Breite, aN: Hang + Höhe + Drehung, aG: Hang der nächsten Stufe, aF: Farbe + „gibt es auch in der nächsten Stufe“ */
-      sh.vertexShader = "attribute vec4 aO; attribute vec4 aN; attribute vec2 aG; attribute vec4 aF; uniform vec4 uDe; varying vec3 vDC; varying vec3 vDN; varying float vDM;\n" + sh.vertexShader.replace("#include <begin_vertex>", `
+      sh.vertexShader = "attribute vec4 aO; attribute vec4 aN; attribute vec2 aG; attribute vec4 aF; uniform vec4 uDe; uniform vec2 uDa; varying vec3 vDC; varying vec3 vDN; varying float vDM;\n" + sh.vertexShader.replace("#include <begin_vertex>", `
         vec3 deO = (modelMatrix * vec4(aO.xyz, 1.0)).xyz; float deD = distance(cameraPosition, deO), deT = clamp(deD / uDe.y * 2.0 - 1.0, 0.0, 1.0), deW = uDe.z * (1.0 + deT);
-        float deK = uDe.w > 0.0 ? 1.0 - smoothstep(uDe.w * 0.53, uDe.w, deD / uDe.y) : aF.a > 0.5 ? 1.0 : 1.0 - smoothstep(0.62, 0.96, deD / uDe.y); if (deD < uDe.x || deD > uDe.y + 0.05 || aN.z <= 0.0) deK = 0.0;
+        float deK = uDe.w > 0.0 ? 1.0 : aF.a > 0.5 ? 1.0 : 1.0 - smoothstep(0.62, 0.96, deD / uDe.y); deK *= 1.0 - smoothstep(uDa.x, uDa.y, deD); if (deD < uDe.x || deD > uDe.y + 0.05 || aN.z <= 0.0) deK = 0.0;
         float deC = cos(aN.w), deS = sin(aN.w), deB = deW * aO.w; vec2 deG = mix(aN.xy, aG, deT); vec3 transformed = position; transformed.xz = mat2(deC, -deS, deS, deC) * transformed.xz * deB;
         transformed.y = position.y * aN.z * min(deW * 0.4, 0.55 + 0.085 * deW) * deK + dot(transformed.xz, deG) - (0.05 + deB * 0.05) - (1.0 - deK) * (0.2 + 0.25 * deB); transformed += aO.xyz; if (deK < 0.002) transformed = aO.xyz;
         vDC = aF.rgb * aF.rgb * (0.93 + 0.14 * position.y); vDN = normalize(normalMatrix * vec3(-deG.x, 1.0, -deG.y)); vDM = 0.62 + 0.3 * smoothstep(350.0, 1300.0, deD);`)
@@ -77,13 +78,13 @@ export class Bodendecke {
     const V = this.veg, W = V.world, T = W.terrain; if (!V.limit || !T) { if (this.cells.size) this.reset(); DECK_U.uDk.value.set(0, 0, 0, 0); return; }
     const q = (V.q || 1) >= 1 ? 2 : V.q >= 0.6 ? 1 : 0; if (q !== this.q) { this.q = q; this.reset(); }
     const Q = QUAL[q], hs = T.size / 2, gy = T.heightAt(clamp(cam.x, -hs, hs), clamp(cam.z, -hs, hs)), alt = Math.max(0, cam.y - gy), top = this.stufe(Q.st - 1); this.alt = alt;
-    for (let i = 0; i < Q.st; i++) { const S = this.stufe(i); this.mat(i); this.uL[i].value.set(i ? S.R / 2 : -1, S.R, S.s, i === Q.st - 1 ? Math.min(0.99, AUS[1] / S.R) : 0); }
-    { const e = Math.min(top.R * 0.99, AUS[1]); DECK_U.uDk.value.set(1, e * AUS[0] / AUS[1], e * 0.97, 11); }
-    const key = Math.round(cam.x / 12) + "," + Math.round(cam.z / 12) + "," + Math.round(alt / 12) + "," + q;
+    for (let i = 0; i < Q.st; i++) { const S = this.stufe(i); this.mat(i); this.uL[i].value.set(i ? S.R / 2 : -1, S.R, S.s, i === Q.st - 1 ? 1 : 0); } const ende = Math.min(top.R * 0.99, V.bueW || AUS); this.uA.value.set(ende * AUS_A, ende);
+    DECK_U.uDk.value.set(1, ende * 0.53, ende * 0.97, 11);
+    const key = Math.round(cam.x / 12) + "," + Math.round(cam.z / 12) + "," + Math.round(alt / 12) + "," + q + "," + ende;
     if (key !== this.key) {
       this.key = key; this.todo = []; const f = this.vor || (this.vor = new THREE.Vector3()); if (this.lc) f.set(cam.x - this.lc.x, 0, cam.z - this.lc.z); this.lc = { x: cam.x, z: cam.z }; if (f.lengthSq() > 0) f.normalize();
       for (let i = 0; i < Q.st; i++) {
-        const S = this.stufe(i), rs = 14 + S.R * 0.1, R2 = Math.pow(S.R + rs, 2) - alt * alt; if (R2 <= 0) continue; const R = Math.sqrt(R2), inn = i ? S.R * 0.5 - rs : -1, h = S.CS / 2;   /* rs: Vorrat, damit Kacheln fertig sind, bevor sie gebraucht werden */
+        const S = this.stufe(i), rs = 14 + S.R * 0.1, R2 = Math.pow(Math.min(S.R, ende) + rs, 2) - alt * alt; if (R2 <= 0 || (i && S.R * 0.5 > ende)) continue; const R = Math.sqrt(R2), inn = i ? S.R * 0.5 - rs : -1, h = S.CS / 2;   /* rs: Vorrat, damit Kacheln fertig sind, bevor sie gebraucht werden */
         for (let a = Math.floor((cam.x - R) / S.CS); a <= Math.floor((cam.x + R) / S.CS); a++) for (let b = Math.floor((cam.z - R) / S.CS); b <= Math.floor((cam.z + R) / S.CS); b++) {
           const x = (a + 0.5) * S.CS, z = (b + 0.5) * S.CS; if (Math.abs(x) > hs + h || Math.abs(z) > hs + h) continue; const dx = Math.max(0, Math.abs(x - cam.x) - h), dz = Math.max(0, Math.abs(z - cam.z) - h); if (dx * dx + dz * dz > R2) continue;
           const wm = Math.hypot(Math.abs(x - cam.x) + h, Math.abs(z - cam.z) + h, alt); if (wm < inn) continue;
@@ -95,7 +96,7 @@ export class Bodendecke {
     }
     const t0 = performance.now(); let n = 0; while (this.todo.length && (n === 0 || performance.now() - t0 < ms)) { const j = this.todo.shift(); if (!this.cells.has(j.k)) { this.bau(j); n++; } }
     /* Kacheln außerhalb des Bereichs ihrer Stufe nicht zeichnen */
-    this.cells.forEach((c) => { if (!c.m) return; const S = c.S, dx = Math.abs(c.x - cam.x), dz = Math.abs(c.z - cam.z), al = Math.max(0, cam.y - c.y1), nah = Math.hypot(Math.max(0, dx - c.h), Math.max(0, dz - c.h), al), weit = Math.hypot(dx + c.h, dz + c.h, cam.y - c.y0); c.m.visible = nah < S.R + 1 && (c.i === 0 || weit > S.R * 0.5 - 1); });
+    this.cells.forEach((c) => { if (!c.m) return; const S = c.S, dx = Math.abs(c.x - cam.x), dz = Math.abs(c.z - cam.z), al = Math.max(0, cam.y - c.y1), nah = Math.hypot(Math.max(0, dx - c.h), Math.max(0, dz - c.h), al), weit = Math.hypot(dx + c.h, dz + c.h, cam.y - c.y0); c.m.visible = nah < Math.min(S.R, ende) + 1 && (c.i === 0 || weit > S.R * 0.5 - 1); });
   }
   bau(j) {
     const V = this.veg, W = V.world, T0 = W.terrain, S = this.stufe(j.i), s = S.s, s2 = s * 2, s0 = QUAL[this.q].s0, letzte = j.i === QUAL[this.q].st - 1, CS = S.CS, x0 = j.a * CS, z0 = j.b * CS, cx = x0 + CS / 2, cz = z0 + CS / 2, wy = T0.waterU.value;

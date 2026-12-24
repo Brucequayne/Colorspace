@@ -809,8 +809,8 @@ export class Zerstoerung {
     const h = "<h2>" + tit + "</h2><p>" + (fertig ? t("scEvacDone") : t("scEvac")) + (s.tot === 0 && fertig ? " · " + t("scRepSub2") : "") + '</p><div class="ef-bgrid">' +
       row(t("scPax"), zf(s.n) + " <small>(" + zf(this.nPax) + " + " + zf(this.nCrew) + ")</small>") + row(t("scDead"), zf(s.tot), s.tot ? "ef-bred" : "") + row(t("scSevere"), zf(s.schw), s.schw ? "ef-bamb" : "") + row(t("scLight"), zf(s.leicht)) + row(t("scUnhurt"), zf(s.ok)) + row(t("scOut"), zf(s.raus) + " / " + zf(s.n - s.tot)) +
       row(t("scMaxG"), this.gPeak.toFixed(1).replace(".", PR.lang === "en" ? "." : ",") + " g") + row(t("scHull"), hull) + row(t("scFire"), this.kab ? t("scFireCab") : this.feuerJe ? t("scFireYes") : t("scFireNo"), this.kab ? "ef-bred" : "") + (this.wp.beruehrt ? row(t("wsRow"), this.wp.text(), this.wp.sinkt ? "ef-bred" : "") : "") +
-      "</div><p>" + t("scLost") + ": " + (weg.length ? weg.map((X) => this.nameVon(X)).join(", ") : t("scNone")) + '</p><div class="ef-bbtn"><button data-fp="restart" class="ef-pri">' + t("fRestart") + ' (R)</button><button data-fp="anders">' + t("scAnders") + ' (N)</button></div>';
-    if (B.innerHTML !== h) B.innerHTML = h; if (B.hidden) B.hidden = false;
+      "</div><p>" + t("scLost") + ": " + (weg.length ? weg.map((X) => this.nameVon(X)).join(", ") : t("scNone")) + '</p><div class="ef-bbtn">' + (F.karriere ? '<button data-fp="kweiter" class="ef-pri">' + t("kfEnd") + '</button><span data-kend class="ef-dim"></span></div>' : '<button data-fp="restart" class="ef-pri">' + t("fRestart") + ' (R)</button><button data-fp="anders">' + t("scAnders") + ' (N)</button></div>');
+    if (this._bh !== h) { this._bh = h; B.innerHTML = h; } if (B.hidden) B.hidden = false;
   }
   // ================= Fenster „Schaden“ =================
   panel(neu) {

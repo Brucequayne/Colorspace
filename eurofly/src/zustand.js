@@ -27,7 +27,8 @@ export const TW_LEER = 0.0001, TW_95 = 0.0003;   /* % pro Sekunde: Leerlauf, 95 
 export const TW_HEISS = 0.2, HEISS_T = 30, HEISS_P = 0.95;   /* ab 30 s über 95 % N1: 0,2 % pro Sekunde (v0.27, vorher 1 %) */
 /* Federung: Sinkrate beim Aufsetzen (m/s) → Schaden (%). Schmiegt sich linear zwischen den Punkten an; über 7 m/s bleibt es bei 50 %. */
 export const SINK_CRASH = 10;   /* m/s: ab dieser Sinkrate hält kein Fahrwerk mehr (Absturz) */
-export const SINK_TAB = [[0, 1], [0.8, 1], [2, 5], [3.5, 15], [5, 30], [7, 50]];
+export const FEDER_K = 0.25;   /* v0.43: die Federn verlieren beim Aufsetzen nur noch ein Viertel von früher */
+export const SINK_TAB = [[0, 1], [0.8, 1], [2, 5], [3.5, 15], [5, 30], [7, 50]].map((q) => [q[0], q[1] * FEDER_K]);
 export function federSchaden(sink) {
   const T = SINK_TAB; if (sink <= T[0][0]) return T[0][1];
   for (let i = 1; i < T.length; i++) if (sink <= T[i][0]) return lerp(T[i - 1][1], T[i][1], (sink - T[i - 1][0]) / (T[i][0] - T[i - 1][0]));
@@ -54,11 +55,12 @@ export function triebwerkNamen(xs) {
 const r2 = (v) => Math.round(v * 100) / 100;
 
 export class Zustand {
-  constructor(name, namen) {
-    this.name = name || "?"; this.namen = namen; const n = namen.length;
+  /* quelle (v0.43): { get(), set(o) } – in der Karriere gehört der Zustand zum einzelnen Flugzeug im Spielstand, nicht zum Namen */
+  constructor(name, namen, quelle) {
+    this.quelle = quelle || null; this.name = name || "?"; this.namen = namen; const n = namen.length;
     this.fed = 100; this.reif = 100; this.brem = 100; this.tw = new Array(n).fill(100); this.heiss = new Array(n).fill(0);
     this.letzte = null; this.dirty = false; this.saveT = 0; this.tl = {};
-    let s = null; try { s = (store.get(KEYS.zustand, {}) || {})[this.name]; } catch (e) { s = null; }
+    let s = null; try { s = this.quelle ? this.quelle.get() : (store.get(KEYS.zustand, {}) || {})[this.name]; } catch (e) { s = null; }
     if (s && Array.isArray(s.tw) && s.tw.length === n) { this.fed = clamp(+s.fed, 0, 100); this.reif = clamp(+s.reif, 0, 100); this.brem = clamp(+s.brem, 0, 100); this.tw = s.tw.map((v) => clamp(+v, 0, 100)); }
     if (s && s.tl && typeof s.tl === "object") Object.keys(s.tl).slice(0, 200).forEach((k) => { const q = s.tl[k]; if (Array.isArray(q) && isFinite(q[0])) this.tl[k] = { v: clamp(+q[0], 0, 100), f: q[1] == null || !isFinite(q[1]) ? null : clamp(+q[1], 0, 1) }; });
     if (![this.fed, this.reif, this.brem].every(isFinite)) { this.fed = this.reif = this.brem = 100; this.tw.fill(100); }
@@ -67,7 +69,7 @@ export class Zustand {
   speichern(jetzt) {
     if (!jetzt) { if (!this.dirty) return; }
     this.dirty = false;
-    try { const all = store.get(KEYS.zustand, {}) || {}, tl = {}; Object.keys(this.tl).forEach((k) => { const q = this.tl[k]; if (q.v < 100 || q.f != null) tl[k] = q.f != null ? [r2(q.v), q.f] : [r2(q.v)]; }); all[this.name] = { tl: tl, fed: r2(this.fed), reif: r2(this.reif), brem: r2(this.brem), tw: this.tw.map((v) => Math.round(v * 10000) / 10000) }; store.set(KEYS.zustand, all); } catch (e) {}
+    try { const Q = this.quelle, all = Q ? {} : store.get(KEYS.zustand, {}) || {}, tl = {}; Object.keys(this.tl).forEach((k) => { const q = this.tl[k]; if (q.v < 100 || q.f != null) tl[k] = q.f != null ? [r2(q.v), q.f] : [r2(q.v)]; }); all[this.name] = { tl: tl, fed: r2(this.fed), reif: r2(this.reif), brem: r2(this.brem), tw: this.tw.map((v) => Math.round(v * 10000) / 10000) }; if (Q) Q.set(all[this.name]); else store.set(KEYS.zustand, all); } catch (e) {}
   }
   // Landung: Sinkrate (m/s), Bodentempo (m/s), Quergeschwindigkeit (m/s), Referenztempo (m/s). Gibt { f, r, absturz } zurück.
   landung(sink, speed, lat, vref) {

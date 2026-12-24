@@ -11,6 +11,7 @@ import { SPIELAUTOS, lackiert, spielAuto } from "ef/spielautos.js";
 import { carAusModell } from "ef/carmesh.js";
 import { normCar, mountOf } from "ef/car.js";
 import { glbFertig, LOD_NAH, LOD_AUS } from "ef/bauten.js";
+import { eintrag, HG_LISTE, istHalle, halleVon, boden, belegt as halleBelegt, schadenKaesten, tick as halleTick, welt as halleWelt } from "ef/hangar.js";   /* Spieler-Hangars (v0.43) */
 
 const MAT = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 const LIGHT = new THREE.MeshBasicMaterial({ color: 0xFFE6A8 });   // Leuchtfläche (unbeleuchtet hell)
@@ -208,21 +209,29 @@ export const objName = (k) => (OBJEKTE[k] ? tl(OBJEKTE[k].n) : k);
 // Zusatzfelder eines Objekts für den Export (Platzhalter, Kamera – seit v0.17.1)
 function extraOut(e) { const A = OBJEKTE[e.k], o = {}; if (A && A.extra) A.extra.forEach((k) => { if (e[k] != null && e[k] !== "") o[k] = typeof e[k] === "number" ? Math.round(e[k] * 1000) / 1000 : e[k]; }); return o; }
 export class Objekte {
-  constructor(world) { this.world = world; this.group = new THREE.Group(); this.list = []; this.helfer = false; this.edOnly = true; }
+  constructor(world) { this.world = world; this.group = new THREE.Group(); this.list = []; this.hl = [];   /* hl = Spieler-Hangars (v0.43) */ this.helfer = false; this.edOnly = true; }
   // Szenen-Helfer (seit v0.17.1): nur im Map-Editor sichtbar; in der Kamera-Vorschau nur das Vorschau-Auto (ohne Fläche, Pfeil, Kamera)
   zeigeHelfer(v, edOnly) { this.helfer = !!v; if (edOnly != null) this.edOnly = !!edOnly; this.list.forEach((o) => this.helferSicht(o)); }
   helferSicht(o) { const A = OBJEKTE[o.e.k]; if (!A || !A.helper) return; o.root.visible = this.helfer; o.root.traverse((m) => { if (m.userData.nurEditor) m.visible = this.edOnly; }); }
   // Objekt in die Welt setzen (e = Map-Eintrag), gibt { e, root } zurück
   add(e) {
     const A = OBJEKTE[e.k]; if (!A) return null;
-    const o = { e: e, root: A.build(e, this.world) }; this.place(o); this.group.add(o.root); this.list.push(o); this.helferSicht(o); return o;
+    const o = { e: e, root: A.build(e, this.world) }; this.place(o); this.group.add(o.root); this.list.push(o); if (A.sh) this.hl.push(o); this.helferSicht(o); return o;
   }
   // Box (v0.13): verknüpfte Boxengasse nachführen; dirty → die Welt muss Straßen und Gelände neu rechnen
   sync(o) { const A = OBJEKTE[o.e.k]; if (A && A.sync && A.sync(o, this.world)) this.world.boxDirty = true; }
   carve(x, z) { let best = null; for (const o of this.list) { const A = OBJEKTE[o.e.k]; if (!A || !A.carve) continue; const c = A.carve(o.e, x, z); if (c && (!best || c.w > best.w)) best = c; } return best; }
   place(o) { this.sync(o); const e = o.e; o.root.position.set(e.x, e.y, e.z); o.root.rotation.order = "YXZ"; o.root.rotation.set(-(e.p || 0) * Math.PI / 180, (e.a || 0) * Math.PI / 180, 0); o.root.updateMatrixWorld(true); }   /* p = Neigung nach vorne oben (Rampe im Autohaus) */
+  // ---------- Spieler-Hangars (v0.43) ----------
+  boden(x, z) { for (const o of this.hl) { const h = boden(o.e, x, z); if (h != null) return h; } return null; }
+  tick(dt, cam) { let b = false; for (const o of this.hl) { if (halleTick(o, dt, cam)) b = true; } return b; }
+  /* andere Größe am selben Tor (Karriere-Ausbau): nur zur Laufzeit, die Map bleibt wie gebaut */
+  halleGroesse(o, k) {
+    const alt = halleVon(o.e).k; if (alt === k) return false; o.e._gr = k; o.e._ks = null; const P = []; [alt, k].forEach((g) => { o.e._gr = g; const h = halleVon(o.e); [[-h.W / 2 - 14, 12], [h.W / 2 + 22, 12], [-h.W / 2 - 14, -h.D - 14], [h.W / 2 + 22, -h.D - 14]].forEach((q) => P.push(halleWelt(o.e, q[0], q[1]))); }); o.e._gr = k; this.neu(o);
+    const b = [Math.min(...P.map((p) => p.x)), Math.min(...P.map((p) => p.z)), Math.max(...P.map((p) => p.x)), Math.max(...P.map((p) => p.z))], W = this.world; if (W.terrain.recalcWorld) W.terrain.recalcWorld(b); W.veg.eraseWhere(o.e.x, o.e.z, 130, (x, z) => halleBelegt(o.e, x, z, 1)); W.veg.proc.reset(); return true;
+  }
   neu(o) { const i = this.list.indexOf(o); if (i < 0) return; this.group.remove(o.root); o.root = OBJEKTE[o.e.k].build(o.e, this.world); this.place(o); this.group.add(o.root); this.helferSicht(o); }   /* nach Änderung (z. B. Lackfarbe) neu bauen */
-  remove(o) { const i = this.list.indexOf(o); if (i < 0) return; const A0 = OBJEKTE[o.e.k]; if (A0 && A0.unsync && this.world && !this.clearing && A0.unsync(o, this.world)) this.world.boxDirty = true; this.list.splice(i, 1); this.group.remove(o.root); if (!istAuto(o.e.k) && !o.root.userData.kat) o.root.traverse((m) => { if (m.geometry) m.geometry.dispose(); }); }   /* Auto-Geometrien liegen im Zwischenspeicher von carmesh.js */
+  remove(o) { const i = this.list.indexOf(o); if (i < 0) return; const A0 = OBJEKTE[o.e.k]; if (A0 && A0.unsync && this.world && !this.clearing && A0.unsync(o, this.world)) this.world.boxDirty = true; this.list.splice(i, 1); { const h = this.hl.indexOf(o); if (h >= 0) this.hl.splice(h, 1); } this.group.remove(o.root); if (!istAuto(o.e.k) && !o.root.userData.kat && !o.root.userData.sh) o.root.traverse((m) => { if (m.geometry) m.geometry.dispose(); }); }   /* Auto-Geometrien liegen im Zwischenspeicher von carmesh.js */
   clear() { this.clearing = true; this.list.slice().forEach((o) => this.remove(o)); this.clearing = false; }
   at(x, z, r) { let best = null, bd = r || 1; for (const o of this.list) { const A = OBJEKTE[o.e.k]; if (A && A.hit && A.hit(o.e, x, z) && bd > 0.5) { bd = 0.5; best = o; continue; } const d = Math.hypot(o.e.x - x, o.e.z - z); if (d < bd) { bd = d; best = o; } } return best; }
   // Kollision: Kreise (x, z, Radius) in der Nähe
@@ -250,6 +259,7 @@ export class Objekte {
   // LOD: bis LOD_NAH (6000 m) das echte Modell (wird erst dann geladen), bis LOD_AUS (16000 m) ein einfarbiger Quader in Größe und Hauptfarbe, darüber nichts.
   lod(cam) {
     GLOW.uniforms.uTime.value = HOLO.uniforms.uTime.value = performance.now() / 1000;
+    for (const o of this.hl) o.root.visible = Math.hypot(cam.x - o.e.x, cam.z - o.e.z) < 9000;
     for (const o of this.list) {
       const K = o.root.userData.kat; if (!K) continue;
       const d = Math.hypot(cam.x - o.e.x, cam.y - o.e.y, cam.z - o.e.z), prev = K.st == null ? 1 : K.st; let st = prev;
@@ -267,6 +277,7 @@ export class Objekte {
   }
   // Auswahl: Ränder leuchten leicht (Fresnel-Überzug über dem Modell und über dem Fern-Quader)
   glow(o, an) {
+    if (o.root.userData.sh) { const S = o.root.userData.sh; if (S.gl) { o.root.remove(S.gl); S.gl = null; } if (an) { S.gl = new THREE.Mesh(OBJEKTE[o.e.k]._m.teile[0].geo, GLOW); S.gl.renderOrder = 5; o.root.add(S.gl); } return; }
     const K = o.root.userData.kat; if (!K) return;
     K.glow = !!an;
     [K.gd, K.gc].forEach((q) => { if (q && q.parent) q.parent.remove(q); }); K.gd = K.gc = null;
@@ -276,10 +287,11 @@ export class Objekte {
   }
   // Steht (x, z) in einem Katalog-Objekt? (Flugzeug, Pflanzen) y = null → nur Grundriss
   /* Objekte im Umkreis r (v0.40): Vorauswahl für viele belegt()-Abfragen an einer Stelle */
-  nahe(x, z, r) { return this.list.filter((o) => { const A = OBJEKTE[o.e.k]; return A && A.kat && Math.abs(o.e.x - x) < A.rad + r && Math.abs(o.e.z - z) < A.rad + r; }); }
+  nahe(x, z, r) { return this.list.filter((o) => { const A = OBJEKTE[o.e.k]; return A && (A.kat || A.sh) && Math.abs(o.e.x - x) < (A.sh ? 95 : A.rad) + r && Math.abs(o.e.z - z) < (A.sh ? 95 : A.rad) + r; }); }
   belegt(x, z, rand, y, liste) {
     for (const o of liste || this.list) {
-      const A = OBJEKTE[o.e.k]; if (!A || !A.kat) continue; const e = o.e, g = (rand || 0);
+      const A = OBJEKTE[o.e.k]; if (A && A.sh) { if (halleBelegt(o.e, x, z, rand || 0, y)) return true; continue; }
+      if (!A || !A.kat) continue; const e = o.e, g = (rand || 0);
       if (Math.abs(e.x - x) > A.rad + g || Math.abs(e.z - z) > A.rad + g) continue;
       const a = (e.a || 0) * DEGR, dx = x - e.x, dz = z - e.z, lx = dx * Math.cos(a) - dz * Math.sin(a), lz = dx * Math.sin(a) + dz * Math.cos(a), b = A.box;
       if (lx < b[0] - g || lx > b[1] + g || lz < b[3] - g || lz > b[4] + g) continue;
@@ -294,7 +306,8 @@ export class Objekte {
   /* Kästen im Umkreis R für das Schadensmodell (v0.35); hr = Höhenraster des Modells (echte Form statt Quader) */
   kaesten(x, z, R, cb) {
     this.list.forEach((o, k) => {
-      const A = OBJEKTE[o.e.k]; if (!A || !A.kat) return; const e = o.e; if (Math.abs(e.x - x) > A.rad + R || Math.abs(e.z - z) > A.rad + R) return;
+      const A = OBJEKTE[o.e.k]; if (A && A.sh) { schadenKaesten(o.e, k, x, z, R, cb); return; }
+      if (!A || !A.kat) return; const e = o.e; if (Math.abs(e.x - x) > A.rad + R || Math.abs(e.z - z) > A.rad + R) return;
       if (!A._m) { if (A.laden) A.laden(); return; }
       const a = (e.a || 0) * DEGR, b = A.box, hr = A._hr || (A._hr = hoehenRaster(A));
       cb({ id: "o" + k, x: e.x, z: e.z, c: Math.cos(a), s: Math.sin(a), u0: b[0], u1: b[1], v0: b[3], v1: b[4], y0: e.y - 2, y1: e.y + b[2], hr: hr, yb: e.y });
@@ -333,6 +346,8 @@ function hoehenRaster(A) {
 }
 // Je Objekt: box = [x min, x max, Höhe, z min, z max] (m, Boden bei y = 0, vorne = +z), farbe = häufigste Farbe (Fern-Quader). Beides aus der .glb berechnet.
 Object.keys(OBJEKTE).forEach((k) => { OBJEKTE[k].alt = true; });
+HG_LISTE.forEach((k) => { OBJEKTE["sh_" + k] = eintrag(k); });   /* Spieler-Hangars: eigener Reiter „Spieler“ im Map-Editor (v0.43) */
+export { istHalle };
 const KUB = new THREE.BoxGeometry(1, 1, 1);
 const SHADER_V = "varying vec3 vN; varying vec3 vV; varying vec3 vW; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); vW = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * mv; }";
 /* Auswahl-Leuchten: Fresnel, additiv, leicht pulsierend */

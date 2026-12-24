@@ -1,0 +1,167 @@
+// ===== karriereflug.js · Karriere im laufenden Flug (seit v0.43) =====
+// Verbindet flight.js mit den Regeln aus karriere.js: Startplatz und Zustand des eigenen Flugzeugs, Aufträge (parken, laden, fliegen, abliefern),
+// Bewertung der Passagiere, Flugstunden, Kontostand oben rechts, Auftragskarte unten links, Absturz-Abrechnung, laufendes Speichern.
+import * as THREE from "three";
+import { t, addTexts, L2, tl, fmt, clamp, el, esc, DEG } from "ef/core.js";
+import { airportAt } from "ef/airport.js";
+import { HG, HG_LISTE, halleVon, welt, plaetze, schild } from "ef/hangar.js";
+import { Laptop } from "ef/laptop.js";
+import * as K from "ef/karriere.js";
+
+addTexts({
+  kfAuf: L2("📋 Aufträge", "📋 Contracts"), kfNone: L2("Kein Auftrag. I öffnet die Auftragsliste.", "No contract. Press I for the list."),
+  kfPax: L2("{n} Passagiere", "{n} passengers"), kfT: L2("{n} t Fracht", "{n} t cargo"), kfToA: L2("Zu {a} fliegen und auf einem Parkplatz parken ({d} km)", "Fly to {a} and park on a stand ({d} km)"), kfToB: L2("Zu {b} fliegen und auf einem Parkplatz parken ({d} km)", "Fly to {b} and park on a stand ({d} km)"),
+  kfTaxi: L2("Du bist an {a}. Roll auf einen freien Parkplatz (oder vor einen Hangar) und zieh die Parkbremse (P).", "You are at {a}. Taxi to a stand (or in front of a hangar) and set the parking brake (P)."), kfBrake: L2("Parkbremse ziehen (P) und Schub auf Leerlauf.", "Set the parking brake (P) and idle the thrust."),
+  kfLoadP: L2("Einsteigen lassen", "Start boarding"), kfLoadF: L2("Fracht laden", "Load cargo"), kfUnP: L2("Aussteigen lassen", "Let passengers off"), kfUnF: L2("Fracht entladen", "Unload cargo"),
+  kfIngP: L2("Einsteigen … {n} von {m}", "Boarding … {n} of {m}"), kfIngF: L2("Laden … {n} von {m} t", "Loading … {n} of {m} t"), kfOutP: L2("Aussteigen … noch {n}", "Disembarking … {n} left"), kfOutF: L2("Entladen … noch {n} t", "Unloading … {n} t left"),
+  kfBei: L2("Beiladung (Kleinfracht im Laderaum)", "Belly cargo (extra freight in the hold)"), kfBeiV: L2("{v} von {m} kg · +{e}", "{v} of {m} kg · +{e}"), kfBeiNo: L2("Hier gibt es gerade keine Beiladung oder kein Platz mehr.", "No belly cargo available here right now, or no space left."),
+  kfRat: L2("Passagiere", "Passengers"), kfRatF: L2("Ladung", "Cargo"), kfRuhe0: L2("fühlen sich wohl", "feel comfortable"), kfRuhe1: L2("werden unruhig", "are getting uneasy"), kfRuhe2: L2("haben Angst", "are scared"), kfRF0: L2("liegt fest", "secure"), kfRF1: L2("verrutscht", "shifting"),
+  kfDone: L2("Auftrag erledigt: {e}", "Contract complete: {e}"), kfDone2: L2("Bewertung {r} % · Reputation {p}", "Rating {r} % · reputation {p}"), kfMieteAb: L2("Miete abgezogen", "rental fee deducted"),
+  kfHub: L2("Nur an deinem HUB", "Only at your HUB"), kfEnd: L2("Weiter in deinen Hangar", "Continue to your hangar"), kfEndS: L2("Abrechnung in {s} s …", "Settlement in {s} s …"), kfWrong: L2("Die Karriere passt nicht zu dieser Map: An deinem HUB steht kein Hangar. Wähle in der Karriere einen neuen HUB.", "The career doesn't match this map: there is no hangar at your HUB. Choose a new HUB in the career menu."),
+  kfSaved: L2("Gespeichert", "Saved"), kfRep: L2("Reputation", "Reputation"), kfCheck: L2("{c}-CHECK FÄLLIG", "{c} CHECK DUE")
+});
+
+const LADE_MIN = 7;
+/* Karriere betreten: Flugzeug, Platz und Figur nach Spielstand. o = { sitz: am Laptop, tab: Reiter, rein: gleich ins Flugzeug } */
+export function karriereStart(app, o) {
+  const S = K.karriere(), W = app.world; if (!S) return false; if (!K.halleAn(W, S.hub)) { app.toast(t("kfWrong"), 7000); return false; }
+  if (S.offen) { const u = S.offen; S.offen = null; K.unfall(W, u.s, u.total, u.teil, u.wo); o = { sitz: true, tab: "bericht" }; }
+  let f = K.aktiv(); if (!f) { const n = S.flz.find((q) => K.amHub(q)); if (n) { K.stellen(n); f = n; } }
+  if (f && f.ort.w === "lager") K.stellen(f); if (f && f.ort.w === "halle" && !K.imHangar(f)) f.ort = { w: "hub" }; if (f && f.ort.w === "lage" && f.ort.map !== W.name) f.ort = { w: "hub" };
+  const d = f ? K.flugDef(f) : K.typ(K.MARKT[0].id).d, m = S.auftrag; if (f && m && m.st >= 1) { if (m.art === "pax") { d.pax = m.st >= 2 ? m.n : 0; d.cargo = m.st >= 2 ? m.bei || 0 : 0; } else d.cargo = m.st >= 2 ? m.t * 1000 : 0; if (m.st === 1) m.st = 0; if (m.st === 3) m.st = 2; }
+  app.go("flight", { karriere: true, start: o || {}, leer: !f, planeDef: d, zustand: f ? { get: () => f.z, set: (z) => { f.z = Object.assign(z, { nam: f.z.nam }); } } : null }); return true;
+}
+
+export class KarriereFlug {
+  constructor(fl, opts) {
+    this.fl = fl; this.W = fl.world; this.S = K.karriere(); this.f = K.aktiv(); this.o = opts.start || {}; this.halle = K.halleAn(this.W, this.S.hub); this.stress = 0; this.ung = 0; this.saveT = 0; this.uiT = 0; this.flog = false; this.ladeP = null;
+    this.W.objs.halleGroesse(this.halle, HG_LISTE[this.S.stufe]); this.halle.e._offen = true; schild(this.halle.e, this.halle.root, this.S.firma); if (this.f) this.f.z.nam = fl.z.namen;
+    this.onHide = () => { if (document.visibilityState === "hidden") this.merken(); }; document.addEventListener("visibilitychange", this.onHide); this.onZu = () => this.merken(); window.addEventListener("pagehide", this.onZu);
+  }
+  // ---------- Platz ----------
+  /* Startplatz fürs Flugzeug: in der Halle, auf dem Parkplatz am HUB oder dort, wo es zuletzt stand */
+  platz() {
+    const f = this.f, e = this.halle.e, M = this.fl.M, cg = M.cg; if (!f) { const q = welt(e, 0, -halleVon(e).D / 2); return { x: q.x, z: q.z, hdg: (e.a || 0) * DEG }; }
+    let z0 = 1e9, z1 = -1e9; [M.body, M.wing, M.htail, M.vtail].forEach((b) => { if (b && isFinite(b.z0)) { z0 = Math.min(z0, b.z0); z1 = Math.max(z1, b.z1); } }); const o = f.ort, a = (e.a || 0) * DEG;
+    if (o.w === "lage") return { x: o.p[0], z: o.p[2], hdg: o.hdg };
+    if (o.w === "halle") { const h = halleVon(e), q = welt(e, 0, -h.D / 2 - ((z0 + z1) / 2 - cg[2])); return { x: q.x, z: q.z, hdg: a }; }
+    const F = K.info(this.W, this.S.hub), P = F && F.park.length ? F.park.slice().sort((p, q) => Math.hypot(p.end.x - e.x, p.end.z - e.z) - Math.hypot(q.end.x - e.x, q.end.z - e.z))[0] : null;
+    if (P) { const s = cg[2] - z0 + 4; return { x: P.end.x - P.u.x * s, z: P.end.z - P.u.z * s, hdg: Math.atan2(-P.u.x, -P.u.z) }; }
+    const q = welt(e, 0, cg[2] - z0 + 6); return { x: q.x, z: q.z, hdg: a };
+  }
+  /* nach dem Aufbau: Lage in der Luft wiederherstellen, Figur setzen */
+  bereit() {
+    const fl = this.fl, f = this.f, o = f && f.ort, st = this.o, e = this.halle.e, P = plaetze(halleVon(e)); this.ui(); e._licht = true;
+    if (o && o.w === "lage" && o.luft) { fl.p.set(o.p[0], o.p[1], o.p[2]); fl.q.set(o.q[0], o.q[1], o.q[2], o.q[3]); fl.v.set(o.v[0], o.v[1], o.v[2]); fl.w.set(0, 0, 0); fl.n = o.n; fl.thr = o.thr; fl.flapI = o.flapI; fl.flaps = [0, 0.25, 0.5, 0.75, 1][o.flapI]; fl.gearL = o.gear; fl.gear = o.gear; fl.air = true; fl.airT = 10; fl.camQ.copy(fl.q); fl.hebel(); this.flog = true; fl.pause(true); }
+    else if (o && o.w === "lage") { fl.handbrake = true; this.flog = false; }
+    else fl.handbrake = true;
+    const auswaerts = f && o.w === "lage"; if (st.rein && f) { fl.motorAus = false; return; }
+    if (auswaerts && !st.sitz && !st.halle) return;
+    if (!fl.leer) { fl.motorAus = true; fl.n = 0; }
+    if (st.sitz) { this.tab = st.tab; fl.fuss.setzen(this.halle); fl.fuss.lapT = 0.05; } else { const w = welt(e, P.start.x, P.start.z); fl.fuss.hin(w.x, w.z, (e.a || 0) * DEG - Math.PI / 2 + Math.PI); fl.fuss.cam.yaw = (e.a || 0) * DEG + 0.9; }
+  }
+  laptop(zu) { const b = this.tab; this.tab = null; return new Laptop(this, { ort: "laptop", zu: zu, tab: b }); }
+  /* Tablet im Flugzeug (Taste I): Aufträge, Kerosin, Flugzeug */
+  tablet() { if (this.tb) { this.tb.dispose(); return; } if (this.fl.fuss.lap || this.fl.crashed) return; this.tb = new Laptop(this, { ort: "tablet", zu: () => { this.tb = null; } }); this.fl.blockiert = this.fl.fuss.an; }
+  gewechselt() { this.uiT = 0; }
+  neuStart(o) { this.merken(); karriereStart(this.fl.app, o); }
+
+  // ---------- Speichern ----------
+  merken(ohneStore) {
+    const fl = this.fl, f = this.f; if (this.weg || this.ende) return; if (f && !fl.leer && fl.p) {
+      f.sprit = fl.fuel; fl.z.speichern(true); const F = airportAt(this.W, fl.p.x, fl.p.z), a = new THREE.Vector3(0, 0, 1).applyQuaternion(fl.q), luft = fl.air && fl.airT > 1;
+      if (f.ort.w === "lage" || luft || fl.v.length() > 0.5 || (this.p0 && this.p0.distanceTo(fl.p) > 1.5)) f.ort = { w: "lage", ap: F ? F.ap.id : null, map: this.W.name, p: fl.p.toArray().map((v) => Math.round(v * 100) / 100), hdg: Math.round(Math.atan2(a.x, a.z) * 1e4) / 1e4, luft: luft, q: luft ? fl.q.toArray() : undefined, v: luft ? fl.v.toArray() : undefined, n: fl.n, thr: Math.max(0, fl.thr), flapI: fl.flapI, gear: fl.gearL };
+    } if (!ohneStore) K.sichern();
+  }
+  /* Zustand aus dem Spielstand ins laufende Flugzeug (nach Wartung am Laptop) */
+  zustandNeu() { const z = this.fl.z, s = this.f.z; z.fed = s.fed; z.reif = s.reif; z.brem = s.brem; z.tw = s.tw.slice(); z.heiss.fill(0); Object.keys(z.tl).forEach((k) => { const q = s.tl && s.tl[k]; if (!q) { z.tl[k].v = 100; z.tl[k].f = null; } }); if (!Object.keys(s.tl || {}).length) this.fl.ul.heil(); z.speichern(true); this.fl.zsPanel(true); }
+  /* Werte des laufenden Flugs in den Spielstand (vor Anzeige und Wartung) */
+  stand() { if (this.f && !this.fl.leer) { this.fl.z.speichern(true); this.f.sprit = this.fl.fuel; } }
+  sprit() { this.fl.fuel = this.f.sprit; }
+  // ---------- Wo stehe ich? ----------
+  flughafen() { const p = this.fl.p; return airportAt(this.W, p.x, p.z); }
+  steht() { const fl = this.fl; return !fl.leer && !fl.air && !fl.crashed && fl.v.length() < 0.4; }
+  /* Flughafen, auf dessen Parkplatz das Flugzeug steht (oder im eigenen Hangar), sonst null */
+  parkt() {
+    const fl = this.fl; if (!this.steht()) return null; const F = this.flughafen(); if (!F) return null; const N = fl.atc.nose(), P = [N, fl.p];
+    if (F.park.some((p) => P.some((q) => { const x = q.x - p.end.x, z = q.z - p.end.z, along = x * p.u.x + z * p.u.z, lat = x * -p.u.z + z * p.u.x; return along > -Math.max(60, p.road.len + 5) && along < 10 && Math.abs(lat) < p.w / 2 + 4; }))) return F;
+    return this.W.objs.hl.some((o) => { const h = halleVon(o.e), q = fl.p, a = (o.e.a || 0) * DEG, dx = q.x - o.e.x, dz = q.z - o.e.z, lx = dx * Math.cos(a) - dz * Math.sin(a), lz = dx * Math.sin(a) + dz * Math.cos(a); return Math.abs(lx) < h.W / 2 && lz < h.stub + 10 && lz > -h.D; }) ? F : null;
+  }
+  /* Preisfaktor für Reparaturen hier: 1 = eigener Hangar und das Flugzeug passt hinein, sonst 1,25; null = hier gibt es keinen Hangar */
+  werkstatt() { const F = this.steht() ? this.flughafen() : null; if (!this.f || this.f.miete || !F || !K.halleAn(this.W, F.ap.id)) return null; return F.ap.id === this.S.hub && K.imHangar(this.f) ? 1 : 1 + K.ECO.fremd; }
+
+  // ---------- Oberfläche ----------
+  ui() {
+    const R = this.fl.root; R.classList.add("ef-karr"); this.g = el("div", "ef-geld", '<div><small></small><b></b></div><i title="' + t("kfRep") + '"></i>'); R.appendChild(this.g); this.g.querySelector("small").textContent = this.S.firma; this.zeig = this.S.geld;
+    this.k = el("div", "ef-auftrag"); R.appendChild(this.k); this.kb = el("button", "ef-gwbtn ef-aufbtn", t("kfAuf") + " <kbd>I</kbd>"); R.appendChild(this.kb); this.kb.addEventListener("click", () => this.tablet());
+    this.k.addEventListener("click", (e) => { const b = e.target.closest("[data-kf]"); if (b) this.tat(b.getAttribute("data-kf")); }); this.k.addEventListener("input", (e) => { if (e.target.matches("[data-bei]")) { this.bei = +e.target.value; this.beiText(); } });
+    this.onGeld = (e) => { const d = el("div", "ef-geldd " + (e.detail.e < 0 ? "ef-schl" : "ef-gut"), (e.detail.e > 0 ? "+" : "") + K.euro(e.detail.e)); this.g.appendChild(d); setTimeout(() => d.remove(), 2600); }; window.addEventListener("ef-geld", this.onGeld); this.konto(1);
+    this.p0 = this.fl.p.clone();
+  }
+  konto(dt) { const z = this.S.geld; if (Math.abs(z - this.zeig) < 1) this.zeig = z; else this.zeig += (z - this.zeig) * Math.min(1, dt * 5); const s = K.euro(this.zeig); if (s !== this.gTxt) { this.gTxt = s; const b = this.g.querySelector("b"); b.textContent = s; b.classList.toggle("ef-schl", z < 0); } const r = "★ " + K.zahl(this.S.rep, this.S.rep % 1 ? 1 : 0); if (r !== this.rTxt) { this.rTxt = r; this.g.querySelector("i").textContent = r; } }
+  name(m) { return (m.art === "pax" ? fmt(t("kfPax"), { n: m.n }) : fmt(t("kfT"), { n: K.zahl(m.t, 1) })) + " · " + tl(K.WAREN[m.art][m.w]); }
+  /* freier Laderaum für Beiladung (kg) */
+  beiMax(m) { const c = K.kapazitaet(this.f), platz = Math.min(c.kg - K.kg(m), c.mtow - c.oew - K.kg(m) - this.fl.fuel * 0.8); return Math.max(0, Math.floor(Math.min(platz, K.beiladung(this.W, m.a)) / 50) * 50); }
+  beiText() { const b = this.k.querySelector(".ef-beiv"), m = this.S.auftrag; if (b && m) b.textContent = fmt(t("kfBeiV"), { v: K.zahl(this.bei || 0), m: K.zahl(this.beiM || 0), e: K.euro((this.bei || 0) / 1000 * K.beiPreis(m.km)) }); }
+  karte() {
+    const S = this.S, m = S.auftrag, fl = this.fl; let key, h; if (!m) { key = "0"; h = '<p class="ef-dim">' + t("kfNone") + "</p>"; } else {
+      const pk = this.parkt(), F = this.flughafen(), z = m.st < 2 ? m.a : m.b, an = pk && pk.ap.id === z, Zi = K.info(this.W, z), km = Zi ? Math.hypot(Zi.cx - fl.p.x, Zi.cz - fl.p.z) / 1000 : 0, bereit = an && fl.handbrake && fl.thr <= 0.001 && !this.ladeP, pax = m.art === "pax";
+      let s = "", b = ""; if (this.ladeP) { const p = this.ladeP.p, q = this.ladeP.raus; s = pax ? fmt(t(q ? "kfOutP" : "kfIngP"), { n: Math.round(m.n * (q ? 1 - p : p)), m: m.n }) : fmt(t(q ? "kfOutF" : "kfIngF"), { n: K.zahl(m.t * (q ? 1 - p : p), 1), m: K.zahl(m.t, 1) }); b = '<div class="ef-kbar"><u style="width:' + Math.round(p * 100) + '%"></u></div>'; }
+      else if (bereit) { if (m.st < 2) { if (pax) { this.beiM = this.beiMax(m); this.bei = Math.min(this.bei == null ? 0 : this.bei, this.beiM); b = '<div class="ef-bei"><span>' + t("kfBei") + '</span>' + (this.beiM >= 50 ? '<input type="range" data-bei min="0" max="' + this.beiM + '" step="50" value="' + (this.bei || 0) + '" aria-label="' + t("kfBei") + '"><em class="ef-beiv"></em>' : '<em class="ef-dim">' + t("kfBeiNo") + "</em>") + "</div>"; } b += '<button class="ef-pri" data-kf="laden">' + t(pax ? "kfLoadP" : "kfLoadF") + "</button>"; } else b = '<button class="ef-pri" data-kf="entladen">' + t(pax ? "kfUnP" : "kfUnF") + "</button>"; }
+      else if (an) s = t("kfBrake"); else if (F && F.ap.id === z && !fl.air) s = fmt(t("kfTaxi"), { a: esc(K.apName(this.W, z)) }); else s = fmt(t(m.st < 2 ? "kfToA" : "kfToB"), { a: esc(K.apName(this.W, m.a)), b: esc(K.apName(this.W, m.b)), d: K.zahl(km, km < 10 ? 1 : 0) });
+      key = [m.id, m.st, bereit, this.ladeP ? Math.round(this.ladeP.p * 100) : "", s, this.beiM > 0].join("|"); const st = m.st >= 2 ? '<div class="ef-krat"><span></span><i><u></u></i><b></b></div>' : "";
+      h = '<header><b>' + esc(K.apName(this.W, m.a)) + " → " + esc(K.apName(this.W, m.b)) + "</b><em>" + K.euro(m.geld) + '</em></header><p class="ef-dim">' + this.name(m) + (m.bei ? " · +" + K.zahl(m.bei) + " kg" : "") + "</p>" + (s ? "<p>" + s + "</p>" : "") + b + st;
+    }
+    if (key !== this.kKey) { this.kKey = key; if (this.k.contains(document.activeElement) && document.activeElement.matches("[data-bei]")) document.activeElement.blur(); this.k.innerHTML = h; this.beiText(); }
+    if (m && m.st >= 2) { const r = this.k.querySelector(".ef-krat"); if (r) { const v = m.rating, c = v > 75 ? "var(--ef-gut)" : v > 45 ? "var(--ef-acht)" : "var(--ef-gef)", pax = m.art === "pax", T = pax ? t("kfRat") + " " + t(this.stress > 0.75 ? "kfRuhe2" : this.stress > 0.2 ? "kfRuhe1" : "kfRuhe0") : t("kfRatF") + " " + t(this.stress > 0.3 ? "kfRF1" : "kfRF0"); r.children[0].textContent = T; r.querySelector("u").style.cssText = "width:" + v.toFixed(0) + "%;background:" + c; r.children[2].textContent = Math.round(v) + " %"; } }
+  }
+  // ---------- Laden und Abliefern ----------
+  tat(a) {
+    const m = this.S.auftrag, fl = this.fl; if (!m || this.ladeP) return; const pk = this.parkt(); if (!pk || !fl.handbrake) return;
+    if (a === "laden" && m.st === 0 && pk.ap.id === m.a) { m.bei = m.art === "pax" ? Math.min(this.bei || 0, this.beiMax(m)) : 0; if (m.bei) { this.S.bei[m.a].v -= m.bei; } m.st = 1; this.ladeP = { p: 0, dauer: clamp(m.art === "pax" ? m.n * 0.13 : m.t * 0.6, LADE_MIN, 20), raus: false }; if (!fl.doorZ && (fl.P.tueren || []).length) fl.tueren(); }
+    else if (a === "entladen" && m.st === 2 && pk.ap.id === m.b) { m.st = 3; this.ladeP = { p: 0, dauer: clamp(m.art === "pax" ? m.n * 0.1 : m.t * 0.5, LADE_MIN, 16), raus: true }; if (!fl.doorZ && (fl.P.tueren || []).length) fl.tueren(); }
+    this.uiT = 0; this.karte();
+  }
+  ladung(p) { const m = this.S.auftrag, d = this.fl.d; if (m.art === "pax") { d.pax = Math.round(m.n * p); d.cargo = Math.round((m.bei || 0) * p); } else d.cargo = Math.round(m.t * 1000 * p); }
+  laden(dt) {
+    const L = this.ladeP, m = this.S.auftrag, fl = this.fl; if (!L) return; if (!m) { this.ladeP = null; return; } if (!fl.handbrake || !this.steht()) { if (L.raus) { m.st = 2; this.ladung(1); } else { m.st = 0; if (m.bei && this.S.bei[m.a]) this.S.bei[m.a].v += m.bei; m.bei = 0; this.ladung(0); } this.ladeP = null; return; }
+    L.p = Math.min(1, L.p + dt / L.dauer); this.ladung(L.raus ? 1 - L.p : L.p); if (L.p < 1) return; this.ladeP = null; if (fl.doorZ) fl.tueren(); fl.Z.insassen();
+    if (!L.raus) { m.st = 2; m.rating = 100; this.stress = 0; this.ung = 0; this.merken(); return; } this.abliefern();
+  }
+  abliefern() {
+    const S = this.S, m = S.auftrag, f = this.f, pax = m.art === "pax", r = m.rating, bo = r >= 85 ? 1.05 : r < 40 ? 0.85 : 1, A = K.apName(this.W, m.a) + " → " + K.apName(this.W, m.b); let e = m.geld * bo; const mi = f && f.miete ? e * K.ECO.miete : 0; S.auftrag = null;
+    K.buchen("auftrag", e, A); if (mi) K.buchen("miete", -mi, K.typ(f.typ).name); if (m.bei) { const b = m.bei / 1000 * K.beiPreis(m.km); K.buchen("beiladung", b, K.zahl(m.bei) + " kg"); e += b; }
+    let d = pax ? (r >= 95 ? 2.5 : r >= 85 ? 1.8 : r >= 70 ? 1 : r >= 50 ? 0 : r >= 30 ? -2 : -5) : r >= 90 ? 1.6 : r >= 70 ? 0.8 : r >= 50 ? 0 : -2; if (d > 0) d *= S.rep > 85 ? 0.45 : S.rep > 70 ? 0.7 : 1; d = K.ruf(d); S.stat.fluege++; S.stat.km += m.km; if (pax) S.stat.pax += m.n; else S.stat.t += m.t; S.letzt = { t: Date.now(), a: m.a, b: m.b, e: Math.round(e - mi), r: Math.round(r), d: d };
+    this.fl.app.toast(fmt(t("kfDone"), { e: K.euro(e - mi) }) + (mi ? " (" + t("kfMieteAb") + ")" : "") + " · " + fmt(t("kfDone2"), { r: Math.round(r), p: (d >= 0 ? "+" : "") + K.zahl(d, 1) }), 6500); this.bei = 0; this.kKey = null; this.merken();
+  }
+  /* Wie ruhig ist der Flug? Kurze Manöver bauen nur Unruhe auf (stress), erst wenn sie anhält, sinkt die Bewertung – und mit der Zeit schneller (ung) */
+  bewerten(dt) {
+    const m = this.S.auftrag, fl = this.fl; if (!m || m.st !== 2 || this.ladeP || fl.crashed || dt <= 0) return; const v0 = this.v0 || (this.v0 = fl.v.clone()), a = fl.v.clone().sub(v0).multiplyScalar(1 / dt); v0.copy(fl.v); const A = this.aS || (this.aS = new THREE.Vector3()); a.clampLength(0, 60); A.lerp(a, Math.min(1, dt / 0.25)); const pax = m.art === "pax";
+    const u = new THREE.Vector3(0, 1, 0).applyQuaternion(fl.q), g = A.clone(); g.y += 9.81; const gN = g.dot(u) / 9.81, gF = g.dot(new THREE.Vector3(0, 0, 1).applyQuaternion(fl.q)) / 9.81, gQ = Math.abs(g.dot(new THREE.Vector3(1, 0, 0).applyQuaternion(fl.q))) / 9.81; let x = 0;   /* gN = nach unten in den Sitz, gF = nach vorn (Start darf kräftig sein), gQ = seitlich */
+    if (fl.air) { const bank = Math.abs(fl.bank) / DEG, ga = fl.gamma / DEG, ni = fl.pitchA / DEG; x += Math.max(0, bank - 32) / 22 + Math.max(0, -ga - 7) / 5 + Math.max(0, ni - 17) / 10 + Math.max(0, -ni - 8) / 7; } x += Math.max(0, gN - 1.28) / 0.45 + Math.max(0, 0.72 - gN) / 0.35 + Math.max(0, gQ - 0.22) / 0.25 + Math.max(0, -gF - 0.45) / 0.3 + Math.max(0, gF - 0.8) / 0.4; x = Math.min(x, 3) * (pax ? 1 : 0.6);
+    this.stress += (Math.min(1.6, x) - this.stress) * Math.min(1, dt / (x > this.stress ? 3.2 : 6)); const s = Math.max(0, this.stress - 0.14); this.ung = clamp(this.ung + (s > 0 ? s * dt / 45 : -dt / 240), 0, 1.5); if (s > 0) m.rating = Math.max(0, m.rating - s * (1.1 + this.ung * 2.2) * dt);
+  }
+  /* harte Landung kostet sofort etwas (aus flight.js tdAuswerten) */
+  aufsetzen(sink) { const m = this.S.auftrag; if (m && m.st === 2) { const k = Math.max(0, sink - 1.7); m.rating = Math.max(0, m.rating - Math.min(45, k * k * 3.2 + k * 3)); } }
+
+  // ---------- Absturz ----------
+  unfallTick(dt) {
+    const fl = this.fl, Z = fl.Z; if (!this.ende) { if (!(fl.crashed || Z.unfall) || fl.leer) return; this.ende = { t: 0, n: 0, s: null }; if (this.tb) this.tb.dispose(); } const E = this.ende, s = Z.summe(); E.t += dt; E.n -= dt;
+    if (E.n <= 0) { E.n = 1; const R = Z.rumpf, F = this.flughafen(); this.S.offen = { s: { n: s.n, tot: s.tot, schw: s.schw, leicht: s.leicht }, total: !!(Z.zerstoert || s.tot > 0 || Z.sb.an || Z.explN || Z.wp.sinkt || Z.wp.weg || Z.nass || R.some((X) => X.weg || X.getrennt || X.hp < 0.6) || Z.teile.some((X) => X.weg && X.art !== "bein")), teil: clamp(Z.teile.reduce((a, X) => a + (X.weg ? 1 : 1 - clamp(X.hp, 0, 1)), 0) / Math.max(1, Z.teile.length) * 3, 0, 1), wo: F ? F.ap.name.trim() : "" }; K.sichern(); }
+    const fertig = (Z.halt && (s.drin === 0 || E.t > 40) && E.t > 5) || E.t > 80; if (fertig && E.z == null) E.z = 8; if (E.z != null) { E.z -= dt; const b = fl.root.querySelector("[data-kend]"); if (b) b.textContent = fmt(t("kfEndS"), { s: Math.max(0, Math.ceil(E.z)) }); if (E.z <= 0) this.abrechnen(); }
+  }
+  abrechnen() { if (this.weg) return; this.weg = true; const app = this.fl.app; setTimeout(() => karriereStart(app, { sitz: true, tab: "bericht" }), 0); }
+
+  // ---------- jedes Bild ----------
+  update(dt) {
+    const fl = this.fl, f = this.f, dt0 = fl.paused ? 0 : Math.min(dt, 0.1); this.konto(dt); if (dt0 > 0 && f && !fl.leer) {
+      this.unfallTick(dt0); if (this.ende) { this.k.hidden = true; return; } this.laden(dt0); this.bewerten(dt0);
+      if (fl.air && fl.airT > 4 && !this.flog) { this.flog = true; f.st++; } if (!fl.air) { this.bodT = (this.bodT || 0) + dt0; if (this.flog && this.bodT > 3) { this.flog = false; f.ld++; } } else this.bodT = 0; if (this.flog) f.h += dt0 / 3600;
+      if ((this.saveT += dt0) > 5) { this.saveT = 0; this.merken(); }
+    }
+    if ((this.uiT -= dt) <= 0) { this.uiT = 0.25; const zeigen = !fl.fuss.an && !fl.leer; this.k.hidden = !zeigen; if (zeigen) this.karte(); const Zi = this.S.auftrag ? (this.S.auftrag.st < 2 ? this.S.auftrag.a : this.S.auftrag.b) : null; fl.atc.dots.childNodes.forEach((b) => { const q = this.W.apInfo[+b.getAttribute("data-i")]; b.classList.toggle("ef-ziel", !!q && q.ap.id === Zi); }); }
+  }
+  warnungen(W) { if (this.f) K.faellig(this.f).forEach((c) => W.push("<b class='ef-wamber'>" + fmt(t("kfCheck"), { c: c }) + "</b>")); }
+  dispose() { this.merken(); this.weg = true; if (this.tb) this.tb.dispose(); document.removeEventListener("visibilitychange", this.onHide); window.removeEventListener("pagehide", this.onZu); window.removeEventListener("ef-geld", this.onGeld); }
+}
+void HG;
