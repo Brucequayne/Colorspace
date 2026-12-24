@@ -52,6 +52,7 @@
     "flight.js",      // Testflug: Flugmodell, Fahrwerk, Hebel, künstlicher Horizont
     "stadtui.js",     // Editor-Werkzeuge Infrastruktur und Stadtfläche (seit v0.17)
     "wingflex.js",    // Flügelbiegung (seit v0.21)
+    "luken.js",       // Fahrwerksklappen (seit v0.45)
     "klappen.js",     // Klappen und Luftbremsen (seit v0.22)
     "fenster.js",     // Fenster und Türen im Rumpf (seit v0.30)
     "welt.js",        // Welt aus Kacheln (seit v0.20)

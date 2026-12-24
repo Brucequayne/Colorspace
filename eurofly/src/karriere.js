@@ -1,6 +1,6 @@
 // ===== karriere.js · Karriere: Regeln, Preise und Spielstand (seit v0.43) =====
 // Keine Oberfläche: laptop.js zeigt an, karriereflug.js wendet die Regeln im Flug an, gruenden.js legt eine Karriere an.
-// Alle Zahlen zum Ausbalancieren stehen oben (ECO). Neue Flugzeuge kommen in MARKT (id aus standardflugzeuge.js + Preis), alles andere rechnet sich aus dem Preis und den Flugzeugdaten.
+// Alle Zahlen zum Ausbalancieren stehen oben (ECO). Neue Flugzeuge aus standardflugzeuge.js stehen von selbst im Markt; den Preis schätzt schaetzPreis() aus Größe, Plätzen, Zuladung, Tank und Leistung (seit v0.45; fester Preis: Feld preis am Eintrag).
 // Spielstand KEYS.karriere: { v, name, firma, look, hub (Flughafen-id), stufe, geld, rep, seit, sb (Selbstbeteiligung %), flz: [Flugzeug], akt (id), auftrag, boerse, kero, bei, fin, sum, stat, schaden }
 // Flugzeug: { id, typ, art: "pax" | "fracht", kauf, miete, h (Flugstunden), st, ld, ck: { A, B, C, D } (Stand bei letztem Check), sprit (l), z (Zustand), ort: { w: "halle" | "hub" | "platz" | "lage" | "lager", … }, ver (versichert bis, ms) }
 import { store, KEYS, clamp, L2, tl, hash2, PR } from "ef/core.js";
@@ -11,7 +11,8 @@ import { HG, HG_LISTE, HG_MAX, passt } from "ef/hangar.js";
 import { airportAt } from "ef/airport.js";
 
 export const ECO = {
-  start: 250000, miete: 0.45, mietTank: 0.45, kaution: 150000, cash: 10000000, code: "282828",
+  start: 250000, miete: 0.012,    /* v0.45: Miete je echter Stunde als Anteil am Kaufpreis */
+  mietStd: [1, 2, 4, 8, 12, 24], mietTank: 0.45, kaution: 150000, cash: 10000000, code: "282828",
   kerosin: 40,                    /* Grundpreis € je l: bewusst viel höher als echt, weil die Strecken kurz sind und der Preis sonst egal wäre */
   kMin: 0.25, kMax: 2,
   paxFix: 1900, paxKm: 78, tFix: 10000, tKm: 430, beiFix: 5400, beiKm: 250,
@@ -21,7 +22,9 @@ export const ECO = {
   checks: { A: [5, 0.02], B: [10, 0.05], C: [25, 0.1], D: [100, 0.2] },   /* fällig nach Flugstunden, Gebühr als Anteil am Kaufpreis */
   fremd: 0.25, versicherung: 0.1, sbMax: 10, leicht: 1000, schwer: 15000, tot: 750000, woche: 7 * 864e5, holFix: 30000, holKm: 1500
 };
-export const MARKT = [{ id: "ef-std-9", preis: 18000000 }, { id: "ef-std-b250-1", preis: 23000000 }, { id: "ef-std-mil-2", preis: 25000000 }];
+export const MARKT = STD_PLANES.map((p) => ({ id: p.id, preis: p.preis || null }));
+/* Kaufpreis nach Größe (höchstes Startgewicht), Sitzen, Zuladung, Tank, Schub und Tempo; auf eine halbe Million gerundet. Geeicht am TESTFLUGZEUG (18 Mio) */
+export function schaetzPreis(d, n) { const p = 0.92 * (0.06 * d.mtow / 1000 + 0.065 * (d.seats || 0) + 0.15 * d.maxPayload / 1000 + 0.07 * d.tank / 1000 + 0.006 * d.thrust * n) * clamp((d.vmax || 800) / 870, 0.4, 1.6); return Math.max(1, Math.round(p * 2)) * 500000; }
 export const CHECKS = ["A", "B", "C", "D"];
 export const WAREN = { pax: [L2("Geschäftsreisende", "Business travellers"), L2("Urlauber", "Holidaymakers"), L2("Sportteam und Fans", "Sports team and fans"), L2("Messegäste", "Trade fair guests"), L2("Reisegruppe", "Tour group"), L2("Pendler", "Commuters"), L2("Kreuzfahrtgäste", "Cruise guests")], fracht: [L2("Maschinenteile", "Machine parts"), L2("Medikamente", "Medicine"), L2("Post und Pakete", "Mail and parcels"), L2("Frische Ware", "Fresh produce"), L2("Elektronik", "Electronics"), L2("Autoteile", "Car parts"), L2("Bühnentechnik", "Stage equipment"), L2("Hilfsgüter", "Relief goods")] };
 export const euro = (n) => { const v = Math.round(n); return (PR.lang === "en" ? (v < 0 ? "−€" : "€") : "") + (PR.lang === "en" ? Math.abs(v) : v).toLocaleString(PR.lang === "en" ? "en" : "de-DE") + (PR.lang === "en" ? "" : " €"); };
@@ -30,7 +33,9 @@ const jetzt = () => Date.now(), kid = () => Math.random().toString(36).slice(2, 
 
 // ---------- Spielstand ----------
 let S = null;
-export function karriere() { if (S) return S; const o = store.get(KEYS.karriere, null); if (o && o.v === 1 && Array.isArray(o.flz)) S = o; return S; }
+export function karriere() { if (S) return S; const o = store.get(KEYS.karriere, null); if (o && o.v === 1 && Array.isArray(o.flz)) {
+  S = o; S.flz.forEach((f) => { const s = STD_PLANES.find((p) => p.alt && p.alt.indexOf(f.typ) >= 0); if (s) f.typ = s.id; if (f.miete && !f.mBis) { f.mBis = jetzt() + 36e5; f.mStd = 1; f.mGeld = 0; } });   /* v0.45: alte Kennungen, alte Mietflugzeuge laufen noch eine Stunde */
+} return S; }
 export function sichern() { if (S) store.set(KEYS.karriere, S); }
 export function loeschen() { S = null; store.remove(KEYS.karriere); }
 export function gruenden(o) {
@@ -46,7 +51,7 @@ const DEF = {};
 /* Grunddaten eines Flugzeugtyps: Definition, Maße, Triebwerke, Preis */
 export function typ(id) {
   if (DEF[id]) return DEF[id]; const s = STD_PLANES.find((p) => p.id === id) || STD_PLANES[0], m = MARKT.find((q) => q.id === id) || MARKT[0], d = normPlane(s.def), M = masse(d.mdl), n = Math.max(1, anzahlTriebwerke(d.mdl));
-  return (DEF[id] = { id: id, name: d.name, d: d, preis: m.preis, L: M.L, B: M.span, H: M.H, n: n, S: fluegelFlaeche(d.mdl), sitze: d.seats || 0 });
+  return (DEF[id] = { id: id, name: d.name, d: d, preis: m.preis || schaetzPreis(d, n), L: M.L, B: M.span, H: M.H, n: n, S: fluegelFlaeche(d.mdl), sitze: d.seats || 0 });
 }
 /* Definition für den Flug: Passagierversion hat Sitze (kosten Zuladung), Frachtversion keine */
 export function flugDef(f) { const T = typ(f.typ), d = normPlane(JSON.parse(JSON.stringify(T.d))), pax = f.art === "pax"; d.seats = pax ? T.sitze : 0; const sg = pax ? T.sitze * ECO.sitzKg : 0; d.mass += sg; d.maxPayload = Math.max(0, d.maxPayload - sg); d.pax = 0; d.cargo = 0; return d; }
@@ -106,7 +111,7 @@ function neuerAuftrag(world, A, Z) {
   const B = pick(Z.filter((q) => q !== A)), km = Math.max(1, distanz(world, A.ap.id, B.ap.id)), pax = Math.random() < 0.52, g = Math.random(), r = Math.random(), klein = A.ap.kind === "field" || B.ap.kind === "field";
   const rep = r < 0.28 ? 0 : r < 0.62 ? Math.round(wuerfel(15, 50)) : r < 0.84 ? Math.round(wuerfel(51, 65)) : r < 0.96 ? Math.round(wuerfel(66, 82)) : Math.round(wuerfel(83, 95)), bon = (1 + Math.max(0, rep - 35) / 100 * 1.1) * wuerfel(0.88, 1.14);
   const m = { id: kid(), art: pax ? "pax" : "fracht", a: A.ap.id, b: B.ap.id, km: Math.round(km * 10) / 10, rep: rep, bis: jetzt() + wuerfel(14, 48) * 6e4, w: Math.floor(Math.random() * WAREN[pax ? "pax" : "fracht"].length) };
-  if (pax) { m.n = Math.round(g < 0.25 || klein ? wuerfel(8, 45) : g < 0.55 ? wuerfel(46, 90) : wuerfel(91, 130)); m.geld = m.n * (ECO.paxFix + ECO.paxKm * km) * bon; } else { m.t = Math.round((g < 0.25 || klein ? wuerfel(1, 6) : g < 0.6 ? wuerfel(6, 15) : wuerfel(15, 34)) * 10) / 10; m.geld = m.t * (ECO.tFix + ECO.tKm * km) * ECO.frachter * bon; }
+  if (pax) { m.n = Math.round(g < 0.25 || klein ? wuerfel(8, 45) : g < 0.52 ? wuerfel(46, 90) : g < 0.82 ? wuerfel(91, 130) : wuerfel(131, 189)); m.geld = m.n * (ECO.paxFix + ECO.paxKm * km) * bon; } else { m.t = Math.round((g < 0.25 || klein ? wuerfel(1, 6) : g < 0.6 ? wuerfel(6, 15) : wuerfel(15, 34)) * 10) / 10; m.geld = m.t * (ECO.tFix + ECO.tKm * km) * ECO.frachter * bon; }
   m.geld = Math.round(m.geld / 500) * 500; return m;
 }
 /* Auftragsbörse: je Flughafen 9 Aufträge, abgelaufene werden ersetzt */
@@ -120,15 +125,30 @@ export function hindernis(world, m, f) {
   if (m.rep > S.rep) return "rep"; if (!f) return null; const K = kapazitaet(f); if (m.art !== f.art) return m.art === "pax" ? "sitze" : "frachter"; if (m.art === "pax" && m.n > K.pax) return "gross"; if (kg(m) > K.kg) return "gross"; if (faellig(f).length) return "check";
   const T = typ(f.typ), d = flugDef(f), s = startStrecke(d, T.n, T.S, Math.min(d.mtow, d.mass + kg(m) + d.tank * KEROSIN * 0.35)), A = info(world, m.a), B = info(world, m.b); if (A && B && isFinite(s) && Math.min(bahn(A), bahn(B)) < s) return "bahn"; return null;
 }
-export function annehmen(world, m, mietTyp) {
-  if (S.auftrag || m.rep > S.rep) return false; if (mietTyp) { const a = aktiv(); if (!a || !a.miete || a.art !== m.art) { if (a && a.miete) S.flz = S.flz.filter((q) => q !== a); else if (a && amHub(a)) a.ort = { w: "lager" }; const f = neuesFlugzeug(mietTyp, m.art, true); S.flz.push(f); S.akt = f.id; f.ort = { w: "hub" }; } }
-  S.auftrag = Object.assign({}, m, { st: 0, miete: !!(aktiv() && aktiv().miete), rating: 100, seit: jetzt() }); if (S.boerse) S.boerse.l = S.boerse.l.filter((q) => q.id !== m.id); sichern(); return true;
+export function annehmen(world, m) {
+  if (S.auftrag || m.rep > S.rep || !aktiv()) return false;
+  S.auftrag = Object.assign({}, m, { st: 0, rating: 100, seit: jetzt() }); if (S.boerse) S.boerse.l = S.boerse.l.filter((q) => q.id !== m.id); sichern(); return true;
 }
 export function abbrechen() { const m = S.auftrag; if (!m) return; const voll = m.st >= 2; ruf(voll ? -8 : -3); if (voll) buchen("strafe", -m.geld * 0.15, tl(WAREN[m.art][m.w])); S.auftrag = null; sichern(); }
 /* Beiladung (engl. belly cargo): Kleinfracht im freien Frachtraum eines Passagierflugs. Menge je Flughafen, wächst alle 40 min nach */
 export function beiladung(world, ap) { const f = info(world, ap); if (!f) return 0; const T = Math.floor(jetzt() / 24e5), b = S.bei[ap]; if (!b || b.t !== T) S.bei[ap] = { t: T, v: Math.round(({ intl: 14000, reg: 6500, field: 1800 }[f.ap.kind] || 3000) * (0.35 + 0.65 * hash2(T, f.i, 41)) / 100) * 100 }; return S.bei[ap].v; }
 export const beiPreis = (km) => ECO.beiFix + ECO.beiKm * km;   /* € je t */
-export function mietEnde() { const a = aktiv(); if (!a || !a.miete || S.auftrag) return false; S.flz = S.flz.filter((q) => q !== a); const n = S.flz.find((q) => amHub(q)); S.akt = null; if (n) stellen(n); sichern(); return true; }
+// ---------- Mieten (v0.45) ----------
+/* Miete läuft in echter Zeit, auch wenn das Spiel zu ist: f.mBis = Ende (ms), f.mStd = gebuchte Stunden, f.mGeld = bezahlt, f.mUe = überzogene Sekunden (nur Spielzeit) */
+export const mietPreis = (id, std) => Math.round(typ(id).preis * ECO.miete * std / 1000) * 1000;
+/* Restzeit als h:mm */
+export const stdText = (ms) => { const m = Math.max(0, Math.ceil(ms / 6e4)); return Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0") + " h"; };
+export const mietFlz = () => S.flz.find((f) => f.miete) || null;
+export const mietRest = (f) => Math.max(0, (f.mBis || 0) - jetzt());
+export const mietErstattung = (f) => (f.mStd ? Math.round((f.mGeld || 0) * Math.min(1, mietRest(f) / (f.mStd * 36e5))) : 0);
+/* Ohne eigenes Flugzeug geht eine Stunde auch ins Minus, sonst käme man nach einem Unfall nie wieder in die Luft */
+export const mietGeht = (id, std) => S.geld >= mietPreis(id, std) || (std === 1 && !S.flz.length);
+export function mieten(id, art, std) { if (S.auftrag || mietFlz() || !mietGeht(id, std)) return null; const f = neuesFlugzeug(id, art, true), p = mietPreis(id, std); f.mBis = jetzt() + std * 36e5; f.mStd = std; f.mGeld = p; S.flz.push(f); buchen("miete", -p, typ(id).name + " · " + std + " h"); stellen(f); return f; }
+export function verlaengern(f, std) { const p = mietPreis(f.typ, std); if (!f.miete || S.geld < p) return false; ueberzogen(f); f.mGeld = mietErstattung(f) + p; f.mStd = mietRest(f) / 36e5 + std; f.mBis = Math.max(jetzt(), f.mBis) + std * 36e5; buchen("miete", -p, typ(f.typ).name + " · +" + std + " h"); return true; }
+/* überzogene Zeit zum gleichen Stundenpreis abrechnen */
+export function ueberzogen(f) { if (!(f.mUe > 0)) return; const p = typ(f.typ).preis * ECO.miete * f.mUe / 3600; f.mUe = 0; buchen("miete", -p, typ(f.typ).name); }
+/* Flugzeug zurückgeben: Restzeit kommt als Geld zurück. Gibt die Erstattung zurück oder null, wenn es gerade nicht geht */
+export function mietEnde(q) { const f = q || mietFlz(); if (!f || !f.miete || (S.auftrag && S.akt === f.id)) return null; const e = mietErstattung(f); ueberzogen(f); S.flz = S.flz.filter((x) => x !== f); if (S.akt === f.id) { S.akt = null; const n = S.flz.find((x) => amHub(x)); if (n) stellen(n); } if (e) buchen("miete", e, typ(f.typ).name); sichern(); return e; }
 export const holKosten = (world, f) => Math.round((ECO.holFix + ECO.holKm * distanz(world, f.ort.ap || S.hub, S.hub)) / 100) * 100;
 
 // ---------- Ausbau ----------

@@ -35,7 +35,7 @@ const kopie = (o) => (o == null ? o : JSON.parse(JSON.stringify(o)));
 const flRef = (W, hw) => { const b = bodyBox(W), s = schnittBox(W, 0, Math.min(b.W / 2 * 0.6, Math.max(0.3, hw)) + 0.0013) || b; return [(s.y0 + s.y1) / 2, s.z1 - 0.25 * (s.z1 - s.z0)]; };
 const leRef = (V) => { const b = bodyBox(V), s = schnittBox(V, 1, b.y0 + 0.3 * (b.y1 - b.y0) + 0.0013) || b; return [b.y0, s.z1 - 0.25 * (s.z1 - s.z0)]; };
 const istRuder = (q, m) => { const e = eltern(m, q); return e === "htail" || e === "vtail" ? q.t !== "body" : q.t === "elev" || q.t === "tail" || q.t === "rud"; };
-const gruppeVon = (m, q) => (q.t === "body" ? "rumpf" : istRuder(q, m) ? "leit" : "fluegel");
+const gruppeVon = (m, q) => (q.t === "body" || (q.t === "luke" && q.pa !== "wing") ? "rumpf" : istRuder(q, m) ? "leit" : "fluegel");
 const teileDer = (m, k) => teile(m).filter((q) => gruppeVon(m, q) === k);
 export function herausloesen(m, k, teil) {
   if (k === "rumpf") { const hw = bodyBox(m.body).W / 2, o = { body: m.body, parts: teileDer(m, k), ank: { wing: flRef(m.wing, hw), leit: leRef(m.vtail) } }; ["fen", "tuer", "tf", "tr", "wf", "wr", "gy", "rf", "rm", "brk"].forEach((x) => { if (m[x] != null) o[x] = m[x]; }); return kopie(o); }
@@ -57,7 +57,7 @@ export function einsetzen(m, k, d0, passend) {
   if (k === "rumpf") {
     const A = d.ank; ersetzen(m, k, P); m.body = d.body; ["fen", "tuer", "rf", "rm", "brk"].forEach((x) => { if (d[x]) m[x] = d[x]; else delete m[x]; }); ["tf", "tr", "wf", "wr", "gy"].forEach((x) => { if (d[x] != null) m[x] = d[x]; });
     if (passend && A) {
-      const ruecken = (wo, dy, dz) => { const K = new Set(), E = []; wo.forEach((x) => { schieben(m[x], dy, dz); const c = kinder(m, x); c.parts.forEach((q) => { if (q.t !== "body") K.add(q); }); c.engs.forEach((i) => { if (E.indexOf(i) < 0) E.push(i); }); }); K.forEach((q) => teilSchieben(q, dy, dz)); E.forEach((i) => { m.engs[i][1] += dy; m.engs[i][2] += dz; }); };
+      const ruecken = (wo, dy, dz) => { const K = new Set(), E = []; wo.forEach((x) => { schieben(m[x], dy, dz); const c = kinder(m, x); c.parts.forEach((q) => { if (gruppeVon(m, q) !== "rumpf") K.add(q); }); c.engs.forEach((i) => { if (E.indexOf(i) < 0) E.push(i); }); }); K.forEach((q) => teilSchieben(q, dy, dz)); E.forEach((i) => { m.engs[i][1] += dy; m.engs[i][2] += dz; }); };
       const hw = bodyBox(m.body).W / 2, a = flRef(m.wing, hw), b = leRef(m.vtail); ruecken(["wing"], A.wing[0] - a[0], A.wing[1] - a[1]); ruecken(["vtail", "htail"], A.leit[0] - b[0], A.leit[1] - b[1]);
     }
   } else if (k === "fluegel") {
@@ -72,12 +72,12 @@ export function einsetzen(m, k, d0, passend) {
 
 // ---------- Mitgelieferte ----------
 const std = (id, k) => () => herausloesen(STD_PLANES.find((p) => p.id === id).def.mdl, k);
-const HK = "ef-std-mil-2", TF = "ef-std-9";
+const HK = "ef-std-mil-2", TF = "ef-std-9", BB = "ef-std-b250-2";
 export const FERTIG = [
-  { id: "r1", k: "rumpf", n: "pfr_regional", f: () => B.rumpfSatz({ L: 28, W: 2.9, H: 3.05, achsen: 1, tueren: 2 }) }, { id: "r2", k: "rumpf", n: "pfr_b250", f: () => B.b250RumpfSatz() }, { id: "r3", k: "rumpf", n: "pfr_mittel", f: () => B.rumpfSatz({ L: 54, W: 5.03, H: 5.2, achsen: 2, tueren: 3 }) }, { id: "r4", k: "rumpf", n: "pfr_gross", f: () => B.rumpfSatz({ L: 68, W: 5.9, H: 6.05, achsen: 2, tueren: 4 }) }, { id: "r5", k: "rumpf", n: "Harkon-400", f: std(HK, "rumpf") }, { id: "r6", k: "rumpf", n: "TESTFLUGZEUG", f: std(TF, "rumpf") },
-  { id: "w1", k: "fluegel", n: "pfw_turboprop", f: B.FLUEGEL.turboprop }, { id: "w2", k: "fluegel", n: "pfw_regional", f: B.FLUEGEL.regional }, { id: "w3", k: "fluegel", n: "pfw_b250", f: () => Object.assign(B.b250Fluegel(), { engs: kopie(B.B250_ENG) }) }, { id: "w4", k: "fluegel", n: "pfw_mittel", f: B.FLUEGEL.mittel }, { id: "w5", k: "fluegel", n: "pfw_gross", f: B.FLUEGEL.gross }, { id: "w6", k: "fluegel", n: "pfw_jumbo", f: B.FLUEGEL.jumbo }, { id: "w7", k: "fluegel", n: "Harkon-400", f: std(HK, "fluegel") }, { id: "w8", k: "fluegel", n: "TESTFLUGZEUG", f: std(TF, "fluegel") },
-  { id: "l1", k: "leit", n: "pfl_t", f: B.LEITWERKE.tleitwerk }, { id: "l2", k: "leit", n: "pfl_b250", f: () => { const T = B.b250Leitwerk(); return { htail: T.htail, vtail: T.vtail, parts: T.hparts.concat(T.vparts) }; } }, { id: "l3", k: "leit", n: "pfl_gross", f: B.LEITWERKE.gross }, { id: "l4", k: "leit", n: "Harkon-400", f: std(HK, "leit") }, { id: "l5", k: "leit", n: "TESTFLUGZEUG", f: std(TF, "leit") },
-  { id: "t1", k: "trieb", n: "pft_klein", f: B.TRIEBWERKE.klein }, { id: "t2", k: "trieb", n: "pft_b250", f: () => ({ eng: B.b250Triebwerk(), art: "turbine" }) }, { id: "t3", k: "trieb", n: "pft_gross", f: B.TRIEBWERKE.gross }, { id: "t4", k: "trieb", n: "pft_prop", f: B.TRIEBWERKE.prop }, { id: "t5", k: "trieb", n: "Harkon-400", f: std(HK, "trieb") }, { id: "t6", k: "trieb", n: "TESTFLUGZEUG", f: std(TF, "trieb") }
+  { id: "r1", k: "rumpf", n: "pfr_regional", f: () => B.rumpfSatz({ L: 28, W: 2.9, H: 3.05, achsen: 1, tueren: 2 }) }, { id: "r2", k: "rumpf", n: "pfr_b250", f: std(BB, "rumpf") }, { id: "r3", k: "rumpf", n: "pfr_mittel", f: () => B.rumpfSatz({ L: 54, W: 5.03, H: 5.2, achsen: 2, tueren: 3 }) }, { id: "r4", k: "rumpf", n: "pfr_gross", f: () => B.rumpfSatz({ L: 68, W: 5.9, H: 6.05, achsen: 2, tueren: 4 }) }, { id: "r5", k: "rumpf", n: "Harkon-400", f: std(HK, "rumpf") }, { id: "r6", k: "rumpf", n: "TESTFLUGZEUG", f: std(TF, "rumpf") },
+  { id: "w1", k: "fluegel", n: "pfw_turboprop", f: B.FLUEGEL.turboprop }, { id: "w2", k: "fluegel", n: "pfw_regional", f: B.FLUEGEL.regional }, { id: "w3", k: "fluegel", n: "pfw_b250", f: std(BB, "fluegel") }, { id: "w4", k: "fluegel", n: "pfw_mittel", f: B.FLUEGEL.mittel }, { id: "w5", k: "fluegel", n: "pfw_gross", f: B.FLUEGEL.gross }, { id: "w6", k: "fluegel", n: "pfw_jumbo", f: B.FLUEGEL.jumbo }, { id: "w7", k: "fluegel", n: "Harkon-400", f: std(HK, "fluegel") }, { id: "w8", k: "fluegel", n: "TESTFLUGZEUG", f: std(TF, "fluegel") },
+  { id: "l1", k: "leit", n: "pfl_t", f: B.LEITWERKE.tleitwerk }, { id: "l2", k: "leit", n: "pfl_b250", f: std(BB, "leit") }, { id: "l3", k: "leit", n: "pfl_gross", f: B.LEITWERKE.gross }, { id: "l4", k: "leit", n: "Harkon-400", f: std(HK, "leit") }, { id: "l5", k: "leit", n: "TESTFLUGZEUG", f: std(TF, "leit") },
+  { id: "t1", k: "trieb", n: "pft_klein", f: B.TRIEBWERKE.klein }, { id: "t2", k: "trieb", n: "pft_b250", f: std(BB, "trieb") }, { id: "t3", k: "trieb", n: "pft_gross", f: B.TRIEBWERKE.gross }, { id: "t4", k: "trieb", n: "pft_prop", f: B.TRIEBWERKE.prop }, { id: "t5", k: "trieb", n: "Harkon-400", f: std(HK, "trieb") }, { id: "t6", k: "trieb", n: "TESTFLUGZEUG", f: std(TF, "trieb") }
 ];
 const DAT = {}, daten = (p) => (p.f ? DAT[p.id] || (DAT[p.id] = p.f()) : p.d);
 const nameVon = (p) => (p.f && /^pf/.test(p.n) ? t(p.n) : p.n);
@@ -134,5 +134,6 @@ export class PrefabTab {
 }
 void tl; void el;
 export const PF_CSS = `
+.ef-root .ef-cecars button.ef-pspiel{border-left:5px solid #3F87D9}.ef-root .ef-cecars button.ef-plokal{border-left:5px solid #E0564A}.ef-pnur{margin-bottom:8px}.ef-pnur[aria-pressed="true"]{background:#7FA9CC!important;color:#121924!important}.ef-pleg b{display:inline-block;width:10px;height:10px;border-radius:3px;margin:0 5px 0 0;vertical-align:-1px}.ef-pleg b+b,.ef-pleg b.ef-plokal{margin-left:8px}.ef-pleg b.ef-pspiel{background:#3F87D9}.ef-pleg b.ef-plokal{background:#E0564A}
 .ef-pfseg{flex-wrap:wrap}.ef-pfl{display:grid;gap:10px;margin:6px 0 12px}.ef-pfk{background:rgba(0,0,0,.22);border-radius:10px;padding:8px 10px 10px}.ef-pfk img{display:block;width:100%;height:auto;aspect-ratio:400/130;object-fit:contain;margin-bottom:4px}.ef-pfk b{display:block;font-size:14px}.ef-pfk small{display:block;color:#A6B4C6;font-size:12px;margin:1px 0 7px}.ef-pfk>div{display:flex;gap:6px}.ef-pfk>div button{flex:1;padding:7px 6px;font-size:13px}.ef-pfsp{display:grid;gap:6px;margin:4px 0 12px}
 `;

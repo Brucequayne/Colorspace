@@ -14,6 +14,7 @@
 import * as THREE from "three";
 import { Flex, flexHinges, halbSpann } from "ef/wingflex.js";
 import { TeilAnim, teile, teilPruefen, achseAuto, achse, teilX, klappeVon, TEIL_NAME, amFluegel } from "ef/klappen.js";
+import { lukeNetz, schachtNetz, istLuke } from "ef/luken.js";   /* Fahrwerksklappen (v0.45) */
 import { rumpfMitOeffnungen, hatOeffnungen, fensterReihen, tuerReihen, fenPruefen, tuerPruefen, tuerStellen, tuerTris } from "ef/fenster.js";
 import { flNormal, meshTris, bodyGeo, tireGeo, geoAus, cylTire, reifenMass, bodyBox, istFelgenFlaeche, feinReifen, cloneMesh, felgeTris } from "ef/carmesh.js";
 
@@ -282,9 +283,13 @@ export function alleBeine(m) {
   return out;
 }
 // ---------- Rumpfteile (v0.44) ----------
+/* Netz eines beweglichen Teils zum Zeichnen (Fahrwerksklappen bekommen Dicke) */
+export const teilNetz = (q) => (istLuke(q) ? lukeNetz(q) : q);
 /* Modell fürs Spiel: alle Rumpfteile in den Rumpf eingebaut, damit Schaden, Zerbrechen, Verformen und Wasser sie wie bisher als Rumpf behandeln. Ohne Rumpfteile kommt m selbst zurück */
 export function rumpfGanz(m) {
-  const R = teile(m).filter((q) => q.t === "body"); if (!R.length) return m; const b = { p: m.body.p.slice(), f: m.body.f.slice() }; R.forEach((q) => netzDazu(b, q)); const o = Object.assign({}, m, { body: b, parts: teile(m).filter((q) => q.t !== "body") }); if (!o.parts.length) delete o.parts; return o;
+  const R = teile(m).filter((q) => q.t === "body"), S = teile(m).filter((q) => istLuke(q) && q.sch > 0.02); if (!R.length && !S.length) return m; const kopie = (M) => ({ p: M.p.slice(), f: M.f.slice() }), b = kopie(m.body), w = S.some(amFluegel) ? kopie(m.wing) : m.wing; R.forEach((q) => netzDazu(b, q));
+  S.forEach((q) => { const N = schachtNetz(q); if (N) netzDazu(amFluegel(q) ? w : b, N); });   /* Schächte hinter den Fahrwerksklappen (v0.45), danach sch = 0, damit sie nicht doppelt kommen */
+  const o = Object.assign({}, m, { body: b, wing: w, parts: teile(m).filter((q) => q.t !== "body").map((q) => (S.indexOf(q) >= 0 ? Object.assign({}, q, { sch: 0 }) : q)) }); if (!o.parts.length) delete o.parts; return o;
 }
 /* zusammenhängende Körper eines Netzes: [[Flächen-Nummern] …], der größte (nach Oberfläche) zuerst */
 export function koerper(M) {
@@ -384,7 +389,7 @@ export function flugzeugAusModell(d, renderer) {
   if (!c) {
     const rad = (t, N) => reifenTeile(t).map((w) => ({ c: w.c, R: w.R, g: [tireGeo(feinReifen(w.t, N), renderer, false), tireGeo(feinReifen(w.t, N), renderer, true)] })), tf = rad(m.tf, 32), tr = rad(m.tr, 48);
     c = { prop: istProp(m) ? [propGeo(propParams(m), renderer, false), propGeo(propParams(m), renderer, true)] : null, body: rumpfGeo(m, renderer), wing: glatt(bodyGeo({ body: m.wing, archOn: false }, renderer)), htail: glatt(bodyGeo({ body: m.htail, archOn: false }, renderer)), vtail: glatt(bodyGeo({ body: m.vtail, archOn: false }, renderer)), eng: [glatt(triebwerkGeo(m.eng, renderer, false, istProp(m) ? true : "weg")), glatt(triebwerkGeo(m.eng, renderer, true, istProp(m) ? true : "weg"))], fans: istProp(m) ? [[], []] : [triebwerkFans(m.eng, renderer, false), triebwerkFans(m.eng, renderer, true)],
-      tf: tf, tr: tr, leg: beinGeo(), parts: teile(m).map((q) => glatt(bodyGeo({ body: q, archOn: false }, renderer))),
+      tf: tf, tr: tr, leg: beinGeo(), parts: teile(m).map((q) => glatt(bodyGeo({ body: teilNetz(q), archOn: false }, renderer))),
       tueren: hatOeffnungen(m) ? rumpfMitOeffnungen(m).tueren.map((D) => ({ D: D, g: [glatt(geoAus(tuerTris(D, false), renderer)), glatt(geoAus(tuerTris(D, true), renderer))] })) : [] };
     CACHE.set(key, c); if (CACHE.size > 4) CACHE.delete(CACHE.keys().next().value);
   }
@@ -395,7 +400,7 @@ export function flugzeugAusModell(d, renderer) {
   if (fx) { const wo = new THREE.Mesh(c.wing.geo, fx.macheMats(c.wing.mats)); wo.position.set(-cg[0], -cg[1], -cg[2]); wo.castShadow = true; wo.receiveShadow = true; wo.customDepthMaterial = fx.tiefe(); g.add(wo); netz.wing = wo; } else netz.wing = add(c.wing, -cg[0], -cg[1], -cg[2]);
   netz.htail = add(c.htail, -cg[0], -cg[1], -cg[2]); netz.vtail = add(c.vtail, -cg[0], -cg[1], -cg[2]); netz.parts = [];
   const teileAn = teile(m).map((q, i) => {   /* Klappen und Luftbremsen (v0.22): eigene Material-Kopien, Drehung im Shader */
-    const an = new TeilAnim(q, fx && amFluegel(q) ? fx.uni : null, klappeVon(m, q)), G = c.parts[i], o = new THREE.Mesh(G.geo, an.macheMats(G.mats)); o.position.set(-cg[0], -cg[1], -cg[2]); o.castShadow = true; o.receiveShadow = true; o.customDepthMaterial = an.tiefe(); g.add(o); netz.parts.push({ mesh: o, pt: q }); return an;
+    const an = new TeilAnim(q, fx && amFluegel(q) ? fx.uni : null, klappeVon(m, q)), G = c.parts[i], o = new THREE.Mesh(G.geo, an.macheMats(G.mats)); o.position.set(-cg[0], -cg[1], -cg[2]); o.castShadow = true; o.receiveShadow = true; o.customDepthMaterial = an.tiefe(); g.add(o); netz.parts.push({ mesh: o, pt: q }); if (istLuke(q)) an.setze(q.zu ? 0 : 1); return an;
   });
   const engs = [], props = [], fans = [], pr = propParams(m), po = propOffset(m);
   alleTriebwerke(m).forEach((e, k) => {

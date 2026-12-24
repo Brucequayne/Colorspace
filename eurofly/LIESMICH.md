@@ -576,3 +576,11 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **Parents** (`klappen.js` `eltern`, `engEltern`, `kinder`): `pt.pa` bzw. `m.engPa[i]`, ohne Angabe gilt `elternStd`. `planebau.js` nimmt beim Bewegen eines ganzen Teils alle Kinder samt Achsen und Biegepunkten mit (`kinderMerken`, `kinderBewegen`). Ganze gespiegelte Teile skalieren um die Flugzeugmitte.
 - **Harkon-400**: Kennung bleibt `ef-std-mil-2` (Karrieren). `flugzeug.js` `harkon()` benennt vorhandene Flugzeuge einmal um und trennt die losen Körper ab, eigene Änderungen bleiben.
 - **Hangars**: `HG_MAX` je Flughafenart, `karriere.js` `maxStufe` / `stufePruefen` (zu große Hangars werden zurückgestuft, der Preis kommt zurück). Kleiner Hangar `stub` 32; `sync()` rückt früher gesetzte 10 m zurück.
+
+## v0.45 · Fahrwerksklappen, Miete nach Stunden
+
+- **`luken.js`** (neu): Teil-Art `luke` (Flächen aus Rumpf, Flügel oder Rumpfteil). `lukeBauen`, `lukeAufloesen` (Flächen zurück, Punkte werden wieder verbunden), `lukeNetz` (Dicke), `schachtNetz` (dunkler Raum dahinter; `rumpfGanz` baut ihn in Rumpf bzw. Flügel ein und setzt `sch` auf 0). `LukenLauf` steuert den Ablauf; `flight.js` hält das Fahrwerk an, bis alle Klappen offen sind. Assistent in `planebau.js` (`lkStart`, `lkWeiter`, `lkKlick`), Vorschau des Ablaufs in `tick(dt)`. Replay: ein Wert je Klappe.
+- **Flugzeuge**: B-250 ist jetzt Noahs JSON (`ef-std-b250-2`); `alt` am Eintrag nennt frühere Kennungen, `karriere()` stellt Spielstände um. `flugbau.js` bleibt für die Prefabs.
+- **Markt**: `MARKT` entsteht aus `STD_PLANES`, Preis aus `schaetzPreis()` (oder `preis` am Eintrag).
+- **Miete** (`karriere.js`): `mieten`, `verlaengern`, `mietErstattung`, `mietEnde`, Preis `ECO.miete` × Kaufpreis je Stunde. `karriereflug.js` `mietTick`: Hinweise, Überziehen nur mit laufendem Auftrag (zählt Spielzeit), sonst Rückgabe.
+- **Flugzeugliste** (`planeeditor.js` `herkunft`): Vergleich über den Namen mit `STD_PLANES`, `*` = gegenüber dem Spiel geändert.

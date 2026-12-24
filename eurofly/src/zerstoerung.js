@@ -131,10 +131,10 @@ export class Zerstoerung {
     // ---- Klappen und Ruder: an den gleichen Stellen zerlegt ----
     this.klMesh = [];   /* v0.39.4: Netz-Stücke der Klappen und Luftbremsen je Seite */
     (N.parts || []).forEach((Q, qi) => {
-      grp.remove(Q.mesh); const ta = Q.pt.t === "tail", el = Q.pt.t === "elev" || ta, ru = Q.pt.t === "rud", pcs = zerlegen(Q.mesh.geometry, 0, ru ? [] : el ? [0] : wcuts);
+      grp.remove(Q.mesh); const ta = Q.pt.t === "tail", el = Q.pt.t === "elev" || ta, ru = Q.pt.t === "rud", lk = Q.pt.t === "luke" && Q.pt.pa !== "wing", pcs = zerlegen(Q.mesh.geometry, 0, ru || lk ? [] : el ? [0] : wcuts);
       pcs.forEach((g2, i) => {
         if (!g2) return; let T;
-        if (ru) T = slw; else if (el) T = i ? hlL : hlR; else { const s = i > ns ? 1 : i < ns ? -1 : 0; T = s === 0 ? mitte : seg[s][s > 0 ? i - ns - 1 : ns - 1 - i]; }
+        if (ru) T = slw; else if (lk) T = rumpfOf(Q.pt.p.reduce((a, q) => a + q[2], 0) / Math.max(1, Q.pt.p.length)); else if (el) T = i ? hlL : hlR; else { const s = i > ns ? 1 : i < ns ? -1 : 0; T = s === 0 ? mitte : seg[s][s > 0 ? i - ns - 1 : ns - 1 - i]; }
         const an = P.teile[qi], kq = an.kl ? P.teile.findIndex((q) => q.pt === an.kl) : -1, kl = Q.pt.t === "flap" || Q.pt.t === "brake" || kq >= 0, sl = kl && T === mitte ? zerlegen(g2, 0, [0]) : [g2];
         sl.forEach((g3, k3) => { if (!g3) return; const o3 = mesh(Q.mesh, g3, T); o3.userData.an = P.teile[qi]; if (kl) this.klMesh.push({ qi: kq >= 0 ? kq : qi, an: an, s: sl.length > 1 ? (k3 ? 1 : -1) : T.seite, T: T, m: o3 }); });
         if (Q.pt.t === "ail") T.ail = 1; if (el) T.elev = 1; if (ta) T.tail = 1; if (ru) T.rud = 1;
@@ -567,7 +567,7 @@ export class Zerstoerung {
     /* brennendes Kerosin tropft auf den Boden: Brand-Lachen entlang der Spur */
     this.lecks.forEach((Q) => {
       if (Q.tZ == null || Q.t > Q.life) return; Q.pt = (Q.pt || 0) + dt; if (Q.pt < 1.2) return; Q.pt = 0;
-      const P = this.fx.ort(Q, this.tmp.lk); const g = this.grund(P.x, P.z, this.tmp.lg, P.y); if (P.y - g.h > 6) return;
+      const P = this.fx.ort(Q, this.tmp.lk || (this.tmp.lk = v3())); const g = this.grund(P.x, P.z, this.tmp.lg, P.y); if (P.y - g.h > 6) return;
       const nah = this.fx.quellen.find((o) => o.art === "pool" && o.wp.distanceToSquared(P) < Math.pow(o.r + 4, 2) && Math.abs(o.wp.y - g.h) < 3);   /* in der Nähe brennt schon eine Lache: die brennt länger statt einer neuen */
       if (nah) { nah.life = Math.max(nah.life, tt - nah.t0 + 40); nah.k = Math.max(nah.k, clamp(Q.k, 0.3, 1)); return; }
       if (this.fx.quellen.length > 60) return;

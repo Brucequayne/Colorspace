@@ -15,6 +15,7 @@
 //   Verbunden bleibt es bei eingefahrener Klappe genau, wo es ist, und macht ab da jede Bewegung der Klappe starr mit (Winkel und Verschiebung). Es bricht auch mit ihr ab.
 // Seit v0.44 Rumpfteil "body": fester Körper am Rumpf (Verkleidung, Fahrwerkswanne, Sonde …), einzeln wählbar, ohne Achse. Im Spiel gehört es zum Rumpf (planemesh.js rumpfGanz).
 // Seit v0.44 Parents: pa = Elternteil ("body" | "wing" | "htail" | "vtail" | Kennung eines anderen Teils | "-" = keins), ohne pa gilt der Standard der Art (elternStd). Nur der Editor nutzt das.
+// Seit v0.45 Fahrwerksklappe "luke": siehe luken.js. Der Steuerwert ist der Öffnungs-Stand 0…1.
 // Die Drehung läuft im Vertex-Shader (Uniforms je Teil), folgt außerdem der Flügelbiegung (wingflex.js), wenn der Flügel Biegepunkte hat.
 import * as THREE from "three";
 import { FLEX_N } from "ef/wingflex.js";
@@ -22,13 +23,13 @@ import { FLEX_N } from "ef/wingflex.js";
 const DEG = Math.PI / 180, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const STUFEN = { flap: [0, 0.25, 0.5, 0.75, 1], brake: [0, 0.5, 1] };
 export const STUFEN_TXT = { flap: ["0", "1", "2", "3", "F"], brake: ["RET", "½", "FULL"] };
-export const WINKEL_DEF = { flap: [0, 5, 15, 25, 35], brake: [0, 20, 45], ail: [20, 15], elev: [25, 20], tail: [20, 15], rud: [25, 25], track: [], body: [] };
-export const WINKEL_MAX = { flap: [-20, 70], brake: [-10, 80], ail: [0, 45], elev: [0, 45], tail: [0, 45], rud: [0, 45], track: [0, 0], body: [0, 0] };
-export const TYPEN = ["flap", "brake", "ail", "elev", "tail", "rud", "track", "body"];
+export const WINKEL_DEF = { flap: [0, 5, 15, 25, 35], brake: [0, 20, 45], ail: [20, 15], elev: [25, 20], tail: [20, 15], rud: [25, 25], track: [], body: [], luke: [] };
+export const WINKEL_MAX = { flap: [-20, 70], brake: [-10, 80], ail: [0, 45], elev: [0, 45], tail: [0, 45], rud: [0, 45], track: [0, 0], body: [0, 0], luke: [0, 0] };
+export const TYPEN = ["flap", "brake", "ail", "elev", "tail", "rud", "track", "body", "luke"];
 export const istSteuer = (pt) => pt && (pt.t === "ail" || pt.t === "elev" || pt.t === "tail" || pt.t === "rud");
 /* Biegt sich das Teil mit dem Flügel? (Höhen- und Seitenruder sitzen am Leitwerk) */
-export const amFluegel = (pt) => pt.t !== "elev" && pt.t !== "tail" && pt.t !== "rud" && pt.t !== "body";
-export const TEIL_NAME = { flap: "Klappe", brake: "Airbrake", ail: "Querruder", elev: "Höhenruder", tail: "Taileron", rud: "Seitenruder", track: "Flaptrack", body: "Rumpfteil" };
+export const amFluegel = (pt) => pt.t !== "elev" && pt.t !== "tail" && pt.t !== "rud" && pt.t !== "body" && (pt.t !== "luke" || pt.pa === "wing");
+export const TEIL_NAME = { flap: "Klappe", brake: "Airbrake", ail: "Querruder", elev: "Höhenruder", tail: "Taileron", rud: "Seitenruder", track: "Flaptrack", body: "Rumpfteil", luke: "Fahrwerksklappe" };
 export const MIX_DEF = 50;   /* Roll-Anteil der Tailerons in % */
 
 export const teile = (m) => (m && Array.isArray(m.parts) ? m.parts : []);
@@ -40,7 +41,7 @@ export function binden(m, pt, q) { if (!q) { delete pt.kl; return; } if (!q.id) 
 export function kennung(m, q) { if (!q.id) { const v = new Set(); teile(m).forEach((x) => { v.add(x.id); v.add(x.kl); v.add(x.pa); }); (m.engPa || []).forEach((x) => v.add(x)); let n = 1; while (v.has("k" + n)) n++; q.id = "k" + n; } return q.id; }
 // ---------- Parents (v0.44) ----------
 export const HAUPT = ["body", "wing", "htail", "vtail"];
-export const elternStd = (pt) => (pt.t === "elev" || pt.t === "tail" ? "htail" : pt.t === "rud" ? "vtail" : pt.t === "body" ? "body" : "wing");
+export const elternStd = (pt) => (pt.t === "elev" || pt.t === "tail" ? "htail" : pt.t === "rud" ? "vtail" : pt.t === "body" || pt.t === "luke" ? "body" : "wing");
 /* Elternteil eines beweglichen Teils: "body" … "vtail", ein anderes Teil (Objekt) oder null */
 export function eltern(m, pt) {
   if (pt.t === "track" && pt.kl) { const k = klappeVon(m, pt); if (k) return k; }
@@ -113,6 +114,7 @@ export function teilPruefen(pt) {
   if (TYPEN.indexOf(pt.t) < 0) pt.t = "flap";
   if (pt.pa != null && typeof pt.pa !== "string") delete pt.pa;
   if (pt.t === "body") { pt.a = []; pt.s = []; ["ax", "ar", "mx", "kl", "kn", "ganz"].forEach((k) => delete pt[k]); if (!pt.n) pt.n = TEIL_NAME.body; return pt; }
+  if (pt.t === "luke") { const z = (v, a, b, d) => (isFinite(v) && v !== null ? clamp(+v, a, b) : d); pt.a = []; pt.s = []; ["mx", "kl", "kn", "ganz"].forEach((k) => delete pt[k]); pt.w = z(pt.w, 0, 180, 95); pt.zt = z(pt.zt, 0.1, 20, 1.5); pt.sch = z(pt.sch, 0, 4, 0); pt.zu = pt.zu ? 1 : 0; if (pt.um) pt.um = 1; else delete pt.um; if (!pt.ax && !pt.ar) pt.ax = achseAuto(pt); if (!pt.n) pt.n = TEIL_NAME.luke; return pt; }
   if (pt.t === "track") { pt.a = []; pt.s = []; delete pt.ax; delete pt.ar; delete pt.id; delete pt.mx; delete pt.kn; if (!pt.n) pt.n = TEIL_NAME.track; return pt; }
   delete pt.kl; delete pt.kn;
   if (istSteuer(pt)) { if (!Array.isArray(pt.a) || pt.a.length !== 2) pt.a = WINKEL_DEF[pt.t].slice(); pt.s = []; if (pt.t === "tail") pt.mx = isFinite(pt.mx) ? clamp(+pt.mx, 0, 100) : MIX_DEF; else delete pt.mx; if (!pt.ax) pt.ax = achseAuto(pt); if (!pt.n) pt.n = TEIL_NAME[pt.t]; return pt; }
@@ -141,6 +143,7 @@ export class TeilAnim {
     this.s = s; this.r = r; const t = this.pt.t;
     if (t === "track") { const K = this.kl, u = this.uni; if (r == null) r = s; const w0 = K ? winkel(K, 0) : 0, s0 = K ? schub(K, 0) : 0; u.ang.value = K ? -(winkel(K, s) - w0) * DEG : 0; u.angR.value = K ? -(winkel(K, r) - w0) * DEG : 0; u.sl.value = K ? schub(K, s) - s0 : 0; u.slR.value = K ? schub(K, r) - s0 : 0; return; }
     if (t === "body") return;
+    if (t === "luke") { const k = clamp(s || 0, 0, 1); this.uni.ang.value = this.uni.angR.value = (this.pt.um ? -1 : 1) * this.pt.w * DEG * k * k * (3 - 2 * k); this.uni.sl.value = this.uni.slR.value = 0; return; }
     if (t === "tail") { const m = (this.pt.mx == null ? MIX_DEF : this.pt.mx) / 100 * (r || 0); this.uni.ang.value = -winkel(this.pt, clamp(m - s, -1, 1)) * DEG; this.uni.angR.value = -winkel(this.pt, clamp(-m - s, -1, 1)) * DEG; this.uni.sl.value = this.uni.slR.value = 0; return; }
     if (t === "ail") { this.uni.ang.value = -winkel(this.pt, s) * DEG; this.uni.angR.value = -winkel(this.pt, -s) * DEG; this.uni.sl.value = this.uni.slR.value = 0; return; }
     if (t === "rud") { const w = winkel(this.pt, s) * DEG * (this.uni.axD.value.y < 0 ? -1 : 1); this.uni.ang.value = w; this.uni.angR.value = -w; this.uni.sl.value = this.uni.slR.value = 0; return; }   /* v0.38: rechte Hälfte wird gespiegelt gerechnet → Gegenwinkel = gleiche Richtung */

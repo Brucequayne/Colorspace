@@ -2,7 +2,7 @@
 // Grundgerüst: Auto-Ersteller aus Raycrr (careditor.js). Modell = planebau.js / planemesh.js, Werte = flugzeug.js.
 // Links die Liste der Flugzeuge, rechts Modell-Werkzeuge bzw. die Werte in Gruppen mit berechneten Kennwerten oben.
 import * as THREE from "three";
-import { t, addTexts, L2, tl, el, esc, clamp } from "ef/core.js";
+import { t, addTexts, L2, tl, el, esc, clamp, store, KEYS } from "ef/core.js";
 import { Bau } from "ef/planebau.js";
 import { PLANE_DEF, normPlane, loadPlanes, savePlanes, kennwerte, reise, gewicht, startTank, startStrecke, zuladung } from "ef/flugzeug.js";
 import { STD_PLANES } from "ef/standardflugzeuge.js";
@@ -11,6 +11,10 @@ import { anzahlTriebwerke, masse, fluegelFlaeche } from "ef/planemesh.js";
 import { PrefabTab } from "ef/prefabs.js";   /* fertige Bauteile (v0.44) */
 import { JetSoundTab } from "ef/jetsoundtab.js";   // Triebwerk-Sound-Editor (seit v0.11)
 
+addTexts({
+  peNur: L2("Nur Flugzeuge im Spiel", "Only aircraft in the game"), peLegS: L2("im Spiel", "in the game"), peLegL: L2("nur bei dir gespeichert", "saved only on your side"), peLegN: L2("hier geändert", "changed here"), peWeg: L2("{n} lokale ausgeblendet", "{n} local ones hidden"),
+  peHStd: L2("Fest im Spiel", "Part of the game"), peHNeu: L2("Fest im Spiel, aber hier geändert. Deine Änderung liegt nur in diesem Browser.", "Part of the game, but changed here. Your change is only in this browser."), peHLok: L2("Nur in diesem Browser gespeichert, nicht im Spiel", "Saved only in this browser, not in the game")
+});
 addTexts({
   peTitle: L2("Flugzeug-Ersteller", "Aircraft creator"), peTest: L2("▶ Testflug", "▶ Test flight"), peMap: L2("Map-Editor", "Map editor"), peMenu: L2("Hauptmenü", "Main menu"),
   peTabM: L2("Modell", "Model"), peTabS: L2("Specs", "Specs"), peTabSn: L2("Sound", "Sound"), pePlanes: L2("Flugzeuge", "Aircraft"),
@@ -61,7 +65,7 @@ export class PlaneEditor {
     this.stage = new THREE.Group(); this.eng.scene.add(this.stage);
     const gp = new THREE.Mesh(new THREE.CircleGeometry(160, 64), new THREE.MeshLambertMaterial({ color: 0x4A5254 })); gp.rotation.x = -Math.PI / 2; gp.receiveShadow = true; this.stage.add(gp);
     this.envAlt = Object.assign({}, this.eng.env); this.eng.setEnv({ view: 2500, fog: 10 });
-    this.bau = new Bau(this); this.snd = new JetSoundTab(this); this.pf = new PrefabTab(this); this.buildUI();
+    this.bau = new Bau(this); this.snd = new JetSoundTab(this); this.pf = new PrefabTab(this); this.nurSpiel = (store.get(KEYS.ui, {}) || {}).peNur === true; this.buildUI();
     const c = this.eng.renderer.domElement; this.drag = null;
     this.onDown = (e) => { if (this.tab === "modell") { if (e.button === 1) e.preventDefault(); this.bau.down(e); return; } this.drag = { x: e.clientX, y: e.clientY }; };
     this.onUp = (e) => { if (this.tab === "modell") { this.bau.up(e); return; } this.drag = null; };
@@ -77,11 +81,13 @@ export class PlaneEditor {
   bauInfo() { }
   key(e) {
     if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && e.target.type !== "range" && e.target.type !== "checkbox") return false;
+    if (e.code === "KeyH" && !e.ctrlKey && !e.metaKey && !e.altKey && !this.bau.op) { this.nurUmschalten(); return true; }   /* v0.45 */
     if (this.tab === "modell") return this.bau.key(e);
     if (this.tab === "sound") return this.snd.key(e);
     if (this.tab === "prefabs" && (e.ctrlKey || e.metaKey) && (e.code === "KeyZ" || e.code === "KeyY")) return this.bau.key(e);
     return false;
   }
+  nurUmschalten() { this.nurSpiel = !this.nurSpiel; const u = store.get(KEYS.ui, {}) || {}; u.peNur = this.nurSpiel; store.set(KEYS.ui, u); this.liste(); }
   dispose() {
     const c = this.eng.renderer.domElement; c.removeEventListener("pointerdown", this.onDown); window.removeEventListener("pointermove", this.onMove); window.removeEventListener("pointerup", this.onUp); c.removeEventListener("wheel", this.onWheel); c.removeEventListener("contextmenu", this.onCtx);
     clearTimeout(this.saveT); savePlanes(this.C); this.bau.popupWeg(); this.bau.dispose(); this.snd.dispose();
@@ -102,9 +108,13 @@ export class PlaneEditor {
     r.addEventListener("click", (e) => this.click(e)); r.addEventListener("input", (e) => this.input(e)); r.addEventListener("change", (e) => this.change(e));
     this.liste(); this.panel(); this.status();
   }
+  /* v0.45: gehört das Flugzeug fest zum Spiel (Name eines mitgelieferten)? "" = nur lokal, "std" = im Spiel, "neu" = im Spiel, aber hier geändert */
+  herkunft(d) {
+    const sp = STD_PLANES.find((p) => p.def.name === d.name); if (!sp) return ""; const S = this.stdTxt || (this.stdTxt = {}); if (!S[sp.id]) S[sp.id] = JSON.stringify(normPlane(sp.def)); const W = this.herkW || (this.herkW = new WeakMap()); if (d !== this.d && W.has(d)) return W.get(d); const r = JSON.stringify(d) === S[sp.id] ? "std" : "neu"; W.set(d, r); return r;
+  }
   liste() {
-    const L = this.root.querySelector("#ef-celist");
-    L.innerHTML = "<h4>" + t("pePlanes") + '</h4><div class="ef-cecars">' + this.C.list.map((d, i) => '<button data-car="' + i + '" aria-pressed="' + (i === this.C.cur) + '"><i style="background:' + esc(d.color) + '"></i><span>' + esc(d.name || "?") + "</span></button>").join("") + "</div>" +
+    const L = this.root.querySelector("#ef-celist"), H = this.C.list.map((d) => this.herkunft(d)), nL = H.filter((h) => !h).length;
+    L.innerHTML = "<h4>" + t("pePlanes") + '</h4><button class="ef-cbwide ef-pnur" data-c="nurspiel" aria-pressed="' + this.nurSpiel + '">' + t("peNur") + " <kbd>H</kbd></button>" + '<div class="ef-cecars">' + this.C.list.map((d, i) => (this.nurSpiel && !H[i] ? "" : '<button data-car="' + i + '" class="' + (H[i] ? "ef-pspiel" : "ef-plokal") + '" title="' + t(H[i] === "neu" ? "peHNeu" : H[i] ? "peHStd" : "peHLok") + '" aria-pressed="' + (i === this.C.cur) + '"><i style="background:' + esc(d.color) + '"></i><span>' + esc(d.name || "?") + (H[i] === "neu" ? " *" : "") + "</span></button>")).join("") + "</div>" + '<p class="ef-dim ef-pleg"><b class="ef-pspiel"></b>' + t("peLegS") + ' <b class="ef-plokal"></b>' + t("peLegL") + (H.indexOf("neu") >= 0 ? " · * " + t("peLegN") : "") + "</p>" + (this.nurSpiel && nL ? '<p class="ef-dim">' + t("peWeg").replace("{n}", nL) + "</p>" : "") +
       '<p class="ef-dim">' + esc(this.d.name) + " " + t("peActive") + "</p>" +
       '<div class="ef-btns ef-col"><button data-c="new">' + t("peNew") + '</button><button data-c="dup">' + t("peDup") + '</button><button data-c="del"' + (this.C.list.length < 2 ? " disabled" : "") + ">" + t("peDel") + "</button>" +
       '<button data-c="exp">' + t("peExp") + '</button><button data-c="copy">' + t("peCopy") + '</button><button data-c="imp">' + t("peImp") + '</button><button data-c="reset">' + t("peReset") + "</button></div>" +
@@ -162,6 +172,7 @@ export class PlaneEditor {
     const b = e.target.closest("[data-c]"); if (!b) return; const a = b.getAttribute("data-c"), C = this.C; if (a !== "undo" && a !== "redo") this.snd.stop();
     if (a === "test") { savePlanes(C); this.app.go("flight", { planeDef: JSON.parse(JSON.stringify(this.d)), fromPlanes: true }); return; }
     if (a === "undo" || a === "redo") { if (this.tab === "modell" || this.tab === "prefabs") { this.bau[a](); if (this.tab === "prefabs") this.panel(); } return; }
+    if (a === "nurspiel") { this.nurUmschalten(); return; }
     if (a === "map") { this.app.go("editor"); return; } if (a === "menu") { this.app.go("menu"); return; }
     if (a === "new") { const d = normPlane(PLANE_DEF); d.name = (this.app.lang === "en" ? "New aircraft " : "Neues Flugzeug ") + (C.list.length + 1); C.list.push(d); C.cur = C.list.length - 1; }
     else if (a === "dup") { const d = JSON.parse(JSON.stringify(this.d)); d.name = (d.name || "Flugzeug") + " 2"; C.list.splice(C.cur + 1, 0, d); C.cur++; }
@@ -200,6 +211,7 @@ export class PlaneEditor {
   update(dt) {
     this.snd.update(dt);
     { const u = this.root.querySelector("#ef-ceundo"), on = this.tab === "modell" || this.tab === "prefabs"; if (u) { u.hidden = !on; if (on) { const a = this.root.querySelector("#ef-ceun"), b = this.root.querySelector("#ef-cere"), ua = !this.bau.undoS.length || !!this.bau.op, rb = !this.bau.redoS.length || !!this.bau.op; if (a.disabled !== ua) a.disabled = ua; if (b.disabled !== rb) b.disabled = rb; } } }
+    this.bau.tick(dt);
     if (this.tab === "modell") { this.bau.kamera(); this.eng.focus(new THREE.Vector3(0, 0, 0)); return; }
     if (this.auto > 0) this.auto -= dt; else if (!this.drag) this.yaw += dt * 0.2;
     const cam = this.eng.camera, cp = Math.cos(this.pitch), y = 3;

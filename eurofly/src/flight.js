@@ -32,7 +32,7 @@ import { Minimap } from "ef/minimap.js";   /* Karte (seit v0.28) */
 import { BOGIE_LUFT } from "ef/planemesh.js";
 import { verschiebbar, platzieren } from "ef/popup.js";
 import { tuerStand, tuerStellen, tuerDauer } from "ef/fenster.js";
-import { ZuFuss } from "ef/zufuss.js"; import { KarriereFlug } from "ef/karriereflug.js"; import { inHalle } from "ef/laptop.js";   /* zu Fuß, Karriere (v0.43) */
+import { LukenLauf, istLuke } from "ef/luken.js"; import { ZuFuss } from "ef/zufuss.js"; import { KarriereFlug } from "ef/karriereflug.js"; import { inHalle } from "ef/laptop.js";   /* zu Fuß, Karriere (v0.43) */
 import { Zerstoerung } from "ef/zerstoerung.js";   /* Schadensmodell: Bruch, Trümmer, Feuer, Opfer (v0.35) */   /* Türen (seit v0.30) */   // frei verschiebbare Fenster (seit v0.18)
 import { istProp, propParams, propOffset, flugzeugAusModell, rumpfGanz, beinStellen, anzahlTriebwerke, alleTriebwerke, fluegelFlaeche } from "ef/planemesh.js";
 
@@ -71,8 +71,8 @@ export class Flight {
     this.d = normPlane(this.opts.planeDef || aktuellesFlugzeug()); this.leer = !!this.opts.leer; this.motorAus = false;   /* v0.43: leer = kein Flugzeug da (Karriere ohne eigenes), motorAus = Triebwerke abgestellt, solange man ausgestiegen ist */
     if (!this.opts.planeDef && this.d.seats > 0) this.d.pax = Math.min(PAX_START, this.d.seats);   /* v0.39.1: jeder Flug beginnt mit 85 Passagieren (Testflug aus dem Creator: Zahl von dort), im Flug über ⚖ Gewicht änderbar */
     this.d.mdl = rumpfGanz(this.d.mdl);   /* v0.44: Rumpfteile gehören im Flug zum Rumpf (Schaden, Verformung, Wasser) */
-    this.nEng = Math.max(1, anzahlTriebwerke(this.d.mdl));
-    const P = flugzeugAusModell(this.d, this.eng.renderer); this.P = P; this.M = P.M; this.eng.scene.add(P.group); this.rec = new Recorder(P.legs.length); this.simT = 0;
+    this.nEng = Math.max(1, anzahlTriebwerke(this.d.mdl)); this.lkI = []; (this.d.mdl.parts || []).forEach((q, i) => { if (istLuke(q)) this.lkI[i] = this.lkI.filter((x) => x != null).length; }); this.lk = new LukenLauf((this.d.mdl.parts || []).filter(istLuke));   /* Fahrwerksklappen (v0.45) */
+    const P = flugzeugAusModell(this.d, this.eng.renderer); this.P = P; this.M = P.M; this.eng.scene.add(P.group); this.rec = new Recorder(P.legs.length, this.lk.L.length); this.simT = 0;
     // Rest-Szene: weite Sicht für die 24-km-Fläche, Kamera-Nahbereich größer (Tiefenpuffer)
     this.envAlt = Object.assign({}, this.world.env); this.world.setEnv({ view: Math.max(this.world.env.view || 0, 16000), fog: Math.min(this.world.env.fog == null ? 30 : this.world.env.fog, 18) });
     this.nearAlt = this.eng.camera.near; this.eng.camera.near = 0.8; this.eng.camera.updateProjectionMatrix();
@@ -140,7 +140,7 @@ export class Flight {
     const s = this.startPlatz(), g = this.world.ground(s.x, s.z, {});
     this.p = new THREE.Vector3(s.x, g.h + this.M.cg[1] - 0.05, s.z); this.v = v3(); this.w = v3();
     this.q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), s.hdg); this.camQ.copy(this.q);
-    this.thr = 0; this.revOk = false; this.revDep = 0; this.alleRaeder = true; this.n = 0; this.flapI = 0; this.flaps = 0; this.sbL = 0; this.sb = 0; this.gearL = 1; this.gear = 1; this.brakes = 0; this.handbrake = false; this.doorZ = false; this.doorT = 0;
+    this.thr = 0; this.revOk = false; this.revDep = 0; this.alleRaeder = true; this.n = 0; this.flapI = 0; this.flaps = 0; this.sbL = 0; this.sb = 0; this.gearL = 1; this.gear = 1; this.lk.snap(1); this.brakes = 0; this.handbrake = false; this.doorZ = false; this.doorT = 0;
     this.fuel = this.karriere && this.karriere.f ? this.karriere.f.sprit : this.fuelSet != null ? this.fuelSet : this.d.tank * clamp(this.d.fuelStart, 1, 100) / 100; this.crashed = false; this.air = false; this.airT = 0; this.hold = null; if (!this.ap) this.ap = { on: false, spd: 400, hdg: 0, alt: 1000, set: false }; this.ap.on = false; this.yIn = 0; this.rIn = 0; this.pIn = 0;
     this.legs = this.P.legs.map(() => ({ c: 0, cd: 0, on: false, spin: 0, steer: 0 }));
     if (this.ct) this.ct.clear(); if (this.rec) this.rec.clear(); if (this.wb) this.wb.clear(); if (this.rauch) this.rauch.clear(); if (this.mm) this.mm.track.length = 0; this.root.querySelector(".ef-crash").hidden = true; this.P.group.visible = true; if (this.atc) this.atc.reset();
@@ -176,7 +176,7 @@ export class Flight {
     // Klappen, Luftbremsen, Fahrwerk (bewegen sich mit ihrer Zeit)
     this.flaps += clamp(FLAP_POS[this.flapI] - this.flaps, -dt / d.flapTime, dt / d.flapTime);
     this.sb += clamp(this.sbL - this.sb, -dt / 1.2, dt / 1.2);
-    this.gear += clamp(this.gearL - this.gear, -dt / d.gearTime, dt / d.gearTime);
+    if (!this.lk.schritt(dt, this.gearL, this.gear)) this.gear += clamp(this.gearL - this.gear, -dt / d.gearTime, dt / d.gearTime);   /* v0.45: erst die Fahrwerksklappen, dann das Fahrwerk */
     if (this.P.tueren && this.P.tueren.length) { const Tm = this.doorMax || (this.doorMax = Math.max.apply(null, this.P.tueren.map((T) => tuerDauer(T.D)))); this.doorT = clamp((this.doorT || 0) + (this.doorZ ? dt : -dt), 0, Tm); }   /* Türen (v0.30) */
     /* v0.39.4: klemmen oder fehlen Teile, wirken Klappen, Luftbremsen und Fahrwerk nur anteilig (ueberlast.js) */
     const UL = this.ul, dfk = UL.def, kF = dfk ? UL.eff("flap") : this.flaps, kB = dfk ? UL.eff("brake") : this.sb, kG = dfk ? UL.eff("bein") : this.gear;
@@ -724,7 +724,7 @@ export class Flight {
     {   /* Klappen und Luftbremsen (v0.22), Querruder und Höhenruder (v0.29, Stellmotor: weich, ~0,15 s) */
       const kk = this.rp && !(dt > 0) ? 1 : 1 - Math.exp(-Math.max(0, dt) * 7);   /* Replay angehalten/gesprungen: Ruder sofort richtig stellen */
       this.ailS = (this.ailS || 0) + ((this.crashed ? 0 : this.ruderR || 0) - (this.ailS || 0)) * kk; this.elvS = (this.elvS || 0) + ((this.crashed ? 0 : this.ruderP || 0) - (this.elvS || 0)) * kk; this.rudS = (this.rudS || 0) + ((this.crashed ? 0 : this.ruderY || 0) - (this.rudS || 0)) * kk;
-      if (P.teile) P.teile.forEach((q, qi) => { const ty = q.pt.t; if (ty === "tail") { q.setze(this.elvS, this.ailS); return; } if (ty === "flap" || ty === "brake" || ty === "track") { this.ul.stellen(q, qi); return; } q.setze(ty === "ail" ? this.ailS : ty === "rud" ? this.rudS : this.elvS); });
+      if (P.teile) P.teile.forEach((q, qi) => { const ty = q.pt.t; if (ty === "tail") { q.setze(this.elvS, this.ailS); return; } if (ty === "flap" || ty === "brake" || ty === "track") { this.ul.stellen(q, qi); return; } if (ty === "luke") { q.setze(this.lk.s[this.lkI[qi]]); return; } q.setze(ty === "ail" ? this.ailS : ty === "rud" ? this.rudS : this.elvS); });
     }
     if (P.flex && !this.Z.flexSteht()) {   /* Flügelbiegung (v0.21): nur Optik. Auf den Rädern trägt der Rumpf, in der Luft folgt das Gewicht des Flügels dem Lastvielfachen */
       const gf = this.legs.reduce((q, S) => q + (S.on ? 1 : 0), 0) / Math.max(1, this.legs.length), nA = this.crashed ? 0 : clamp(this.nA || 0, -2, 6);

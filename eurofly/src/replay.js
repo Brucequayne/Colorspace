@@ -19,7 +19,7 @@ addTexts({
 
 const HZ = 30, CAP = HZ * 60 * 5 + 30;   /* 5 Minuten */
 export class Recorder {
-  constructor(nLegs) { this.nL = nLegs; this.W = 20 + nLegs * 4;   /* v0.38: + Seitenruder, Einsinken je Rad */   /* v0.29: + Querruder, Höhenruder; v0.30: + Türen */ this.a = new Float32Array(CAP * this.W); this.n = 0; this.head = 0; this.last = -1e9; }
+  constructor(nLegs, nLuken) { this.nL = nLegs; this.nK = nLuken || 0; this.W = 20 + nLegs * 4 + this.nK;   /* v0.45: + Fahrwerksklappen */   /* v0.38: + Seitenruder, Einsinken je Rad */   /* v0.29: + Querruder, Höhenruder; v0.30: + Türen */ this.a = new Float32Array(CAP * this.W); this.n = 0; this.head = 0; this.last = -1e9; }
   clear() { this.n = 0; this.head = 0; this.last = -1e9; }
   push(time, F) {
     if (time - this.last < 1 / HZ - 1e-4) return; this.last = time;
@@ -27,7 +27,7 @@ export class Recorder {
     a[o] = time; a[o + 1] = p.x; a[o + 2] = p.y; a[o + 3] = p.z; a[o + 4] = q.x; a[o + 5] = q.y; a[o + 6] = q.z; a[o + 7] = q.w;
     a[o + 8] = F.flaps; a[o + 9] = F.sb; a[o + 10] = F.gear; a[o + 11] = F.n; a[o + 12] = F.fuel > 0 ? 1 : 0; a[o + 13] = F.crashed ? 1 : 0; a[o + 14] = F.nA || 0; a[o + 15] = F.air ? 1 : 0;
     F.legs.forEach((S, i) => { a[o + 16 + i * 3] = S.c; a[o + 17 + i * 3] = S.steer; a[o + 18 + i * 3] = S.spin; });
-    a[o + 16 + this.nL * 3] = F.ruderR || 0; a[o + 17 + this.nL * 3] = F.ruderP || 0; a[o + 18 + this.nL * 3] = F.doorT || 0; a[o + 19 + this.nL * 3] = F.ruderY || 0; F.legs.forEach((S, i) => { a[o + 20 + this.nL * 3 + i] = S.ein || 0; });
+    a[o + 16 + this.nL * 3] = F.ruderR || 0; a[o + 17 + this.nL * 3] = F.ruderP || 0; a[o + 18 + this.nL * 3] = F.doorT || 0; a[o + 19 + this.nL * 3] = F.ruderY || 0; F.legs.forEach((S, i) => { a[o + 20 + this.nL * 3 + i] = S.ein || 0; }); for (let i = 0; i < this.nK; i++) a[o + 20 + this.nL * 4 + i] = F.lk.s[i];
     this.head = (this.head + 1) % CAP; this.n = Math.min(CAP, this.n + 1);
   }
   idx(k) { return ((this.head - this.n + k) % CAP + CAP) % CAP; }   /* k = 0 älteste Aufnahme */
@@ -45,7 +45,7 @@ export class Recorder {
     F.flaps = L(8); F.sb = L(9); F.gear = L(10); F.n = L(11); if (this.tank != null) F.fuel = a[A + 12] > 0.5 ? Math.max(1, this.tank) : 0;   /* v0.36: ausgelaufenes Kerosin stoppt die Triebwerke im Replay nicht schon vor dem Unfall */
     F.crashed = a[A + 13] > 0.5; F.nA = L(14); F.air = a[A + 15] > 0.5;
     F.legs.forEach((S, i) => { S.c = L(16 + i * 3); S.steer = L(17 + i * 3); S.spin = L(18 + i * 3); S.on = S.c > 0.001; });
-    F.ruderR = L(16 + this.nL * 3); F.ruderP = L(17 + this.nL * 3); F.doorT = L(18 + this.nL * 3); F.ruderY = L(19 + this.nL * 3); F.legs.forEach((S, i) => { S.ein = L(20 + this.nL * 3 + i); });
+    F.ruderR = L(16 + this.nL * 3); F.ruderP = L(17 + this.nL * 3); F.doorT = L(18 + this.nL * 3); F.ruderY = L(19 + this.nL * 3); F.legs.forEach((S, i) => { S.ein = L(20 + this.nL * 3 + i); }); for (let i = 0; i < this.nK; i++) F.lk.s[i] = L(20 + this.nL * 4 + i);
   }
 }
 
@@ -56,7 +56,7 @@ export class Replay {
     this.F = F; const R = F.rec; this.t = Math.max(R.t0, R.t1 - 0.01); this.playing = false; this.speed = 1; this.cam = "spiel"; this.glatt = 50;
     /* Zustand merken, damit der Flug beim Beenden unverändert weitergeht */
     this.snap = {
-      p: F.p.clone(), q: F.q.clone(), v: F.v.clone(), flaps: F.flaps, sb: F.sb, gear: F.gear, doorT: F.doorT || 0, n: F.n, crashed: F.crashed, fuel: F.fuel, nA: F.nA, air: F.air, camMode: F.camMode, camDist: F.camDist, camQ: F.camQ.clone(), camPF: F.camPF,
+      p: F.p.clone(), q: F.q.clone(), v: F.v.clone(), flaps: F.flaps, sb: F.sb, gear: F.gear, lk: F.lk.s.slice(), doorT: F.doorT || 0, n: F.n, crashed: F.crashed, fuel: F.fuel, nA: F.nA, air: F.air, camMode: F.camMode, camDist: F.camDist, camQ: F.camQ.clone(), camPF: F.camPF,
       look: { yaw: F.look.yaw, pitch: F.look.pitch }, legs: F.legs.map((S) => Object.assign({}, S)), fov: F.eng.camera.fov
     };
     R.tank = F.fuel; this.t = R.t0; this.distT = F.camDist; this.zoom = 1; this.zoomT = 1;
@@ -183,7 +183,7 @@ export class Replay {
   }
   ende() {
     const F = this.F, s = this.snap;
-    F.rec.tank = null; F.fuel = s.fuel; F.p.copy(s.p); F.q.copy(s.q); F.v.copy(s.v); if (F.rauch) { F.rauch.clear(); F.wb.clear(); F.legs.forEach((S) => { S.smk = null; }); } F.rpOn = null; F.flaps = s.flaps; F.sb = s.sb; F.gear = s.gear; F.doorT = s.doorT || 0; F.n = s.n; F.crashed = s.crashed; F.nA = s.nA; F.air = s.air; F.camMode = s.camMode; F.camDist = s.camDist; F.camQ.copy(s.camQ); F.camPF = s.camPF;
+    F.rec.tank = null; F.fuel = s.fuel; F.p.copy(s.p); F.q.copy(s.q); F.v.copy(s.v); if (F.rauch) { F.rauch.clear(); F.wb.clear(); F.legs.forEach((S) => { S.smk = null; }); } F.rpOn = null; F.flaps = s.flaps; F.sb = s.sb; F.gear = s.gear; s.lk.forEach((v, i) => { F.lk.s[i] = v; }); F.doorT = s.doorT || 0; F.n = s.n; F.crashed = s.crashed; F.nA = s.nA; F.air = s.air; F.camMode = s.camMode; F.camDist = s.camDist; F.camQ.copy(s.camQ); F.camPF = s.camPF;
     F.look.yaw = s.look.yaw; F.look.pitch = s.look.pitch; F.legs.forEach((S, i) => Object.assign(S, s.legs[i]));
     const cam = F.eng.camera; cam.userData.zoom = 1; if (cam.fov !== s.fov) { cam.fov = s.fov; cam.updateProjectionMatrix(); }
     if (F.ct) F.ct.clear(); F.root.classList.remove("ef-rpmode"); this.ui.remove(); this.ui = null;
