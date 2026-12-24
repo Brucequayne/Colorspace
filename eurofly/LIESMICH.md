@@ -553,3 +553,7 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 
 - **`standardflugzeuge.js`**: neuer Eintrag `ef-std-mil-1` „TESTFLUGZEUG MILITÄR“ (hinter TESTFLUGZEUG, weil `STD_PLANES[0]` das Flugzeug für „Zurücksetzen“ ist). Normales Flugzeug-JSON, im Ersteller voll bearbeitbar. Flügel, Höhen- und Seitenleitwerk sind an Klappen und Rudern ausgeschnitten; die Flügelfläche zählt deshalb nur den festen Teil (177 m²), `liftK` 155 gleicht das aus.
 - **T-Leitwerk** (`zerstoerung.js`, `softbody.js`): Liegt das Höhenleitwerk über der Mitte des Seitenleitwerks, ist es dessen Kind (`hL`/`hR` < `sl`) und bricht mit ihm ab.
+
+## v0.42.1 · Neuer Stand des Militärtransporters
+
+- **`standardflugzeuge.js`**: TESTFLUGZEUG MILITÄR ist jetzt Noahs eigener Export (`ef-std-mil-2`, ersetzt beim ersten Start das gleichnamige Flugzeug in der Liste). Für den nächsten Stand: neue id, `ersetzt: []` lassen.
