@@ -811,7 +811,7 @@ export class Flight {
     this.rauchAusstoss(adv); const wB = this.windB; this.rauch.update(adv, (p, o) => o.copy(wB));
   }
   /* Overspeed (v0.28): unter 3000 m und ab 60 % der Höchstgeschwindigkeit (IAS) → Warnung und Klacker-Ton */
-  overspeed() { const ias = this.Vair * 3.6 * Math.sqrt(this.atm ? this.atm.sigma : 1), alt = this.p.y - this.M.cg[1]; return !this.crashed && this.air && alt < 3000 && ias >= 0.6 * this.d.vmax; }
+  overspeed() { const ias = this.Vair * 3.6 * Math.sqrt(this.atm ? this.atm.sigma : 1), alt = this.p.y - this.M.cg[1]; return !this.crashed && this.air && alt < 3000 && ias >= (this.d.vmo || 0.6 * this.d.vmax); }
   klacker(dt) {
     if (!this.ovsp || !this.sndAn || this.paused) { this.klT = 0; return; } this.klT = (this.klT || 0) - dt; if (this.klT > 0) return; this.klT = 0.12;
     const c = audioCtx(); if (!c) return; const o = c.createOscillator(), g = c.createGain(), t0 = c.currentTime;

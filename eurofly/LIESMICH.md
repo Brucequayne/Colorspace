@@ -603,3 +603,10 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - `luken.js` `lukeNetz`: Punkte auf der Spiegelebene rücken um `SPALT` (6 mm) zur Seite. Der Shader in `klappen.js` erkennt die Seite an `position.x < 0`, Punkte bei genau 0 zählten für beide Hälften zur linken Klappe. Nur bei quer liegendem Scharnier bleibt es eine Klappe.
 - `flight.js` `pfd()`: Horizont und Nick-Leiter wandern mit `pitchA`, ohne Querneigung; das Symbol bleibt in der Mitte und dreht mit `bank`.
 - `pfdModus(m, neu)`: Taste K, 1 = Fenster, 2 = durchsichtig (`.ef-pfdfrei`), 3 = aus (`.ef-pfdaus`), gespeichert in `settings.efPfd`.
+
+## v0.49 · Harkon-S500, neue Stände von Harkon-400 und B-250, Regionalaufträge
+- `harkons500.js` (neu): baut die Harkon-S500 aus dem Baukasten (Vorbild ATR 42-600), samt Fahrwerksklappen über `lukeBauen`. In `standardflugzeuge.js` als `get def()`, Kennung `ef-std-s500-1`. Sobald Noah eine eigene Fassung schickt (Cockpit-Fenster): neue Kennung mit JSON, alte in `alt`.
+- `flugbau.js`: Option `nase` (Farbe der Vorderkante bei Flügel und Leitwerken), `verkleidung()` für Rumpfteile mit freiem Verlauf.
+- Kennungen: Harkon-400 `ef-std-mil-3`, B-250 `ef-std-b250-3`, die alten stehen in `alt` (Karrieren laufen weiter).
+- Feld `vmo` (km/h IAS): Grenze für die Warnung OVERSPEED unter 3.000 m, ohne Angabe wie bisher 0,6 × `vmax`.
+- `karriere.js`: `neuerAuftrag(…, reg)`, drei Regionalaufträge je Flughafen (`m.reg`).
