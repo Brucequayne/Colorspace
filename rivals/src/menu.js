@@ -12,6 +12,7 @@ addTexts({
   mName: L2("Dein Name", "Your name"), mMap: L2("Map", "Map"), mScore: L2("Punktelimit", "Score limit"), mTime: L2("Zeitlimit", "Time limit"), mMin: L2("Min.", "min"),
   mStart: L2("Spiel starten", "Start game"), mLeave: L2("Lobby verlassen", "Leave lobby"), mCopy: L2("Kopieren", "Copy"), mCopied: L2("Code kopiert", "Code copied"), mWaitHost: L2("Warte, bis der Host startet …", "Waiting for the host to start …"),
   mPlayers: L2("Spieler", "Players"), mHost: L2("Host", "Host"), mConn: L2("Verbinde …", "Connecting …"), mErrSig: L2("Kein Vermittlungs-Server ist erreichbar. Prüfe dein Internet (auch VPN und Werbeblocker) und versuch es nochmal.", "No matchmaking server can be reached. Check your internet (also VPN and ad blocker) and try again."),
+  mErrRtc: L2("Dein Browser blockiert Online-Verbindungen (WebRTC). In Opera: VPN ausschalten und in den Einstellungen nach „WebRTC“ suchen, dort die empfohlene Einstellung wählen. Oder nimm Chrome oder Edge.", "Your browser blocks online connections (WebRTC). In Opera: switch off the VPN, search for “WebRTC” in the settings and choose the recommended option. Or use Chrome or Edge."), nRtc: L2("Browser erlaubt Verbindungen (WebRTC)", "Browser allows connections (WebRTC)"),
   mErrCode: L2("Keine Lobby mit diesem Code. Prüfe den Code. Der Host muss die Lobby offen haben, und ihr braucht beide dieselbe Version (Seite neu laden).", "No lobby with this code. Check the code. The host must have the lobby open, and you both need the same version (reload the page)."),
   mErrBlock: L2("Der Host wurde gefunden, aber euer Netz blockiert die Verbindung, auch über den Umweg. Probiere ein anderes Netz oder mach den Verbindungstest.", "The host was found, but your network blocks the connection, even via the relay. Try another network or run the connection test."),
   mErrVer: L2("Ihr habt verschiedene Versionen (du {a}, Host {b}). Ladet beide die Seite neu.", "You have different versions (you {a}, host {b}). Both reload the page."),
@@ -99,10 +100,10 @@ export class Menu {
   standTxt() { const q = this.lobby && this.lobby.net ? this.lobby.net.stand() : { auf: 0, von: 0 }; return q.auf ? t("mOnl").replace("{a}", q.auf).replace("{b}", q.von) : '<b class="rv-err">' + t("mOff") + "</b>"; }
   /* Verbindungstest (v0.24) */
   testHtml() {
-    const T = this.tst || (this.tst = { z: {}, an: false }), keys = NET.mittler.map((m) => ["m:" + m.n, t("nMit").replace("{n}", m.n)]).concat([["ip", t("nIp")], ["umweg", t("nUm")], ["probe", t("nPr")], ["probeU", t("nPu")]]);
+    const T = this.tst || (this.tst = { z: {}, an: false }), keys = [["webrtc", t("nRtc")]].concat(NET.mittler.map((m) => ["m:" + m.n, t("nMit").replace("{n}", m.n)])).concat([["ip", t("nIp")], ["umweg", t("nUm")], ["probe", t("nPr")], ["probeU", t("nPu")]]);
     return '<div class="rv-card"><h2>' + t("nT") + "</h2><p>" + t("nInfo") + '</p><ul class="rv-test">' + keys.map((k) => { const z = T.z[k[0]]; return '<li class="' + (z ? "rv-t" + z[0] : "") + '"><span>' + esc(k[1]) + "</span><b>" + (!z ? "–" : z[0] === "lauf" ? t("nRun") : t(z[0] === "ok" ? "nOk" : "nNo") + (z[1] ? " <small>" + esc(z[1]) + "</small>" : "")) + "</b></li>"; }).join("") + "</ul>" + (T.fertig ? '<p class="rv-terg">' + t(this.testUrteil()) + "</p>" : "") + '<div class="rv-row"><button class="rv-pri" data-m="testgo"' + (T.an ? " disabled" : "") + ">" + t(T.an ? "nRun" : T.fertig ? "nAgain" : "nGo") + "</button>" + (T.fertig ? '<button data-m="testcopy">' + t("nCopy") + "</button>" : "") + '</div><button class="rv-link" data-sub="ffa">← Free for All</button></div>';
   }
-  testUrteil() { const z = this.tst.z, ok = (k) => z[k] && z[k][0] === "ok"; return !ok("probe") && !ok("probeU") ? "nBad" : ok("probeU") && (ok("ip") || ok("probe")) ? "nGut" : "nMitt"; }
+  testUrteil() { const z = this.tst.z, ok = (k) => z[k] && z[k][0] === "ok"; return z.webrtc && z.webrtc[0] === "nein" ? "mErrRtc" : !ok("probe") && !ok("probeU") ? "nBad" : ok("probeU") && (ok("ip") || ok("probe")) ? "nGut" : "nMitt"; }
   async testGo() { const T = this.tst = { z: {}, an: true }; const zeig = () => { if (this.sub === "test" && !this.lobby && this.tab === "play" && this.root.isConnected) this.render(); }; zeig(); try { await netzTest((k, z, x) => { T.z[k] = [z, x]; zeig(); }); } catch (e) { T.z.probe = ["nein", String(e.message || e)]; } T.an = false; T.fertig = true; zeig(); }
   testCopy() { const T = this.tst; const s = "The Rivals " + RIV.VERSION + " Verbindungstest\n" + Object.keys(T.z).map((k) => k.replace("m:", "") + ": " + T.z[k].join(" ")).join("\n") + "\n" + navigator.userAgent; try { navigator.clipboard.writeText(s); } catch (x) {} this.app.toast(t("nCopied")); }
   loadoutHtml() {
@@ -167,7 +168,7 @@ export class Menu {
       const mid = ui.onmap || this.app.mapList()[0].id, mi = this.app.mapList().find((x) => x.id === mid) || this.app.mapList()[0];
       this.lobby = { net: net, players: [{ id: net.myId, name: this.S.name, color: COLORS[0], host: true }], mapId: mi.id, mapName: mi.n, rules: { scoreLimit: ui.score || 20, timeLimit: (ui.time || 10) * 60 } };
       this.wireHost(net); this.render();
-    } catch (err) { if (this.lobby !== W) return; this.lobby = { wait: t("nT"), err: t("mErrSig"), players: [] }; this.render(); }
+    } catch (err) { if (this.lobby !== W) return; this.lobby = { wait: t("mCreate"), err: t(err && err.message === "webrtc" ? "mErrRtc" : "mErrSig"), players: [] }; this.render(); }
   }
   wireHost(net) {
     net.on("stand", () => { const e = this.$("#rv-stand"); if (e && this.lobby) e.innerHTML = this.standTxt(); });
@@ -185,7 +186,7 @@ export class Menu {
     const code = cleanCode(c0 || (this.$("#rv-jcode") ? this.$("#rv-jcode").value : "")); if (code.length !== 6) { const m = this.$("#rv-jmsg"); if (m) m.textContent = t("mBadCode"); return; }
     const W = this.lobby = { wait: t("mConn"), players: [], code: code }; this.render(); const fehler = (k) => { if (this.lobby !== W) return; if (W.net) W.net.close(); W.wait = t("mJoin") + " · " + code; W.err = k; this.render(); };
     let net = null;
-    try { net = await NetSession.join(code, this.S.name); } catch (err) { fehler(t("mErrSig")); return; }
+    try { net = await NetSession.join(code, this.S.name); } catch (err) { fehler(t(err && err.message === "webrtc" ? "mErrRtc" : "mErrSig")); return; }
     if (this.lobby !== W) { net.close(); return; } this.lobby.net = net;
     net.on("status", (k) => { if (!this.lobby || this.lobby.net !== net || !this.lobby.wait) return; if (k === "noHost") fehler(t("mErrCode")); else if (k === "blockiert") fehler(t("mErrBlock")); else if (!W.err) { W.wait = t(k === "gefunden" ? "mStep2" : "mStep1"); this.render(); } });
     net.on("peer", (id, joined) => { if (!this.lobby || this.lobby.net !== net) return; if (joined && id === net.hostId) { net.send({ t: "hello", name: this.S.name, v: RIV.VERSION }); this.lobby.wait = null; this.render(); } else if (!joined && id === net.hostId) fehler(t("mErrJoin")); });

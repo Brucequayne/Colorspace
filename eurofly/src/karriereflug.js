@@ -8,6 +8,7 @@ import { airportAt } from "ef/airport.js";
 import { HG, HG_LISTE, halleVon, welt, plaetze, schild } from "ef/hangar.js";
 import { Laptop } from "ef/laptop.js";
 import * as K from "ef/karriere.js";
+import { MP } from "ef/multiplayer.js";
 import { audioCtx, masterOut } from "ef/jetsound.js";
 
 addTexts({
@@ -43,30 +44,40 @@ export function karriereStart(app, o) {
   { const m = K.mietFlz(); if (m && !K.mietRest(m) && !(S.auftrag && S.akt === m.id)) { const n = K.typ(m.typ).name; const e = K.mietEnde(m); if (e != null) app.toast(fmt(t("kfMAus"), { n: n }) + " " + (e > 0 ? "+" : "") + K.euro(e), 9000); } }   /* v0.45: Mietzeit in der Zwischenzeit abgelaufen */
   let f = K.aktiv(); if (!f) { const n = S.flz.find((q) => K.amHub(q)); if (n) { K.stellen(n); f = n; } }
   if (f) f.sprit = Math.min(f.sprit, K.typ(f.typ).d.tank); if (f && f.ort.w === "lager") K.stellen(f); if (f && f.ort.w === "halle" && !K.imHangar(f)) f.ort = { w: "hub" }; if (f && f.ort.w === "lage" && f.ort.map !== W.name) f.ort = { w: "hub" };
+  const gast = MP.gast, leer = !f || (!!gast && f.ort.w !== "lage");   /* v0.52: zu Besuch beim Host ist das Flugzeug nur da, wenn es dorthin geholt wurde */
   const d = f ? K.flugDef(f) : JSON.parse(JSON.stringify(K.typ(K.MARKT[0].id).d)), m = S.auftrag; if (f && m && m.st >= 1) { if (m.art === "pax") { d.pax = m.st >= 2 ? m.n : 0; d.cargo = m.st >= 2 ? m.bei || 0 : 0; } else d.cargo = m.st >= 2 ? m.t * 1000 : 0; if (m.st === 1) m.st = 0; if (m.st === 3) m.st = 2; }
-  app.go("flight", { karriere: true, start: o || {}, leer: !f, planeDef: d, zustand: f ? { get: () => f.z, set: (z) => { f.z = Object.assign(z, { nam: f.z.nam }); } } : null }); return true;
+  app.go("flight", { karriere: true, start: o || {}, leer: leer, planeDef: d, zustand: f ? { get: () => f.z, set: (z) => { f.z = Object.assign(z, { nam: f.z.nam }); } } : null }); return true;
 }
 
 export class KarriereFlug {
   constructor(fl, opts) {
-    this.fl = fl; this.W = fl.world; this.S = K.karriere(); this.f = K.aktiv(); this.o = opts.start || {}; this.halle = K.halleAn(this.W, this.S.hub); this.stress = 0; this.ung = 0; this.saveT = 0; this.uiT = 0; this.flog = false; this.ladeP = null;
-    this.W.objs.halleGroesse(this.halle, HG_LISTE[this.S.stufe]); this.halle.e._offen = true; schild(this.halle.e, this.halle.root, this.S.firma); if (this.f) this.f.z.nam = fl.z.namen;
+    this.fl = fl; this.W = fl.world; this.S = K.karriere(); this.f = K.aktiv(); this.o = opts.start || {}; this.eigen = K.halleAn(this.W, this.S.hub); const w = MP.gast; this.halle = (w && K.halleAn(this.W, w.hub)) || this.eigen; this.hub = w ? w.hub : this.S.hub;   /* v0.52: halle = wo man sich aufhält (Gast: Hangar des Hosts), eigen = eigener Hangar */ this.stress = 0; this.ung = 0; this.saveT = 0; this.uiT = 0; this.flog = false; this.ladeP = null;
+    this.W.objs.halleGroesse(this.eigen, HG_LISTE[this.S.stufe]); this.eigen.e._offen = true; schild(this.eigen.e, this.eigen.root, this.S.firma); if (w && this.halle !== this.eigen) { this.halle.e._offen = true; this.wirtHalle(); } MP.anKF(this); if (this.f) this.f.z.nam = fl.z.namen;
     this.onHide = () => { if (document.visibilityState === "hidden") this.merken(); }; document.addEventListener("visibilitychange", this.onHide); this.onZu = () => this.merken(); window.addEventListener("pagehide", this.onZu);
   }
+  wirtHalle() { const w = MP.gast; if (!w || this.halle === this.eigen) return; this.W.objs.halleGroesse(this.halle, HG_LISTE[w.stufe]); schild(this.halle.e, this.halle.root, w.firma); }
+  /* Multiplayer: Reiter bzw. Auftragsliste neu zeichnen, wenn sie gerade offen sind. Beim Tippen des Codes nicht */
+  mpLap() { return this.tb || (this.fl.fuss && this.fl.fuss.lap) || null; }
+  mpNeu() { const L = this.mpLap(); this.leisteTxt(); if (!L || L.tab !== "mp" || !L.root.isConnected) return; const a = document.activeElement; if (a && a.matches("[data-mpc]") && MP.phase === "aus" && L.root.contains(a)) return; if (L.root.querySelector(".ef-ja")) return; L.zeichnen(); }
+  mpListe() { const L = this.mpLap(); if (L && L.tab === "auf" && L.root.isConnected && !L.root.querySelector(".ef-ja")) L.zeichnen(); }
+  leisteTxt() { const L = this.leiste; if (!L) return; const x = !MP.an ? "" : "👥 " + (MP.voll ? Array.from(MP.leute.values()).map((A) => "<b>" + esc(A.name) + "</b>").join(", ") : "") + (MP.host ? (MP.voll ? " · " : "") + esc(MP.code) : ""); if (x !== this.lTxt) { this.lTxt = x; L.innerHTML = x; L.hidden = !x; } }
   // ---------- Platz ----------
   /* Startplatz fürs Flugzeug: in der Halle, auf dem Parkplatz am HUB oder dort, wo es zuletzt stand */
   platz() {
     const f = this.f, e = this.halle.e, M = this.fl.M, cg = M.cg; if (!f) { const q = welt(e, 0, -halleVon(e).D / 2); return { x: q.x, z: q.z, hdg: (e.a || 0) * DEG }; }
     let z0 = 1e9, z1 = -1e9; [M.body, M.wing, M.htail, M.vtail].forEach((b) => { if (b && isFinite(b.z0)) { z0 = Math.min(z0, b.z0); z1 = Math.max(z1, b.z1); } }); const o = f.ort, a = (e.a || 0) * DEG;
+    const stand = (P) => { const s = cg[2] - z0 + 4; return { x: P.end.x - P.u.x * s, z: P.end.z - P.u.z * s, hdg: Math.atan2(-P.u.x, -P.u.z) }; }, mitte = () => { const h = halleVon(e), q = welt(e, 0, -h.D / 2 - ((z0 + z1) / 2 - cg[2])); return { x: q.x, z: q.z, hdg: a }; };
+    if (o.w === "lage" && o.soll != null) { const F = K.info(this.W, o.ap), P = typeof o.soll === "number" && F && F.park[o.soll]; if (o.soll === "halle") return mitte(); if (P) return stand(P); const q = welt(e, 0, cg[2] - z0 + 6); return { x: q.x, z: q.z, hdg: a }; }   /* v0.52: Gast holt sein Flugzeug zum Host */
     if (o.w === "lage") return { x: o.p[0], z: o.p[2], hdg: o.hdg };
-    if (o.w === "halle") { const h = halleVon(e), q = welt(e, 0, -h.D / 2 - ((z0 + z1) / 2 - cg[2])); return { x: q.x, z: q.z, hdg: a }; }
-    if (f.miete) { const q = welt(e, 0, cg[2] - z0 + 3); return { x: q.x, z: q.z, hdg: a }; }   /* v0.45: passt das Mietflugzeug nicht hinein, steht es direkt vor dem Tor */
-    const F = K.info(this.W, this.S.hub), P = F && F.park.length ? F.park.slice().sort((p, q) => Math.hypot(p.end.x - e.x, p.end.z - e.z) - Math.hypot(q.end.x - e.x, q.end.z - e.z))[0] : null;
-    if (P) { const s = cg[2] - z0 + 4; return { x: P.end.x - P.u.x * s, z: P.end.z - P.u.z * s, hdg: Math.atan2(-P.u.x, -P.u.z) }; }
+    const voll = MP.an && MP.inHalle(e); if (o.w === "halle" && !voll) return mitte(); if (voll) this.vollN = voll.name;   /* v0.52: Steht der Gast noch drin, kommt das eigene Flugzeug auf den Parkplatz */
+    if (f.miete && !voll) { const q = welt(e, 0, cg[2] - z0 + 3); return { x: q.x, z: q.z, hdg: a }; }   /* v0.45: passt das Mietflugzeug nicht hinein, steht es direkt vor dem Tor */
+    const F = K.info(this.W, this.S.hub), P = F && F.park.length ? F.park.filter((p) => !MP.an || F.park.length < 2 || MP.frei(p.end.x - p.u.x * M.L / 2, p.end.z - p.u.z * M.L / 2, M.span / 2)).sort((p, q) => Math.hypot(p.end.x - e.x, p.end.z - e.z) - Math.hypot(q.end.x - e.x, q.end.z - e.z))[0] : null;
+    if (P) return stand(P);
     const q = welt(e, 0, cg[2] - z0 + 6); return { x: q.x, z: q.z, hdg: a };
   }
   /* nach dem Aufbau: Lage in der Luft wiederherstellen, Figur setzen */
-  bereit() {
+  bereit() { this.bereit1(); MP.bereit(); }
+  bereit1() {
     const fl = this.fl, f = this.f, o = f && f.ort, st = this.o, e = this.halle.e, P = plaetze(halleVon(e)); this.ui(); e._licht = true;
     if (o && o.w === "lage" && o.luft) { fl.p.set(o.p[0], o.p[1], o.p[2]); fl.q.set(o.q[0], o.q[1], o.q[2], o.q[3]); fl.v.set(o.v[0], o.v[1], o.v[2]); fl.w.set(0, 0, 0); fl.n = o.n; fl.thr = o.thr; fl.flapI = o.flapI; fl.flaps = [0, 0.25, 0.5, 0.75, 1][o.flapI]; fl.gearL = o.gear; fl.gear = o.gear; fl.lk.snap(o.gear); fl.air = true; fl.airT = 10; if (fl.Z) fl.Z.schutzT = 0; fl.camQ.copy(fl.q); fl.hebel(); this.flog = true; this.luftT = 61; fl.pause(true); }
     else if (o && o.w === "lage") { fl.handbrake = true; this.flog = false; }
@@ -86,7 +97,7 @@ export class KarriereFlug {
   merken(ohneStore) {
     const fl = this.fl, f = this.f; if (this.weg || this.ende) return; if (f && !fl.leer && fl.p) {
       f.sprit = fl.fuel; fl.z.speichern(true); const F = airportAt(this.W, fl.p.x, fl.p.z), a = new THREE.Vector3(0, 0, 1).applyQuaternion(fl.q), luft = fl.air && fl.airT > 1;
-      if (f.ort.w === "lage" || luft || fl.v.length() > 0.5 || (this.p0 && this.p0.distanceTo(fl.p) > 1.5)) f.ort = { w: "lage", ap: F ? F.ap.id : null, map: this.W.name, p: fl.p.toArray().map((v) => Math.round(v * 100) / 100), hdg: Math.round(Math.atan2(a.x, a.z) * 1e4) / 1e4, luft: luft, q: luft ? fl.q.toArray() : undefined, v: luft ? fl.v.toArray() : undefined, n: fl.n, thr: Math.max(0, fl.thr), flapI: fl.flapI, gear: fl.gearL };
+      if (f.ort.w === "lage" || luft || fl.v.length() > 0.5 || (this.p0 && this.p0.distanceTo(fl.p) > 1.5)) f.ort = { w: "lage", ap: F ? F.ap.id : null, map: this.W.name, p: fl.p.toArray().map((v) => Math.round(v * 100) / 100), hdg: Math.round(Math.atan2(a.x, a.z) * 1e4) / 1e4, luft: luft, gast: f.ort.gast, q: luft ? fl.q.toArray() : undefined, v: luft ? fl.v.toArray() : undefined, n: fl.n, thr: Math.max(0, fl.thr), flapI: fl.flapI, gear: fl.gearL };
     } if (!ohneStore) K.sichern();
   }
   /* Zustand aus dem Spielstand ins laufende Flugzeug (nach Wartung am Laptop) */
@@ -112,7 +123,7 @@ export class KarriereFlug {
     this.k = el("div", "ef-auftrag"); R.appendChild(this.k); this.kb = el("button", "ef-gwbtn ef-aufbtn", t("kfAuf") + " <kbd>I</kbd>"); R.appendChild(this.kb); this.kb.addEventListener("click", () => this.tablet());
     this.k.addEventListener("click", (e) => { const b = e.target.closest("[data-kf]"); if (b) this.tat(b.getAttribute("data-kf")); }); this.k.addEventListener("input", (e) => { if (e.target.matches("[data-bei]")) { this.bei = +e.target.value; this.beiText(); } });
     this.onGeld = (e) => { const d = el("div", "ef-geldd " + (e.detail.e < 0 ? "ef-schl" : "ef-gut"), (e.detail.e > 0 ? "+" : "") + K.euro(e.detail.e)); this.g.appendChild(d); setTimeout(() => d.remove(), 2600); }; window.addEventListener("ef-geld", this.onGeld); this.konto(1);
-    this.p0 = this.fl.p.clone();
+    this.p0 = this.fl.p.clone(); this.leiste = el("div", "ef-mpleiste"); this.leiste.hidden = true; R.appendChild(this.leiste); this.leisteTxt(); if (this.vollN) { const n = this.vollN; this.vollN = null; setTimeout(() => this.fl.app.toast(fmt(t("mpBel"), { n: n }).split(". ")[0] + ".", 6000), 400); }
   }
   konto(dt) { const z = this.S.geld; if (Math.abs(z - this.zeig) < 1) this.zeig = z; else this.zeig += (z - this.zeig) * Math.min(1, dt * 5); const s = K.euro(this.zeig); if (s !== this.gTxt) { this.gTxt = s; const b = this.g.querySelector("b"); b.textContent = s; b.classList.toggle("ef-schl", z < 0); } const r = "★ " + K.zahl(this.S.rep, this.S.rep % 1 ? 1 : 0); if (r !== this.rTxt) { this.rTxt = r; this.g.querySelector("i").textContent = r; } }
   name(m) { return (m.art === "pax" ? fmt(t("kfPax"), { n: m.n }) : fmt(t("kfT"), { n: K.zahl(m.t, 1) })) + " · " + tl(K.WAREN[m.art][m.w]); }
@@ -181,11 +192,11 @@ export class KarriereFlug {
   /* Mietzeit (v0.45): Hinweise, Überziehen nur mit laufendem Auftrag oder in der Luft, sonst Rückgabe */
   mietTick(dt) {
     const f = this.f, S = this.S; if (!f || !f.miete || this.ende || this.weg) return; const r = K.mietRest(f), m = Math.ceil(r / 6e4); if (r > 0) { this.mW = this.mW == null ? 99 : this.mW; const g = m <= 2 ? 2 : m <= 10 ? 10 : 99; if (g < this.mW) { this.mW = g; this.fl.app.toast(fmt(t("kfMBald"), { m: m }), 8000); } if (m > 10) this.mW = 99; return; }
-    if (S.auftrag || this.fl.air || !this.steht()) { if (!f.mUe) { f.mUe = 0; if (this.mW !== -1) { this.mW = -1; this.fl.app.toast(t("kfMUe"), 9000); } } f.mUe += dt; if (f.mUe > 300) K.ueberzogen(f); return; }
+    if (S.auftrag || (!this.fl.leer && (this.fl.air || !this.steht()))) { if (!f.mUe) { f.mUe = 0; if (this.mW !== -1) { this.mW = -1; this.fl.app.toast(t("kfMUe"), 9000); } } f.mUe += dt; if (f.mUe > 300) K.ueberzogen(f); return; }
     const n = K.typ(f.typ).name; if (this.tb) this.tb.dispose(); this.merken(); const mE = K.mietEnde(f); if (mE == null) return; this.weg = true; const app = this.fl.app; setTimeout(() => { karriereStart(app, { halle: true }); app.toast(fmt(t("kfMAus"), { n: n }) + " " + (mE > 0 ? "+" : "") + K.euro(mE), 9000); }, 0);
   }
   update(dt) {
-    const fl = this.fl, f = this.f, dt0 = fl.paused ? 0 : Math.min(dt, 0.1); this.konto(dt); if (dt0 > 0 && f && !fl.leer) {
+    MP.tick(dt); const fl = this.fl, f = this.f, dt0 = fl.paused ? 0 : Math.min(dt, 0.1); this.konto(dt); if (dt0 > 0 && f && !fl.leer) {
       this.unfallTick(dt0); if (this.ende) { this.k.hidden = true; return; } this.laden(dt0); this.bewerten(dt0);
       if (fl.air && fl.airT > 4 && !this.flog) { this.flog = true; f.st++; } if (!fl.air) { this.bodT = (this.bodT || 0) + dt0; if (this.flog && this.bodT > 3) { this.flog = false; f.ld++; if (this.luftT > 60) K.zyklus(f); this.luftT = 0; } } else this.bodT = 0; if (this.flog) f.h += dt0 / 3600; if (fl.air) this.luftT = (this.luftT || 0) + dt0;   /* Flight Cycle erst ab 1 min in der Luft, ein Hüpfer zählt nicht */
       if ((this.saveT += dt0) > 5) { this.saveT = 0; this.merken(); }
@@ -194,6 +205,6 @@ export class KarriereFlug {
     if ((this.uiT -= dt) <= 0) { this.uiT = 0.25; { const s = this.S.firma + (f && f.miete ? " · " + fmt(t("kfMR"), { z: K.stdText(K.mietRest(f)) }) : ""); if (s !== this.fTxt) { this.fTxt = s; this.g.querySelector("small").textContent = s; } } const zeigen = !fl.leer && !fl.fuss.lap && (!fl.fuss.an || !!this.S.auftrag);   /* v0.49.9: läuft ein Auftrag, steht das Fenster auch zu Fuß da */ this.k.hidden = !zeigen; if (zeigen) this.karte(); const Zi = this.S.auftrag ? (this.S.auftrag.st < 2 ? this.S.auftrag.a : this.S.auftrag.b) : null; fl.atc.dots.childNodes.forEach((b) => { const q = this.W.apInfo[+b.getAttribute("data-i")]; b.classList.toggle("ef-ziel", !!q && q.ap.id === Zi); }); }
   }
   warnungen(W) { if (this.f) K.faellig(this.f).forEach((c) => W.push("<b class='ef-wamber'>" + fmt(t("kfCheck"), { c: c }) + "</b>")); }
-  dispose() { this.merken(); this.weg = true; if (this.tb) this.tb.dispose(); document.removeEventListener("visibilitychange", this.onHide); window.removeEventListener("pagehide", this.onZu); window.removeEventListener("ef-geld", this.onGeld); }
+  dispose() { this.merken(); this.weg = true; MP.abKF(this); if (this.tb) this.tb.dispose(); document.removeEventListener("visibilitychange", this.onHide); window.removeEventListener("pagehide", this.onZu); window.removeEventListener("ef-geld", this.onGeld); }
 }
 void HG;

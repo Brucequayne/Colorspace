@@ -30,6 +30,7 @@ import { ZeitUI } from "ef/zeit.js";   /* Tageszeit (v0.40.1) */
 import { Wirbel, ReifenRauch, Kondens } from "ef/effekte.js";   /* Wirbelschleppen, Reifenrauch (seit v0.28) */
 import { Ueberlast } from "ef/ueberlast.js";   /* Schaden durch zu hohes Tempo (v0.39.4) */
 import { FlugSchatten } from "ef/flugschatten.js";   /* scharfer Flugzeugschatten (seit v0.28) */
+import { MP } from "ef/multiplayer.js";   /* Zusammen spielen (v0.52) */
 import { Minimap } from "ef/minimap.js";   /* Karte (seit v0.28) */
 import { BOGIE_LUFT } from "ef/planemesh.js";
 import { verschiebbar, platzieren } from "ef/popup.js";
@@ -142,6 +143,9 @@ export class Flight {
     const s = this.startPlatz(), g = this.world.ground(s.x, s.z, {});
     this.p = new THREE.Vector3(s.x, g.h + this.M.cg[1] - 0.05, s.z); this.v = v3(); this.w = v3();
     this.q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), s.hdg); this.camQ.copy(this.q);
+    {   /* v0.52: auf schrägen Parkplätzen so hoch beginnen, dass kein Rad im Boden steckt (sonst schleudern die Federn das Flugzeug hoch) */
+      const w = v3(); this.P.legs.forEach((L) => { w.set(L.A[0], L.A[1] - L.Lr - L.R, L.A[2]).applyQuaternion(this.q); const h = this.world.ground(s.x + w.x, s.z + w.z, {}).h; this.p.y = Math.max(this.p.y, h - w.y - 0.05); });
+    }
     this.thr = 0; this.revOk = false; this.revDep = 0; this.alleRaeder = true; this.n = 0; this.flapI = 0; this.flaps = 0; this.sbL = 0; this.sb = 0; this.gearL = 1; this.gear = 1; this.lk.snap(1); this.brakes = 0; this.handbrake = false; this.doorZ = false; this.doorT = 0;
     this.fuel = this.karriere && this.karriere.f ? this.karriere.f.sprit : this.fuelSet != null ? this.fuelSet : this.d.tank * clamp(this.d.fuelStart, 1, 100) / 100; this.crashed = false; this.air = false; this.airT = 0; this.hold = null; if (!this.ap) this.ap = { on: false, spd: 400, hdg: 0, alt: 1000, set: false }; this.ap.on = false; this.yIn = 0; this.rIn = 0; this.pIn = 0;
     this.legs = this.P.legs.map(() => ({ c: 0, cd: 0, on: false, spin: 0, steer: 0 }));
@@ -321,7 +325,7 @@ export class Flight {
       const rt = pad.buttons[7] ? pad.buttons[7].value : 0, lt = pad.buttons[6] ? pad.buttons[6].value : 0; if (lt > 0.15 && !(this.padLT > 0.15) && this.thr <= 0) this.revOk = true; this.padLT = lt; if (rt || lt) this.schub((rt - lt) * dt * 0.5, (lt - rt) * 0.8);
       if (b(0)) br = 1;
       const tap = (i, fn) => { if (b(i) && !was[i]) fn(); };
-      tap(2, () => this.klappen(1)); tap(1, () => this.klappen(-1)); tap(3, () => this.fahrwerk()); tap(5, () => this.luftbremse()); tap(4, () => this.kamera()); tap(9, () => this.pause(!this.paused));
+      tap(2, () => this.klappen(1)); tap(1, () => this.klappen(-1)); tap(3, () => this.fahrwerk()); tap(5, () => this.luftbremse()); tap(4, () => this.kamera()); tap(9, () => this.pause(!this.menuAuf));
       this.padPrev = {}; [1, 2, 3, 4, 5, 9].forEach((i) => { this.padPrev[i] = b(i); });
     }
     const AP = this.ap; let ctl = { pitch: pi, roll: ri, yaw: yi, brake: br };
@@ -400,8 +404,8 @@ export class Flight {
     if (this.rp) return this.rp.key(e);
     const c = e.code; if (this.karriere && this.karriere.tb && (c === "Escape" || c === "KeyI") && !e.repeat) { this.karriere.tb.dispose(); return true; }
     if (this.sw && !this.sw.weg) return false; if (this.fuss.an) { const r = this.fuss.key(e); if (r || c !== "KeyM") return r; }
-    if (c === "Escape") { this.pause(!this.paused); return true; }
-    if (this.paused) return false;
+    if (c === "Escape") { this.pause(!this.menuAuf); return true; }
+    if (this.menuAuf) return false;
     if ((c === "Enter" || c === "NumpadEnter") && !e.repeat && this.fuss.blT > 0 && !(e.target && /BUTTON|INPUT|SELECT/.test(e.target.tagName))) { this.fuss.rausWollen(); return true; }   /* v0.49.6: nur solange die Taste „Aussteigen“ da ist (Parkbremse an, Flugzeug steht); E lenkt immer */
     if (c === "KeyO" && !e.repeat) { this.fuss.fern(); return true; } if (c === "KeyI" && !e.repeat && this.karriere) { this.karriere.tablet(); return true; }   /* v0.43: Aussteigen, Hangartor, Aufträge */
     if (c === "KeyU" && !e.repeat && this.karriere) { this.karriere.gurt(); return true; }   /* v0.49.8: Anschnallzeichen */
@@ -431,7 +435,11 @@ export class Flight {
     if (this.sw && !this.sw.weg) return; const war = this.paused; this.pause(true); const pp = this.root.querySelector(".ef-fpause"); pp.hidden = true; if (this.look) this.look.drag = null;
     this.sw = new StartWahl(this.app, { fertig: () => { const s0 = gewaehlterStart(this.world, this.app.settings.efStart); laden(this.app, { titel: s0 ? s0.name : "", text: this.d.name, bild: flugzeugBild(this.d), max: 10000, kuer: 3500, machen: () => { this.platzH = null; if (this.fuss.an) this.fuss.rein(); this.pause(false); this.reset(); } }).then(() => { if (s0 && s0.name && this.app.mode === this) this.toast("✈ " + s0.name); }); }, abbruch: () => { this.pause(war); } });
   }
-  pause(on) { this.paused = on; if (on && this.Z) this.Z.stumm(); if (this.js) this.js.set(0, !on && this.sndAn, {}); this.root.querySelector(".ef-fpause").hidden = !on; if (!on) this.pauseTab(0); }
+  get menuAuf() { return this.paused || !!this.mpMenu; }
+  /* v0.52: Im Multiplayer geht nur das Menü auf, die Welt läuft weiter */
+  pause(on) {
+    if (MP.voll) { this.mpMenu = on; this.paused = false; const P = this.root.querySelector(".ef-fpause"); P.hidden = !on; if (!on) this.pauseTab(0); let h = P.querySelector(".ef-mphin"); if (!h) { h = document.createElement("p"); h.className = "ef-dim ef-mphin"; h.textContent = t("mpPause"); P.querySelector('[data-pt="0"]').prepend(h); } return; }
+    this.mpMenu = false; this.paused = on; if (on && this.Z) this.Z.stumm(); if (this.js) this.js.set(0, !on && this.sndAn, {}); this.root.querySelector(".ef-fpause").hidden = !on; if (!on) this.pauseTab(0); }
   /* Pausenmenü: 0 = Pause, 1 = Tastenbelegung (v0.47) */
   pauseTab(i) { const P = this.root.querySelector(".ef-fpause"); P.querySelectorAll("[data-pt]").forEach((q) => { q.hidden = q.getAttribute("data-pt") !== String(i); }); P.querySelectorAll("[data-ptab]").forEach((q) => q.setAttribute("aria-pressed", String(q.getAttribute("data-ptab") === String(i)))); P.classList.toggle("ef-ptast", i === 1); }
   // ---------- Oberfläche: Hebel und HUD ----------
@@ -554,6 +562,7 @@ export class Flight {
   }
   // Replay (v0.26): aus dem Pausenmenü
   replayStart() {
+    if (MP.an) { this.toast(t("mpKeinRp")); return; }
     if (!this.rec || this.rec.n < 10) { this.toast(t("rpNone")); return; }
     if (!this.app.styleEditor) this.app.styleEditor = new StyleEditor(this.app);
     this.rp = new Replay(this);
@@ -712,7 +721,7 @@ export class Flight {
     }
     this.darstellen(dt, this.paused ? 0 : (this.dtAnz || 0.016));
     this.fuss.update(dt); if (this.karriere) this.karriere.update(dt);
-    this.kameraStellen(dt); this.ton(); this.quietschen();
+    this.kameraStellen(dt); if (MP.an) MP.namen(this); this.ton(); this.quietschen();
     if (!this.paused) this.atc.update(dt);
     {   /* v0.28: Rauch, Karte, Wind-Fenster, Flugzeugschatten, Overspeed-Klacker */
       const wdt = this.paused ? 0 : Math.min(dt, 0.1), wB = this.windB; this.rauch.update(wdt, (q, o) => o.copy(wB));

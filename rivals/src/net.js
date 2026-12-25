@@ -12,7 +12,7 @@ export const NET = Object.assign({ prefix: "csrivals-v2-", mittler: [
   { art: "peer", n: "PeerJS", url: "wss://0.peerjs.com:443/peerjs" },
   { art: "mqtt", n: "EMQX", url: "wss://broker.emqx.io:8084/mqtt" },
   { art: "mqtt", n: "HiveMQ", url: "wss://broker.hivemq.com:8884/mqtt" },
-  { art: "mqtt", n: "Mosquitto", url: "wss://test.mosquitto.org:8081/mqtt" }
+  { art: "mqtt", n: "Eclipse", url: "wss://mqtt.eclipseprojects.io:443/mqtt" }
 ] }, X.NET || {});
 export const ICE = X.ICE || [
   { urls: ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"] },
@@ -81,6 +81,10 @@ class MqttMittler extends Mittler {
   senden(dst, z) { return this.auf && this.paket(0x30, [MqttMittler.str(this.thema(dst)), TE.encode(z)]); }
 }
 
+/* v0.24.1: Blockiert dieser Browser WebRTC (Opera mit VPN oder „Disable non-proxied UDP“, manche Werbeblocker)? Dann findet er keinen einzigen Verbindungsweg, nicht einmal zu sich selbst */
+export function webrtcGeht() {
+  return new Promise((res) => { let pc = null; const ende = (v) => { clearTimeout(to); try { pc && pc.close(); } catch (e) {} res(v); }, to = setTimeout(() => ende(false), 4000); try { pc = new RTCPeerConnection({ iceServers: ICE }); } catch (e) { clearTimeout(to); res(false); return; } pc.createDataChannel("x"); pc.onicecandidate = (e) => { if (e.candidate && e.candidate.candidate) ende(true); }; pc.createOffer().then((o) => pc.setLocalDescription(o)).catch(() => ende(false)); });
+}
 /* Alle Vermittler zusammen: sendet über jeden, der erreichbar ist, und wirft doppelte Nachrichten weg */
 class Signal {
   constructor(code, id) { this.code = code; this.id = id; this.M = []; this.on = null; this.gesehen = new Set(); this.zu = false; }
@@ -169,7 +173,7 @@ export class NetSession {
   emit(k, a, b, c) { const f = this.handlers[k]; if (f) f(a, b, c); }
   static async host(name, o) { const s = new NetSession(true, (o && o.code) || newCode(), name, o); try { await s.start(); return s; } catch (e) { s.close(); throw e; } }
   static async join(code, name, o) { const s = new NetSession(false, cleanCode(code), name, o); try { await s.start(); } catch (e) { s.close(); throw e; } setTimeout(() => { if (!s.closed) s.connectHost(); }, 0); return s; }
-  async start() { this.weg0 = () => this.links.forEach((L) => { try { L.pc.close(); } catch (e) {} }); window.addEventListener("pagehide", this.weg0);   /* Tab zu: die anderen merken es sofort */
+  async start() { if (!(await webrtcGeht())) throw new Error("webrtc"); this.weg0 = () => this.links.forEach((L) => { try { L.pc.close(); } catch (e) {} }); window.addEventListener("pagehide", this.weg0);   /* Tab zu: die anderen merken es sofort */
     this.sig.on = (m) => this.signal(m); this.sig.onStand = (q) => { if (!this.closed) this.emit("stand", q); }; await this.sig.connect(); }
   stand() { return this.sig.stand(); }
   connectHost() {
@@ -212,11 +216,11 @@ export class NetSession {
 /* on(Schlüssel, Zustand, Text): Zustand "lauf" | "ok" | "nein". Schlüssel: Name des Vermittlers, "ip", "umweg", "probe", "probeU" */
 export async function netzTest(on) {
   const E = {}, setz = (k, z, x) => { E[k] = z; on(k, z, x || ""); };
-  NET.mittler.forEach((m) => setz("m:" + m.n, "lauf")); ["ip", "umweg", "probe", "probeU"].forEach((k) => setz(k, "lauf"));
+  setz("webrtc", "lauf"); NET.mittler.forEach((m) => setz("m:" + m.n, "lauf")); ["ip", "umweg", "probe", "probeU"].forEach((k) => setz(k, "lauf"));
   const vermittler = async () => { const s = new Signal(newCode(), "t" + rnd(5)); const seh = (st) => st.l.forEach((q) => { if (q.auf) setz("m:" + q.n, "ok", q.ms + " ms"); }); s.onStand = seh; await s.connect().catch(() => {}); await new Promise((r) => { const t0 = Date.now(), f = () => (s.M.length && s.M.every((m) => m.auf) || Date.now() - t0 > 8000 ? r() : setTimeout(f, 200)); f(); }); s.stand().l.forEach((q) => { if (!q.auf) setz("m:" + q.n, "nein", q.fehler); }); if (!s.M.length) NET.mittler.forEach((m) => setz("m:" + m.n, "nein", "https")); s.close(); };
   const kandidat = (relay) => new Promise((res) => { let pc; const ende = (v) => { clearTimeout(to); try { pc.close(); } catch (e) {} res(v); }, to = setTimeout(() => ende(null), 9000); try { pc = new RTCPeerConnection({ iceServers: ICE, iceTransportPolicy: relay ? "relay" : "all" }); } catch (e) { res(null); return; } pc.createDataChannel("x"); pc.onicecandidate = (e) => { if (!e.candidate) return; const a = / typ (\w+)/.exec(e.candidate.candidate); if (a && a[1] === (relay ? "relay" : "srflx")) ende(a[1]); }; pc.createOffer().then((o) => pc.setLocalDescription(o)).catch(() => ende(null)); });
   /* Probe-Lobby: Host und Gast in diesem Tab, über die echten Vermittler */
   const probe = async (relay) => { let H = null, G = null; const t0 = performance.now(); try { H = await NetSession.host("a", { nurRelay: relay }); G = await NetSession.join(H.code, "b", { nurRelay: relay }); const r = await new Promise((res) => { const to = setTimeout(() => res("Zeit"), 24000), e = (v) => { clearTimeout(to); res(v); }; H.on("msg", (von, m) => { if (m.t === "p") H.send({ t: "q" }, false, von); }); G.on("peer", (id, da) => { if (da) G.send({ t: "p" }); }); G.on("msg", (von, m) => { if (m.t === "q") e(""); }); G.on("status", (k) => { if (k === "noHost" || k === "blockiert") e(k); }); }); return { ok: !r, x: r || Math.round(performance.now() - t0) + " ms" }; } catch (e) { return { ok: false, x: String(e.message || e) }; } finally { if (G) G.close(); if (H) H.close(); } };
-  await Promise.all([vermittler(), kandidat(false).then((v) => setz("ip", v ? "ok" : "nein")), kandidat(true).then((v) => setz("umweg", v ? "ok" : "nein"))]);
+  setz("webrtc", (await webrtcGeht()) ? "ok" : "nein"); await Promise.all([vermittler(), kandidat(false).then((v) => setz("ip", v ? "ok" : "nein")), kandidat(true).then((v) => setz("umweg", v ? "ok" : "nein"))]);
   { const r = await probe(false); setz("probe", r.ok ? "ok" : "nein", r.x); } if (E.umweg === "ok") { const r = await probe(true); setz("probeU", r.ok ? "ok" : "nein", r.x); } else setz("probeU", "nein", "-"); return E;
 }

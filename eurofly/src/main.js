@@ -11,6 +11,7 @@ import { Menu } from "ef/menu.js";
 import { Editor } from "ef/editor.js";
 import { PlaneEditor } from "ef/planeeditor.js";
 import { Flight } from "ef/flight.js";
+import { MP, MP_CSS } from "ef/multiplayer.js";   /* Zusammen spielen (v0.52) */
 import { Gruendung } from "ef/gruenden.js";   /* Neue Karriere (v0.43) */
 import { LAP_CSS } from "ef/laptop.js"; import { PF_CSS } from "ef/prefabs.js"; import { TASTEN_CSS } from "ef/tasten.js";
 import { autosave, savedIsCurrent, loadStandard, istGespeichert, nachlesen, status } from "ef/sceneio.js";
@@ -825,7 +826,7 @@ let A = null;
 export function mount(host, lang, stamp) {
   if (A) unmount();
   PR.lang = lang === "en" ? "en" : "de"; PR.stamp = stamp || "";
-  if (!document.getElementById("ef-css")) { const s = document.createElement("style"); s.id = "ef-css"; s.textContent = thema(CSS) + LAP_CSS + PF_CSS + LADE_CSS + TASTEN_CSS; document.head.appendChild(s); }
+  if (!document.getElementById("ef-css")) { const s = document.createElement("style"); s.id = "ef-css"; s.textContent = thema(CSS) + LAP_CSS + PF_CSS + LADE_CSS + TASTEN_CSS + MP_CSS; document.head.appendChild(s); }
   host.innerHTML = "";
   const root = el("div", "ef-root"); host.appendChild(root);
   const engine = new Engine(root), ui = el("div", "ef-ui"); root.appendChild(ui);
@@ -835,6 +836,7 @@ export function mount(host, lang, stamp) {
   const app = A = { engine: engine, world: world, ui: ui, root: root, input: new Input(), settings: settings, lang: PR.lang, mode: null, modeName: "", raf: 0, last: performance.now() };
   world.veg.setDist(settings.grass); world.veg.setLod(settings.objDetail); world.veg.setQ({ high: 1, mid: 0.6, low: 0.3 }[settings.vegDens] || 1);    world.veg.gelaende(settings.terr);   /* Vegetationsdichte (v0.23), Werte wie VEG_Q in vegetation.js */
   app.go = (name, opts) => {
+    if (name !== "flight" || !(opts && opts.karriere)) MP.verlassen(true);   /* v0.52: außerhalb der Karriere gibt es keine Lobby */
     if (app.mode) app.mode.dispose();
     app.modeName = name; ui.setAttribute("data-mode", name);
     app.mode = name === "editor" ? new Editor(app) : name === "planes" ? new PlaneEditor(app) : name === "flight" ? new Flight(app, opts) : name === "gruenden" ? new Gruendung(app) : new Menu(app, opts);

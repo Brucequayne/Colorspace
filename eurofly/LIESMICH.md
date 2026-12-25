@@ -634,3 +634,14 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - `karriere.js` `fest()`/`strecke()`: Kapazität und Startstrecke je Typ einmal ausrechnen. Nie `flugDef()` in Schleifen aufrufen, es kopiert das ganze Modell.
 - `mietAbrechnung(f)`, `ECO.mietTank` 25 %.
 - Flight Cycles: `S.stat.zy` (gesamt), `S.serie` (seit dem letzten Unfall), `f.zy` (Flugzeug); `zyklus(f)` nach mindestens 60 s in der Luft. `ECO.mietZyk` für Flugzeuge über dem 1,5-fachen Referenzpreis.
+
+## v0.52 · Multiplayer (v0.50 bis v0.52 zusammen)
+- `netz.js` (neu): Verbindung, gleiche Technik wie `rivals/src/net.js`. Änderungen in beiden Dateien machen. Test mit eigenen Servern: `window.EFNET`.
+- `multiplayer.js` (neu): `MP` (eine Sitzung, überlebt den Umbau des Flugs: `anKF`/`abKF`), `Anderer` (Flugzeug, Figur, Ton, Namensschild), Nachrichten siehe Kopf der Datei. `MAX` = Spieler je Lobby.
+- Gast: `MP.gast` = `{ hub, stufe, firma, name }`. `KarriereFlug.halle` = Hangar des Hosts, `eigen` = eigener, `hub` = wo man sich aufhält. Das eigene Flugzeug ist nur da, wenn `ort.w === "lage"`; geholt mit `ort.soll` ("halle", Nummer des Parkplatzes, "vor") und `ort.gast` (Rückweg kostenlos).
+- Auftragsliste beim Gast: `K.NETZ.gast.liste()`; Annehmen fragt den Host (`will`/`darf`). Ablauf wird als Restzeit übertragen.
+- `flight.js`: `menuAuf` statt `paused` prüfen, wenn es um das Menü geht. Im Multiplayer hält `pause()` die Welt nicht an.
+- `karriere.js` `linien()`: zwei Ziele je Flughafen mit je vier Aufträgen (`m.ln`).
+- `Flight.reset()`: Start so hoch, dass auf schrägem Boden kein Rad im Boden steckt.
+- Als Nächstes (v0.53): ein Flugzeug zusammen, Pilot und Co-Pilot. Wer steuert, rechnet.
+- Uhr: `MP.sz` (geglättet, läuft im Bildtakt) ist Zeitstempel beim Senden und Abspielzeit beim Empfänger. Nicht durch `performance.now()` ersetzen, sonst ruckelt das andere Flugzeug.

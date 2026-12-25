@@ -1,5 +1,5 @@
 // ===== core.js · Namensraum, Texte, Speicher, Mathe, Zufall, Rauschen (aus Poly Racer übernommen) =====
-export const PR = { lang: "de", VERSION: "0.49.91", stamp: "" };   /* Euro Flight Simulator (seit 08.12.2026, Grundgerüst aus Raycrr v0.21.2) */
+export const PR = { lang: "de", VERSION: "0.52", stamp: "" };   /* Euro Flight Simulator (seit 08.12.2026, Grundgerüst aus Raycrr v0.21.2) */
 export const KEYS = { scene: "eurofly-scene-v1", settings: "eurofly-settings-v1", dev: "eurofly-dev", ui: "eurofly-ui-v1", save: "eurofly-save-v1", houses: "eurofly-houses-v1", house: "eurofly-house-edit-v1", planes: "eurofly-planes-v1", zustand: "eurofly-zustand-v1", karriere: "eurofly-karriere-v1", prefabs: "eurofly-prefabs-v1" };
 export const DEV_CODE = "282828";   /* Masterpasswort fürs Dev-kit (seit v0.30) */
 

@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { t, addTexts, L2, clamp } from "ef/core.js";
 import { LAYER_COL } from "ef/terrain.js";
 import { verschiebbar, platzieren } from "ef/popup.js";
+import { MP } from "ef/multiplayer.js";
 
 addTexts({ mmBtn: L2("🗺 Karte", "🗺 Map"), mmTitle: L2("Karte", "Map"), mmCenter: L2("Zentrieren und folgen", "Centre and follow"), mmHint: L2("Mausrad zoomen · ziehen verschieben · Doppelklick zentrieren", "Wheel zoom · drag to pan · double-click to centre"), mmBuild: L2("Karte wird gezeichnet …", "Drawing map …") });
 
@@ -120,6 +121,8 @@ export class Minimap {
     const f = fl.fwdFlat || new THREE.Vector3(0, 0, 1), X = this.sx(p.x), Y = this.sy(p.z), ang = Math.atan2(-f.x, f.z);   /* Bildschirm: rechts = −X, oben = +Z; Pfeil zeigt bei Drehung 0 nach oben */
     c.save(); c.translate(clamp(X, 8, CW - 8), clamp(Y, 8, CH - 8)); c.rotate(ang); c.fillStyle = "#ED3B2E"; c.strokeStyle = "#fff"; c.lineWidth = 1.5;
     c.beginPath(); c.moveTo(0, -11); c.lineTo(7, 8); c.lineTo(0, 4); c.lineTo(-7, 8); c.closePath(); c.fill(); c.stroke(); c.restore();
+    /* Mitspieler (v0.52): blauer Pfeil, zu Fuß ein Punkt */
+    if (MP.an && fl.karriere) MP.leute.forEach((A) => { const fl2 = A.P && A.typ, q = fl2 ? A.p : A.pl ? A.pl.p : null; if (!q || !A.buf.length) return; const x = clamp(this.sx(q.x), 8, CW - 8), y = clamp(this.sy(q.z), 8, CH - 8); c.save(); c.translate(x, y); c.fillStyle = "#4F9BE8"; c.strokeStyle = "#fff"; c.lineWidth = 1.5; c.beginPath(); if (fl2) { const g = new THREE.Vector3(0, 0, 1).applyQuaternion(A.q); c.rotate(Math.atan2(-g.x, g.z)); c.moveTo(0, -11); c.lineTo(7, 8); c.lineTo(0, 4); c.lineTo(-7, 8); c.closePath(); } else c.arc(0, 0, 5, 0, 7); c.fill(); c.stroke(); c.restore(); c.font = "700 12px system-ui,sans-serif"; c.textAlign = "center"; c.strokeStyle = "rgba(0,0,0,.75)"; c.lineWidth = 3; c.strokeText(A.name, x, y + 22); c.fillStyle = "#CFE4FA"; c.fillText(A.name, x, y + 22); });
     /* Maßstab und Nordpfeil */
     const nice = [50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000], m = nice.find((v) => v / this.mpp > 60) || 50000, w = m / this.mpp;
     c.fillStyle = "rgba(15,21,30,.75)"; c.fillRect(8, 8, w + 16, 22); c.strokeStyle = "#fff"; c.lineWidth = 2; c.beginPath(); c.moveTo(16, 22); c.lineTo(16 + w, 22); c.stroke(); c.fillStyle = "#fff"; c.textAlign = "center"; c.fillText(m >= 1000 ? m / 1000 + " km" : m + " m", 16 + w / 2, 18);

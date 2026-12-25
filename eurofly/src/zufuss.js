@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { t, addTexts, L2, clamp, el } from "ef/core.js";
 import { Player, HEIGHT } from "ef/figur.js";
+import { MP } from "ef/multiplayer.js";
 import { halleVon, welt, lokal, plaetze, strahl, drinnen, HallenLicht, BUERO } from "ef/hangar.js";
 
 addTexts({
@@ -18,11 +19,11 @@ export class ZuFuss {
   constructor(fl, opts) {
     this.fl = fl; this.world = fl.world; this.eng = fl.eng; this.an = false; this.pl = null; this.act = null; this.sitz = null; this.look = opts && opts.look || null;
     this.cam = { yaw: 0, pitch: 0.3, dist: 5.2, ist: 5.2, snap: true, at: new THREE.Vector3() }; this.licht = new HallenLicht(this.eng); this.gest = 0; this.lockAt = 0; this.lockLost = 0; this.warLock = false;
-    this.world.objs.hl.forEach((o) => { const e = o.e; e._offen = fl.karriere ? o === fl.karriere.halle : true; if (!fl.karriere && e._torZ == null) { e._torZ = 0; e._tor = 0; } });
+    this.world.objs.hl.forEach((o) => { const e = o.e; e._offen = fl.karriere ? o === fl.karriere.halle || o === fl.karriere.eigen : true; if (!fl.karriere && e._torZ == null) { e._torZ = 0; e._tor = 0; } });
     this.pr = el("div", "ef-fprompt"); this.pr.hidden = true; fl.root.appendChild(this.pr);
     this.bl = el("button", "ef-raus", '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3H6v18h7M10 12h10M16.5 8.5 20 12l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span></span><kbd>' + t("zfEnter") + "</kbd>"); this.bl.type = "button"; this.bl.hidden = true; this.blT = 0; this.willT = 0; fl.root.appendChild(this.bl); this.bl.addEventListener("click", () => { this.bl.blur(); this.rausWollen(); });
     const c = this.cv = this.eng.renderer.domElement;
-    this.onGest = () => { this.gest = performance.now(); }; this.onLock = () => { const on = document.pointerLockElement === c; if (this.warLock && !on) { if (this.selbst) this.selbst = false; else { this.lockLost = performance.now(); if (this.an && !fl.paused && !this.offen()) fl.pause(true); } } this.warLock = on; };
+    this.onGest = () => { this.gest = performance.now(); }; this.onLock = () => { const on = document.pointerLockElement === c; if (this.warLock && !on) { if (this.selbst) this.selbst = false; else { this.lockLost = performance.now(); if (this.an && !fl.menuAuf && !this.offen()) fl.pause(true); } } this.warLock = on; };
     window.addEventListener("pointerdown", this.onGest, true); window.addEventListener("keydown", this.onGest, true); document.addEventListener("pointerlockchange", this.onLock);
   }
   dispose() {
@@ -65,7 +66,7 @@ export class ZuFuss {
   }
   /* Flugzeug steht quer im Tor? */
   imTor(o) { const F = this.fl; if (F.leer) return false; const h = halleVon(o.e); return F.hull.concat([new THREE.Vector3(0, 0, F.M.body.z0 - F.M.cg[2]), new THREE.Vector3(0, 0, F.M.body.z1 - F.M.cg[2])]).map((v) => lokal(o.e, ...((w) => [w.x, w.z])(v.clone().applyQuaternion(F.q).add(F.p)))).reduce((R, q) => (Math.abs(q.x) < h.W / 2 + 2 ? [Math.min(R[0], q.z), Math.max(R[1], q.z)] : R), [1e9, -1e9]).every((v, i) => (i ? v > -1.6 : v < 0.8)); }
-  tor(o) { const e = o.e; if (!e._offen) { this.fl.toast(t("zfZu")); return; } if (e._torZ && this.imTor(o)) { this.fl.toast(t("zfTorB")); return; } e._torZ = e._torZ ? 0 : 1; }
+  tor(o) { const e = o.e; if (!e._offen) { this.fl.toast(t("zfZu")); return; } if (e._torZ && this.imTor(o)) { this.fl.toast(t("zfTorB")); return; } { const A = e._torZ ? MP.imTor(o, this) : null; if (A) { this.fl.toast(t("mpTorB").replace("{n}", A.name)); return; } } e._torZ = e._torZ ? 0 : 1; }
   /* O im Flugzeug: Fernbedienung */
   fern() { const p = this.an ? this.pl.p : this.fl.p; let b = null, bd = 300; this.world.objs.hl.forEach((o) => { const d = Math.hypot(o.e.x - p.x, o.e.z - p.z); if (o.e._offen && d < bd) { bd = d; b = o; } }); if (b) { const vor = b.e._torZ; this.tor(b); if (b.e._torZ !== vor) this.fl.toast(t(b.e._torZ ? "zfAuf" : "zfZuG")); } else this.fl.toast(t("zfKeinT")); }
   // ---------- Was ist in Reichweite? ----------
@@ -90,8 +91,8 @@ export class ZuFuss {
   key(e) {
     const F = this.fl, c = e.code;
     if (this.lap) { if (c === "Escape" || (c === "KeyE" && !e.repeat)) { if (this.lap.zurueck && this.lap.zurueck()) return true; this.auf(); return true; } return true; }
-    if (c === "Escape") { if (performance.now() - this.lockLost < 300) return true; F.pause(!F.paused); return true; }
-    if (F.paused) return false; if (c === "KeyE" && !e.repeat) { this.benutzen(); return true; } if (c === "KeyO" && !e.repeat) { this.fern(); return true; } if (c === "KeyR" && F.crashed && !F.karriere) { F.neuStart(); return true; }
+    if (c === "Escape") { if (performance.now() - this.lockLost < 300) return true; F.pause(!F.menuAuf); return true; }
+    if (F.menuAuf) return false; if (c === "KeyE" && !e.repeat) { this.benutzen(); return true; } if (c === "KeyO" && !e.repeat) { this.fern(); return true; } if (c === "KeyR" && F.crashed && !F.karriere) { F.neuStart(); return true; }
     if (c === "KeyI" && !e.repeat && F.karriere) { F.karriere.tablet(); return true; } if (c === "KeyM") return false; return /^(Space|Arrow\w+|Key[WASDQRFVXBGZTCNHJP]|Shift\w+|Home)$/.test(c);
   }
   anzeigen(txt, tst) { if (this.txt === txt && this.tst === tst) return; this.txt = txt; this.tst = tst; this.pr.hidden = !txt; this.pr.innerHTML = txt ? "<kbd>" + (tst || "E") + "</kbd> " + txt.replace(/[<&]/g, "") : ""; }
@@ -99,7 +100,7 @@ export class ZuFuss {
   update(dt) {
     const F = this.fl, dtw = F.paused ? 0 : Math.min(dt, 0.1); let bew = this.world.objs.bewegt;
     if (this.an) {
-      const I = F.inp, c = this.cam, p = this.pl, busy = F.paused || !!this.lap || F.blockiert; const cv = this.cv, on = document.pointerLockElement === cv, now = performance.now(), want = !busy && !this.sitz;
+      const I = F.inp, c = this.cam, p = this.pl, busy = F.menuAuf || !!this.lap || F.blockiert; const cv = this.cv, on = document.pointerLockElement === cv, now = performance.now(), want = !busy && !this.sitz;
       if (!want && on) { this.selbst = true; document.exitPointerLock(); } else if (want && !on && now - this.gest < 4000 && now - this.lockAt > 600 && document.hasFocus()) { this.lockAt = now; try { const r = cv.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) { } }
       let f = 0, s = 0, run = I.k("ShiftLeft", "ShiftRight"), jump = false; const pad = I.poll();
       if (!busy) {

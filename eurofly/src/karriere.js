@@ -124,17 +124,29 @@ export const bahn = (f) => f.rwys.reduce((m, r) => Math.max(m, r.len), 0);
 // ---------- Aufträge ----------
 const wuerfel = (a, b) => a + Math.random() * (b - a), pick = (L) => L[Math.floor(Math.random() * L.length)];
 /* reg = Regionalauftrag (v0.49): klein genug für ein Flugzeug mit 48 Plätzen, Ziel möglichst mit Piste ab 1.000 m, öfter ohne Mindest-Ruf */
-function neuerAuftrag(world, A, Z, reg) {
-  const Z0 = Z.filter((q) => q !== A), ZL = reg ? Z0.filter((q) => bahn(q) >= 1000) : Z0, B = pick(ZL.length ? ZL : Z0), km = Math.max(1, distanz(world, A.ap.id, B.ap.id)), pax = Math.random() < 0.52, g = Math.random(), r = Math.random() * (reg ? 0.55 : 1), klein = reg || A.ap.kind === "field" || B.ap.kind === "field";
+function neuerAuftrag(world, A, Z, reg, ziel, art) {   /* ziel, art (v0.52): fester Zielflughafen und "pax" | "fracht" für Linien */
+  const Z0 = Z.filter((q) => q !== A), ZL = reg ? Z0.filter((q) => bahn(q) >= 1000) : Z0, B = ziel || pick(ZL.length ? ZL : Z0), km = Math.max(1, distanz(world, A.ap.id, B.ap.id)), pax = art ? art === "pax" : Math.random() < 0.52, g = Math.random(), r = Math.random() * (reg ? 0.55 : 1), klein = reg || A.ap.kind === "field" || B.ap.kind === "field";
   const rep = r < 0.28 ? 0 : r < 0.62 ? Math.round(wuerfel(15, 50)) : r < 0.84 ? Math.round(wuerfel(51, 65)) : r < 0.96 ? Math.round(wuerfel(66, 82)) : Math.round(wuerfel(83, 95)), bon = (1 + Math.max(0, rep - 35) / 100 * 1.1) * wuerfel(0.88, 1.14);
   const m = { id: kid(), art: pax ? "pax" : "fracht", a: A.ap.id, b: B.ap.id, km: Math.round(km * 10) / 10, rep: rep, bis: jetzt() + wuerfel(14, 48) * 6e4, w: Math.floor(Math.random() * WAREN[pax ? "pax" : "fracht"].length) };
   if (reg) m.reg = 1; if (pax) { m.n = Math.round(g < 0.25 || klein ? wuerfel(8, 45) : g < 0.52 ? wuerfel(46, 90) : g < 0.82 ? wuerfel(91, 130) : wuerfel(131, 189)); m.geld = m.n * (ECO.paxFix + ECO.paxKm * km) * bon; } else { m.t = Math.round((g < 0.25 || klein ? wuerfel(1, reg ? 5 : 6) : g < 0.6 ? wuerfel(6, 15) : wuerfel(15, 34)) * 10) / 10; m.geld = m.t * (ECO.tFix + ECO.tKm * km) * ECO.frachter * bon; }
   m.geld = Math.round(m.geld / 500) * 500; return m;
 }
+/* v0.52: Im Multiplayer kommt die Liste beim Gast vom Host (multiplayer.js): NETZ.gast = { liste() } */
+export const NETZ = { gast: null };
+/* Auftrag aus der eigenen Liste nehmen (ein Mitspieler hat ihn angenommen) */
+export function boerseWeg(id) { if (S.boerse) { S.boerse.l = S.boerse.l.filter((q) => q.id !== id); sichern(); } }
+/* Linien (v0.52): Jeder Flughafen hat zwei Ziele, zu denen gleich mehrere Aufträge gehen, damit man zu zweit dieselbe Strecke fliegen kann. Die Ziele wechseln nach 40 bis 70 min */
+const LINIE = [["pax", true], ["pax", true], ["fracht", true], ["pax", false]];   /* [Art, klein] je Linie */
+function linien(world, Z) {
+  const t = jetzt(), G = S.lin || (S.lin = {}); Z.forEach((A) => { const q = G[A.ap.id]; if (q && q.bis > t && q.z.every((i) => Z.some((f) => f.ap.id === i))) return; const L0 = Z.filter((f) => f !== A && bahn(f) >= 1000), L1 = L0.filter((f) => distanz(world, A.ap.id, f.ap.id) >= 20), L = L1.length > 1 ? L1 : L0, M = (L.length > 1 ? L : Z.filter((f) => f !== A)).slice(), z = []; while (z.length < 2 && M.length) z.push(M.splice(Math.floor(Math.random() * M.length), 1)[0].ap.id); G[A.ap.id] = { bis: t + wuerfel(40, 70) * 6e4, z: z }; }); return G;
+}
 /* Auftragsbörse: je Flughafen 9 Aufträge und 3 kleine Regionalaufträge (v0.49), abgelaufene werden ersetzt */
 export function boerse(world) {
+  if (NETZ.gast) return NETZ.gast.liste(); if (!world) return S.boerse ? S.boerse.l : [];
   const Z = ziele(world); if (Z.length < 2) return []; const ids = new Set(Z.map((f) => f.ap.id)), t = jetzt(); let L = (S.boerse && S.boerse.l || []).filter((m) => m.bis > t && ids.has(m.a) && ids.has(m.b));
-  Z.forEach((A) => { let n = L.filter((m) => m.a === A.ap.id).length; n -= L.filter((m) => m.a === A.ap.id && m.reg).length; for (; n < 9; n++) L.push(neuerAuftrag(world, A, Z)); let k = L.filter((m) => m.a === A.ap.id && m.reg).length; for (; k < 3; k++) L.push(neuerAuftrag(world, A, Z, true)); }); S.boerse = { l: L }; return L;
+  Z.forEach((A) => { let n = L.filter((m) => m.a === A.ap.id && !m.reg && m.ln == null).length; for (; n < 9; n++) L.push(neuerAuftrag(world, A, Z)); let k = L.filter((m) => m.a === A.ap.id && m.reg && m.ln == null).length; for (; k < 3; k++) L.push(neuerAuftrag(world, A, Z, true)); });
+  { const G = linien(world, Z); Z.forEach((A) => G[A.ap.id].z.forEach((b) => { const B = Z.find((f) => f.ap.id === b); LINIE.forEach((q, i) => { if (L.some((m) => m.a === A.ap.id && m.b === b && m.ln === i)) return; const m = neuerAuftrag(world, A, Z, q[1], B, q[0]); m.ln = i; L.push(m); }); })); }
+  S.boerse = { l: L }; return L;
 }
 export const kg = (m) => (m.art === "pax" ? m.n * PAX_KG : m.t * 1000);
 /* Warum geht dieser Auftrag mit dem Flugzeug f nicht? null = geht */
@@ -179,7 +191,7 @@ export function verlaengern(f, std) { const p = mietPreis(f.typ, std); if (!f.mi
 export function ueberzogen(f) { if (!(f.mUe > 0)) return; const p = typ(f.typ).preis * ECO.miete * f.mUe / 3600; f.mUe = 0; buchen("miete", -p, typ(f.typ).name); }
 /* Flugzeug zurückgeben: Restzeit kommt als Geld zurück. Gibt die Erstattung zurück oder null, wenn es gerade nicht geht */
 export function mietEnde(q) { const f = q || mietFlz(); if (!f || !f.miete || (S.auftrag && S.akt === f.id)) return null; const q2 = mietAbrechnung(f), e = q2.sum; ueberzogen(f); S.flz = S.flz.filter((x) => x !== f); if (S.akt === f.id) { S.akt = null; const n = S.flz.find((x) => amHub(x)); if (n) stellen(n); } { const n = typ(f.typ).name; if (q2.zeit) buchen("miete", q2.zeit, n); if (q2.reif + q2.brem) buchen("wartung", -q2.reif - q2.brem, n); if (q2.sprit) buchen("kerosin", -q2.sprit, n + " · " + zahl(q2.l) + " l"); } sichern(); return e; }
-export const holKosten = (world, f) => Math.round((ECO.holFix + ECO.holKm * distanz(world, f.ort.ap || S.hub, S.hub)) / 100) * 100;
+export const holKosten = (world, f) => (f.ort.gast ? 0 : 1) * Math.round((ECO.holFix + ECO.holKm * distanz(world, f.ort.ap || S.hub, S.hub)) / 100) * 100;
 
 // ---------- Ausbau ----------
 /* v0.44: Flugplatz nur klein, Regional bis mittel, International bis groß */
