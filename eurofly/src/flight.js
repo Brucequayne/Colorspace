@@ -43,6 +43,7 @@ addTexts({
   apOnT: L2("Autopilot AN (Z)", "Autopilot ON (Z)"), apOffT: L2("Autopilot AUS (Z)", "Autopilot OFF (Z)"), apOffMan: L2("Autopilot AUS (Steuereingabe)", "Autopilot OFF (manual input)"),
   apSt0: L2("AUS", "OFF"), apSt1: L2("BEREIT – schaltet sich in der Luft zu", "ARMED – engages once airborne"), apSt2: L2("AKTIV", "ACTIVE"), apTog: L2("Ein / Aus (Z)", "On / Off (Z)"),
   apHint: L2("Werte eintippen oder mit den Pfeilen ändern. Z schaltet den Autopiloten ein und aus, jede Steuereingabe (Rollen, Nicken, Schub) schaltet ihn ab.", "Type values or use the arrows. Z switches the autopilot on and off; any control input (roll, pitch, thrust) switches it off."),
+  fPfd1: L2("Fluganzeige: Fenster (K)", "Flight display: window (K)"), fPfd2: L2("Fluganzeige: durchsichtig (K)", "Flight display: see-through (K)"), fPfd3: L2("Fluganzeige: aus (K)", "Flight display: off (K)"),
   volT: L2("Lautstärke", "Volume"),
   fThr: L2("Schub", "Thrust"), fFlaps: L2("Klappen", "Flaps"), fSb: L2("Luftbr.", "Airbrake"), fGear: L2("Fahrwerk", "Gear"), fUp: L2("UP", "UP"), fDn: L2("DOWN", "DOWN"),
   fDoorOpen: L2("Türen öffnen (T)", "Opening doors (T)"), fDoorClose: L2("Türen schließen (T)", "Closing doors (T)"), fDoorNone: L2("Dieses Flugzeug hat keine Türen", "This aircraft has no doors"), fDoorMove: L2("Türen nur im Stand", "Doors only when stopped"),
@@ -406,6 +407,7 @@ export class Flight {
     if (c === "KeyR") { this.neuStart(); return true; } if (c === "KeyN" && !e.repeat) { this.andererStart(); return true; }   /* N (v0.37): an anderem Flughafen neu starten */ if (c === "KeyH") { this.atc.zeige(); return true; }
     if (c === "KeyF") { this.klappen(1); return true; } if (c === "KeyV") { this.klappen(-1); return true; }
     if ((c === "KeyX" || c === "PageDown" || c === "NumpadSubtract") && !e.repeat && this.thr <= 0) this.revOk = true;   /* neu drücken an der Leerlauf-Raste = Umkehrschub */
+    if (c === "KeyK" && !e.ctrlKey && !e.metaKey) { if (!e.repeat) this.pfdModus(this.pfdM % 3 + 1, true); return true; }
     if (c === "KeyJ") { this.kameraBezug(); return true; } if (c === "Home") { this.look.yaw = 0; this.look.pitch = 0; this.pan.x = this.pan.y = 0; return true; }
     if (c === "KeyM") { this.sndAn = !this.sndAn; const S = this.app.settings; S.efSnd = this.sndAn; store.set(KEYS.settings, S); if (this.sndAn) this.tonStart(); else this.tonStop(); this.toast(t(this.sndAn ? "fSndOn" : "fSndOff")); return true; }
     if ((c === "Space" && e.ctrlKey) || (c === "KeyP" && !e.ctrlKey && !e.metaKey)) { if (!e.repeat) { this.handbrake = !this.handbrake; this.toast(t(this.handbrake ? "fHandOn" : "fHandOff")); } return true; }   /* P (v0.29) oder Strg+Leertaste = Parkbremse an/aus */
@@ -446,7 +448,7 @@ export class Flight {
       '<button class="ef-gwbtn ef-scbtn" data-fp="sc">' + t("scBtn") + '</button><div class="ef-scpan" hidden></div><div class="ef-bericht" hidden></div>' +
       '<div class="ef-fpause" hidden><div><div class="ef-ptabs"><button data-ptab="0" aria-pressed="true">' + t("fPause") + '</button><button data-ptab="1" aria-pressed="false">' + t("taT") + '</button></div><div class="ef-ptafel" data-pt="1" hidden>' + tastenHtml(!!this.opts.karriere) + '</div><div class="ef-ptafel" data-pt="0"><button data-fp="go" class="ef-pri">' + t("fGo") + "</button>" + (this.opts.karriere ? '<button data-fp="replay">' + t("rpBtn") + '</button><button data-fp="menu">' + t("fSaveMenu") + "</button></div></div></div>" : '<button data-fp="replay">' + t("rpBtn") + '</button><button data-fp="restart">' + t("fRestart") + '</button><button data-fp="anders">' + t("fRestartAp") + "</button>" + (this.world.objs.hl.length ? '<button data-fp="halle">' + t("fHalle") + "</button>" : "") + '<button data-fp="planes">' + t("fPlanes") + '</button><button data-fp="editor">' + t("fEditor") + '</button><button data-fp="menu">' + t("fMenu") + "</button></div></div></div>");
     this.app.ui.appendChild(r);
-    this.cv = r.querySelector(".ef-pfd"); this.cx = this.cv.getContext("2d");
+    this.cv = r.querySelector(".ef-pfd"); this.cx = this.cv.getContext("2d"); this.pfdModus(this.app.settings.efPfd);
     verschiebbar(r.querySelector(".ef-gwpan"), "h4", "gw"); verschiebbar(r.querySelector(".ef-zspan"), "h4", "zs"); verschiebbar(r.querySelector(".ef-appan"), "h4", "ap"); verschiebbar(r.querySelector(".ef-scpan"), "h4", "sc");   /* geöffnete Fenster lassen sich an der Kopfzeile verschieben (v0.18) */
     r.addEventListener("click", (e) => {
       const pt = e.target.closest("[data-ptab]"); if (pt) { this.pauseTab(+pt.getAttribute("data-ptab")); return; }
@@ -586,29 +588,32 @@ export class Flight {
     this.pfd();
   }
   // PFD: künstlicher Horizont mit Nick-Leiter, Querneigungs-Skala, Flugbahn-Symbol; Bänder für Geschwindigkeit und Höhe, Kurs unten
+  /* K (v0.48): Anzeige umschalten: 1 = Fenster, 2 = durchsichtig, 3 = aus, dann wieder 1. Bleibt gespeichert */
+  pfdModus(m, neu) { this.pfdM = m === 2 || m === 3 ? m : 1; this.root.classList.toggle("ef-pfdfrei", this.pfdM === 2); this.root.classList.toggle("ef-pfdaus", this.pfdM === 3); if (!neu) return; const S = this.app.settings; S.efPfd = this.pfdM; store.set(KEYS.settings, S); this.toast(t("fPfd" + this.pfdM)); }
   pfd() {
+    if (this.pfdM === 3) return;
     const cv = this.cv, dpr = Math.min(2, window.devicePixelRatio || 1), W = 460, H = 334;
     if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + "px"; cv.style.height = H + "px"; }
     const c = this.cx; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
-    c.fillStyle = "rgba(22,30,43,.84)"; c.fillRect(0, 0, W, H);
-    /* v0.28: fester Horizont. Himmel, Boden und Nick-Leiter stehen still; nur das Flugzeug-Symbol neigt sich (Querlage) und wandert hoch/runter (Nicken).
-       Skala 3,6 px/° → ±30° Nicken sichtbar; darüber bleibt das Symbol am Rand und ein Pfeil zeigt die Richtung. */
+    const frei = this.pfdM === 2, TX = frei ? "#FFFFFF" : "#C3CEDB", TX2 = frei ? "#FFFFFF" : "#A6B4C6";   /* K (v0.48): 1 = Fenster, 2 = nur Zahlen und Linien, 3 = aus (CSS) */
+    if (!frei) { c.fillStyle = "rgba(22,30,43,.84)"; c.fillRect(0, 0, W, H); }
+    /* v0.48: Himmel, Boden und Nick-Leiter wandern mit dem Nicken hoch und runter, neigen sich aber nie zur Seite. Das Flugzeug-Symbol bleibt in der Mitte und zeigt die Querlage.
+       Skala 3,6 px/° → ±30° um die Nase sichtbar (v0.28 bis v0.47 stand der Horizont ganz still) */
     const cx = W / 2, cy = 164, AR = 108, ppd = 3.6, th = this.pitchA / DEG, ph = this.bank;
     c.save(); c.beginPath(); c.rect(cx - AR, cy - AR, AR * 2, AR * 2); c.clip(); c.translate(cx, cy);
-    c.fillStyle = "#6E97B5"; c.fillRect(-AR, -AR, AR * 2, AR); c.fillStyle = "#80694F"; c.fillRect(-AR, 0, AR * 2, AR);
-    c.strokeStyle = "#EDF2F8"; c.lineWidth = 2; c.beginPath(); c.moveTo(-AR, 0); c.lineTo(AR, 0); c.stroke();
+    const hz = clamp(th * ppd, -AR, AR); if (!frei) { c.fillStyle = "#6E97B5"; c.fillRect(-AR, -AR, AR * 2, AR + hz); c.fillStyle = "#80694F"; c.fillRect(-AR, hz, AR * 2, AR - hz); }
+    c.translate(0, th * ppd); c.strokeStyle = "#EDF2F8"; c.lineWidth = frei ? 2.5 : 2; c.beginPath(); c.moveTo(-AR, 0); c.lineTo(AR, 0); c.stroke();
     c.font = "600 10px system-ui,sans-serif"; c.fillStyle = "#EDF2F8"; c.textAlign = "center"; c.textBaseline = "middle"; c.lineWidth = 1.2;
-    for (let a = -30; a <= 30; a += 5) { if (!a) continue; const y = -a * ppd, big = a % 10 === 0, hw = big ? 26 : 12; c.globalAlpha = big ? 0.9 : 0.55; c.beginPath(); c.moveTo(-hw, y); c.lineTo(hw, y); c.stroke(); if (big) { c.fillText(Math.abs(a), -hw - 11, y); c.fillText(Math.abs(a), hw + 11, y); } }
-    c.globalAlpha = 1; c.restore();
+    for (let a = Math.max(-90, Math.ceil((th - 31) / 5) * 5); a <= Math.min(90, th + 31); a += 5) { if (!a) continue; if (frei) c.setLineDash(a < 0 ? [5, 4] : []); const y = -a * ppd, big = a % 10 === 0, hw = big ? 26 : 12; c.globalAlpha = big ? 0.9 : 0.55; c.beginPath(); c.moveTo(-hw, y); c.lineTo(hw, y); c.stroke(); if (big) { c.fillText(Math.abs(a), -hw - 11, y); c.fillText(Math.abs(a), hw + 11, y); } }
+    c.setLineDash([]); c.globalAlpha = 1; c.restore();
     // Querneigungs-Skala (fest), Zeiger dreht mit dem Flugzeug
     c.save(); c.translate(cx, cy); c.strokeStyle = "#EDF2F8"; c.lineWidth = 1.5;
     [-60, -45, -30, -20, -10, 0, 10, 20, 30, 45, 60].forEach((a) => { const r = -Math.PI / 2 + a * DEG, L = a % 30 === 0 ? 12 : 7; c.beginPath(); c.moveTo(Math.cos(r) * (AR - 4), Math.sin(r) * (AR - 4)); c.lineTo(Math.cos(r) * (AR - 4 - L), Math.sin(r) * (AR - 4 - L)); c.stroke(); });
     c.fillStyle = "#EDF2F8"; c.beginPath(); c.moveTo(0, -AR + 4); c.lineTo(-5, -AR - 4); c.lineTo(5, -AR - 4); c.closePath(); c.fill();
     c.rotate(ph); c.fillStyle = "#EFAE8B"; c.beginPath(); c.moveTo(0, -AR + 18); c.lineTo(-6, -AR + 28); c.lineTo(6, -AR + 28); c.closePath(); c.fill(); c.restore();
-    // Flugzeug-Symbol: Lage gegenüber dem festen Horizont
-    const lim = AR - 16, syRaw = -th * ppd, sy = clamp(syRaw, -lim, lim), ax = cx, ay = cy + sy;
+    // Flugzeug-Symbol: fest in der Mitte, dreht mit der Querlage
     c.save(); c.beginPath(); c.rect(cx - AR, cy - AR, AR * 2, AR * 2); c.clip();
-    c.translate(ax, ay); c.rotate(ph);
+    c.translate(cx, cy); c.rotate(ph);
     c.strokeStyle = "rgba(0,0,0,.45)"; c.lineWidth = 7; c.beginPath(); c.moveTo(-62, 0); c.lineTo(-24, 0); c.lineTo(-24, 9); c.moveTo(62, 0); c.lineTo(24, 0); c.lineTo(24, 9); c.stroke();
     c.strokeStyle = "#EFAE8B"; c.fillStyle = "#EFAE8B"; c.lineWidth = 4; c.beginPath(); c.moveTo(-62, 0); c.lineTo(-24, 0); c.lineTo(-24, 9); c.moveTo(62, 0); c.lineTo(24, 0); c.lineTo(24, 9); c.stroke(); c.fillRect(-3, -3, 6, 6);
     if (this.v.length() > 15) {   /* Flugbahn-Symbol (wohin das Flugzeug wirklich fliegt), im Flugzeug-System: oben/unten = Anstellwinkel, seitlich = Schieben */
@@ -617,7 +622,6 @@ export class Flight {
       c.strokeStyle = "#A5DDB8"; c.lineWidth = 2; c.beginPath(); c.arc(gx, gy, 6, 0, Math.PI * 2); c.moveTo(gx - 16, gy); c.lineTo(gx - 6, gy); c.moveTo(gx + 6, gy); c.lineTo(gx + 16, gy); c.moveTo(gx, gy - 6); c.lineTo(gx, gy - 12); c.stroke();
     }
     c.restore();
-    if (sy !== syRaw) { c.fillStyle = "#EFAE8B"; c.font = "700 11px system-ui,sans-serif"; c.textAlign = "center"; c.fillText((syRaw < 0 ? "▲ " : "▼ ") + Math.round(Math.abs(th)) + "°", cx, syRaw < 0 ? cy - AR + 40 : cy + AR - 34); }
     // Wind (v0.28): Pfeil relativ zur Flugrichtung, Richtung/Stärke
     { const wv = this.windV, sp = Math.hypot(wv.x, wv.z) * 3.6;
       if (sp > 1) { const ff = this.fwdFlat, from = ((Math.atan2(-wv.x, -wv.z) / DEG) % 360 + 360) % 360, rel = Math.atan2(-(-wv.x * ff.z + wv.z * ff.x), -(wv.x * ff.x + wv.z * ff.z));
@@ -625,32 +629,32 @@ export class Flight {
         c.fillStyle = "#EDF2F8"; c.font = "600 10px system-ui,sans-serif"; c.textAlign = "left"; c.fillText(Math.round(from) + "°/" + Math.round(sp), wx + 12, wy + 1); } }
     // Bänder
     const tape = (x, val, step, lab, unit, w, left) => {
-      c.save(); c.beginPath(); c.rect(x, cy - AR, w, AR * 2); c.clip(); c.fillStyle = "rgba(15,21,30,.78)"; c.fillRect(x, cy - AR, w, AR * 2);
-      const px = 2 * AR / (step * 8); c.strokeStyle = "#C3CEDB"; c.fillStyle = "#C3CEDB"; c.font = "600 11px system-ui,sans-serif"; c.textBaseline = "middle"; c.textAlign = left ? "right" : "left"; c.lineWidth = 1;
+      c.save(); c.beginPath(); c.rect(x, cy - AR, w, AR * 2); c.clip(); if (!frei) { c.fillStyle = "rgba(15,21,30,.78)"; c.fillRect(x, cy - AR, w, AR * 2); }
+      const px = 2 * AR / (step * 8); c.strokeStyle = TX; c.fillStyle = TX; c.font = "600 11px system-ui,sans-serif"; c.textBaseline = "middle"; c.textAlign = left ? "right" : "left"; c.lineWidth = 1;
       const v0 = Math.floor((val - step * 5) / step) * step;
-      for (let s = Math.max(0, v0); s <= val + step * 5; s += step) { const y = cy - (s - val) * px; c.beginPath(); c.moveTo(left ? x + w : x, y); c.lineTo(left ? x + w - 8 : x + 8, y); c.stroke(); c.fillText(String(Math.round(s)), left ? x + w - 11 : x + 11, y); }
+      for (let s = Math.max(0, v0); s <= val + step * 5; s += step) { const y = cy - (s - val) * px; if (frei && Math.abs(y - cy) < 17) continue; c.beginPath(); c.moveTo(left ? x + w : x, y); c.lineTo(left ? x + w - 8 : x + 8, y); c.stroke(); c.fillText(String(Math.round(s)), left ? x + w - 11 : x + 11, y); }
       c.restore();
-      c.fillStyle = "#1A2331"; c.strokeStyle = "#EFAE8B"; c.lineWidth = 1.5; c.fillRect(x - 2, cy - 12, w + 4, 24); c.strokeRect(x - 2, cy - 12, w + 4, 24);
+      c.fillStyle = "#1A2331"; c.strokeStyle = "#EFAE8B"; c.lineWidth = 1.5; if (!frei) c.fillRect(x - 2, cy - 12, w + 4, 24); c.strokeRect(x - 2, cy - 12, w + 4, 24);
       c.fillStyle = "#fff"; c.font = "700 14px system-ui,sans-serif"; c.textAlign = "center"; c.fillText(lab, x + w / 2, cy + 1);
-      c.fillStyle = "#A6B4C6"; c.font = "600 10px system-ui,sans-serif"; c.fillText(unit, x + w / 2, cy - AR - 8);
+      c.fillStyle = TX2; c.font = "600 10px system-ui,sans-serif"; c.fillText(unit, x + w / 2, cy - AR - 8);
     };
     /* seit v0.12: Geschwindigkeits-Band = angezeigte Geschwindigkeit (IAS, wie im echten Cockpit: in der Höhe kleiner als das wahre Tempo), Höhe über Meer */
     const kmh = this.Vair * 3.6, ias = kmh * Math.sqrt(this.atm.sigma), alt = Math.max(0, this.p.y - this.M.cg[1]);
     tape(10, ias, 20, String(Math.round(ias)), "km/h IAS", 62, true); tape(W - 72, alt, alt > 1500 ? 100 : 20, String(Math.round(alt)), "m", 62, false);
     // Steigen/Sinken
-    c.fillStyle = this.v.y < -4 ? "#EFAE8B" : "#C3CEDB"; c.font = "600 11px system-ui,sans-serif"; c.textAlign = "center";
+    c.fillStyle = this.v.y < -4 ? "#EFAE8B" : TX; c.font = "600 11px system-ui,sans-serif"; c.textAlign = "center";
     c.fillText(t("fVs") + " " + (this.v.y >= 0 ? "+" : "") + this.v.y.toFixed(1) + " m/s", W - 41, cy + AR + 12);
-    c.fillStyle = "#C3CEDB"; c.fillText(Math.round(ias / 1.852) + " kt · " + Math.round(alt * 3.281) + " ft · TAS " + Math.round(kmh) + " km/h" + (this.hoehe < 750 && alt > 1 ? " · RA " + Math.round(this.hoehe) + " m" : ""), W / 2, H - 9);
+    c.fillStyle = TX; c.fillText(Math.round(ias / 1.852) + " kt · " + Math.round(alt * 3.281) + " ft · TAS " + Math.round(kmh) + " km/h" + (this.hoehe < 750 && alt > 1 ? " · RA " + Math.round(this.hoehe) + " m" : ""), W / 2, H - 9);
     c.fillText(t("fGs") + " " + Math.round(Math.hypot(this.v.x, this.v.z) * 3.6), 41, cy + AR + 12);
     if (this.mach > 0.2) c.fillText("M " + this.mach.toFixed(2).replace(/^0/, ""), 41, cy + AR + 26);
     // Kurs
     const hdg = ((Math.atan2(this.fwdFlat.x, this.fwdFlat.z) / DEG) % 360 + 360) % 360, hy = H - 34;
-    c.save(); c.beginPath(); c.rect(cx - AR, hy - 12, AR * 2, 24); c.clip(); c.fillStyle = "rgba(15,21,30,.78)"; c.fillRect(cx - AR, hy - 12, AR * 2, 24);
-    c.strokeStyle = "#C3CEDB"; c.fillStyle = "#C3CEDB"; c.font = "600 10px system-ui,sans-serif"; c.lineWidth = 1;
+    c.save(); c.beginPath(); c.rect(cx - AR, hy - 12, AR * 2, 24); c.clip(); if (!frei) { c.fillStyle = "rgba(15,21,30,.78)"; c.fillRect(cx - AR, hy - 12, AR * 2, 24); }
+    c.strokeStyle = TX; c.fillStyle = TX; c.font = "600 10px system-ui,sans-serif"; c.lineWidth = 1;
     for (let a = Math.floor((hdg - 40) / 5) * 5; a <= hdg + 40; a += 5) { const x = cx + (a - hdg) * 2.6, A = ((a % 360) + 360) % 360; c.beginPath(); c.moveTo(x, hy - 12); c.lineTo(x, hy - (A % 10 === 0 ? 4 : 8)); c.stroke(); if (A % 10 === 0) c.fillText(A === 0 ? "N" : A === 90 ? "O" : A === 180 ? "S" : A === 270 ? (PR.lang === "en" ? "W" : "W") : String(A / 10).padStart(2, "0"), x, hy + 5); }
     c.restore(); c.fillStyle = "#EFAE8B"; c.beginPath(); c.moveTo(cx, hy - 12); c.lineTo(cx - 5, hy - 19); c.lineTo(cx + 5, hy - 19); c.closePath(); c.fill();
     // Kerosin und Klappen
-    c.fillStyle = "#C3CEDB"; c.font = "600 11px system-ui,sans-serif"; c.textAlign = "left";
+    c.fillStyle = TX; c.font = "600 11px system-ui,sans-serif"; c.textAlign = "left";
     c.fillText(t("fFuel") + " " + Math.round(this.fuel).toLocaleString(PR.lang === "en" ? "en" : "de") + " l (" + Math.round(this.fuel / this.d.tank * 100) + " %)", 12, 12);
     const gs = Math.hypot(this.v.x, this.v.z), rw = this.lps > 0 && gs > 20 ? this.fuel / this.lps * gs / 1000 : null, nf = (v, d) => v.toLocaleString(PR.lang === "en" ? "en" : "de", { maximumFractionDigits: d, minimumFractionDigits: d });
     c.fillText(nf(this.lps, 2) + " l/s" + (rw != null ? " · " + t("fRange") + " ≈ " + nf(Math.round(rw), 0) + " km" : ""), 12, 27);

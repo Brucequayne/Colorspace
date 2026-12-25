@@ -57,11 +57,14 @@ export function lukeAufloesen(m, q) {
 
 // ---------- Netze zum Zeichnen ----------
 const punktNormalen = (q) => { const N = q.p.map(() => [0, 0, 0]); q.f.forEach((f) => { const n = normale(q, f); f.v.forEach((i) => { N[i][0] += n[0]; N[i][1] += n[1]; N[i][2] += n[2]; }); }); return N.map((n, i) => { if (Math.abs(q.p[i][0]) < EPS_X) n[0] = 0; return eins(n); }); };
+/* Bugklappen an der Mitte (v0.48): Punkte genau auf der Spiegelebene gehören zu keiner Seite. Der Shader dreht sie mit der linken Klappe, auf der rechten Hälfte spannte sich dadurch
+   beim Öffnen eine Fläche quer hinüber. Deshalb rückt die Naht je Seite um SPALT von der Mitte weg: zwei getrennte Klappen mit 1,2 cm Fuge. Nur wenn das Scharnier quer liegt, bleibt es eine Klappe */
+const SPALT = 0.006;
 /* Klappe mit Dicke: außen die Flächen, innen eine graue Rückseite, dazwischen der Rand */
 export function lukeNetz(q) {
   const n0 = q.p.length, N = punktNormalen(q), p = q.p.map((v) => v.slice()), f = q.f.map((g) => g), I = { c: "#878E94", r: 0.55, m: 0.25, t: "" }, A = achse(q), k = eins(sub(A.Q, A.P)), quer = Math.abs(k[0]) > 0.7;
   q.p.forEach((v, i) => p.push([Math.max(0, v[0] - N[i][0] * LUKE_DICKE), v[1] - N[i][1] * LUKE_DICKE, v[2] - N[i][2] * LUKE_DICKE])); q.f.forEach((g) => f.push(Object.assign({}, I, { v: g.v.map((i) => i + n0).reverse() })));
-  randKanten(q, q.f.map((_, i) => i)).forEach((e) => { if (e.mitte && quer) return; f.push(Object.assign({}, I, { v: [e.b, e.a, e.a + n0, e.b + n0] })); }); return { p: p, f: f };
+  randKanten(q, q.f.map((_, i) => i)).forEach((e) => { if (e.mitte && quer) return; f.push(Object.assign({}, I, { v: [e.b, e.a, e.a + n0, e.b + n0] })); }); if (!quer) p.forEach((v) => { if (v[0] < SPALT) v[0] = SPALT; }); return { p: p, f: f };
 }
 /* dunkler Schacht hinter der Öffnung (null = keiner) */
 export function schachtNetz(q) {

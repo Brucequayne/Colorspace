@@ -598,3 +598,8 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - `zerstoerung.js` `sicher()`: `ruhig` gilt im Hangar (bis 54 km/h, `inHangar` in `hangar.js`) und 4 s nach `reset()` (`schutzT`). `unfall` wird in dieser Zeit nicht mehr gesetzt.
 - `tasten.js`: Liste für den Reiter „Tastenbelegung“ im Pausenmenü. Neue Taste → dort eintragen.
 - `jetsound.js`: Wellenformen `blatt` und `kolben` (PeriodicWave), LFO-Form `blatt`, `lHzM` = LFO-Tempo bei 100 % Schub. Presets `prop`, `prop6`, `kolben`, `stern`. `flugzeug.js` stellt unveränderte alte Propeller-Sounds einmalig um (`v047-prop`).
+
+## v0.48 · Bugklappen getrennt, Horizont, Fluganzeige umschalten
+- `luken.js` `lukeNetz`: Punkte auf der Spiegelebene rücken um `SPALT` (6 mm) zur Seite. Der Shader in `klappen.js` erkennt die Seite an `position.x < 0`, Punkte bei genau 0 zählten für beide Hälften zur linken Klappe. Nur bei quer liegendem Scharnier bleibt es eine Klappe.
+- `flight.js` `pfd()`: Horizont und Nick-Leiter wandern mit `pitchA`, ohne Querneigung; das Symbol bleibt in der Mitte und dreht mit `bank`.
+- `pfdModus(m, neu)`: Taste K, 1 = Fenster, 2 = durchsichtig (`.ef-pfdfrei`), 3 = aus (`.ef-pfdaus`), gespeichert in `settings.efPfd`.
