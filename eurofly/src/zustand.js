@@ -6,7 +6,7 @@
 //    Abgefahrene Reifen haften schlechter (Bremsen und Seitenführung), bei 0 % sind sie geplatzt.
 //  · Bremsen (Scheiben, Leertaste): konstant 1,85 % pro Sekunde, solange sie bremsen. Bei 0 % bremsen sie nicht mehr. Umkehrschub schont sie.
 //  · Triebwerke: jedes einzeln (1L, 1R, bei vier Triebwerken auch 2L, 2R). Normaler Verschleiß 0,0001 %/s im Leerlauf bis 0,0003 %/s bei 95 % N1 (v0.27: 1/5 von vorher, v0.29.4: nochmal 1/20).
-//    Über 95 % N1 läuft ein Timer: nach 30 s Volllast kommt die Warnung und es gibt 1 % Verschleiß pro Sekunde. Unter 95 % kühlt der Timer wieder ab.
+//    Über 95 % N1 läuft ein Timer: nach 30 s Volllast kommt die orange Warnung, nach 40 s überhitzt es und verliert 0,2 % pro Sekunde (v0.49.9). Unter 95 % kühlt der Timer wieder ab.
 //    Bei 0 % fällt das Triebwerk aus; ab 30 % lässt die Leistung langsam nach.
 //  · Fahrwerksbeine, Klappen, Luftbremsen (v0.39.4): z.tl = { Schlüssel: { v: Prozent, f: feste Stellung oder null } }, Regeln in ueberlast.js.
 // Werte pro Flugzeug (Name) im Browser gespeichert; Wartung (kostenlos, später mit Economy) setzt alles auf 100 %.
@@ -17,14 +17,14 @@ addTexts({
   zsService: L2("Wartung · alles auf 100 %", "Service · everything to 100 %"), zsServiceHint: L2("Wartung nur im Stand am Boden (später kostenpflichtig mit Economy).", "Service only when stopped on the ground (will cost money once economy exists)."),
   zsHot: L2("ÜBERHITZT", "OVERHEATED"), zsHeat: L2("Volllast {s} s", "Full power {s} s"), zsOut: L2("AUSGEFALLEN", "FAILED"), zsLast: L2("Letzte Landung", "Last landing"),
   zsNone: L2("noch keine Landung", "no landing yet"), zsLegend: L2("100 % = Top · 0 % = fatal", "100 % = top · 0 % = fatal"),
-  zwTire: L2("REIFEN {v} %", "TYRES {v} %"), zwSpring: L2("FEDERUNG {v} %", "SUSPENSION {v} %"), zwBrake: L2("BREMSEN {v} %", "BRAKES {v} %"), zwEngHot: L2("TRIEBWERK {n} ÜBERHITZT – SCHUB REDUZIEREN", "ENGINE {n} OVERHEATING – REDUCE THRUST"),
+  zwTire: L2("REIFEN {v} %", "TYRES {v} %"), zwSpring: L2("FEDERUNG {v} %", "SUSPENSION {v} %"), zwBrake: L2("BREMSEN {v} %", "BRAKES {v} %"), zwEngWarm: L2("SCHUB REDUZIEREN – ÜBERHITZT IN {s} s", "REDUCE THRUST – OVERHEATS IN {s} s"), zwEngHot: L2("TRIEBWERK {n} ÜBERHITZT – SCHUB REDUZIEREN", "ENGINE {n} OVERHEATING – REDUCE THRUST"),
   zwEngLow: L2("TRIEBWERK {n} {v} %", "ENGINE {n} {v} %"), zwEngOut: L2("TRIEBWERK {n} AUS", "ENGINE {n} OUT"), fCrashGear: L2("Fahrwerk zusammengebrochen (Federung 0 %)", "Landing gear collapsed (suspension 0 %)"),
   fLandRep: L2("Aufgesetzt mit {v} m/s · Federung −{f} % · Reifen −{r} %", "Touchdown at {v} m/s · suspension −{f} % · tyres −{r} %")
 });
 
 export const BREMS_RATE = 1.85;           /* % pro Sekunde, solange gebremst wird */
 export const TW_LEER = 0.0001, TW_95 = 0.0003;   /* % pro Sekunde: Leerlauf, 95 % N1 (v0.27: 1/5 der früheren 0,01 und 0,03; v0.29.4: nochmal 1/20 davon) */
-export const TW_HEISS = 0.2, HEISS_T = 30, HEISS_P = 0.95;   /* ab 30 s über 95 % N1: 0,2 % pro Sekunde (v0.27, vorher 1 %) */
+export const TW_HEISS = 0.2, HEISS_T = 40, HEISS_W = 30, HEISS_P = 0.95;   /* v0.49.9: orange Warnung ab 30 s, Schaden ab 40 s (vorher ab 30 s). Rate über 95 % N1: 0,2 % pro Sekunde (v0.27, vorher 1 %) */
 /* Federung: Sinkrate beim Aufsetzen (m/s) → Schaden (%). Schmiegt sich linear zwischen den Punkten an; über 7 m/s bleibt es bei 50 %. */
 export const SINK_CRASH = 10;   /* m/s: ab dieser Sinkrate hält kein Fahrwerk mehr (Absturz) */
 export const FEDER_K = 0.25;   /* v0.43: die Federn verlieren beim Aufsetzen nur noch ein Viertel von früher */
@@ -81,15 +81,19 @@ export class Zustand {
   // Pro Bild: p = Leistung N1 (0…1), laeuft = Triebwerke laufen, bremst = Radbremsen greifen gerade
   tick(dt, p, idle, laeuft, bremst) {
     if (bremst && this.brem > 0) { this.brem = Math.max(0, this.brem - BREMS_RATE * dt); this.dirty = true; }
+    let voll = false;
     for (let i = 0; i < this.tw.length; i++) {
       if (!laeuft || this.tw[i] <= 0) { this.heiss[i] = Math.max(0, this.heiss[i] - dt); continue; }
       let rate;
-      if (p >= HEISS_P) { this.heiss[i] += dt; rate = this.heiss[i] > HEISS_T ? TW_HEISS : TW_95; }
+      if (p >= HEISS_P) { voll = true; this.heiss[i] += dt; rate = this.heiss[i] > HEISS_T ? TW_HEISS : TW_95; }
       else { this.heiss[i] = Math.max(0, this.heiss[i] - dt); rate = triebwerkRate(p, idle); }
       this.tw[i] = Math.max(0, this.tw[i] - rate * dt); this.dirty = true;
     }
+    this.voll = voll;
     if (this.dirty && (this.saveT += dt) > 3) { this.saveT = 0; this.speichern(); }
   }
+  /* Sekunden Volllast des heißesten laufenden Triebwerks */
+  hitze() { let h = 0; for (let i = 0; i < this.tw.length; i++) if (this.tw[i] > 0) h = Math.max(h, this.heiss[i]); return h; }
   ueberhitzt(i) { return this.heiss[i] > HEISS_T && this.tw[i] > 0; }
   // Auswirkungen (bei 100 % überall genau 1: das Flugverhalten bleibt dann unverändert)
   dampf() { return lerp(0.45, 1, clamp(this.fed / 70, 0, 1)); }
@@ -113,6 +117,7 @@ export function zustandHtml(z, lang) {
 export function zustandWarnungen(z) {   /* HUD-Zeilen (HTML) für Teile in schlechtem Zustand und überhitzte Triebwerke */
   const W = [], b = (cls, txt) => "<b class='" + cls + "'>" + txt + "</b>", v = (x) => Math.round(x);
   z.tw.forEach((c, i) => { if (c <= 0) W.push(b("ef-wred", t("zwEngOut").replace("{n}", z.namen[i]))); else if (z.ueberhitzt(i)) W.push(b("ef-wred", t("zwEngHot").replace("{n}", z.namen[i]))); else if (c < 25) W.push(b("ef-wamber", t("zwEngLow").replace("{n}", z.namen[i]).replace("{v}", v(c)))); });
+  { const h = z.hitze(); if (z.voll && h >= HEISS_W && h <= HEISS_T) W.push(b("ef-wamber", t("zwEngWarm").replace("{s}", Math.max(1, Math.ceil(HEISS_T - h))))); }
   if (z.fed < 25) W.push(b(z.fed < 10 ? "ef-wred" : "ef-wamber", t("zwSpring").replace("{v}", v(z.fed))));
   if (z.reif < 25) W.push(b(z.reif < 10 ? "ef-wred" : "ef-wamber", t("zwTire").replace("{v}", v(z.reif))));
   if (z.brem < 25) W.push(b(z.brem < 10 ? "ef-wred" : "ef-wamber", t("zwBrake").replace("{v}", v(z.brem))));

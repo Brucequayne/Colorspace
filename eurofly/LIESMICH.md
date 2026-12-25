@@ -622,3 +622,9 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - `karriereflug.js`: `gurt()` (Taste U, Knopf im Auftragsfenster, nur mit Passagieren an Bord), Zustand in `S.auftrag.gurt`. Grenzwerte für die Passagiere in `GURT` (ohne / mit Anschnallzeichen). Sound `sounds/anschnallzeichen.mp3` (Noahs Datei, Stille abgeschnitten).
 - Auftragsfenster: Die Entfernung wird einzeln geändert, das Fenster nicht mehr bei jedem Schritt neu gebaut.
 - Hauptkarte 0.33 ist gepackt über 25 MB und deshalb in zwei Dateien geteilt: `maps/MainMap.txt.gz` und `maps/MainMap_2.txt.gz` (`STD_FILE`). Beide gehören zusammen.
+
+## v0.49.9 · Autopilot und Triebwerke, Auftragsfenster, Hangar-Flackern
+- `zustand.js`: `HEISS_T` 40 s (Schaden), `HEISS_W` 30 s (orange Warnung), `hitze()`, `voll`. `flight.js` `apRegeln`: `apKuehl` hält N1 unter 95 %, bis `hitze()` 0 ist.
+- `karriere.js`: `ECO.tot` 175.000, `schwer`/`leicht` entfallen (Versicherung zahlt).
+- `karriereflug.js`: Auftragsfenster auch zu Fuß, solange ein Auftrag läuft.
+- `hangar.js`: Flächen lagen genau aufeinander. Achtung: `part()` tönt jedes Teil leicht anders, also flackern auch gleichfarbige Überlappungen. Schwelle unter dem Tor ist ein eigenes Netz (`SMAT` mit polygonOffset), weil der Rollweg darunter mit Versatz gezeichnet wird.

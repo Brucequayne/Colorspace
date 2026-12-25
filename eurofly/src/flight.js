@@ -19,7 +19,7 @@ import { gewicht, zuladung, startStrecke, PAX_KG, aktuellesFlugzeug, KEROSIN, no
 import { TYPEN } from "ef/road.js";
 import { Atc } from "ef/atc.js";   // Flughafen im Flug (seit v0.16)
 import { JetSound, audioCtx, jetOf, masterOut, setVolume } from "ef/jetsound.js";   // Triebwerk-Sound (seit v0.11)
-import { Zustand, zustandHtml, zustandWarnungen, triebwerkNamen, SINK_CRASH } from "ef/zustand.js";   // Zustand und Verschleiß (seit v0.18)
+import { Zustand, zustandHtml, zustandWarnungen, triebwerkNamen, SINK_CRASH, HEISS_W, HEISS_P } from "ef/zustand.js";   // Zustand und Verschleiß (seit v0.18)
 import { Contrails, ctStaerke } from "ef/contrail.js";   /* Kondensstreifen (seit v0.25.6) */
 import { Recorder, Replay } from "ef/replay.js";   /* Replay-Editor (seit v0.26) */
 import { StyleEditor } from "ef/styleui.js";   /* Style Editor (seit v0.26) */
@@ -42,6 +42,7 @@ addTexts({
   apBtn: L2("✈ Autopilot", "✈ Autopilot"), apTitle: L2("Autopilot", "Autopilot"), apSpd: L2("Geschwindigkeit (IAS)", "Speed (IAS)"), apHdg: L2("Kurs", "Heading"), apAlt: L2("Flughöhe", "Altitude"),
   apOnT: L2("Autopilot AN (Z)", "Autopilot ON (Z)"), apOffT: L2("Autopilot AUS (Z)", "Autopilot OFF (Z)"), apOffMan: L2("Autopilot AUS (Steuereingabe)", "Autopilot OFF (manual input)"),
   apSt0: L2("AUS", "OFF"), apSt1: L2("BEREIT – schaltet sich in der Luft zu", "ARMED – engages once airborne"), apSt2: L2("AKTIV", "ACTIVE"), apTog: L2("Ein / Aus (Z)", "On / Off (Z)"),
+  apKuehl: L2("Triebwerke kühlen ab, Schub höchstens 93 % N1 (noch {s} s)", "Engines cooling down, thrust limited to 93 % N1 ({s} s left)"),
   apHint: L2("Werte eintippen oder mit den Pfeilen ändern. Z schaltet den Autopiloten ein und aus, jede Steuereingabe (Rollen, Nicken, Schub) schaltet ihn ab.", "Type values or use the arrows. Z switches the autopilot on and off; any control input (roll, pitch, thrust) switches it off."),
   fPfd1: L2("Fluganzeige: Fenster (K)", "Flight display: window (K)"), fPfd2: L2("Fluganzeige: durchsichtig (K)", "Flight display: see-through (K)"), fPfd3: L2("Fluganzeige: aus (K)", "Flight display: off (K)"),
   volT: L2("Lautstärke", "Volume"),
@@ -530,7 +531,7 @@ export class Flight {
       P.oninput = (e) => { const k = e.target.getAttribute("data-ap"); if (!k) return; let v = parseFloat(e.target.value); if (isNaN(v)) return; if (k === "hdg") v = ((v % 360) + 360) % 360; A[k] = clamp(v, k === "alt" ? 0 : k === "spd" ? 150 : 0, k === "alt" ? 20000 : k === "spd" ? 1200 : 359); A.set = true; };
     }
     P.querySelector(".ef-aptog").textContent = t("apTog") + " · " + t("apSt" + st); P.querySelector(".ef-aptog").className = "ef-aptog" + (A.on ? " ef-on" : "");
-    P.querySelector(".ef-apst").textContent = t("apSt" + st);
+    P.querySelector(".ef-apst").textContent = t("apSt" + st) + (st === 2 && this.apKuehl ? " · " + t("apKuehl").replace("{s}", Math.ceil(this.z.hitze())) : "");
   }
   /* Regelung: liefert Eingaben wie ein Pilot (Nicken, Rollen, Schub); der Fly-by-Wire-Teil hält danach Bahnwinkel und Querneigung */
   apRegeln(dt, ctl) {
@@ -545,7 +546,11 @@ export class Flight {
     let gT = clamp((A.alt - alt) * 0.003, -0.12, 0.12); if (lang && gT > 0) gT = 0;
     ctl.pitch = clamp((gT - this.gamma) * 4, -0.7, 0.7);
     /* Schub: Geschwindigkeitsfehler → Hebel (langsam nachführen) */
-    const e = A.spd - ias; this.thr = clamp(this.thr + clamp(e * 0.0012, -0.12, 0.12) * dt * 3, 0, 0.99); this.revOk = false; this.hebel();
+    const e = A.spd - ias; let max = 0.99;
+    /* v0.49.9: Der Autopilot schont die Triebwerke. Vor der Warnung nimmt er den Schub unter 95 % N1 und bleibt dort, bis der Volllast-Timer ganz auf 0 ist */
+    const hz = this.z.hitze(), idl = this.d.idle / 100, n1 = idl + (1 - idl) * this.n; if (hz <= 0) this.apKuehl = false; else if (hz >= HEISS_W - 1 || n1 < HEISS_P) this.apKuehl = true;
+    if (this.apKuehl) { max = (0.93 - idl) / (1 - idl); if (this.thr > max) max = Math.max(max, this.thr - dt * 0.25); }
+    this.thr = clamp(this.thr + clamp(e * 0.0012, -0.12, 0.12) * dt * 3, 0, max); this.revOk = false; this.hebel();
   }
   // Replay (v0.26): aus dem Pausenmenü
   replayStart() {

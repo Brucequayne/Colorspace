@@ -23,7 +23,8 @@ export const ECO = {
   umzug: { field: 500000, reg: 1000000, intl: 2000000 },   /* v0.49.6: HUB verlegen, nach Art des Ziels */
   mietRef: "ef-std-s500-2", mietRep: 50, mietStufe: 12,   /* v0.49.6: dieses Flugzeug ist ab Reputation 50 mietbar, je Verdoppelung des Kaufpreises 12 Punkte mehr */
   repKm: 0.03, repPax: 2, repOk: 90, repTot: 25, repUnf: 8,   /* v0.49.6: Reputation je km, Zuschlag für Passagiere ohne Beschwerden (Bewertung ab repOk %), Abzug bei Absturz und bei kleinem Unfall */
-  fremd: 0.25, versicherung: 0.1, sbMax: 10, leicht: 1000, schwer: 15000, tot: 750000, woche: 7 * 864e5, holFix: 30000, holKm: 1500
+  fremd: 0.25, versicherung: 0.1, sbMax: 10, tot: 175000,   /* je Todesopfer (v0.49.9, vorher 750.000). Verletzte zahlt immer die Versicherung */
+  woche: 7 * 864e5, holFix: 30000, holKm: 1500
 };
 export const MARKT = STD_PLANES.filter((p) => !p.nurFrei).map((p) => ({ id: p.id, preis: p.preis || null }));
 /* Kaufpreis nach Größe (höchstes Startgewicht), Sitzen, Zuladung, Tank, Schub und Tempo; auf eine halbe Million gerundet. Geeicht am TESTFLUGZEUG (18 Mio) */
@@ -189,7 +190,7 @@ export function ausbauen(world) { const n = S.stufe + 1; if (n > maxStufe(world)
 /* s = { n, tot, schw, leicht } an Bord, total = Totalschaden, teil = Anteil Strukturschaden 0…1. Gibt den Bericht zurück und bucht alles */
 export function unfall(world, s, total, teil, wo) {
   const f = aktiv(), m = S.auftrag, pax = !!(m && m.art === "pax" && m.st >= 2), R = { t: jetzt(), wo: wo || "", flz: f ? typ(f.typ).name : "", total: total, n: s.n, tot: s.tot, schw: s.schw, leicht: s.leicht, pos: [], rep: S.rep, pax: pax }, P = (k, e) => { e = Math.round(e); if (e) R.pos.push([k, e]); };
-  P("tot", -s.tot * ECO.tot); P("schw", -s.schw * ECO.schwer); P("leicht", -s.leicht * ECO.leicht);
+  P("tot", -s.tot * ECO.tot);
   if (f) {
     if (f.miete) P("kaution", -ECO.kaution); else if (total) { R.vers = versichert(f); if (R.vers) { R.sb = S.sb; P("sb", -f.kauf * S.sb / 100); } } else P("struktur", -f.kauf * clamp(0.02 + teil * 0.3, 0.02, 0.35));
   }
