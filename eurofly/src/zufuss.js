@@ -1,5 +1,5 @@
 // ===== zufuss.js · Aussteigen, herumlaufen, Hangar bedienen, am Laptop sitzen (seit v0.43) =====
-// Hängt am laufenden Flug (flight.js, F.fuss). Taste E: aussteigen (im Stand, Schub auf Leerlauf), einsteigen (unten vorne am Bug), Tor, Tür, Lichtschalter, Stuhl am Laptop.
+// Hängt am laufenden Flug (flight.js, F.fuss). Taste E im Flugzeug lenkt immer; am Boden erscheint dazu für 3 s unten rechts die Taste „Aussteigen“ (v0.47, Klick oder Eingabetaste). E zu Fuß: einsteigen (unten vorne am Bug), Tor, Tür, Lichtschalter, Stuhl am Laptop.
 // O im Flugzeug = Tor des nächsten eigenen Hangars auf/zu (bis 300 m). Das Flugzeug steht derweil mit Parkbremse und abgestellten Triebwerken weiter in der Physik.
 import * as THREE from "three";
 import { t, addTexts, L2, clamp, el } from "ef/core.js";
@@ -10,8 +10,8 @@ addTexts({
   zfOut: L2("Aussteigen", "Get out"), zfIn: L2("Einsteigen", "Get in"), zfSit: L2("An den Laptop setzen", "Sit down at the laptop"), zfUp: L2("Aufstehen", "Stand up"),
   zfTorA: L2("Hangartor öffnen", "Open hangar door"), zfTorZ: L2("Hangartor schließen", "Close hangar door"), zfTorB: L2("Das Flugzeug steht im Tor.", "The aircraft is standing in the doorway."), zfTorT: L2("Tor", "door"),
   zfTuerA: L2("Tür öffnen", "Open door"), zfTuerZ: L2("Tür schließen", "Close door"), zfLichtA: L2("Licht einschalten", "Switch light on"), zfLichtZ: L2("Licht ausschalten", "Switch light off"),
-  zfZu: L2("Nicht dein Hangar", "Not your hangar"), zfKeinT: L2("Kein eigener Hangar in der Nähe.", "No hangar of yours nearby."), zfRoll: L2("Erst anhalten und Schub auf Leerlauf.", "Stop first and set thrust to idle."),
-  zfHelp: L2("WASD laufen · Umschalt rennen · Leertaste springen · Maus umschauen (Klick fängt die Maus) · Mausrad Abstand · E benutzen · Esc Pause", "WASD walk · Shift run · Space jump · mouse look (click captures it) · wheel distance · E use · Esc pause")
+  zfZu: L2("Nicht dein Hangar", "Not your hangar"), zfKeinT: L2("Kein eigener Hangar in der Nähe.", "No hangar of yours nearby."), zfHalt: L2("Hält an …", "Stopping …"), zfAuf: L2("Hangartor öffnet sich", "Hangar door is opening"), zfZuG: L2("Hangartor schließt sich", "Hangar door is closing"), zfNicht: L2("Aussteigen geht gerade nicht.", "You can't get out right now."), zfEnter: L2("Enter", "Enter")
+  /* Tasten zu Fuß stehen seit v0.47 im Pausenmenü (tasten.js) */
 });
 
 export class ZuFuss {
@@ -19,7 +19,8 @@ export class ZuFuss {
     this.fl = fl; this.world = fl.world; this.eng = fl.eng; this.an = false; this.pl = null; this.act = null; this.sitz = null; this.look = opts && opts.look || null;
     this.cam = { yaw: 0, pitch: 0.3, dist: 5.2, ist: 5.2, snap: true, at: new THREE.Vector3() }; this.licht = new HallenLicht(this.eng); this.gest = 0; this.lockAt = 0; this.lockLost = 0; this.warLock = false;
     this.world.objs.hl.forEach((o) => { const e = o.e; e._offen = fl.karriere ? o === fl.karriere.halle : true; if (!fl.karriere && e._torZ == null) { e._torZ = 0; e._tor = 0; } });
-    this.pr = el("div", "ef-fprompt"); this.pr.hidden = true; fl.root.appendChild(this.pr); this.hilfe = el("div", "ef-fussh", t("zfHelp")); this.hilfe.hidden = true; fl.root.appendChild(this.hilfe);
+    this.pr = el("div", "ef-fprompt"); this.pr.hidden = true; fl.root.appendChild(this.pr);
+    this.bl = el("button", "ef-raus", '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3H6v18h7M10 12h10M16.5 8.5 20 12l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span></span><kbd>' + t("zfEnter") + "</kbd>"); this.bl.type = "button"; this.bl.hidden = true; this.blT = 0; this.willT = 0; fl.root.appendChild(this.bl); this.bl.addEventListener("click", () => { this.bl.blur(); this.rausWollen(); });
     const c = this.cv = this.eng.renderer.domElement;
     this.onGest = () => { this.gest = performance.now(); }; this.onLock = () => { const on = document.pointerLockElement === c; if (this.warLock && !on) { if (this.selbst) this.selbst = false; else { this.lockLost = performance.now(); if (this.an && !fl.paused && !this.offen()) fl.pause(true); } } this.warLock = on; };
     window.addEventListener("pointerdown", this.onGest, true); window.addEventListener("keydown", this.onGest, true); document.addEventListener("pointerlockchange", this.onLock);
@@ -33,21 +34,39 @@ export class ZuFuss {
   // ---------- Ein- und Aussteigen ----------
   /* Einstieg: neben dem Bug auf dem Boden, links vom Flugzeug */
   bug(seite) { const F = this.fl, b = F.M.body, cg = F.M.cg, v = new THREE.Vector3(seite ? b.W / 2 + 1.6 : 0, 0, b.z1 - cg[2] - Math.min(4.5, (b.z1 - b.z0) * 0.12)).applyQuaternion(F.q).add(F.p); return v; }
-  darfRaus() { const F = this.fl; return !F.leer && !F.crashed && !F.air && F.v.length() < 0.5 && F.thr <= 0.001 && F.n < 0.12 && !(F.Z && F.Z.unfall); }
+  darfRaus() { const F = this.fl; return this.kannRaus() && F.v.length() < 0.5 && F.thr <= 0.001 && F.n < 0.12; }
+  /* grundsätzlich möglich: am Boden, heil (im freien Flug auch nach einem Rempler) */
+  kannRaus() { const F = this.fl; return !this.an && !F.leer && !F.crashed && !F.air && !(F.Z && F.Z.unfall && F.karriere); }
+  /* E im Flugzeug (v0.47): lenkt wie immer. Langsam am Boden (bis 15 km/h) erscheint dazu 3 s lang die Taste */
+  blase() { if (!this.kannRaus() || this.fl.v.length() > 4.2 || this.willT > 0) return; this.blT = 3; this.blTxt("zfOut"); const b = this.bl; if (b.hidden || b.classList.contains("ef-rauszu")) { b.classList.remove("ef-rauszu"); b.hidden = false; b.style.animation = "none"; void b.offsetWidth; b.style.animation = ""; } }
+  blTxt(k) { const s = this.bl.querySelector("span"); if (this.blK !== k) { this.blK = k; s.textContent = t(k); } this.bl.classList.toggle("ef-rauswart", k !== "zfOut"); }
+  /* Taste gedrückt: rollt das Flugzeug noch, bremst es zuerst; ausgestiegen wird, sobald es steht */
+  rausWollen() { const F = this.fl; if (!this.kannRaus()) { F.toast(t("zfNicht")); return; } F.thr = 0; F.handbrake = true; F.hebel(); if (this.darfRaus()) { this.blWeg(); this.raus(); return; } this.willT = 15; this.blTxt("zfHalt"); }
+  blWeg() { this.blT = 0; this.willT = 0; this.bl.hidden = true; this.bl.classList.remove("ef-rauszu"); }
+  blTick(dt) {
+    const F = this.fl; if (this.bl.hidden) return; if (F.paused || F.rp || !this.kannRaus()) { this.blWeg(); return; }
+    if (this.willT > 0) { if (F.thr > 0.001) { this.blWeg(); return; } if (this.darfRaus()) { this.blWeg(); this.raus(); } else if ((this.willT -= dt) <= 0) this.blWeg(); return; }
+    this.blT -= dt; if (this.blT <= 0) this.blWeg(); else this.bl.classList.toggle("ef-rauszu", this.blT < 0.25);
+  }
+  /* Eigener Hangar mit geschlossenem Tor, in dem oder vor dem das Flugzeug steht → Hinweis „O“ (v0.47) */
+  torHinweis() {
+    const F = this.fl; if (F.paused || F.rp || F.leer || F.crashed || F.air || F.v.length() > 8) return ""; const f = this.tv || (this.tv = new THREE.Vector3()); f.set(0, 0, F.M.body.z1 - F.M.cg[2]).applyQuaternion(F.q).add(F.p);
+    return this.world.objs.hl.some((o) => { const e = o.e; if (!e._offen || e._torZ || Math.hypot(e.x - F.p.x, e.z - F.p.z) > 160) return false; if (drinnen(e, F.p.x, F.p.z)) return true; const h = halleVon(e), q = lokal(e, f.x, f.z); return Math.abs(q.x) < h.W / 2 && q.z > 0 && q.z < 45; }) ? t("zfTorA") : "";
+  }
   raus() {
-    const F = this.fl; if (this.an) return; F.handbrake = true; F.motorAus = true; F.thr = 0; F.hebel(); const q = this.bug(true), f = new THREE.Vector3(0, 0, 1).applyQuaternion(F.q);
+    const F = this.fl; if (this.an) return; this.blWeg(); F.handbrake = true; F.motorAus = true; F.thr = 0; F.hebel(); const q = this.bug(true), f = new THREE.Vector3(0, 0, 1).applyQuaternion(F.q);
     this.hin(q.x, q.z, Math.atan2(f.x, f.z) + Math.PI / 2); this.cam.yaw = Math.atan2(f.x, f.z) + 2.6;
   }
   /* zu Fuß an die Stelle x, z stellen (Blick face) */
-  hin(x, z, face) { const F = this.fl; if (!this.pl) this.pl = new Player(this.world, this.look); this.pl.m.group.visible = true; this.pl.place(x, z, face); this.an = true; this.sitz = null; this.cam.yaw = face + Math.PI; this.cam.snap = true; F.root.classList.add("ef-fuss"); this.hilfe.hidden = false; this.hT = 14; this.anzeigen(""); if (F.karriere) F.karriere.gewechselt(); }
+  hin(x, z, face) { const F = this.fl; if (!this.pl) this.pl = new Player(this.world, this.look); this.pl.m.group.visible = true; this.pl.place(x, z, face); this.an = true; this.sitz = null; this.cam.yaw = face + Math.PI; this.cam.snap = true; F.root.classList.add("ef-fuss"); this.anzeigen(""); if (F.karriere) F.karriere.gewechselt(); }
   rein() {
-    const F = this.fl; if (!this.an || F.leer) return; this.an = false; this.sitz = null; if (this.pl) { this.pl.dispose(); this.pl = null; } F.motorAus = false; F.root.classList.remove("ef-fuss"); this.hilfe.hidden = true; this.anzeigen(""); if (document.pointerLockElement === this.cv) { this.selbst = true; document.exitPointerLock(); } F.look.yaw = 0; F.look.pitch = 0; if (F.karriere) F.karriere.gewechselt();
+    const F = this.fl; if (!this.an || F.leer) return; this.an = false; this.sitz = null; if (this.pl) { this.pl.dispose(); this.pl = null; } F.motorAus = false; F.root.classList.remove("ef-fuss"); this.anzeigen(""); if (document.pointerLockElement === this.cv) { this.selbst = true; document.exitPointerLock(); } F.look.yaw = 0; F.look.pitch = 0; if (F.karriere) F.karriere.gewechselt();
   }
   /* Flugzeug steht quer im Tor? */
   imTor(o) { const F = this.fl; if (F.leer) return false; const h = halleVon(o.e); return F.hull.concat([new THREE.Vector3(0, 0, F.M.body.z0 - F.M.cg[2]), new THREE.Vector3(0, 0, F.M.body.z1 - F.M.cg[2])]).map((v) => lokal(o.e, ...((w) => [w.x, w.z])(v.clone().applyQuaternion(F.q).add(F.p)))).reduce((R, q) => (Math.abs(q.x) < h.W / 2 + 2 ? [Math.min(R[0], q.z), Math.max(R[1], q.z)] : R), [1e9, -1e9]).every((v, i) => (i ? v > -1.6 : v < 0.8)); }
   tor(o) { const e = o.e; if (!e._offen) { this.fl.toast(t("zfZu")); return; } if (e._torZ && this.imTor(o)) { this.fl.toast(t("zfTorB")); return; } e._torZ = e._torZ ? 0 : 1; }
   /* O im Flugzeug: Fernbedienung */
-  fern() { const p = this.an ? this.pl.p : this.fl.p; let b = null, bd = 300; this.world.objs.hl.forEach((o) => { const d = Math.hypot(o.e.x - p.x, o.e.z - p.z); if (o.e._offen && d < bd) { bd = d; b = o; } }); if (b) { this.tor(b); this.fl.toast(t(b.e._torZ ? "zfTorA" : "zfTorZ")); } else this.fl.toast(t("zfKeinT")); }
+  fern() { const p = this.an ? this.pl.p : this.fl.p; let b = null, bd = 300; this.world.objs.hl.forEach((o) => { const d = Math.hypot(o.e.x - p.x, o.e.z - p.z); if (o.e._offen && d < bd) { bd = d; b = o; } }); if (b) { const vor = b.e._torZ; this.tor(b); if (b.e._torZ !== vor) this.fl.toast(t(b.e._torZ ? "zfAuf" : "zfZuG")); } else this.fl.toast(t("zfKeinT")); }
   // ---------- Was ist in Reichweite? ----------
   suche() {
     const p = this.pl.p, F = this.fl; let best = null, bd = 1e9; const nimm = (d, lim, a) => { if (d < lim && d < bd) { bd = d; best = a; } };
@@ -74,7 +93,7 @@ export class ZuFuss {
     if (F.paused) return false; if (c === "KeyE" && !e.repeat) { this.benutzen(); return true; } if (c === "KeyO" && !e.repeat) { this.fern(); return true; } if (c === "KeyR" && F.crashed && !F.karriere) { F.neuStart(); return true; }
     if (c === "KeyI" && !e.repeat && F.karriere) { F.karriere.tablet(); return true; } if (c === "KeyM") return false; return /^(Space|Arrow\w+|Key[WASDQRFVXBGZTCNHJP]|Shift\w+|Home)$/.test(c);
   }
-  anzeigen(txt) { if (this.txt === txt) return; this.txt = txt; this.pr.hidden = !txt; this.pr.innerHTML = txt ? "<kbd>E</kbd> " + txt.replace(/[<&]/g, "") : ""; }
+  anzeigen(txt, tst) { if (this.txt === txt && this.tst === tst) return; this.txt = txt; this.tst = tst; this.pr.hidden = !txt; this.pr.innerHTML = txt ? "<kbd>" + (tst || "E") + "</kbd> " + txt.replace(/[<&]/g, "") : ""; }
   // ---------- jedes Bild ----------
   update(dt) {
     const F = this.fl, dtw = F.paused ? 0 : Math.min(dt, 0.1); let bew = this.world.objs.bewegt;
@@ -89,8 +108,8 @@ export class ZuFuss {
       if (!F.leer) p.kreise = F.P.legs.map((L) => { const w = this.tw || (this.tw = new THREE.Vector3()); w.set(L.A[0], L.A[1] - L.Lr, L.A[2]).applyQuaternion(F.q).add(F.p); return [w.x, w.z, w.y - L.R, Math.max(0.5, L.R)]; }); else p.kreise = null;
       const sy = Math.sin(c.yaw), cy = Math.cos(c.yaw); if (dtw > 0) p.update(dtw, { x: -sy * f + cy * s, z: -cy * f - sy * s, run: run, jump: jump }); if (p.speed > 0.05 || p.sit) bew = true;
       if (this.lapT > 0 && (this.lapT -= dtw) <= 0) this.laptopAuf();
-      this.act = busy || this.sitz ? null : this.suche(); this.anzeigen(this.act ? this.act.txt : ""); if (this.hT > 0 && (this.hT -= dt) <= 0) this.hilfe.hidden = true;
-    } else { this.anzeigen(!F.paused && !F.rp && this.darfRaus() ? t("zfOut") : ""); }
+      this.act = busy || this.sitz ? null : this.suche(); this.anzeigen(this.act ? this.act.txt : ""); 
+    } else { this.anzeigen(this.torHinweis(), "O"); this.blTick(dt); }
     if (!F.leer && (F.v.lengthSq() > 1e-4 || F.w.lengthSq() > 1e-5 || F.doorT !== this.dT)) { bew = true; this.dT = F.doorT; } this.licht.update(this.world.objs.hl, dt, bew || this.erst !== 3 && (this.erst = (this.erst || 0) + 1));
   }
   maus(e) { const c = this.cam; if (document.pointerLockElement === this.cv) { c.yaw -= e.movementX * 0.0026; c.pitch = clamp(c.pitch + e.movementY * 0.002, -0.35, 1.3); return true; } return false; }

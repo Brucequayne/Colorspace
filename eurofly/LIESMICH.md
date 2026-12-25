@@ -591,3 +591,10 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - `karriereflug.js`: `karriereLaden(app, o)` für Hauptmenü und Gründung; Aktionen am Laptop bauen den Flug weiter ohne Ladebild neu auf, außer es geht an einen anderen Ort (ab 700 m).
 - `menu.js`: Werte der Luftaufnahme in `MENU` (Höhe, Uhrzeit, Radius, Tempo, Wolken). `Menu.schoen()` sucht die Stelle mit viel Land und Bergen selbst.
 - `startwahl.js`: `flugzeuge: true` zeigt die Flugzeuge mit Seitenansicht (`flugbild.js`) und Startstrecke; die Wahl gilt auch im Flugzeug-Ersteller als aktuelles Flugzeug.
+
+## v0.47 · Rumpf als Eltern von allem, Aussteigen-Taste, Schutzzone, Tastenbelegung, Propeller-Sounds
+- `planebau.js` `rumpfMerken`/`kinderBewegen`: ganzer Rumpf bewegt alles mit (Flügel, Leitwerke, Teile, Triebwerke, Fenster, Türen, `wf`, `wr`, `gy`, `brk`). Räder bleiben am Boden, die Beine (`gy`) werden länger. Parent „nichts“ bleibt stehen.
+- `zufuss.js`: `blase()` (E am Boden bis 15 km/h) zeigt `.ef-raus` für 3 s, `rausWollen()` hält an und steigt aus. `torHinweis()` zeigt „O“ vor dem geschlossenen eigenen Tor.
+- `zerstoerung.js` `sicher()`: `ruhig` gilt im Hangar (bis 54 km/h, `inHangar` in `hangar.js`) und 4 s nach `reset()` (`schutzT`). `unfall` wird in dieser Zeit nicht mehr gesetzt.
+- `tasten.js`: Liste für den Reiter „Tastenbelegung“ im Pausenmenü. Neue Taste → dort eintragen.
+- `jetsound.js`: Wellenformen `blatt` und `kolben` (PeriodicWave), LFO-Form `blatt`, `lHzM` = LFO-Tempo bei 100 % Schub. Presets `prop`, `prop6`, `kolben`, `stern`. `flugzeug.js` stellt unveränderte alte Propeller-Sounds einmalig um (`v047-prop`).

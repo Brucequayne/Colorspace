@@ -3,8 +3,9 @@
 // flight.js ein einfaches, aber stimmiges Flugverhalten (Auftrieb wächst mit dem Quadrat der Geschwindigkeit, Strömungsabriss ab ≈ 15°,
 // Luftwiderstand so, dass bei vollem Schub genau die Höchstgeschwindigkeit erreicht wird).
 // Fahrwerk: jedes Bein ist eine Feder mit hydraulischer Dämpfung (beim Ausfedern doppelt so stark wie beim Einfedern, wie ein Öl-Federbein).
+import { altesPropPreset, wiePreset, jetPreset } from "ef/jetsound.js";
 import { store, KEYS } from "ef/core.js";
-import { startModell, normModell, koerperTrennen } from "ef/planemesh.js";
+import { startModell, normModell, koerperTrennen, istProp } from "ef/planemesh.js";
 import { teile } from "ef/klappen.js";
 import { bodyBox } from "ef/carmesh.js";
 import { STD_PLANES } from "ef/standardflugzeuge.js";
@@ -92,6 +93,7 @@ export function loadPlanes() {
     if (!C.list.some((d) => d.name === sp.def.name)) { C.list.push(normPlane(sp.def)); C.cur = C.list.length - 1; }
   });
   if (seen.indexOf("v044-harkon") < 0) { seen.push("v044-harkon"); neu = true; C.list.forEach((d) => { if (/^TESTFLUGZEUG MILITÄR/.test(d.name || "")) harkon(d); }); }
+  if (seen.indexOf("v047-prop") < 0) { seen.push("v047-prop"); neu = true; C.list.forEach((d) => { if (istProp(d.mdl) && (altesPropPreset(d.snd) || (/^Harkon-400/.test(d.name || "") && wiePreset(d.snd, "alt")))) d.snd = jetPreset("prop"); }); }   /* v0.47: neue Propeller-Sounds, nur wo der Sound nie verändert wurde */
   if (!C.list.length) C.list = [normPlane(STD_PLANES.length ? STD_PLANES[0].def : PLANE_DEF)];   /* v0.24: leere Liste → TESTFLUGZEUG */
   if (neu) store.set(KEYS.planes, C);
   return C;

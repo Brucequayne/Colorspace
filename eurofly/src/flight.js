@@ -10,6 +10,7 @@
 //    echte Drehmomente am Rumpf (Trägheit aus Länge/Spannweite) – daher das Einfedern, Nicken und Wanken beim Rollen und Aufsetzen.
 //    Reifen haften quer, Bremsen mit Anti-Skid (nie über den Grip), Bugradlenkung je nach Tempo.
 // Koordinaten: Körper x = links, y = oben, z = vorne (wie im Modell). Drehraten w im Körper-System.
+import { tastenHtml } from "ef/tasten.js";   /* v0.47 */
 import { laden } from "ef/ladebild.js"; import { flugzeugBild } from "ef/flugbild.js";   /* v0.46 */
 import * as THREE from "three";
 import { t, addTexts, L2, clamp, lerp, el, PR, DEG, store, KEYS } from "ef/core.js";
@@ -43,8 +44,6 @@ addTexts({
   apSt0: L2("AUS", "OFF"), apSt1: L2("BEREIT – schaltet sich in der Luft zu", "ARMED – engages once airborne"), apSt2: L2("AKTIV", "ACTIVE"), apTog: L2("Ein / Aus (Z)", "On / Off (Z)"),
   apHint: L2("Werte eintippen oder mit den Pfeilen ändern. Z schaltet den Autopiloten ein und aus, jede Steuereingabe (Rollen, Nicken, Schub) schaltet ihn ab.", "Type values or use the arrows. Z switches the autopilot on and off; any control input (roll, pitch, thrust) switches it off."),
   volT: L2("Lautstärke", "Volume"),
-  fHelp: L2("W/S Nase runter/hoch · A/D rollen · Q/E Seitenruder/Bugrad · Umschalt/X (oder Bild↑/↓) Schub +/−, bei Leerlauf X neu drücken = Umkehrschub · F/V Klappen aus/ein · B Luftbremsen · G Fahrwerk · Leertaste Radbremsen · C Kamera · J Kamera mitdrehen/starr · Pos1 Blick zurück · rechte Maus umschauen · Mausrad Abstand · Z Autopilot · T Türen · M Sound · E aussteigen (im Stand) · O Hangartor · I Aufträge (Karriere) · Mausrad gedrückt Kamera seitlich verschieben · R Neustart · Esc Pause",
-    "W/S nose down/up · A/D roll · Q/E rudder/nose wheel · Shift/X (or Page Up/Down) thrust +/−, at idle press X again = reverse thrust · F/V flaps out/in · B airbrakes · G gear · Space wheel brakes, P parking brake · C camera · J camera follows/fixed · Home reset view · right mouse look around · hold wheel button: shift camera · Wheel distance · T doors · M sound · E get out (when stopped) · O hangar door · I contracts (career) · R restart · Esc pause"),
   fThr: L2("Schub", "Thrust"), fFlaps: L2("Klappen", "Flaps"), fSb: L2("Luftbr.", "Airbrake"), fGear: L2("Fahrwerk", "Gear"), fUp: L2("UP", "UP"), fDn: L2("DOWN", "DOWN"),
   fDoorOpen: L2("Türen öffnen (T)", "Opening doors (T)"), fDoorClose: L2("Türen schließen (T)", "Closing doors (T)"), fDoorNone: L2("Dieses Flugzeug hat keine Türen", "This aircraft has no doors"), fDoorMove: L2("Türen nur im Stand", "Doors only when stopped"),
   fFuel: L2("Kerosin", "Fuel"), fStall: L2("STALL", "STALL"), fBrk: L2("BREMSEN", "BRAKES"), fHand: L2("PARKBREMSE", "PARKING BRAKE"), fHandOn: L2("Parkbremse AN (P)", "Parking brake ON (P)"), fHandOff: L2("Parkbremse AUS", "Parking brake OFF"), fGearUnsafe: L2("FAHRWERK!", "GEAR!"),
@@ -146,7 +145,7 @@ export class Flight {
     this.legs = this.P.legs.map(() => ({ c: 0, cd: 0, on: false, spin: 0, steer: 0 }));
     if (this.ct) this.ct.clear(); if (this.rec) this.rec.clear(); if (this.wb) this.wb.clear(); if (this.rauch) this.rauch.clear(); if (this.mm) this.mm.track.length = 0; this.root.querySelector(".ef-crash").hidden = true; this.P.group.visible = true; if (this.atc) this.atc.reset();
     for (let i = 0; i < 240; i++) this.schritt(1 / 240, { pitch: 0, roll: 0, yaw: 0, brake: 1 });   // einfedern lassen
-    if (this.Z) this.Z.ruhig = false;
+    if (this.Z) { this.Z.ruhig = false; this.Z.unfall = false; this.Z.schutzT = 4; }   /* v0.47: vier Sekunden Schutz nach dem Erscheinen */
     this.v.set(0, 0, 0); this.w.set(0, 0, 0); this.sinkMax = 0; this.hebel(); if (this.leer) this.P.group.visible = false;
   }
   get masse() { return this.d.mass + zuladung(this.d) + this.fuel * KEROSIN; }   /* Leergewicht + Zuladung + Kerosin (wird beim Verbrennen leichter) */
@@ -297,7 +296,7 @@ export class Flight {
   absturz(why) { if (this.crashed) return; this.crashed = true; this.thr = 0; if (this.ap) this.ap.on = false; this.hebel(); }
   /* Landung auswerten (v0.18): Sinkrate = senkrechtes Tempo kurz vor dem Aufsetzen (wie im Flugbetrieb: Hang und Bodenwellen zählen nicht); daraus Schaden an Federung und Reifen */
   tdAuswerten() {
-    const td = this.td; this.td = null; if (this.crashed || !td || !td.legs) return; if (this.karriere) this.karriere.aufsetzen(td.sink);
+    const td = this.td; this.td = null; if (this.Z && this.Z.ruhig) return; if (this.crashed || !td || !td.legs) return; if (this.karriere) this.karriere.aufsetzen(td.sink);
     const sink = td.sink, R = this.z.landung(sink, td.speed, td.lat, this.vrRef), nf = (v) => v.toFixed(1).replace(".", PR.lang === "en" ? "." : ",");
     this.toast(t("fLandRep").replace("{v}", nf(sink)).replace("{f}", nf(R.f)).replace("{r}", nf(R.r)));
     if (R.absturz) { this.Z.beinTeil.forEach((T) => { if (!T.nose) this.Z.q.push({ T: T, why: "bein" }); }); this.Z.nachSchritt(); }   /* Federung 0 %: Hauptfahrwerk bricht zusammen (v0.35 statt Absturz-Bild) */
@@ -401,7 +400,8 @@ export class Flight {
     if (this.sw && !this.sw.weg) return false; if (this.fuss.an) { const r = this.fuss.key(e); if (r || c !== "KeyM") return r; }
     if (c === "Escape") { this.pause(!this.paused); return true; }
     if (this.paused) return false;
-    if (c === "KeyE" && !e.repeat && this.fuss.darfRaus()) { this.fuss.raus(); return true; } if (c === "KeyO" && !e.repeat) { this.fuss.fern(); return true; } if (c === "KeyI" && !e.repeat && this.karriere) { this.karriere.tablet(); return true; }   /* v0.43: Aussteigen, Hangartor, Aufträge */
+    if (c === "KeyE" && !e.repeat) { this.fuss.blase(); return true; } if ((c === "Enter" || c === "NumpadEnter") && !e.repeat && this.fuss.blT > 0) { this.fuss.rausWollen(); return true; }   /* v0.47: E lenkt immer, dazu erscheint unten rechts die Taste zum Aussteigen */
+    if (c === "KeyO" && !e.repeat) { this.fuss.fern(); return true; } if (c === "KeyI" && !e.repeat && this.karriere) { this.karriere.tablet(); return true; }   /* v0.43: Aussteigen, Hangartor, Aufträge */
     if (this.karriere && (c === "KeyR" || c === "KeyN")) return true;
     if (c === "KeyR") { this.neuStart(); return true; } if (c === "KeyN" && !e.repeat) { this.andererStart(); return true; }   /* N (v0.37): an anderem Flughafen neu starten */ if (c === "KeyH") { this.atc.zeige(); return true; }
     if (c === "KeyF") { this.klappen(1); return true; } if (c === "KeyV") { this.klappen(-1); return true; }
@@ -427,7 +427,9 @@ export class Flight {
     if (this.sw && !this.sw.weg) return; const war = this.paused; this.pause(true); const pp = this.root.querySelector(".ef-fpause"); pp.hidden = true; if (this.look) this.look.drag = null;
     this.sw = new StartWahl(this.app, { fertig: () => { const s0 = gewaehlterStart(this.world, this.app.settings.efStart); laden(this.app, { titel: s0 ? s0.name : "", text: this.d.name, bild: flugzeugBild(this.d), max: 10000, kuer: 3500, machen: () => { this.platzH = null; if (this.fuss.an) this.fuss.rein(); this.pause(false); this.reset(); } }).then(() => { if (s0 && s0.name && this.app.mode === this) this.toast("✈ " + s0.name); }); }, abbruch: () => { this.pause(war); } });
   }
-  pause(on) { this.paused = on; if (on && this.Z) this.Z.stumm(); if (this.js) this.js.set(0, !on && this.sndAn, {}); this.root.querySelector(".ef-fpause").hidden = !on; }
+  pause(on) { this.paused = on; if (on && this.Z) this.Z.stumm(); if (this.js) this.js.set(0, !on && this.sndAn, {}); this.root.querySelector(".ef-fpause").hidden = !on; if (!on) this.pauseTab(0); }
+  /* Pausenmenü: 0 = Pause, 1 = Tastenbelegung (v0.47) */
+  pauseTab(i) { const P = this.root.querySelector(".ef-fpause"); P.querySelectorAll("[data-pt]").forEach((q) => { q.hidden = q.getAttribute("data-pt") !== String(i); }); P.querySelectorAll("[data-ptab]").forEach((q) => q.setAttribute("aria-pressed", String(q.getAttribute("data-ptab") === String(i)))); P.classList.toggle("ef-ptast", i === 1); }
   // ---------- Oberfläche: Hebel und HUD ----------
   buildUI() {
     const r = this.root = el("div", "ef-flight");
@@ -435,18 +437,19 @@ export class Flight {
     r.innerHTML = '<canvas class="ef-pfd"></canvas>' +
       '<div class="ef-levers">' + lever("thr", t("fThr"), [[REV_Z, "IDLE"], [REV_Z + (1 - REV_Z) / 2, "50"], [REV_Z + (1 - REV_Z) * RASTE, "\u2013"], [1, "MAX"], [0, "REV"]]) + lever("flaps", t("fFlaps"), FLAP_POS.map((v, i) => [1 - v, FLAP_TXT[i]])) + lever("sb", t("fSb"), [[1, "RET"], [0.5, "½"], [0, "FULL"]]) +
       '<div class="ef-lev ef-lgear" data-lev="gear"><b>' + t("fGear") + '</b><div class="ef-lslot"><i style="bottom:100%">' + t("fUp") + '</i><i style="bottom:0%">' + t("fDn") + '</i><span class="ef-lhandle ef-gwheel"></span></div><div class="ef-glights"><span></span><span></span><span></span></div></div></div>' +
-      '<div class="ef-fwarn"></div><div class="ef-fhelp">' + t("fHelp") + "</div>" +
+      '<div class="ef-fwarn"></div>' +
       '<button class="ef-gwbtn" data-fp="gw">' + t("fGw") + '</button><div class="ef-gwpan" hidden></div>' +
       '<button class="ef-gwbtn ef-apbtn" data-fp="ap">' + t("apBtn") + '</button><div class="ef-appan" hidden></div>' +
       '<div class="ef-vol"><button data-fp="vol" title="' + t("volT") + '">🔊</button><div class="ef-volsl" hidden><input type="range" data-vol min="0" max="100" step="1"><em></em></div></div>' +
       '<button class="ef-gwbtn ef-zsbtn" data-fp="zs">' + t("zsBtn") + '</button><div class="ef-zspan" hidden><h4>' + t("zsTitle") + '</h4><div class="ef-zsbody"></div><div class="ef-zsfoot"><button data-fp="zswart">' + t("zsService") + '</button><p class="ef-dim">' + t("zsServiceHint") + '</p></div></div>' +
       '<div class="ef-crash" hidden><h2>' + t("fCrash") + "</h2><p>" + t("fCrashT") + "</p></div>" +
       '<button class="ef-gwbtn ef-scbtn" data-fp="sc">' + t("scBtn") + '</button><div class="ef-scpan" hidden></div><div class="ef-bericht" hidden></div>' +
-      '<div class="ef-fpause" hidden><div><h2>' + t("fPause") + '</h2><button data-fp="go" class="ef-pri">' + t("fGo") + "</button>" + (this.opts.karriere ? '<button data-fp="replay">' + t("rpBtn") + '</button><button data-fp="menu">' + t("fSaveMenu") + "</button></div></div>" : '<button data-fp="replay">' + t("rpBtn") + '</button><button data-fp="restart">' + t("fRestart") + '</button><button data-fp="anders">' + t("fRestartAp") + "</button>" + (this.world.objs.hl.length ? '<button data-fp="halle">' + t("fHalle") + "</button>" : "") + '<button data-fp="planes">' + t("fPlanes") + '</button><button data-fp="editor">' + t("fEditor") + '</button><button data-fp="menu">' + t("fMenu") + "</button></div></div>");
+      '<div class="ef-fpause" hidden><div><div class="ef-ptabs"><button data-ptab="0" aria-pressed="true">' + t("fPause") + '</button><button data-ptab="1" aria-pressed="false">' + t("taT") + '</button></div><div class="ef-ptafel" data-pt="1" hidden>' + tastenHtml(!!this.opts.karriere) + '</div><div class="ef-ptafel" data-pt="0"><button data-fp="go" class="ef-pri">' + t("fGo") + "</button>" + (this.opts.karriere ? '<button data-fp="replay">' + t("rpBtn") + '</button><button data-fp="menu">' + t("fSaveMenu") + "</button></div></div></div>" : '<button data-fp="replay">' + t("rpBtn") + '</button><button data-fp="restart">' + t("fRestart") + '</button><button data-fp="anders">' + t("fRestartAp") + "</button>" + (this.world.objs.hl.length ? '<button data-fp="halle">' + t("fHalle") + "</button>" : "") + '<button data-fp="planes">' + t("fPlanes") + '</button><button data-fp="editor">' + t("fEditor") + '</button><button data-fp="menu">' + t("fMenu") + "</button></div></div></div>");
     this.app.ui.appendChild(r);
     this.cv = r.querySelector(".ef-pfd"); this.cx = this.cv.getContext("2d");
     verschiebbar(r.querySelector(".ef-gwpan"), "h4", "gw"); verschiebbar(r.querySelector(".ef-zspan"), "h4", "zs"); verschiebbar(r.querySelector(".ef-appan"), "h4", "ap"); verschiebbar(r.querySelector(".ef-scpan"), "h4", "sc");   /* geöffnete Fenster lassen sich an der Kopfzeile verschieben (v0.18) */
     r.addEventListener("click", (e) => {
+      const pt = e.target.closest("[data-ptab]"); if (pt) { this.pauseTab(+pt.getAttribute("data-ptab")); return; }
       const b = e.target.closest("[data-fp]"); if (!b) return; const a = b.getAttribute("data-fp");
       if (a === "gw") { this.gwAuf = !this.gwAuf; const P = r.querySelector(".ef-gwpan"); P.hidden = !this.gwAuf; b.classList.toggle("ef-auf", this.gwAuf); if (this.gwAuf) { platzieren(P, "gw"); this.gwPanel(true); } return; }   /* v0.28: Knopf blau, solange das Fenster offen ist */
       if (a === "zs") { this.zsAuf = !this.zsAuf; const P = r.querySelector(".ef-zspan"); P.hidden = !this.zsAuf; b.classList.toggle("ef-auf", this.zsAuf); if (this.zsAuf) { platzieren(P, "zs"); this.zsPanel(true); } return; }

@@ -15,7 +15,7 @@ import { t, L2, addTexts, esc, clamp, store, KEYS, PR } from "ef/core.js";
 const PR_LANG = () => PR.lang;
 import { RIM_STILE, RIM_DEF, istFelgenFlaeche, flMitte, ekey, EPS_X, kantenMap, kantenRing, loopCut, extrude, loescheFlaechen, dreiecke, flNormal, reifenMass, bodyBox, bodyGeo, tireGeo, cloneMesh, geoAus } from "ef/carmesh.js";
 import { FEN_TYPEN, TUER_STILE, fensterReihen, tuerReihen, neueFensterReihe, neueTuerReihe, fenPruefen, tuerPruefen, rumpfMitOeffnungen, hatOeffnungen, tuerStand, tuerStellen, tuerTris, tuerDauer } from "ef/fenster.js";
-import { jetPreset } from "ef/jetsound.js";
+import { jetPreset, istPropSound } from "ef/jetsound.js";
 import { Flex, flexHinges, halbSpann, loopStellen, flexAuto, flexHinzu, nachgiebig } from "ef/wingflex.js";
 import { reifenGruppen, istProp, propParams, propOffset, propGeo, propNode, setzeAnzahl, PROP_DEF, glatt, RIM_FAN, ENG_X, fanFlaecheGedreht, beinLage, einfahrLage, EIN_BUG, EIN_HAUPT, startRumpf, startFluegel, startTriebwerk, rundeModell, gedreht, istFanFlaeche, triebwerkGeo, alleTriebwerke, alleBeine, masse, beinGeo, BEIN_MAT, anzahlTriebwerke, neuesTeil, taileronZurueck, trackNach, neuesRumpfteil, koerper, koerperTrennen, herausnehmen, rumpfGanz, teilNetz } from "ef/planemesh.js";
 import { teile, teilPruefen, teilX as teilXB, achse, achseAuto, achseFest, achseAbs, winkel, TeilAnim, STUFEN, STUFEN_TXT, WINKEL_DEF, WINKEL_MAX, TYPEN, TEIL_NAME, MIX_DEF, istSteuer, amFluegel, klappeVon, binden, eltern, elternStd, engEltern, kinder, kreis, kennung, HAUPT } from "ef/klappen.js";
@@ -137,8 +137,9 @@ addTexts({
   rtMitte: L2("Mittig", "Centred"), rtSeite: L2("Links und rechts", "Left and right"), rtHint: L2("Feste Körper am Rumpf, zum Beispiel Verkleidungen, Fahrwerkswannen oder Antennen. Jedes Teil lässt sich einzeln wählen, verschieben und formen. Im Flug gehören sie zum Rumpf.", "Solid bodies on the fuselage, such as fairings, gear pods or antennas. Each part can be selected, moved and shaped on its own. In flight they belong to the fuselage."),
   rtLos: L2("Lose Körper abtrennen", "Split loose bodies"), rtLosN: L2("{n} Körper sind jetzt eigene Rumpfteile.", "{n} bodies are now separate fuselage parts."), rtLos0: L2("Hier gibt es keine losen Körper.", "There are no loose bodies here."), rtSel: L2("Auswahl abtrennen", "Split selection"), rtSelOk: L2("Die Auswahl ist jetzt das Rumpfteil „{n}“.", "The selection is now the fuselage part “{n}”."), rtSelN: L2("Erst Flächen im Rumpf wählen (nicht alle), dann abtrennen.", "First select faces of the fuselage (not all), then split."), rtEin: L2("Fest in den Rumpf einbauen", "Merge into the fuselage"), rtEinQ: L2("Dieses Teil fest in den Rumpf einbauen? Danach ist es nicht mehr einzeln in der Liste.", "Merge this part into the fuselage? It will no longer be listed separately."),
   ptBody: L2("Rumpfteil", "Fuselage part"), ptName: L2("Name", "Name"), cbLink: L2("Verbundene", "Linked"), cbLinkN: L2("Erst eine Fläche, Kante oder einen Punkt wählen, dann L.", "First select a face, edge or vertex, then L."),
+  paRest: L2("alles, was daran hängt, Fenster, Türen und Fahrwerk (Räder bleiben am Boden)", "everything attached to them, windows, doors and landing gear (wheels stay on the ground)"),
   paH: L2("Parent", "Parent"), paAn: L2("Hängt an", "Attached to"), paStd: L2("Standard: {n}", "Default: {n}"), paNix: L2("nichts (bleibt stehen)", "nothing (stays put)"), paKl: L2("Klebt an {k} (siehe Verbindung)", "Stuck to {k} (see connection)"), paKi: L2("Bewegt sich mit", "Moves along"), paKi0: L2("An diesem Teil hängt nichts.", "Nothing is attached to this part."), paMit: L2("Angehängte Teile mitbewegen", "Move attached parts along"),
-  paGanz: L2("Ganzes Teil verschieben", "Move whole part"), paGanzS: L2("Ganzes Teil skalieren", "Scale whole part"), paHint: L2("Verschiebst oder skalierst du das ganze Teil (A = alles wählen, dann G oder S), gehen alle angehängten Teile samt Drehachsen mit. Bei einzelnen Punkten oder Flächen bleiben sie stehen.", "When you move or scale the whole part (A = select all, then G or S), all attached parts follow, including their axes. When you move single vertices or faces they stay put."), paEng: L2("Triebwerk {i}", "Engine {i}"),
+  paGanz: L2("Ganzes Teil verschieben", "Move whole part"), paGanzS: L2("Ganzes Teil skalieren", "Scale whole part"), paHint: L2("Verschiebst oder skalierst du das ganze Teil (A = alles wählen, dann G oder S), gehen alle angehängten Teile samt Drehachsen mit. Bei einzelnen Punkten oder Flächen bleiben sie stehen. Am Rumpf hängt das ganze Flugzeug: Rumpf anheben hebt alles an.", "When you move or scale the whole part (A = select all, then G or S), all attached parts follow, including their axes. When you move single vertices or faces they stay put. The whole aircraft hangs on the fuselage: raising the fuselage raises everything."), paEng: L2("Triebwerk {i}", "Engine {i}"),
   /* v0.45: Fahrwerksklappen */
   lkH: L2("Fahrwerksklappen", "Gear doors"), lkNeu: L2("+ Neue Fahrwerksklappe", "+ New gear door"), lkHint: L2("Klappen, die sich öffnen, damit das Fahrwerk nicht durch die Hülle geht. Du markierst die Flächen und danach die Kante fürs Scharnier, die rechte Seite wird gespiegelt.", "Doors that open so the landing gear doesn't pass through the skin. Mark the faces, then the hinge edge, the right side is mirrored."), lkPlay: L2("▶ Ein- und Ausfahren zeigen", "▶ Show retract and extend"), lkStop: L2("■ Anhalten", "■ Stop"),
   lkW: L2("Neue Fahrwerksklappe", "New gear door"), lkW2: L2("Scharnier ändern", "Change hinge"), lkS1: L2("1. Flächen markieren", "1. Mark the faces"), lkS1T: L2("Klicke die Flächen an, die sich öffnen sollen. Nochmal klicken nimmt eine wieder weg. Rumpf, Rumpfteile und Flügel gehen. Sind die Flächen zu groß, schneide sie vorher mit Loop Cut (Strg+R) passend.", "Click the faces that should open. Click again to remove one. Fuselage, fuselage parts and wing all work. If the faces are too large, cut them to size with loop cuts (Ctrl+R) first."), lkS2: L2("2. Scharnier wählen", "2. Choose the hinge"), lkS2T: L2("Klicke eine türkise Randkante an, dort sitzt das Scharnier (magenta). Gerade Nachbarkanten gehen mit, mit Umschalt nimmst du weitere dazu.", "Click a turquoise edge, that is where the hinge sits (magenta). Straight neighbouring edges are included, hold Shift to add more."),
@@ -466,13 +467,26 @@ export class Bau {
   /* Ausgangslage aller angehängten Teile, Triebwerke und Biegepunkte (und der eigenen, nicht gesperrten Drehachse) */
   kinderMerken() {
     const x = this.knoten; if (!x) return null; const K = this.mitKinder ? kinder(this.m, x) : { parts: [], engs: [] }, ax = (q) => (q.ar || !q.ax ? null : Object.assign({}, q.ax)), F = flexHinges(this.m);
-    return { parts: K.parts.map((q) => ({ q: q, p: q.p.map((v) => v.slice()), ax: ax(q) })), engs: K.engs.map((i) => ({ i: i, e: this.m.engs[i].slice() })), selbst: this.istTeil && ax(x) ? { q: x, ax: ax(x) } : null, flex: x === "wing" && this.mitKinder && F.length ? F.map((h) => ({ h: h, x: h.x })) : null };
+    const R = { alles: x === "body" && this.mitKinder ? this.rumpfMerken(K, ax) : null }; return { parts: K.parts.map((q) => ({ q: q, p: q.p.map((v) => v.slice()), ax: ax(q) })), engs: K.engs.map((i) => ({ i: i, e: this.m.engs[i].slice() })), selbst: this.istTeil && ax(x) ? { q: x, ax: ax(x) } : null, alles: R.alles, flex: x === "wing" && this.mitKinder && F.length ? F.map((h) => ({ h: h, x: h.x })) : null };
+  }
+  /* v0.47: Am Rumpf hängt das ganze Flugzeug. Flügel und Leitwerke samt ihren Teilen, dazu Fenster, Türen, Räder (Stand längs), Fahrwerks-Anschlag und Sollbruchstellen.
+     Die Räder bleiben auf dem Boden: hebt man den Rumpf, werden die Fahrwerksbeine länger. Wer auf „nichts (bleibt stehen)“ steht, bleibt stehen */
+  rumpfMerken(K, ax) {
+    const m = this.m, da = new Set(K.parts), eng = new Set(K.engs); ["wing", "htail", "vtail"].forEach((k) => { const U = kinder(m, k); U.parts.forEach((q) => { if (!da.has(q)) { da.add(q); K.parts.push(q); } }); U.engs.forEach((i) => { if (!eng.has(i)) { eng.add(i); K.engs.push(i); } }); });
+    return { netze: ["wing", "htail", "vtail"].map((k) => ({ M: m[k], p: m[k].p.map((v) => v.slice()) })), reihen: (m.fen || []).concat(m.tuer || []).map((q) => ({ q: q, y: q.y, z: q.z, dz: q.dz, w: q.w, h: q.h })), wf: m.wf.slice(), wr: m.wr.slice(), gy: m.gy, brk: m.brk ? { v: m.brk.v, h: m.brk.h } : null, flex: flexHinges(m).map((h) => ({ h: h, x: h.x })) };
   }
   /* fn = Abbildung eines Punktes [x, y, z]: dieselbe wie beim Elternteil */
   kinderBewegen(K, fn) {
     if (!K) return; const achs = (q, A) => { const i = fn([A.xi != null ? A.xi : 0, A.yi, A.zi]), o = fn([A.xo != null ? A.xo : 0, A.yo, A.zo]); q.ax = { zi: i[2], zo: o[2], yi: i[1], yo: o[1] }; if (A.xi != null) { q.ax.xi = Math.abs(A.xi) < EPS_X ? 0 : Math.max(0, i[0]); q.ax.xo = Math.abs(A.xo) < EPS_X ? 0 : Math.max(0, o[0]); } };
     K.parts.forEach((k) => { k.p.forEach((v, i) => { const n = fn(v); n[0] = Math.abs(v[0]) < EPS_X ? 0 : Math.max(0, n[0]); k.q.p[i] = n; }); if (k.ax) achs(k.q, k.ax); }); if (K.selbst) achs(K.selbst.q, K.selbst.ax);
     K.engs.forEach((k) => { const n = fn(k.e); n[0] = Math.abs(k.e[0]) <= ENG_X ? 0 : Math.max(ENG_X * 2, n[0]); this.m.engs[k.i] = n.map((v) => Math.round(v * 1000) / 1000); });
+    if (K.alles) {
+      const A = K.alles, m = this.m, r3 = (v) => Math.round(v * 1000) / 1000, o = fn([0, 0, 0]), len = (v, k) => { const p = [0, 0, 0]; p[k] = v; return r3(Math.max(0.01, Math.abs(fn(p)[k] - o[k]))); };
+      A.netze.forEach((N) => N.p.forEach((v, i) => { const n = fn(v); n[0] = Math.abs(v[0]) < EPS_X ? 0 : Math.max(0, n[0]); N.M.p[i] = n; }));
+      A.reihen.forEach((R) => { const n = fn([0, R.y, R.z]); R.q.y = r3(n[1]); R.q.z = r3(n[2]); R.q.dz = len(R.dz, 2); R.q.w = len(R.w, 2); R.q.h = len(R.h, 1); });
+      const a = fn([A.wf[0], A.gy, A.wf[1]]), b = fn([A.wr[0], A.gy, A.wr[1]]); m.wf = [A.wf[0] <= ENG_X ? A.wf[0] : r3(Math.max(ENG_X * 2, a[0])), r3(a[2])]; m.wr = [r3(Math.max(0.3, b[0])), r3(b[2])]; m.gy = r3(clamp(b[1], 0.3, 12));
+      if (A.brk) m.brk = { v: r3(fn([0, 0, A.brk.v])[2]), h: r3(fn([0, 0, A.brk.h])[2]) }; if (A.flex.length && !K.flex) K.flex = A.flex;
+    }
     if (K.flex) { const b2 = halbSpann(this.m); K.flex.forEach((k) => { k.h.x = Math.round(clamp(fn([k.x, 0, 0])[0], 0.2, Math.max(0.3, b2 - 0.1)) * 100) / 100; }); }
   }
   // ---------- Fahrwerksklappen (v0.45) ----------
@@ -527,7 +541,7 @@ export class Bau {
     let h = ""; const q = this.teil;
     if (q) { const k = klappeVon(m, q); h += k ? '<p class="ef-cbp">' + t("paKl").replace("{k}", "<b>" + esc(this.klName(k)) + "</b>") + "</p>" : wahl(q.pa, elternStd(q), (v) => kreis(m, q, v)); }
     else if (this.ziel === "eng" && m.engs[this.engI]) { const a = (m.engPa || [])[this.engI], alt = m.engPa; m.engPa = null; const std = engEltern(m, this.engI); if (alt) m.engPa = alt; else delete m.engPa; h += wahl(a, std); return h; }
-    const x = this.knoten; if (!x) return h; const K = kinder(m, x), L = K.parts.map((v) => nam(v)).concat(K.engs.map((i) => t("paEng").replace("{i}", i + 1)));
+    const x = this.knoten; if (!x) return h; const K = kinder(m, x), L = K.parts.map((v) => nam(v)).concat(K.engs.map((i) => t("paEng").replace("{i}", i + 1))); if (x === "body") L.unshift(NAM.wing, NAM.htail, NAM.vtail, t("paRest"));
     h += "<h4>" + t("paKi") + ' <small class="ef-dim">' + L.length + "</small></h4>" + (L.length ? '<p class="ef-dim ef-cbp">' + esc(L.join(" · ")) + "</p>" : '<p class="ef-dim ef-cbp">' + t("paKi0") + "</p>") + (L.length ? '<div class="ef-seg"><button data-cba="pakind" aria-pressed="' + this.mitKinder + '">' + t("paMit") + "</button></div>" : "") + '<div class="ef-cbtools">' + btn("paganz", "paGanz") + btn("paganzs", "paGanzS") + "</div>";
     return h + (q ? "" : '<p class="ef-dim ef-cbp">' + t("paHint") + "</p>");
   }
@@ -572,6 +586,7 @@ export class Bau {
         const a = op.axis instanceof THREE.Vector3 ? op.axis : AX[op.axis], s0 = op.ps, s1 = this.scr(op.piv.clone().add(a)), vx = s1.x - s0.x, vy = s1.y - s0.y, l2 = vx * vx + vy * vy || 1;
         let k = ((x - op.m0.x) * vx + (y - op.m0.y) * vy) / l2; if (ctrl) k = Math.round(k * 20) / 20; op.val = k; dlt = a.clone().multiplyScalar(k);
       }
+      if (op.ganz && op.type === "G" && this.ziel === "body" && mir) dlt.x = 0;   /* v0.47: der gespiegelte Rumpf bleibt in der Mitte */
       op.dlt = dlt;
       op.vs.forEach((i, j) => { const q = op.orig[j], p = [q[0] + dlt.x, q[1] + dlt.y, q[2] + dlt.z]; if (mir) p[0] = Math.abs(q[0]) < EPS_X ? 0 : Math.max(0, p[0]); M.p[i] = p; });
       if (op.pv) op.pv.forEach((v) => { const q = v.orig, p = [q[0] + dlt.x * v.w, q[1] + dlt.y * v.w, q[2] + dlt.z * v.w]; if (mir) p[0] = Math.abs(q[0]) < EPS_X ? 0 : Math.max(0, p[0]); M.p[v.i] = p; });
@@ -1102,7 +1117,7 @@ export class Bau {
     else if (a === "art_turbine" || a === "art_prop") {
       const prop = a === "art_prop"; if (prop === istProp(this.m)) return true; this.snap(); const n = anzahlTriebwerke(this.m);
       this.m.art = prop ? "prop" : "turbine"; setzeAnzahl(this.m, prop ? (n === 1 ? 1 : n) : n === 1 ? 2 : n); this.engI = 0;
-      if (!this.d.snd || (prop ? this.d.snd.preset !== "prop" : this.d.snd.preset === "prop")) { this.d.snd = jetPreset(prop ? "prop" : "fan"); this.ed.app.toast(t(prop ? "cbSndProp" : "cbSndFan")); }   /* Sound passend umstellen */
+      if (!this.d.snd || !!prop !== istPropSound(this.d.snd.preset)) { this.d.snd = jetPreset(prop ? "prop" : "fan"); this.ed.app.toast(t(prop ? "cbSndProp" : "cbSndFan")); }   /* Sound passend umstellen */
       this.sel = new Set(); this.fertig(); this.ed.panel();
     }
     else if (/^anz_\d$/.test(a)) { this.snap(); setzeAnzahl(this.m, +a.slice(4)); this.engI = 0; this.sel = new Set(); this.fertig(); this.ed.panel(); }

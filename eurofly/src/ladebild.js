@@ -11,9 +11,9 @@ import { lodLaden } from "ef/veglod.js";
 addTexts({
   laStart: L2("Map und Welt werden geladen", "Loading map and world"), laMenu: L2("Hauptmenü", "Main menu"), laFlug: L2("Freier Flug", "Free flight"),
   laWelt: L2("Gelände", "Terrain"), laHaus: L2("Gebäude und Objekte", "Buildings and objects"), laWald: L2("Wald und Wiesen", "Forests and meadows"), laShad: L2("Grafik vorbereiten", "Preparing graphics"), laBau: L2("Aufbau", "Setting up"), laKarte: L2("Hauptkarte", "Main map"),
-  laT0: L2("N startet den freien Flug an einem anderen Flughafen neu.", "N restarts the free flight at another airport."), laT1: L2("L blendet die Leistungsanzeige ein.", "L shows the performance display."), laT2: L2("Uhrzeit und Wetter stellst du im Flug oben rechts ein.", "Set time of day and weather at the top right during the flight."), laT3: L2("Gegenwind verkürzt die Startstrecke. Die Flughafen-Auswahl zeigt die beste Bahn an.", "Headwind shortens the take-off run. The airport selection shows the best runway."), laT4: L2("Ruckelt es? Unter Einstellungen im Hauptmenü helfen Vegetationsdichte und Auflösung am meisten.", "Stuttering? In the main menu settings, vegetation density and resolution help the most.")
+  laT5: L2("Die Tastenbelegung steht im Pausenmenü (Esc).", "You'll find the controls in the pause menu (Esc)."), laT0: L2("N startet den freien Flug an einem anderen Flughafen neu.", "N restarts the free flight at another airport."), laT1: L2("L blendet die Leistungsanzeige ein.", "L shows the performance display."), laT2: L2("Uhrzeit und Wetter stellst du im Flug oben rechts ein.", "Set time of day and weather at the top right during the flight."), laT3: L2("Gegenwind verkürzt die Startstrecke. Die Flughafen-Auswahl zeigt die beste Bahn an.", "Headwind shortens the take-off run. The airport selection shows the best runway."), laT4: L2("Ruckelt es? Unter Einstellungen im Hauptmenü helfen Vegetationsdichte und Auflösung am meisten.", "Stuttering? In the main menu settings, vegetation density and resolution help the most.")
 });
-let tip = Math.floor(Math.random() * 5);
+let tip = Math.floor(Math.random() * 6);
 export const LADE_CSS = `
 .ef-lade{position:absolute;inset:0;z-index:60;display:flex;flex-direction:column;justify-content:flex-end;padding:0 7vw 9vh;background:linear-gradient(180deg,#141C29 0%,#263850 46%,#6E7F95 74%,#D9A48A 100%);color:#EAF0F6;opacity:1;transition:opacity .45s;cursor:progress;user-select:none}
 .ef-lade.ef-laweg{opacity:0;pointer-events:none}.ef-lade:before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(14,20,30,0) 40%,rgba(14,20,30,.72) 100%)}.ef-lade>*{position:relative}
@@ -25,7 +25,7 @@ const malen = () => new Promise((r) => { let f = 0; const ok = () => { if (!f) {
 
 class Ladebild {
   constructor(app, o) {
-    this.app = app; this.o = o; this.p = 0; this.phase = "warten"; tip = (tip + 1) % 5;
+    this.app = app; this.o = o; this.p = 0; this.phase = "warten"; tip = (tip + 1) % 6;
     this.root = el("div", "ef-lade", (o.bild ? '<img alt="" src="' + o.bild + '">' : "") + "<h1>" + esc(o.titel || "Euro Flight Simulator") + "</h1><p>" + esc(o.text || "") + '</p><div class="ef-labar"><i></i></div><small><span></span><b></b></small><em>' + esc(t("laT" + tip)) + "</em>");
     ["pointerdown", "mousedown", "click", "wheel", "contextmenu"].forEach((n) => this.root.addEventListener(n, (e) => { e.stopPropagation(); if (n === "contextmenu") e.preventDefault(); }));
     app.root.appendChild(this.root); this.zeig(0, t("laBau"));

@@ -12,6 +12,7 @@
 // Folgen: Masse, Schwerpunkt (Drehmoment), Auftrieb (asymmetrisch), Ruderwirkung, Triebwerke, Kerosin (läuft aus, kann sich entzünden).
 // Opfer: Insassen sitzen in den Rumpfstücken. Verletzungen aus Belastung (g), Aufprall-Tempo, eingedrücktem Rumpf, Abriss und Explosion; danach
 // Evakuierung (90 s) – wer bei Feuer im Rumpf noch drin ist, ist in Gefahr.
+import { inHangar } from "ef/hangar.js";   /* v0.47 */
 import * as THREE from "three";
 import { t, addTexts, L2, tl, clamp, PR, store, KEYS, fmt } from "ef/core.js";
 import { zerlegen, einrasten } from "ef/geoschnitt.js";
@@ -80,7 +81,7 @@ export class Zerstoerung {
     this.F = F; this.fx = new CrashFx(F.eng); this.tmp = {}; this.hind = []; this.truemmer = []; this.faelle = []; this.gras = []; this.grasQ = [];
     const S = F.app.settings.efSchaden || {}; this.set = { an: S.an !== false, klemm: S.klemm || "aus" };
     this.aufbauen(); this.wp = new WasserPhysik(this); this.sb = new SoftBody(this); this.sbw = SBW; this.fx.sb = this.sb;
-    try { const r = F.eng.renderer; if (r.compileAsync) r.compileAsync(F.eng.scene, F.eng.camera).catch(() => {}); } catch (e) {}   /* Shader mit den Feuer-Lichtern vorab übersetzen */
+    try { const r = F.eng.renderer; r.compile(F.eng.scene, F.eng.camera); } catch (e) {}   /* Shader mit den Feuer-Lichtern vorab übersetzen */
   }
   // ================= Aufbau =================
   aufbauen() {
@@ -318,7 +319,13 @@ export class Zerstoerung {
     return br;
   }
   // ================= pro Bild vor der Physik =================
+  /* v0.47: kein Schaden im Hangar (bis 54 km/h) und in den ersten Sekunden nach dem Erscheinen. Wände halten das Flugzeug weiter auf */
+  sicher() {
+    const F = this.F, H = F.world.objs && F.world.objs.hl; if (this.schutzT > 0) return true; if (!H || !H.length || F.v.lengthSq() > 225 || this.unfall || F.crashed) return false; const b = F.M.body, c = F.M.cg[2], L = this.tmp.sz || (this.tmp.sz = [v3(), v3(), v3()]);
+    [0, b.z1 - c, b.z0 - c].forEach((z, i) => L[i].set(0, 0, z).applyQuaternion(F.q).add(F.p)); return inHangar(H, L);
+  }
   vorbereiten(dt) {
+    if (this.schutzT > 0) this.schutzT -= dt; this.ruhig = this.sicher();
     const F = this.F, p = F.p, q = F.q, W = F.world, T = this.tmp, spd = F.v.length() + F.w.length() * this.R;
     this.wp.vorbereiten(dt); this.fx.wasserStand(this.wp.wy, F.simT);
     for (const D of this.truemmer) if (!D.schlaf) this.truemmerVorbereiten(D, dt);
@@ -417,7 +424,7 @@ export class Zerstoerung {
       Fsum.add(Fc); tq.add((T.cr || (T.cr = v3())).crossVectors(pt.r, Fc));
       Tt.fc.add(Fc); const J = (T.J || (T.J = v3())).copy(Tt.joint).applyQuaternion(q).add(p), rr = (T.rr || (T.rr = v3())).copy(pt.wp).sub(J); Tt.mc.add((T.cr2 || (T.cr2 = v3())).crossVectors(rr, Fc));
       pt.FnF = Math.max(pt.FnF, Fn); pt.vt = vt; pt.ob = c.ob; if (Tt.art === "rumpf" && !this.wp.weg && Fn > m * G * 0.05) Tt.vnMax = Math.max(Tt.vnMax, c.ob ? (c.ob.typ === "baum" && !c.ob.fels ? Math.min(8, c.vn * 0.1) : c.vn) : Math.min(c.vn, -pt.vp.y));   /* Aufprall-Tempo für die Insassen (am Boden: senkrecht) */
-      if (Fn > m * G * 0.04 && Tt.art !== "bein" && !(((!c.ob && c.vn < 1.6) || (c.ob && c.ob.typ === "baum" && !c.ob.fels)) && pt.gk === "terrain" && Tt.hp > 0.9 && v.lengthSq() < 484 && !this.beinWeg.some((x) => x) && F.gear > 0.98)) this.unfall = true;   /* v0.38: Boden oder Baum beim langsamen Rollen nur gestreift = kein Unfall */
+      if (Fn > m * G * 0.04 && Tt.art !== "bein" && !(((!c.ob && c.vn < 1.6) || (c.ob && c.ob.typ === "baum" && !c.ob.fels)) && pt.gk === "terrain" && Tt.hp > 0.9 && v.lengthSq() < 484 && !this.beinWeg.some((x) => x) && F.gear > 0.98) && !this.ruhig) this.unfall = true;   /* v0.38: Boden oder Baum beim langsamen Rollen nur gestreift = kein Unfall */
       if (an && !this.weich) {   /* v0.37: echter Aufprall → ab hier rechnet der verformbare Körper (softbody.js) */
         const ru = Tt.art === "rumpf" && Fn > m * G * 0.05, box = c.ob && (c.ob.typ === "box" || c.ob.fels), tempo = v.length();
         if (c.ob && c.ob.typ === "baum" && !c.ob.fels) ; else if ((ru && !c.ob && pt.gk === "terrain" && tempo > 14) || (ru && c.vn > (c.ob || pt.gk !== "terrain" ? 7 : 5)) || (!c.ob && c.vn > 9) || (box && c.vn > 14)) this.weich = { vn: c.vn, ob: !!c.ob, tempo: tempo };

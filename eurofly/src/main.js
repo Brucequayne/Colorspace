@@ -12,7 +12,7 @@ import { Editor } from "ef/editor.js";
 import { PlaneEditor } from "ef/planeeditor.js";
 import { Flight } from "ef/flight.js";
 import { Gruendung } from "ef/gruenden.js";   /* Neue Karriere (v0.43) */
-import { LAP_CSS } from "ef/laptop.js"; import { PF_CSS } from "ef/prefabs.js";
+import { LAP_CSS } from "ef/laptop.js"; import { PF_CSS } from "ef/prefabs.js"; import { TASTEN_CSS } from "ef/tasten.js";
 import { autosave, savedIsCurrent, loadStandard, istGespeichert, nachlesen, status } from "ef/sceneio.js";
 
 const CSS = `const CSS = \`
@@ -777,7 +777,7 @@ button.ef-slot2.ef-wot{width:auto;height:auto;min-height:72px;flex-direction:col
 .ef-zslast{margin:8px 0 0;color:#C6C5B9}.ef-zslast b{color:#fff}.ef-zsfoot{margin-top:8px}.ef-zsfoot button{padding:8px 12px!important;font-weight:700}.ef-zsfoot button:disabled{opacity:.45;cursor:not-allowed}.ef-zsfoot p{margin:6px 0 0}
 .ef-cerc{border-left-color:#62929E!important}.ef-cerc label.ef-row{margin:4px 0}.ef-cewarn{color:#ED6A5E;font-weight:700}.ef-cetab{width:100%;border-collapse:collapse;font-size:12px}.ef-cetab th,.ef-cetab td{text-align:right;padding:3px 6px;border-bottom:1px solid #2A2C30}.ef-cetab th{color:#8A8E96}.ef-cetab tr.on td{color:#ED6A5E;font-weight:700}
 .ef-fwarn .ef-wamber{border-color:#E8A04A;color:#E8A04A}.ef-fwarn .ef-wgreen{border-color:#5FCB6E;color:#7FE08A}
-.ef-fhelp{position:absolute;left:12px;top:12px;max-width:min(380px,32vw);background:rgba(22,23,26,.7);padding:8px 10px;color:#C6C5B9;font-size:12px;line-height:1.45;pointer-events:none}
+
 .ef-atc{position:absolute;inset:0;pointer-events:none;overflow:hidden}.ef-atcdots{position:absolute;left:0;top:0}
 .ef-atcdot{position:absolute;left:0;top:0;width:0;height:0;padding:0!important;border:0!important;background:none!important;pointer-events:auto;cursor:pointer;overflow:visible}
 .ef-atcdot i{position:absolute;left:-8px;top:-8px;width:16px;height:16px;border:2px solid rgba(198,197,185,.75);border-radius:50%!important;background:rgba(98,146,158,.3);box-sizing:border-box;transition:background .15s}
@@ -818,14 +818,14 @@ button.ef-slot2.ef-wot{width:auto;height:auto;min-height:72px;flex-direction:col
 .ef-fpause{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(14,15,17,.55)}.ef-fpause>div{display:flex;flex-direction:column;gap:8px;width:260px;background:#16171A;border-left:4px solid #ED6A5E;padding:16px}
 .ef-fpause h2{margin:0 0 6px}.ef-fpause button{padding:11px!important;font-size:15px!important;text-align:left}
 .ef-mplane{color:#C6C5B9;font-weight:700;margin:-8px 0 8px}
-@media (max-width:1100px){.ef-pfd{left:14px;transform:none}.ef-fhelp{display:none}}
+@media (max-width:1100px){.ef-pfd{left:14px;transform:none}}
 `;
 
 let A = null;
 export function mount(host, lang, stamp) {
   if (A) unmount();
   PR.lang = lang === "en" ? "en" : "de"; PR.stamp = stamp || "";
-  if (!document.getElementById("ef-css")) { const s = document.createElement("style"); s.id = "ef-css"; s.textContent = thema(CSS) + LAP_CSS + PF_CSS + LADE_CSS; document.head.appendChild(s); }
+  if (!document.getElementById("ef-css")) { const s = document.createElement("style"); s.id = "ef-css"; s.textContent = thema(CSS) + LAP_CSS + PF_CSS + LADE_CSS + TASTEN_CSS; document.head.appendChild(s); }
   host.innerHTML = "";
   const root = el("div", "ef-root"); host.appendChild(root);
   const engine = new Engine(root), ui = el("div", "ef-ui"); root.appendChild(ui);

@@ -3,7 +3,7 @@
 // Vorhören: Abspielen mit Schub-Regler, „Hochlaufen“ (mit der Hochlaufzeit aus den Specs) oder W/Leertaste halten = Schub geben.
 // Der Klang selbst kommt aus jetsound.js und läuft im Testflug live mit.
 import { t, L2, tl, addTexts, esc, clamp } from "ef/core.js";
-import { JetSound, audioCtx, JET_PRESETS, JET_IDS, jetPreset, jetOf, schichtPegel, renderJetWav, normJetOsc } from "ef/jetsound.js";
+import { JetSound, audioCtx, JET_PRESETS, JET_IDS, istPropSound, jetPreset, jetOf, schichtPegel, renderJetWav, normJetOsc } from "ef/jetsound.js";
 
 addTexts({
   jsPlay: L2("▶ Abspielen", "▶ Play"), jsStop: L2("■ Stopp", "■ Stop"), jsRev: L2("Hochlaufen", "Spool up"), jsWav: L2("Als WAV speichern", "Save as WAV"),
@@ -17,13 +17,13 @@ addTexts({
   jsCurve: L2("Lautstärke jeder Schicht über dem Schub (Leerlauf links, 100 % rechts). Strich = aktueller Schub.", "Volume of each layer over thrust (idle left, 100 % right). Line = current thrust."),
   jsWavOk: L2("WAV gespeichert", "WAV saved"), jsNoAudio: L2("Dein Browser kann hier keinen Ton abspielen.", "Your browser can't play audio here."),
   jsFil: L2("Filter", "Filter"), jsFOrd: L2("Grenze (× Tonhöhe)", "Cutoff (× pitch)"), jsFQ: L2("Resonanz", "Resonance"),
-  jsLfo: L2("LFO", "LFO"), jsLHz: L2("Geschwindigkeit", "Speed"), jsLTiefe: L2("Stärke", "Depth"),
+  jsLfo: L2("LFO", "LFO"), jsLHz: L2("Geschwindigkeit im Leerlauf", "Speed at idle"), jsLHzM: L2("Geschwindigkeit bei 100 %", "Speed at 100 %"), jsPropH: L2("Propeller: Blattfolge in Hz = Drehzahl × Blätter ÷ 60. Diese Zahl bei „Propellerblatt“ und beim LFO des Rauschens gleich einstellen. Verstimmung = Schweben mehrerer Propeller.", "Propeller: blade rate in Hz = rpm × blades ÷ 60. Use the same number for “Propeller blade” and for the noise LFO. Detune = beating of several propellers."), jsGrP: L2("Propeller", "Propeller"), jsGrJ: L2("Jet", "Jet"), jsLTiefe: L2("Stärke", "Depth"),
   jsNoise: L2("Bei Rauschen ist die Tonhöhe die Mitte des Rausch-Bandes.", "For noise, the pitch is the centre of the noise band."),
   jsBake: L2("Der Sound gehört zum Flugzeug (Speichern, Export) und läuft im Testflug live mit dem Fan der Triebwerke. Die WAV ist nur zum Anhören oder Weitergeben.", "The sound belongs to the aircraft (save, export) and runs live with the engine fan in the test flight. The WAV is just for listening or sharing.")
 });
-const TYPEN = [["sine", L2("Sinus", "Sine")], ["triangle", L2("Dreieck", "Triangle")], ["sawtooth", L2("Säge", "Saw")], ["square", L2("Rechteck", "Square")], ["noise", L2("Rauschen", "Noise")]];
+const TYPEN = [["sine", L2("Sinus", "Sine")], ["triangle", L2("Dreieck", "Triangle")], ["sawtooth", L2("Säge", "Saw")], ["square", L2("Rechteck", "Square")], ["noise", L2("Rauschen", "Noise")], ["blatt", L2("Propellerblatt", "Propeller blade")], ["kolben", L2("Kolben", "Piston")]];
 const FTYP = [["aus", L2("Aus", "Off")], ["lowpass", L2("Tiefpass", "Low-pass")], ["highpass", L2("Hochpass", "High-pass")], ["bandpass", L2("Bandpass", "Band-pass")]];
-const LTYP = [["aus", L2("Aus", "Off")], ["sine", L2("Sinus", "Sine")], ["triangle", L2("Dreieck", "Triangle")], ["square", L2("Rechteck", "Square")], ["zufall", L2("Zufall", "Random")], ["zufallw", L2("Zufall weich", "Smooth random")]];
+const LTYP = [["aus", L2("Aus", "Off")], ["sine", L2("Sinus", "Sine")], ["triangle", L2("Dreieck", "Triangle")], ["square", L2("Rechteck", "Square")], ["blatt", L2("Propellerblatt", "Propeller blade")], ["zufall", L2("Zufall", "Random")], ["zufallw", L2("Zufall weich", "Smooth random")]];
 const LZIEL = [["vol", L2("Lautstärke", "Volume")], ["ton", L2("Tonhöhe", "Pitch")], ["filter", L2("Filter", "Filter")]];
 const FARB = ["#ED6A5E", "#62929E", "#C6C5B9", "#E8A04A", "#7FC8D4", "#B58BD6", "#8FC27A", "#E07BA8"];
 const GEN = [["vol", "jsVol", 0, 1.5, 0.01, ""], ["cut", "jsCut", 200, 12000, 50, " Hz"], ["cutMax", "jsCutMax", 500, 18000, 50, " Hz"], ["q", "jsQ", 0.3, 8, 0.1, ""], ["verz", "jsVerz", 0, 1, 0.01, ""]];
@@ -46,17 +46,18 @@ export class JetSoundTab {
     let h = '<div class="ef-snplay"><div class="ef-btns"><button data-sna="play" class="ef-pri">' + t(this.play ? "jsStop" : "jsPlay") + '</button><button data-sna="rev">' + t("jsRev") + '</button><button data-sna="wav">' + t("jsWav") + "</button></div>" +
       '<p class="ef-dim">' + t("jsHold") + "</p>" + sl("x", "jsX", 0, 100, 1, Math.round(this.x * 100), " %") +
       '<canvas class="ef-sncv" width="620" height="260"></canvas><p class="ef-dim">' + t("jsCurve") + "</p></div>";
-    h += "<h4>" + t("jsPre") + '</h4><div class="ef-sngrid">' + JET_IDS.map((id) => '<button data-snp="' + id + '" aria-pressed="' + (s.preset === id) + '">' + esc(JET_PRESETS[id].n[en ? 1 : 0]) + "</button>").join("") + "</div>";
+    const gruppe = (p) => JET_IDS.filter((id) => istPropSound(id) === p).map((id) => '<button data-snp="' + id + '" aria-pressed="' + (s.preset === id) + '">' + esc(JET_PRESETS[id].n[en ? 1 : 0]) + "</button>").join("");
+    h += "<h4>" + t("jsPre") + '</h4><p class="ef-dim">' + t("jsGrJ") + '</p><div class="ef-sngrid">' + gruppe(false) + '</div><p class="ef-dim">' + t("jsGrP") + '</p><div class="ef-sngrid">' + gruppe(true) + "</div>";
     h += "<h4>" + t("jsGen") + "</h4>" + GEN.map((q) => sl(q[0], q[1], q[2], q[3], q[4], s[q[0]], q[5])).join("");
     h += "<h4>" + t("jsExtra") + "</h4>" + EXTRA.map((q) => sl(q[0], q[1], q[2], q[3], q[4], s[q[0]], q[5])).join("");
     const seg = (key, opts, cur, i) => '<div class="ef-seg">' + opts.map((ty) => '<button data-sns="' + key + '" data-v="' + ty[0] + '" data-oi="' + i + '" aria-pressed="' + (cur === ty[0]) + '">' + esc(tl(ty[1])) + "</button>").join("") + "</div>";
     const det = (id, lab, inner) => '<details class="ef-sndet" data-snd="' + id + '"' + (this.offen[id] ? " open" : "") + "><summary>" + lab + "</summary>" + inner + "</details>";
-    h += "<h4>" + t("jsOscs") + '</h4><p class="ef-dim">' + t("jsNoise") + "</p>" + s.osc.map((o, i) => '<div class="ef-snosc" style="border-left-color:' + FARB[i % FARB.length] + '">' + seg("typ", TYPEN, o.typ, i) +
+    h += "<h4>" + t("jsOscs") + '</h4><p class="ef-dim">' + t("jsNoise") + "</p>" + (s.osc.some((o) => o.typ === "blatt") ? '<p class="ef-dim">' + t("jsPropH") + "</p>" : "") + s.osc.map((o, i) => '<div class="ef-snosc" style="border-left-color:' + FARB[i % FARB.length] + '">' + seg("typ", TYPEN, o.typ, i) +
       sl("vol", "jsOVol", 0, 1.5, 0.01, o.vol, "", i) + sl("fIdle", "jsFI", 20, 12000, 5, o.fIdle, " Hz", i) + sl("fMax", "jsFM", 20, 16000, 5, o.fMax, " Hz", i) + sl("kurve", "jsKurve", 0.2, 3, 0.05, o.kurve, "", i) +
       sl("peak", "jsPeak", 0, 100, 1, o.peak, " %", i) + sl("breite", "jsBreite", 5, 150, 1, o.breite, " %", i) + (o.typ === "noise" ? "" : sl("det", "jsDet", -50, 50, 1, o.det || 0, " ct", i)) +
-      det(i + "f", t("jsFil") + (o.fTyp !== "aus" ? " · " + esc(tl(FTYP.find((x) => x[0] === o.fTyp)[1])) : ""), seg("fTyp", FTYP, o.fTyp, i) + (o.fTyp === "aus" ? "" : sl("fOrd", "jsFOrd", 0.3, 16, 0.1, o.fOrd, "×", i) + sl("fQ", "jsFQ", 0.3, 12, 0.1, o.fQ, "", i))) +
+      det(i + "f", t("jsFil") + (o.fTyp !== "aus" ? " · " + esc(tl(FTYP.find((x) => x[0] === o.fTyp)[1])) : ""), seg("fTyp", FTYP, o.fTyp, i) + (o.fTyp === "aus" ? "" : sl("fOrd", "jsFOrd", 0.3, 40, 0.1, o.fOrd, "×", i) + sl("fQ", "jsFQ", 0.3, 12, 0.1, o.fQ, "", i))) +
       det(i + "l", t("jsLfo") + (o.lTyp !== "aus" ? " · " + esc(tl(LTYP.find((x) => x[0] === o.lTyp)[1])) + " → " + esc(tl(LZIEL.find((x) => x[0] === o.lZiel)[1])) : ""), seg("lTyp", LTYP, o.lTyp, i) + (o.lTyp === "aus" ? "" : seg("lZiel", LZIEL, o.lZiel, i) +
-        sl("lHz", "jsLHz", 0.1, 60, 0.1, o.lHz, " Hz", i) + sl("lTiefe", "jsLTiefe", 0, 1, 0.01, o.lTiefe, "", i))) +
+        sl("lHz", "jsLHz", 0.1, 200, 0.1, o.lHz, " Hz", i) + sl("lHzM", "jsLHzM", 0.1, 200, 0.1, o.lHzM == null ? o.lHz : o.lHzM, " Hz", i) + sl("lTiefe", "jsLTiefe", 0, 1, 0.01, o.lTiefe, "", i))) +
       '<button class="ef-dangerl" data-sna="del" data-oi="' + i + '">' + t("jsDel") + "</button></div>").join("") +
       (s.osc.length < 8 ? '<button class="ef-cbwide" data-sna="add">' + t("jsAdd") + "</button>" : "") + '<p class="ef-dim">' + t("jsBake") + "</p>";
     return h;

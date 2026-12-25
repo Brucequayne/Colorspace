@@ -35,6 +35,8 @@ export function welt(e, x, z) { const a = (e.a || 0) * DEGR, c = Math.cos(a), s 
 export const drinnen = (e, x, z, r) => { const h = halleVon(e), q = lokal(e, x, z), g = r || 0; return (Math.abs(q.x) < h.W / 2 - g && q.z < -g && q.z > -h.D + g) || (q.x >= h.W / 2 - g && q.x < h.W / 2 + WD + BU.b - g && q.z < -g && q.z > -BU.t + g); };
 
 /* Plätze im Büro (Hallen-Koordinaten): Schreibtisch an der Rückwand des Anbaus, Lichtschalter neben dem Eingang */
+/* v0.47: Hangar = unzerstörbare Zone. Bug, Mitte oder Heck eines Flugzeugs (Weltpunkte P) in einem Hangar? */
+export const inHangar = (hl, P) => hl.some((o) => P.some((p) => p.y < o.e.y + halleVon(o.e).H + 3 && drinnen(o.e, p.x, p.z)));
 export function plaetze(h) {
   const x0 = h.W / 2 + WD, xm = x0 + BU.b / 2;
   return { tisch: { x: xm + 1.5, z: -BU.t + 0.95 }, stuhl: { x: xm + 1.62, z: -BU.t + 1.75 }, tuer: { x: xm - 1.6, z: -0.15 }, licht: { x: xm - 0.35, z: -0.35 }, tor: { x: h.W / 2 - 0.4, z: -1.1 }, start: { x: xm - 0.4, z: -4.4 }, kasten: { x: h.W / 2 + 0.25, z: -1.1 } };

@@ -61,7 +61,7 @@ export class KarriereFlug {
   /* nach dem Aufbau: Lage in der Luft wiederherstellen, Figur setzen */
   bereit() {
     const fl = this.fl, f = this.f, o = f && f.ort, st = this.o, e = this.halle.e, P = plaetze(halleVon(e)); this.ui(); e._licht = true;
-    if (o && o.w === "lage" && o.luft) { fl.p.set(o.p[0], o.p[1], o.p[2]); fl.q.set(o.q[0], o.q[1], o.q[2], o.q[3]); fl.v.set(o.v[0], o.v[1], o.v[2]); fl.w.set(0, 0, 0); fl.n = o.n; fl.thr = o.thr; fl.flapI = o.flapI; fl.flaps = [0, 0.25, 0.5, 0.75, 1][o.flapI]; fl.gearL = o.gear; fl.gear = o.gear; fl.lk.snap(o.gear); fl.air = true; fl.airT = 10; fl.camQ.copy(fl.q); fl.hebel(); this.flog = true; fl.pause(true); }
+    if (o && o.w === "lage" && o.luft) { fl.p.set(o.p[0], o.p[1], o.p[2]); fl.q.set(o.q[0], o.q[1], o.q[2], o.q[3]); fl.v.set(o.v[0], o.v[1], o.v[2]); fl.w.set(0, 0, 0); fl.n = o.n; fl.thr = o.thr; fl.flapI = o.flapI; fl.flaps = [0, 0.25, 0.5, 0.75, 1][o.flapI]; fl.gearL = o.gear; fl.gear = o.gear; fl.lk.snap(o.gear); fl.air = true; fl.airT = 10; if (fl.Z) fl.Z.schutzT = 0; fl.camQ.copy(fl.q); fl.hebel(); this.flog = true; fl.pause(true); }
     else if (o && o.w === "lage") { fl.handbrake = true; this.flog = false; }
     else fl.handbrake = true;
     const auswaerts = f && o.w === "lage"; if (st.rein && f) { fl.motorAus = false; return; }
