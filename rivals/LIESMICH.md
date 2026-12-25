@@ -97,8 +97,12 @@ bake: { v: 1, at, q, D, aw, ah, k, png,               // Atlas aw × ah, D Texel
 
 ## Online (`net.js`)
 
-- Vermittlung: öffentlicher PeerJS-Server `0.peerjs.com` (eigenes, kleines Protokoll im Code, keine Bibliothek). Kennung Host =
-  `csrivals-v1-` + Code, Gast = dazu `-` + Zufall. Spieldaten laufen direkt zwischen den Browsern (WebRTC), nur STUN, kein TURN.
+- Vermittlung (seit v0.24): mehrere öffentliche Server gleichzeitig (`NET.mittler`: PeerJS und drei MQTT-Server, eigene kleine Protokolle, keine
+  Bibliothek). Jede Nachricht geht über alle, doppelte werden verworfen. Raumname und AES-Schlüssel kommen per PBKDF2 aus dem Einladungscode, auf
+  den öffentlichen Servern liegt also nichts Lesbares. Abgebrochene Verbindungen bauen sich selbst neu auf. Kennung: Host `host`, Gäste `g…`.
+- Gast wiederholt sein Angebot alle 2,5 s. Keine Antwort nach 16 s = `noHost`; Antwort, aber kein Weg (2 Versuche) = `blockiert`.
+- `ICE`: STUN und die öffentlichen TURN-Server von PeerJS (Umweg). Fallen die aus, hier einen eigenen TURN-Server eintragen.
+- `netzTest()`: Verbindungstest im Menü. Tests: `window.RIVNET = { NET: { mittler }, ICE }` vor dem Laden setzen.
 - Kanäle: `r` zuverlässig (Lobby, Treffer, Ereignisse), `u` schnell/unzuverlässig (Bewegung). Große Nachrichten (Map) in Stücken.
 - Nachrichten: `hello`/`lobby`/`start` (Lobby, Map-Übertragung), `s` eigener Zustand 30×/s → Host, `S` Host verteilt alle Zustände,
   `f` Schuss-Effekt, `h` Treffer-Meldung des Schützen an den Host, `e` Ereignisse (Schaden, Kill, Respawn), `m` Spielstand 2×/s.

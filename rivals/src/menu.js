@@ -2,7 +2,7 @@
 // Hintergrund vorerst schwarz (später Level-Abschnitte). Spielen → Modus (FFA) → Lobby erstellen (Einladungscode) oder beitreten.
 import { t, addTexts, L2, el, esc, store, KEYS, DEV_CODE, RIV, clamp } from "riv/core.js";
 import { MODES, COLORS } from "riv/match.js";
-import { NetSession, cleanCode } from "riv/net.js";
+import { NetSession, cleanCode, netzTest, NET } from "riv/net.js";
 import { weaponList, weaponById, STATS, derive } from "riv/weapons.js";
 import { MAPS } from "riv/maps.js";
 
@@ -11,8 +11,16 @@ addTexts({
   mMode: L2("Spielmodus", "Game mode"), mMore: L2("Weitere Modi folgen", "More modes coming"), mCreate: L2("Lobby erstellen", "Create lobby"), mJoin: L2("Beitreten", "Join"), mCode: L2("Einladungscode", "Invite code"),
   mName: L2("Dein Name", "Your name"), mMap: L2("Map", "Map"), mScore: L2("Punktelimit", "Score limit"), mTime: L2("Zeitlimit", "Time limit"), mMin: L2("Min.", "min"),
   mStart: L2("Spiel starten", "Start game"), mLeave: L2("Lobby verlassen", "Leave lobby"), mCopy: L2("Kopieren", "Copy"), mCopied: L2("Code kopiert", "Code copied"), mWaitHost: L2("Warte, bis der Host startet …", "Waiting for the host to start …"),
-  mPlayers: L2("Spieler", "Players"), mHost: L2("Host", "Host"), mConn: L2("Verbinde …", "Connecting …"), mErrSig: L2("Der Vermittlungs-Server ist nicht erreichbar. Internet prüfen und nochmal versuchen.", "The matchmaking server can't be reached. Check your internet and try again."),
-  mErrJoin: L2("Keine Lobby mit diesem Code gefunden – oder die Verbindung wird vom Netzwerk blockiert.", "No lobby with this code – or the connection is blocked by the network."), mBadCode: L2("Der Code hat 6 Zeichen.", "The code has 6 characters."),
+  mPlayers: L2("Spieler", "Players"), mHost: L2("Host", "Host"), mConn: L2("Verbinde …", "Connecting …"), mErrSig: L2("Kein Vermittlungs-Server ist erreichbar. Prüfe dein Internet (auch VPN und Werbeblocker) und versuch es nochmal.", "No matchmaking server can be reached. Check your internet (also VPN and ad blocker) and try again."),
+  mErrCode: L2("Keine Lobby mit diesem Code. Prüfe den Code. Der Host muss die Lobby offen haben, und ihr braucht beide dieselbe Version (Seite neu laden).", "No lobby with this code. Check the code. The host must have the lobby open, and you both need the same version (reload the page)."),
+  mErrBlock: L2("Der Host wurde gefunden, aber euer Netz blockiert die Verbindung, auch über den Umweg. Probiere ein anderes Netz oder mach den Verbindungstest.", "The host was found, but your network blocks the connection, even via the relay. Try another network or run the connection test."),
+  mErrVer: L2("Ihr habt verschiedene Versionen (du {a}, Host {b}). Ladet beide die Seite neu.", "You have different versions (you {a}, host {b}). Both reload the page."),
+  mStep1: L2("Suche die Lobby …", "Looking for the lobby …"), mStep2: L2("Host gefunden, verbinde …", "Host found, connecting …"), mAgain: L2("Nochmal versuchen", "Try again"),
+  mOnl: L2("Deine Lobby ist erreichbar ({a} von {b} Vermittlern).", "Your lobby is reachable ({a} of {b} matchmaking servers)."), mOff: L2("Deine Lobby ist gerade nicht erreichbar, verbinde neu …", "Your lobby can't be reached right now, reconnecting …"),
+  nT: L2("Verbindungstest", "Connection test"), nGo: L2("Test starten", "Start test"), nAgain: L2("Nochmal testen", "Test again"), nRun: L2("läuft …", "running …"), nOk: L2("geht", "works"), nNo: L2("geht nicht", "doesn't work"), nCopy: L2("Ergebnis kopieren", "Copy result"), nCopied: L2("Ergebnis kopiert", "Result copied"),
+  nInfo: L2("Prüft in etwa 20 Sekunden, ob dieser Rechner online spielen kann. Macht den Test auf beiden Geräten.", "Checks in about 20 seconds whether this computer can play online. Run the test on both devices."), nMit: L2("Vermittler {n}", "Matchmaking server {n}"), nIp: L2("Direkte Verbindung möglich", "Direct connection possible"), nUm: L2("Umweg-Server erreichbar", "Relay server reachable"), nPr: L2("Probe-Lobby in diesem Browser", "Trial lobby in this browser"), nPu: L2("Probe-Lobby über den Umweg", "Trial lobby via the relay"),
+  nGut: L2("Alles gut. Von diesem Gerät aus kannst du online spielen.", "All good. You can play online from this device."), nMitt: L2("Direkt kann es klappen, der Umweg fehlt. Aus manchen Handy- und Firmennetzen kommt ihr dann nicht zusammen.", "A direct connection may work, but the relay is missing. From some mobile and company networks you won't be able to connect."), nBad: L2("Von diesem Gerät aus geht es gerade nicht. Kopiere das Ergebnis und schick es mit.", "It doesn't work from this device right now. Copy the result and send it along."),
+  mErrJoin: L2("Die Verbindung zum Host ist abgebrochen.", "The connection to the host was lost."), mBadCode: L2("Der Code hat 6 Zeichen.", "The code has 6 characters."),
   mMapLoad: L2("Map wird geladen … {p} %", "Loading map … {p} %"), mBack: L2("Zurück zu Color Space", "Back to Color Space"), mShare: L2("Schick deinen Freunden den Code. Sie öffnen The Rivals → Spielen → Free for All → Beitreten.", "Send your friends the code. They open The Rivals → Play → Free for All → Join."),
   lPrimary: L2("Primärwaffe", "Primary"), lSecondary: L2("Sekundärwaffe", "Secondary"), lDmg: L2("Schaden", "Damage"), lRpm: L2("Feuerrate", "Fire rate"), lMag: L2("Magazin", "Magazine"), lMode: L2("Modus", "Mode"),
   lAuto: L2("Automatisch", "Automatic"), lSemi: L2("Einzelschuss", "Semi-auto"), lOne: L2("Einhändig: volles Klettern", "One-handed: full climbing"), lTwo: L2("Zweihändig: kein Klettern", "Two-handed: no climbing"),
@@ -50,7 +58,7 @@ export class Menu {
   }
   render() {
     const b = this.$("#rv-mbody"), k = this.tab, S = this.S;
-    if (k === "play") b.innerHTML = this.lobby ? this.lobbyHtml() : this.sub === "ffa" ? this.ffaHtml() : this.modesHtml();
+    if (k === "play") b.innerHTML = this.sub === "test" && !this.lobby ? this.testHtml() : this.lobby ? this.lobbyHtml() : this.sub === "ffa" ? this.ffaHtml() : this.modesHtml();
     else if (k === "loadout") b.innerHTML = this.loadoutHtml();
     else if (k === "train") b.innerHTML = '<div class="rv-card"><h2>' + t("tTrain") + "</h2><p>" + t("trInfo") + "</p>" + this.mapSel("trmap", store.get(KEYS.ui, {}).trmap) +
       this.rng("trBots", "bots", 0, 8, 1, store.get(KEYS.ui, {}).bots == null ? 4 : store.get(KEYS.ui, {}).bots, "") +
@@ -79,15 +87,24 @@ export class Menu {
     return '<div class="rv-card rv-two"><div><h2>Free for All</h2><label class="rv-l">' + t("mName") + '</label><input type="text" maxlength="16" data-set="name" value="' + esc(this.S.name) + '">' +
       this.mapSel("onmap", u.onmap) + this.rng("mScore", "score", 5, 50, 1, u.score || 20, "") + this.rng("mTime", "time", 3, 20, 1, u.time || 10, " " + t("mMin")) +
       '<button class="rv-pri rv-big" data-m="host">' + t("mCreate") + '</button></div><div><h2>' + t("mJoin") + '</h2><label class="rv-l">' + t("mCode") + '</label><input type="text" id="rv-jcode" class="rv-code" maxlength="7" autocomplete="off" spellcheck="false" placeholder="ABC123">' +
-      '<button class="rv-big" data-m="join">' + t("mJoin") + '</button><p class="rv-err" id="rv-jmsg"></p><button class="rv-link" data-sub="">← ' + t("mMode") + "</button></div></div>";
+      '<button class="rv-big" data-m="join">' + t("mJoin") + '</button><p class="rv-err" id="rv-jmsg"></p><button data-m="test">' + t("nT") + '</button><button class="rv-link" data-sub="">← ' + t("mMode") + "</button></div></div>";
   }
   lobbyHtml() {
     const L = this.lobby, host = L.net && L.net.isHost;
-    if (L.wait) return '<div class="rv-card"><h2>' + esc(L.wait) + "</h2><p class=\"rv-err\">" + esc(L.err || "") + "</p>" + (L.err ? '<button data-m="leave">' + t("mLeave") + "</button>" : "") + "</div>";
-    return '<div class="rv-card"><h2>Free for All · ' + t("mPlayers") + " " + L.players.length + "</h2>" + (host ? '<label class="rv-l">' + t("mCode") + '</label><div class="rv-row"><div class="rv-bigcode" id="rv-bigcode">' + esc(L.net.code) + '</div><button data-m="copy">' + t("mCopy") + "</button></div><p>" + t("mShare") + "</p>" : "") +
+    if (L.wait) return '<div class="rv-card"><h2>' + esc(L.wait) + "</h2><p class=\"rv-err\">" + esc(L.err || "") + "</p>" + "<div class=\"rv-row\">" + (L.err && L.code ? '<button class="rv-pri" data-m="again">' + t("mAgain") + "</button>" : "") + '<button data-m="leave">' + t("mLeave") + "</button>" + (L.err ? '<button data-m="test">' + t("nT") + "</button>" : "") + "</div></div>";
+    return '<div class="rv-card"><h2>Free for All · ' + t("mPlayers") + " " + L.players.length + "</h2>" + (host ? '<label class="rv-l">' + t("mCode") + '</label><div class="rv-row"><div class="rv-bigcode" id="rv-bigcode">' + esc(L.net.code) + '</div><button data-m="copy">' + t("mCopy") + "</button></div><p>" + t("mShare") + '</p><p id="rv-stand" class="rv-dim">' + this.standTxt() + "</p>" : "") +
       '<ul class="rv-plist">' + L.players.map((p) => '<li><i style="background:' + esc(p.color) + '"></i>' + esc(p.name) + (p.host ? " <em>" + t("mHost") + "</em>" : "") + "</li>").join("") + "</ul>" +
       "<p>" + esc(L.mapName || "") + "</p>" + (host ? '<button class="rv-pri rv-big" data-m="start">' + t("mStart") + "</button>" : "<p>" + (L.prog != null ? t("mMapLoad").replace("{p}", Math.round(L.prog * 100)) : t("mWaitHost")) + "</p>") + '<button data-m="leave">' + t("mLeave") + "</button></div>";
   }
+  standTxt() { const q = this.lobby && this.lobby.net ? this.lobby.net.stand() : { auf: 0, von: 0 }; return q.auf ? t("mOnl").replace("{a}", q.auf).replace("{b}", q.von) : '<b class="rv-err">' + t("mOff") + "</b>"; }
+  /* Verbindungstest (v0.24) */
+  testHtml() {
+    const T = this.tst || (this.tst = { z: {}, an: false }), keys = NET.mittler.map((m) => ["m:" + m.n, t("nMit").replace("{n}", m.n)]).concat([["ip", t("nIp")], ["umweg", t("nUm")], ["probe", t("nPr")], ["probeU", t("nPu")]]);
+    return '<div class="rv-card"><h2>' + t("nT") + "</h2><p>" + t("nInfo") + '</p><ul class="rv-test">' + keys.map((k) => { const z = T.z[k[0]]; return '<li class="' + (z ? "rv-t" + z[0] : "") + '"><span>' + esc(k[1]) + "</span><b>" + (!z ? "–" : z[0] === "lauf" ? t("nRun") : t(z[0] === "ok" ? "nOk" : "nNo") + (z[1] ? " <small>" + esc(z[1]) + "</small>" : "")) + "</b></li>"; }).join("") + "</ul>" + (T.fertig ? '<p class="rv-terg">' + t(this.testUrteil()) + "</p>" : "") + '<div class="rv-row"><button class="rv-pri" data-m="testgo"' + (T.an ? " disabled" : "") + ">" + t(T.an ? "nRun" : T.fertig ? "nAgain" : "nGo") + "</button>" + (T.fertig ? '<button data-m="testcopy">' + t("nCopy") + "</button>" : "") + '</div><button class="rv-link" data-sub="ffa">← Free for All</button></div>';
+  }
+  testUrteil() { const z = this.tst.z, ok = (k) => z[k] && z[k][0] === "ok"; return !ok("probe") && !ok("probeU") ? "nBad" : ok("probeU") && (ok("ip") || ok("probe")) ? "nGut" : "nMitt"; }
+  async testGo() { const T = this.tst = { z: {}, an: true }; const zeig = () => { if (this.sub === "test" && !this.lobby && this.tab === "play" && this.root.isConnected) this.render(); }; zeig(); try { await netzTest((k, z, x) => { T.z[k] = [z, x]; zeig(); }); } catch (e) { T.z.probe = ["nein", String(e.message || e)]; } T.an = false; T.fertig = true; zeig(); }
+  testCopy() { const T = this.tst; const s = "The Rivals " + RIV.VERSION + " Verbindungstest\n" + Object.keys(T.z).map((k) => k.replace("m:", "") + ": " + T.z[k].join(" ")).join("\n") + "\n" + navigator.userAgent; try { navigator.clipboard.writeText(s); } catch (x) {} this.app.toast(t("nCopied")); }
   loadoutHtml() {
     const W = weaponList(), lo = Object.assign({ primary: "smg", secondary: "pistol" }, store.get(KEYS.loadout, {}));
     const card = (slot, lab) => {
@@ -118,6 +135,10 @@ export class Menu {
     else if (m === "shots") this.app.go("weaponed", { mode: "sound" });
     else if (m === "host") this.host();
     else if (m === "join") this.join();
+    else if (m === "again") { const c = this.lobby && this.lobby.code; this.leaveLobby(); if (c) this.join(c); }
+    else if (m === "test") { if (this.lobby) this.leaveLobby(); this.sub = "test"; this.render(); }
+    else if (m === "testgo") this.testGo();
+    else if (m === "testcopy") this.testCopy();
     else if (m === "leave") this.leaveLobby();
     else if (m === "copy") { try { navigator.clipboard.writeText(this.lobby.net.code); } catch (x) {} this.app.toast(t("mCopied")); }
     else if (m === "start") this.startOnline();
@@ -140,15 +161,16 @@ export class Menu {
   // ---------- Lobby ----------
   async host() {
     const ui = store.get(KEYS.ui, {});
-    this.lobby = { wait: t("mConn"), players: [] }; this.render();
+    const W = this.lobby = { wait: t("mConn"), players: [] }; this.render();
     try {
-      const net = await NetSession.host(this.S.name);
+      const net = await NetSession.host(this.S.name); if (this.lobby !== W) { net.close(); return; }
       const mid = ui.onmap || this.app.mapList()[0].id, mi = this.app.mapList().find((x) => x.id === mid) || this.app.mapList()[0];
       this.lobby = { net: net, players: [{ id: net.myId, name: this.S.name, color: COLORS[0], host: true }], mapId: mi.id, mapName: mi.n, rules: { scoreLimit: ui.score || 20, timeLimit: (ui.time || 10) * 60 } };
       this.wireHost(net); this.render();
-    } catch (err) { this.lobby = { wait: t("mConn"), err: t("mErrSig"), players: [] }; this.render(); }
+    } catch (err) { if (this.lobby !== W) return; this.lobby = { wait: t("nT"), err: t("mErrSig"), players: [] }; this.render(); }
   }
   wireHost(net) {
+    net.on("stand", () => { const e = this.$("#rv-stand"); if (e && this.lobby) e.innerHTML = this.standTxt(); });
     net.on("peer", (id, joined) => { if (!joined && this.lobby) { this.lobby.players = this.lobby.players.filter((p) => p.id !== id); this.pushLobby(); this.render(); } });
     net.on("msg", (from, m) => {
       if (m.t === "hello" && this.lobby) {
@@ -158,18 +180,19 @@ export class Menu {
       }
     });
   }
-  pushLobby() { const L = this.lobby; if (!L || !L.net) return; L.net.send({ t: "lobby", players: L.players, map: L.mapName }); }
-  async join() {
-    const code = cleanCode(this.$("#rv-jcode") ? this.$("#rv-jcode").value : ""); if (code.length !== 6) { const m = this.$("#rv-jmsg"); if (m) m.textContent = t("mBadCode"); return; }
-    this.lobby = { wait: t("mConn"), players: [] }; this.render();
+  pushLobby() { const L = this.lobby; if (!L || !L.net) return; L.net.send({ t: "lobby", players: L.players, map: L.mapName, v: RIV.VERSION }); }
+  async join(c0) {
+    const code = cleanCode(c0 || (this.$("#rv-jcode") ? this.$("#rv-jcode").value : "")); if (code.length !== 6) { const m = this.$("#rv-jmsg"); if (m) m.textContent = t("mBadCode"); return; }
+    const W = this.lobby = { wait: t("mConn"), players: [], code: code }; this.render(); const fehler = (k) => { if (this.lobby !== W) return; if (W.net) W.net.close(); W.wait = t("mJoin") + " · " + code; W.err = k; this.render(); };
     let net = null;
-    try { net = await NetSession.join(code, this.S.name); } catch (err) { this.lobby = { wait: t("mConn"), err: t("mErrSig"), players: [] }; this.render(); return; }
-    this.lobby.net = net;
-    net.on("status", (k) => { if (!this.lobby || this.lobby.net !== net || !this.lobby.wait) return; if (k === "noHost" || k === "joinTimeout") { this.lobby.err = t("mErrJoin"); this.render(); } });
-    net.on("peer", (id, joined) => { if (!this.lobby || this.lobby.net !== net) return; if (joined && id === net.hostId) { net.send({ t: "hello", name: this.S.name, v: RIV.VERSION }); this.lobby.wait = null; this.render(); } else if (!joined && id === net.hostId) { this.lobby = { wait: t("mConn"), err: t("mErrJoin"), players: [] }; this.render(); } });
+    try { net = await NetSession.join(code, this.S.name); } catch (err) { fehler(t("mErrSig")); return; }
+    if (this.lobby !== W) { net.close(); return; } this.lobby.net = net;
+    net.on("status", (k) => { if (!this.lobby || this.lobby.net !== net || !this.lobby.wait) return; if (k === "noHost") fehler(t("mErrCode")); else if (k === "blockiert") fehler(t("mErrBlock")); else if (!W.err) { W.wait = t(k === "gefunden" ? "mStep2" : "mStep1"); this.render(); } });
+    net.on("peer", (id, joined) => { if (!this.lobby || this.lobby.net !== net) return; if (joined && id === net.hostId) { net.send({ t: "hello", name: this.S.name, v: RIV.VERSION }); this.lobby.wait = null; this.render(); } else if (!joined && id === net.hostId) fehler(t("mErrJoin")); });
     net.on("progress", (k) => { if (this.lobby) { this.lobby.prog = k; this.render(); } });
     net.on("msg", (from, m) => {
       if (!this.lobby || this.lobby.net !== net) return;
+      if (m.t === "lobby" && (m.v || "?") !== RIV.VERSION) { fehler(t("mErrVer").replace("{a}", RIV.VERSION).replace("{b}", m.v || "?")); return; }
       if (m.t === "lobby") { this.lobby.players = m.players; this.lobby.mapName = m.map; this.render(); }
       else if (m.t === "start") this.app.startOnline(net, m);
     });

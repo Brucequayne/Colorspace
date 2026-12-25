@@ -95,6 +95,7 @@ const CSS = `
 .rv-code{font:800 22px ui-monospace,monospace!important;letter-spacing:.25em;text-transform:uppercase}
 .rv-bigcode{flex:1;font:800 40px ui-monospace,monospace;letter-spacing:.2em;color:#fff;background:#141518;border:1px solid ${ACC};padding:6px 14px;user-select:text}
 .rv-plist{list-style:none;margin:8px 0;padding:0}.rv-plist li{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #1F2124;font-weight:600}.rv-plist i{width:12px;height:12px;display:inline-block}.rv-plist em{color:${ACC};font-size:11px}
+.rv-card .rv-row button{margin:6px 6px 0 0}.rv-test{list-style:none;margin:10px 0;padding:0}.rv-test li{display:flex;justify-content:space-between;gap:14px;padding:7px 0;border-bottom:1px solid #2A2C30}.rv-test b{color:#8A8E96;text-align:right}.rv-test small{font-weight:500;color:#8A8E96}.rv-test .rv-tok b{color:#7FC08A}.rv-test .rv-tnein b{color:#ED6A5E}.rv-test .rv-tlauf b{color:#E8A04A}.rv-terg{font-weight:700}
 .rv-link{background:none!important;border:0!important;color:#A9ACB2!important;padding:8px 0!important;text-align:left}
 .rv-wsel{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px}
 .rv-stat{display:grid;grid-template-columns:100px 1fr 34px;align-items:center;gap:8px;margin:3px 0}.rv-stat span{color:#C6C5B9;font-weight:600}.rv-stat div{height:8px;background:#1B1C1F}.rv-stat i{display:block;height:100%;background:${ACC}}.rv-stat b{text-align:right}
