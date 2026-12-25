@@ -72,6 +72,7 @@
     "hangar.js", "figur.js", "zufuss.js",   // Spieler-Hangars, Spielfigur, Aussteigen und Laufen (seit v0.43)
     "karriere.js", "karriereflug.js", "laptop.js", "gruenden.js",   // Karriere: Regeln und Spielstand, Aufträge im Flug, Laptop, Neue Karriere (seit v0.43)
     "editor.js",      // Map-Editor
+    "ladebild.js", "flugbild.js",   // Ladebildschirm, Seitenansicht der Flugzeuge (seit v0.46)
     "menu.js",        // Hauptmenü
     "main.js"         // Hülle: Start, Zustände, Schleife, Gestaltung
   ];
@@ -94,7 +95,7 @@
   window.EuroFly = {
     mount: function (el, lang) {
       host = el; var my = ++token;
-      el.innerHTML = '<div style="position:fixed;inset:0;z-index:30;background:#111214"></div>';
+      el.innerHTML = '<div style="position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;justify-content:flex-end;padding:0 7vw 9vh;background:linear-gradient(180deg,#141C29 0%,#263850 46%,#6E7F95 74%,#D9A48A 100%);color:#EAF0F6;font:16px system-ui,sans-serif"><h1 style="margin:0 0 6px;font:800 clamp(30px,5vw,58px)/1 system-ui,sans-serif;letter-spacing:-.02em">Euro Flight Simulator</h1><p style="margin:0 0 120px;color:#D3DEEA">' + (lang === "en" ? "Loading program …" : "Programm wird geladen …") + "</p></div>";   /* v0.46: gleiche Farben wie der Ladebildschirm (ladebild.js) */
       CS.ensure();
       import("ef/main.js").then(function (m) { mod = m; if (host === el && my === token) m.mount(el, lang, stamp); }).catch(function (e) { if (host === el) fail(el, e); });
     },

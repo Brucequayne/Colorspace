@@ -10,6 +10,7 @@
 //    echte Drehmomente am Rumpf (Trägheit aus Länge/Spannweite) – daher das Einfedern, Nicken und Wanken beim Rollen und Aufsetzen.
 //    Reifen haften quer, Bremsen mit Anti-Skid (nie über den Grip), Bugradlenkung je nach Tempo.
 // Koordinaten: Körper x = links, y = oben, z = vorne (wie im Modell). Drehraten w im Körper-System.
+import { laden } from "ef/ladebild.js"; import { flugzeugBild } from "ef/flugbild.js";   /* v0.46 */
 import * as THREE from "three";
 import { t, addTexts, L2, clamp, lerp, el, PR, DEG, store, KEYS } from "ef/core.js";
 import { gewichtHtml, UEBER_MAX } from "ef/gewichtui.js";   // Gewichts-Übersicht (seit v0.14)
@@ -424,7 +425,7 @@ export class Flight {
   /* Neustart an einem anderen Flughafen (v0.37): Flug anhalten, wählen, dort neu beginnen */
   andererStart() {
     if (this.sw && !this.sw.weg) return; const war = this.paused; this.pause(true); const pp = this.root.querySelector(".ef-fpause"); pp.hidden = true; if (this.look) this.look.drag = null;
-    this.sw = new StartWahl(this.app, { fertig: () => { this.platzH = null; if (this.fuss.an) this.fuss.rein(); this.pause(false); this.reset(); const s = this.startPlatz(); if (s.name) this.toast("✈ " + s.name); }, abbruch: () => { this.pause(war); } });
+    this.sw = new StartWahl(this.app, { fertig: () => { const s0 = gewaehlterStart(this.world, this.app.settings.efStart); laden(this.app, { titel: s0 ? s0.name : "", text: this.d.name, bild: flugzeugBild(this.d), max: 10000, kuer: 3500, machen: () => { this.platzH = null; if (this.fuss.an) this.fuss.rein(); this.pause(false); this.reset(); } }).then(() => { if (s0 && s0.name && this.app.mode === this) this.toast("✈ " + s0.name); }); }, abbruch: () => { this.pause(war); } });
   }
   pause(on) { this.paused = on; if (on && this.Z) this.Z.stumm(); if (this.js) this.js.set(0, !on && this.sndAn, {}); this.root.querySelector(".ef-fpause").hidden = !on; }
   // ---------- Oberfläche: Hebel und HUD ----------
@@ -457,7 +458,7 @@ export class Flight {
       if (a === "replay") { this.replayStart(); return; }
       if (a === "anders") { this.andererStart(); return; }
       if (a === "halle") { this.pause(false); inHalle(this, "nah"); return; } if (a === "kweiter") { if (this.karriere) this.karriere.abrechnen(); return; }
-      if (a === "go") this.pause(false); else if (a === "restart") { this.pause(false); this.neuStart(); } else if (a === "planes") this.app.go("planes"); else if (a === "editor") this.app.go("editor"); else if (a === "menu") this.app.go("menu");
+      if (a === "go") this.pause(false); else if (a === "restart") { this.pause(false); this.neuStart(); } else if (a === "planes") this.app.go("planes"); else if (a === "editor") this.app.go("editor"); else if (a === "menu") this.app.menue();
     });
     {   /* Lautstärke (v0.25.5) */
       const vs = r.querySelector("[data-vol]"), vb = r.querySelector('[data-fp="vol"]'), ve = r.querySelector(".ef-volsl em"), S0 = this.app.settings;

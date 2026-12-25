@@ -6,9 +6,11 @@ import { t, addTexts, L2, el, esc, fmt, clamp, store, KEYS, PR, DEG } from "ef/c
 import { analyse, dir8 } from "ef/airport.js";
 import { LAYER_COL } from "ef/terrain.js";
 import { WIND_DEF } from "ef/wind.js";
+import { loadPlanes, savePlanes, startStrecke, KEROSIN, PAX_KG } from "ef/flugzeug.js"; import { fluegelFlaeche, anzahlTriebwerke } from "ef/planemesh.js"; import { flugzeugBild } from "ef/flugbild.js";   /* v0.46: Flugzeugwahl */
 
 addTexts({
   swTitle: L2("Wo möchtest du starten?", "Where do you want to start?"), swSub: L2("Flughafen auf der Karte oder in der Liste wählen, dann die Startrichtung.", "Pick an airport on the map or in the list, then the take-off direction."),
+  swTitleF: L2("Freier Flug", "Free flight"), swSubF: L2("Flugzeug, Flughafen und Startrichtung wählen.", "Choose aircraft, airport and take-off direction."), swSitz: L2("{n} Sitze", "{n} seats"), swFr: L2("{n} t Fracht", "{n} t cargo"), swStr: L2("Start ab {l} m", "Take-off from {l} m"), swKurz: L2("zu kurz für {n}", "too short for {n}"),
   swGo: L2("Hier starten", "Start here"), swBack: L2("Abbrechen", "Cancel"), swNone: L2("Auf dieser Karte gibt es noch keinen Flughafen mit Piste. Du startest auf der längsten Straße.", "This map has no airport with a runway yet. You start on the longest road."),
   swRwy: L2("Piste {n}", "Runway {n}"), swDir: L2("Start nach {d}", "Take-off to the {d}"), swHead: L2("Gegenwind {v}", "Headwind {v}"), swTail: L2("Rückenwind {v}", "Tailwind {v}"), swCross: L2("Seitenwind {v}", "Crosswind {v}"), swCalm: L2("kaum Wind", "little wind"), swBest: L2("Empfohlen", "Recommended"),
   swKind_intl: L2("International", "International"), swKind_reg: L2("Regional", "Regional"), swKind_field: L2("Flugplatz", "Airfield"), swLong: L2("Längste Bahn {l} m", "Longest runway {l} m")
@@ -24,16 +26,25 @@ export function gewaehlterStart(world, W) {
 const windAuf = (e, w) => { if (!w || w.on === false || !(w.spd > 0)) return { kopf: 0, quer: 0 }; const a = (w.dir - e.hdg) * DEG; return { kopf: w.spd * Math.cos(a), quer: w.spd * Math.sin(a) }; };
 
 export class StartWahl {
-  /* o: { fertig(wahl), abbruch() } */
+  /* o: { fertig(wahl), abbruch(), flugzeuge: true = auch das Flugzeug wählen (v0.46) } */
   constructor(app, o) {
     this.app = app; this.o = o; this.world = app.world; this.F = flughaefen(app.world); this.wind = Object.assign({}, WIND_DEF, app.settings.efWind || {});
     const W = app.settings.efStart; this.ap = 0; this.r = 0; this.e = 0;
     if (W && this.F.length) { const i = this.F.findIndex((f) => f.ap.id === W.ap); if (i >= 0) { this.ap = i; this.r = clamp(W.r | 0, 0, this.F[i].rwys.length - 1); this.e = W.e ? 1 : 0; } } else if (this.F.length) { let b = -1; this.F.forEach((f, i) => { const l = Math.max.apply(null, f.rwys.map((q) => q.len)); if (l > b) { b = l; this.ap = i; } }); this.beste(); }
-    this.root = el("div", "ef-start", '<div class="ef-stbox"><header><div><h2>' + t("swTitle") + "</h2><p>" + t("swSub") + '</p></div><button data-sw="x" class="ef-stx" title="' + t("swBack") + '">✕</button></header><div class="ef-stgrid"><canvas class="ef-stmap" width="520" height="520"></canvas><div class="ef-stside"></div></div></div>');
-    app.ui.appendChild(this.root); this.cv = this.root.querySelector("canvas"); this.cx = this.cv.getContext("2d"); this.grenzen(); this.grundbild(); this.seite(); this.karte();
+    if (o.flugzeuge) { this.C = loadPlanes(); this.fz = this.C.cur; }
+    this.root = el("div", "ef-start", '<div class="ef-stbox' + (this.C ? " ef-stmitf" : "") + '"><header><div><h2>' + t(this.C ? "swTitleF" : "swTitle") + "</h2><p>" + t(this.C ? "swSubF" : "swSub") + '</p></div><button data-sw="x" class="ef-stx" title="' + t("swBack") + '">✕</button></header>' + (this.C ? '<div class="ef-stflz"></div>' : "") + '<div class="ef-stgrid"><canvas class="ef-stmap" width="520" height="520"></canvas><div class="ef-stside"></div></div></div>');
+    app.ui.appendChild(this.root); this.cv = this.root.querySelector("canvas"); this.cx = this.cv.getContext("2d"); this.grenzen(); this.grundbild(); this.flotte(); this.seite(); this.karte();
     this.root.addEventListener("click", (e) => { e.stopPropagation(); this.klick(e); }); this.cv.addEventListener("pointermove", (e) => { const i = this.treffer(e); this.cv.style.cursor = i >= 0 ? "pointer" : "default"; if (i !== this.hov) { this.hov = i; this.karte(); } });
     this.onKey = (e) => { if (e.code === "Escape") { e.stopImmediatePropagation(); e.preventDefault(); this.zu(true); } else if (e.code === "Enter") { e.stopImmediatePropagation(); e.preventDefault(); this.los(); } else if (!/^F\d|Tab$/.test(e.code)) e.stopImmediatePropagation(); }; window.addEventListener("keydown", this.onKey, true);
   }
+  /* Flugzeuge aus der Liste des Flugzeug-Erstellers, mit Seitenansicht. Startstrecke: voll besetzt, Tank wie beim Start */
+  flotte() {
+    if (!this.C) return; const nf = (v) => Math.round(v).toLocaleString(PR.lang === "en" ? "en" : "de"), E = this.root.querySelector(".ef-stflz");
+    E.innerHTML = this.C.list.map((d, i) => { const s = this.strecke(i), l = d.seats > 0 ? fmt(t("swSitz"), { n: nf(d.seats) }) : fmt(t("swFr"), { n: nf((d.maxPayload || 0) / 1000) }); return '<button data-swf="' + i + '" aria-pressed="' + (i === this.fz) + '"><img alt="" src="' + flugzeugBild(d, 300, 84) + '"><b>' + esc(d.name || "?") + "</b><small>" + l + (isFinite(s) ? " · " + fmt(t("swStr"), { l: nf(Math.ceil(s / 50) * 50) }) : "") + "</small></button>"; }).join("");
+    const a = E.querySelector('[aria-pressed="true"]'); if (a) E.scrollLeft = a.offsetLeft - E.clientWidth / 2 + a.offsetWidth / 2;
+    E.addEventListener("wheel", (e) => { if (!e.deltaY || E.scrollWidth <= E.clientWidth) return; E.scrollLeft += e.deltaY; e.preventDefault(); }, { passive: false });
+  }
+  strecke(i) { const S = this.sL || (this.sL = []); if (S[i] == null) { const d = this.C.list[i]; let s = Infinity; try { s = startStrecke(d, Math.max(1, anzahlTriebwerke(d.mdl)), fluegelFlaeche(d.mdl), Math.min(d.mtow || 1e9, d.mass + Math.min(85, d.seats || 0) * PAX_KG + (d.cargo || 0) + d.tank * (d.fuelStart == null ? 50 : d.fuelStart) / 100 * KEROSIN)); } catch (e) {} S[i] = s; } return S[i]; }
   beste() { const f = this.F[this.ap]; if (!f) return; let b = -1e9; f.rwys.forEach((r, i) => r.ends.forEach((e, k) => { const s = Math.min(8, windAuf(e, this.wind).kopf) * 40 + r.len; if (s > b + 1e-6) { b = s; this.r = i; this.e = k; } })); }
   grenzen() {
     const T = this.world.terrain, F = this.F; let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; F.forEach((f) => f.rwys.forEach((r) => r.ends.forEach((e) => { x0 = Math.min(x0, e.T.x); x1 = Math.max(x1, e.T.x); z0 = Math.min(z0, e.T.z); z1 = Math.max(z1, e.T.z); })));
@@ -68,14 +79,15 @@ export class StartWahl {
     const S = this.root.querySelector(".ef-stside"), nf = (v) => Math.round(v).toLocaleString(PR.lang === "en" ? "en" : "de"); if (!this.F.length) { S.innerHTML = '<p class="ef-stleer">' + t("swNone") + '</p><button class="ef-pri ef-stgo" data-sw="go">✈ ' + t("swGo") + "</button>"; return; }
     let h = '<div class="ef-stliste">' + this.F.map((f, i) => '<button data-swap="' + i + '" aria-pressed="' + (i === this.ap) + '"><b>' + esc(f.ap.name) + "</b><small>" + t("swKind_" + f.ap.kind) + " · " + fmt(t("swLong"), { l: nf(Math.max.apply(null, f.rwys.map((r) => r.len))) }) + "</small></button>").join("") + "</div>";
     const f = this.F[this.ap]; let bs = -1e9, bk = ""; f.rwys.forEach((r, i) => r.ends.forEach((e, k) => { const s = Math.min(8, windAuf(e, this.wind).kopf) * 40 + r.len; if (s > bs + 1e-6) { bs = s; bk = i + "_" + k; } }));
-    h += '<div class="ef-stbahnen">' + f.rwys.map((r, i) => '<div class="ef-stbahn"><h4>' + fmt(t("swRwy"), { n: esc(r.name) }) + " <small>" + nf(r.len) + " m × " + nf(r.w) + ' m</small></h4><div class="ef-stend">' + r.ends.map((e, k) => { const w = windAuf(e, this.wind), kv = Math.abs(w.kopf) >= 2 ? '<i class="' + (w.kopf >= 0 ? "ef-gut" : "ef-schl") + '">' + fmt(t(w.kopf >= 0 ? "swHead" : "swTail"), { v: nf(Math.abs(w.kopf)) + " km/h" }) + "</i>" : ""; const qv = Math.abs(w.quer) >= 4 ? "<i>" + fmt(t("swCross"), { v: nf(Math.abs(w.quer)) + " km/h" }) + "</i>" : ""; return '<button data-swrw="' + i + "_" + k + '" aria-pressed="' + (i === this.r && k === this.e) + '"><b>' + esc(e.name) + "</b><span>" + fmt(t("swDir"), { d: dir8(e.hdg, PR.lang) }) + (bk === i + "_" + k ? ' <em>' + t("swBest") + "</em>" : "") + "</span><small>" + (kv + qv || "<i>" + t("swCalm") + "</i>") + "</small></button>"; }).join("") + "</div></div>").join("") + "</div>";
+    h += '<div class="ef-stbahnen">' + f.rwys.map((r, i) => '<div class="ef-stbahn"><h4>' + fmt(t("swRwy"), { n: esc(r.name) }) + " <small>" + nf(r.len) + " m × " + nf(r.w) + " m" + (this.C && r.len < this.strecke(this.fz) ? ' <em class="ef-schl">' + fmt(t("swKurz"), { n: esc(this.C.list[this.fz].name) }) + "</em>" : "") + '</small></h4><div class="ef-stend">' + r.ends.map((e, k) => { const w = windAuf(e, this.wind), kv = Math.abs(w.kopf) >= 2 ? '<i class="' + (w.kopf >= 0 ? "ef-gut" : "ef-schl") + '">' + fmt(t(w.kopf >= 0 ? "swHead" : "swTail"), { v: nf(Math.abs(w.kopf)) + " km/h" }) + "</i>" : ""; const qv = Math.abs(w.quer) >= 4 ? "<i>" + fmt(t("swCross"), { v: nf(Math.abs(w.quer)) + " km/h" }) + "</i>" : ""; return '<button data-swrw="' + i + "_" + k + '" aria-pressed="' + (i === this.r && k === this.e) + '"><b>' + esc(e.name) + "</b><span>" + fmt(t("swDir"), { d: dir8(e.hdg, PR.lang) }) + (bk === i + "_" + k ? ' <em>' + t("swBest") + "</em>" : "") + "</span><small>" + (kv + qv || "<i>" + t("swCalm") + "</i>") + "</small></button>"; }).join("") + "</div></div>").join("") + "</div>";
     S.innerHTML = h + '<button class="ef-pri ef-stgo" data-sw="go">✈ ' + t("swGo") + "</button>";
   }
   klick(e) {
     if (e.target === this.cv) { const i = this.treffer(e); if (i >= 0 && i !== this.ap) { this.ap = i; this.beste(); this.seite(); this.karte(); } return; }
+    const fz = e.target.closest("[data-swf]"); if (fz) { this.fz = +fz.getAttribute("data-swf"); this.root.querySelectorAll("[data-swf]").forEach((q) => q.setAttribute("aria-pressed", String(q === fz))); this.seite(); return; }
     const a = e.target.closest("[data-swap]"), r = e.target.closest("[data-swrw]"), b = e.target.closest("[data-sw]");
     if (a) { this.ap = +a.getAttribute("data-swap"); this.beste(); this.seite(); this.karte(); } else if (r) { const q = r.getAttribute("data-swrw").split("_"); this.r = +q[0]; this.e = +q[1]; this.seite(); this.karte(); } else if (b) { if (b.getAttribute("data-sw") === "go") this.los(); else this.zu(true); }
   }
-  los() { const f = this.F[this.ap], S = this.app.settings, W = f ? { ap: f.ap.id, r: this.r, e: this.e } : null; if (W) { S.efStart = W; store.set(KEYS.settings, S); } this.zu(false); this.o.fertig && this.o.fertig(W); }
+  los() { const f = this.F[this.ap], S = this.app.settings, W = f ? { ap: f.ap.id, r: this.r, e: this.e } : null; if (W) { S.efStart = W; store.set(KEYS.settings, S); } if (this.C && this.fz !== this.C.cur) { this.C.cur = this.fz; savePlanes(this.C); } this.zu(false); this.o.fertig && this.o.fertig(W); }
   zu(ab) { window.removeEventListener("keydown", this.onKey, true); this.root.remove(); this.weg = true; if (ab && this.o.abbruch) this.o.abbruch(); }
 }

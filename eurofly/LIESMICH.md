@@ -584,3 +584,10 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **Markt**: `MARKT` entsteht aus `STD_PLANES`, Preis aus `schaetzPreis()` (oder `preis` am Eintrag).
 - **Miete** (`karriere.js`): `mieten`, `verlaengern`, `mietErstattung`, `mietEnde`, Preis `ECO.miete` × Kaufpreis je Stunde. `karriereflug.js` `mietTick`: Hinweise, Überziehen nur mit laufendem Auftrag (zählt Spielzeit), sonst Rückgabe.
 - **Flugzeugliste** (`planeeditor.js` `herkunft`): Vergleich über den Namen mit `STD_PLANES`, `*` = gegenüber dem Spiel geändert.
+
+## v0.46 · Ladebildschirme, Luftaufnahme im Menü, Flugzeugwahl
+- `ladebild.js`: `laden(app, { titel, text, bild, machen, max, kuer, nurWeit })`. Zeigt den Ladebildschirm, ruft `machen()` auf und arbeitet dann an der neuen Kameraposition die Warteschlangen ab (Gelände, Modelle, Wald, Pflanzendecke). Danach Shader übersetzen (`renderer.compile`), vier Bilder in alle Richtungen und 30 verdeckte Bilder zum Einlaufen. `max` = harte Zeitgrenze, `kuer` = Zeitgrenze für die Ferne, `nurWeit` = Ladebild nur, wenn die Kamera danach weiter weg steht. Solange `app.lade` gesetzt ist, steht das Spiel still.
+- `main.js`: `app.menue()` und `app.flug(opts)` wechseln mit Ladebildschirm, `app.go(...)` bleibt der direkte Wechsel. `app.ready` ist erst fertig, wenn das Hauptmenü geladen ist. Tests: `app.ohneLade = true`.
+- `karriereflug.js`: `karriereLaden(app, o)` für Hauptmenü und Gründung; Aktionen am Laptop bauen den Flug weiter ohne Ladebild neu auf, außer es geht an einen anderen Ort (ab 700 m).
+- `menu.js`: Werte der Luftaufnahme in `MENU` (Höhe, Uhrzeit, Radius, Tempo, Wolken). `Menu.schoen()` sucht die Stelle mit viel Land und Bergen selbst.
+- `startwahl.js`: `flugzeuge: true` zeigt die Flugzeuge mit Seitenansicht (`flugbild.js`) und Startstrecke; die Wahl gilt auch im Flugzeug-Ersteller als aktuelles Flugzeug.

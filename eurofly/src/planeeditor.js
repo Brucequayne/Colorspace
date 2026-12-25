@@ -170,10 +170,10 @@ export class PlaneEditor {
     const g = e.target.closest("summary"); if (g) { const dd = g.parentNode, i = +dd.getAttribute("data-gr"); setTimeout(() => { this.open[i] = dd.open; }, 0); return; }
     const cb = e.target.closest("[data-car]"); if (cb) { this.snd.stop(); this.C.cur = +cb.getAttribute("data-car"); savePlanes(this.C); this.bau.reset(); this.liste(); this.panel(); return; }
     const b = e.target.closest("[data-c]"); if (!b) return; const a = b.getAttribute("data-c"), C = this.C; if (a !== "undo" && a !== "redo") this.snd.stop();
-    if (a === "test") { savePlanes(C); this.app.go("flight", { planeDef: JSON.parse(JSON.stringify(this.d)), fromPlanes: true }); return; }
+    if (a === "test") { savePlanes(C); this.app.flug({ planeDef: JSON.parse(JSON.stringify(this.d)), fromPlanes: true }); return; }
     if (a === "undo" || a === "redo") { if (this.tab === "modell" || this.tab === "prefabs") { this.bau[a](); if (this.tab === "prefabs") this.panel(); } return; }
     if (a === "nurspiel") { this.nurUmschalten(); return; }
-    if (a === "map") { this.app.go("editor"); return; } if (a === "menu") { this.app.go("menu"); return; }
+    if (a === "map") { this.app.go("editor"); return; } if (a === "menu") { this.app.menue(); return; }
     if (a === "new") { const d = normPlane(PLANE_DEF); d.name = (this.app.lang === "en" ? "New aircraft " : "Neues Flugzeug ") + (C.list.length + 1); C.list.push(d); C.cur = C.list.length - 1; }
     else if (a === "dup") { const d = JSON.parse(JSON.stringify(this.d)); d.name = (d.name || "Flugzeug") + " 2"; C.list.splice(C.cur + 1, 0, d); C.cur++; }
     else if (a === "del") { if (C.list.length < 2 || !window.confirm(t("peDelQ").replace("{n}", this.d.name))) return; C.list.splice(C.cur, 1); C.cur = Math.max(0, C.cur - 1); }

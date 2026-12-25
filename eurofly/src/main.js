@@ -1,7 +1,8 @@
 // ===== main.js · Hülle des Euro Flight Simulators: Start, Zustände (Menü, Testflug, Flugzeug-Ersteller, Map-Editor), Schleife, Gestaltung (seit v0.1) =====
 // Grundgerüst aus Raycrr v0.21.2 (Engine, Welt, Map-Editor, Auto-Ersteller → Flugzeug-Ersteller). Hub, Spielfigur, Rennen und Autos sind nicht dabei.
+import { laden, ladenAbbrechen, LADE_CSS } from "ef/ladebild.js"; import { flugzeugBild } from "ef/flugbild.js"; import { gewaehlterStart } from "ef/startwahl.js"; import { aktuellesFlugzeug } from "ef/flugzeug.js";   /* v0.46 */
 import { thema } from "ef/thema.js";   /* Farben und Formen (v0.37) */
-import { PR, KEYS, store, el, storeUsage, kb } from "ef/core.js";
+import { PR, KEYS, store, el, storeUsage, kb, t } from "ef/core.js";
 import { Engine } from "ef/engine.js";
 import { World } from "ef/world.js";
 import { Input } from "ef/input.js";
@@ -824,14 +825,13 @@ let A = null;
 export function mount(host, lang, stamp) {
   if (A) unmount();
   PR.lang = lang === "en" ? "en" : "de"; PR.stamp = stamp || "";
-  if (!document.getElementById("ef-css")) { const s = document.createElement("style"); s.id = "ef-css"; s.textContent = thema(CSS) + LAP_CSS + PF_CSS; document.head.appendChild(s); }
+  if (!document.getElementById("ef-css")) { const s = document.createElement("style"); s.id = "ef-css"; s.textContent = thema(CSS) + LAP_CSS + PF_CSS + LADE_CSS; document.head.appendChild(s); }
   host.innerHTML = "";
   const root = el("div", "ef-root"); host.appendChild(root);
   const engine = new Engine(root), ui = el("div", "ef-ui"); root.appendChild(ui);
   const settings = Object.assign({ shadows: "low", scale: 1, grass: 100, shadowDist: "near", objDetail: "mid", vegDens: "high" }, store.get(KEYS.settings, {}));
   engine.quality({ shadows: settings.shadows, scale: settings.scale, shadowDist: settings.shadowDist || "near" });
   const world = new World(engine);
-  const cur = savedIsCurrent(), ok = !!(cur && world.fromJSON(cur)); if (ok) istGespeichert(world, cur);
   const app = A = { engine: engine, world: world, ui: ui, root: root, input: new Input(), settings: settings, lang: PR.lang, mode: null, modeName: "", raf: 0, last: performance.now() };
   world.veg.setDist(settings.grass); world.veg.setLod(settings.objDetail); world.veg.setQ({ high: 1, mid: 0.6, low: 0.3 }[settings.vegDens] || 1);   /* Vegetationsdichte (v0.23), Werte wie VEG_Q in vegetation.js */
   app.go = (name, opts) => {
@@ -839,33 +839,36 @@ export function mount(host, lang, stamp) {
     app.modeName = name; ui.setAttribute("data-mode", name);
     app.mode = name === "editor" ? new Editor(app) : name === "planes" ? new PlaneEditor(app) : name === "flight" ? new Flight(app, opts) : name === "gruenden" ? new Gruendung(app) : new Menu(app, opts);
   };
-  app.toast = (msg, ms) => { const tEl = el("div", "ef-toast", ""); tEl.textContent = msg; ui.appendChild(tEl); setTimeout(() => tEl.remove(), ms || 2600); };
+  app.toast = (msg, ms) => { if (app.lade) { setTimeout(() => { if (A === app) app.toast(msg, ms); }, 400); return; }   /* hinter dem Ladebildschirm sähe sie niemand: danach zeigen */
+    const tEl = el("div", "ef-toast", ""); tEl.textContent = msg; ui.appendChild(tEl); setTimeout(() => tEl.remove(), ms || 2600); };
   const onFull = () => { const u = storeUsage(3); app.toast((PR.lang === "de" ? "Speichern fehlgeschlagen: Browser-Speicher voll (" + kb(u.sum) + "). Größte Einträge: " : "Saving failed: browser storage full (" + kb(u.sum) + "). Largest entries: ") + u.top.map((q) => q[0] + " " + kb(q[1])).join(", "), 7000); };
   window.addEventListener("ef-storefull", onFull); app.onFull = onFull;
   app.lf = new Leistung(app);
-  app.onKey = (e) => { if (e.code === "KeyL" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && e.target.type !== "range")) { app.lf.schalten(); e.preventDefault(); return; } if (app.mode && app.mode.key && app.mode.key(e)) e.preventDefault(); };
+  app.onKey = (e) => { if (app.lade) { if (/^(F\d|Tab)/.test(e.code)) return; e.preventDefault(); return; } if (e.code === "KeyL" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && e.target.type !== "range")) { app.lf.schalten(); e.preventDefault(); return; } if (app.mode && app.mode.key && app.mode.key(e)) e.preventDefault(); };
   app.onResize = () => { engine.resize(); app.lf.klemmen(); };
   window.addEventListener("keydown", app.onKey); window.addEventListener("resize", app.onResize);
+  /* v0.46: Modus wechseln mit Ladebildschirm. app.go bleibt der direkte Wechsel */
+  app.menue = () => laden(app, { titel: t("laMenu"), max: 7000, kuer: 1500, machen: () => app.go("menu") });
+  app.flug = (opts) => { const o = opts || {}, s = gewaehlterStart(world, settings.efStart), d = o.planeDef || aktuellesFlugzeug(); return laden(app, { titel: s ? s.name : t("laFlug"), text: d.name || "", bild: flugzeugBild(d), max: 10000, kuer: 3500, machen: () => app.go("flight", o) }); };
   const loop = (now) => {
     app.raf = requestAnimationFrame(loop);
+    if (app.lade) { app.last = now; app.lade.tick(); return; }
     const dt = Math.min(0.05, (now - app.last) / 1000); app.last = now;
     const lf = app.lf.an ? app.lf : null; if (lf) lf.beginn(now);
     world.update(dt); if (lf) lf.teil("welt"); if (app.mode) app.mode.update(dt); if (lf) lf.teil("flug"); engine.render(); if (lf) lf.ende();
   };
-  const start = () => app.go("menu");
-  if (ok) { start(); app.ready = Promise.resolve(); }
-  else {
-    const wait = el("div", "ef-loadmap", "<b>" + (PR.lang === "en" ? "Loading main map…" : "Hauptkarte wird geladen …") + "</b>"); ui.appendChild(wait);
-    app.ready = new Promise((r) => setTimeout(r, 30)).then(() => nachlesen()).then(() => {
-      const c = savedIsCurrent(); if (c && world.fromJSON(c)) { istGespeichert(world, c); return true; }   /* Spiel ohne Neuladen der Seite wieder geöffnet (v0.39) */
-      return loadStandard(world, PR.stamp).then(() => false);
-    }).then((da) => { if (A !== app) return; if (!da && !status.kaputt) autosave(world, "start"); wait.remove(); start(); if (status.kaputt) app.toast(PR.lang === "en" ? "The saved map could not be read. The main map was loaded; the saved data stays untouched until you edit." : "Die gespeicherte Map konnte nicht gelesen werden. Die Hauptkarte wurde geladen, der alte Stand bleibt liegen, bis du etwas änderst.", 9000); });
-  }
+  /* v0.46: ein Ladebildschirm für den ganzen Start: Map lesen (Browser-Speicher oder Hauptkarte), Hauptmenü aufbauen, Welt darunter fertig laden */
+  let da = false;
+  app.ready = laden(app, { text: t("laStart"), max: 15000, kuer: 7000, machen: async () => {
+    let c = savedIsCurrent(); if (!c) { await nachlesen(); if (A !== app) return; c = savedIsCurrent(); }   /* nachlesen: Spiel ohne Neuladen der Seite wieder geöffnet (v0.39) */
+    if (c && world.fromJSON(c)) { istGespeichert(world, c); da = true; } else { await loadStandard(world, PR.stamp); if (A !== app) return; if (!status.kaputt) autosave(world, "start"); }
+    app.go("menu");
+  } }).then(() => { if (A === app && !da && status.kaputt) app.toast(PR.lang === "en" ? "The saved map could not be read. The main map was loaded; the saved data stays untouched until you edit." : "Die gespeicherte Map konnte nicht gelesen werden. Die Hauptkarte wurde geladen, der alte Stand bleibt liegen, bis du etwas änderst.", 9000); });
   app.raf = requestAnimationFrame(loop);
   window.EFDBG = app;
 }
 export function unmount() {
-  if (!A) return;
+  if (!A) return; ladenAbbrechen(A);
   cancelAnimationFrame(A.raf); if (A.onFull) window.removeEventListener("ef-storefull", A.onFull); window.removeEventListener("keydown", A.onKey); window.removeEventListener("resize", A.onResize);
   if (A.modeName === "editor") autosave(A.world, true);
   if (A.mode) A.mode.dispose(); A.input.dispose(); A.engine.dispose(); A.root.remove(); A = null; window.EFDBG = null;

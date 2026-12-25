@@ -157,7 +157,7 @@ export class Laptop {
       case "mietende": { const q = K.mietFlz(), war = !!q && q === f; if (war) KF.merken(); if (K.mietEnde(q) == null) return; if (war) { KF.weg = true; KF.neuStart(this.tablet ? { halle: true } : { sitz: true, tab: "markt" }); } else this.zeichnen(); return; }
       case "heim": KF.merken(); KF.neuStart({ halle: true }); return;
       case "tanken": { if (!KF.parkt()) return; KF.stand(); K.tanken(f, this.liter); KF.sprit(); this.liter = null; this.zeichnen(); return; }
-      case "reset": KF.weg = true; K.loeschen(); KF.fl.app.go("menu"); return; default:
+      case "reset": KF.weg = true; K.loeschen(); KF.fl.app.menue(); return; default:
     }
   }
 }

@@ -1,6 +1,7 @@
 // ===== karriereflug.js · Karriere im laufenden Flug (seit v0.43) =====
 // Verbindet flight.js mit den Regeln aus karriere.js: Startplatz und Zustand des eigenen Flugzeugs, Aufträge (parken, laden, fliegen, abliefern),
 // Bewertung der Passagiere, Flugstunden, Kontostand oben rechts, Auftragskarte unten links, Absturz-Abrechnung, laufendes Speichern.
+import { laden } from "ef/ladebild.js"; import { flugzeugBild } from "ef/flugbild.js";   /* v0.46 */
 import * as THREE from "three";
 import { t, addTexts, L2, tl, fmt, clamp, el, esc, DEG } from "ef/core.js";
 import { airportAt } from "ef/airport.js";
@@ -12,16 +13,21 @@ addTexts({
   kfAuf: L2("📋 Aufträge", "📋 Contracts"), kfNone: L2("Kein Auftrag. I öffnet die Auftragsliste.", "No contract. Press I for the list."),
   kfPax: L2("{n} Passagiere", "{n} passengers"), kfT: L2("{n} t Fracht", "{n} t cargo"), kfToA: L2("Zu {a} fliegen und auf einem Parkplatz parken ({d} km)", "Fly to {a} and park on a stand ({d} km)"), kfToB: L2("Zu {b} fliegen und auf einem Parkplatz parken ({d} km)", "Fly to {b} and park on a stand ({d} km)"),
   kfTaxi: L2("Du bist an {a}. Roll auf einen freien Parkplatz (oder vor einen Hangar) und zieh die Parkbremse (P).", "You are at {a}. Taxi to a stand (or in front of a hangar) and set the parking brake (P)."), kfBrake: L2("Parkbremse ziehen (P) und Schub auf Leerlauf.", "Set the parking brake (P) and idle the thrust."),
-  kfLoadP: L2("Einsteigen lassen", "Start boarding"), kfLoadF: L2("Fracht laden", "Load cargo"), kfUnP: L2("Aussteigen lassen", "Let passengers off"), kfUnF: L2("Fracht entladen", "Unload cargo"),
+  kfLaH: L2("Dein Hangar in {a}", "Your hangar at {a}"), kfLaW: L2("Weiter, wo dein Flugzeug steht", "Continue where your aircraft is parked"), kfLaL: L2("Weiter im Flug", "Continue in flight"), kfLoadP: L2("Einsteigen lassen", "Start boarding"), kfLoadF: L2("Fracht laden", "Load cargo"), kfUnP: L2("Aussteigen lassen", "Let passengers off"), kfUnF: L2("Fracht entladen", "Unload cargo"),
   kfIngP: L2("Einsteigen … {n} von {m}", "Boarding … {n} of {m}"), kfIngF: L2("Laden … {n} von {m} t", "Loading … {n} of {m} t"), kfOutP: L2("Aussteigen … noch {n}", "Disembarking … {n} left"), kfOutF: L2("Entladen … noch {n} t", "Unloading … {n} t left"),
   kfBei: L2("Beiladung (Kleinfracht im Laderaum)", "Belly cargo (extra freight in the hold)"), kfBeiV: L2("{v} von {m} kg · +{e}", "{v} of {m} kg · +{e}"), kfBeiNo: L2("Hier gibt es gerade keine Beiladung oder kein Platz mehr.", "No belly cargo available here right now, or no space left."),
   kfRat: L2("Passagiere", "Passengers"), kfRatF: L2("Ladung", "Cargo"), kfRuhe0: L2("fühlen sich wohl", "feel comfortable"), kfRuhe1: L2("werden unruhig", "are getting uneasy"), kfRuhe2: L2("haben Angst", "are scared"), kfRF0: L2("liegt fest", "secure"), kfRF1: L2("verrutscht", "shifting"),
   kfDone: L2("Auftrag erledigt: {e}", "Contract complete: {e}"), kfDone2: L2("Bewertung {r} % · Reputation {p}", "Rating {r} % · reputation {p}"), kfMieteAb: L2("Miete abgezogen", "rental fee deducted"),
   kfHub: L2("Nur an deinem HUB", "Only at your HUB"), kfEnd: L2("Weiter in deinen Hangar", "Continue to your hangar"), kfEndS: L2("Abrechnung in {s} s …", "Settlement in {s} s …"), kfWrong: L2("Die Karriere passt nicht zu dieser Map: An deinem HUB steht kein Hangar. Wähle in der Karriere einen neuen HUB.", "The career doesn't match this map: there is no hangar at your HUB. Choose a new HUB in the career menu."),
-  kfStufe: L2("An deinem HUB geht seit v0.44 höchstens „{n}“. Dein Hangar wurde angepasst, {e} kommen zurück.", "Since v0.44 your HUB allows “{n}” at most. Your hangar was adjusted, {e} refunded."), kfMAus: L2("Die Mietzeit für {n} ist abgelaufen. Das Flugzeug wurde zurückgegeben.", "The rental time for {n} is over. The aircraft was returned."), kfMBald: L2("Mietzeit: noch {m} min. Verlängern geht im Laptop (Markt) oder mit I.", "Rental time: {m} min left. Extend it on the laptop (market) or with I."), kfMUe: L2("Mietzeit abgelaufen. Bis zum Abliefern läuft die Miete zum gleichen Preis weiter.", "Rental time is over. Until you deliver, the rent continues at the same rate."), kfMR: L2("Miete {z}", "Rental {z}"), kfSaved: L2("Gespeichert", "Saved"), kfRep: L2("Reputation", "Reputation"), kfCheck: L2("{c}-CHECK FÄLLIG", "{c} CHECK DUE")
+  kfStufe: L2("An deinem HUB geht seit v0.44 höchstens „{n}“. Dein Hangar wurde angepasst, {e} kommen zurück.", "Since v0.44 your HUB allows “{n}” at most. Your hangar was adjusted, {e} refunded."), kfMAus: L2("Die Mietzeit für {n} ist abgelaufen. Das Flugzeug wurde zurückgegeben.", "The rental time for {n} is over. The aircraft was returned."), kfMBald: L2("Mietzeit: noch {m} min. Verlängern geht im Laptop (Markt) oder mit I.", "Rental time: {m} min left. Extend it on the laptop (market) or with I."), kfMUe: L2("Mietzeit abgelaufen. Bis zum Abliefern läuft die Miete zum gleichen Preis weiter.", "Rental time is over. Until you deliver, the rent continues at the same rate."), kfMR: L2("Miete {z}", "Rental {z}"), kfLade: L2("Zurück zum HUB …", "Back to the HUB …"), kfSaved: L2("Gespeichert", "Saved"), kfRep: L2("Reputation", "Reputation"), kfCheck: L2("{c}-CHECK FÄLLIG", "{c} CHECK DUE")
 });
 
 const LADE_MIN = 7;
+/* v0.46: Karriere mit Ladebildschirm betreten (Hauptmenü, Gründung). Wo es weitergeht, steht im Text */
+export function karriereLaden(app, o) {
+  const S = K.karriere(), f = S && K.aktiv(), hub = S ? K.apName(app.world, S.hub) : "", weg = f && f.ort && f.ort.w === "lage" && !(o && o.halle);
+  return laden(app, { titel: S ? S.firma : "", text: weg ? t(f.ort.luft ? "kfLaL" : "kfLaW") : fmt(t("kfLaH"), { a: hub }), bild: f ? flugzeugBild(K.typ(f.typ).d) : null, max: 15000, kuer: 6000, machen: () => karriereStart(app, o || {}) });
+}
 /* Karriere betreten: Flugzeug, Platz und Figur nach Spielstand. o = { sitz: am Laptop, tab: Reiter, rein: gleich ins Flugzeug } */
 export function karriereStart(app, o) {
   const S = K.karriere(), W = app.world; if (!S) return false; if (!K.halleAn(W, S.hub)) { app.toast(t("kfWrong"), 7000); return false; }
@@ -67,7 +73,7 @@ export class KarriereFlug {
   /* Tablet im Flugzeug (Taste I): Aufträge, Kerosin, Flugzeug */
   tablet() { if (this.tb) { this.tb.dispose(); return; } if (this.fl.fuss.lap || this.fl.crashed) return; this.tb = new Laptop(this, { ort: "tablet", zu: () => { this.tb = null; } }); this.fl.blockiert = this.fl.fuss.an; }
   gewechselt() { this.uiT = 0; }
-  neuStart(o) { this.merken(); karriereStart(this.fl.app, o); }
+  neuStart(o) { this.merken(); const app = this.fl.app; laden(app, { nurWeit: 700, titel: this.S.firma, text: t("kfLade"), machen: () => karriereStart(app, o) }); }   /* v0.46: Ladebild nur, wenn es an einen anderen Ort geht */
 
   // ---------- Speichern ----------
   merken(ohneStore) {

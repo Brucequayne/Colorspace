@@ -5,7 +5,7 @@ import { t, addTexts, L2, tl, el, esc, fmt, clamp } from "ef/core.js";
 import { figure, figurWeg, LOOK } from "ef/figur.js";
 import { halleVon, welt, HG, HG_LISTE, HG_MAX } from "ef/hangar.js";
 import * as K from "ef/karriere.js";
-import { karriereStart } from "ef/karriereflug.js";
+import { karriereLaden } from "ef/karriereflug.js";
 
 addTexts({
   grT: L2("Neue Karriere", "New career"), grS: L2("Du startest mit {e}, einem kleinen Hangar und Reputation 50. Dein erstes Flugzeug mietest du stundenweise im Markt am Laptop.", "You start with {e}, a small hangar and reputation 50. You rent your first aircraft by the hour on the laptop (market)."), grName: L2("Dein Name", "Your name"), grAir: L2("Name deiner Airline", "Name of your airline"), grHub: L2("HUB (Heimatflughafen)", "HUB (home airport)"),
@@ -32,12 +32,12 @@ export class Gruendung {
   buehne() { const o = this.hub ? K.halleAn(this.W, this.hub) : null; if (o) { const e = o.e, h = halleVon(e), w = welt(e, 0, 9), a = (e.a || 0) * Math.PI / 180; this.out = { x: Math.sin(a), z: Math.cos(a) }; this.at = new THREE.Vector3(w.x, this.W.ground(w.x, w.z, {}).h, w.z); void h; } else { const f = (this.W.apInfo || [])[0], x = f ? f.cx : 0, z = f ? f.cz : 0; this.out = { x: 0, z: 1 }; this.at = new THREE.Vector3(x, this.W.ground(x, z, {}).h, z); } this.f.group.position.copy(this.at); this.yaw = Math.atan2(this.out.x, this.out.z) - 0.35; this.snap = true; }
   klick(e) {
     const c = e.target.closest("[data-c]"); if (c) { this.c[c.getAttribute("data-c")] = c.getAttribute("data-v"); this.fig(); this.marke(); return; } const h = e.target.closest("[data-hub]"); if (h) { this.hub = h.getAttribute("data-hub"); this.marke(); this.buehne(); return; }
-    const g = e.target.closest("[data-g]"); if (!g) return; const a = g.getAttribute("data-g"); if (a === "ab") { this.app.go("menu"); return; } if (a === "ed") { this.app.go("editor"); if (this.app.mode.setTool) this.app.mode.setTool("spieler"); return; }
-    if (this.um) { const S = this.um; S.hub = this.hub; S.auftrag = null; S.boerse = null; S.flz = S.flz.filter((f) => !f.miete); S.flz.forEach((f) => { f.ort = { w: "lager" }; }); const f = S.flz.find((q) => q.id === S.akt) || S.flz[0]; S.akt = null; if (f) K.stellen(f); K.sichern(); karriereStart(this.app, { halle: true }); return; }
+    const g = e.target.closest("[data-g]"); if (!g) return; const a = g.getAttribute("data-g"); if (a === "ab") { this.app.menue(); return; } if (a === "ed") { this.app.go("editor"); if (this.app.mode.setTool) this.app.mode.setTool("spieler"); return; }
+    if (this.um) { const S = this.um; S.hub = this.hub; S.auftrag = null; S.boerse = null; S.flz = S.flz.filter((f) => !f.miete); S.flz.forEach((f) => { f.ort = { w: "lager" }; }); const f = S.flz.find((q) => q.id === S.akt) || S.flz[0]; S.akt = null; if (f) K.stellen(f); K.sichern(); karriereLaden(this.app, { halle: true }); return; }
     if (!this.name.trim()) { this.msg(t("grN1")); this.root.querySelector("#ef-grn").focus(); return; } if (!this.firma.trim()) { this.msg(t("grN2")); this.root.querySelector("#ef-gra").focus(); return; }
-    K.gruenden({ name: this.name.trim(), firma: this.firma.trim(), look: { top: this.c.top, pants: this.c.pants, shoes: this.c.shoes, hair: this.c.hair }, hub: this.hub }); karriereStart(this.app, { halle: true });
+    K.gruenden({ name: this.name.trim(), firma: this.firma.trim(), look: { top: this.c.top, pants: this.c.pants, shoes: this.c.shoes, hair: this.c.hair }, hub: this.hub }); karriereLaden(this.app, { halle: true });
   }
-  key(e) { if (e.code === "Enter" && /INPUT/.test(e.target.tagName) && e.target.type === "text") { const b = this.root.querySelector('[data-g="go"]'); if (b) b.click(); return true; } if (e.code === "Escape") { this.app.go("menu"); return true; } return false; }
+  key(e) { if (e.code === "Enter" && /INPUT/.test(e.target.tagName) && e.target.type === "text") { const b = this.root.querySelector('[data-g="go"]'); if (b) b.click(); return true; } if (e.code === "Escape") { this.app.menue(); return true; } return false; }
   update(dt) {
     if (this.drag == null) this.yaw += dt * 0.25; const f = this.f, s = Math.sin(performance.now() / 700) * 0.04; f.group.rotation.y = this.yaw; f.armL.rotation.z = -0.08 - s; f.armR.rotation.z = 0.08 + s;
     const cam = this.app.engine.camera, o = this.out, q = { x: o.z, z: -o.x }, p = this.at, wide = clamp(innerWidth / innerHeight - 1, 0, 1), P = new THREE.Vector3(p.x + o.x * 4.3 + q.x * 0.6, p.y + 1.5, p.z + o.z * 4.3 + q.z * 0.6); if (this.snap) { cam.position.copy(P); this.snap = false; } else cam.position.lerp(P, 1 - Math.exp(-dt * 5)); cam.lookAt(p.x + q.x * 1.15 * -wide, p.y + 1.05, p.z + q.z * 1.15 * -wide); if (cam.fov !== 45 || cam.near > 0.4) { cam.fov = 45; cam.near = 0.3; cam.updateProjectionMatrix(); } this.app.engine.focus(p); this.app.engine.innenK = 2.1;   /* Figur gut sichtbar, auch wenn das Tor im Schatten liegt */

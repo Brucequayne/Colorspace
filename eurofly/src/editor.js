@@ -424,19 +424,19 @@ export class Editor {
     const a = b.getAttribute("data-e"), w = this.world, R = this.rd(), p = this.pt();
     if (a === "undo") this.doUndo(); else if (a === "redo") this.doRedo();
     else if (a === "camview") { const o = this.osel && this.osel.e.k === "kamera" ? this.osel : null; this.camViewSet(this.camView || !o ? null : o); }
-    else if (a === "drive") { autosave(w, true); this.app.go("flight", { fromEditor: true }); }
-    else if (a === "gtest") { autosave(w, true); this.app.go("flight", { fromEditor: true }); }
+    else if (a === "drive") { autosave(w, true); this.app.flug({ fromEditor: true }); }
+    else if (a === "gtest") { autosave(w, true); this.app.flug({ fromEditor: true }); }
     else if (a === "gflip") this.raceKey({ code: "KeyR" }); else if (a === "gdel") this.raceKey({ code: "Delete" }); else if (a === "gup") this.raceKey({ code: "Comma" }); else if (a === "gdown") this.raceKey({ code: "Period" });
     else if (a === "gclear") { if (w.race) { this.push(); w.race = null; this.gsel = null; this.gateChanged(); } }
     else if (a === "cars" || a === "planes") { autosave(w, true); this.app.go("planes"); }   // Flugzeug-Ersteller (Euro Flight Simulator)
-    else if (a === "flight") { autosave(w, true); this.app.go("flight", { fromEditor: true }); }   // Testflug auf dieser Map
+    else if (a === "flight") { autosave(w, true); this.app.flug({ fromEditor: true }); }   // Testflug auf dieser Map
     else if (a === "play") { autosave(w, true); this.app.go("play", { fromEditor: true }); }
     else if (a === "house") { autosave(w, true); this.app.go("house"); }
     else if (a === "odel" && this.osel) { this.push(); w.objs.remove(this.osel); this.osel = null; this.boxCheck(); this.panel(); autosave(w); }
     else if (a === "hmove" && this.hsel) { if (this.hmove) this.moveCancel(); else this.moveStart(); }
     else if (a === "hgo" && this.hsel) { this.cam.x = this.hsel.e.x; this.cam.z = this.hsel.e.z; this.cam.dist = Math.min(this.cam.dist, 60); this.saveUI(); }
     else if (a === "hdel" && this.hsel) { this.hmove = null; this.push(); w.removeHouse(this.hsel); this.hsel = null; w.housesChanged(); this.panel(); autosave(w); }
-    else if (a === "menu") { autosave(w, true); this.app.go("menu"); }
+    else if (a === "menu") { autosave(w, true); this.app.menue(); }
     else if (/^py[+-]\d$/.test(a) && p) { this.push(); this.soft("y", +a.slice(2)); this.roadEdit(true); }
     else if (a === "snap" && p) { this.push(); p.y = w.terrain.heightAt(p.x, p.z, true) + 0.15; this.roadEdit(true); }
     else if (a === "pdel" && p) this.delPoint();
