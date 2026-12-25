@@ -403,6 +403,7 @@ export class Flight {
     if (this.paused) return false;
     if ((c === "Enter" || c === "NumpadEnter") && !e.repeat && this.fuss.blT > 0 && !(e.target && /BUTTON|INPUT|SELECT/.test(e.target.tagName))) { this.fuss.rausWollen(); return true; }   /* v0.49.6: nur solange die Taste „Aussteigen“ da ist (Parkbremse an, Flugzeug steht); E lenkt immer */
     if (c === "KeyO" && !e.repeat) { this.fuss.fern(); return true; } if (c === "KeyI" && !e.repeat && this.karriere) { this.karriere.tablet(); return true; }   /* v0.43: Aussteigen, Hangartor, Aufträge */
+    if (c === "KeyU" && !e.repeat && this.karriere) { this.karriere.gurt(); return true; }   /* v0.49.8: Anschnallzeichen */
     if (this.karriere && (c === "KeyR" || c === "KeyN")) return true;
     if (c === "KeyR") { this.neuStart(); return true; } if (c === "KeyN" && !e.repeat) { this.andererStart(); return true; }   /* N (v0.37): an anderem Flughafen neu starten */ if (c === "KeyH") { this.atc.zeige(); return true; }
     if (c === "KeyF") { this.klappen(1); return true; } if (c === "KeyV") { this.klappen(-1); return true; }

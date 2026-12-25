@@ -617,3 +617,8 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - `karriere.js`, Zahlen in `ECO`: `umzug` (Preis nach Art des Ziels), `mietRef`/`mietRep`/`mietStufe` (Reputation zum Mieten = 50 + 12 · log2(Preis / Preis der S-300)), `repKm`, `repPax`, `repOk`, `repTot`, `repUnf`.
 - `starts()` = Flugplätze mit Hangar, `umzuege()`/`umziehen()`, `mietDarf()`/`mietNot()` (ohne Flugzeug ist das kleinste immer mietbar), `lohn(m, r)`.
 - `zufuss.js`: `blDa()` steuert die Taste „Aussteigen“ (Parkbremse an und unter 0,5 m/s); E lenkt nur noch.
+
+## v0.49.8 · Anschnallzeichen, MAINMAP 0.33
+- `karriereflug.js`: `gurt()` (Taste U, Knopf im Auftragsfenster, nur mit Passagieren an Bord), Zustand in `S.auftrag.gurt`. Grenzwerte für die Passagiere in `GURT` (ohne / mit Anschnallzeichen). Sound `sounds/anschnallzeichen.mp3` (Noahs Datei, Stille abgeschnitten).
+- Auftragsfenster: Die Entfernung wird einzeln geändert, das Fenster nicht mehr bei jedem Schritt neu gebaut.
+- Hauptkarte 0.33 ist gepackt über 25 MB und deshalb in zwei Dateien geteilt: `maps/MainMap.txt.gz` und `maps/MainMap_2.txt.gz` (`STD_FILE`). Beide gehören zusammen.

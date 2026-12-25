@@ -3,11 +3,12 @@
 // Bewertung der Passagiere, Flugstunden, Kontostand oben rechts, Auftragskarte unten links, Absturz-Abrechnung, laufendes Speichern.
 import { laden } from "ef/ladebild.js"; import { flugzeugBild } from "ef/flugbild.js";   /* v0.46 */
 import * as THREE from "three";
-import { t, addTexts, L2, tl, fmt, clamp, el, esc, DEG } from "ef/core.js";
+import { t, addTexts, L2, tl, fmt, clamp, el, esc, DEG, PR } from "ef/core.js";
 import { airportAt } from "ef/airport.js";
 import { HG, HG_LISTE, halleVon, welt, plaetze, schild } from "ef/hangar.js";
 import { Laptop } from "ef/laptop.js";
 import * as K from "ef/karriere.js";
+import { audioCtx, masterOut } from "ef/jetsound.js";
 
 addTexts({
   kfAuf: L2("📋 Aufträge", "📋 Contracts"), kfNone: L2("Kein Auftrag. I öffnet die Auftragsliste.", "No contract. Press I for the list."),
@@ -18,11 +19,14 @@ addTexts({
   kfBei: L2("Beiladung (Kleinfracht im Laderaum)", "Belly cargo (extra freight in the hold)"), kfBeiV: L2("{v} von {m} kg · +{e}", "{v} of {m} kg · +{e}"), kfBeiNo: L2("Hier gibt es gerade keine Beiladung oder kein Platz mehr.", "No belly cargo available here right now, or no space left."),
   kfRat: L2("Passagiere", "Passengers"), kfRatF: L2("Ladung", "Cargo"), kfRuhe0: L2("fühlen sich wohl", "feel comfortable"), kfRuhe1: L2("werden unruhig", "are getting uneasy"), kfRuhe2: L2("haben Angst", "are scared"), kfRF0: L2("liegt fest", "secure"), kfRF1: L2("verrutscht", "shifting"),
   kfDone: L2("Auftrag erledigt: {e}", "Contract complete: {e}"), kfDone2: L2("Bewertung {r} % · Reputation {p}", "Rating {r} % · reputation {p}"), kfMieteAb: L2("Miete abgezogen", "rental fee deducted"),
+  kfGurt: L2("Anschnallzeichen", "Seat belt sign"), kfGurtAn: L2("AN", "ON"), kfGurtAus: L2("AUS", "OFF"), kfGurtT: L2("Angeschnallte Passagiere halten kräftigeres Steuern, Bremsen und Aufsetzen besser aus (Taste U)", "With belts on, passengers cope better with firmer steering, braking and touchdowns (key U)"),
   kfOhne: L2("keine Beschwerden: +2 dabei", "no complaints: +2 included"), kfBesch: L2("Passagiere haben sich beschwert", "passengers complained"), kfBeschF: L2("Ladung beschädigt", "cargo damaged"), kfWeg: L2("{n} gibt es nur noch im freien Flug. Du bekommst {e} zurück.", "{n} is only available in free flight now. You get {e} back."),
   kfHub: L2("Nur an deinem HUB", "Only at your HUB"), kfEnd: L2("Weiter in deinen Hangar", "Continue to your hangar"), kfEndS: L2("Abrechnung in {s} s …", "Settlement in {s} s …"), kfWrong: L2("Die Karriere passt nicht zu dieser Map: An deinem HUB steht kein Hangar. Wähle in der Karriere einen neuen HUB.", "The career doesn't match this map: there is no hangar at your HUB. Choose a new HUB in the career menu."),
   kfStufe: L2("An deinem HUB geht seit v0.44 höchstens „{n}“. Dein Hangar wurde angepasst, {e} kommen zurück.", "Since v0.44 your HUB allows “{n}” at most. Your hangar was adjusted, {e} refunded."), kfMAus: L2("Die Mietzeit für {n} ist abgelaufen. Das Flugzeug wurde zurückgegeben.", "The rental time for {n} is over. The aircraft was returned."), kfMBald: L2("Mietzeit: noch {m} min. Verlängern geht im Laptop (Markt) oder mit I.", "Rental time: {m} min left. Extend it on the laptop (market) or with I."), kfMUe: L2("Mietzeit abgelaufen. Bis zum Abliefern läuft die Miete zum gleichen Preis weiter.", "Rental time is over. Until you deliver, the rent continues at the same rate."), kfMR: L2("Miete {z}", "Rental {z}"), kfLade: L2("Zurück zum HUB …", "Back to the HUB …"), kfSaved: L2("Gespeichert", "Saved"), kfRep: L2("Reputation", "Reputation"), kfCheck: L2("{c}-CHECK FÄLLIG", "{c} CHECK DUE")
 });
 
+/* Ab wann Passagiere unruhig werden (v0.49.8), ohne und mit Anschnallzeichen: Schräglage, Sinkwinkel, Nase hoch / runter (Grad), g nach unten (höchstens / mindestens), seitlich, Bremsen, Beschleunigen; f = Stärke darüber, frei = Unruhe, die noch nichts kostet */
+const GURT = { aus: { bank: 32, sink: 7, hoch: 17, runter: 8, gMax: 1.28, gMin: 0.72, seit: 0.22, brems: 0.45, schub: 0.8, f: 1, frei: 0.14 }, an: { bank: 45, sink: 13, hoch: 28, runter: 17, gMax: 1.9, gMin: 0.25, seit: 0.4, brems: 0.85, schub: 1.2, f: 0.6, frei: 0.3 } };
 const LADE_MIN = 7;
 /* v0.46: Karriere mit Ladebildschirm betreten (Hauptmenü, Gründung). Wo es weitergeht, steht im Text */
 export function karriereLaden(app, o) {
@@ -115,19 +119,28 @@ export class KarriereFlug {
   beiMax(m) { const c = K.kapazitaet(this.f), platz = Math.min(c.kg - K.kg(m), c.mtow - c.oew - K.kg(m) - this.fl.fuel * 0.8); return Math.max(0, Math.floor(Math.min(platz, K.beiladung(this.W, m.a)) / 50) * 50); }
   beiText() { const b = this.k.querySelector(".ef-beiv"), m = this.S.auftrag; if (b && m) b.textContent = fmt(t("kfBeiV"), { v: K.zahl(this.bei || 0), m: K.zahl(this.beiM || 0), e: K.euro((this.bei || 0) / 1000 * K.beiPreis(m.km)) }); }
   karte() {
-    const S = this.S, m = S.auftrag, fl = this.fl; let key, h; if (!m) { key = "0"; h = '<p class="ef-dim">' + t("kfNone") + "</p>"; } else {
+    const S = this.S, m = S.auftrag, fl = this.fl; let key, h, txt = ""; if (!m) { key = "0"; h = '<p class="ef-dim">' + t("kfNone") + "</p>"; } else {
       const pk = this.parkt(), F = this.flughafen(), z = m.st < 2 ? m.a : m.b, an = pk && pk.ap.id === z, Zi = K.info(this.W, z), km = Zi ? Math.hypot(Zi.cx - fl.p.x, Zi.cz - fl.p.z) / 1000 : 0, bereit = an && fl.handbrake && fl.thr <= 0.001 && !this.ladeP, pax = m.art === "pax";
       let s = "", b = ""; if (this.ladeP) { const p = this.ladeP.p, q = this.ladeP.raus; s = pax ? fmt(t(q ? "kfOutP" : "kfIngP"), { n: Math.round(m.n * (q ? 1 - p : p)), m: m.n }) : fmt(t(q ? "kfOutF" : "kfIngF"), { n: K.zahl(m.t * (q ? 1 - p : p), 1), m: K.zahl(m.t, 1) }); b = '<div class="ef-kbar"><u style="width:' + Math.round(p * 100) + '%"></u></div>'; }
       else if (bereit) { if (m.st < 2) { if (pax) { this.beiM = this.beiMax(m); this.bei = Math.min(this.bei == null ? 0 : this.bei, this.beiM); b = '<div class="ef-bei"><span>' + t("kfBei") + '</span>' + (this.beiM >= 50 ? '<input type="range" data-bei min="0" max="' + this.beiM + '" step="50" value="' + (this.bei || 0) + '" aria-label="' + t("kfBei") + '"><em class="ef-beiv"></em>' : '<em class="ef-dim">' + t("kfBeiNo") + "</em>") + "</div>"; } b += '<button class="ef-pri" data-kf="laden">' + t(pax ? "kfLoadP" : "kfLoadF") + "</button>"; } else b = '<button class="ef-pri" data-kf="entladen">' + t(pax ? "kfUnP" : "kfUnF") + "</button>"; }
       else if (an) s = t("kfBrake"); else if (F && F.ap.id === z && !fl.air) s = fmt(t("kfTaxi"), { a: esc(K.apName(this.W, z)) }); else s = fmt(t(m.st < 2 ? "kfToA" : "kfToB"), { a: esc(K.apName(this.W, m.a)), b: esc(K.apName(this.W, m.b)), d: K.zahl(km, km < 10 ? 1 : 0) });
-      key = [m.id, m.st, bereit, this.ladeP ? Math.round(this.ladeP.p * 100) : "", s, this.beiM > 0].join("|"); const st = m.st >= 2 ? '<div class="ef-krat"><span></span><i><u></u></i><b></b></div>' : "";
-      h = '<header><b>' + esc(K.apName(this.W, m.a)) + " → " + esc(K.apName(this.W, m.b)) + "</b><em>" + K.euro(m.geld) + '</em></header><p class="ef-dim">' + this.name(m) + (m.bei ? " · +" + K.zahl(m.bei) + " kg" : "") + "</p>" + (s ? "<p>" + s + "</p>" : "") + b + st;
+      key = [m.id, m.st, bereit, this.ladeP ? Math.round(this.ladeP.p * 100) : "", this.beiM > 0, m.gurt].join("|"); const st = m.st >= 2 ? '<div class="ef-krat"><span></span><i><u></u></i><b></b></div>' : "";
+      h = '<header><b>' + esc(K.apName(this.W, m.a)) + " → " + esc(K.apName(this.W, m.b)) + "</b><em>" + K.euro(m.geld) + '</em></header><p class="ef-dim">' + this.name(m) + (m.bei ? " · +" + K.zahl(m.bei) + " kg" : "") + "</p>" + '<p class="ef-ks"></p>' + b + st + (pax && m.st === 2 && !this.ladeP ? '<button class="ef-gurt" data-kf="gurt" aria-pressed="' + !!m.gurt + '" title="' + t("kfGurtT") + '"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="4.6" r="2.6"/><path d="M7.2 9.2 8 15.4h6l2.8 5.6M4.6 10.4l1.2 8.2h7.4M4.4 14.2l8.4-3"/></svg><span>' + t("kfGurt") + "</span><kbd>U</kbd><b>" + t(m.gurt ? "kfGurtAn" : "kfGurtAus") + "</b></button>" : ""); txt = s;
     }
-    if (key !== this.kKey) { this.kKey = key; if (this.k.contains(document.activeElement) && document.activeElement.matches("[data-bei]")) document.activeElement.blur(); this.k.innerHTML = h; this.beiText(); }
+    if (key !== this.kKey) { this.kKey = key; if (this.k.contains(document.activeElement) && document.activeElement.matches("[data-bei]")) document.activeElement.blur(); this.k.innerHTML = h; this.sTxt = null; this.beiText(); } if (txt !== this.sTxt) { this.sTxt = txt; const q = this.k.querySelector(".ef-ks"); if (q) { q.innerHTML = txt; q.hidden = !txt; } }   /* v0.49.8: Entfernung einzeln ändern, sonst verschwindet eine Taste mitten im Klick */
     if (m && m.st >= 2) { const r = this.k.querySelector(".ef-krat"); if (r) { const v = m.rating, c = v > 75 ? "var(--ef-gut)" : v > 45 ? "var(--ef-acht)" : "var(--ef-gef)", pax = m.art === "pax", T = pax ? t("kfRat") + " " + t(this.stress > 0.75 ? "kfRuhe2" : this.stress > 0.2 ? "kfRuhe1" : "kfRuhe0") : t("kfRatF") + " " + t(this.stress > 0.3 ? "kfRF1" : "kfRF0"); r.children[0].textContent = T; r.querySelector("u").style.cssText = "width:" + v.toFixed(0) + "%;background:" + c; r.children[2].textContent = Math.round(v) + " %"; } }
   }
   // ---------- Laden und Abliefern ----------
+  /* Anschnallzeichen (v0.49.8): nur mit Passagieren an Bord. Der Gong kommt beim Ein- und Ausschalten */
+  gurt() {
+    const m = this.S.auftrag, fl = this.fl; if (!m || m.art !== "pax" || m.st !== 2 || this.ladeP || this.ende) return false; m.gurt = !m.gurt; this.gong(); this.uiT = 0; this.karte(); return true;
+  }
+  static ladeGong(c) { return KarriereFlug.gong || (KarriereFlug.gong = fetch("eurofly/sounds/anschnallzeichen.mp3" + (PR.stamp ? "?v=" + PR.stamp : "")).then((r) => r.arrayBuffer()).then((b) => c.decodeAudioData(b)).catch(() => { KarriereFlug.gong = null; return null; })); }
+  gong() {
+    const c = this.fl.sndAn ? audioCtx() : null; if (!c) return; KarriereFlug.ladeGong(c).then((buf) => { if (!buf || this.weg) return; if (this.gs) try { this.gs.stop(); } catch (e) {} const s = this.gs = c.createBufferSource(), g = c.createGain(); s.buffer = buf; g.gain.value = this.fl.camMode === 1 ? 0.6 : 0.42; s.connect(g); g.connect(masterOut(c)); s.start(); });
+  }
   tat(a) {
+    if (a === "gurt") { this.gurt(); return; }
     const m = this.S.auftrag, fl = this.fl; if (!m || this.ladeP) return; const pk = this.parkt(); if (!pk || !fl.handbrake) return;
     if (a === "laden" && m.st === 0 && pk.ap.id === m.a) { m.bei = m.art === "pax" ? Math.min(this.bei || 0, this.beiMax(m)) : 0; if (m.bei) { this.S.bei[m.a].v -= m.bei; } m.st = 1; this.ladeP = { p: 0, dauer: clamp(m.art === "pax" ? m.n * 0.13 : m.t * 0.6, LADE_MIN, 20), raus: false }; if (!fl.doorZ && (fl.P.tueren || []).length) fl.tueren(); }
     else if (a === "entladen" && m.st === 2 && pk.ap.id === m.b) { m.st = 3; this.ladeP = { p: 0, dauer: clamp(m.art === "pax" ? m.n * 0.1 : m.t * 0.5, LADE_MIN, 16), raus: true }; if (!fl.doorZ && (fl.P.tueren || []).length) fl.tueren(); }
@@ -137,7 +150,7 @@ export class KarriereFlug {
   laden(dt) {
     const L = this.ladeP, m = this.S.auftrag, fl = this.fl; if (!L) return; if (!m) { this.ladeP = null; return; } if (!fl.handbrake || !this.steht()) { if (L.raus) { m.st = 2; this.ladung(1); } else { m.st = 0; if (m.bei && this.S.bei[m.a]) this.S.bei[m.a].v += m.bei; m.bei = 0; this.ladung(0); } this.ladeP = null; return; }
     L.p = Math.min(1, L.p + dt / L.dauer); this.ladung(L.raus ? 1 - L.p : L.p); if (L.p < 1) return; this.ladeP = null; if (fl.doorZ) fl.tueren(); fl.Z.insassen();
-    if (!L.raus) { m.st = 2; m.rating = 100; this.stress = 0; this.ung = 0; this.merken(); return; } this.abliefern();
+    if (!L.raus) { m.st = 2; m.gurt = false; m.rating = 100; this.stress = 0; this.ung = 0; this.merken(); return; } this.abliefern();
   }
   abliefern() {
     const S = this.S, m = S.auftrag, f = this.f, pax = m.art === "pax", r = m.rating, bo = r >= 85 ? 1.05 : r < 40 ? 0.85 : 1, A = K.apName(this.W, m.a) + " → " + K.apName(this.W, m.b); let e = m.geld * bo; const mi = 0; S.auftrag = null;
@@ -147,13 +160,13 @@ export class KarriereFlug {
   }
   /* Wie ruhig ist der Flug? Kurze Manöver bauen nur Unruhe auf (stress), erst wenn sie anhält, sinkt die Bewertung – und mit der Zeit schneller (ung) */
   bewerten(dt) {
-    const m = this.S.auftrag, fl = this.fl; if (!m || m.st !== 2 || this.ladeP || fl.crashed || dt <= 0) return; const v0 = this.v0 || (this.v0 = fl.v.clone()), a = fl.v.clone().sub(v0).multiplyScalar(1 / dt); v0.copy(fl.v); const A = this.aS || (this.aS = new THREE.Vector3()); a.clampLength(0, 60); A.lerp(a, Math.min(1, dt / 0.25)); const pax = m.art === "pax";
+    const m = this.S.auftrag, fl = this.fl; if (!m || m.st !== 2 || this.ladeP || fl.crashed || dt <= 0) return; const v0 = this.v0 || (this.v0 = fl.v.clone()), a = fl.v.clone().sub(v0).multiplyScalar(1 / dt); v0.copy(fl.v); const A = this.aS || (this.aS = new THREE.Vector3()); a.clampLength(0, 60); A.lerp(a, Math.min(1, dt / 0.25)); const pax = m.art === "pax", G = pax && m.gurt ? GURT.an : GURT.aus;
     const u = new THREE.Vector3(0, 1, 0).applyQuaternion(fl.q), g = A.clone(); g.y += 9.81; const gN = g.dot(u) / 9.81, gF = g.dot(new THREE.Vector3(0, 0, 1).applyQuaternion(fl.q)) / 9.81, gQ = Math.abs(g.dot(new THREE.Vector3(1, 0, 0).applyQuaternion(fl.q))) / 9.81; let x = 0;   /* gN = nach unten in den Sitz, gF = nach vorn (Start darf kräftig sein), gQ = seitlich */
-    if (fl.air) { const bank = Math.abs(fl.bank) / DEG, ga = fl.gamma / DEG, ni = fl.pitchA / DEG; x += Math.max(0, bank - 32) / 22 + Math.max(0, -ga - 7) / 5 + Math.max(0, ni - 17) / 10 + Math.max(0, -ni - 8) / 7; } x += Math.max(0, gN - 1.28) / 0.45 + Math.max(0, 0.72 - gN) / 0.35 + Math.max(0, gQ - 0.22) / 0.25 + Math.max(0, -gF - 0.45) / 0.3 + Math.max(0, gF - 0.8) / 0.4; x = Math.min(x, 3) * (pax ? 1 : 0.6);
-    this.stress += (Math.min(1.6, x) - this.stress) * Math.min(1, dt / (x > this.stress ? 3.2 : 6)); const s = Math.max(0, this.stress - 0.14); this.ung = clamp(this.ung + (s > 0 ? s * dt / 45 : -dt / 240), 0, 1.5); if (s > 0) m.rating = Math.max(0, m.rating - s * (1.1 + this.ung * 2.2) * dt);
+    if (fl.air) { const bank = Math.abs(fl.bank) / DEG, ga = fl.gamma / DEG, ni = fl.pitchA / DEG; x += Math.max(0, bank - G.bank) / 22 + Math.max(0, -ga - G.sink) / 5 + Math.max(0, ni - G.hoch) / 10 + Math.max(0, -ni - G.runter) / 7; } x += Math.max(0, gN - G.gMax) / 0.45 + Math.max(0, G.gMin - gN) / 0.35 + Math.max(0, gQ - G.seit) / 0.25 + Math.max(0, -gF - G.brems) / 0.3 + Math.max(0, gF - G.schub) / 0.4; x = Math.min(x, 3) * (pax ? 1 : 0.6) * G.f;
+    this.stress += (Math.min(1.6, x) - this.stress) * Math.min(1, dt / (x > this.stress ? 3.2 : 6)); const s = Math.max(0, this.stress - G.frei); this.ung = clamp(this.ung + (s > 0 ? s * dt / 45 : -dt / 240), 0, 1.5); if (s > 0) m.rating = Math.max(0, m.rating - s * (1.1 + this.ung * 2.2) * dt);
   }
   /* harte Landung kostet sofort etwas (aus flight.js tdAuswerten) */
-  aufsetzen(sink) { const m = this.S.auftrag; if (m && m.st === 2) { const k = Math.max(0, sink - 1.7); m.rating = Math.max(0, m.rating - Math.min(45, k * k * 3.2 + k * 3)); } }
+  aufsetzen(sink) { const m = this.S.auftrag; if (m && m.st === 2) { const k = Math.max(0, sink - (m.gurt ? 2.2 : 1.7)); m.rating = Math.max(0, m.rating - Math.min(45, k * k * 3.2 + k * 3)); } }
 
   // ---------- Absturz ----------
   unfallTick(dt) {
