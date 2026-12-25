@@ -40,7 +40,7 @@ export function karriereStart(app, o) {
   if (S.offen) { const u = S.offen; S.offen = null; K.unfall(W, u.s, u.total, u.teil, u.wo); o = { sitz: true, tab: "bericht" }; }
   { const g = K.aussortieren(); if (g) app.toast(fmt(t("kfWeg"), { n: g.n, e: K.euro(g.e) }), 12000); }
   { const g = K.stufePruefen(W); if (g > 0) app.toast(fmt(t("kfStufe"), { n: tl(HG[HG_LISTE[S.stufe]].n), e: K.euro(g) }), 12000); }
-  { const m = K.mietFlz(); if (m && !K.mietRest(m) && !(S.auftrag && S.akt === m.id)) { const n = K.typ(m.typ).name; if (K.mietEnde(m) != null) app.toast(fmt(t("kfMAus"), { n: n }), 9000); } }   /* v0.45: Mietzeit in der Zwischenzeit abgelaufen */
+  { const m = K.mietFlz(); if (m && !K.mietRest(m) && !(S.auftrag && S.akt === m.id)) { const n = K.typ(m.typ).name; const e = K.mietEnde(m); if (e != null) app.toast(fmt(t("kfMAus"), { n: n }) + " " + (e > 0 ? "+" : "") + K.euro(e), 9000); } }   /* v0.45: Mietzeit in der Zwischenzeit abgelaufen */
   let f = K.aktiv(); if (!f) { const n = S.flz.find((q) => K.amHub(q)); if (n) { K.stellen(n); f = n; } }
   if (f) f.sprit = Math.min(f.sprit, K.typ(f.typ).d.tank); if (f && f.ort.w === "lager") K.stellen(f); if (f && f.ort.w === "halle" && !K.imHangar(f)) f.ort = { w: "hub" }; if (f && f.ort.w === "lage" && f.ort.map !== W.name) f.ort = { w: "hub" };
   const d = f ? K.flugDef(f) : JSON.parse(JSON.stringify(K.typ(K.MARKT[0].id).d)), m = S.auftrag; if (f && m && m.st >= 1) { if (m.art === "pax") { d.pax = m.st >= 2 ? m.n : 0; d.cargo = m.st >= 2 ? m.bei || 0 : 0; } else d.cargo = m.st >= 2 ? m.t * 1000 : 0; if (m.st === 1) m.st = 0; if (m.st === 3) m.st = 2; }
@@ -68,7 +68,7 @@ export class KarriereFlug {
   /* nach dem Aufbau: Lage in der Luft wiederherstellen, Figur setzen */
   bereit() {
     const fl = this.fl, f = this.f, o = f && f.ort, st = this.o, e = this.halle.e, P = plaetze(halleVon(e)); this.ui(); e._licht = true;
-    if (o && o.w === "lage" && o.luft) { fl.p.set(o.p[0], o.p[1], o.p[2]); fl.q.set(o.q[0], o.q[1], o.q[2], o.q[3]); fl.v.set(o.v[0], o.v[1], o.v[2]); fl.w.set(0, 0, 0); fl.n = o.n; fl.thr = o.thr; fl.flapI = o.flapI; fl.flaps = [0, 0.25, 0.5, 0.75, 1][o.flapI]; fl.gearL = o.gear; fl.gear = o.gear; fl.lk.snap(o.gear); fl.air = true; fl.airT = 10; if (fl.Z) fl.Z.schutzT = 0; fl.camQ.copy(fl.q); fl.hebel(); this.flog = true; fl.pause(true); }
+    if (o && o.w === "lage" && o.luft) { fl.p.set(o.p[0], o.p[1], o.p[2]); fl.q.set(o.q[0], o.q[1], o.q[2], o.q[3]); fl.v.set(o.v[0], o.v[1], o.v[2]); fl.w.set(0, 0, 0); fl.n = o.n; fl.thr = o.thr; fl.flapI = o.flapI; fl.flaps = [0, 0.25, 0.5, 0.75, 1][o.flapI]; fl.gearL = o.gear; fl.gear = o.gear; fl.lk.snap(o.gear); fl.air = true; fl.airT = 10; if (fl.Z) fl.Z.schutzT = 0; fl.camQ.copy(fl.q); fl.hebel(); this.flog = true; this.luftT = 61; fl.pause(true); }
     else if (o && o.w === "lage") { fl.handbrake = true; this.flog = false; }
     else fl.handbrake = true;
     const auswaerts = f && o.w === "lage"; if (st.rein && f) { fl.motorAus = false; return; }
@@ -182,12 +182,12 @@ export class KarriereFlug {
   mietTick(dt) {
     const f = this.f, S = this.S; if (!f || !f.miete || this.ende || this.weg) return; const r = K.mietRest(f), m = Math.ceil(r / 6e4); if (r > 0) { this.mW = this.mW == null ? 99 : this.mW; const g = m <= 2 ? 2 : m <= 10 ? 10 : 99; if (g < this.mW) { this.mW = g; this.fl.app.toast(fmt(t("kfMBald"), { m: m }), 8000); } if (m > 10) this.mW = 99; return; }
     if (S.auftrag || this.fl.air || !this.steht()) { if (!f.mUe) { f.mUe = 0; if (this.mW !== -1) { this.mW = -1; this.fl.app.toast(t("kfMUe"), 9000); } } f.mUe += dt; if (f.mUe > 300) K.ueberzogen(f); return; }
-    const n = K.typ(f.typ).name; if (this.tb) this.tb.dispose(); this.merken(); if (K.mietEnde(f) == null) return; this.weg = true; const app = this.fl.app; setTimeout(() => { karriereStart(app, { halle: true }); app.toast(fmt(t("kfMAus"), { n: n }), 9000); }, 0);
+    const n = K.typ(f.typ).name; if (this.tb) this.tb.dispose(); this.merken(); const mE = K.mietEnde(f); if (mE == null) return; this.weg = true; const app = this.fl.app; setTimeout(() => { karriereStart(app, { halle: true }); app.toast(fmt(t("kfMAus"), { n: n }) + " " + (mE > 0 ? "+" : "") + K.euro(mE), 9000); }, 0);
   }
   update(dt) {
     const fl = this.fl, f = this.f, dt0 = fl.paused ? 0 : Math.min(dt, 0.1); this.konto(dt); if (dt0 > 0 && f && !fl.leer) {
       this.unfallTick(dt0); if (this.ende) { this.k.hidden = true; return; } this.laden(dt0); this.bewerten(dt0);
-      if (fl.air && fl.airT > 4 && !this.flog) { this.flog = true; f.st++; } if (!fl.air) { this.bodT = (this.bodT || 0) + dt0; if (this.flog && this.bodT > 3) { this.flog = false; f.ld++; } } else this.bodT = 0; if (this.flog) f.h += dt0 / 3600;
+      if (fl.air && fl.airT > 4 && !this.flog) { this.flog = true; f.st++; } if (!fl.air) { this.bodT = (this.bodT || 0) + dt0; if (this.flog && this.bodT > 3) { this.flog = false; f.ld++; if (this.luftT > 60) K.zyklus(f); this.luftT = 0; } } else this.bodT = 0; if (this.flog) f.h += dt0 / 3600; if (fl.air) this.luftT = (this.luftT || 0) + dt0;   /* Flight Cycle erst ab 1 min in der Luft, ein Hüpfer zählt nicht */
       if ((this.saveT += dt0) > 5) { this.saveT = 0; this.merken(); }
     }
     this.mietTick(dt0); if (this.weg) return;

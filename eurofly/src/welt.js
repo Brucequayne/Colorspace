@@ -52,17 +52,18 @@ export class Welt {
   fromJSON(o) { this.leeren(); (o && o.tiles || []).forEach((e) => { const T = this.setze(e.i, e.j, e.t.size, e.t.res); T.fromJSON(e.t); }); return this.tiles.size > 0; }
   /* ---- Netze nach Kamera/Fokus (jedes Bild). all = alle Kacheln zeigen (Editor); view = Sichtweite (m) ---- */
   update(fx, fz, view, all, ms) {
-    const todo = [];
+    const todo = [], R = all ? 0 : this.feinR || 0; if (this.fx == null || Math.hypot(fx - this.fx, fz - this.fz) > 1500) { this.fx = fx; this.fz = fz; this.tiles.forEach((t) => { t.sortiert = false; }); }
     this.tiles.forEach((t) => {
       const h = t.size / 2, dx = Math.max(0, Math.abs(fx - t.ox) - h), dz = Math.max(0, Math.abs(fz - t.oz) - h), d = Math.hypot(dx, dz);
       const want = all || d < view + 3000 ? strideFuer(d, t.meshed ? t.stride : 0) : 0;
       if (!want) { if (t.meshed && d > view + 5000) t.dropMeshes(); }
       else if (!t.meshed) { t.makeMeshes(want, false); t.dist = d; }
       else if (t.stride !== want) { t.setStride(want, false); t.dist = d; }
-      t.dist = d; if (t.queue.length) todo.push(t); else if (all) t.entbuendeln(); else if (!t.bund) t.buendeln();   /* v0.40 */
+      if (t.meshed && (t.fein || (R && d < R + 3000))) t.feinUm(fx, fz, R);   /* v0.49.91: Grafik „Gelände: Hoch“ */
+      t.dist = d; if (t.queue.length) todo.push(t); else if (all) { if (t.bund) t.entbuendeln(); } else t.buendeln();   /* v0.40 */
     });
     todo.sort((a, b) => a.dist - b.dist); const t0 = performance.now();
-    for (const t of todo) { const left = (ms || 6) - (performance.now() - t0); if (left <= 0) break; t.pump(left); }
+    for (const t of todo) { const left = (ms || 6) - (performance.now() - t0); if (left <= 0) break; t.pump(left, fx, fz); }
   }
   /* ---- Nähte: gemeinsame Kante zweier Nachbarkacheln angleichen (Mittel), 3 Zellen nach innen auslaufen ---- */
   naht(A, B) {

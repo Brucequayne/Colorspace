@@ -71,26 +71,43 @@ export class Terrain {
     if (now) this.chunks.forEach((c) => this.buildChunk(c)); else this.queue = this.chunks.slice();
     this.patches.forEach((P) => P.tiles.forEach((T) => { this.group.add(T.m); this.pBuild(P, T); }));   /* v0.24: Detail-Flächen (Flughäfen) auch bauen – in der Kachel-Welt wurden sie vorher nie gebaut, rund um die Pisten fehlte der Boden */
   }
-  /* v0.40: ferne Gelände-Kacheln (gröberes Raster) in 16 große Netze statt 256 kleine legen. Gleiche Dreiecke, viel weniger Zeichenbefehle */
+  /* v0.40: ferne Gelände-Kacheln (gröberes Raster) in 16 große Netze statt 256 kleine legen. Gleiche Dreiecke, viel weniger Zeichenbefehle.
+     v0.49.91: je Gruppe (4 × 4 Blöcke, 6 km) einzeln, damit nahe Gruppen schon fein sein können (feinUm) und die fernen gebündelt bleiben */
+  gruppe(c) { return Math.floor(c.cz / 4) * (this.nch / 4) + Math.floor(c.cx / 4); }
+  /* Grafik „Gelände: Hoch“: Gruppen näher als R Meter an (x, z) bekommen das volle Raster, schon bevor man auf dieser Kachel ist. R = 0: aus */
+  feinUm(x, z, R) {
+    if (!this.meshed || this.nch % 4) return; const n = this.nch / 4, s = this.size / n; if (!R || this.stride < 2) { if (this.fein) { const F = this.fein; this.fein = null; if (this.stride > 1) this.chunks.forEach((c) => { if (F[this.gruppe(c)]) { c.k = 0; this.reihe(c); } }); else this.chunks.forEach((c) => { c.k = 0; }); } return; }
+    if (!this.fein) this.fein = new Array(n * n).fill(false); let neu = null; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const g = j * n + i, x0 = this.ox + this.org + i * s, z0 = this.oz + this.org + j * s, d = Math.hypot(Math.max(0, x0 - x, x - x0 - s), Math.max(0, z0 - z, z - z0 - s)), w = d < (this.fein[g] ? R + 2500 : R); if (w !== this.fein[g]) { this.fein[g] = w; (neu || (neu = new Set())).add(g); } }
+    if (neu) this.chunks.forEach((c) => { const g = this.gruppe(c); if (neu.has(g)) { c.k = this.fein[g] ? 1 : 0; this.reihe(c); } });
+  }
+  reihe(c) { if (this.queue.indexOf(c) < 0) this.queue.push(c); this.sortiert = false; }
   buendeln() {
-    if (this.bund || !this.meshed || this.queue.length || this.stride < 2 || this.nch % 4) return; const n = this.nch / 4, L = Array.from({ length: n * n }, () => []); this.bund = []; this.chunks.forEach((c) => { L[Math.floor(c.cz / 4) * n + Math.floor(c.cx / 4)].push(c); });
-    L.forEach((l) => {
+    if (this.fertig || !this.meshed || this.queue.length || this.stride < 2 || this.nch % 4) return; const n = this.nch / 4, L = Array.from({ length: n * n }, () => []); if (!this.bund) this.bund = new Array(n * n).fill(null); this.fertig = true; this.chunks.forEach((c) => { L[this.gruppe(c)].push(c); });
+    L.forEach((l, gi) => {
+      if (this.bund[gi] || (this.fein && this.fein[gi])) return;
       const g = new THREE.BufferGeometry(); ["position", "normal", "color"].forEach((k) => { let s = 0; l.forEach((c) => { s += c.m.geometry.attributes[k].array.length; }); const A = new Float32Array(s); let o = 0; l.forEach((c) => { const q = c.m.geometry.attributes[k].array; A.set(q, o); o += q.length; }); g.setAttribute(k, new THREE.BufferAttribute(A, 3)); });
-      g.computeBoundingSphere(); g.computeBoundingBox(); const m = new THREE.Mesh(g, this.mat); m.renderOrder = -3; m.receiveShadow = true; m.castShadow = true; m.userData.terrain = true; this.group.add(m); this.bund.push(m); l.forEach((c) => { c.m.visible = false; });
+      g.computeBoundingSphere(); g.computeBoundingBox(); const m = new THREE.Mesh(g, this.mat); m.renderOrder = -3; m.receiveShadow = true; m.castShadow = true; m.userData.terrain = true; this.group.add(m); this.bund[gi] = m; l.forEach((c) => { c.m.visible = false; });
     });
   }
-  entbuendeln() { if (!this.bund) return; this.bund.forEach((m) => { this.group.remove(m); m.geometry.dispose(); }); this.bund = null; this.chunks.forEach((c) => { c.m.visible = !!c.st; }); }
+  entbuendeln(gi) {
+    this.fertig = false; if (!this.bund) return; const weg = (m) => { this.group.remove(m); m.geometry.dispose(); };
+    if (gi != null) { if (this.bund[gi]) { weg(this.bund[gi]); this.bund[gi] = null; this.chunks.forEach((c) => { if (this.gruppe(c) === gi) c.m.visible = !!c.st; }); } return; }
+    this.bund.forEach((m) => { if (m) weg(m); }); this.bund = null; this.chunks.forEach((c) => { c.m.visible = !!c.st; });
+  }
   dropMeshes() {
-    this.entbuendeln(); this.meshed = false; this.queue = [];
+    this.entbuendeln(); this.meshed = false; this.queue = []; this.fein = null;
     this.chunks.forEach((c) => { this.group.remove(c.m); c.m.geometry.dispose(); }); this.chunks = [];
     this.patches.forEach((P) => P.tiles.forEach((T) => this.group.remove(T.m)));
   }
   setStride(k, now) {
     k = this.CH % k === 0 ? k : 1; if (!this.meshed) { this.makeMeshes(k, now); return; } if (k === this.stride) return;
-    this.entbuendeln(); this.stride = k; if (now) { this.queue = []; this.chunks.forEach((c) => this.buildChunk(c)); } else this.queue = this.chunks.slice();
+    this.entbuendeln(); this.stride = k; this.fein = null; this.sortiert = false; this.chunks.forEach((c) => { c.k = 0; }); if (now) { this.queue = []; this.chunks.forEach((c) => this.buildChunk(c)); } else this.queue = this.chunks.filter((c) => c.st !== k);   /* v0.49.91: schon passende Blöcke nicht noch einmal */
   }
   /* Warteschlange abarbeiten (Welt-Kacheln): höchstens ms Millisekunden; gibt zurück, ob noch etwas offen ist */
-  pump(ms) { const t0 = performance.now(); while (this.queue.length && performance.now() - t0 < ms) { const c = this.queue.shift(); if (c.m.parent) this.buildChunk(c); } return this.queue.length > 0; }
+  pump(ms, x, z) {
+    if (x != null && !this.sortiert && this.queue.length > 1) { const s = this.CH * this.cell, D = (c) => Math.hypot(this.ox + this.org + (c.cx + 0.5) * s - x, this.oz + this.org + (c.cz + 0.5) * s - z); this.queue.sort((a, b) => D(a) - D(b)); this.sortiert = true; }   /* v0.49.91: das Nächste zuerst */
+    const t0 = performance.now(); while (this.queue.length && performance.now() - t0 < ms) { const c = this.queue.shift(); if (c.m.parent) this.buildChunk(c); } return this.queue.length > 0;
+  }
   /* Rechteck aus Rasterpunkten (i0, j0, i1, j1) in Weltmeter */
   boxToWorld(b) { return [this.ox + this.org + b[0] * this.cell, this.oz + this.org + b[1] * this.cell, this.ox + this.org + b[2] * this.cell, this.oz + this.org + b[3] * this.cell]; }
   idx(i, j) { return j * this.n + i; }
@@ -191,8 +208,8 @@ export class Terrain {
   }
   patchAt(x, z) { for (const P of this.patches) if (x >= P.x0 && z >= P.z0 && x <= P.x0 + P.nx * P.c && z <= P.z0 + P.nz * P.c) return P; return null; }
   buildChunk(ch) {
-    this.entbuendeln();
-    const CH = this.CH, K = this.stride, NQ = CH / K, nv = NQ * NQ * 6; let g = ch.m.geometry;
+    if (this.nch % 4) this.entbuendeln(); else this.entbuendeln(this.gruppe(ch));
+    const CH = this.CH, K = ch.k || this.stride, NQ = CH / K, nv = NQ * NQ * 6; let g = ch.m.geometry;
     if (ch.st !== K || !g.attributes.position) {   /* Größe passt nicht (anderer stride): Puffer neu */
       /* v0.23: immer eine ganz neue Geometrie statt neuer Attribute an der alten – manche Grafiktreiber zeichneten sonst mit veralteten Puffern weiter (fehlende Geländeblöcke) */
       const g2 = new THREE.BufferGeometry(); g2.setAttribute("position", new THREE.BufferAttribute(new Float32Array(nv * 3), 3)); g2.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(nv * 3), 3)); g2.setAttribute("color", new THREE.BufferAttribute(new Float32Array(nv * 3), 3));

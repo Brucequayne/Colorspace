@@ -98,6 +98,8 @@ export class Vegetation {
     this.lodMode = "mid"; this.lodD = { value: LOD_ENTF.mid }; this.fernD = { value: 1500 };   /* fernD: ab hier stehen die Fernring-Bäume (procveg.js) */ this.lodReady = false; this.lodKey = null;
     lodLaden().then((n) => { this.lodReady = n > 0; this.proc.reset(); this.alleNeu(false); });
   }
+  /* Grafik „Gelände“ (v0.49.91): low = ohne Dreiecke am Boden (Büschel und Muster in der Ferne), mid = mit, high = dazu feines Gelände schon 16 km voraus */
+  gelaende(k) { if (this.decke) this.decke.aus = k === "low"; this.gelK = k;   /* Reichweite setzt world.update */ }
   setQ(q) { q = clamp(+q || 1, 0.05, 1); const gk = q >= 0.6 ? 2 : 1; if (gk !== (this.grassK || 1)) { this.grassK = gk; if (this.distBase != null) this.setDist(this.distBase); this.proc.last = ""; }   /* v0.23.1: Gras/Wiese bei Hoch und Mittel doppelt so weit sichtbar */
     if (q === this.q) return; this.q = q; this.alleNeu(true); this.proc.reset(); }
   /* bleibt Instanz k bei der Dichte q sichtbar? Fester Zufall aus der Lage: beim Umschalten verschwinden immer dieselben Pflanzen */

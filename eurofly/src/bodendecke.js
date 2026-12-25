@@ -75,7 +75,7 @@ export class Bodendecke {
   }
   /* jedes Bild; ms = Rechenzeit für neue Kacheln */
   update(cam, ms) {
-    const V = this.veg, W = V.world, T = W.terrain; if (!V.limit || !T) { if (this.cells.size) this.reset(); DECK_U.uDk.value.set(0, 0, 0, 0); return; }
+    const V = this.veg, W = V.world, T = W.terrain; if (!V.limit || !T || this.aus) { if (this.cells.size) this.reset(); DECK_U.uDk.value.set(0, 0, 0, 0); return; }
     const q = (V.q || 1) >= 1 ? 2 : V.q >= 0.6 ? 1 : 0; if (q !== this.q) { this.q = q; this.reset(); }
     const Q = QUAL[q], hs = T.size / 2, gy = T.heightAt(clamp(cam.x, -hs, hs), clamp(cam.z, -hs, hs)), alt = Math.max(0, cam.y - gy), top = this.stufe(Q.st - 1); this.alt = alt;
     for (let i = 0; i < Q.st; i++) { const S = this.stufe(i); this.mat(i); this.uL[i].value.set(i ? S.R / 2 : -1, S.R, S.s, i === Q.st - 1 ? 1 : 0); } const ende = Math.min(top.R * 0.99, V.bueW || AUS); this.uA.value.set(ende * AUS_A, ende);

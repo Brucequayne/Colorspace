@@ -628,3 +628,9 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - `karriere.js`: `ECO.tot` 175.000, `schwer`/`leicht` entfallen (Versicherung zahlt).
 - `karriereflug.js`: Auftragsfenster auch zu Fuß, solange ein Auftrag läuft.
 - `hangar.js`: Flächen lagen genau aufeinander. Achtung: `part()` tönt jedes Teil leicht anders, also flackern auch gleichfarbige Überlappungen. Schwelle unter dem Tor ist ein eigenes Netz (`SMAT` mit polygonOffset), weil der Rollweg darunter mit Versatz gezeichnet wird.
+
+## v0.49.91 · Grafik „Gelände“, Laptop-Hänger, Miet-Abrechnung, Flight Cycles
+- `settings.terr` (low/mid/high) → `veg.gelaende()`: `decke.aus` (Büschel und Fernmuster), `world.update` setzt `terrain.feinR` = 16 km bei „Hoch“. `terrain.js` `feinUm()`: feines Raster je Gruppe (4 × 4 Blöcke), Bündel je Gruppe (`bund[g]`), Warteschlange nach Entfernung sortiert.
+- `karriere.js` `fest()`/`strecke()`: Kapazität und Startstrecke je Typ einmal ausrechnen. Nie `flugDef()` in Schleifen aufrufen, es kopiert das ganze Modell.
+- `mietAbrechnung(f)`, `ECO.mietTank` 25 %.
+- Flight Cycles: `S.stat.zy` (gesamt), `S.serie` (seit dem letzten Unfall), `f.zy` (Flugzeug); `zyklus(f)` nach mindestens 60 s in der Luft. `ECO.mietZyk` für Flugzeuge über dem 1,5-fachen Referenzpreis.
