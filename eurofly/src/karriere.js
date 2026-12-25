@@ -20,9 +20,12 @@ export const ECO = {
   sitzKg: 24,                     /* Gewicht je Sitz: kostet Zuladung */
   anteil: { fed: 0.05, reif: 0.008, brem: 0.012, tw: 0.1, bein: 0.02, klappe: 0.008 },   /* Kosten bei 0 % Zustand als Anteil am Kaufpreis (Triebwerk je Stück) */
   checks: { A: [5, 0.02], B: [10, 0.05], C: [25, 0.1], D: [100, 0.2] },   /* fällig nach Flugstunden, Gebühr als Anteil am Kaufpreis */
+  umzug: { field: 500000, reg: 1000000, intl: 2000000 },   /* v0.49.6: HUB verlegen, nach Art des Ziels */
+  mietRef: "ef-std-s500-2", mietRep: 50, mietStufe: 12,   /* v0.49.6: dieses Flugzeug ist ab Reputation 50 mietbar, je Verdoppelung des Kaufpreises 12 Punkte mehr */
+  repKm: 0.03, repPax: 2, repOk: 90, repTot: 25, repUnf: 8,   /* v0.49.6: Reputation je km, Zuschlag für Passagiere ohne Beschwerden (Bewertung ab repOk %), Abzug bei Absturz und bei kleinem Unfall */
   fremd: 0.25, versicherung: 0.1, sbMax: 10, leicht: 1000, schwer: 15000, tot: 750000, woche: 7 * 864e5, holFix: 30000, holKm: 1500
 };
-export const MARKT = STD_PLANES.map((p) => ({ id: p.id, preis: p.preis || null }));
+export const MARKT = STD_PLANES.filter((p) => !p.nurFrei).map((p) => ({ id: p.id, preis: p.preis || null }));
 /* Kaufpreis nach Größe (höchstes Startgewicht), Sitzen, Zuladung, Tank, Schub und Tempo; auf eine halbe Million gerundet. Geeicht am TESTFLUGZEUG (18 Mio) */
 export function schaetzPreis(d, n) { const p = 0.92 * (0.06 * d.mtow / 1000 + 0.065 * (d.seats || 0) + 0.15 * d.maxPayload / 1000 + 0.07 * d.tank / 1000 + 0.006 * d.thrust * n) * clamp((d.vmax || 800) / 870, 0.4, 1.6); return Math.max(1, Math.round(p * 2)) * 500000; }
 export const CHECKS = ["A", "B", "C", "D"];
@@ -44,7 +47,10 @@ export function gruenden(o) {
 }
 /* k = Art für die Übersicht: auftrag, kerosin, wartung, check, kauf, miete, vers, hangar, schaden, bonus … */
 export function buchen(k, e, n) { e = Math.round(e); if (!e) return S.geld; S.geld += e; S.sum[k] = (S.sum[k] || 0) + e; S.fin.push({ t: jetzt(), k: k, e: e, n: n || "", s: S.geld }); if (S.fin.length > 400) S.fin.splice(0, S.fin.length - 400); sichern(); try { window.dispatchEvent(new CustomEvent("ef-geld", { detail: { e: e } })); } catch (x) {} return S.geld; }
-export function ruf(d) { const a = S.rep; S.rep = clamp(Math.round((S.rep + d) * 10) / 10, 0, 100); sichern(); return S.rep - a; }
+export function ruf(d) { const a = S.rep; S.rep = clamp(Math.round((S.rep + d) * 100) / 100, 0, 100); sichern(); return S.rep - a; }
+/* Reputation für einen abgelieferten Auftrag (v0.49.6): { km, plus, ab }. Unter 50 % Bewertung zählt er nicht als erfolgreich */
+export const repKm = (m) => Math.round(m.km * ECO.repKm * 100) / 100;
+export function lohn(m, r) { return r < 50 ? { km: 0, plus: 0, ab: m.art === "pax" && r < 30 ? -5 : -2 } : { km: repKm(m), plus: m.art === "pax" && r >= ECO.repOk ? ECO.repPax : 0, ab: 0 }; }
 
 // ---------- Flugzeuge ----------
 const DEF = {};
@@ -143,8 +149,14 @@ export const mietFlz = () => S.flz.find((f) => f.miete) || null;
 export const mietRest = (f) => Math.max(0, (f.mBis || 0) - jetzt());
 export const mietErstattung = (f) => (f.mStd ? Math.round((f.mGeld || 0) * Math.min(1, mietRest(f) / (f.mStd * 36e5))) : 0);
 /* Ohne eigenes Flugzeug geht eine Stunde auch ins Minus, sonst käme man nach einem Unfall nie wieder in die Luft */
+/* Reputation, ab der man ein Flugzeug mieten darf (v0.49.6): wächst mit dem Kaufpreis, also mit Größe, Plätzen, Zuladung, Tank und Leistung */
+export const mietRep = (id) => clamp(Math.round(ECO.mietRep + ECO.mietStufe * Math.log2(typ(id).preis / typ(ECO.mietRef).preis)), 0, 95);
+const kleinstes = () => MARKT.map((m) => typ(m.id)).sort((a, b) => a.preis - b.preis)[0].id;
+/* Notfall: ohne ein einziges Flugzeug geht das kleinste immer, sonst käme man nach einem Absturz nicht mehr in die Luft */
+export const mietNot = (id) => !S.flz.length && S.rep < mietRep(id) && id === kleinstes();
+export const mietDarf = (id) => S.rep >= mietRep(id) || mietNot(id);
 export const mietGeht = (id, std) => S.geld >= mietPreis(id, std) || (std === 1 && !S.flz.length);
-export function mieten(id, art, std) { if (S.auftrag || mietFlz() || !mietGeht(id, std)) return null; const f = neuesFlugzeug(id, art, true), p = mietPreis(id, std); f.mBis = jetzt() + std * 36e5; f.mStd = std; f.mGeld = p; S.flz.push(f); buchen("miete", -p, typ(id).name + " · " + std + " h"); stellen(f); return f; }
+export function mieten(id, art, std) { if (S.auftrag || mietFlz() || !mietDarf(id) || !mietGeht(id, std)) return null; const f = neuesFlugzeug(id, art, true), p = mietPreis(id, std); f.mBis = jetzt() + std * 36e5; f.mStd = std; f.mGeld = p; S.flz.push(f); buchen("miete", -p, typ(id).name + " · " + std + " h"); stellen(f); return f; }
 export function verlaengern(f, std) { const p = mietPreis(f.typ, std); if (!f.miete || S.geld < p) return false; ueberzogen(f); f.mGeld = mietErstattung(f) + p; f.mStd = mietRest(f) / 36e5 + std; f.mBis = Math.max(jetzt(), f.mBis) + std * 36e5; buchen("miete", -p, typ(f.typ).name + " · +" + std + " h"); return true; }
 /* überzogene Zeit zum gleichen Stundenpreis abrechnen */
 export function ueberzogen(f) { if (!(f.mUe > 0)) return; const p = typ(f.typ).preis * ECO.miete * f.mUe / 3600; f.mUe = 0; buchen("miete", -p, typ(f.typ).name); }
@@ -155,6 +167,20 @@ export const holKosten = (world, f) => Math.round((ECO.holFix + ECO.holKm * dist
 // ---------- Ausbau ----------
 /* v0.44: Flugplatz nur klein, Regional bis mittel, International bis groß */
 export const maxStufe = (world) => { const f = world && info(world, S.hub); return f ? (HG_MAX[f.ap.kind] == null ? 2 : HG_MAX[f.ap.kind]) : 2; };
+const stufeVon = (f) => (HG_MAX[f.ap.kind] == null ? 2 : HG_MAX[f.ap.kind]);
+/* v0.49.6: Eine Karriere beginnt an einem Flugplatz (kleiner Hangar). Hat die Map keinen, geht keine */
+export const starts = (world) => hubs(world).filter((f) => f.ap.kind === "field");
+export const umzugPreis = (f) => ECO.umzug[f.ap.kind] || ECO.umzug.intl;
+/* Ziele für einen Umzug: { f, e (Preis), x }. x = "gross": der eigene Hangar ist größer als dort erlaubt, "geld", "auf" (Auftrag läuft) oder null */
+export const umzuege = (world) => hubs(world).filter((f) => f.ap.id !== S.hub).map((f) => ({ f: f, e: umzugPreis(f), x: S.stufe > stufeVon(f) ? "gross" : S.auftrag ? "auf" : S.geld < umzugPreis(f) ? "geld" : null })).sort((a, b) => a.e - b.e || (a.f.ap.name < b.f.ap.name ? -1 : 1));
+/* Der Hangar behält seine Größe, alle Flugzeuge am alten HUB ziehen mit. Wer woanders steht, bleibt dort */
+export function umziehen(world, id) {
+  const z = umzuege(world).find((q) => q.f.ap.id === id); if (!z || z.x) return false; const L = S.flz.filter((f) => amHub(f)), a = aktiv(); S.hub = id; L.forEach((f) => { f.ort = { w: "lager" }; }); buchen("umzug", -z.e, z.f.ap.name.trim()); if (L.length && (!a || L.includes(a))) stellen(a || L[0]); sichern(); return true;
+}
+/* v0.49.6: Flugzeuge, die es nur noch im freien Flug gibt, gehen aus der Karriere: voller Kaufpreis zurück, bei Miete die Restzeit. Gibt { n, e } oder null zurück */
+export function aussortieren() {
+  const weg = S.flz.filter((f) => { const p = STD_PLANES.find((q) => q.id === f.typ); return p && p.nurFrei; }); if (!weg.length) return null; let e = 0; const n = typ(weg[0].typ).name; weg.forEach((f) => { e += f.miete ? mietErstattung(f) : f.kauf; if (S.akt === f.id) { S.akt = null; S.auftrag = null; } }); S.flz = S.flz.filter((f) => !weg.includes(f)); buchen("verkauf", e, n); sichern(); return { n: n, e: Math.round(e) };
+}
 /* Hangar größer als erlaubt (Karriere von vor v0.44 oder HUB verlegt): auf die erlaubte Stufe, der Kaufpreis der gestrichenen Stufen kommt zurück. Gibt die Erstattung zurück */
 export function stufePruefen(world) { const m = maxStufe(world); if (S.stufe <= m) return 0; let g = 0; for (let i = m + 1; i <= S.stufe; i++) g += HG[HG_LISTE[i]].preis; S.stufe = m; const a = aktiv(); if (a && a.ort.w === "halle" && !imHangar(a)) a.ort = { w: "hub" }; buchen("hangar", g, tl(HG[HG_LISTE[m]].n)); return g; }
 export function ausbauen(world) { const n = S.stufe + 1; if (n > maxStufe(world)) return false; const p = HG[HG_LISTE[n]].preis; if (S.geld < p) return false; S.stufe = n; buchen("hangar", -p, tl(HG[HG_LISTE[n]].n)); const a = aktiv(); if (a && (a.ort.w === "hub" || a.ort.w === "halle")) a.ort = { w: imHangar(a) ? "halle" : "hub" }; sichern(); return true; }
@@ -169,7 +195,7 @@ export function unfall(world, s, total, teil, wo) {
   }
   if (m && m.st >= 2) P("ladung", -m.geld * 0.25);
   R.sum = R.pos.reduce((a, q) => a + q[1], 0); R.pos.forEach((q) => { S.sum.schaden = (S.sum.schaden || 0) + q[1]; }); S.geld += R.sum; if (R.sum) S.fin.push({ t: R.t, k: "schaden", e: R.sum, n: R.flz, s: S.geld });
-  S.rep = pax && total ? 0 : clamp(S.rep - (total ? 25 : 8), 0, 100); if (pax && s.tot) S.rep = 0; R.rep2 = S.rep; S.stat.abst++;
+  S.rep = clamp(S.rep - (total || s.tot ? ECO.repTot : ECO.repUnf), 0, 100); R.rep2 = S.rep; S.stat.abst++;
   if (f) { if (f.miete) { S.flz = S.flz.filter((q) => q !== f); S.akt = null; const n = S.flz.find((q) => amHub(q)); if (n) stellen(n); } else if (total) { S.sb = Math.min(ECO.sbMax, S.sb + 1); if (R.vers) { const v = f.ver, n = neuesFlugzeug(f.typ, f.art); n.id = f.id; n.ver = v; S.flz[S.flz.indexOf(f)] = n; stellen(n); R.neu = true; } else { S.flz = S.flz.filter((q) => q !== f); S.akt = null; const n = S.flz.find((q) => amHub(q)); if (n) stellen(n); } } else { const z = f.z; z.fed = Math.max(z.fed, 5); z.reif = Math.max(z.reif, 5); delete f.lage; stellen(f); } }
   S.auftrag = null; S.schaden = R; sichern(); return R;
 }

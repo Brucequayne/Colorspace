@@ -610,3 +610,10 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - Kennungen: Harkon-400 `ef-std-mil-3`, B-250 `ef-std-b250-3`, die alten stehen in `alt` (Karrieren laufen weiter).
 - Feld `vmo` (km/h IAS): Grenze für die Warnung OVERSPEED unter 3.000 m, ohne Angabe wie bisher 0,6 × `vmax`.
 - `karriere.js`: `neuerAuftrag(…, reg)`, drei Regionalaufträge je Flughafen (`m.reg`).
+
+## v0.49.6 · Harkon S-300, MAINMAP 0.32, Karriere-Regeln
+- `standardflugzeuge.js`: Harkon S-300 (`ef-std-s500-2`, `alt: ef-std-s500-1`, ersetzt „Harkon-S500“ in der Liste) als JSON. `harkons500.js` wird nicht mehr geladen und kann im Repo gelöscht werden. Neues Feld `nurFrei`: Flugzeug fehlt im Markt; `aussortieren()` nimmt es aus laufenden Karrieren (voller Kaufpreis zurück).
+- `maps/MainMap.txt.gz` = MAINMAP 0.32 (24,5 MB gepackt). **Die nächste größere Map muss geteilt werden** (`STD_FILE` mit Komma).
+- `karriere.js`, Zahlen in `ECO`: `umzug` (Preis nach Art des Ziels), `mietRef`/`mietRep`/`mietStufe` (Reputation zum Mieten = 50 + 12 · log2(Preis / Preis der S-300)), `repKm`, `repPax`, `repOk`, `repTot`, `repUnf`.
+- `starts()` = Flugplätze mit Hangar, `umzuege()`/`umziehen()`, `mietDarf()`/`mietNot()` (ohne Flugzeug ist das kleinste immer mietbar), `lohn(m, r)`.
+- `zufuss.js`: `blDa()` steuert die Taste „Aussteigen“ (Parkbremse an und unter 0,5 m/s); E lenkt nur noch.

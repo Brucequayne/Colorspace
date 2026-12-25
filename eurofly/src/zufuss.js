@@ -1,5 +1,5 @@
 // ===== zufuss.js · Aussteigen, herumlaufen, Hangar bedienen, am Laptop sitzen (seit v0.43) =====
-// Hängt am laufenden Flug (flight.js, F.fuss). Taste E im Flugzeug lenkt immer; am Boden erscheint dazu für 3 s unten rechts die Taste „Aussteigen“ (v0.47, Klick oder Eingabetaste). E zu Fuß: einsteigen (unten vorne am Bug), Tor, Tür, Lichtschalter, Stuhl am Laptop.
+// Hängt am laufenden Flug (flight.js, F.fuss). Taste E im Flugzeug lenkt immer; unten rechts steht die Taste „Aussteigen“, solange die Parkbremse an ist und das Flugzeug steht (v0.49.6, Klick oder Eingabetaste). E zu Fuß: einsteigen (unten vorne am Bug), Tor, Tür, Lichtschalter, Stuhl am Laptop.
 // O im Flugzeug = Tor des nächsten eigenen Hangars auf/zu (bis 300 m). Das Flugzeug steht derweil mit Parkbremse und abgestellten Triebwerken weiter in der Physik.
 import * as THREE from "three";
 import { t, addTexts, L2, clamp, el } from "ef/core.js";
@@ -37,16 +37,17 @@ export class ZuFuss {
   darfRaus() { const F = this.fl; return this.kannRaus() && F.v.length() < 0.5 && F.thr <= 0.001 && F.n < 0.12; }
   /* grundsätzlich möglich: am Boden, heil (im freien Flug auch nach einem Rempler) */
   kannRaus() { const F = this.fl; return !this.an && !F.leer && !F.crashed && !F.air && !(F.Z && F.Z.unfall && F.karriere); }
-  /* E im Flugzeug (v0.47): lenkt wie immer. Langsam am Boden (bis 15 km/h) erscheint dazu 3 s lang die Taste */
-  blase() { if (!this.kannRaus() || this.fl.v.length() > 4.2 || this.willT > 0) return; this.blT = 3; this.blTxt("zfOut"); const b = this.bl; if (b.hidden || b.classList.contains("ef-rauszu")) { b.classList.remove("ef-rauszu"); b.hidden = false; b.style.animation = "none"; void b.offsetWidth; b.style.animation = ""; } }
+  /* Taste „Aussteigen“ (v0.49.6): steht da, solange die Parkbremse an ist und das Flugzeug steht. Sobald es rollt oder die Bremse gelöst ist, verschwindet sie */
+  blDa() { const F = this.fl; return this.kannRaus() && F.handbrake && F.v.length() < 0.5; }
   blTxt(k) { const s = this.bl.querySelector("span"); if (this.blK !== k) { this.blK = k; s.textContent = t(k); } this.bl.classList.toggle("ef-rauswart", k !== "zfOut"); }
   /* Taste gedrückt: rollt das Flugzeug noch, bremst es zuerst; ausgestiegen wird, sobald es steht */
   rausWollen() { const F = this.fl; if (!this.kannRaus()) { F.toast(t("zfNicht")); return; } F.thr = 0; F.handbrake = true; F.hebel(); if (this.darfRaus()) { this.blWeg(); this.raus(); return; } this.willT = 15; this.blTxt("zfHalt"); }
   blWeg() { this.blT = 0; this.willT = 0; this.bl.hidden = true; this.bl.classList.remove("ef-rauszu"); }
   blTick(dt) {
-    const F = this.fl; if (this.bl.hidden) return; if (F.paused || F.rp || !this.kannRaus()) { this.blWeg(); return; }
-    if (this.willT > 0) { if (F.thr > 0.001) { this.blWeg(); return; } if (this.darfRaus()) { this.blWeg(); this.raus(); } else if ((this.willT -= dt) <= 0) this.blWeg(); return; }
-    this.blT -= dt; if (this.blT <= 0) this.blWeg(); else this.bl.classList.toggle("ef-rauszu", this.blT < 0.25);
+    const F = this.fl, b = this.bl; if (F.paused || F.rp || !this.kannRaus()) { if (!b.hidden) this.blWeg(); return; }
+    if (this.willT > 0) { if (F.thr > 0.001 || !F.handbrake) { this.blWeg(); return; } if (this.darfRaus()) { this.blWeg(); this.raus(); } else if ((this.willT -= dt) <= 0) this.blWeg(); return; }
+    if (this.blDa()) { this.blT = 1; this.blTxt("zfOut"); if (b.hidden || b.classList.contains("ef-rauszu")) { b.classList.remove("ef-rauszu"); b.hidden = false; b.style.animation = "none"; void b.offsetWidth; b.style.animation = ""; } }
+    else if (!b.hidden) { if (this.blT > 0.22) this.blT = 0.22; b.classList.add("ef-rauszu"); if ((this.blT -= dt) <= 0) this.blWeg(); }
   }
   /* Eigener Hangar mit geschlossenem Tor, in dem oder vor dem das Flugzeug steht → Hinweis „O“ (v0.47) */
   torHinweis() {

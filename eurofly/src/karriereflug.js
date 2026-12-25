@@ -18,6 +18,7 @@ addTexts({
   kfBei: L2("Beiladung (Kleinfracht im Laderaum)", "Belly cargo (extra freight in the hold)"), kfBeiV: L2("{v} von {m} kg · +{e}", "{v} of {m} kg · +{e}"), kfBeiNo: L2("Hier gibt es gerade keine Beiladung oder kein Platz mehr.", "No belly cargo available here right now, or no space left."),
   kfRat: L2("Passagiere", "Passengers"), kfRatF: L2("Ladung", "Cargo"), kfRuhe0: L2("fühlen sich wohl", "feel comfortable"), kfRuhe1: L2("werden unruhig", "are getting uneasy"), kfRuhe2: L2("haben Angst", "are scared"), kfRF0: L2("liegt fest", "secure"), kfRF1: L2("verrutscht", "shifting"),
   kfDone: L2("Auftrag erledigt: {e}", "Contract complete: {e}"), kfDone2: L2("Bewertung {r} % · Reputation {p}", "Rating {r} % · reputation {p}"), kfMieteAb: L2("Miete abgezogen", "rental fee deducted"),
+  kfOhne: L2("keine Beschwerden: +2 dabei", "no complaints: +2 included"), kfBesch: L2("Passagiere haben sich beschwert", "passengers complained"), kfBeschF: L2("Ladung beschädigt", "cargo damaged"), kfWeg: L2("{n} gibt es nur noch im freien Flug. Du bekommst {e} zurück.", "{n} is only available in free flight now. You get {e} back."),
   kfHub: L2("Nur an deinem HUB", "Only at your HUB"), kfEnd: L2("Weiter in deinen Hangar", "Continue to your hangar"), kfEndS: L2("Abrechnung in {s} s …", "Settlement in {s} s …"), kfWrong: L2("Die Karriere passt nicht zu dieser Map: An deinem HUB steht kein Hangar. Wähle in der Karriere einen neuen HUB.", "The career doesn't match this map: there is no hangar at your HUB. Choose a new HUB in the career menu."),
   kfStufe: L2("An deinem HUB geht seit v0.44 höchstens „{n}“. Dein Hangar wurde angepasst, {e} kommen zurück.", "Since v0.44 your HUB allows “{n}” at most. Your hangar was adjusted, {e} refunded."), kfMAus: L2("Die Mietzeit für {n} ist abgelaufen. Das Flugzeug wurde zurückgegeben.", "The rental time for {n} is over. The aircraft was returned."), kfMBald: L2("Mietzeit: noch {m} min. Verlängern geht im Laptop (Markt) oder mit I.", "Rental time: {m} min left. Extend it on the laptop (market) or with I."), kfMUe: L2("Mietzeit abgelaufen. Bis zum Abliefern läuft die Miete zum gleichen Preis weiter.", "Rental time is over. Until you deliver, the rent continues at the same rate."), kfMR: L2("Miete {z}", "Rental {z}"), kfLade: L2("Zurück zum HUB …", "Back to the HUB …"), kfSaved: L2("Gespeichert", "Saved"), kfRep: L2("Reputation", "Reputation"), kfCheck: L2("{c}-CHECK FÄLLIG", "{c} CHECK DUE")
 });
@@ -32,10 +33,11 @@ export function karriereLaden(app, o) {
 export function karriereStart(app, o) {
   const S = K.karriere(), W = app.world; if (!S) return false; if (!K.halleAn(W, S.hub)) { app.toast(t("kfWrong"), 7000); return false; }
   if (S.offen) { const u = S.offen; S.offen = null; K.unfall(W, u.s, u.total, u.teil, u.wo); o = { sitz: true, tab: "bericht" }; }
+  { const g = K.aussortieren(); if (g) app.toast(fmt(t("kfWeg"), { n: g.n, e: K.euro(g.e) }), 12000); }
   { const g = K.stufePruefen(W); if (g > 0) app.toast(fmt(t("kfStufe"), { n: tl(HG[HG_LISTE[S.stufe]].n), e: K.euro(g) }), 12000); }
   { const m = K.mietFlz(); if (m && !K.mietRest(m) && !(S.auftrag && S.akt === m.id)) { const n = K.typ(m.typ).name; if (K.mietEnde(m) != null) app.toast(fmt(t("kfMAus"), { n: n }), 9000); } }   /* v0.45: Mietzeit in der Zwischenzeit abgelaufen */
   let f = K.aktiv(); if (!f) { const n = S.flz.find((q) => K.amHub(q)); if (n) { K.stellen(n); f = n; } }
-  if (f && f.ort.w === "lager") K.stellen(f); if (f && f.ort.w === "halle" && !K.imHangar(f)) f.ort = { w: "hub" }; if (f && f.ort.w === "lage" && f.ort.map !== W.name) f.ort = { w: "hub" };
+  if (f) f.sprit = Math.min(f.sprit, K.typ(f.typ).d.tank); if (f && f.ort.w === "lager") K.stellen(f); if (f && f.ort.w === "halle" && !K.imHangar(f)) f.ort = { w: "hub" }; if (f && f.ort.w === "lage" && f.ort.map !== W.name) f.ort = { w: "hub" };
   const d = f ? K.flugDef(f) : JSON.parse(JSON.stringify(K.typ(K.MARKT[0].id).d)), m = S.auftrag; if (f && m && m.st >= 1) { if (m.art === "pax") { d.pax = m.st >= 2 ? m.n : 0; d.cargo = m.st >= 2 ? m.bei || 0 : 0; } else d.cargo = m.st >= 2 ? m.t * 1000 : 0; if (m.st === 1) m.st = 0; if (m.st === 3) m.st = 2; }
   app.go("flight", { karriere: true, start: o || {}, leer: !f, planeDef: d, zustand: f ? { get: () => f.z, set: (z) => { f.z = Object.assign(z, { nam: f.z.nam }); } } : null }); return true;
 }
@@ -140,8 +142,8 @@ export class KarriereFlug {
   abliefern() {
     const S = this.S, m = S.auftrag, f = this.f, pax = m.art === "pax", r = m.rating, bo = r >= 85 ? 1.05 : r < 40 ? 0.85 : 1, A = K.apName(this.W, m.a) + " → " + K.apName(this.W, m.b); let e = m.geld * bo; const mi = 0; S.auftrag = null;
     K.buchen("auftrag", e, A); if (m.bei) { const b = m.bei / 1000 * K.beiPreis(m.km); K.buchen("beiladung", b, K.zahl(m.bei) + " kg"); e += b; }
-    let d = pax ? (r >= 95 ? 2.5 : r >= 85 ? 1.8 : r >= 70 ? 1 : r >= 50 ? 0 : r >= 30 ? -2 : -5) : r >= 90 ? 1.6 : r >= 70 ? 0.8 : r >= 50 ? 0 : -2; if (d > 0) d *= S.rep > 85 ? 0.45 : S.rep > 70 ? 0.7 : 1; d = K.ruf(d); S.stat.fluege++; S.stat.km += m.km; if (pax) S.stat.pax += m.n; else S.stat.t += m.t; S.letzt = { t: Date.now(), a: m.a, b: m.b, e: Math.round(e - mi), r: Math.round(r), d: d };
-    this.fl.app.toast(fmt(t("kfDone"), { e: K.euro(e - mi) }) + " · " + fmt(t("kfDone2"), { r: Math.round(r), p: (d >= 0 ? "+" : "") + K.zahl(d, 1) }), 6500); this.bei = 0; this.kKey = null; this.merken();
+    const l = K.lohn(m, r), d = K.ruf(l.km + l.plus + l.ab), zus = l.plus ? t("kfOhne") : l.ab ? t(pax ? "kfBesch" : "kfBeschF") : ""; S.stat.fluege++; S.stat.km += m.km; if (pax) S.stat.pax += m.n; else S.stat.t += m.t; S.letzt = { t: Date.now(), a: m.a, b: m.b, e: Math.round(e - mi), r: Math.round(r), d: d };
+    this.fl.app.toast(fmt(t("kfDone"), { e: K.euro(e - mi) }) + " · " + fmt(t("kfDone2"), { r: Math.round(r), p: (d >= 0 ? "+" : "") + K.zahl(d, 1) }) + (zus ? " · " + zus : ""), 8000); this.bei = 0; this.kKey = null; this.merken();
   }
   /* Wie ruhig ist der Flug? Kurze Manöver bauen nur Unruhe auf (stress), erst wenn sie anhält, sinkt die Bewertung – und mit der Zeit schneller (ung) */
   bewerten(dt) {
