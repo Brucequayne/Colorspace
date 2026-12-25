@@ -500,7 +500,7 @@ body:not(.home) .vkey{display:none}
   // Anwendungen nur im geschützten Bereich: ID hier eintragen (die App steht trotzdem in APPS und braucht einen Eintrag in setView/render)
   // Poly Racer wurde am 04.12.2026 entfernt: seine Daten im Browser-Speicher freigeben (alle Apps teilen sich diesen Speicher)
   try { for (var pri = localStorage.length - 1; pri >= 0; pri--) { var prk = localStorage.key(pri); if (prk && prk.indexOf("polyracer-") === 0) localStorage.removeItem(prk); } } catch (e) {}
-  var SECRET = ["rivals", "polyrunner", "monstersarc", "anarchyfrankfurt", "noaim"];
+  var SECRET = ["polyrunner", "monstersarc", "anarchyfrankfurt", "noaim"];
   var VCODE = "199682";
   function unlocked() { try { return sessionStorage.getItem("cs-vault") === "1"; } catch (e) { return false; } }
   var GAMES = ["rivals", "polyrunner", "eurofly", "raycrr", "leaarn", "monstersarc", "anarchyfrankfurt", "rapstreets", "shizuku", "spacerogue", "weltmacht", "gigachess", "flughafen", "noaim", "citygen"];
