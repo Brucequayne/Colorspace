@@ -216,9 +216,15 @@ export function ausbauen(world) { const n = S.stufe + 1; if (n > maxStufe(world)
 
 // ---------- Absturz ----------
 /* s = { n, tot, schw, leicht } an Bord, total = Totalschaden, teil = Anteil Strukturschaden 0…1. Gibt den Bericht zurück und bucht alles */
-export function unfall(world, s, total, teil, wo) {
-  const f = aktiv(), m = S.auftrag, pax = !!(m && m.art === "pax" && m.st >= 2), R = { t: jetzt(), wo: wo || "", flz: f ? typ(f.typ).name : "", total: total, n: s.n, tot: s.tot, schw: s.schw, leicht: s.leicht, pos: [], rep: S.rep, pax: pax }, P = (k, e) => { e = Math.round(e); if (e) R.pos.push([k, e]); };
-  P("tot", -s.tot * ECO.tot);
+/* Unfall als Co-Pilot (v0.53): halbe Kosten für Tote, Reputation sinkt wie beim Halter. Flugzeug, Ladung und der eigene Auftrag sind nicht betroffen */
+export function unfallCo(u) {
+  const s = u.s, R = { t: jetzt(), wo: u.wo || "", flz: u.flz || "", total: false, n: s.n, tot: s.tot, schw: s.schw, leicht: s.leicht, pos: [], rep: S.rep, pax: false, mit: u.co, co: 1 }, e = -Math.round(s.tot * ECO.tot * 0.5) || 0;
+  if (e) { R.pos.push(["tot", e]); S.sum.schaden = (S.sum.schaden || 0) + e; S.geld += e; S.fin.push({ t: R.t, k: "schaden", e: e, n: R.flz, s: S.geld }); } R.sum = e; S.rep = clamp(S.rep - (u.total || s.tot ? ECO.repTot : ECO.repUnf), 0, 100); R.rep2 = S.rep; S.stat.abst++; S.serie = 0; S.schaden = R; sichern(); return R;
+}
+/* mit = Name des Co-Piloten (v0.53): Kosten für Tote werden geteilt */
+export function unfall(world, s, total, teil, wo, mit) {
+  const f = aktiv(), m = S.auftrag, pax = !!(m && m.art === "pax" && m.st >= 2), R = { t: jetzt(), wo: wo || "", flz: f ? typ(f.typ).name : "", total: total, n: s.n, tot: s.tot, schw: s.schw, leicht: s.leicht, pos: [], rep: S.rep, pax: pax, mit: mit || "" }, P = (k, e) => { e = Math.round(e); if (e) R.pos.push([k, e]); };
+  P("tot", -s.tot * ECO.tot * (mit ? 0.5 : 1));
   if (f) {
     if (f.miete) P("kaution", -ECO.kaution); else if (total) { R.vers = versichert(f); if (R.vers) { R.sb = S.sb; P("sb", -f.kauf * S.sb / 100); } } else P("struktur", -f.kauf * clamp(0.02 + teil * 0.3, 0.02, 0.35));
   }

@@ -42,7 +42,7 @@ export class ZuFuss {
   blDa() { const F = this.fl; return this.kannRaus() && F.handbrake && F.v.length() < 0.5; }
   blTxt(k) { const s = this.bl.querySelector("span"); if (this.blK !== k) { this.blK = k; s.textContent = t(k); } this.bl.classList.toggle("ef-rauswart", k !== "zfOut"); }
   /* Taste gedrückt: rollt das Flugzeug noch, bremst es zuerst; ausgestiegen wird, sobald es steht */
-  rausWollen() { const F = this.fl; if (!this.kannRaus()) { F.toast(t("zfNicht")); return; } F.thr = 0; F.handbrake = true; F.hebel(); if (this.darfRaus()) { this.blWeg(); this.raus(); return; } this.willT = 15; this.blTxt("zfHalt"); }
+  rausWollen() { const F = this.fl; if (!this.kannRaus()) { F.toast(t("zfNicht")); return; } if (MP.mf.co) { if (this.blDa()) MP.mf.aussteigen(); return; } MP.mf.zurueck(); F.thr = 0; F.handbrake = true; F.hebel(); if (this.darfRaus()) { this.blWeg(); this.raus(); return; } this.willT = 15; this.blTxt("zfHalt"); }
   blWeg() { this.blT = 0; this.willT = 0; this.bl.hidden = true; this.bl.classList.remove("ef-rauszu"); }
   blTick(dt) {
     const F = this.fl, b = this.bl; if (F.paused || F.rp || !this.kannRaus()) { if (!b.hidden) this.blWeg(); return; }
@@ -56,7 +56,7 @@ export class ZuFuss {
     return this.world.objs.hl.some((o) => { const e = o.e; if (!e._offen || e._torZ || Math.hypot(e.x - F.p.x, e.z - F.p.z) > 160) return false; if (drinnen(e, F.p.x, F.p.z)) return true; const h = halleVon(e), q = lokal(e, f.x, f.z); return Math.abs(q.x) < h.W / 2 && q.z > 0 && q.z < 45; }) ? t("zfTorA") : "";
   }
   raus() {
-    const F = this.fl; if (this.an) return; this.blWeg(); F.handbrake = true; F.motorAus = true; F.thr = 0; F.hebel(); const q = this.bug(true), f = new THREE.Vector3(0, 0, 1).applyQuaternion(F.q);
+    const F = this.fl; if (this.an) return; MP.mf.zurueck(); this.blWeg(); F.handbrake = true; F.motorAus = true; F.thr = 0; F.hebel(); const q = this.bug(true), f = new THREE.Vector3(0, 0, 1).applyQuaternion(F.q);
     this.hin(q.x, q.z, Math.atan2(f.x, f.z) + Math.PI / 2); this.cam.yaw = Math.atan2(f.x, f.z) + 2.6;
   }
   /* zu Fuß an die Stelle x, z stellen (Blick face) */
@@ -73,6 +73,9 @@ export class ZuFuss {
   suche() {
     const p = this.pl.p, F = this.fl; let best = null, bd = 1e9; const nimm = (d, lim, a) => { if (d < lim && d < bd) { bd = d; best = a; } };
     if (!F.leer && !F.crashed) { const a = this.bug(true), b = this.bug(false); nimm(Math.min(Math.hypot(a.x - p.x, a.z - p.z), Math.hypot(b.x - p.x, b.z - p.z)) - 0.8, 3.4, { t: "rein", txt: t("zfIn") + (F.d.name ? " · " + F.d.name : "") }); }
+    if (MP.voll && F.karriere && !MP.mf.an) MP.leute.forEach((A) => {   /* v0.53: beim anderen als Co-Pilot einsteigen */
+      if (!A.P || !A.typ || A.mitf || A.crashed || A.air || A.v.lengthSq() > 0.25 || Math.hypot(A.p.x - p.x, A.p.z - p.z) > 60) return; const N = { fl: { M: A.M, q: A.q, p: A.p } }, a = this.bug.call(N, true), b = this.bug.call(N, false); nimm(Math.min(Math.hypot(a.x - p.x, a.z - p.z), Math.hypot(b.x - p.x, b.z - p.z)) - 0.8, 3.4, { t: "mit", A: A, txt: t("mfEin").replace("{n}", A.T.name) });
+    });
     this.world.objs.hl.forEach((o) => {
       const e = o.e, h = halleVon(e); if (Math.hypot(e.x - p.x, e.z - p.z) > h.W / 2 + BUERO.b + 12) return; const P = plaetze(h), q = lokal(e, p.x, p.z), d = (a) => Math.hypot(a.x - q.x, a.z - q.z);
       const zu = !e._offen; nimm(d(P.tuer), 1.5, { t: zu ? "zu" : "tuer", o: o, txt: zu ? t("zfZu") : t(e._tuerZ ? "zfTuerZ" : "zfTuerA") }); nimm(Math.min(d(P.tor), Math.hypot(q.x - h.W / 2, q.z - 0.6), Math.hypot(q.x + h.W / 2, q.z - 0.6)), 1.9, { t: zu ? "zu" : "tor", o: o, txt: zu ? t("zfZu") : t(e._torZ ? "zfTorZ" : "zfTorA") });
@@ -82,7 +85,7 @@ export class ZuFuss {
   }
   benutzen() {
     if (this.sitz) { this.auf(); return; } const A = this.act; if (!A) return;
-    if (A.t === "rein") this.rein(); else if (A.t === "tuer") A.o.e._tuerZ = A.o.e._tuerZ ? 0 : 1; else if (A.t === "tor") this.tor(A.o); else if (A.t === "licht") { A.o.e._licht = !A.o.e._licht; klick(); } else if (A.t === "sitz") this.setzen(A.o); else this.fl.toast(t("zfZu"));
+    if (A.t === "rein") this.rein(); else if (A.t === "mit") MP.mf.fragen(A.A); else if (A.t === "tuer") A.o.e._tuerZ = A.o.e._tuerZ ? 0 : 1; else if (A.t === "tor") this.tor(A.o); else if (A.t === "licht") { A.o.e._licht = !A.o.e._licht; klick(); } else if (A.t === "sitz") this.setzen(A.o); else this.fl.toast(t("zfZu"));
   }
   /* an den Schreibtisch setzen und den Laptop aufklappen */
   setzen(o) { const e = o.e, P = plaetze(halleVon(e)), s = welt(e, P.stuhl.x, P.stuhl.z - 0.14), f = welt(e, P.stuhl.x, P.stuhl.z - 1); if (!this.pl) this.hin(s.x, s.z, 0); this.pl.sitDown(s.x, s.z, e.y + 0.012, Math.atan2(f.x - s.x, f.z - s.z), 0.49, "lap"); this.sitz = { o: o }; this.act = null; this.lapT = 0.55; }

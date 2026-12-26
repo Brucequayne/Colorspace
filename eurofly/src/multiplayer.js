@@ -3,7 +3,7 @@
 // Jeder rechnet sein eigenes Flugzeug und seine eigene Karriere. Übertragen wird nur, was die anderen sehen müssen. Keine Zusammenstöße zwischen Spielern.
 // Host = Rechner, der die Lobby erstellt: Von ihm kommen Uhrzeit, Wetter, Wind und die Auftragsliste. Gäste sind im Hangar des Hosts zu Besuch.
 // Nachrichten (t): hallo, willkommen, nein, leute, st (Status), z (Zustand, 20×/s über den schnellen Kanal), hl (Tor, Tür, Licht), env, hub (Hangargröße),
-//   bl (Auftragsliste: neu, weg), will / darf (Auftrag annehmen), da (Lebenszeichen 1×/s, auch aus dem Hintergrund).
+//   mf, mz (gemeinsames Flugzeug, siehe mitflug.js), bl (Auftragsliste: neu, weg), will / darf (Auftrag annehmen), da (Lebenszeichen 1×/s, auch aus dem Hintergrund).
 // Flugzeug des Gasts: f.ort.w === "lage" heißt, es steht in dieser Welt. Alles andere = zu Hause an seinem eigenen HUB, dann ist er hier nur zu Fuß.
 import * as THREE from "three";
 import { t, addTexts, L2, clamp, el, esc, fmt, PR } from "ef/core.js";
@@ -15,6 +15,7 @@ import { Player, HEIGHT } from "ef/figur.js";
 import { HG, HG_LISTE, passt, halleVon, drinnen, schild } from "ef/hangar.js";
 import { JetSound, audioCtx, masterOut, jetOf } from "ef/jetsound.js";
 import * as K from "ef/karriere.js";
+import { Mitflug, MF_CSS } from "ef/mitflug.js";   /* Pilot und Co-Pilot in einem Flugzeug (v0.53) */
 
 addTexts({
   mpT: L2("Multiplayer", "Multiplayer"), mpInfo: L2("Spiel mit einem Freund in derselben Welt. Jeder führt seine eigene Karriere weiter. Der Gast kommt zu Besuch in den Hangar des Hosts.", "Play with a friend in the same world. Each of you continues your own career. The guest visits the host's hangar."),
@@ -26,9 +27,10 @@ addTexts({
   mpEcode: L2("Keine Lobby mit diesem Code. Prüfe den Code. Der Host muss die Lobby offen haben.", "No lobby with this code. Check the code. The host must have the lobby open."), mpEblock: L2("Der Host wurde gefunden, aber euer Netz blockiert die direkte Verbindung. Probiere ein anderes Netz.", "The host was found, but your network blocks the direct connection. Try another network."), mpElen: L2("Der Code hat 6 Zeichen.", "The code has 6 characters."),
   mpEver: L2("Ihr habt verschiedene Spielversionen (du {a}, Host {b}). Ladet beide die Seite neu.", "You have different game versions (you {a}, host {b}). Both reload the page."), mpEmap: L2("Ihr habt verschiedene Maps (du „{a}“, Host „{b}“). Ihr braucht beide denselben Stand der Hauptkarte.", "You have different maps (you “{a}”, host “{b}”). You both need the same version of the main map."), mpEvoll: L2("Die Lobby ist voll.", "The lobby is full."), mpEauf: L2("Bring zuerst deinen Auftrag zu Ende, die Ladung ist schon an Bord.", "Finish your contract first, the load is already on board."),
   mpDa: L2("{n} ist zu Besuch", "{n} is visiting"), mpWeg: L2("{n} hat die Lobby verlassen", "{n} has left the lobby"), mpWillk: L2("Zu Besuch bei {f}", "Visiting {f}"), mpAbbr: L2("Die Verbindung zu {n} ist weg. Du spielst allein weiter.", "The connection to {n} is lost. You continue on your own."), mpHeim: L2("Zurück an deinem HUB", "Back at your HUB"),
-  mpLeute: L2("In dieser Lobby", "In this lobby"), mpDu: L2("du", "you"), mpHostK: L2("Host", "Host"), mpStFuss: L2("zu Fuß", "on foot"), mpStLap: L2("am Laptop", "at the laptop"), mpStBod: L2("am Boden", "on the ground"), mpStLuft: L2("in der Luft", "in the air"), mpStAbst: L2("abgestürzt", "crashed"), mpStHint: L2("Tab im Hintergrund", "tab in the background"), mpKeinA: L2("kein Auftrag", "no contract"),
+  mpLeute: L2("In dieser Lobby", "In this lobby"), mpDu: L2("du", "you"), mpHostK: L2("Host", "Host"), mpStFuss: L2("zu Fuß", "on foot"), mpStLap: L2("am Laptop", "at the laptop"), mpStBod: L2("am Boden", "on the ground"), mpStLuft: L2("in der Luft", "in the air"), mpStCo: L2("Co-Pilot", "co-pilot"), mpStAbst: L2("abgestürzt", "crashed"), mpStHint: L2("Tab im Hintergrund", "tab in the background"), mpKeinA: L2("kein Auftrag", "no contract"),
   mpGastT: L2("Du bist zu Besuch bei {f} in {a}", "You are visiting {f} at {a}"), mpGastZ: L2("Dein Flugzeug steht zu Hause an deinem HUB. Hol es hierher, um mitzufliegen. Das kostet nichts, und beim Verlassen der Lobby kommt es zurück an deinen HUB.", "Your aircraft is at home at your HUB. Bring it here to fly along. This is free, and it returns to your HUB when you leave the lobby."), mpGastD: L2("Dein Flugzeug ist hier: {n}", "Your aircraft is here: {n}"), mpGastK: L2("Du hast gerade kein Flugzeug. Miete oder kaufe eins im Markt, dann kannst du es hierher holen.", "You have no aircraft right now. Rent or buy one in the market, then you can bring it here."),
   mpInH: L2("In den Hangar stellen", "Put it in the hangar"), mpAufP: L2("Auf einen Parkplatz stellen", "Put it on a stand"), mpBel: L2("Im Hangar steht noch das Flugzeug von {n}. Es muss erst hinausrollen. Du kannst solange einen Parkplatz nehmen.", "{n}'s aircraft is still in the hangar. It has to leave first. You can use a stand in the meantime."), mpGr: L2("Dein Flugzeug passt nicht in diesen Hangar. Nimm einen Parkplatz.", "Your aircraft doesn't fit in this hangar. Use a stand."), mpKeinP: L2("Gerade ist kein passender Parkplatz frei.", "There is no suitable stand free right now."), mpHeimF: L2("Flugzeug nach Hause schicken", "Send the aircraft home"),
+  mpHolT: L2("Dein {n} steht noch zu Hause", "Your {n} is still at home"), mpHolX: L2("Hol es zu {n}, dann kannst du von hier aus fliegen. Das kostet nichts.", "Bring it to {n}, then you can fly from here. This is free."), mpDaH: L2("Dein Flugzeug steht im Hangar von {n}.", "Your aircraft is in {n}'s hangar."), mpDaP: L2("Dein Flugzeug steht auf dem Parkplatz.", "Your aircraft is on a stand."), mpZuH: L2("zu Hause an deinem HUB", "at home at your HUB"), mpGeld: L2("Dafür reicht dein Geld nicht.", "You can't afford that."),
   mpNurHost: L2("Uhrzeit, Wetter und Wind bestimmt der Host.", "The host decides time, weather and wind."), mpVerg: L2("Dieser Auftrag wurde gerade von jemand anderem angenommen.", "Someone else has just taken this contract."), mpPause: L2("Im Multiplayer läuft das Spiel weiter, auch wenn dieses Menü offen ist.", "In multiplayer the game keeps running while this menu is open."), mpKeinRp: L2("Das Replay geht nur, wenn du allein spielst.", "The replay is only available when you play alone."), mpUm: L2("Umziehen geht nicht, solange die Lobby offen ist.", "You can't move while the lobby is open."), mpTorB: L2("Im Tor steht das Flugzeug von {n}.", "{n}'s aircraft is in the doorway."),
   mpTest: L2("Verbindungstest", "Connection test"), mpTestL: L2("Test läuft, etwa 20 Sekunden …", "Test running, about 20 seconds …"), mpTestG: L2("Alles gut, du kannst online spielen.", "All good, you can play online."), mpTestN: L2("Von diesem Gerät aus klappt es gerade nicht: {x}", "It doesn't work from this device right now: {x}")
 });
@@ -61,13 +63,13 @@ class Anderer {
       const p2 = b.p && b.y === a.y ? b.p : a.p, sprung = Math.hypot(p2[0] - a.p[0], p2[2] - a.p[2]) > 400, k = sprung ? 0 : f, vor = !b.p || b === a ? clamp(tt - a.T, 0, 0.3) : 0;
       this.p.set(a.p[0] + (p2[0] - a.p[0]) * k + a.v[0] * vor, a.p[1] + (p2[1] - a.p[1]) * k + a.v[1] * vor, a.p[2] + (p2[2] - a.p[2]) * k + a.v[2] * vor); this.q.fromArray(a.q); if (b.q && k) this.q.slerp((this.q2 || (this.q2 = new THREE.Quaternion())).fromArray(b.q), k); this.v.fromArray(a.v); this.stelle(dt, a, b.y === a.y ? b : a, f, E);
     }
-    const nah = E.camera.position; this.dist = this.P && a.p && (!this.fuss || !a.g) ? nah.distanceTo(this.p) : 1e9; if (this.P) this.P.group.visible = !!a.p && nah.distanceTo(this.p) < 60000; this.ton(fl, a);
+    const nah = E.camera.position; this.dist = this.P && a.p && (!this.fuss || !a.g) ? nah.distanceTo(this.p) : 1e9; if (this.P) this.P.group.visible = !!a.p && nah.distanceTo(this.p) < 60000; this.mitf = !!a.m; const innen = this.innen = MP.mf.co && MP.mf.von === this.id; if (innen) { this.dist = 1e9; if (this.P) this.P.group.visible = false; } this.ton(fl, a);   /* v0.53: sitzt man selbst in diesem Flugzeug, zeigt es der eigene Flug */
     if (this.fuss) {
       if (!this.pl) { this.pl = new Player(W, this.look); const s = this.pl.onStep; this.pl.onStep = (x) => { if (this.pl.p.distanceTo(nah) < 22) s(x * 0.55); }; } const g = a.g, h = b.g || g, pl = this.pl, weit = Math.hypot(h[0] - g[0], h[2] - g[2]) > 8 ? 0 : f; pl.p.set(g[0] + (h[0] - g[0]) * weit, g[1] + (h[1] - g[1]) * weit, g[2] + (h[2] - g[2]) * weit); let dr = h[3] - g[3]; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); pl.face = g[3] + dr * f; pl.speed = mix(g[4], h[4]); pl.onGround = !(g[5] & 2);
       if (g[5] & 1) { if (!pl.sit) pl.sitDown(g[0], g[2], g[1], g[3], 0.49, "lap"); } else if (pl.sit) { pl.sit = null; pl.frozen = false; } pl.sync(dt); pl.m.group.visible = pl.p.distanceTo(nah) < 1500; this.kopf = (this.kopf || V()).set(pl.p.x, pl.p.y + HEIGHT + 0.35, pl.p.z);
-    } else { if (this.pl) { this.pl.dispose(); this.pl = null; } if (this.P && a.p) this.kopf = (this.kopf || V()).copy(this.p).add(V().set(0, this.M.H * 0.75, 0)); else this.kopf = null; }
+    } else { if (this.pl) { this.pl.dispose(); this.pl = null; } if (this.P && a.p && !innen && !this.mitf) this.kopf = (this.kopf || V()).copy(this.p).add(V().set(0, this.M.H * 0.75, 0)); else this.kopf = null; }
     /* Absturz: Rauchsäule an der Stelle */
-    if (this.crashed && this.P && fl.Z && fl.Z.fx) { if (!this.knall) { this.knall = true; if (nah.distanceTo(this.p) < 15000) try { fl.Z.fx.explosion(this.p.clone(), 0.8, V()); } catch (e) {} } } else if (!this.crashed) this.knall = false;
+    if (this.crashed && this.P && !innen && fl.Z && fl.Z.fx) { if (!this.knall) { this.knall = true; if (nah.distanceTo(this.p) < 15000) try { fl.Z.fx.explosion(this.p.clone(), 0.8, V()); } catch (e) {} } } else if (!this.crashed) this.knall = false;
   }
   stelle(dt, a, b, f, E) {
     const P = this.P, mix = (i) => a.s[i] + ((b.s ? b.s[i] : a.s[i]) - a.s[i]) * f, n = mix(0), flap = mix(1), sb = mix(2), gear = mix(3), an = !!(a.f & 2), k = 1 - Math.exp(-dt * 12); P.group.position.copy(this.p); P.group.quaternion.copy(this.q); this.n = n; this.an = an;
@@ -92,7 +94,7 @@ class Anderer {
 
 // ---------- Die Sitzung ----------
 class Multiplayer {
-  constructor() { this.net = null; this.phase = "aus"; this.leute = new Map(); this.kf = null; this.fehler = ""; this.zT = 0; this.tT = 0; this.test = null; }
+  constructor() { this.net = null; this.phase = "aus"; this.leute = new Map(); this.kf = null; this.fehler = ""; this.zT = 0; this.tT = 0; this.test = null; this.mf = new Mitflug(this); }
   get an() { return this.phase === "lobby"; }
   get host() { return !!(this.net && this.net.isHost); }
   /* Besuch: { hub, stufe, firma, name } oder null */
@@ -119,7 +121,7 @@ class Multiplayer {
   /* Fingerabdruck der Map: Flughäfen, Straßen, Objekte */
   karte(W) { let h = 7; const s = W.apInfo.map((f) => f.ap.id + Math.round(f.cx) + "," + Math.round(f.cz) + f.rwys.length + f.park.length).join("|") + W.roads.length + "/" + W.objs.hl.map((o) => o.e.k + Math.round(o.e.x) + "," + Math.round(o.e.z)).join(); for (let i = 0; i < s.length; i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) | 0; return h; }
   uhr() { clearInterval(this.takt); this.takt = setInterval(() => { if (!this.an) return; this.net.send({ t: "da" }); if (this.host) this.boerseTeilen(); this.status(); this.neuT = (this.neuT || 0) + 1; if (this.neuT % 3 === 0) this.neu(); }, 1000); }
-  schluss() { this.mk = null; clearInterval(this.takt); if (this.net) this.net.close(); this.net = null; this.phase = "aus"; this.wirt = null; this.blGast = null; this.hlZ = null; this.envS = null; K.NETZ.gast = null; this.leute.forEach((A) => A.weg()); this.leute.clear(); }
+  schluss() { const co = this.mf.verloren(null); this.mk = null; clearInterval(this.takt); if (this.net) this.net.close(); this.net = null; this.phase = "aus"; this.wirt = null; this.blGast = null; this.hlZ = null; this.envS = null; K.NETZ.gast = null; this.leute.forEach((A) => A.weg()); this.leute.clear(); return co; }
   /* selbst gehen. ohneUmbau: beim Wechsel ins Hauptmenü */
   verlassen(ohneUmbau) {
     if (this.phase === "aus") return; const war = this.gast, kf = this.kf; if (kf && war) kf.merken(); this.schluss(); this.fehler = ""; if (!war) { this.neu(); return; }
@@ -130,15 +132,16 @@ class Multiplayer {
   heimschicken() { const f = K.aktiv(); if (f && f.ort.w === "lage" && f.ort.gast && !this.bleibt()) K.stellen(f); if (f && f.ort) delete f.ort.gast; K.sichern(); }
   /* Verbindung weg: Wer fliegt, fliegt weiter. Wer nur zu Fuß zu Besuch ist, kommt nach Hause */
   getrennt() {
-    const war = this.wirt, kf = this.kf; this.schluss(); if (!kf) return; const fl = kf.fl; fl.app.toast(fmt(t("mpAbbr"), { n: war ? war.name : "?" }), 8000); if (fl.leer) { const app = fl.app; setTimeout(() => { if (app.mode === fl && !this.an && !kf.weg) { kf.weg = true; kf.neuStart({ halle: true }); } }, 2500); } this.neu();
+    const war = this.wirt, kf = this.kf, co = this.schluss(); if (!kf) return; const fl = kf.fl; fl.app.toast(fmt(t("mpAbbr"), { n: war ? war.name : "?" }), 8000); if (fl.leer || co) { const app = fl.app; setTimeout(() => { if (app.mode === fl && !this.an && !kf.weg) { kf.weg = true; kf.neuStart({ halle: true }); } }, 2500); } this.neu();
   }
-  fort(id) { const A = this.leute.get(id); if (!A) return; A.weg(); this.leute.delete(id); this.sag(fmt(t("mpWeg"), { n: A.name })); this.net.send({ t: "leute", l: this.liste() }); this.neu(); }
+  fort(id) { const A = this.leute.get(id); if (!A) return; const co = this.mf.verloren(id), kf = this.kf; if (co && kf) setTimeout(() => { if (!kf.weg) { kf.weg = true; kf.neuStart({ halle: true }); } }, 2000); A.weg(); this.leute.delete(id); this.sag(fmt(t("mpWeg"), { n: A.name })); this.net.send({ t: "leute", l: this.liste() }); this.neu(); }
   sag(x) { if (this.kf) this.kf.fl.app.toast(x, 5000); }
   liste() { const l = [Object.assign({ id: this.net.myId }, this.ich())]; this.leute.forEach((A, id) => l.push({ id: id, name: A.name, firma: A.firma, look: A.look })); return l; }
   // ---------- Nachrichten ----------
   rein(von, m) {
     if (!m || typeof m.t !== "string") return; const H = this.host, id = H ? von : m.w || this.net.hostId, A = this.leute.get(id); if (A) A.zuletzt = performance.now();
     if (H && A && (m.t === "z" || m.t === "st" || m.t === "hl") && this.leute.size > 1) this.net.send(Object.assign({}, m, { w: von }), m.t === "z", null, von);
+    if (m.t === "mz") { this.mf.zRein(id, m); return; } if (m.t === "mf") { if (A) this.mf.rein(id, m); return; }
     if (m.t === "z") { if (A && typeof m.T === "number") A.rein(m); }
     else if (m.t === "st") { if (A) { A.st = m; this.neu(); } }
     else if (m.t === "hl") this.halleRein(m);
@@ -177,7 +180,7 @@ class Multiplayer {
   halleRein(m) { if (!m.h) return; this.hlZ = m.h; const o = this.halle(); if (!o) return; o.e._torZ = m.h[0]; o.e._tuerZ = m.h[1]; o.e._licht = !!m.h[2]; this.hlS = m.h.join(); }
   // ---------- an den laufenden Flug hängen ----------
   anKF(kf) { this.kf = kf; this.hlS = null; this.stS = null; if (this.phase === "lobby" && this.host) this.net.send({ t: "hub", stufe: K.karriere().stufe }); }
-  abKF(kf) { if (this.kf === kf) { this.kf = null; this.leute.forEach((A) => { if (A.pl) { A.pl.dispose(); A.pl = null; } A.schild.remove(); A.tonWeg(); }); } }
+  abKF(kf) { if (this.kf === kf) { if (this.mf.halter) { this.mf.sende({ k: "raus" }); this.mf.epAlt = this.mf.ep; this.mf.leeren(); } this.kf = null; this.leute.forEach((A) => { if (A.pl) { A.pl.dispose(); A.pl = null; } A.schild.remove(); A.tonWeg(); }); } }
   /* nach dem Aufbau des Flugs */
   bereit() { if (!this.an) return; if (this.gast) this.envSetzen(); if (this.hlZ) { this.halleRein({ h: this.hlZ }); const o = this.halle(); if (o) { o.e._tor = o.e._torZ; o.e._tuer = o.e._tuerZ; } } }   /* Umbau: Tor, Tür und Licht bleiben, wie sie waren */
   /* Namensschilder: nach der Kamera, sonst hinken sie ein Bild hinterher */
@@ -186,16 +189,17 @@ class Multiplayer {
   glatt(dt) { const n = performance.now() / 1000; this.sz = (this.sz || 0) + dt; const d = n - this.sz; this.sz = Math.abs(d) > 0.25 ? n : this.sz + d * 0.03; }
   /* jedes Bild (aus KarriereFlug.update, auch bei offenem Menü) */
   tick(dt) {
-    if (!this.an || !this.kf) return; const fl = this.kf.fl; this.glatt(dt); this.leute.forEach((A) => A.bild(dt, fl)); if (!this.voll) return;
+    if (!this.an || !this.kf) return; const fl = this.kf.fl; this.glatt(dt); this.leute.forEach((A) => A.bild(dt, fl)); if (!this.voll) return; this.mf.tick(dt); if (!this.kf || !this.an) return;
     this.zT += dt; if (this.zT >= 1 / HZ_Z) { this.zT = Math.min(this.zT - 1 / HZ_Z, 0.05); this.net.send(this.zustand(fl), true); }
     this.tT += dt; if (this.tT > 0.2) { this.tT = 0; const h = this.halleStand(), s = h && h.join(); if (s && this.hlS != null && s !== this.hlS) this.net.send({ t: "hl", h: h }); this.hlS = s; if (h) this.hlZ = h; if (this.host) { const e = JSON.stringify(this.env()); if (this.envS != null && e !== this.envS) this.net.send({ t: "env", e: this.env() }); this.envS = e; } }
   }
   zustand(fl) {
     const f = this.kf.f, o = { t: "z", T: Math.round(this.sz * 1e4) / 1e4 };
+    if (this.mf.co) { if (this.mf.park) Object.assign(o, this.mf.park); o.m = 1; return o; }   /* v0.53: Co-Pilot: nur das eigene, abgestellte Flugzeug */
     if (f && !fl.leer) { const L = fl.legs; o.y = f.typ; o.p = [r2(fl.p.x), r2(fl.p.y), r2(fl.p.z)]; o.q = fl.q.toArray().map(r5); o.v = [r2(fl.v.x), r2(fl.v.y), r2(fl.v.z)]; o.f = (fl.air ? 1 : 0) | (fl.fuel > 0 && !fl.motorAus && !fl.crashed ? 2 : 0) | (fl.crashed ? 4 : 0); const nl = L.findIndex((q, i) => fl.P.legs[i].nose); o.s = [fl.n, fl.flaps, fl.sb, fl.gear, fl.ailS || 0, fl.elvS || 0, fl.rudS || 0, fl.doorT || 0, nl >= 0 ? L[nl].steer || 0 : 0].map(r3); o.c = L.map((q) => r3(q.c)); if (fl.lk.s.length) o.l = fl.lk.s.map(r2); }
     const Z = fl.fuss; if (Z.an && Z.pl) { const p = Z.pl; o.g = [r2(p.p.x), r2(p.p.y), r2(p.p.z), r3(p.face), r2(p.speed), (p.sit ? 1 : 0) | (p.onGround ? 0 : 2)]; } return o;
   }
-  status() { if (!this.voll || !this.kf) return; const fl = this.kf.fl, S = K.karriere(), m = S.auftrag, f = this.kf.f, o = { t: "st", k: fl.crashed ? "Abst" : fl.fuss.lap ? "Lap" : fl.fuss.an ? "Fuss" : fl.air ? "Luft" : "Bod", f: f && !fl.leer ? K.typ(f.typ).name : "", a: m ? [m.a, m.b, m.st >= 2 ? 1 : 0] : null, r: Math.round(S.rep) }, s = JSON.stringify(o); if (s !== this.stS) { this.stS = s; this.net.send(o); } }
+  status() { if (!this.voll || !this.kf) return; const fl = this.kf.fl, S = K.karriere(), m = S.auftrag, f = this.kf.f, o = { t: "st", k: this.mf.co ? "Co" : fl.crashed ? "Abst" : fl.fuss.lap ? "Lap" : fl.fuss.an ? "Fuss" : fl.air ? "Luft" : "Bod", f: this.mf.co ? K.typ(this.mf.mit.typ).name : f && !fl.leer ? K.typ(f.typ).name : "", a: m ? [m.a, m.b, m.st >= 2 ? 1 : 0] : null, r: Math.round(S.rep) }, s = JSON.stringify(o); if (s !== this.stS) { this.stS = s; this.net.send(o); } }
   gong() { const c = audioCtx(); if (!c) return; [660, 880].forEach((h, i) => { const o = c.createOscillator(), g = c.createGain(), a = c.currentTime + i * 0.13; o.frequency.value = h; g.gain.setValueAtTime(0, a); g.gain.linearRampToValueAtTime(0.09, a + 0.02); g.gain.exponentialRampToValueAtTime(0.0005, a + 0.5); o.connect(g); g.connect(masterOut(c)); o.start(a); o.stop(a + 0.55); }); }
   // ---------- Platz für Flugzeuge ----------
   /* Wer steht mit dem Flugzeug in der Halle? */
@@ -203,13 +207,24 @@ class Multiplayer {
   /* steht ein fremdes Flugzeug im Tor der Halle o? */
   imTor(o, fuss) { let r = null; if (this.an) this.leute.forEach((A) => { if (!r && A.P && A.typ && Math.hypot(A.p.x - o.e.x, A.p.z - o.e.z) < 160 && A.p.y < o.e.y + 30 && fuss.imTor.call({ fl: { leer: false, hull: A.hull, M: A.M, q: A.q, p: A.p } }, o)) r = A; }); return r; }
   frei(x, z, r) { let ok = true; this.leute.forEach((A) => { if (A.P && A.typ && Math.hypot(A.p.x - x, A.p.z - z) < A.R + r) ok = false; }); return ok; }
-  /* Gast: eigenes Flugzeug zum Host holen. art = "halle" | "platz". Gibt einen Fehlertext zurück oder null */
-  holen(art) {
-    const kf = this.kf, w = this.gast, f = K.aktiv(); if (!kf || !w || !f) return t("mpGastK"); const T = K.typ(f.typ), e = kf.halle.e, ort = { w: "lage", ap: w.hub, map: kf.W.name, p: [e.x, e.y, e.z], hdg: 0, luft: false, gast: 1 };
-    if (art === "halle") { if (!passt(HG[HG_LISTE[w.stufe]], T.B, T.L, T.H)) return t("mpGr"); const A = this.inHalle(e); if (A) return fmt(t("mpBel"), { n: A.name }); ort.soll = "halle"; }
-    else { const F = K.info(kf.W, w.hub), L = F ? F.park.map((p, i) => ({ p: p, i: i, d: Math.hypot(p.end.x - e.x, p.end.z - e.z) })).sort((a, b) => a.d - b.d) : [], P = L.find((q) => this.frei(q.p.end.x - q.p.u.x * T.L / 2, q.p.end.z - q.p.u.z * T.L / 2, T.B / 2)); if (P) ort.soll = P.i; else if (this.inHalle(e) == null && this.frei(e.x + Math.sin((e.a || 0) * Math.PI / 180) * T.L, e.z + Math.cos((e.a || 0) * Math.PI / 180) * T.L, T.B / 2)) ort.soll = "vor"; else return t("mpKeinP"); }
-    kf.merken(); f.ort = ort; K.sichern(); kf.weg = true; kf.neuStart({ halle: true }); return null;
+  /* Platz beim Host für das Flugzeug f des Gasts. art = "halle" | "platz". Gibt { ort } oder { err: Text } */
+  ortBeimHost(art, f) {
+    const kf = this.kf, w = this.gast; if (!kf || !w || !f) return { err: t("mpGastK") }; const T = K.typ(f.typ), e = kf.halle.e, ort = { w: "lage", ap: w.hub, map: kf.W.name, p: [e.x, e.y, e.z], hdg: 0, luft: false, gast: 1 };
+    if (art === "halle") { if (!passt(HG[HG_LISTE[w.stufe]], T.B, T.L, T.H)) return { err: t("mpGr") }; const A = this.inHalle(e); if (A) return { err: fmt(t("mpBel"), { n: A.name }) }; ort.soll = "halle"; }
+    else { const F = K.info(kf.W, w.hub), L = F ? F.park.map((p, i) => ({ p: p, i: i, d: Math.hypot(p.end.x - e.x, p.end.z - e.z) })).sort((a, b) => a.d - b.d) : [], P = L.find((q) => this.frei(q.p.end.x - q.p.u.x * T.L / 2, q.p.end.z - q.p.u.z * T.L / 2, T.B / 2)); if (P) ort.soll = P.i; else if (this.inHalle(e) == null && this.frei(e.x + Math.sin((e.a || 0) * Math.PI / 180) * T.L, e.z + Math.cos((e.a || 0) * Math.PI / 180) * T.L, T.B / 2)) ort.soll = "vor"; else return { err: t("mpKeinP") }; }
+    return { ort: ort };
   }
+  /* Flugzeug f (sonst das aktive) zum Host holen. art = "halle" | "platz" | "auto" (v0.52.1: Hangar, wenn frei, sonst Parkplatz). Gibt einen Fehlertext zurück oder null */
+  holen(art, f, start) {
+    const kf = this.kf, S = K.karriere(); f = f || K.aktiv(); if (!kf || !this.gast || !f) return t("mpGastK"); if (this.bleibt()) return t("mpEauf");
+    let q = this.ortBeimHost(art === "platz" ? "platz" : "halle", f); const warum = q.err; if (!q.ort && art === "auto") q = this.ortBeimHost("platz", f); if (!q.ort) return q.err;
+    const c = f.ort.w === "lage" && !f.ort.gast ? K.holKosten(kf.W, f) : 0; if (S.geld < c) return t("mpGeld"); if (!kf.weg && !start) kf.merken(); const alt = K.aktiv(); K.stellen(f); if (alt && alt !== f && alt.ort.w === "lage" && alt.ort.gast) alt.ort = { w: "lager" }; f.ort = q.ort; if (c) K.buchen("hol", -c, K.typ(f.typ).name); K.sichern();
+    kf.weg = true; const app = kf.fl.app; kf.neuStart(start || { halle: true }); const x = fmt(t(q.ort.soll === "halle" ? "mpDaH" : "mpDaP"), { n: this.gast.name }); setTimeout(() => app.toast(x + (art === "auto" && q.ort.soll !== "halle" ? " " + warum.split(". ")[0].replace(/\.$/, "") + "." : ""), 7000), 900); return null;
+  }
+  /* v0.52.1: Knöpfe zum Holen, in jedem Reiter des Laptops, solange das Flugzeug des Gasts zu Hause steht */
+  holKnoepfe(f) { return '<button class="ef-pri" data-mph="halle" data-mpi="' + f.id + '">' + t("mpInH") + '</button><button data-mph="platz" data-mpi="' + f.id + '">' + t("mpAufP") + "</button>"; }
+  zuHause(f) { return !!(this.gast && f && f.ort.w !== "lage"); }
+  hinweis(tablet) { const f = K.aktiv(); return tablet || !this.zuHause(f) ? "" : '<section class="ef-lkarte ef-lakt"><h3>' + fmt(t("mpHolT"), { n: esc(K.typ(f.typ).name) }) + "</h3><p>" + fmt(t("mpHolX"), { n: esc(this.wirt.name) }) + '</p><div class="ef-lbtn">' + this.holKnoepfe(f) + "</div></section>"; }
   heim() { const kf = this.kf, f = K.aktiv(); if (!kf || !f || this.bleibt()) return; kf.merken(); K.stellen(f); kf.weg = true; kf.neuStart({ sitz: true, tab: "mp" }); }
   // ---------- Reiter im Laptop ----------
   html(tablet) {
@@ -221,21 +236,22 @@ class Multiplayer {
     }
     if (this.phase === "verb") return '<section class="ef-lkarte ef-lakt"><h3>' + esc(this.text || "") + '</h3><div class="ef-lbtn"><button data-mp="ab">' + t("mpCancel") + "</button></div></section>";
     if (this.host) { const q = this.net.stand(); h += '<section class="ef-lkarte ef-lakt"><h3>' + t("mpCode") + '</h3><div class="ef-mpcode">' + esc(this.code) + '</div><p class="ef-dim">' + (q.auf ? fmt(t("mpOn"), { a: q.auf, b: q.von }) : t("mpOff")) + '</p><div class="ef-lbtn"><button data-mp="copy">' + t("mpCopy") + "</button>" + (tablet ? "" : '<button data-mp="raus" data-ja="' + t("mpSicher") + '">' + t("mpEnd") + "</button>") + "</div></section>"; }
-    else h += this.gastKarte(tablet);
+    else if (!this.mf.co) h += this.gastKarte(tablet);
+    h += this.mf.html(tablet); if (tablet && kf.fl.fuss.an && !drinnen(kf.halle.e, kf.fl.fuss.pl.p.x, kf.fl.fuss.pl.p.z)) h += '<div class="ef-lbtn"><button data-mf="heim">' + t("mfHeim") + "</button></div>";
     const nm = (id) => esc(K.apName(W, id)), fl = kf.fl, zeile = (n, firma, st, du, wirt) => '<div class="ef-lz ef-mpz"><div><b>' + esc(n) + "</b>" + (wirt ? ' <sup class="ef-hub">' + t("mpHostK") + "</sup>" : "") + "<small>" + esc(firma) + (du ? " · " + t("mpDu") : "") + "</small></div><div><b>" + (st.k ? t("mpSt" + st.k) : "") + (st.f ? " · " + esc(st.f) : "") + "</b><small>" + (st.a ? nm(st.a[0]) + " → " + nm(st.a[1]) : t("mpKeinA")) + "</small></div></div>", m = S.auftrag;
-    h += '<section class="ef-lkarte"><h3>' + t("mpLeute") + "</h3>" + zeile(S.name, S.firma, { k: fl.fuss.lap ? "Lap" : fl.air ? "Luft" : "Bod", f: kf.f && !fl.leer ? K.typ(kf.f.typ).name : "", a: m ? [m.a, m.b] : null }, true, this.host); this.leute.forEach((A, id) => { h += zeile(A.name, A.firma, performance.now() - A.zuletzt > 5000 ? { k: "Hint", a: A.st.a } : A.st, false, !this.host && id === this.net.hostId); }); if (!this.leute.size) h += '<p class="ef-dim">' + t("mpWart") + "</p>"; return h + "</section>";
+    h += '<section class="ef-lkarte"><h3>' + t("mpLeute") + "</h3>" + zeile(S.name, S.firma, { k: this.mf.co ? "Co" : fl.fuss.lap ? "Lap" : fl.air ? "Luft" : "Bod", f: kf.f && !fl.leer ? K.typ(kf.f.typ).name : "", a: m ? [m.a, m.b] : null }, true, this.host); this.leute.forEach((A, id) => { h += zeile(A.name, A.firma, performance.now() - A.zuletzt > 5000 ? { k: "Hint", a: A.st.a } : A.st, false, !this.host && id === this.net.hostId); }); if (!this.leute.size) h += '<p class="ef-dim">' + t("mpWart") + "</p>"; return h + "</section>";
   }
   gastKarte(tablet) {
-    const w = this.wirt, kf = this.kf, f = K.aktiv(), hier = f && f.ort.w === "lage"; return '<section class="ef-lkarte ef-lakt"><h3>' + fmt(t("mpGastT"), { f: esc(w.firma), a: esc(K.apName(kf.W, w.hub)) }) + "</h3><p>" + (!f ? t("mpGastK") : hier ? fmt(t("mpGastD"), { n: esc(K.typ(f.typ).name) }) : t("mpGastZ")) + "</p>" + (this.fehler ? '<p class="ef-senote">' + esc(this.fehler) + "</p>" : "") + '<div class="ef-lbtn">' + (tablet ? "" : (f && !hier ? '<button class="ef-pri" data-mp="halle">' + t("mpInH") + '</button><button data-mp="platz">' + t("mpAufP") + "</button>" : hier && !this.bleibt() ? '<button data-mp="heim">' + t("mpHeimF") + "</button>" : "") + '<button data-mp="raus" data-ja="' + t("mpSicher") + '">' + t("mpLeave") + "</button>") + "</div></section>";
+    const w = this.wirt, kf = this.kf, f = K.aktiv(), hier = f && f.ort.w === "lage"; return '<section class="ef-lkarte ef-lakt"><h3>' + fmt(t("mpGastT"), { f: esc(w.firma), a: esc(K.apName(kf.W, w.hub)) }) + "</h3><p>" + (!f ? t("mpGastK") : hier ? fmt(t("mpGastD"), { n: esc(K.typ(f.typ).name) }) : t("mpGastZ")) + "</p>" + (this.fehler ? '<p class="ef-senote">' + esc(this.fehler) + "</p>" : "") + '<div class="ef-lbtn">' + (tablet ? "" : (f && !hier ? this.holKnoepfe(f) : hier && !this.bleibt() ? '<button data-mp="heim">' + t("mpHeimF") + "</button>" : "") + '<button data-mp="raus" data-ja="' + t("mpSicher") + '">' + t("mpLeave") + "</button>") + "</div></section>";
   }
   klick(a, wurzel) {
     if (a === "host") this.hosten(); else if (a === "ab") { this.schluss(); this.fehler = ""; this.neu(); } else if (a === "raus") this.verlassen(); else if (a === "copy") { try { navigator.clipboard.writeText(this.code); } catch (e) {} this.sag(t("mpCopied")); }
-    else if (a === "halle" || a === "platz") { this.fehler = this.holen(a) || ""; if (this.fehler) this.neu(); } else if (a === "heim") this.heim();
+    else if (a === "heim") this.heim();
     else if (a === "test") { this.test = { an: true, x: t("mpTestL") }; this.neu(); const z = {}; netzTest((k, s, x) => { z[k] = s + (x ? " " + x : ""); }).then((E) => { const ok = E.probe === "ok" || E.probeU === "ok"; this.test = { ok: ok, x: ok ? t("mpTestG") : E.webrtc === "nein" ? t("mpErtc") : fmt(t("mpTestN"), { x: Object.keys(z).map((k) => k.replace("m:", "") + " " + z[k]).join(" · ") }) }; this.neu(); }); }
   }
 }
 export const MP = new Multiplayer();
-export const MP_CSS = `
+export const MP_CSS = MF_CSS + `
 .ef-mpn{position:absolute;left:0;top:0;z-index:3;pointer-events:none;text-align:center;white-space:nowrap;color:#fff;text-shadow:0 1px 3px rgba(8,12,20,.95),0 0 2px #080C14;font:700 14px system-ui,sans-serif;line-height:1.2}.ef-mpn[hidden]{display:none}.ef-mpn small{display:block;font-weight:600;font-size:11px;color:#EFC9B2}
 .ef-mpcode{font:800 40px/1.1 ui-monospace,monospace;letter-spacing:.18em;color:#EFAE8B;margin:4px 0 6px;user-select:all}.ef-mpz{padding:7px 0;border-top:1px solid #263247}.ef-mpz>div:last-child{text-align:right}.ef-root .ef-lcode input[data-mpc]{text-transform:uppercase;width:150px!important}.ef-mpleiste{position:absolute;left:14px;top:14px;z-index:8;background:rgba(22,30,43,.88);border:1px solid rgba(166,180,198,.14);border-radius:14px;padding:7px 13px;color:#C9DAE8;font-size:13px;pointer-events:none}.ef-mpleiste b{color:#fff}.ef-laptop .ef-mpleiste{display:none}.ef-lbd{display:inline-block;margin-left:6px;padding:0 6px;border-radius:8px;background:#29415A;color:#BFD9EC;font-size:11px;font-weight:700}
 `;

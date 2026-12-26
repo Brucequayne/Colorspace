@@ -645,3 +645,15 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - `Flight.reset()`: Start so hoch, dass auf schrägem Boden kein Rad im Boden steckt.
 - Als Nächstes (v0.53): ein Flugzeug zusammen, Pilot und Co-Pilot. Wer steuert, rechnet.
 - Uhr: `MP.sz` (geglättet, läuft im Bildtakt) ist Zeitstempel beim Senden und Abspielzeit beim Empfänger. Nicht durch `performance.now()` ersetzen, sonst ruckelt das andere Flugzeug.
+
+## v0.52.1 · Flugzeug des Gasts
+- `MP.holen(art, f, start)`: art "halle" | "platz" | "auto". `ortBeimHost()` prüft Platz und Größe. Nach Mieten und Kaufen ruft `laptop.js` "auto" auf.
+- `MP.hinweis()` steht oben in Aufträge, Hangar, Markt, solange das Flugzeug zu Hause ist. Knöpfe: `data-mph` (Ort), `data-mpi` (Flugzeug).
+- Zu Besuch gibt es kein "bereitstellen / herholen" zum eigenen HUB, sonst verschwindet das Flugzeug aus der Welt des Hosts.
+
+## v0.53 · Zu zweit in einem Flugzeug
+- `mitflug.js` (neu): `MP.mf`. Rollen "halter" (Besitzer) und "co". Nachrichten und Übergabe-Nummer `ep` stehen im Kopf der Datei.
+- Wer steuert, rechnet die Physik. Beim anderen ruft `flight.js` `mf.folgen()` statt `schritt()` auf. Neue Bedienung im Flug: `if (MP.mf.befehl("…")) return;` an den Anfang, sonst wirkt sie beim Mitfliegenden nicht.
+- Co-Pilot: `KarriereFlug.mit` gesetzt, `kf.f` ist null. Auftrag immer über `kf.auftrag` lesen (eigener oder der des Halters), nie direkt `S.auftrag`.
+- Das Nachrichtenfeld `w` ist für den Absender reserviert.
+- Unfall: `K.unfall(…, mit)` beim Halter, `K.unfallCo()` beim Co-Piloten. Opferzahl kommt vom Halter ("ur").
