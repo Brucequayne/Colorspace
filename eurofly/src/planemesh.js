@@ -6,6 +6,7 @@
 // (x ≥ 0) und werden gespiegelt. Das Triebwerk ist ein ganzes Netz mit der Achse auf z (Mitte im Ursprung); es sitzt an jeder Stelle in engs,
 // Stellen mit x > 5 cm bekommen rechts ein gespiegeltes zweites Triebwerk. Bugrad und Hauptrad sind Reifen wie beim Auto (Achse x).
 // wf = Bugrad (x = halber Abstand der Zwillingsräder, unter 5 cm = ein einzelnes Rad in der Mitte), wr = Hauptfahrwerk (x = halbe Spur).
+// fest = 1 (v0.54): Fahrwerk fährt nie ein, das Hauptbein wird nicht gezeichnet (Federbein als Rumpfteil). bd = Dicke der Beine (1 = normal). auge = [x, y, z] der Cockpit-Kamera (ohne: vorne oben im Rumpf).
 // Die Fahrwerksbeine gehen senkrecht von der Radmitte bis zur Höhe gy hoch (dort sitzen sie am Rumpf/Flügel) und fahren beim Einfahren
 // nach oben in den Rumpf (erst einmal einfach, wie Noah es wollte).
 // Triebwerk-Ersteller: Die Front des Triebwerks ist eine runde Fläche in der Ebene z = konstant. Der Felgen-Modifier aus dem Auto-Ersteller
@@ -413,7 +414,7 @@ export function flugzeugAusModell(d, renderer) {
   const legs = alleBeine(m).map((b) => {
     const node = new THREE.Group(); node.position.set(b.x - cg[0], m.gy - cg[1], b.z - cg[2]); g.add(node);
     const steer = new THREE.Group(); node.add(steer);
-    const strut = new THREE.Mesh(c.leg, BEIN_MAT); strut.castShadow = true; strut.position.x = b.sx ? b.hw * 0.9 : -b.hw * 0.9; if (b.nose && Math.abs(b.x) < ENG_X) strut.position.x = 0; steer.add(strut);
+    const strut = new THREE.Mesh(c.leg, BEIN_MAT); strut.castShadow = true; strut.position.x = b.sx ? b.hw * 0.9 : -b.hw * 0.9; if (b.nose && Math.abs(b.x) < ENG_X) strut.position.x = 0; if (m.bd > 0) strut.scale.x = strut.scale.z = m.bd; if (m.fest && !b.nose) strut.visible = false; steer.add(strut);   /* v0.54: bd = Dicke der Beine; fest = festes Fahrwerk, das Hauptbein ist dann ein Rumpfteil (Federbein) */
     /* v0.28: Drehgestell (Bogie). Hat ein Hauptfahrwerk Räder hintereinander (z-Abstand über 0,3 m), hängen sie an einem Gelenk in ihrer Mitte
        und können wippen: in der Luft hängen die hinteren Räder tiefer, beim Aufsetzen kommen sie zuerst auf, dann legt sich das Gestell flach. */
     const zs = c[b.k].map((W) => W.c[2]), zMin = Math.min.apply(null, zs), zMax = Math.max.apply(null, zs), bogie = !b.nose && c[b.k].length > 1 && zMax - zMin > 0.3;

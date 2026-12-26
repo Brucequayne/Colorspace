@@ -206,7 +206,8 @@ export class SoftBody {
     });
     for (let i = 0; i < n0; i++) { this.w[i] = this.mk[i] > 0 ? 1 / Math.max(25, this.mk[i]) : 0; if (!this.w[i]) this.schl[i] = 1; }
     // Stäbe
-    const Mg = (F.masse - Z.mWeg) * G, KL = SBW.kl * Mg / 54, KQ = SBW.kq * Mg / 60; let b = 0;
+    const Mg = (F.masse - Z.mWeg) * G, hf = Z.huelle || 1, KL = SBW.kl * Mg / 54 * hf, KQ = SBW.kq * Mg / 60 * hf;   /* hf (v0.54): Rumpffestigkeit */
+     let b = 0;
     E.forEach((e, i) => {
       const pr = e.k.length === 6 ? P6 : P8, st = e.akt;
       pr.forEach((P) => {
@@ -225,8 +226,8 @@ export class SoftBody {
     });
     for (let i = 0; i < this.nB; i++) { const A = this.bnA[i] = this.cn[this.bA[i]], B = this.bnB[i] = this.cn[this.bB[i]]; const dx = this.x[A * 3] - this.x[B * 3], dy = this.x[A * 3 + 1] - this.x[B * 3 + 1], dz = this.x[A * 3 + 2] - this.x[B * 3 + 2]; this.bL[i] = this.bL0[i] = Math.max(0.05, Math.hypot(dx, dy, dz)); }
     /* Schwachstellen: meist hat der Rumpf 1–2 Ringe, die unter Biegung zuerst nachgeben (jedes Mal andere). Je härter der Aufschlag, desto spröder das Ganze. */
-    const hart = this.hart = Math.max(0, Math.min(1, (((Z.weich && Z.weich.vn) || 0) - 14) / 42)), nr = E.reduce((m, e) => (e.art === "r" ? Math.max(m, e.i) : m), 0), u = Math.random(), sw = new Set(); for (let k = u < 0.2 ? 0 : u < 0.65 ? 1 : 2; k > 0; k--) sw.add(2 + Math.floor(Math.random() * Math.max(1, nr - 4))); this.schwach = sw; this.rz = new Array(nr + 2).fill(0);
-    this.naht.forEach((s, i) => { s.ab = !(E[s.a].akt && E[s.b].akt); const h = hash(this.samen * 1.7 + i * 3.1), h2 = hash(this.samen + i * 7.7); s.tau = (s.art === "ring" ? 0.075 + 0.26 * h * h : s.art === "seite" ? 0.16 + 0.55 * h : 0.05 + 0.12 * h) * s.f * SBW.tau; s.kr = h2 < 0.3 + 0.4 * hart ? 0.55 + 0.4 * h - 0.2 * hart : 9; if (s.art === "ring" && sw.has(E[s.a].i)) { s.tau = (0.028 + 0.03 * h) * SBW.tau / 0.55; s.kr = 0.4 + 0.2 * h; } s.tau *= 1 - 0.6 * hart; });   /* tau = Bruchdehnung, kr = Stauchung, ab der die Naht aufplatzt (nur manche) */
+    const hart = this.hart = Math.max(0, Math.min(1, (((Z.weich && Z.weich.vn) || 0) / Math.sqrt(hf) - 14) / 42)), nr = E.reduce((m, e) => (e.art === "r" ? Math.max(m, e.i) : m), 0), u = Math.random(), sw = new Set(); for (let k = u < 0.2 * hf ? 0 : u < 0.65 * Math.sqrt(hf) ? 1 : 2; k > 0; k--) sw.add(2 + Math.floor(Math.random() * Math.max(1, nr - 4))); this.schwach = sw; this.rz = new Array(nr + 2).fill(0);
+    this.naht.forEach((s, i) => { s.ab = !(E[s.a].akt && E[s.b].akt); const h = hash(this.samen * 1.7 + i * 3.1), h2 = hash(this.samen + i * 7.7); s.tau = (s.art === "ring" ? 0.075 + 0.26 * h * h : s.art === "seite" ? 0.16 + 0.55 * h : 0.05 + 0.12 * h) * s.f * SBW.tau; s.kr = h2 < 0.3 + 0.4 * hart ? 0.55 + 0.4 * h - 0.2 * hart : 9; if (s.art === "ring" && sw.has(E[s.a].i)) { s.tau = (0.028 + 0.03 * h) * SBW.tau / 0.55; s.kr = 0.4 + 0.2 * h; } s.tau *= 1 - 0.6 * hart; if (s.art === "ring" || s.art === "seite") { const w = Math.pow(hf, 0.8); s.tau *= w; if (s.kr < 9) s.kr = hf >= 3 ? 9 : s.kr * w; } });   /* tau = Bruchdehnung, kr = Stauchung, ab der die Naht aufplatzt (nur manche) */
     this.inz = []; E.forEach((e, i) => { e.k.forEach((k) => { (this.inz[k] || (this.inz[k] = [])).push(i); }); }); this.nE2 = new Map(); this.naht.forEach((s, i) => { this.nE2.set(s.a * 4096 + s.b, i); this.nE2.set(s.b * 4096 + s.a, i); }); this.nn = E.map(() => []); this.naht.forEach((s, i) => { this.nn[s.a].push(i); this.nn[s.b].push(i); });
     Z.rumpf.forEach((T) => { T.sv = null; T.sg = 1; }); this.gruppen(); this.zeigen(true); this.textur();
   }

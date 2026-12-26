@@ -30,10 +30,10 @@ function ringe(m, S, N, halb, P, caps, n) {
 }
 
 // ---------- Rumpf ----------
-/* o: { zN: z der Nase, zeilen, ringe (Abstände von der Nase), farbe(i, k, s), K } */
+/* o: { zN: z der Nase, zeilen, ringe (Abstände von der Nase), farbe(i, k, s), K, n } n(s) = Rundung des Querschnitts (v0.54): 2 = Ellipse, größer = kastiger */
 export function rumpf(o) {
   const Z = o.zeilen, X = Z.map((q) => q[0]), kU = kurve(X, Z.map((q) => q[1])), kO = kurve(X, Z.map((q) => q[2])), kW = kurve(X, Z.map((q) => q[3])), K = o.K || 25, m = netz(), R = o.ringe, oben = M(FARBE.weiss);
-  const id = R.map((s) => { const L = [], u = kU(s), h = kO(s), w = kW(s), yc = lerp(u, h, 0.49); for (let k = 0; k < K; k++) { const a = k / (K - 1) * Math.PI, c = -Math.cos(a); L.push(pt(m, [k === 0 || k === K - 1 ? 0 : w * Math.sin(a), yc + (c < 0 ? yc - u : h - yc) * c, o.zN - s])); } return L; });
+  const id = R.map((s) => { const L = [], u = kU(s), h = kO(s), w = kW(s), yc = lerp(u, h, 0.49), ex = o.n ? 2 / o.n(s) : 1; for (let k = 0; k < K; k++) { const a = k / (K - 1) * Math.PI, c0 = -Math.cos(a), c = ex === 1 ? c0 : Math.sign(c0) * Math.pow(Math.abs(c0), ex), si = ex === 1 ? Math.sin(a) : Math.pow(Math.max(0, Math.sin(a)), ex); L.push(pt(m, [k === 0 || k === K - 1 ? 0 : w * si, yc + (c < 0 ? yc - u : h - yc) * c, o.zN - s])); } return L; });
   for (let i = 0; i < R.length - 1; i++) for (let k = 0; k < K - 1; k++) { const v = [id[i][k], id[i][k + 1], id[i + 1][k + 1], id[i + 1][k]], c = mitte(m, v), s = (R[i] + R[i + 1]) / 2, yc = lerp(kU(s), kO(s), 0.49), vorn = kW(R[i + 1]) - kW(R[i]); fl(m, v, [c[0] + 1e-3, c[1] - yc, vorn * 1.2], o.farbe ? o.farbe(i, k, s, c) : oben); }
   fl(m, id[0], [0, 0, 1], o.farbe ? o.farbe(0, 12, 0, [0, 0, 0]) : oben); fl(m, id[R.length - 1], [0, 0, -1], M(FARBE.dunkel, 0.7, 0.3)); return m;
 }
@@ -52,6 +52,12 @@ export function bauchwanne(zv, zh, w, yU, yc, ho, farbe) {
 }
 /* Verkleidung mit freiem Verlauf (v0.49): Z = Zeilen [z, halbe Breite, y unten, y Mitte, y oben] von hinten nach vorne, n = Rundung (2 = Ellipse, größer = kastiger), N = Punkte rundum */
 export function verkleidung(Z, name, farbe, pa, n, N) { const m = netz(), P = M(farbe || FARBE.weiss); ringe(m, Z.map((q) => [q[0], q[3], q[1], q[3] - q[2], q[4] - q[3]]), N || 32, true, P, [P, P], n || 2.3); m.t = "body"; m.n = name; if (pa) m.pa = pa; return m; }
+/* Strebe oder Federbein (v0.54): stromlinienförmiges Rohr durch die Punkte P = [[x, y, z, halbe Dicke, halbe Tiefe], …], vorne rund, hinten spitz */
+export function strebe(P, name, farbe, pa) {
+  const m = netz(), Q = M(farbe || FARBE.weiss), N = 14, id = P.map((q, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], d = [b[0] - a[0], b[1] - a[1]], l = Math.hypot(...d) || 1, n = [-d[1] / l, d[0] / l], L = []; for (let k = 0; k < N; k++) { const w = k / N * 2 * Math.PI, z = Math.cos(w), t = Math.sin(w) * (z < 0 ? 1 + 0.55 * z : 1); L.push(pt(m, [q[0] + n[0] * t * q[3], q[1] + n[1] * t * q[3], q[2] + z * q[4]])); } return L; });
+  for (let i = 0; i < id.length - 1; i++) { const c0 = mitte(m, id[i].concat(id[i + 1])); for (let k = 0; k < N; k++) { const v = [id[i][k], id[i][(k + 1) % N], id[i + 1][(k + 1) % N], id[i + 1][k]], c = mitte(m, v); fl(m, v, sub(c, c0), Q); } }
+  const E = P.length - 1, r = (i, j) => sub(P[i].slice(0, 3), P[j].slice(0, 3)); fl(m, id[0], r(0, 1), Q); fl(m, id[E], r(E, E - 1), Q); m.t = "body"; m.n = name; if (pa) m.pa = pa; return m;
+}
 /* Antenne: flache Finne; oben = −1 zeigt nach unten */
 export function antenne(z, y, oben, L, H, name) { const m = netz(), h = H * (oben < 0 ? -1 : 1), P = M("#E4E6E8"), q = [[0, y, z], [0.03, y, z - L * 0.35], [0, y, z - L], [0, y + h, z - L * 0.55], [0.018, y + h, z - L * 0.8], [0, y + h, z - L * 1.05]].map((v) => pt(m, v)); fl(m, [q[0], q[1], q[4], q[3]], [1, 0, 0.3], P); fl(m, [q[1], q[2], q[5], q[4]], [1, 0, -0.3], P); fl(m, [q[3], q[4], q[5]], [0, h, 0], P); fl(m, [q[0], q[1], q[2]], [0, -h, 0], P); m.t = "body"; m.n = name || "Antenne"; return m; }
 

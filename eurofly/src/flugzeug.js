@@ -53,6 +53,7 @@ export const PLANE_DEF = {
   steer: 65,          // Bugradlenkung (° im Stand)
   steerFast: 7,       // Bugradlenkung bei Tempo (° ab 60 km/h, Pedale)
   steerRate: 25,      // Lenkgeschwindigkeit des Bugrads (°/s, seit v0.28.2)
+  hull: 100,          // Rumpffestigkeit (%, seit v0.54): nur fürs Schadensmodell, ändert keine Flugwerte
   snd: null,         // Triebwerk-Sound (jetsound.js), null = Preset Turbofan
   mdl: null
 };
@@ -70,7 +71,7 @@ export function normPlane(d) {
   const alt = d && d.mass != null && d.payload == null && d.pax == null && d.cargo == null;   /* Flugzeuge bis v0.12: Leergewicht enthielt die Zuladung schon */
   const o = Object.assign({}, JSON.parse(JSON.stringify(PLANE_DEF)), JSON.parse(JSON.stringify(d || {})));
   if (d && d.mass != null && d.pax == null && d.cargo == null) { o.pax = 0; o.cargo = Math.max(0, alt ? 0 : d.payload == null ? 0 : d.payload); }   /* v0.13 „payload“ → Fracht */
-  delete o.payload;
+  delete o.payload; if (d && d.hull == null && d.name === "Harkon S-300") o.hull = 150;   /* v0.54: Rumpf der S-300 ab Werk fester; eigener Wert (Regler) geht vor */
   if (alt) { o.mtow = Math.max(o.mtow, Math.ceil((o.mass + o.tank * KEROSIN) / 1000) * 1000); }
   o.mdl = normModell(o.mdl || startModell());
   return o;

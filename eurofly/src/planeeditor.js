@@ -38,8 +38,8 @@ addTexts({
 
 // [Schlüssel, Beschriftung, min, max, Schritt, Einheit, Anzeige-Faktor]
 const GR = [
-  [L2("Allgemein", "General"), [["name", L2("Name", "Name"), "text"], ["color", L2("Farbe (Rumpf)", "Colour (fuselage)"), "color"], ["mass", L2("Leergewicht (ohne Kerosin und Zuladung)", "Empty weight (no fuel, no payload)"), 1000, 400000, 500, " kg"],
-    ["mtow", L2("Höchstes Abfluggewicht (MTOW)", "Max. take-off weight (MTOW)"), 2000, 600000, 500, " kg"], ["maxPayload", L2("Höchste Zuladung", "Max. payload"), 0, 150000, 100, " kg"],
+  [L2("Allgemein", "General"), [["name", L2("Name", "Name"), "text"], ["color", L2("Farbe (Rumpf)", "Colour (fuselage)"), "color"], ["mass", L2("Leergewicht (ohne Kerosin und Zuladung)", "Empty weight (no fuel, no payload)"), 1000, 400000, 50, " kg"],
+    ["mtow", L2("Höchstes Abfluggewicht (MTOW)", "Max. take-off weight (MTOW)"), 2000, 600000, 50, " kg"], ["maxPayload", L2("Höchste Zuladung", "Max. payload"), 0, 150000, 100, " kg"],
     ["seats", L2("Sitzplätze (0 = reiner Frachter)", "Seats (0 = pure freighter)"), 0, 800, 1, ""], ["pax", L2("Passagiere beim Testflug (je 100 kg mit Gepäck)", "Passengers for test flight (100 kg each incl. bags)"), 0, 800, 1, ""],
     ["cargo", L2("Fracht beim Testflug", "Cargo for test flight"), 0, 150000, 100, " kg"]]],
   [L2("Triebwerke und Kerosin", "Engines and fuel"), [["thrust", L2("Schub pro Triebwerk", "Thrust per engine"), 5, 500, 1, " kN"], ["idle", L2("Leerlauf-Schub", "Idle thrust"), 0, 20, 1, " %"], ["spool", L2("Hochlaufzeit (Leerlauf → voll)", "Spool-up time (idle → full)"), 0.5, 15, 0.1, " s"],
@@ -54,13 +54,14 @@ const GR = [
     ["kMain", L2("Federhärte Hauptfahrwerk (pro Bein)", "Spring rate main gear (per leg)"), 20, 6000, 10, " kN/m"], ["cMain", L2("Dämpfung Hauptfahrwerk (pro Bein)", "Damping main gear (per leg)"), 2, 1500, 1, " kN·s/m"], ["travelMain", L2("Federweg Hauptfahrwerk", "Travel main gear"), 0.1, 1.2, 0.01, " m"],
     ["kNose", L2("Federhärte Bugfahrwerk (pro Bein)", "Spring rate nose gear (per leg)"), 5, 2000, 5, " kN/m"], ["cNose", L2("Dämpfung Bugfahrwerk (pro Bein)", "Damping nose gear (per leg)"), 0.5, 400, 0.5, " kN·s/m"], ["travelNose", L2("Federweg Bugfahrwerk", "Travel nose gear"), 0.1, 1, 0.01, " m"],
     ["rebound", L2("Hydraulik: Ausfedern gedämpfter als Einfedern (×)", "Hydraulics: rebound damping (×)"), 1, 4, 0.1, ""]]],
-  [L2("Bremsen und Bugradlenkung", "Brakes and nose-wheel steering"), [["brake", L2("Radbremsen gesamt", "Wheel brakes total"), 10, 2000, 5, " kN"], ["steer", L2("Bugradlenkung im Stand", "Nose-wheel steering when slow"), 10, 80, 1, "°"], ["steerFast", L2("Bugradlenkung bei Tempo (Pedale)", "Nose-wheel steering at speed (pedals)"), 0, 20, 0.5, "°"], ["steerRate", L2("Lenkgeschwindigkeit Bugrad", "Nose-wheel steering speed"), 2, 120, 1, "°/s"]]]
+  [L2("Bremsen und Bugradlenkung", "Brakes and nose-wheel steering"), [["brake", L2("Radbremsen gesamt", "Wheel brakes total"), 10, 2000, 5, " kN"], ["steer", L2("Bugradlenkung im Stand", "Nose-wheel steering when slow"), 10, 80, 1, "°"], ["steerFast", L2("Bugradlenkung bei Tempo (Pedale)", "Nose-wheel steering at speed (pedals)"), 0, 20, 0.5, "°"], ["steerRate", L2("Lenkgeschwindigkeit Bugrad", "Nose-wheel steering speed"), 2, 120, 1, "°/s"]]],
+  [L2("Crash", "Crash"), [["hull", L2("Rumpffestigkeit (kleiner = zerbricht leichter, ändert keine Flugwerte)", "Hull strength (lower = breaks more easily, doesn't change flight values)"), 25, 400, 5, " %"]]]
 ];
 
 export class PlaneEditor {
   constructor(app) {
     this.app = app; this.eng = app.engine; this.world = app.world;
-    this.C = loadPlanes(); this.tab = "modell"; this.open = { 0: true, 1: true }; this.yaw = 0.7; this.dist = 60; this.pitch = 0.3;
+    this.C = loadPlanes(); this.tab = "modell"; this.open = { 0: true, 1: true, 7: true }; this.yaw = 0.7; this.dist = 60; this.pitch = 0.3;
     this.hid = [this.world.terrain.group, this.world.roadGroup, this.world.veg.group, this.world.houseGroup, this.world.objs && this.world.objs.group, this.world.bauten && this.world.bauten.group].filter(Boolean).map((g) => [g, g.visible]); this.hid.forEach((h) => { h[0].visible = false; });
     this.stage = new THREE.Group(); this.eng.scene.add(this.stage);
     const gp = new THREE.Mesh(new THREE.CircleGeometry(160, 64), new THREE.MeshLambertMaterial({ color: 0x4A5254 })); gp.rotation.x = -Math.PI / 2; gp.receiveShadow = true; this.stage.add(gp);

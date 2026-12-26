@@ -657,3 +657,12 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - Co-Pilot: `KarriereFlug.mit` gesetzt, `kf.f` ist null. Auftrag immer über `kf.auftrag` lesen (eigener oder der des Halters), nie direkt `S.auftrag`.
 - Das Nachrichtenfeld `w` ist für den Absender reserviert.
 - Unfall: `K.unfall(…, mit)` beim Halter, `K.unfallCo()` beim Co-Piloten. Opferzahl kommt vom Halter ("ur").
+
+## v0.54 · Drei neue Flugzeuge, neue Mietstaffel, kein Standbild beim Einsteigen
+- **Neue Flugzeuge** (`bauplaene.js`, gebaut mit `flugbau.js`): Harkon S-50 (Vorbild Cessna Caravan), Bolder B-450 (Boeing 757-200), Bolder Buffalo T-II (Boeing C-17). Cockpitscheiben fehlen mit Absicht, die baut Noah. Kommt ein Export von ihm: Eintrag in `standardflugzeuge.js` durch die JSON ersetzen, neue `id`, alte in `alt`.
+- **Festes Fahrwerk**: `mdl.fest` (Schalter im Flugzeug-Ersteller), `mdl.bd` = Dicke der Beine, `mdl.auge` = Platz der Cockpit-Kamera.
+- **Mieten**: `ECO.mietRep` (von, bis) und `ECO.mietZyk` (für das teuerste). `rang()` ordnet jedes Flugzeug nach Kaufpreis ein, neue Flugzeuge brauchen keine eigenen Zahlen.
+- **Aufträge**: `gr: "mini"` (4 bis 12 Personen, bis 1,2 t, ohne Mindest-Ruf) und `gr: "schwer"` (150 bis 200 Personen, 35 bis 75 t, nur zwischen Pisten ab 1.800 m).
+- **Shader behalten** (`engine.js`): `behalten()` verhindert, dass three.js Shader beim Neuaufbau eines Flugs wegwirft; `shader()` übersetzt alles vorab. `ladebild.js`: Der kurze Weg (`nurWeit`) zeigt das Ladebild jetzt zuerst; ein weiterer Umbau währenddessen wartet in `app.ladeNach`.
+- **Rumpffestigkeit** (`hull`, 25 bis 400 %): wirkt in `zerstoerung.js` (`huelle`) und `softbody.js` (`hf`), nie auf Flugwerte. Harkon S-300 ab Werk 150 %, S-50 200 %.
+- **Autopilot**: Höhenregelung wird mit dem Tempo sanfter.

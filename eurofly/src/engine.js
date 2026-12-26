@@ -31,6 +31,10 @@ function ringTexture() {
 // Himmelsfarben je Sonnenhöhe: [Zenit, Horizont]
 const SKY = { day: [C("#4F8FD0"), C("#C4DCEC")], low: [C("#3E5C8E"), C("#F2B27A")], dusk: [C("#1E2648"), C("#7A4E5E")], night: [C("#05070F"), C("#121A2C")] };
 
+/* v0.54: eigene Shader (ShaderMaterial) bekommen von three.js eine Nummer, die mit dem letzten Material verschwindet; danach gilt derselbe Shader als neu. Das erste entsorgte
+   Material je Quelltext behält deshalb seine Nummer (nur die Nummer, Speicher auf der Grafikkarte wird normal frei) */
+{ const P = THREE.ShaderMaterial.prototype, alt = P.dispose, da = new Set(); P.dispose = function () { const k = this.vertexShader + "\u0000" + this.fragmentShader; if (!this.isShaderMaterial || da.has(k) || da.size > 200) return alt.call(this); da.add(k); this.isShaderMaterial = false; try { alt.call(this); } finally { this.isShaderMaterial = true; } }; }
+
 export class Engine {
   constructor(host) {
     this.host = host;
@@ -221,8 +225,13 @@ export class Engine {
   }
   /* v0.43: im Hangar kommt weniger Himmelslicht an (innenK, setzt hangar.js) */
   render() { const k = this.innenK, h = this.hemi, i = h.intensity; if (k == null || Math.abs(k - 1) < 0.001) return this.renderBild(); h.intensity = i * k; try { this.renderBild(); } finally { h.intensity = i; } }
+  /* Shader behalten (v0.54): three.js wirft ein Shader-Programm weg, sobald das letzte Material damit entsorgt ist. Bei jedem Neuaufbau eines Flugs (einsteigen, mitfliegen,
+     mieten) wurden darum dieselben 25 bis 80 Programme neu übersetzt, unter Windows ein Standbild von vielen Sekunden. Jetzt zählt jedes Programm einmal mehr als benutzt */
+  behalten() { const L = this.renderer.info.programs; if (!L || L.length === this.prN) return; this.prN = L.length; if (L.length < 900) L.forEach((p) => { if (!p._fest) { p._fest = true; p.usedTimes++; } }); }
+  /* alle Shader der Szene vorab übersetzen (läuft im Hintergrund), mit demselben Ziel wie beim Zeichnen: sonst entstehen andere Varianten. Gibt die Materialien zurück */
+  shader() { const r = this.renderer, S = this.style, P = S && S.post, alt = r.getRenderTarget(); if (S && S.aktiv && S.aktiv()) S.scan(true); if (S && S.aktiv && S.aktiv() && P && P.sRT) r.setRenderTarget(P.sRT); try { return Array.from(r.compile(this.scene, this.camera)); } finally { r.setRenderTarget(alt); this.behalten(); } }
   renderBild() {
-    this.bild(); if (this.marker) { const S = this.style; this.marker.zeichnen(this.renderer, this.camera, S && S.aktiv() ? S.post && S.post.sRT && S.post.sRT.depthTexture : this.look || this.dof ? this.dofRT && this.dofRT.depthTexture : null); }   /* v0.39.4: Anflug-Marken über dem fertigen Bild */
+    this.bild(); this.behalten(); if (this.marker) { const S = this.style; this.marker.zeichnen(this.renderer, this.camera, S && S.aktiv() ? S.post && S.post.sRT && S.post.sRT.depthTexture : this.look || this.dof ? this.dofRT && this.dofRT.depthTexture : null); }   /* v0.39.4: Anflug-Marken über dem fertigen Bild */
   }
   bild() {
     this.place(); const r = this.renderer;

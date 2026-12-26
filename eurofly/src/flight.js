@@ -21,6 +21,7 @@ import { Atc } from "ef/atc.js";   // Flughafen im Flug (seit v0.16)
 import { JetSound, audioCtx, jetOf, masterOut, setVolume } from "ef/jetsound.js";   // Triebwerk-Sound (seit v0.11)
 import { Zustand, zustandHtml, zustandWarnungen, triebwerkNamen, SINK_CRASH, HEISS_W, HEISS_P } from "ef/zustand.js";   // Zustand und Verschleiß (seit v0.18)
 import { Contrails, ctStaerke } from "ef/contrail.js";   /* Kondensstreifen (seit v0.25.6) */
+import { halleVon, lokal, strahl } from "ef/hangar.js";
 import { Recorder, Replay } from "ef/replay.js";   /* Replay-Editor (seit v0.26) */
 import { StyleEditor } from "ef/styleui.js";   /* Style Editor (seit v0.26) */
 import { Wind, WindUI } from "ef/wind.js";   /* Wind (seit v0.28) */
@@ -51,7 +52,7 @@ addTexts({
   fDoorOpen: L2("Türen öffnen (T)", "Opening doors (T)"), fDoorClose: L2("Türen schließen (T)", "Closing doors (T)"), fDoorNone: L2("Dieses Flugzeug hat keine Türen", "This aircraft has no doors"), fDoorMove: L2("Türen nur im Stand", "Doors only when stopped"),
   fFuel: L2("Kerosin", "Fuel"), fStall: L2("STALL", "STALL"), fBrk: L2("BREMSEN", "BRAKES"), fHand: L2("PARKBREMSE", "PARKING BRAKE"), fHandOn: L2("Parkbremse AN (P)", "Parking brake ON (P)"), fHandOff: L2("Parkbremse AUS", "Parking brake OFF"), fGearUnsafe: L2("FAHRWERK!", "GEAR!"),
   fCrash: L2("Absturz", "Crash"), fCrashT: L2("R = neu starten · Esc = Menü", "R = restart · Esc = menu"), fHard: L2("Harte Landung ({v} m/s)", "Hard landing ({v} m/s)"), fLand: L2("Aufgesetzt mit {v} m/s", "Touchdown at {v} m/s"),
-  fEmpty: L2("Tank leer – Triebwerke aus", "Out of fuel – engines off"), fGearWow: L2("Fahrwerk lässt sich am Boden nicht einfahren.", "The gear can't retract on the ground."),
+  fEmpty: L2("Tank leer – Triebwerke aus", "Out of fuel – engines off"), fGearFix: L2("Festes Fahrwerk, fährt nicht ein", "Fixed landing gear, doesn't retract"), fGearWow: L2("Fahrwerk lässt sich am Boden nicht einfahren.", "The gear can't retract on the ground."),
   fSaveMenu: L2("Speichern und Hauptmenü", "Save and main menu"), fHalle: L2("Zum nächsten Hangar (Test)", "To the nearest hangar (test)"),
   fRestartAp: L2("An anderem Flughafen starten …", "Start at another airport …"), fPause: L2("Pause", "Paused"), fGo: L2("Weiterfliegen", "Continue"), fRestart: L2("Neu starten", "Restart"), fPlanes: L2("Flugzeug-Ersteller", "Aircraft creator"), fEditor: L2("Map-Editor", "Map editor"), fMenu: L2("Hauptmenü", "Main menu"),
   fRevArm: L2("REV ARMED", "REV ARMED"), fRev: L2("REV", "REV"), fCamPlane: L2("Kamera: dreht mit dem Flugzeug (J)", "Camera: turns with the aircraft (J)"), fCamWorld: L2("Kamera: bleibt starr an den Welt-Achsen (J)", "Camera: fixed to the world axes (J)"),
@@ -91,14 +92,14 @@ export class Flight {
     this.S = fluegelFlaeche(this.d.mdl); this.vrRef = Math.sqrt((this.d.mtow || this.d.mass + this.d.tank * KEROSIN) * G / auftriebK(this.d, this.S, RHO0));
     this.kD0 = widerstandK(this.d, this.nEng); this.atm = atmo(0); this.mach = 0; this.lps = 0; this.quiet = [];
     this.camRef = (app.settings.camRef === "welt") ? "welt" : "flug"; this.camPF = 0;   /* J (seit v0.11): Kamera dreht mit dem Flugzeug („flug“) oder bleibt an den Welt-Achsen („welt“) */
-    this.camMode = 0; this.camDist = this.camDist0 = Math.max(25, L * 1.25 + S * 0.25); this.nahR = Math.hypot(L, S) / 2; this.look = { yaw: 0, pitch: 0, drag: null }; this.pan = { x: 0, y: 0 }; this.camQ = new THREE.Quaternion();
+    this.camMode = 0; this.camDist = this.camDist0 = Math.max(17, L * 1.25 + S * 0.25); this.nahR = Math.hypot(L, S) / 2; this.look = { yaw: 0, pitch: 0, drag: null }; this.pan = { x: 0, y: 0 }; this.camQ = new THREE.Quaternion();
     this.tmp = {}; this.paused = false;
     this.sndAn = app.settings.efSnd !== false; this.tonStart();
     this.wind = new Wind(app); this.windV = v3(); this.windS = v3(); this.windB = v3(); this.Vair = 0; this.aUp = 0;   /* Wind (v0.28): windV am Flugzeug, windB in Bodennähe (für Rauch) */
     this.wb = new Wirbel(this.eng.scene, this.eng); this.rauch = new ReifenRauch(this.eng.scene, this.eng); this.jet = !istProp(this.d.mdl); this.kond = new Kondens(this.eng.scene, this.eng, this.d.mdl, this.M.cg);
     this.Z = new Zerstoerung(this);   /* v0.35: zerlegt das Netz in Bauteile – vor dem Flugzeugschatten, der die Netze einsammelt */
     this.ul = new Ueberlast(this);
-    this.fs = new FlugSchatten(this.eng, P.group, Math.max(L, S));
+    this.fs = new FlugSchatten(this.eng, P.group, Math.max(L, S)); this.fs.scan();
     {   /* Flügelspitzen (Körper-Koordinaten, Hinterkante) für die Wirbelschleppen; Radstand für die Bodenlenkung (v0.28) */
       const wp = this.d.mdl.wing.p, xm = wp.reduce((q, a) => Math.max(q, a[0]), 0), tp = wp.filter((a) => a[0] >= xm - 0.15), cg = this.M.cg;
       const ty = tp.reduce((q, a) => q + a[1], 0) / Math.max(1, tp.length), tz = tp.reduce((q, a) => Math.min(q, a[2]), 1e9);
@@ -360,6 +361,7 @@ export class Flight {
   klappen(dir) { if (MP.mf.befehl("klappen", clamp(this.flapI + dir, 0, FLAP_POS.length - 1))) return; this.flapI = clamp(this.flapI + dir, 0, FLAP_POS.length - 1); this.hebel(); }
   luftbremse(v) { if (MP.mf.befehl("sperr")) return; this.sbL = v != null ? v : this.sbL < 0.25 ? 0.5 : this.sbL < 0.75 ? 1 : 0; this.hebel(); }
   fahrwerk(v) {
+    if (this.d.mdl.fest) { this.toast(t("fGearFix")); return; }   /* v0.54 */
     const up = v != null ? !v : this.gearL > 0.5;
     if (up && this.legs.some((s) => s.on)) { this.toast(t("fGearWow")); return; } if (MP.mf.befehl("gear", up ? 0 : 1)) return;   // Sperre: nicht mit Gewicht auf den Rädern
     const runter = !up && this.gearL < 0.5; this.gearL = up ? 0 : 1; this.hebel(); if (runter && this.Z) this.Z.ausfahren();   /* v0.35: Fahrwerk-Störung beim Ausfahren */
@@ -553,7 +555,8 @@ export class Flight {
     ctl.roll = clamp((bT - this.bank) * 3, -1, 1);
     /* Höhe: Fehler → Soll-Bahnwinkel (höchstens ±7°; bei wenig Fahrt nicht mehr steigen), Bahnwinkel → Nickeingabe */
     const lang = ias < this.d.vr * 0.9;
-    let gT = clamp((A.alt - alt) * 0.003, -0.12, 0.12); if (lang && gT > 0) gT = 0;
+    let gT = clamp((A.alt - alt) * Math.min(0.003, 0.22 / V), -0.12, 0.12);   /* v0.54: je schneller, desto sanfter. Vorher pendelten schnelle Jets im Reiseflug ±30 m um die Höhe */
+    if (lang && gT > 0) gT = 0;
     ctl.pitch = clamp((gT - this.gamma) * 4, -0.7, 0.7);
     /* Schub: Geschwindigkeitsfehler → Hebel (langsam nachführen) */
     const e = A.spd - ias; let max = 0.99;
@@ -842,7 +845,7 @@ export class Flight {
     if (this.fuss.an) { this.fuss.kamera(dt); return; }
     const cam = this.eng.camera, q = this.q, L = this.look;   /* seit v0.11: der eingestellte Blick bleibt, kein automatisches Zurückdrehen (Pos1 = zurück) */
     if (this.camMode === 1) {   // Cockpit: vorne oben im Rumpf, Blick in Flugrichtung
-      const b = this.M.body, cg = this.M.cg, off = new THREE.Vector3(0, b.y1 - cg[1] - 0.9, b.z1 - cg[2] - Math.min(4, (b.z1 - b.z0) * 0.1));
+      const b = this.M.body, cg = this.M.cg, au = this.d.mdl.auge, off = au ? new THREE.Vector3(au[0] - cg[0], au[1] - cg[1], au[2] - cg[2]) : new THREE.Vector3(0, b.y1 - cg[1] - 0.9, b.z1 - cg[2] - Math.min(4, (b.z1 - b.z0) * 0.1));
       cam.position.copy(off.applyQuaternion(q).add(this.p));
       const lq = new THREE.Quaternion().setFromEuler(new THREE.Euler(-L.pitch, Math.PI + L.yaw, 0, "YXZ"));
       cam.quaternion.copy(q).multiply(lq);
@@ -855,6 +858,7 @@ export class Flight {
       const yaw = this.camRef === "welt" ? L.yaw : e.y + L.yaw, pit = this.camRef === "welt" ? 0.16 + L.pitch : e.x * this.camPF + 0.16 + L.pitch + (this.camAb = (this.camAb || 0) + ((this.crashed ? 0.2 : 0) - (this.camAb || 0)) * Math.min(1, dt * 0.7));   /* v0.37: nach dem Absturz steigt die Kamera etwas, damit man das Wrack sieht */
       const cq = new THREE.Quaternion().setFromEuler(new THREE.Euler(clamp(pit, -1.45, 1.45), yaw, 0, "YXZ"));
       const off = new THREE.Vector3(0, 0, -this.camDist).applyQuaternion(cq), tgt = this.p.clone().addScaledVector(new THREE.Vector3(0, 1, 0), this.M.H * 0.3);
+      if (!this.air && !this.crashed) { const hl = this.world.objs.hl.find((o) => { const h = halleVon(o.e), q = lokal(o.e, this.p.x, this.p.z); if (Math.abs(q.x) > h.W / 2 || q.z > 60 || q.z < -h.D || this.p.y > o.e.y + h.H) return false; return q.z < 0 || Math.abs(lokal(o.e, tgt.x + off.x, tgt.z + off.z).x) < h.W / 2; }); if (hl) { const s = strahl(hl.e, tgt, tgt.clone().addScaledVector(off, 1.03)); if (s < 1) off.multiplyScalar(Math.max(0.12, s - 0.03)); } }   /* v0.54: steht das Flugzeug im Hangar, (oder rollt es gerade hinaus), bleibt die Kamera auch drin, statt von außen auf die Wand zu schauen */
       cam.position.copy(tgt).add(off);
       const gh = Math.max(this.Z.wp.wy, this.world.ground(cam.position.x, cam.position.z, this.tmp.gc || (this.tmp.gc = {})).h) + 1.5; if (cam.position.y < gh) cam.position.y = gh;
       cam.lookAt(tgt);

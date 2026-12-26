@@ -87,7 +87,8 @@ export class Ueberlast {
     const F = this.F, Z = F.Z, frei = Z.set.an && !Z.ruhig && !F.crashed && !Z.sb.an; this.last = {}; if (!frei) return;
     const r = F.Vair * 3.6 * Math.sqrt(F.atm ? F.atm.sigma : 1) / (VO * F.d.vmax);
     for (const u of this.U) {
-      const bein = u.art === "bein"; if (bein ? Z.beinWeg[u.i] || Z.klemm[u.i] : this.fehlt(u)) continue;
+      const bein = u.art === "bein"; if (bein && F.d.mdl.fest) continue;   /* v0.54: festes Fahrwerk hat keine Tempo-Grenze */
+      if (bein ? Z.beinWeg[u.i] || Z.klemm[u.i] : this.fehlt(u)) continue;
       const S = this.st(u), H = this.hebel(u), ziel = bein ? F.gearL : u.art === "flap" ? F.flapI / 4 : F.sbL;
       if (S.f == null) {
         if (u.zA != null && ziel !== u.zA) { u.kt = null; if (S.v < 50 && Math.random() < 0.12 + 0.5 * (1 - S.v / 50)) u.kt = Math.random() * 0.9 * Math.abs(ziel - H) * (bein ? F.d.gearTime : u.art === "flap" ? F.d.flapTime : 1.2); }

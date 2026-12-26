@@ -53,12 +53,20 @@ class Ladebild {
     const pflicht = R.g + R.o + R.nah, max = this.o.max || 12000; this.zeig(Math.max(0.08 + 0.72 * (1 - G / this.max0), 0.08), t(R.g ? "laWelt" : R.o ? "laHaus" : "laWald"));
     if ((!pflicht && (!R.fern || zeit > (this.o.kuer || 5000))) || zeit > max) { this.phase = "grafik"; this.offen = R; this.zeig(0.82, t("laShad")); this.grafik().then(this.fertig, (e) => { console.warn("Laden: Grafik", e); this.fertig(); }); }
   }
+  /* Shader übersetzen lassen und warten, bis alle fertig sind (eigene Schleife statt compileAsync: die bricht ab, wenn ein Material kein Programm hat). ab, bis = Bereich im Balken */
+  async shader(max, ab, bis) {
+    const E = this.app.engine, r = E.renderer, M = E.shader(), t0 = performance.now(); if (!r.extensions.has("KHR_parallel_shader_compile")) return;
+    for (;;) { const n = M.filter((m) => { const p = r.properties.get(m).currentProgram; return p && p.isReady && !p.isReady(); }).length; if (bis) this.zeig(ab + (bis - ab) * (1 - n / Math.max(1, M.length))); if (!n || this.weg || performance.now() - t0 > max) return; await new Promise((f) => setTimeout(f, 20)); }
+  }
+  /* kurzer Weg (v0.54): gleicher Ort, anderes Flugzeug. Die Welt steht schon, es fehlen nur die Shader und das erste Bild */
+  async nah() {
+    const A = this.app, E = A.engine; this.phase = "grafik"; this.zeig(0.35, t("laShad")); await malen(); try { await this.shader(20000, 0.35, 0.85); } catch (e) { console.warn("Shader vorbereiten", e); }
+    if (this.weg) return; E.render(); this.zeig(0.95); await malen(); for (let i = 0; i < 4 && !this.weg; i++) { if (A.mode && A.mode.update) A.mode.update(0.016); E.render(); await malen(); } this.zeig(1);
+  }
   async grafik() {
     const E = this.app.engine, r = E.renderer, c = E.camera, S = E.style, P = S && S.post, q = c.quaternion.clone(); await malen();
-    /* Shader auf allen Kernen gleichzeitig übersetzen; das Ziel muss dasselbe sein wie beim Zeichnen, sonst entstehen andere Varianten */
-    try { const alt = r.getRenderTarget(); if (S && S.aktiv && S.aktiv() && P && P.sRT) r.setRenderTarget(P.sRT); const M = Array.from(r.compile(E.scene, c)), t0 = performance.now(); r.setRenderTarget(alt);
-      /* warten, bis alle fertig sind (eigene Schleife statt compileAsync: die bricht ab, wenn ein Material kein Programm hat) */
-      if (r.extensions.has("KHR_parallel_shader_compile")) while (!this.weg && performance.now() - t0 < 6000 && M.some((m) => { const p = r.properties.get(m).currentProgram; return p && p.isReady && !p.isReady(); })) await new Promise((f) => setTimeout(f, 20)); } catch (e) { console.warn("Shader vorbereiten", e); }
+    /* Shader auf allen Kernen gleichzeitig übersetzen */
+    try { await this.shader(6000); } catch (e) { console.warn("Shader vorbereiten", e); }
     this.zeig(0.9); const Y = new THREE.Vector3(0, 1, 0), D = new THREE.Quaternion();
     for (let i = 3; i >= 0; i--) { if (this.weg) return; c.quaternion.copy(q).premultiply(D.setFromAxisAngle(Y, i * Math.PI / 2)); c.updateMatrixWorld(); E.render(); this.zeig(0.92 + (3 - i) * 0.025); await malen(); }
     /* Einlaufen: noch verdeckt ein paar Bilder normal rechnen. Kamera und Anzeigen setzen sich, frisch gebaute Kacheln werden gebündelt */
@@ -68,16 +76,19 @@ class Ladebild {
   zu() { this.weg = true; this.phase = "aus"; this.root.classList.add("ef-laweg"); setTimeout(() => this.root.remove(), 480); }
 }
 
-/* o = { titel, text, bild, machen() → Promise oder nichts, max (ms), kuer (ms), nurWeit (m): kein Ladebild, wenn die Kamera nach machen() fast am selben Ort steht } */
+/* o = { titel, text, bild, machen() → Promise oder nichts, max (ms), kuer (ms), nurWeit (m): steht die Kamera nach machen() fast am selben Ort, wird nur die Grafik vorbereitet } */
 export async function laden(app, o) {
   if (app.ohneLade) { await o.machen(); return true; }   /* nur für die automatischen Tests */
-  if (app.lade) return false; const c = app.engine.camera.position, alt = c.clone();
-  if (o.nurWeit) { await o.machen(); if (app.mode && app.mode.update) app.mode.update(0.016); if (c.distanceTo(alt) < o.nurWeit) return true; }
+  if (app.lade) { if (o.nurWeit) app.ladeNach = o; return false; } const c = app.engine.camera.position, alt = c.clone();
+  /* v0.54: Das Ladebild kommt immer zuerst. Vorher baute der kurze Weg (nurWeit) ohne Ladebild um, und man sah so lange ein Standbild */
   const B = app.lade = new Ladebild(app, o);
   try {
-    if (!o.nurWeit) { await malen(); if (B.tot) return false; await o.machen(); }
-    if (B.tot) return false; await B.beginn(); if (B.tot) return false; app.last = performance.now();
+    await malen(); if (B.tot) return false; await o.machen(); if (B.tot) return false; if (app.mode && app.mode.update) app.mode.update(0.016);
+    if (o.nurWeit && c.distanceTo(alt) < o.nurWeit) await B.nah(); else await B.beginn();
+    if (B.tot) return false; app.last = performance.now();
   } finally { if (app.lade === B) app.lade = null; B.zu(); }
+  /* v0.54: Kam während des Ladens ein weiterer Umbau dazu (z. B. Mitspieler geht), läuft er jetzt; sonst ginge er verloren */
+  const N = app.ladeNach; app.ladeNach = null; if (N && !B.tot && app.modeName === "flight") return laden(app, N);
   return true;
 }
 /* Spiel verlassen, während geladen wird */

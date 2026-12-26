@@ -11,6 +11,7 @@
 //   ab     – Vorher/Nachher-Vergleich (nur Editor)
 // Pre-Effekte: alle beleuchteten Materialien der Szene bekommen einmal einen kleinen Shader-Zusatz (onBeforeCompile).
 // Licht, Nebel, Himmel und Kamera werden nur für das Rendern verändert und danach zurückgesetzt.
+import { schattenPatch } from "ef/flugschatten.js";
 import * as THREE from "three";
 import { STD_STYLE, STD_STYLE_VER } from "ef/stilstd.js";
 import { store, clamp } from "ef/core.js";
@@ -211,7 +212,7 @@ export class StyleSystem {
     this.engine.scene.traverse((o) => {
       if (!o.material) return;
       [].concat(o.material).forEach((m) => {
-        if (!istLicht(m)) return; patchMat(m);
+        if (!istLicht(m)) return; schattenPatch(o, m); patchMat(m);
         if (flatWechsel || (flat && !m.userData.stFlat)) {
           if (m.userData.stFlat0 === undefined) m.userData.stFlat0 = !!m.flatShading;
           const want = flat ? true : m.userData.stFlat0; if (m.flatShading !== want) { m.flatShading = want; m.needsUpdate = true; } m.userData.stFlat = flat;

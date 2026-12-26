@@ -81,7 +81,7 @@ export class Zerstoerung {
     this.F = F; this.fx = new CrashFx(F.eng); this.tmp = {}; this.hind = []; this.truemmer = []; this.faelle = []; this.gras = []; this.grasQ = [];
     const S = F.app.settings.efSchaden || {}; this.set = { an: S.an !== false, klemm: S.klemm || "aus" };
     this.aufbauen(); this.wp = new WasserPhysik(this); this.sb = new SoftBody(this); this.sbw = SBW; this.fx.sb = this.sb;
-    try { const r = F.eng.renderer; r.compile(F.eng.scene, F.eng.camera); } catch (e) {}   /* Shader mit den Feuer-Lichtern vorab übersetzen */
+    /* Shader mit den Feuer-Lichtern vorab übersetzen: macht flight.js, sobald der Flug fertig aufgebaut ist */
   }
   // ================= Aufbau =================
   aufbauen() {
@@ -185,6 +185,7 @@ export class Zerstoerung {
   }
   /* Festigkeit je Bauteil (beim Aufbau, mit halbvollem Tank): Bruch-Moment am Anschluss und Grenzlast der Kontakte */
   festigkeit() {
+    this.huelle = clamp((this.F.d.hull || 100) / 100, 0.25, 4);   /* v0.54: Regler „Rumpffestigkeit“ im Flugzeug-Ersteller */
     const F = this.F, d = F.d, m0 = (d.mass || 50000) + (d.pax || 0) * 100 + (d.cargo || 0) + (d.tank || 0) * KEROSIN * 0.5, L = this.teile, fuel = (d.tank || 0) * 0.5;
     for (let i = L.length - 1; i >= 0; i--) {
       const X = L[i]; let mS = X.mass + X.pay + X.fuelS * fuel * KEROSIN, A = X.area || 0; const c = X.cgB.clone().multiplyScalar(mS), far = [];
@@ -192,9 +193,9 @@ export class Zerstoerung {
       X.kids.forEach((K) => { mS += K.m0S; A += K.aS; c.addScaledVector(K.c0S, K.m0S); far.push(K.far + K.joint.distanceTo(X.joint)); });
       X.m0S = mS; X.aS = A; X.c0S = c.multiplyScalar(1 / Math.max(1, mS)); X.far = far.length ? Math.max.apply(null, far) : 1;
       const mEff = X.art === "fluegel" ? Math.max(mS, m0 * A / this.wA) : X.A.luft ? Math.max(mS, m0 * X.A.luft) : mS;
-      X.arm = Math.max(0.6, X.c0S.distanceTo(X.joint)); X.Mlim = X.A.n * mEff * G * X.arm; X.cap = 0.5 * X.Mlim / Math.max(X.arm, X.far);
+      X.arm = Math.max(0.6, X.c0S.distanceTo(X.joint)); X.Mlim = X.A.n * mEff * G * X.arm * (X.art === "rumpf" ? this.huelle : 1); X.cap = 0.5 * X.Mlim / Math.max(X.arm, X.far);
     }
-    this.root.cap = 2.4 * m0 * G; this.m0 = m0;
+    this.root.cap = 2.4 * m0 * G * this.huelle; this.m0 = m0;
   }
   /* Insassen und Zuladung nach Kabinenlänge (Cockpit-Besatzung im Bug); neu bei jedem Start, weil die Zuladung im Stand änderbar ist */
   insassen() {
@@ -412,7 +413,7 @@ export class Zerstoerung {
     }
     const an = this.set.an && !this.ruhig && !this.wp.weg, robust = 1;   /* v0.39.9: ein gesunkenes Flugzeug setzt sanft auf dem Grund auf */
     for (let k = 0; k < nk; k++) {
-      const c = KL[k], pt = c.pt, Tt = pt.T, cap = (Tt === this.root ? 6 * m * G : 0.5 * Tt.Mlim) * robust * (an ? 1 : 1e6);   /* Mitte: Kraft, sonst Moment am Anschluss */
+      const c = KL[k], pt = c.pt, Tt = pt.T, cap = (Tt === this.root ? 6 * m * G * this.huelle : 0.5 * Tt.Mlim) * robust * (an ? 1 : 1e6);   /* Mitte: Kraft, sonst Moment am Anschluss */
       const s1 = c.fest ? 1 : Math.min(1, cap / Math.max(1, sT[Tt.i])), s2 = c.ob ? Math.min(1, c.ob.cap / Math.max(1, sO.get(c.ob))) : 1, s = Math.min(s1, s2), Fn = c.Fd * s;
       if (s1 < 1 && s1 <= s2) {   /* Struktur gibt nach: Punkt wird eingedrückt */
         const dd = Math.min(0.25, (1 - s1) * (Math.max(0, c.vn) * dt + c.pen * 0.02));
@@ -426,8 +427,8 @@ export class Zerstoerung {
       pt.FnF = Math.max(pt.FnF, Fn); pt.vt = vt; pt.ob = c.ob; if (Tt.art === "rumpf" && !this.wp.weg && Fn > m * G * 0.05) Tt.vnMax = Math.max(Tt.vnMax, c.ob ? (c.ob.typ === "baum" && !c.ob.fels ? Math.min(8, c.vn * 0.1) : c.vn) : Math.min(c.vn, -pt.vp.y));   /* Aufprall-Tempo für die Insassen (am Boden: senkrecht) */
       if (Fn > m * G * 0.04 && Tt.art !== "bein" && !(((!c.ob && c.vn < 1.6) || (c.ob && c.ob.typ === "baum" && !c.ob.fels)) && pt.gk === "terrain" && Tt.hp > 0.9 && v.lengthSq() < 484 && !this.beinWeg.some((x) => x) && F.gear > 0.98) && !this.ruhig) this.unfall = true;   /* v0.38: Boden oder Baum beim langsamen Rollen nur gestreift = kein Unfall */
       if (an && !this.weich) {   /* v0.37: echter Aufprall → ab hier rechnet der verformbare Körper (softbody.js) */
-        const ru = Tt.art === "rumpf" && Fn > m * G * 0.05, box = c.ob && (c.ob.typ === "box" || c.ob.fels), tempo = v.length();
-        if (c.ob && c.ob.typ === "baum" && !c.ob.fels) ; else if ((ru && !c.ob && pt.gk === "terrain" && tempo > 14) || (ru && c.vn > (c.ob || pt.gk !== "terrain" ? 7 : 5)) || (!c.ob && c.vn > 9) || (box && c.vn > 14)) this.weich = { vn: c.vn, ob: !!c.ob, tempo: tempo };
+        const ru = Tt.art === "rumpf" && Fn > m * G * 0.05, box = c.ob && (c.ob.typ === "box" || c.ob.fels), tempo = v.length(), hf = Math.sqrt(this.huelle);
+        if (c.ob && c.ob.typ === "baum" && !c.ob.fels) ; else if ((ru && !c.ob && pt.gk === "terrain" && tempo > 14 * this.huelle) || (ru && c.vn > (c.ob || pt.gk !== "terrain" ? 7 : 5) * hf) || (!c.ob && c.vn > 9 * hf) || (box && c.vn > 14 * hf)) this.weich = { vn: c.vn, ob: !!c.ob, tempo: tempo };
       }
       if (c.vn > 4 && Fn > m * G * 0.3) this.knallW = Math.max(this.knallW || 0, clamp(c.vn / 25, 0.15, 1));
     }

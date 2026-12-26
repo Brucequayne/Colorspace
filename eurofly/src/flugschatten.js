@@ -20,6 +20,7 @@ float psVis(vec3 wp, vec3 wn) {
 `;
 const FRAG = "{ vec3 psW = cameraPosition - transpose(mat3(viewMatrix)) * vViewPosition; vec3 psN = normalize(transpose(mat3(viewMatrix)) * normal); float psv = psVis(psW, psN); reflectedLight.directDiffuse *= psv; reflectedLight.directSpecular *= psv; }\n#include <aomap_fragment>";
 const istLicht = (m) => m && (m.isMeshLambertMaterial || m.isMeshPhongMaterial || m.isMeshStandardMaterial || m.isMeshToonMaterial);
+export function schattenPatch(o, m) { if ((o.receiveShadow || o.isInstancedMesh) && istLicht(m)) patch(m); }   /* v0.54: auch style.js ruft das auf, damit beide Zusätze immer in derselben Reihenfolge kommen (sonst zwei Shader für dasselbe Material) */
 function patch(m) {
   if (m.userData.psPatch) return; m.userData.psPatch = true;
   const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey;
@@ -43,7 +44,7 @@ export class FlugSchatten {
     this.an = false;
   }
   /* Neue Materialien erweitern (Gelände-Kacheln, Häuser und Pflanzen kommen laufend dazu) */
-  scan() { this.e.scene.traverse((o) => { if (o.material && (o.receiveShadow || o.isInstancedMesh)) [].concat(o.material).forEach((m) => { if (istLicht(m)) patch(m); }); }); }
+  scan() { this.e.scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => schattenPatch(o, m)); }); }
   /* jedes Bild vor dem Rendern */
   update() {
     const e = this.e, r = e.renderer, st = e.q && e.q.shadows, stufe = st === true ? "low" : st, S = STUFE[stufe], U = PS_U;

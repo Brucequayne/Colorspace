@@ -40,6 +40,7 @@ addTexts({
   cbFace: L2("Fläche", "Face"), cbFaceHint: L2("Im Flächen-Modus (3) Flächen wählen, dann färben oder als Fenster/Licht verwenden.", "In face mode (3) select faces, then colour them or use them as window/light."),
   cbCol: L2("Farbe", "Colour"), cbRough: L2("Rauheit", "Roughness"), cbMetal: L2("Metallic", "Metallic"), cbLack: L2("Normal (Lack)", "Normal (paint)"), cbWin: L2("Als Fenster verwenden", "Use as window"),
   cbFL: L2("Als Scheinwerfer verwenden", "Use as headlight"), cbRL: L2("Als Rücklicht verwenden", "Use as tail light"), cbAllCol: L2("Farbe auf alle Lack-Flächen", "Colour all paint faces"),
+  cbFest: L2("Festes Fahrwerk", "Fixed landing gear"), cbFestH: L2("Fährt im Flug nicht ein. Das Hauptbein wird nicht gezeichnet, bau es als Rumpfteil.", "Doesn't retract in flight. The main leg isn't drawn, build it as a fuselage part."),
   cbWheels: L2("Fahrwerk", "Landing gear"), cbXF: L2("Bugrad: halber Abstand (0 = ein Rad)", "Nose: half spacing (0 = single wheel)"), cbZF: L2("Bugrad: vor/zurück", "Nose: fore/aft"), cbXR: L2("Hauptfahrwerk: halbe Spur", "Main gear: half track"), cbZR: L2("Hauptfahrwerk: vor/zurück", "Main gear: fore/aft"), cbGY: L2("Höhe der Fahrwerksbeine (Anschlag)", "Gear leg height (mount)"),
   cbGlide: L2("Auf der Oberfläche gleiten", "Slide along the surface"), cbGlideHint: L2("An: Beim Verschieben (G) bleiben die Punkte auf der bisherigen Form, das Netz verformt sich nicht – gut, um Kanten und Schnitte zu verlegen. Taste K schaltet um.", "On: when moving (G), points stay on the existing shape and the mesh doesn't deform – handy for moving edges and cuts. Key K toggles."),
   cbEin: L2("Einfahren: {n}", "Retracting: {n}"), cbEinB: L2("Bugfahrwerk", "nose gear"), cbEinH: L2("Hauptfahrwerk", "main gear"),
@@ -239,7 +240,7 @@ export class Bau {
       const key = b.k + (b.sx ? 1 : 0); if (!tg[key]) tg[key] = tireGeo(m[b.k], rn, b.sx);
       const sx = b.sx && !(b.nose && Math.abs(b.x) < ENG_X), P = beinLage(einfahrLage(m, b.nose), sx, this.einVor);
       const node = new THREE.Group(); node.position.set(b.x + P.d[0], m.gy + P.d[1], b.z + P.d[2]); node.quaternion.copy(P.q); node.visible = !P.hide || this.einVor < 0.999; this.solid.add(node);
-      const len = Math.max(0.05, m.gy - b.R), s = new THREE.Mesh(leg, BEIN_MAT); s.position.x = b.nose && Math.abs(b.x) < ENG_X ? 0 : b.sx ? b.hw * 0.9 : -b.hw * 0.9; s.scale.y = len; s.castShadow = !this.xray; node.add(s);
+      const len = Math.max(0.05, m.gy - b.R), s = new THREE.Mesh(leg, BEIN_MAT); s.position.x = b.nose && Math.abs(b.x) < ENG_X ? 0 : b.sx ? b.hw * 0.9 : -b.hw * 0.9; s.scale.y = len; if (m.bd > 0) s.scale.x = s.scale.z = m.bd; if (m.fest && !b.nose) s.visible = false; s.castShadow = !this.xray; node.add(s);
       const w = add(tg[key], 0, -len, 0); this.solid.remove(w); node.add(w); this.beine.push({ node: node, b: b, sx: sx });
     });
     this.cross.position.z = masse(m).cg[2]; if (fx) this.flexVorschau(); this.teileVorschau();
@@ -885,7 +886,7 @@ export class Bau {
     /* 6. Fahrwerks-Positionen (offen, wenn ein Fahrwerk gewählt ist) */
     const wh = sl("xf", "cbXF", 0, 1.5, 0.01, m.wf[0], " m") + sl("zf", "cbZF", -40, 40, 0.05, m.wf[1], " m") + sl("xr", "cbXR", 0.3, 12, 0.01, m.wr[0], " m") + sl("zr", "cbZR", -40, 40, 0.05, m.wr[1], " m") + sl("gy", "cbGY", 0.8, 8, 0.05, m.gy, " m") +
       '<div class="ef-cbtools">' + btn("place", "cbPlace") + btn("tdup", "cbTdup") + btn("f2r", "cbF2R") + btn("r2f", "cbR2F") + "</div>";
-    h += this.sec(this.ziel === "tf" || this.ziel === "tr" ? "wheelsG" : "wheels", wh, t("cbWheels"));
+    h += this.sec(this.ziel === "tf" || this.ziel === "tr" ? "wheelsG" : "wheels", wh + '<div class="ef-seg"><button data-cba="fest" aria-pressed="' + !!m.fest + '">' + t("cbFest") + '</button></div><p class="ef-dim ef-cbp">' + t("cbFestH") + "</p>", t("cbWheels"));
     /* 7. Hilfen beim Bearbeiten: Gleiten, Proportional */
     const gh = "<h4>" + t("cbGlide") + ' <small class="ef-dim">K</small></h4><div class="ef-seg"><button data-cba="glon" aria-pressed="' + this.gleiten + '">' + t("cbPropOn") + '</button><button data-cba="gloff" aria-pressed="' + !this.gleiten + '">' + t("cbPropOff") + '</button></div><p class="ef-dim ef-cbp">' + t("cbGlideHint") + "</p>" +
       "<h4>" + t("cbProp") + ' <small class="ef-dim">' + t("cbPropKey") + "</small></h4>" + '<div class="ef-seg"><button data-cba="propon" aria-pressed="' + this.prop + '">' + t("cbPropOn") + '</button><button data-cba="propoff" aria-pressed="' + !this.prop + '">' + t("cbPropOff") + "</button></div>" +
@@ -1122,6 +1123,7 @@ export class Bau {
     }
     else if (/^anz_\d$/.test(a)) { this.snap(); setzeAnzahl(this.m, +a.slice(4)); this.engI = 0; this.sel = new Set(); this.fertig(); this.ed.panel(); }
     else if (a === "prgondel" || a === "prtip") { this.snap(); const pr = this.m.pr || (this.m.pr = {}), k = a === "prgondel" ? "gondel" : "tip"; pr[k] = !propParams(this.m)[k]; this.fertig(); this.ed.panel(); }
+    else if (a === "fest") { this.snap(); if (this.m.fest) delete this.m.fest; else this.m.fest = 1; this.fertig(); this.ed.panel(); }   /* v0.54 */
     else if (a === "ehide") { const k = this.ziel === "tf" ? "rf" : "rm"; this.snap(); this.m[k] = einfahrLage(this.m, this.ziel === "tf"); this.m[k].hide = !this.m[k].hide; this.fertig(); this.ed.panel(); }
     else if (a === "glon" || a === "gloff") { this.gleitenSetzen(a === "glon"); }
     else if (/^pv[fb]_\d+$/.test(a)) { const i = +a.slice(4); if (a[2] === "f") this.vorF = STUFEN.flap[i]; else this.vorB = STUFEN.brake[i]; this.teileVorschau(); this.ed.panel(); }
