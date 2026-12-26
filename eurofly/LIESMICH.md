@@ -666,3 +666,10 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **Shader behalten** (`engine.js`): `behalten()` verhindert, dass three.js Shader beim Neuaufbau eines Flugs wegwirft; `shader()` übersetzt alles vorab. `ladebild.js`: Der kurze Weg (`nurWeit`) zeigt das Ladebild jetzt zuerst; ein weiterer Umbau währenddessen wartet in `app.ladeNach`.
 - **Rumpffestigkeit** (`hull`, 25 bis 400 %): wirkt in `zerstoerung.js` (`huelle`) und `softbody.js` (`hf`), nie auf Flugwerte. Harkon S-300 ab Werk 150 %, S-50 200 %.
 - **Autopilot**: Höhenregelung wird mit dem Tempo sanfter.
+
+## v0.55 · Bolder R-50, Brior E-90, Harkon HL-8
+- **Neue Flugzeuge** in `bauplaene.js`: R-50 (Vorbild CRJ700), E-90 (Embraer 190), HL-8 (Airbus A350-900). Cockpitscheiben fehlen mit Absicht, die baut Noah. Export von ihm einbauen wie bei v0.54.
+- **Werkzeuge** in `bauplaene.js`: `einfaerben(N, fn, P)` teilt Flächen an einer Farbkante sauber, `linie()` ist die weiche Kurve dazu, `anbauen()` hängt ein Netz fest an ein Hauptteil.
+- **Hecktriebwerke**: `mdl.engPa: ["body"]`. `zerstoerung.js` hängt sie jetzt an den Rumpf statt an den Flügel.
+- **Preise**: HL-8 mit festem `preis` 42 Mio, damit die Buffalo das teuerste Flugzeug bleibt und alle bisherigen Mietwerte gleich bleiben. `mietZyk()` rundet unter 13 genau, darüber auf 5.
+- **Aufträge**: `gr: "voll"` = 220 bis 345 Personen zwischen Pisten ab 1.800 m, zwei je Flughafen.

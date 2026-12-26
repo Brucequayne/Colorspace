@@ -4,7 +4,7 @@
 // (und wird gewählt); wer es danach löscht, bekommt es nicht wieder. Neues Flugzeug von Noah: Eintrag mit neuer id ergänzen.
 // ersetzt (seit v0.24): Namen von Flugzeugen, die beim ersten Start mit der neuen id aus der Liste fliegen (das neue überschreibt sie).
 // nurFrei (seit v0.49.6): Flugzeug gibt es nur im freien Flug, nicht im Markt der Karriere.
-import { harkonS50, bolderB450, bolderBuffalo } from "ef/bauplaene.js";
+import { harkonS50, bolderB450, bolderBuffalo, bolderR50, briorE90, harkonHL8 } from "ef/bauplaene.js";
 export const STD_PLANES = [
   /* v0.25.5: neues Modell von TESTFLUGZEUG (Sound unverändert, id ef-std-3). Davor v0.24: Noahs TESTFLUGZEUG ersetzt das bisherige Standardflugzeug („Neues Flugzeug 3 2“, ef-std-1) */
   /* v0.29.3: neues Modell und neue Werte von TESTFLUGZEUG (id ef-std-4, Sound unverändert). Davor v0.25.5: ef-std-3, v0.24: ef-std-1 */
@@ -27,5 +27,9 @@ export const STD_PLANES = [
   /* v0.54: drei neue Flugzeuge aus bauplaene.js. Kommt Noahs Fassung als JSON: neue Kennung mit def, die alte in alt */
   { id: "ef-std-s50-1", preis: 1000000, ersetzt: [], get def() { return harkonS50(); } },
   { id: "ef-std-b450-1", ersetzt: [], get def() { return bolderB450(); } },
-  { id: "ef-std-buf-1", ersetzt: [], get def() { return bolderBuffalo(); } }
+  { id: "ef-std-buf-1", ersetzt: [], get def() { return bolderBuffalo(); } },
+  /* v0.55. HL-8 mit festem Preis: Die Buffalo soll das teuerste Flugzeug bleiben, die Schätzung läge bei 62 Mio */
+  { id: "ef-std-r50-1", ersetzt: [], get def() { return bolderR50(); } },
+  { id: "ef-std-e90-1", ersetzt: [], get def() { return briorE90(); } },
+  { id: "ef-std-hl8-1", preis: 42000000, ersetzt: [], get def() { return harkonHL8(); } }
 ];

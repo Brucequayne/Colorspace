@@ -19,6 +19,8 @@ import { zerlegen, einrasten } from "ef/geoschnitt.js";
 import { KEROSIN } from "ef/flugzeug.js";
 import { CrashFx } from "ef/crashfx.js";
 import { bodyBox } from "ef/carmesh.js";
+import { engEltern } from "ef/klappen.js";   /* Hecktriebwerke hängen am Rumpf, nicht am Flügel (v0.55) */
+import { alleTriebwerke } from "ef/planemesh.js";
 import { WasserPhysik } from "ef/wasserphysik.js";   /* Notwasserung (v0.39.9) */
 import { SoftBody, SBW } from "ef/softbody.js";   /* verformbarer Körper beim Aufprall (v0.37) */
 
@@ -145,8 +147,8 @@ export class Zerstoerung {
     this.tw = [];
     const twObj = {}; (P.engs || []).forEach((o) => { (twObj[o.userData.k] || (twObj[o.userData.k] = { p: o.userData.p, o: [] })).o.push(o); }); (P.props || []).forEach((pn) => { (twObj[pn.k] || (twObj[pn.k] = { p: pn.p, o: [] })).o.push(pn.node); });
     Object.keys(twObj).forEach((k) => {
-      const E = twObj[k], p = E.p, onW = Math.abs(p[0]) > r0 + 0.2 && Math.abs(p[1] - wy) < 4.5 && p[2] > w.z0 - 6 && p[2] < w.z1 + 6, par = onW ? wingOf(p[0]) : rumpfOf(p[2]);
-      const T = neu({ id: "t" + k, art: "tw", k: +k, parent: par, joint: C(p[0], p[1] + (M.engR || 1), p[2]), achse: new THREE.Vector3(0, 0, 0) });
+      const E = twObj[k], p = E.p, ei = (alleTriebwerke(F.d.mdl)[+k] || {}).i, amR = p[2] < (w.z0 + w.z1) / 2 && engEltern(F.d.mdl, ei) === "body", onW = !amR && Math.abs(p[0]) > r0 + 0.2 && Math.abs(p[1] - wy) < 4.5 && p[2] > w.z0 - 6 && p[2] < w.z1 + 6, par = onW ? wingOf(p[0]) : rumpfOf(p[2]);
+      const T = neu({ id: "t" + k, art: "tw", k: +k, parent: par, joint: amR && Math.abs(p[0]) > 0.1 ? C(p[0] - Math.sign(p[0]) * (M.engR || 1), p[1], p[2]) : C(p[0], p[1] + (M.engR || 1), p[2]), achse: new THREE.Vector3(0, 0, 0) });
       E.o.forEach((o) => { T.tr.add(o); if (o.isMesh) { o.geometry = o.geometry.clone(); T.geos.push({ g: o.geometry, o: Float32Array.from(o.geometry.attributes.position.array), n: Float32Array.from(o.geometry.attributes.normal.array), m: o }); } });
       this.tw[+k] = T;
     });

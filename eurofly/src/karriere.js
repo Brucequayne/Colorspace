@@ -124,11 +124,11 @@ export const bahn = (f) => f.rwys.reduce((m, r) => Math.max(m, r.len), 0);
 // ---------- Aufträge ----------
 const wuerfel = (a, b) => a + Math.random() * (b - a), pick = (L) => L[Math.floor(Math.random() * L.length)];
 /* gr (v0.54): "mini" = passt in das kleinste Flugzeug (ohne Mindest-Ruf, je Kopf etwas besser bezahlt), "schwer" = nur für die ganz großen, von und zu langen Pisten */
-const MINI = { pax: [4, 12], t: [0.3, 1.2], bon: 1.3 }, SCHWER = { pax: [150, 200], t: [35, 75], bahn: 1800 };
+const MINI = { pax: [4, 12], t: [0.3, 1.2], bon: 1.3 }, SCHWER = { pax: [150, 200], t: [35, 75], bahn: 1800 }, VOLL = { pax: [220, 345] };   /* "voll" (v0.55) = Großraumflug für die HL-8, gleiche Pisten wie "schwer" */
 /* reg = Regionalauftrag (v0.49): klein genug für ein Flugzeug mit 48 Plätzen, Ziel möglichst mit Piste ab 1.000 m, öfter ohne Mindest-Ruf */
 function neuerAuftrag(world, A, Z, reg, ziel, art, gr) {   /* ziel, art (v0.52): fester Zielflughafen und "pax" | "fracht" für Linien */
-  const Z0 = Z.filter((q) => q !== A), ZL = gr === "schwer" ? Z0.filter((q) => bahn(q) >= SCHWER.bahn) : reg ? Z0.filter((q) => bahn(q) >= 1000) : Z0, B = ziel || pick(ZL.length ? ZL : Z0), km = Math.max(1, distanz(world, A.ap.id, B.ap.id)), pax = art ? art === "pax" : Math.random() < 0.52, g = Math.random(), r = Math.random() * (reg ? 0.55 : 1), klein = reg || A.ap.kind === "field" || B.ap.kind === "field";
-  const rep = gr === "mini" ? 0 : gr ? Math.round(wuerfel(60, 92)) : r < 0.28 ? 0 : r < 0.62 ? Math.round(wuerfel(15, 50)) : r < 0.84 ? Math.round(wuerfel(51, 65)) : r < 0.96 ? Math.round(wuerfel(66, 82)) : Math.round(wuerfel(83, 95)), bon = (1 + Math.max(0, rep - 35) / 100 * 1.1) * wuerfel(0.88, 1.14) * (gr === "mini" ? MINI.bon : 1), G = gr === "mini" ? MINI : gr ? SCHWER : null;
+  const Z0 = Z.filter((q) => q !== A), ZL = gr && gr !== "mini" ? Z0.filter((q) => bahn(q) >= SCHWER.bahn) : reg ? Z0.filter((q) => bahn(q) >= 1000) : Z0, B = ziel || pick(ZL.length ? ZL : Z0), km = Math.max(1, distanz(world, A.ap.id, B.ap.id)), pax = art ? art === "pax" : Math.random() < 0.52, g = Math.random(), r = Math.random() * (reg ? 0.55 : 1), klein = reg || A.ap.kind === "field" || B.ap.kind === "field";
+  const rep = gr === "mini" ? 0 : gr ? Math.round(wuerfel(60, 92)) : r < 0.28 ? 0 : r < 0.62 ? Math.round(wuerfel(15, 50)) : r < 0.84 ? Math.round(wuerfel(51, 65)) : r < 0.96 ? Math.round(wuerfel(66, 82)) : Math.round(wuerfel(83, 95)), bon = (1 + Math.max(0, rep - 35) / 100 * 1.1) * wuerfel(0.88, 1.14) * (gr === "mini" ? MINI.bon : 1), G = gr === "mini" ? MINI : gr === "voll" ? VOLL : gr ? SCHWER : null;
   const m = { id: kid(), art: pax ? "pax" : "fracht", a: A.ap.id, b: B.ap.id, km: Math.round(km * 10) / 10, rep: rep, bis: jetzt() + wuerfel(14, 48) * 6e4, w: Math.floor(Math.random() * WAREN[pax ? "pax" : "fracht"].length) };
   if (reg) m.reg = 1; if (gr) m.gr = gr; if (pax) { m.n = Math.round(G ? wuerfel(G.pax[0], G.pax[1]) : g < 0.25 || klein ? wuerfel(8, 45) : g < 0.52 ? wuerfel(46, 90) : g < 0.82 ? wuerfel(91, 130) : wuerfel(131, 189)); m.geld = m.n * (ECO.paxFix + ECO.paxKm * km) * bon; } else { m.t = Math.round((G ? wuerfel(G.t[0], G.t[1]) : g < 0.25 || klein ? wuerfel(1, reg ? 5 : 6) : g < 0.6 ? wuerfel(6, 15) : wuerfel(15, 34)) * 10) / 10; m.geld = m.t * (ECO.tFix + ECO.tKm * km) * ECO.frachter * bon; }
   m.geld = Math.round(m.geld / 500) * 500; return m;
@@ -142,7 +142,7 @@ const LINIE = [["pax", true], ["pax", true], ["fracht", true], ["pax", false], [
 function linien(world, Z) {
   const t = jetzt(), G = S.lin || (S.lin = {}); Z.forEach((A) => { const q = G[A.ap.id]; if (q && q.bis > t && q.z.every((i) => Z.some((f) => f.ap.id === i))) return; const L0 = Z.filter((f) => f !== A && bahn(f) >= 1000), L1 = L0.filter((f) => distanz(world, A.ap.id, f.ap.id) >= 20), L = L1.length > 1 ? L1 : L0, M = (L.length > 1 ? L : Z.filter((f) => f !== A)).slice(), z = []; while (z.length < 2 && M.length) z.push(M.splice(Math.floor(Math.random() * M.length), 1)[0].ap.id); G[A.ap.id] = { bis: t + wuerfel(40, 70) * 6e4, z: z }; }); return G;
 }
-/* Auftragsbörse: je Flughafen 9 Aufträge, 3 kleine Regionalaufträge (v0.49), 4 ganz kleine und an langen Pisten 3 ganz große (v0.54), abgelaufene werden ersetzt */
+/* Auftragsbörse: je Flughafen 9 Aufträge, 3 kleine Regionalaufträge (v0.49), 4 ganz kleine und an langen Pisten 5 ganz große (v0.54, v0.55), abgelaufene werden ersetzt */
 export function boerse(world) {
   if (NETZ.gast) return NETZ.gast.liste(); if (!world) return S.boerse ? S.boerse.l : [];
   const Z = ziele(world); if (Z.length < 2) return []; const ids = new Set(Z.map((f) => f.ap.id)), t = jetzt(); let L = (S.boerse && S.boerse.l || []).filter((m) => m.bis > t && ids.has(m.a) && ids.has(m.b));
@@ -150,7 +150,7 @@ export function boerse(world) {
     const da = L.filter((m) => m.a === A.ap.id && m.ln == null), zahl = (f) => da.filter(f).length; let i;
     for (i = zahl((m) => !m.reg && !m.gr); i < 9; i++) L.push(neuerAuftrag(world, A, Z)); for (i = zahl((m) => m.reg && !m.gr); i < 3; i++) L.push(neuerAuftrag(world, A, Z, true));
     for (const art of ["pax", "fracht"]) for (i = zahl((m) => m.gr === "mini" && m.art === art); i < 2; i++) L.push(neuerAuftrag(world, A, Z, true, null, art, "mini"));
-    if (bahn(A) >= SCHWER.bahn && Z.some((q) => q !== A && bahn(q) >= SCHWER.bahn)) for (const [art, n] of [["pax", 1], ["fracht", 2]]) for (i = zahl((m) => m.gr === "schwer" && m.art === art); i < n; i++) L.push(neuerAuftrag(world, A, Z, false, null, art, "schwer"));
+    if (bahn(A) >= SCHWER.bahn && Z.some((q) => q !== A && bahn(q) >= SCHWER.bahn)) for (const [art, n, gr] of [["pax", 1, "schwer"], ["pax", 2, "voll"], ["fracht", 2, "schwer"]]) for (i = zahl((m) => m.gr === gr && m.art === art); i < n; i++) L.push(neuerAuftrag(world, A, Z, false, null, art, gr));
   });
   { const G = linien(world, Z); Z.forEach((A) => G[A.ap.id].z.forEach((b) => { const B = Z.find((f) => f.ap.id === b); LINIE.forEach((q, i) => { if (L.some((m) => m.a === A.ap.id && m.b === b && m.ln === i)) return; const m = neuerAuftrag(world, A, Z, q[1], B, q[0], q[2]); m.ln = i; L.push(m); }); })); }
   S.boerse = { l: L }; return L;
@@ -190,7 +190,7 @@ const kleinstes = () => { rang(MARKT[0].id); return RANG.id; };
 /* Notfall: ohne ein einziges Flugzeug geht das kleinste immer, sonst käme man nach einem Absturz nicht mehr in die Luft */
 export const mietNot = (id) => !S.flz.length && (S.rep < mietRep(id) || S.serie < mietZyk(id)) && id === kleinstes();
 /* Flight Cycle (v0.49.91) = ein Start und eine Landung. serie = Cycles seit dem letzten Unfall, stat.zy = alle der Karriere, f.zy = je Flugzeug */
-export const mietZyk = (id) => { const x = rang(id); return x ? Math.max(5, Math.round(ECO.mietZyk * Math.pow(x, 0.7) / 5) * 5) : 0; };
+export const mietZyk = (id) => { const x = rang(id); const n = ECO.mietZyk * Math.pow(x, 0.7); return x ? Math.max(5, n < 13 ? Math.round(n) : Math.round(n / 5) * 5) : 0; };   /* unten genau, oben auf 5 gerundet */
 export const mietDarf = (id) => (S.rep >= mietRep(id) && S.serie >= mietZyk(id)) || mietNot(id);
 export function zyklus(f) { f.zy = (f.zy || 0) + 1; S.stat.zy++; S.serie++; }
 export const mietGeht = (id, std) => S.geld >= mietPreis(id, std) || (std === 1 && !S.flz.length);
