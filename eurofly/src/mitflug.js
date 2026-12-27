@@ -14,12 +14,12 @@ import * as K from "ef/karriere.js";
 
 addTexts({
   mfEin: L2("Mitfliegen als Co-Pilot · {n}", "Fly along as co-pilot · {n}"), mfVoll: L2("Hier sitzt schon jemand als Co-Pilot.", "Someone is already the co-pilot here."), mfNicht: L2("Einsteigen geht nur, wenn das Flugzeug steht.", "You can only get in while the aircraft is standing still."), mfWarte: L2("Einsteigen …", "Getting in …"), mfNoA: L2("Keine Antwort. Versuch es nochmal.", "No answer. Try again."),
-  mfDa: L2("{n} sitzt als Co-Pilot neben dir", "{n} is now your co-pilot"), mfWeg: L2("{n} ist ausgestiegen", "{n} got out"), mfRaus: L2("{n} hat den Flug beendet", "{n} has ended the flight"), mfWillk: L2("Du bist Co-Pilot. Klappen, Fahrwerk, Autopilot und Anschnallzeichen kannst du immer bedienen.", "You are the co-pilot. You can always use flaps, gear, autopilot and the seat belt sign."),
+  mfDa: L2("{n} sitzt als Co-Pilot neben dir", "{n} is now your co-pilot"), mfWeg: L2("{n} ist ausgestiegen", "{n} got out"), mfRaus: L2("{n} hat den Flug beendet", "{n} has ended the flight"), mfWillk: L2("Du bist Co-Pilot. Klappen, Luftbremsen, Fahrwerk, Autopilot und Anschnallzeichen kannst du immer bedienen.", "You are the co-pilot. You can always use flaps, airbrakes, gear, autopilot and the seat belt sign."),
   mfDu: L2("Du steuerst", "You are flying"), mfEr: L2("{n} steuert", "{n} is flying"), mfGeb: L2("Steuer übergeben", "Hand over control"), mfNimm: L2("Steuer zurückholen", "Take control back"), mfWill: L2("Um das Steuer bitten", "Ask for control"), mfPend: L2("Übergabe …", "Handing over …"),
   mfJetztDu: L2("Du hast das Steuer", "You have control"), mfJetztEr: L2("{n} hat das Steuer", "{n} has control"), mfBitte: L2("{n} möchte steuern. Tab = Steuer übergeben", "{n} would like to fly. Tab = hand over control"), mfGefragt: L2("{n} wurde gefragt", "{n} has been asked"), mfNurP: L2("{n} steuert gerade. Tab = um das Steuer bitten", "{n} is flying. Tab = ask for control"), mfNurH: L2("{n} steuert gerade. Tab = Steuer zurückholen", "{n} is flying. Tab = take control back"),
   mfSitz: L2("Das Steuer geht nur an jemanden, der im Flugzeug sitzt.", "Control can only go to someone sitting in the aircraft."), mfKaputt: L2("Nach einem Unfall kann das Steuer nicht mehr wechseln.", "Control can't change after an accident."), mfAp: L2("{n} ist weg. Du hast das Steuer, der Autopilot hält das Flugzeug.", "{n} is gone. You have control, the autopilot holds the aircraft."), mfAb: L2("{n} ist weg. Du hast das Steuer.", "{n} is gone. You have control."), mfStockt: L2("Verbindung zu {n} stockt …", "Connection to {n} is stalling …"),
   mfLohn: L2("Gemeinsam geschafft: {e}", "Done together: {e}"), mfHeim: L2("Zurück in den Hangar", "Back to the hangar"), mfTab: L2("Bei {n} mitfliegen", "Fly along with {n}"), mfTabX: L2("Als Co-Pilot sitzt du mit im selben Flugzeug. Ist ein Auftrag dabei, bekommt jeder die volle Belohnung.", "As co-pilot you sit in the same aircraft. If there is a contract, each of you gets the full reward."), mfTabB: L2("Einsteigen", "Get in"), mfTabN: L2("Geht, sobald das Flugzeug von {n} steht.", "Available once {n}'s aircraft is standing still."), mfTabO: L2("{n} hat gerade kein Flugzeug hier.", "{n} has no aircraft here right now."),
-  mfBfl: L2("{n}: Klappen {v}", "{n}: flaps {v}"), mfBge: L2("{n}: Fahrwerk", "{n}: landing gear"), mfBap: L2("{n}: Autopilot", "{n}: autopilot"), mfNurS: L2("Das bedient, wer steuert.", "Only the person flying can use this."), mfTeil: L2("Die Kosten für Todesfälle wurden mit {n} geteilt.", "The cost of the deaths was shared with {n}.")
+  mfBfl: L2("{n}: Klappen {v}", "{n}: flaps {v}"), mfBge: L2("{n}: Fahrwerk", "{n}: landing gear"), mfBsb: L2("{n}: Luftbremsen {v}", "{n}: airbrakes {v}"), mfBap: L2("{n}: Autopilot", "{n}: autopilot"), mfNurS: L2("Das bedient, wer steuert.", "Only the person flying can use this."), mfTeil: L2("Die Kosten für Todesfälle wurden mit {n} geteilt.", "The cost of the deaths was shared with {n}.")
 });
 
 const HZ = 30, WART = 0.11, TOT = 2.6;   /* Zustände je Sekunde; Verzögerung beim Mitfliegenden (s); so lange still, dann übernimmt der Halter (s) */
@@ -27,7 +27,7 @@ const rn = (v, k) => Math.round(v * k) / k, V = () => new THREE.Vector3();
 
 export class Mitflug {
   constructor(MP) { this.MP = MP; this.leeren(); }
-  leeren() { this.rolle = null; this.von = null; this.mit = null; this.steuer = false; this.ep = 0; this.buf = []; this.vs = this.vz = null; this.da = false; this.pend = 0; this.zT = 0; this.sT = 0; this.zS = ""; this.off = null; this.wrack = false; this.urteil = null; this.hinT = 0; this.warte = 0; if (this.ui) { this.ui.remove(); this.ui = null; } this.uS = ""; }
+  leeren() { this.rolle = null; this.von = null; this.mit = null; this.steuer = false; this.ep = 0; this.buf = []; this.vs = this.vz = null; this.da = false; this.pend = 0; this.zT = 0; this.sT = 0; this.zS = ""; this.off = null; this.wrack = false; this.urteil = null; this.hinT = 0; this.warte = 0; if (this.ui) { this.ui.remove(); this.ui = null; } this.uS = ""; this.evN = null; }
   get an() { return !!this.rolle; }
   get co() { return this.rolle === "co"; }
   get halter() { return this.rolle === "halter"; }
@@ -55,7 +55,7 @@ export class Mitflug {
   // ---------- Steuer wechseln ----------
   /* der eine Knopf (Tab): übergeben, zurückholen oder bitten */
   taste() {
-    const fl = this.fl; if (!this.an || !this.da || !fl || this.pend) return; if (fl.crashed || fl.Z.unfall || this.wrack) { this.sag("mfKaputt"); return; }
+    const fl = this.fl; if (!this.an || !this.da || !fl || this.pend) return; if (fl.crashed || this.wrack) { this.sag("mfKaputt"); return; }
     if (this.steuer) { const A = this.MP.leute.get(this.von); if ((this.co && A && A.fuss) || (this.halter && fl.fuss.an)) { this.sag("mfSitz"); return; } this.pend = performance.now(); this.sende({ k: "geb", ep: this.ep + 1, st: this.paket(fl) }); }
     else if (this.halter) this.zurueck(); else if (performance.now() - this.hinT > 1500) { this.hinT = performance.now(); this.sende({ k: "will" }); this.sag("mfGefragt"); }
     this.zeigen();
@@ -65,7 +65,7 @@ export class Mitflug {
   /* ab jetzt rechnet dieser Rechner: von der gezeigten Lage aus weiter, damit nichts springt */
   uebernehmen(ep, s, still) {
     const fl = this.fl; this.ep = ep; this.steuer = true; this.pend = 0; this.buf.length = 0; this.off = null; this.zT = 1; if (!fl) return;
-    if (s) { fl.w.fromArray(s.dr); this.schalter(fl, s); fl.fuel = s.fu; } fl.hold = null; fl.spur = null; fl.td = null; fl.pIn = fl.rIn = fl.yIn = 0; fl.idleHold = false; fl.revOk = false; fl.sinkMax = 0; if (fl.Z) { fl.Z.ruhig = false; fl.Z.schutzT = Math.max(fl.Z.schutzT || 0, 0.4); fl.Z.vPrev = null; } this.MP.kf.v0 = null; fl.hebel(); fl.apPanel(true);
+    if (s) { fl.w.fromArray(s.dr); this.schalter(fl, s); fl.fuel = s.fu; } fl.hold = null; fl.spur = null; fl.td = null; fl.pIn = fl.rIn = fl.yIn = 0; fl.idleHold = false; fl.revOk = false; fl.sinkMax = 0; if (fl.Z) { fl.Z.ruhig = false; fl.Z.schutzT = Math.max(fl.Z.schutzT || 0, 0.4); fl.Z.vPrev = null; this.evN = fl.Z.ev.length; } this.MP.kf.v0 = null; fl.hebel(); fl.apPanel(true);
     if (!still) { this.sag("mfJetztDu"); this.MP.gong(); } this.zeigen();
   }
   folgenAb(ep) { const fl = this.fl; this.ep = ep; const war = this.steuer; this.steuer = false; this.pend = 0; this.buf.length = 0; this.vs = this.vz = this.versatz(); this.lastZ = performance.now(); if (war && fl) { this.off = { p: fl.p.clone(), q: fl.q.clone(), k: 1, neu: true }; fl.td = null; this.sag("mfJetztEr"); } this.zeigen(); }
@@ -98,7 +98,7 @@ export class Mitflug {
     } else if (this.off) { this.off.p.addScaledVector(fl.v, dt); fl.p.copy(this.off.p); }   /* bis der erste Zustand des neuen Steuernden da ist: geradeaus weiter */
     fl.simT += dt; const still = now - (this.lastZ || now); if (still > TOT * 1000 && this.da) { if (this.halter) this.ausfall(); else if (now - this.hinT > 4000) { this.hinT = now; this.sag("mfStockt", 3500); } }
     /* wer mitfliegt und trotzdem lenkt, bekommt den Hinweis */
-    const I = fl.inp; if (!fl.fuss.an && !fl.menuAuf && I.k("KeyW", "KeyS", "KeyA", "KeyD", "KeyQ", "KeyE", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "ShiftLeft", "KeyX", "Space")) this.hinweis();
+    const I = fl.inp; if (!fl.fuss.an && !fl.menuAuf && !fl.zs && I.k("KeyW", "KeyS", "KeyA", "KeyD", "KeyQ", "KeyE", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "ShiftLeft", "KeyX", "Space")) this.hinweis();
     fl.apT = (fl.apT || 0) + dt; if (fl.apT > 0.4) { fl.apT = 0; fl.apPanel(false); }
   }
   hinweis() { const now = performance.now(); if (now - this.hinT < 5000) return; this.hinT = now; this.sag(this.halter ? "mfNurH" : "mfNurP"); }
@@ -110,7 +110,9 @@ export class Mitflug {
     if (!this.an || !this.da) return; const kf = this.MP.kf, fl = kf.fl; if (this.halter && fl.leer) { this.sende({ k: "raus" }); this.leeren(); return; }
     if (this.pend && performance.now() - this.pend > 3000) { this.pend = 0; if (this.halter) { this.ep += 2; this.sende({ k: "nimm", ep: this.ep }); } this.zeigen(); }
     if (this.steuer && !this.wrack) {
-      if (fl.crashed || fl.Z.unfall) { this.wrack = true; this.sende({ k: "cr", ep: this.ep + 1, st: this.letzt || this.paket(fl) }); this.zeigen(); }
+      /* v0.56: Bricht nur ein Teil ab, geht der Flug für beide weiter (br = welches Teil). Vorbei ist er erst mit zerstörtem Rumpf oder wenn das beschädigte Flugzeug steht (h) */
+      const V = fl.Z.ev; if (this.evN == null || this.evN > V.length) this.evN = V.length; if (!fl.crashed) while (this.evN < V.length) { const e = V[this.evN++]; if (e.typ === "bruch") this.sende({ k: "br", i: e.i }); }
+      if (fl.crashed || (fl.Z.unfall && fl.Z.halt)) { this.wrack = true; this.sende({ k: "cr", ep: this.ep + 1, h: fl.crashed ? 0 : 1, st: fl.crashed ? this.letzt || this.paket(fl) : this.paket(fl) }); this.zeigen(); }
       else if ((this.zT += dt) >= 1 / HZ) { this.zT = Math.min(this.zT - 1 / HZ, 0.04); this.letzt = this.paket(fl); this.MP.net.send(this.letzt, true, this.MP.host ? this.von : undefined); }
     }
     const m = kf.auftrag; if (this.halter && m && m.st === 2 && fl.air && fl.airT > 2 && !this.wrack) m.mit = 1;
@@ -134,7 +136,7 @@ export class Mitflug {
   befehl(n, v) { if (!this.folgt()) return false; if (n === "sperr") { const now = performance.now(); if (now - this.hinT > 1500) { this.hinT = now; this.sag("mfNurS", 2500); } return true; } this.sende({ k: "bef", n: n, v: v }); return true; }
   befehlRein(m) {
     const kf = this.MP.kf, fl = kf && kf.fl; if (!fl || !this.steuer || this.wrack) return; const n = m.n, v = m.v, sag = (k, x) => fl.app.toast(fmt(t(k), { n: this.name(), v: x }), 2200);
-    if (n === "klappen") { const i = clamp(Math.round(v) || 0, 0, 4); fl.flapI = i; fl.hebel(); sag("mfBfl", ["0", "1", "2", "3", "F"][i]); } else if (n === "gear") { fl.fahrwerk(!!v); sag("mfBge"); } else if (n === "ap") { fl.apSchalten(!!v); sag("mfBap"); } else if (n === "apw" && isFinite(v[1]) && /^(spd|hdg|alt)$/.test(v[0])) { if (!fl.ap.set) Object.assign(fl.ap, fl.apWerte()); fl.ap[v[0]] = +v[1]; fl.ap.set = true; fl.apPanel(true); }
+    if (n === "sb") { const x = clamp(Math.round((+v || 0) * 4) / 4, 0, 1); fl.sbL = x; fl.hebel(); sag("mfBsb", x ? Math.round(x * 100) + " %" : "RET"); } else if (n === "klappen") { const i = clamp(Math.round(v) || 0, 0, 4); fl.flapI = i; fl.hebel(); sag("mfBfl", ["0", "1", "2", "3", "F"][i]); } else if (n === "gear") { fl.fahrwerk(!!v); sag("mfBge"); } else if (n === "ap") { fl.apSchalten(!!v); sag("mfBap"); } else if (n === "apw" && isFinite(v[1]) && /^(spd|hdg|alt)$/.test(v[0])) { if (!fl.ap.set) Object.assign(fl.ap, fl.apWerte()); fl.ap[v[0]] = +v[1]; fl.ap.set = true; fl.apPanel(true); }
     else if (n === "gurt") kf.gurt(); else if (n === "tueren") fl.tueren(); else if (n === "tat" && this.halter) kf.tat(v);
   }
   tatRein(m) { const kf = this.MP.kf; if (kf && this.halter && (m.v === "laden" || m.v === "entladen")) kf.tat(m.v); }
@@ -152,7 +154,7 @@ export class Mitflug {
   rein(von, m) {
     const kf = this.MP.kf, fl = kf && kf.fl, k = m.k;
     if (k === "ein") {
-      const nein = (x) => this.MP.net.send({ t: "mf", k: "nein", x: x }, false, this.MP.host ? von : undefined), f = kf && kf.f; if (this.an) { nein("mfVoll"); return; } if (!fl || fl.leer || !f || kf.ende || kf.weg || fl.crashed || fl.air || fl.v.length() > 0.5) { nein("mfNicht"); return; }
+      const nein = (x) => this.MP.net.send({ t: "mf", k: "nein", x: x }, false, this.MP.host ? von : undefined), f = kf && kf.f; if (this.an) { nein("mfVoll"); return; } if (!fl || fl.leer || !f || kf.ende || kf.weg || fl.crashed || fl.Z.unfall || fl.air || fl.v.length() > 0.5) { nein("mfNicht"); return; }
       this.leeren(); this.rolle = "halter"; this.von = von; this.nam = this.name(); this.steuer = true; this.ep = (this.epAlt || 0) + 1; fl.z.speichern(true); const o = this.zusatz(kf); this.sende({ k: "ja", ep: this.ep, typ: f.typ, art: f.art, z: f.z, st: this.paket(fl), auf: o.auf && Object.assign({ rating: 100, gurt: false }, o.auf, { gurt: !!(kf.auftrag && kf.auftrag.gurt) }), pax: o.pax, cargo: o.cargo }); this.anT = performance.now(); return;
     }
     if (von !== this.von) return;
@@ -163,12 +165,13 @@ export class Mitflug {
     else if (k === "geb") { if (m.ep > this.ep && !this.steuer && fl && !this.wrack && !(this.halter && fl.fuss.an)) this.uebernehmen(m.ep, m.st); else if (this.halter && fl && fl.fuss.an) this.uebernehmen(m.ep, m.st, true); }
     else if (k === "nimm") { if (m.ep > this.ep) this.folgenAb(m.ep); } else if (k === "will") { if (this.steuer) { this.sag("mfBitte", 7000); this.MP.gong(); } } else if (k === "bef") { if (m.n === "tat") this.tatRein(m); else this.befehlRein(m); } else if (k === "zus") this.zusRein(m);
     else if (k === "td" && fl && !this.steuer) { const nf = (v) => v.toFixed(1).replace(".", PR.lang === "en" ? "." : ","); fl.toast(t("fLandRep").replace("{v}", nf(m.s)).replace("{f}", nf(m.f)).replace("{r}", nf(m.r))); }
-    else if (k === "lohn" && this.co && kf) this.lohnRein(m); else if (k === "ur" && this.co) this.urteil = m; else if (k === "cr" && fl && !this.wrack) this.absturz(m);
+    else if (k === "lohn" && this.co && kf) this.lohnRein(m); else if (k === "ur" && this.co) this.urteil = m; else if (k === "cr" && fl && !this.wrack) this.absturz(m); else if (k === "br" && fl && !this.steuer && !this.wrack) kf.bruchSetzen([m.i]);
   }
   /* Der Steuernde ist verunglückt: ab der letzten Lage davor rechnet jeder den Unfall bei sich. Was gilt (Opfer, Kosten), entscheidet der Halter */
   absturz(m) {
     const fl = this.fl, s = m.st; this.wrack = true; this.ep = m.ep; this.steuer = this.halter; this.buf.length = 0; this.off = null; fl.p.fromArray(s.p); fl.q.fromArray(s.q); fl.v.fromArray(s.v); fl.w.fromArray(s.dr); const st = this.steuer; this.steuer = true; this.schalter(fl, s); this.steuer = st; fl.legs.forEach((S, i) => { S.c = s.c[i] || 0; S.on = !!(s.o & (1 << i)); S.bh = null; }); fl.Z.ruhig = false; fl.Z.schutzT = 0; fl.Z.vPrev = null; fl.hold = null; fl.pIn = fl.rIn = fl.yIn = 0;
-    const app = fl.app; setTimeout(() => { if (app.mode === fl && !(fl.crashed || fl.Z.unfall)) { fl.absturz("mit"); fl.Z.unfall = true; } }, 2500); this.zeigen();
+    if (m.h) { fl.Z.unfall = true; fl.Z.halt = true; fl.Z.evT = 0; this.zeigen(); return; }   /* beschädigt gelandet und steht: Bericht statt Absturz */
+    const app = fl.app; setTimeout(() => { if (app.mode === fl && !fl.crashed) { fl.absturz("mit"); fl.Z.unfall = true; } }, 2500); this.zeigen();
   }
   /* der andere ist nicht mehr da (Verbindung weg oder Lobby verlassen). true = dieser Flug ist damit vorbei (Co-Pilot) */
   verloren(id) {

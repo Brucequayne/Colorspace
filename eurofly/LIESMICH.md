@@ -673,3 +673,11 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **Hecktriebwerke**: `mdl.engPa: ["body"]`. `zerstoerung.js` hängt sie jetzt an den Rumpf statt an den Flügel.
 - **Preise**: HL-8 mit festem `preis` 42 Mio, damit die Buffalo das teuerste Flugzeug bleibt und alle bisherigen Mietwerte gleich bleiben. `mietZyk()` rundet unter 13 genau, darüber auf 5.
 - **Aufträge**: `gr: "voll"` = 220 bis 345 Personen zwischen Pisten ab 1.800 m, zwei je Flughafen.
+
+## v0.56 · Lobby ohne Umzug, Live-Kamera, PAPI, ein Fenster für Zustand und Schaden
+- **Unfall in der Karriere** (`karriereflug.js`, `unfallTick`): Abrechnung erst bei `fl.crashed` oder `Z.unfall && Z.halt`. `Z.unfall` allein heißt nur: Etwas ist abgebrochen, der Flug läuft weiter. Abgebrochene Teile stehen in `f.ab` und fehlen nach dem Neuladen wieder. Zu zweit: Nachricht `br` (Teil), `cr` mit `h: 1` = beschädigt gelandet.
+- **Lobby**: Beitreten baut nichts mehr um. `MP.hallen()` stellt Größe, Schild und Zugang der Hangars aller Spieler ein (je HUB), `hl` trägt den HUB in `a`. `kf.halle` ist immer der eigene Hangar. `MP.gast` heißt nur noch „ich bin nicht der Host“.
+- **`teleport.js`** (neu): `MP.tp`, Nachricht `tp`. **`zuschauen.js`** (neu): `fl.zs`, ersetzt im Multiplayer das Replay; `STUMM` hält die Tasten vom eigenen Flugzeug fern.
+- **`bahnlichter.js`** (neu): Randlichter und PAPI in der Marker-Ebene. `platz()` sucht den Platz selbst. Zielpunkt = Anflug-Tore aus `atc.js` (401 m hinter der Schwelle). Farbe nach der Lage des Flugzeugs, nicht der Kamera.
+- **Fenster**: `verschiebbar(P, kopf, key, zu)` setzt das × selbst. Schaden steht in `.ef-zspan` (`Z.schadenHtml()`), `.ef-scpan` gibt es nicht mehr.
+- **Flugzeuge**: `d.std` = Kennung der mitgelieferten Fassung (für „Zurücksetzen“), `stdZu(id)`, Rückfall `STD_BASIS`. TESTFLUGZEUG ist gelöscht.

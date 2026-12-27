@@ -22,6 +22,8 @@ import { JetSound, audioCtx, jetOf, masterOut, setVolume } from "ef/jetsound.js"
 import { Zustand, zustandHtml, zustandWarnungen, triebwerkNamen, SINK_CRASH, HEISS_W, HEISS_P } from "ef/zustand.js";   // Zustand und Verschleiß (seit v0.18)
 import { Contrails, ctStaerke } from "ef/contrail.js";   /* Kondensstreifen (seit v0.25.6) */
 import { halleVon, lokal, strahl } from "ef/hangar.js";
+import { Bahnlichter } from "ef/bahnlichter.js";   /* Pistenlichter, PAPI (v0.56) */
+import { Zuschauer, STUMM } from "ef/zuschauen.js";   /* Mitspielern zuschauen (v0.56) */
 import { Recorder, Replay } from "ef/replay.js";   /* Replay-Editor (seit v0.26) */
 import { StyleEditor } from "ef/styleui.js";   /* Style Editor (seit v0.26) */
 import { Wind, WindUI } from "ef/wind.js";   /* Wind (seit v0.28) */
@@ -106,14 +108,14 @@ export class Flight {
       this.tipX = xm; this.tipLoc = [new THREE.Vector3(xm - cg[0], ty - cg[1], tz - cg[2]), new THREE.Vector3(-xm - cg[0], ty - cg[1], tz - cg[2])]; this.tipW = [v3(), v3()];
       const nl = P.legs.filter((l) => l.nose), ml = P.legs.filter((l) => !l.nose); this.radstand = nl.length && ml.length ? Math.max(1, nl[0].A[2] - ml.reduce((q, l) => q + l.A[2], 0) / ml.length) : 10;
     }
-    this.buildUI(); this.windUI = new WindUI(this); this.wetter = new WetterUI(this); this.zeit = new ZeitUI(this); this.mm = new Minimap(this); this.atc = new Atc(this); if (this.opts.karriere) this.karriere = new KarriereFlug(this, this.opts); this.reset();
+    this.buildUI(); this.windUI = new WindUI(this); this.wetter = new WetterUI(this); this.zeit = new ZeitUI(this); this.mm = new Minimap(this); this.atc = new Atc(this); this.bl = new Bahnlichter(this); if (this.opts.karriere) this.karriere = new KarriereFlug(this, this.opts); this.reset();
     this.fuss = new ZuFuss(this, { look: this.opts.karriere ? this.karriere.S.look : app.settings.efLook }); if (this.karriere) this.karriere.bereit(); if (this.opts.halle) inHalle(this, this.opts.halle);
     const c = this.eng.renderer.domElement;
-    this.onDown = (e) => { if (this.rp && this.rp.down(e)) return; if (this.fuss && this.fuss.an) { if (document.pointerLockElement !== e.target) this.look.drag = { x: e.clientX, y: e.clientY, fuss: true }; return; } if (e.button === 2 || e.button === 1) { this.look.drag = { x: e.clientX, y: e.clientY, pan: e.button === 1 }; e.preventDefault(); try { e.target.setPointerCapture(e.pointerId); } catch (er) {} } };
+    this.onDown = (e) => { if (this.rp && this.rp.down(e)) return; if (this.zs) { this.zs.down(e); return; } if (this.fuss && this.fuss.an) { if (document.pointerLockElement !== e.target) this.look.drag = { x: e.clientX, y: e.clientY, fuss: true }; return; } if (e.button === 2 || e.button === 1) { this.look.drag = { x: e.clientX, y: e.clientY, pan: e.button === 1 }; e.preventDefault(); try { e.target.setPointerCapture(e.pointerId); } catch (er) {} } };
     this.onMouseDown = (e) => { if (e.button === 1) e.preventDefault(); };   /* Mausrad-Klick: kein Autoscroll-Symbol des Browsers (v0.27.2) */
-    this.onMove = (e) => { if (this.rp && this.rp.drag) { this.rp.move(e); return; } if (this.fuss && this.fuss.an && this.fuss.maus(e)) return; const d = this.look.drag; if (!d) return; if (d.fuss) { this.fuss.drehen(e.clientX - d.x, e.clientY - d.y); d.x = e.clientX; d.y = e.clientY; return; } if (d.pan) { const k = this.camMode === 1 ? 0.012 : this.camDist * 0.0014, P = this.pan, mx = this.camMode === 1 ? 4 : this.camDist * 2.5; P.x = clamp(P.x - (e.clientX - d.x) * k, -mx, mx); P.y = clamp(P.y + (e.clientY - d.y) * k, -mx, mx); d.x = e.clientX; d.y = e.clientY; return; } this.look.yaw -= (e.clientX - d.x) * 0.006; this.look.pitch = clamp(this.look.pitch + (e.clientY - d.y) * 0.004, this.camMode === 1 ? -1.2 : -1.3, this.camMode === 1 ? 1.2 : 1.3); d.x = e.clientX; d.y = e.clientY; this.look.t = 0; };
-    this.onUp = () => { if (this.rp) this.rp.up(); if (this.look.drag) this.look.drag = null; };
-    this.onWheel = (e) => { e.preventDefault(); if (this.rp) { this.rp.wheel(e); return; } if (this.fuss && this.fuss.an) { this.fuss.rad(e.deltaY); return; } this.camDist = clamp(this.camDist * Math.exp(e.deltaY * 0.001), 8, 400); };
+    this.onMove = (e) => { if (this.rp && this.rp.drag) { this.rp.move(e); return; } if (this.zs) { if (this.zs.drag) this.zs.move(e); return; } if (this.fuss && this.fuss.an && this.fuss.maus(e)) return; const d = this.look.drag; if (!d) return; if (d.fuss) { this.fuss.drehen(e.clientX - d.x, e.clientY - d.y); d.x = e.clientX; d.y = e.clientY; return; } if (d.pan) { const k = this.camMode === 1 ? 0.012 : this.camDist * 0.0014, P = this.pan, mx = this.camMode === 1 ? 4 : this.camDist * 2.5; P.x = clamp(P.x - (e.clientX - d.x) * k, -mx, mx); P.y = clamp(P.y + (e.clientY - d.y) * k, -mx, mx); d.x = e.clientX; d.y = e.clientY; return; } this.look.yaw -= (e.clientX - d.x) * 0.006; this.look.pitch = clamp(this.look.pitch + (e.clientY - d.y) * 0.004, this.camMode === 1 ? -1.2 : -1.3, this.camMode === 1 ? 1.2 : 1.3); d.x = e.clientX; d.y = e.clientY; this.look.t = 0; };
+    this.onUp = () => { if (this.rp) this.rp.up(); if (this.zs) this.zs.up(); if (this.look.drag) this.look.drag = null; };
+    this.onWheel = (e) => { e.preventDefault(); if (this.rp) { this.rp.wheel(e); return; } if (this.zs) { this.zs.wheel(e); return; } if (this.fuss && this.fuss.an) { this.fuss.rad(e.deltaY); return; } this.camDist = clamp(this.camDist * Math.exp(e.deltaY * 0.001), 8, 400); };
     this.onCtx = (e) => e.preventDefault();
     c.addEventListener("pointerdown", this.onDown); c.addEventListener("mousedown", this.onMouseDown); c.addEventListener("auxclick", this.onMouseDown); window.addEventListener("pointermove", this.onMove); window.addEventListener("pointerup", this.onUp); c.addEventListener("wheel", this.onWheel, { passive: false }); c.addEventListener("contextmenu", this.onCtx);
   }
@@ -312,7 +314,7 @@ export class Flight {
   // ---------- Eingaben ----------
   steuer(dt) {
     if (this.fuss && this.fuss.an) { this.pIn = this.rIn = this.yIn = 0; return { pitch: 0, roll: 0, yaw: 0, brake: 1 }; }
-    const I = this.inp, pad = I.poll(), k = (...c) => I.k(...c), ease = (cur, tgt, r) => cur + clamp(tgt - cur, -r * dt, r * dt);
+    const I = this.zs ? STUMM : this.inp, pad = I.poll(), k = (...c) => I.k(...c), ease = (cur, tgt, r) => cur + clamp(tgt - cur, -r * dt, r * dt);
     let pT = (k("KeyS", "ArrowDown") ? 1 : 0) - (k("KeyW", "ArrowUp") ? 1 : 0), rT = (k("KeyD", "ArrowRight") ? 1 : 0) - (k("KeyA", "ArrowLeft") ? 1 : 0), yT = (k("KeyE") ? 1 : 0) - (k("KeyQ") ? 1 : 0);
     this.pIn = ease(this.pIn, pT, pT ? 2.2 : 4); this.rIn = ease(this.rIn, rT, rT ? 3 : 5); this.yIn = ease(this.yIn, yT, yT ? 2.5 : 4);
     let pi = this.pIn, ri = this.rIn, yi = this.yIn, br = (k("Space") || this.handbrake) ? 1 : 0;   /* Handbremse (Strg+Leertaste, v0.27.2) hält die Radbremsen an */
@@ -359,7 +361,7 @@ export class Flight {
     this.hebel();
   }
   klappen(dir) { if (MP.mf.befehl("klappen", clamp(this.flapI + dir, 0, FLAP_POS.length - 1))) return; this.flapI = clamp(this.flapI + dir, 0, FLAP_POS.length - 1); this.hebel(); }
-  luftbremse(v) { if (MP.mf.befehl("sperr")) return; this.sbL = v != null ? v : this.sbL < 0.25 ? 0.5 : this.sbL < 0.75 ? 1 : 0; this.hebel(); }
+  luftbremse(v) { const x = v != null ? v : this.sbL < 0.25 ? 0.5 : this.sbL < 0.75 ? 1 : 0; if (MP.mf.befehl("sb", x)) return; this.sbL = x; this.hebel(); }   /* v0.56: auch der Mitfliegende */
   fahrwerk(v) {
     if (this.d.mdl.fest) { this.toast(t("fGearFix")); return; }   /* v0.54 */
     const up = v != null ? !v : this.gearL > 0.5;
@@ -404,7 +406,7 @@ export class Flight {
   }
   key(e) {
     if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && e.target.type !== "range") return false;
-    if (this.rp) return this.rp.key(e);
+    if (MP.tp.ein && this.karriere && MP.tp.key(e)) return true; if (this.rp) return this.rp.key(e); if (this.zs) return this.zs.key(e);
     const c = e.code; if (this.karriere && this.karriere.tb && (c === "Escape" || c === "KeyI") && !e.repeat) { this.karriere.tb.dispose(); return true; }
     if (this.sw && !this.sw.weg) return false; if (this.fuss.an) { const r = this.fuss.key(e); if (r || c !== "KeyM") return r; }
     if (c === "Escape") { this.pause(!this.menuAuf); return true; } if (c === "Tab" && MP.mf.an) { if (!e.repeat && !this.menuAuf) MP.mf.taste(); return true; }   /* v0.53: Steuer wechseln */
@@ -441,7 +443,7 @@ export class Flight {
   get menuAuf() { return this.paused || !!this.mpMenu; }
   /* v0.52: Im Multiplayer geht nur das Menü auf, die Welt läuft weiter */
   pause(on) {
-    if (MP.voll) { this.mpMenu = on; this.paused = false; const P = this.root.querySelector(".ef-fpause"); P.hidden = !on; if (!on) this.pauseTab(0); let h = P.querySelector(".ef-mphin"); if (!h) { h = document.createElement("p"); h.className = "ef-dim ef-mphin"; h.textContent = t("mpPause"); P.querySelector('[data-pt="0"]').prepend(h); } return; }
+    if (MP.voll) { this.mpMenu = on; this.paused = false; const P = this.root.querySelector(".ef-fpause"); P.hidden = !on; if (!on) this.pauseTab(0); let h = P.querySelector(".ef-mphin"); if (!h) { h = document.createElement("p"); h.className = "ef-dim ef-mphin"; h.textContent = t("mpPause"); P.querySelector('[data-pt="0"]').prepend(h); } P.querySelector('[data-fp="replay"]').textContent = t("zuBtn"); return; } this.root.querySelector('[data-fp="replay"]').textContent = t("rpBtn");
     this.mpMenu = false; this.paused = on; if (on && this.Z) this.Z.stumm(); if (this.js) this.js.set(0, !on && this.sndAn, {}); this.root.querySelector(".ef-fpause").hidden = !on; if (!on) this.pauseTab(0); }
   /* Pausenmenü: 0 = Pause, 1 = Tastenbelegung (v0.47) */
   pauseTab(i) { const P = this.root.querySelector(".ef-fpause"); P.querySelectorAll("[data-pt]").forEach((q) => { q.hidden = q.getAttribute("data-pt") !== String(i); }); P.querySelectorAll("[data-ptab]").forEach((q) => q.setAttribute("aria-pressed", String(q.getAttribute("data-ptab") === String(i)))); P.classList.toggle("ef-ptast", i === 1); }
@@ -456,13 +458,13 @@ export class Flight {
       '<button class="ef-gwbtn" data-fp="gw">' + t("fGw") + '</button><div class="ef-gwpan" hidden></div>' +
       '<button class="ef-gwbtn ef-apbtn" data-fp="ap">' + t("apBtn") + '</button><div class="ef-appan" hidden></div>' +
       '<div class="ef-vol"><button data-fp="vol" title="' + t("volT") + '">🔊</button><div class="ef-volsl" hidden><input type="range" data-vol min="0" max="100" step="1"><em></em></div></div>' +
-      '<button class="ef-gwbtn ef-zsbtn" data-fp="zs">' + t("zsBtn") + '</button><div class="ef-zspan" hidden><h4>' + t("zsTitle") + '</h4><div class="ef-zsbody"></div><div class="ef-zsfoot"><button data-fp="zswart">' + t("zsService") + '</button><p class="ef-dim">' + t("zsServiceHint") + '</p></div></div>' +
+      '<button class="ef-gwbtn ef-zsbtn" data-fp="zs">' + t("zsBtn") + '</button><div class="ef-zspan" hidden><h4>' + t("zsTitle") + '</h4><div class="ef-zsbody"></div><div class="ef-zsfoot"><button data-fp="zswart">' + t("zsService") + '</button><p class="ef-dim">' + t("zsServiceHint") + '</p><details><summary>' + t("zsModell") + '</summary><div class="ef-zsein"></div></details></div></div>' +
       '<div class="ef-crash" hidden><h2>' + t("fCrash") + "</h2><p>" + t("fCrashT") + "</p></div>" +
-      '<button class="ef-gwbtn ef-scbtn" data-fp="sc">' + t("scBtn") + '</button><div class="ef-scpan" hidden></div><div class="ef-bericht" hidden></div>' +
+      '<div class="ef-bericht" hidden></div>' +
       '<div class="ef-fpause" hidden><div><div class="ef-ptabs"><button data-ptab="0" aria-pressed="true">' + t("fPause") + '</button><button data-ptab="1" aria-pressed="false">' + t("taT") + '</button></div><div class="ef-ptafel" data-pt="1" hidden>' + tastenHtml(!!this.opts.karriere) + '</div><div class="ef-ptafel" data-pt="0"><button data-fp="go" class="ef-pri">' + t("fGo") + "</button>" + (this.opts.karriere ? '<button data-fp="replay">' + t("rpBtn") + '</button><button data-fp="menu">' + t("fSaveMenu") + "</button></div></div></div>" : '<button data-fp="replay">' + t("rpBtn") + '</button><button data-fp="restart">' + t("fRestart") + '</button><button data-fp="anders">' + t("fRestartAp") + "</button>" + (this.world.objs.hl.length ? '<button data-fp="halle">' + t("fHalle") + "</button>" : "") + '<button data-fp="planes">' + t("fPlanes") + '</button><button data-fp="editor">' + t("fEditor") + '</button><button data-fp="menu">' + t("fMenu") + "</button></div></div></div>");
     this.app.ui.appendChild(r);
     this.cv = r.querySelector(".ef-pfd"); this.cx = this.cv.getContext("2d"); this.pfdModus(this.app.settings.efPfd);
-    verschiebbar(r.querySelector(".ef-gwpan"), "h4", "gw"); verschiebbar(r.querySelector(".ef-zspan"), "h4", "zs"); verschiebbar(r.querySelector(".ef-appan"), "h4", "ap"); verschiebbar(r.querySelector(".ef-scpan"), "h4", "sc");   /* geöffnete Fenster lassen sich an der Kopfzeile verschieben (v0.18) */
+    ["gw", "zs", "ap"].forEach((k) => verschiebbar(r.querySelector(".ef-" + k + "pan"), "h4", k, () => { if (this[k + "Auf"]) r.querySelector('[data-fp="' + k + '"]').click(); }));   /* geöffnete Fenster lassen sich an der Kopfzeile verschieben (v0.18) */
     r.addEventListener("click", (e) => {
       const pt = e.target.closest("[data-ptab]"); if (pt) { this.pauseTab(+pt.getAttribute("data-ptab")); return; }
       const b = e.target.closest("[data-fp]"); if (!b) return; const a = b.getAttribute("data-fp");
@@ -470,7 +472,7 @@ export class Flight {
       if (a === "zs") { this.zsAuf = !this.zsAuf; const P = r.querySelector(".ef-zspan"); P.hidden = !this.zsAuf; b.classList.toggle("ef-auf", this.zsAuf); if (this.zsAuf) { platzieren(P, "zs"); this.zsPanel(true); } return; }
       if (a === "ap") { this.apAuf = !this.apAuf; const P = r.querySelector(".ef-appan"); P.hidden = !this.apAuf; b.classList.toggle("ef-auf", this.apAuf); if (this.apAuf) { platzieren(P, "ap"); this.apPanel(true); } return; }
       if (a === "aptog") { this.apSchalten(); return; }
-      if (a === "sc") { this.scAuf = !this.scAuf; const P = r.querySelector(".ef-scpan"); P.hidden = !this.scAuf; b.classList.toggle("ef-auf", this.scAuf); if (this.scAuf) { platzieren(P, "sc"); this.Z.panel(true); } return; }   /* Schaden (v0.35) */
+      if (a === "zsalle") { this.zsAlle = !this.zsAlle; this.zsPanel(true); return; }
       if (a === "vol") { const q = r.querySelector(".ef-volsl"); q.hidden = !q.hidden; return; }
       if (a === "zswart") { if (this.karriere) { this.karriere.tab = "flz"; this.karriere.tablet(); return; } if (!this.air && this.v.length() < 1 && !this.crashed) { this.z.wartung(); this.ul.heil(); this.zsPanel(true); } return; }
       if (a === "replay") { this.replayStart(); return; }
@@ -489,14 +491,14 @@ export class Flight {
       const id = L.getAttribute("data-lev"), slot = L.querySelector(".ef-lslot");
       const val = (e) => { const b = slot.getBoundingClientRect(); return clamp(1 - (e.clientY - b.top) / b.height, 0, 1); };
       const setv = (x) => {
-        if (MP.mf.folgt() && id !== "gear") { if (id === "flaps") { const i = Math.round((1 - x) * (FLAP_POS.length - 1)); if (i !== this.flapI) MP.mf.befehl("klappen", i); } else MP.mf.befehl("sperr"); return; }
+        if (MP.mf.folgt() && id !== "gear") { if (id === "flaps") { const i = Math.round((1 - x) * (FLAP_POS.length - 1)); if (i !== this.flapI) MP.mf.befehl("klappen", i); } else if (id === "sb") { const x2 = Math.round((1 - x) * 4) / 4; if (x2 !== this.sbL && x2 !== this.sbW) { this.sbW = x2; MP.mf.befehl("sb", x2); } } else MP.mf.befehl("sperr"); return; }
         if (id === "thr") { let v = x >= REV_Z ? (x - REV_Z) / (1 - REV_Z) : -(1 - x / REV_Z); const st = this.levDrag ? this.levDrag.start : 0; if (st > 0.001) v = Math.max(0, v); else if (st < -0.001) v = Math.min(0, v); v = this.raste(v); this.thr = v; if (v > 0) this.revOk = false; }   /* Ziehen von oben rastet bei Leerlauf ein; erst neu ansetzen an der Raste geht in den Umkehrschub */
         else if (id === "flaps") { this.flapI = Math.round((1 - x) * (FLAP_POS.length - 1)); } else if (id === "sb") this.sbL = Math.round((1 - x) * 4) / 4; else if (id === "gear") this.fahrwerk(x < 0.5);
         this.hebel();
       };
       L.addEventListener("pointerdown", (e) => { e.preventDefault(); if (id === "gear") { this.fahrwerk(); return; } L.setPointerCapture(e.pointerId); this.levDrag = { id: id, start: this.thr, von: this.thr, z: this.thr, t: performance.now(), tempo: 0, fest: false, f: (ev) => setv(val(ev)) }; setv(val(e)); });
       L.addEventListener("pointermove", (e) => { if (this.levDrag && this.levDrag.id === id) this.levDrag.f(e); });
-      L.addEventListener("pointerup", () => { this.levDrag = null; });
+      L.addEventListener("pointerup", () => { this.levDrag = null; this.sbW = null; });
       L.addEventListener("wheel", (e) => { e.preventDefault(); e.stopPropagation(); const s = e.deltaY < 0 ? 1 : -1; if (id === "thr") { const now = performance.now(); if (now - (this.wheelT || 0) > 350) { this.idleHold = false; if (this.thr <= 0 && s < 0) this.revOk = true; } const wv = 50 / Math.max(1, now - (this.wheelT || 0)); this.wheelT = now; this.schub(s * 0.05, wv); } else if (id === "flaps") this.klappen(-s); else if (id === "sb") this.luftbremse(clamp(this.sbL - s * 0.25, 0, 1)); else this.fahrwerk(s < 0); this.hebel(); }, { passive: false });
     });
     this.hebel();
@@ -567,11 +569,12 @@ export class Flight {
   }
   // Replay (v0.26): aus dem Pausenmenü
   replayStart() {
-    if (MP.an) { this.toast(t("mpKeinRp")); return; }
+    if (MP.an) { const w = Zuschauer.warumNicht(this); if (w) { this.toast(t(w)); return; } this.pause(false); this.zs = new Zuschauer(this); return; }   /* v0.56: im Multiplayer live zuschauen */
     if (!this.rec || this.rec.n < 10) { this.toast(t("rpNone")); return; }
     if (!this.app.styleEditor) this.app.styleEditor = new StyleEditor(this.app);
     this.rp = new Replay(this);
   }
+  zuschauEnde(k, n) { const z = this.zs; if (!z) return; this.zs = null; z.ende(); this.kameraStellen(10); if (k) this.app.toast(t(k).replace("{n}", n || ""), 6000); }
   replayEnde() {
     if (!this.rp) return; if (this.app.styleEditor) this.app.styleEditor.toggle(false);
     this.Z.replayEnde(); this.rp.ende(); this.rp = null; this.pause(true);
@@ -579,7 +582,9 @@ export class Flight {
   // Zustands-Fenster (v0.18): Werte aller Teile; Wartung nur im Stand
   zsPanel(neu) {
     const P = this.root.querySelector(".ef-zspan"); if (!P || P.hidden) return;
-    P.querySelector(".ef-zsbody").innerHTML = zustandHtml(this.z, this.app.lang) + this.ul.html(this.app.lang === "en");
+    const E = P.querySelector(".ef-zsein"); if (!E.firstChild) { E.innerHTML = this.Z.einstellHtml(); E.onchange = (e) => { const k = e.target.getAttribute("data-sc"); if (k) this.Z.einstellen(k, e.target.value); }; }
+    const abs = (k, a, h) => '<section class="ef-zsab ' + k + '"><header><b>' + t(a) + "</b><p>" + t(a + "X") + "</p></header>" + h + "</section>", h = abs("ef-zsver", "zsVer", zustandHtml(this.z, this.app.lang)) + abs("ef-zssch", "zsSch", this.ul.html(this.app.lang === "en") + this.Z.schadenHtml(this.zsAlle));   /* v0.56: ein Fenster, zwei getrennte Bereiche */
+    if (h !== this.zsH || neu) { this.zsH = h; P.querySelector(".ef-zsbody").innerHTML = h; }
     const frei = !this.air && this.v.length() < 1 && !this.crashed, b = P.querySelector('[data-fp="zswart"]'); if (b.disabled === frei) b.disabled = !frei;
   }
   gwSetzen(k, v) {
@@ -700,11 +705,11 @@ export class Flight {
   }
   update(dt) {
     this.dtAnz = Math.min(dt, 0.1);
-    if (this.rp) { this.rp.update(Math.min(dt, 0.1)); this.fs.update(); return; }
+    if (this.rp) { this.rp.update(Math.min(dt, 0.1)); this.bl.update(); this.fs.update(); return; }
     if (this.leer) { const q = this.fuss.pl ? this.fuss.pl.p : this.p; this.p.set(q.x, q.y + 2, q.z); this.v.set(0, 0, 0); }
     if (!this.paused && !this.leer && MP.mf.folgt()) {   /* v0.53: der andere steuert, hier wird nur gezeigt */
       const gH = this.p.y - this.M.cg[1] - (this.hoehe || 0); this.gH = gH; this.wind.tick(dt); this.wind.at(this.tmp.wb || (this.tmp.wb = v3()).set(this.p.x, gH + 2, this.p.z), 2, this.windB); this.wind.at(this.p, this.hoehe || 0, this.windV); this.windS.lerp(this.windV, 1 - Math.exp(-dt / 1.5));
-      MP.mf.folgen(this, dt); this.Z.update(dt); this.rauchAusstoss(dt); this.td = null;
+      MP.mf.folgen(this, dt); this.Z.vPrev = null; this.Z.update(dt); this.rauchAusstoss(dt); this.td = null;
     } else if (!this.paused && !this.leer) {
       const ctl = this.steuer(dt); this.brakes = ctl.brake;
       {   /* Wind (v0.28): einmal je Bild am Flugzeug und in Bodennähe (Rauch) */
@@ -730,7 +735,7 @@ export class Flight {
     this.darstellen(dt, this.paused ? 0 : (this.dtAnz || 0.016));
     this.fuss.update(dt); if (this.karriere) this.karriere.update(dt);
     this.kameraStellen(dt); if (MP.an) MP.namen(this); this.ton(); this.quietschen();
-    if (!this.paused) this.atc.update(dt);
+    if (!this.paused) this.atc.update(dt); this.bl.update();
     {   /* v0.28: Rauch, Karte, Wind-Fenster, Flugzeugschatten, Overspeed-Klacker */
       const wdt = this.paused ? 0 : Math.min(dt, 0.1), wB = this.windB; this.rauch.update(wdt, (q, o) => o.copy(wB));
       this.mm.update(dt); this.windUI.update(dt, this.windV, this.fwdFlat); this.wetter.lage(); this.zeit.lage(); this.fs.update(); this.klacker(dt);
@@ -842,6 +847,7 @@ export class Flight {
     o.connect(g); g.connect(masterOut(c)); o.start(t0); o.stop(t0 + 0.04);
   }
   kameraStellen(dt) {
+    if (this.zs) { this.zs.kamera(dt); return; }
     if (this.fuss.an) { this.fuss.kamera(dt); return; }
     const cam = this.eng.camera, q = this.q, L = this.look;   /* seit v0.11: der eingestellte Blick bleibt, kein automatisches Zurückdrehen (Pos1 = zurück) */
     if (this.camMode === 1) {   // Cockpit: vorne oben im Rumpf, Blick in Flugrichtung
@@ -883,11 +889,11 @@ export class Flight {
   }
   dispose() {
     if (this.karriere) this.karriere.dispose(); this.fuss.dispose(); if (this.sw && !this.sw.weg) this.sw.zu(false);
-    if (this.rp) { if (this.rp.ui) this.rp.ui.remove(); this.rp = null; } if (this.app.styleEditor) this.app.styleEditor.toggle(false);
+    if (this.zs) { this.zs.ende(); this.zs = null; } if (this.rp) { if (this.rp.ui) this.rp.ui.remove(); this.rp = null; } if (this.app.styleEditor) this.app.styleEditor.toggle(false);
     if (this.ct) { this.ct.dispose(); this.ct = null; }
     this.wb.dispose(); this.kond.dispose(); this.wetter.dispose(); this.zeit.dispose(); if (this.sw && !this.sw.weg) this.sw.zu(false); this.rauch.dispose(); this.fs.dispose(); this.Z.dispose(); this.mm.dispose(); this.windUI.dispose();
     const c = this.eng.renderer.domElement; c.removeEventListener("pointerdown", this.onDown); c.removeEventListener("mousedown", this.onMouseDown); c.removeEventListener("auxclick", this.onMouseDown); window.removeEventListener("pointermove", this.onMove); window.removeEventListener("pointerup", this.onUp); c.removeEventListener("wheel", this.onWheel); c.removeEventListener("contextmenu", this.onCtx);
-    this.z.speichern(true); this.atc.dispose(); this.tonStop(); this.eng.scene.remove(this.P.group); this.world.setEnv({ view: this.envAlt.view, fog: this.envAlt.fog });
+    this.z.speichern(true); this.bl.dispose(); this.atc.dispose(); this.tonStop(); this.eng.scene.remove(this.P.group); this.world.setEnv({ view: this.envAlt.view, fog: this.envAlt.fog });
     this.eng.camera.near = this.nearAlt; this.eng.camera.updateProjectionMatrix();
     this.root.remove();
   }

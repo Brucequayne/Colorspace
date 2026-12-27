@@ -12,7 +12,7 @@ import { TeilAnim, teilX, teilBox } from "ef/klappen.js";
 
 addTexts({
   ulFlap: L2("Klappe {n}", "Flap {n}"), ulBrake: L2("Luftbremse {n}", "Airbrake {n}"), ulFlap1: L2("Klappen", "Flaps"), ulBrake1: L2("Luftbremsen", "Airbrakes"), ulL: L2("links", "left"), ulR: L2("rechts", "right"),
-  ulGearN: L2("Bugrad", "Nose gear"), ulGearM: L2("Hauptfahrwerk", "Main gear"), ulHead: L2("Fahrwerk, Klappen, Luftbremsen", "Gear, flaps, airbrakes"),
+  ulGearN: L2("Bugrad", "Nose gear"), ulGearM: L2("Hauptfahrwerk", "Main gear"), ulHead: L2("Überlastung", "Overload"),
   ulJam: L2("{n} klemmt", "{n} is stuck"), ulOff: L2("{n} ist abgebrochen", "{n} broke off"), ulTJam: L2("KLEMMT", "STUCK"), ulTOff: L2("ABGEBROCHEN", "BROKEN OFF"),
   ulWbein: L2("FAHRWERK ÜBERLASTET – LANGSAMER", "GEAR OVERLOADED – SLOW DOWN"), ulWflap: L2("KLAPPEN ÜBERLASTET – LANGSAMER", "FLAPS OVERLOADED – SLOW DOWN"), ulWbrake: L2("LUFTBREMSEN ÜBERLASTET – LANGSAMER", "AIRBRAKES OVERLOADED – SLOW DOWN"),
   ulWjam: L2("{n} KLEMMT", "{n} STUCK"), ulWoff: L2("{n} FEHLT", "{n} MISSING"), ulWn: L2("{n} TEILE DEFEKT", "{n} PARTS FAILED"),

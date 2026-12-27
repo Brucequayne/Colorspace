@@ -10,17 +10,17 @@ import { LAYER_COL } from "ef/terrain.js";
 import { verschiebbar, platzieren } from "ef/popup.js";
 import { MP } from "ef/multiplayer.js";
 
-addTexts({ mmBtn: L2("🗺 Karte", "🗺 Map"), mmTitle: L2("Karte", "Map"), mmCenter: L2("Zentrieren und folgen", "Centre and follow"), mmHint: L2("Mausrad zoomen · ziehen verschieben · Doppelklick zentrieren", "Wheel zoom · drag to pan · double-click to centre"), mmBuild: L2("Karte wird gezeichnet …", "Drawing map …") });
+addTexts({ mmBtn: L2("🗺 Karte", "🗺 Map"), mmFuss: L2("K: Karte schließen · Laufen geht weiter · Maus ziehen: umschauen", "K: close the map · you can keep walking · drag mouse: look around"), mmTitle: L2("Karte", "Map"), mmCenter: L2("Zentrieren und folgen", "Centre and follow"), mmHint: L2("Mausrad zoomen · ziehen verschieben · Doppelklick zentrieren", "Wheel zoom · drag to pan · double-click to centre"), mmBuild: L2("Karte wird gezeichnet …", "Drawing map …") });
 
 const IMG = 512, CW = 340, CH = 300;
 export class Minimap {
   constructor(fl) {
     this.fl = fl; this.world = fl.world; this.auf = false; this.follow = true; this.track = []; this.trT = 0; this.cx = 0; this.cz = 0; this.mpp = 40; this.row = 0; this.img = null;
     const r = fl.root;
-    this.btn = document.createElement("button"); this.btn.className = "ef-gwbtn ef-mmbtn"; this.btn.textContent = t("mmBtn"); r.appendChild(this.btn);
+    this.btn = document.createElement("button"); this.btn.className = "ef-gwbtn ef-mmbtn"; this.btn.innerHTML = t("mmBtn") + "<kbd>K</kbd>"; r.appendChild(this.btn);
     this.pan = document.createElement("div"); this.pan.className = "ef-mmpan"; this.pan.hidden = true;
-    this.pan.innerHTML = "<h4>" + t("mmTitle") + '<button data-mm="c" title="' + t("mmCenter") + '">⌖</button></h4><canvas></canvas><p class="ef-dim">' + t("mmHint") + "</p>";
-    r.appendChild(this.pan); verschiebbar(this.pan, "h4", "map");
+    this.pan.innerHTML = "<h4>" + t("mmTitle") + '<button data-mm="c" title="' + t("mmCenter") + '">⌖</button></h4><canvas></canvas><p class="ef-dim">' + t("mmHint") + '</p><p class="ef-dim ef-mmf">' + t("mmFuss") + "</p>";
+    r.appendChild(this.pan); verschiebbar(this.pan, "h4", "map", () => this.toggle(false));
     this.cv = this.pan.querySelector("canvas"); this.cx2 = this.cv.getContext("2d");
     this.btn.addEventListener("click", (e) => { e.stopPropagation(); this.toggle(); });
     this.pan.querySelector('[data-mm="c"]').addEventListener("click", (e) => { e.stopPropagation(); this.follow = true; });
@@ -29,7 +29,7 @@ export class Minimap {
     cv.addEventListener("wheel", (e) => {
       e.preventDefault(); e.stopPropagation(); const b = cv.getBoundingClientRect(), mx = e.clientX - b.left - CW / 2, my = e.clientY - b.top - CH / 2;
       const wx = this.cx - mx * this.mpp, wz = this.cz - my * this.mpp, f = Math.exp(e.deltaY * 0.0015);
-      this.mpp = clamp(this.mpp * f, 4, this.maxMpp); if (!this.follow) { this.cx = wx + mx * this.mpp; this.cz = wz + my * this.mpp; }
+      this.mpp = clamp(this.mpp * f, 2, this.maxMpp); if (!this.follow) { this.cx = wx + mx * this.mpp; this.cz = wz + my * this.mpp; }
     }, { passive: false });
     cv.addEventListener("pointerdown", (e) => { if (e.button !== 0) return; e.preventDefault(); e.stopPropagation(); cv.setPointerCapture(e.pointerId); this.drag = { x: e.clientX, y: e.clientY }; });
     cv.addEventListener("pointermove", (e) => { const d = this.drag; if (!d) return; const dx = e.clientX - d.x, dy = e.clientY - d.y; if (this.follow && Math.hypot(dx, dy) < 3) return; this.follow = false; this.cx += dx * this.mpp; this.cz += dy * this.mpp; d.x = e.clientX; d.y = e.clientY; });
@@ -88,7 +88,7 @@ export class Minimap {
     if (!fl.paused && (!last || (this.trT > 1 && Math.hypot(p.x - last[0], p.z - last[1]) > 25) || Math.hypot(p.x - last[0], p.z - last[1]) > 120)) { if (last && Math.hypot(p.x - last[0], p.z - last[1]) > 3000) L.length = 0; L.push([p.x, p.z]); this.trT = 0; if (L.length > 4000) L.splice(0, 1000); }
     if (!this.auf) return;
     this.bildSchritt();
-    if (this.follow) { this.cx = p.x; this.cz = p.z; }
+    const Z = fl.fuss, m0 = Z && Z.an && Z.pl ? Z.pl.p : p; if (this.follow) { this.cx = m0.x; this.cz = m0.z; }   /* v0.56: zu Fuß folgt die Karte der Figur */
     const cv = this.cv, dpr = Math.min(2, window.devicePixelRatio || 1); if (cv.width !== CW * dpr) { cv.width = CW * dpr; cv.height = CH * dpr; cv.style.width = CW + "px"; cv.style.height = CH + "px"; }
     const c = this.cx2; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = "#1B2B33"; c.fillRect(0, 0, CW, CH);
     const B = this.B;
@@ -118,9 +118,12 @@ export class Minimap {
     /* geflogene Strecke */
     if (L.length > 1) { c.strokeStyle = "rgba(237,106,94,.85)"; c.lineWidth = 2; c.setLineDash([5, 4]); c.beginPath(); L.forEach((q, i) => { const X = this.sx(q[0]), Y = this.sy(q[1]); if (i) c.lineTo(X, Y); else c.moveTo(X, Y); }); c.lineTo(this.sx(p.x), this.sy(p.z)); c.stroke(); c.setLineDash([]); }
     /* eigenes Flugzeug: roter Pfeil in Flugrichtung */
-    const f = fl.fwdFlat || new THREE.Vector3(0, 0, 1), X = this.sx(p.x), Y = this.sy(p.z), ang = Math.atan2(-f.x, f.z);   /* Bildschirm: rechts = −X, oben = +Z; Pfeil zeigt bei Drehung 0 nach oben */
+    if (!fl.leer) { const f = fl.fwdFlat || new THREE.Vector3(0, 0, 1), X = this.sx(p.x), Y = this.sy(p.z), ang = Math.atan2(-f.x, f.z);   /* Bildschirm: rechts = −X, oben = +Z; Pfeil zeigt bei Drehung 0 nach oben */
     c.save(); c.translate(clamp(X, 8, CW - 8), clamp(Y, 8, CH - 8)); c.rotate(ang); c.fillStyle = "#ED3B2E"; c.strokeStyle = "#fff"; c.lineWidth = 1.5;
-    c.beginPath(); c.moveTo(0, -11); c.lineTo(7, 8); c.lineTo(0, 4); c.lineTo(-7, 8); c.closePath(); c.fill(); c.stroke(); c.restore();
+    c.beginPath(); c.moveTo(0, -11); c.lineTo(7, 8); c.lineTo(0, 4); c.lineTo(-7, 8); c.closePath(); c.fill(); c.stroke(); c.restore(); }
+    if (m0 !== p) {   /* zu Fuß: roter Punkt mit Blickrichtung */
+      const X = this.sx(m0.x), Y = this.sy(m0.z), a = Z.cam.yaw + Math.PI; c.save(); c.translate(clamp(X, 8, CW - 8), clamp(Y, 8, CH - 8)); c.rotate(Math.atan2(-Math.sin(a), Math.cos(a))); c.fillStyle = "rgba(237,59,46,.35)"; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, 20, -Math.PI / 2 - 0.5, -Math.PI / 2 + 0.5); c.closePath(); c.fill(); c.fillStyle = "#ED3B2E"; c.strokeStyle = "#fff"; c.lineWidth = 2; c.beginPath(); c.arc(0, 0, 6, 0, 7); c.fill(); c.stroke(); c.restore();
+    }
     /* Mitspieler (v0.52): blauer Pfeil, zu Fuß ein Punkt */
     if (MP.an && fl.karriere) MP.leute.forEach((A) => { if (A.innen || (A.mitf && !A.pl)) return; const fl2 = A.P && A.typ, q = fl2 ? A.p : A.pl ? A.pl.p : null; if (!q || !A.buf.length) return; const x = clamp(this.sx(q.x), 8, CW - 8), y = clamp(this.sy(q.z), 8, CH - 8); c.save(); c.translate(x, y); c.fillStyle = "#4F9BE8"; c.strokeStyle = "#fff"; c.lineWidth = 1.5; c.beginPath(); if (fl2) { const g = new THREE.Vector3(0, 0, 1).applyQuaternion(A.q); c.rotate(Math.atan2(-g.x, g.z)); c.moveTo(0, -11); c.lineTo(7, 8); c.lineTo(0, 4); c.lineTo(-7, 8); c.closePath(); } else c.arc(0, 0, 5, 0, 7); c.fill(); c.stroke(); c.restore(); c.font = "700 12px system-ui,sans-serif"; c.textAlign = "center"; c.strokeStyle = "rgba(0,0,0,.75)"; c.lineWidth = 3; c.strokeText(A.name, x, y + 22); c.fillStyle = "#CFE4FA"; c.fillText(A.name, x, y + 22); });
     /* Maßstab und Nordpfeil */

@@ -725,7 +725,7 @@ export class Zerstoerung {
     if (!this.halt && this.haltT > 1.5 && (this.unfall || F.crashed)) { this.halt = true; this.evT = 0; }
     if (this.sb.an) this.stand();
     this.opfer(dt);
-    if ((this.uiT = (this.uiT || 0) + dt) > 0.25) { this.uiT = 0; this.bericht(); this.panel(false); }
+    if ((this.uiT = (this.uiT || 0) + dt) > 0.25) { this.uiT = 0; this.bericht(); }
     // Aufnahme fürs Replay (30 Hz, nur wenn es Trümmer gibt)
     if (this.truemmer.length && tt - this.recT >= 1 / 30 - 1e-4) {
       this.recT = tt; const a = new Float32Array(this.truemmer.length * 7); this.truemmer.forEach((D, i) => { const o = i * 7, r = D.root; a[o] = r.position.x; a[o + 1] = r.position.y; a[o + 2] = r.position.z; a[o + 3] = r.quaternion.x; a[o + 4] = r.quaternion.y; a[o + 5] = r.quaternion.z; a[o + 6] = r.quaternion.w; });
@@ -822,19 +822,19 @@ export class Zerstoerung {
       "</div><p>" + t("scLost") + ": " + (weg.length ? weg.map((X) => this.nameVon(X)).join(", ") : t("scNone")) + '</p><div class="ef-bbtn">' + (F.karriere ? '<button data-fp="kweiter" class="ef-pri">' + t("kfEnd") + '</button><span data-kend class="ef-dim"></span></div>' : '<button data-fp="restart" class="ef-pri">' + t("fRestart") + ' (R)</button><button data-fp="anders">' + t("scAnders") + ' (N)</button></div>');
     if (this._bh !== h) { this._bh = h; B.innerHTML = h; } if (B.hidden) B.hidden = false;
   }
-  // ================= Fenster „Schaden“ =================
-  panel(neu) {
-    const F = this.F, P = F.root && F.root.querySelector(".ef-scpan"); if (!P || P.hidden) return;
-    if (neu || !P.querySelector(".ef-scstat")) {
-      const opt = (v, k, cur) => '<option value="' + v + '"' + (cur === v ? " selected" : "") + ">" + t(k) + "</option>";
-      P.innerHTML = "<h4>" + t("scTitle") + '</h4><label class="ef-row"><span>' + t("scModel") + '</span><select data-sc="an">' + opt("1", "scOn", this.set.an ? "1" : "0") + opt("0", "scOff", this.set.an ? "1" : "0") + "</select></label>" +
-        '<label class="ef-row"><span>' + t("scJam") + '</span><select data-sc="klemm">' + opt("aus", "scJam0", this.set.klemm) + opt("eins", "scJam1", this.set.klemm) + opt("alle", "scJam2", this.set.klemm) + opt("zufall", "scJam3", this.set.klemm) + '</select></label><p class="ef-dim">' + t("scJamHint") + '</p><div class="ef-scstat"></div>';
-      P.onchange = (e) => { const k = e.target.getAttribute("data-sc"); if (!k) return; if (k === "an") this.set.an = e.target.value === "1"; else { this.set.klemm = e.target.value; if (this.set.klemm === "aus" && !this.F.air) { this.klemm.fill(false); this.klemmFest = false; } } const S = F.app.settings; S.efSchaden = { an: this.set.an, klemm: this.set.klemm }; store.set(KEYS.settings, S); };
-    }
-    const bar = (X0) => { const X = this.dGetrennt && this.dGetrennt.has(X0) ? Object.assign(Object.create(X0), { weg: true, nm: this.nameVon(X0) }) : X0, w = X.weg ? 0 : clamp(X.hp, 0, 1); return '<div class="ef-scl"><span>' + this.nameVon(X0) + "</span><i><u style=\"width:" + Math.round(w * 100) + "%;background:" + (X.weg ? "#E5806F" : w > 0.7 ? "#8DC3A2" : w > 0.35 ? "#E5BF7A" : "#E5806F") + '"></u></i><em>' + (X.weg ? t("scGone") : this.klemm[X.leg] ? t("scWJam") : Math.round(w * 100) + " %") + "</em></div>"; };
-    const s = this.summe(), list = this.teile;
-    const h = list.map(bar).join("") + '<div class="ef-scl ef-scpax"><span>' + t("scPax") + "</span><em>" + zf(s.n) + " · " + t("scDead") + " " + zf(s.tot) + " · " + t("scSevere") + " " + zf(s.schw) + "</em></div>";
-    const E = P.querySelector(".ef-scstat"); if (E.innerHTML !== h) E.innerHTML = h;
+  // ================= Teil „Schäden“ im Fenster „Zustand“ (seit v0.56, vorher ein eigenes Fenster) =================
+  /* Einstellungen des Schadensmodells (steht einmal im Fuß des Fensters, wird nicht laufend neu geschrieben) */
+  einstellHtml() {
+    const opt = (v, k, cur) => '<option value="' + v + '"' + (cur === v ? " selected" : "") + ">" + t(k) + "</option>";
+    return '<label class="ef-row"><span>' + t("scModel") + '</span><select data-sc="an">' + opt("1", "scOn", this.set.an ? "1" : "0") + opt("0", "scOff", this.set.an ? "1" : "0") + '</select></label><label class="ef-row"><span>' + t("scJam") + '</span><select data-sc="klemm">' + opt("aus", "scJam0", this.set.klemm) + opt("eins", "scJam1", this.set.klemm) + opt("alle", "scJam2", this.set.klemm) + opt("zufall", "scJam3", this.set.klemm) + '</select></label><p class="ef-dim">' + t("scJamHint") + "</p>";
+  }
+  einstellen(k, v) { const F = this.F; if (k === "an") this.set.an = v === "1"; else { this.set.klemm = v; if (v === "aus" && !F.air) { this.klemm.fill(false); this.klemmFest = false; } } const S = F.app.settings; S.efSchaden = { an: this.set.an, klemm: this.set.klemm }; store.set(KEYS.settings, S); }
+  fort(X) { return X.weg || !!(this.dGetrennt && this.dGetrennt.has(X)); }
+  kaputt() { return this.teile.filter((X) => this.fort(X) || X.hp < 0.995 || this.klemm[X.leg]); }
+  schadenHtml(alle) {
+    const bar = (X) => { const weg = this.fort(X), w = weg ? 0 : clamp(X.hp, 0, 1); return '<div class="ef-scl"><span>' + this.nameVon(X) + "</span><i><u style=\"width:" + Math.round(w * 100) + "%;background:" + (weg ? "#E5806F" : w > 0.7 ? "#8DC3A2" : w > 0.35 ? "#E5BF7A" : "#E5806F") + '"></u></i><em>' + (weg ? t("scGone") : this.klemm[X.leg] ? t("scWJam") : Math.round(w * 100) + " %") + "</em></div>"; };
+    const K = this.kaputt(), L = alle ? K.concat(this.teile.filter((X) => K.indexOf(X) < 0)) : K, s = this.summe();
+    return '<h5 class="ef-zsu">' + t("zsStr") + "</h5>" + (K.length ? "" : '<p class="ef-zsok">' + t("zsHeil") + "</p>") + (L.length ? '<div class="ef-scstat">' + L.map(bar).join("") + "</div>" : "") + '<button class="ef-zsalle" data-fp="zsalle">' + (alle ? t("zsWen") : t("zsAlle").replace("{n}", this.teile.length)) + "</button>" + (s.tot + s.schw ? '<div class="ef-scl ef-scpax"><span>' + t("scPax") + "</span><em>" + zf(s.n) + " · " + t("scDead") + " " + zf(s.tot) + " · " + t("scSevere") + " " + zf(s.schw) + "</em></div>" : "");
   }
   warnungen(W) {
     const F = this.F; if (this.klemm.some(Boolean) && F.gearL > 0.5) W.push("<b class='ef-wred'>" + t("scWJam") + "</b>");

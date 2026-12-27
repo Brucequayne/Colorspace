@@ -8,7 +8,7 @@ import { store, KEYS } from "ef/core.js";
 import { startModell, normModell, koerperTrennen, istProp } from "ef/planemesh.js";
 import { teile } from "ef/klappen.js";
 import { bodyBox } from "ef/carmesh.js";
-import { STD_PLANES } from "ef/standardflugzeuge.js";
+import { STD_PLANES, STD_BASIS, stdZu } from "ef/standardflugzeuge.js";
 
 export const PLANE_DEF = {
   name: "Testflugzeug", color: "#E9EAEC",
@@ -95,7 +95,9 @@ export function loadPlanes() {
   });
   if (seen.indexOf("v044-harkon") < 0) { seen.push("v044-harkon"); neu = true; C.list.forEach((d) => { if (/^TESTFLUGZEUG MILITÄR/.test(d.name || "")) harkon(d); }); }
   if (seen.indexOf("v047-prop") < 0) { seen.push("v047-prop"); neu = true; C.list.forEach((d) => { if (istProp(d.mdl) && (altesPropPreset(d.snd) || (/^Harkon-400/.test(d.name || "") && wiePreset(d.snd, "alt")))) d.snd = jetPreset("prop"); }); }   /* v0.47: neue Propeller-Sounds, nur wo der Sound nie verändert wurde */
-  if (!C.list.length) C.list = [normPlane(STD_PLANES.length ? STD_PLANES[0].def : PLANE_DEF)];   /* v0.24: leere Liste → TESTFLUGZEUG */
+  if (seen.indexOf("v056-test") < 0) { seen.push("v056-test"); neu = true; const d = C.list[C.cur]; C.list = C.list.filter((q) => q.name !== "TESTFLUGZEUG"); C.cur = Math.max(0, C.list.indexOf(d)); }   /* v0.56: Das TESTFLUGZEUG gibt es nicht mehr */
+  if (!C.list.length) { C.list = [normPlane(STD_BASIS.def)]; C.cur = 0; }
+  C.list.forEach((d) => { const s = d.std && stdZu(d.std), p = s || STD_PLANES.find((q) => q.def.name === d.name), id = p ? p.id : undefined; if (d.std !== id) { d.std = id; neu = true; } });   /* std (v0.56) = Kennung der mitgelieferten Fassung, für „Zurücksetzen“. Bleibt auch nach Umbenennen und Kopieren */
   if (neu) store.set(KEYS.planes, C);
   return C;
 }

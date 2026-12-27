@@ -11,6 +11,7 @@ import { Menu } from "ef/menu.js";
 import { Editor } from "ef/editor.js";
 import { PlaneEditor } from "ef/planeeditor.js";
 import { Flight } from "ef/flight.js";
+import { ZU_CSS } from "ef/zuschauen.js";
 import { MP, MP_CSS } from "ef/multiplayer.js";   /* Zusammen spielen (v0.52) */
 import { Gruendung } from "ef/gruenden.js";   /* Neue Karriere (v0.43) */
 import { LAP_CSS } from "ef/laptop.js"; import { PF_CSS } from "ef/prefabs.js"; import { TASTEN_CSS } from "ef/tasten.js";
@@ -775,6 +776,11 @@ button.ef-slot2.ef-wot{width:auto;height:auto;min-height:72px;flex-direction:col
 .ef-ulrow{display:grid;grid-template-columns:104px 1fr 1fr;gap:8px;align-items:center;margin:3px 0;font-size:12px}.ef-ulrow>span:first-child{color:#C6C5B9}.ef-ulc{display:grid;grid-template-columns:1fr 40px;gap:5px;align-items:center;min-width:0}.ef-ulc b{text-align:right;font-size:11.5px}.ef-ulc .ef-zsbar{height:7px;display:block}.ef-ulc .ef-zsr{grid-column:1/3;font-size:10px;line-height:1.1}.ef-ul2{grid-column:2/4}
 .ef-zsbar{height:10px;background:#15181A;border:1px solid #33363B}.ef-zsbar i{display:block;height:100%}
 .ef-zsx{grid-column:2/4;font-style:normal;font-size:11px;color:#8A8E96;margin-top:-3px}.ef-zsr{text-decoration:none;color:#ED6A5E;font-weight:700}
+.ef-xzu{margin-left:auto;flex:none;width:24px;height:24px;padding:0!important;display:grid;place-items:center;border-radius:8px!important;background:rgba(166,180,198,.14)!important;border:0!important;color:#fff;font:700 17px/1 system-ui,sans-serif;cursor:pointer}.ef-xzu:hover{background:#E5806F!important;color:#231610}.ef-drag>h4{display:flex;align-items:center;gap:8px}.ef-drag>h4::after{order:1;float:none;margin-left:2px}.ef-drag>h4 button{order:2}.ef-xzu{order:3!important}.ef-mmpan h4 button[data-mm]~.ef-xzu{margin-left:0}.ef-mmpan h4 button[data-mm]{margin-left:auto}.ef-mmpan h4 .ef-xzu{margin-left:0}
+.ef-zspan>h4,.ef-wipan>h4{position:sticky;top:-14px;z-index:2;margin:-14px -16px 8px!important;padding:12px 16px 8px;background:rgba(22,30,43,.97)}
+.ef-zsab{border-radius:12px;padding:10px 12px;margin:0 0 12px;background:rgba(141,195,162,.07);border:1px solid rgba(141,195,162,.28)}.ef-zsab>header{margin:0 0 8px;padding:0}.ef-zsab>header b{font-size:15px;color:#A9D8BB}.ef-zsab>header p{margin:2px 0 0;color:#B9C4D0;line-height:1.35}.ef-zsab.ef-zssch{background:rgba(229,128,111,.08);border-color:rgba(229,128,111,.42)}.ef-zssch>header b{color:#F2A08F}
+.ef-zsu{margin:12px 0 4px;padding-top:9px;border-top:1px solid rgba(166,180,198,.2);font-size:12px;color:#ECEAE4}.ef-zssch .ef-ulh{margin-top:0;padding-top:0;border-top:0}.ef-zsok{margin:4px 0;color:#8DC3A2;font-weight:700}.ef-zsalle{margin-top:7px;padding:4px 9px!important;font-size:12px!important}.ef-zsfoot details{margin-top:8px}.ef-zsfoot summary{cursor:pointer;color:#B9C4D0}.ef-zsein .ef-row{display:block;margin:6px 0}.ef-zsein select{width:100%;margin-top:4px}
+.ef-gwbtn>kbd{display:none}.ef-mmf{display:none}.ef-papi{display:flex;align-items:center;gap:5px;margin-top:7px;font-weight:700}.ef-papi i{width:11px;height:11px;border-radius:50%;background:#FFF6E4;box-shadow:0 0 7px rgba(255,246,228,.8)}.ef-papi i.ef-rot{background:#FF3B2A;box-shadow:0 0 7px rgba(255,59,42,.8)}.ef-papi span{margin-left:5px}
 .ef-zslast{margin:8px 0 0;color:#C6C5B9}.ef-zslast b{color:#fff}.ef-zsfoot{margin-top:8px}.ef-zsfoot button{padding:8px 12px!important;font-weight:700}.ef-zsfoot button:disabled{opacity:.45;cursor:not-allowed}.ef-zsfoot p{margin:6px 0 0}
 .ef-cerc{border-left-color:#62929E!important}.ef-cerc label.ef-row{margin:4px 0}.ef-cewarn{color:#ED6A5E;font-weight:700}.ef-cetab{width:100%;border-collapse:collapse;font-size:12px}.ef-cetab th,.ef-cetab td{text-align:right;padding:3px 6px;border-bottom:1px solid #2A2C30}.ef-cetab th{color:#8A8E96}.ef-cetab tr.on td{color:#ED6A5E;font-weight:700}
 .ef-fwarn .ef-wamber{border-color:#E8A04A;color:#E8A04A}.ef-fwarn .ef-wgreen{border-color:#5FCB6E;color:#7FE08A}
@@ -792,9 +798,7 @@ button.ef-slot2.ef-wot{width:auto;height:auto;min-height:72px;flex-direction:col
 .ef-atcalt[hidden]{display:none!important}.ef-atcalt{margin:-2px 0 8px;display:flex;flex-wrap:wrap;gap:5px;align-items:center}.ef-atcalt span{width:100%;color:#C6C5B9;font-size:11px}.ef-atcalt button{padding:5px 8px!important;font-size:11px;background:#25272B!important;border:1px solid #4A4D53!important;color:#fff}.ef-atcalt button:hover{border-color:#62929E!important}
 .ef-gwbtn.ef-auf{background:#2D6CDF!important;border-color:#8DB6FF!important;color:#fff}.ef-apbtn.ef-apon.ef-auf{color:#C9F5CF}
 .ef-mmbtn{bottom:146px}.ef-gwpan,.ef-zspan,.ef-appan{bottom:190px}
-.ef-scbtn{bottom:190px}.ef-gwpan,.ef-zspan,.ef-appan,.ef-scpan{bottom:234px}
-.ef-scpan{position:absolute;left:min(322px,max(14px,calc(100vw - 408px)));width:min(380px,calc(100vw - 28px));max-height:calc(100vh - 260px);overflow:auto;background:rgba(22,23,26,.92);border-left:4px solid #ED6A5E;padding:10px 12px;color:#C6C5B9;font-size:12px}
-.ef-scpan[hidden],.ef-bericht[hidden]{display:none!important}.ef-scpan h4{margin:0 0 4px;color:#fff}.ef-scpan .ef-row{margin:6px 0}.ef-scpan select{width:100%;margin-top:4px}
+.ef-bericht[hidden]{display:none!important}
 .ef-scstat{margin-top:8px;display:grid;gap:3px}.ef-scl{display:grid;grid-template-columns:1fr 70px 74px;align-items:center;gap:8px}.ef-scl span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ef-scl i{display:block;height:6px;background:#33363C;border-radius:3px;overflow:hidden}.ef-scl u{display:block;height:100%;text-decoration:none}.ef-scl em{font-style:normal;text-align:right;color:#A9ACB2;font-variant-numeric:tabular-nums}
 .ef-scpax{grid-template-columns:auto 1fr;margin-top:6px;padding-top:6px;border-top:1px solid #44474D}.ef-scpax em{color:#fff}
@@ -802,7 +806,7 @@ button.ef-slot2.ef-wot{width:auto;height:auto;min-height:72px;flex-direction:col
 .ef-bericht{position:absolute;left:50%;top:70px;transform:translateX(-50%);width:min(520px,calc(100vw - 28px));background:rgba(22,23,26,.94);border-top:4px solid #ED6A5E;padding:16px 20px;color:#C6C5B9;font-size:13px;pointer-events:none}
 .ef-bericht h2{margin:0;font:800 30px var(--f-display,system-ui,sans-serif);color:#fff}.ef-bericht p{margin:6px 0 0;color:#A9ACB2}.ef-bericht .ef-bkeys{color:#fff;font-weight:700;margin-top:10px}
 .ef-bgrid{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px;margin-top:12px}.ef-bgrid div{display:flex;justify-content:space-between;border-bottom:1px solid #33363C;padding:3px 0}.ef-bgrid b{color:#fff;font-variant-numeric:tabular-nums}.ef-bgrid small{color:#8A8E96;font-weight:400}
-.ef-bgrid .ef-bred{color:#ED6A5E}.ef-bgrid .ef-bamb{color:#E2B341}.ef-rpmode .ef-bericht,.ef-rpmode .ef-scpan,.ef-rpmode .ef-scbtn{display:none!important}
+.ef-bgrid .ef-bred{color:#ED6A5E}.ef-bgrid .ef-bamb{color:#E2B341}.ef-rpmode .ef-bericht{display:none!important}
 .ef-mmpan{position:absolute;left:14px;bottom:190px;background:rgba(22,23,26,.93);border-left:4px solid #ED6A5E;padding:8px 10px;color:#C6C5B9;font-size:11px;z-index:2}.ef-mmpan[hidden]{display:none!important}
 .ef-mmpan h4{margin:0 0 6px;color:#fff;display:flex;justify-content:space-between;align-items:center}.ef-mmpan h4 button{padding:2px 8px!important;font-size:15px;line-height:1.2;background:#25272B!important;border:1px solid #4A4D53!important;color:#fff}
 .ef-mmpan canvas{display:block;cursor:grab;border:1px solid #33363B;touch-action:none}.ef-mmpan canvas:active{cursor:grabbing}.ef-mmpan p{margin:5px 0 0}
@@ -826,7 +830,7 @@ let A = null;
 export function mount(host, lang, stamp) {
   if (A) unmount();
   PR.lang = lang === "en" ? "en" : "de"; PR.stamp = stamp || "";
-  if (!document.getElementById("ef-css")) { const s = document.createElement("style"); s.id = "ef-css"; s.textContent = thema(CSS) + LAP_CSS + PF_CSS + LADE_CSS + TASTEN_CSS + MP_CSS; document.head.appendChild(s); }
+  if (!document.getElementById("ef-css")) { const s = document.createElement("style"); s.id = "ef-css"; s.textContent = thema(CSS) + LAP_CSS + PF_CSS + LADE_CSS + TASTEN_CSS + MP_CSS + ZU_CSS; document.head.appendChild(s); }
   host.innerHTML = "";
   const root = el("div", "ef-root"); host.appendChild(root);
   const engine = new Engine(root), ui = el("div", "ef-ui"); root.appendChild(ui);

@@ -21,7 +21,7 @@ export class ZeitUI {
     this.pan = document.createElement("div"); this.pan.className = "ef-wipan ef-zepan"; this.pan.hidden = true; r.appendChild(this.btn); r.appendChild(this.pan);
     this.pan.innerHTML = "<h4>" + t("zeTitle") + '</h4><label class="ef-row"><span>' + t("zeUhr") + ' <em></em></span><input type="range" data-ze min="0" max="24" step="0.0833333333"></label><div class="ef-wechips">' +
       WAHL.map((h, i) => '<button data-zew="' + h + '">' + t("zeC" + i) + "</button>").join("") + '</div><label class="ef-wion"><input type="checkbox" data-zem> ' + t("zeMap") + "</label>";
-    verschiebbar(this.pan, "h4", "zeit"); this.sl = this.pan.querySelector("[data-ze]"); this.ck = this.pan.querySelector("[data-zem]");
+    verschiebbar(this.pan, "h4", "zeit", () => this.toggle(false)); this.sl = this.pan.querySelector("[data-ze]"); this.ck = this.pan.querySelector("[data-zem]");
     this.btn.addEventListener("click", (e) => { e.stopPropagation(); this.toggle(); });
     this.pan.addEventListener("click", (e) => { e.stopPropagation(); const b = e.target.closest("[data-zew]"); if (b) this.setze(+b.getAttribute("data-zew")); });
     this.pan.addEventListener("input", (e) => { if (e.target === this.sl) this.setze(+this.sl.value); else if (e.target === this.ck) this.setze(this.ck.checked ? null : this.karte()); });

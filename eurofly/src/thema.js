@@ -27,8 +27,8 @@ const FORM = `
 .ef-root ::-webkit-scrollbar{width:10px;height:10px}.ef-root ::-webkit-scrollbar-thumb{background:rgba(166,180,198,.28);border-radius:8px;border:2px solid transparent;background-clip:padding-box}.ef-root ::-webkit-scrollbar-track{background:transparent}
 .ef-seg{border-radius:var(--ef-r2);overflow:hidden;gap:2px}.ef-seg button{border-radius:4px}
 /* Fenster und Flächen: gleiche Fläche, runde Ecken, kein farbiger Balken mehr an der Seite */
-.ef-panel,.ef-gwpan,.ef-zspan,.ef-appan,.ef-scpan,.ef-mmpan,.ef-wipan,.ef-mbox,.ef-fpause>div,.ef-atcpan,.ef-levers,.ef-bericht,.ef-trwrap,.ef-toast,.ef-loadmap{background:rgba(22,30,43,.88)!important;border:1px solid rgba(166,180,198,.14)!important;border-radius:14px!important;box-shadow:0 10px 32px rgba(6,10,18,.34);backdrop-filter:blur(9px)}
-.ef-gwpan,.ef-zspan,.ef-appan,.ef-scpan,.ef-mmpan,.ef-wipan{padding:14px 16px}.ef-gwpan h4,.ef-zspan h4,.ef-appan h4,.ef-scpan h4,.ef-mmpan h4,.ef-wipan h4{font-size:14px;letter-spacing:.01em}
+.ef-panel,.ef-gwpan,.ef-zspan,.ef-appan,.ef-mmpan,.ef-wipan,.ef-mbox,.ef-fpause>div,.ef-atcpan,.ef-levers,.ef-bericht,.ef-trwrap,.ef-toast,.ef-loadmap{background:rgba(22,30,43,.88)!important;border:1px solid rgba(166,180,198,.14)!important;border-radius:14px!important;box-shadow:0 10px 32px rgba(6,10,18,.34);backdrop-filter:blur(9px)}
+.ef-gwpan,.ef-zspan,.ef-appan,.ef-mmpan,.ef-wipan{padding:14px 16px}.ef-gwpan h4,.ef-zspan h4,.ef-appan h4,.ef-mmpan h4,.ef-wipan h4{font-size:14px;letter-spacing:.01em}
 .ef-mmpan canvas{border-radius:var(--ef-r2)}.ef-winow{border-radius:var(--ef-r2);background:rgba(15,21,30,.7)}
 .ef-toast{padding:11px 18px;border-radius:999px!important}
 .ef-gwbtn{border-radius:var(--ef-r)!important;background:rgba(22,30,43,.82)!important;border:1px solid rgba(166,180,198,.16)!important;font-weight:600;min-width:118px;text-align:left}.ef-gwbtn:hover{background:rgba(40,53,73,.92)!important}

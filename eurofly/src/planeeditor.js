@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { t, addTexts, L2, tl, el, esc, clamp, store, KEYS } from "ef/core.js";
 import { Bau } from "ef/planebau.js";
 import { PLANE_DEF, normPlane, loadPlanes, savePlanes, kennwerte, reise, gewicht, startTank, startStrecke, zuladung } from "ef/flugzeug.js";
-import { STD_PLANES } from "ef/standardflugzeuge.js";
+import { STD_PLANES, stdZu } from "ef/standardflugzeuge.js";
 import { gewichtHtml, UEBER_MAX } from "ef/gewichtui.js";
 import { anzahlTriebwerke, masse, fluegelFlaeche } from "ef/planemesh.js";
 import { PrefabTab } from "ef/prefabs.js";   /* fertige Bauteile (v0.44) */
@@ -19,7 +19,7 @@ addTexts({
   peTitle: L2("Flugzeug-Ersteller", "Aircraft creator"), peTest: L2("▶ Testflug", "▶ Test flight"), peMap: L2("Map-Editor", "Map editor"), peMenu: L2("Hauptmenü", "Main menu"),
   peTabM: L2("Modell", "Model"), peTabS: L2("Specs", "Specs"), peTabSn: L2("Sound", "Sound"), pePlanes: L2("Flugzeuge", "Aircraft"),
   peNew: L2("+ Neues Flugzeug", "+ New aircraft"), peDup: L2("Duplizieren", "Duplicate"), peDel: L2("Löschen", "Delete"), peExp: L2("Exportieren", "Export"), peCopy: L2("Kopieren", "Copy"), peImp: L2("Importieren", "Import"),
-  peReset: L2("Auf Testflugzeug zurücksetzen", "Reset to test aircraft"), peCopied: L2("Flugzeug-Daten in die Zwischenablage kopiert.", "Aircraft data copied to the clipboard."), peImpOk: L2("{n} importiert.", "{n} imported."), peImpBad: L2("Die Datei ist kein Flugzeug aus dem Flugzeug-Ersteller.", "That file isn't an aircraft from the aircraft creator."),
+  peReset: L2("Auf Werkzustand zurücksetzen", "Reset to factory state"), peResetO: L2("Änderungen seit dem Öffnen verwerfen", "Discard changes since opening"), peResetQ: L2("„{n}“ auf den Werkzustand zurücksetzen? Modell, Werte und Sound sind dann wieder so, wie das Flugzeug im Spiel ist. Der Name bleibt.", "Reset “{n}” to its factory state? Model, values and sound will be as the aircraft is in the game. The name stays."), peResetQO: L2("„{n}“ gehört nicht fest zum Spiel. Alle Änderungen verwerfen, seit du den Flugzeug-Ersteller geöffnet hast?", "“{n}” is not part of the game. Discard all changes since you opened the aircraft creator?"), peResetD: L2("{n} ist wieder im Werkzustand.", "{n} is back in its factory state."), peCopied: L2("Flugzeug-Daten in die Zwischenablage kopiert.", "Aircraft data copied to the clipboard."), peImpOk: L2("{n} importiert.", "{n} imported."), peImpBad: L2("Die Datei ist kein Flugzeug aus dem Flugzeug-Ersteller.", "That file isn't an aircraft from the aircraft creator."),
   peDelQ: L2("{n} wirklich löschen?", "Really delete {n}?"), peActive: L2("fliegt im Testflug", "used in test flight"),
   peModelHint: L2("Das Modell gehört zum Flugzeug: Speichern, Exportieren und Kopieren nehmen es mit.", "The model belongs to the aircraft: saving, export and copy include it."),
   peStatus: L2("Maus ziehen: Flugzeug drehen · Rad: Zoom · Werte werden automatisch gespeichert", "Drag: turn aircraft · Wheel: zoom · Values are saved automatically"),
@@ -61,7 +61,7 @@ const GR = [
 export class PlaneEditor {
   constructor(app) {
     this.app = app; this.eng = app.engine; this.world = app.world;
-    this.C = loadPlanes(); this.tab = "modell"; this.open = { 0: true, 1: true, 7: true }; this.yaw = 0.7; this.dist = 60; this.pitch = 0.3;
+    this.C = loadPlanes(); this.stand0 = new WeakMap(); this.C.list.forEach((d) => this.merken0(d)); this.tab = "modell"; this.open = { 0: true, 1: true, 7: true }; this.yaw = 0.7; this.dist = 60; this.pitch = 0.3;
     this.hid = [this.world.terrain.group, this.world.roadGroup, this.world.veg.group, this.world.houseGroup, this.world.objs && this.world.objs.group, this.world.bauten && this.world.bauten.group].filter(Boolean).map((g) => [g, g.visible]); this.hid.forEach((h) => { h[0].visible = false; });
     this.stage = new THREE.Group(); this.eng.scene.add(this.stage);
     const gp = new THREE.Mesh(new THREE.CircleGeometry(160, 64), new THREE.MeshLambertMaterial({ color: 0x4A5254 })); gp.rotation.x = -Math.PI / 2; gp.receiveShadow = true; this.stage.add(gp);
@@ -76,6 +76,8 @@ export class PlaneEditor {
     c.addEventListener("pointerdown", this.onDown); window.addEventListener("pointermove", this.onMove); window.addEventListener("pointerup", this.onUp); c.addEventListener("wheel", this.onWheel, { passive: false }); c.addEventListener("contextmenu", this.onCtx);
   }
   get d() { return this.C.list[this.C.cur]; }
+  /* Stand beim Öffnen, Anlegen oder Importieren: dahin geht „Zurücksetzen“ bei Flugzeugen, die nicht zum Spiel gehören (v0.56) */
+  merken0(d) { if (!stdZu(d.std)) this.stand0.set(d, JSON.stringify(d)); }
   speichern() { clearTimeout(this.saveT); this.saveT = setTimeout(() => savePlanes(this.C), 300); }
   modellGeaendert(leise) { clearTimeout(this.saveT); this.saveT = setTimeout(() => savePlanes(this.C), 400); this.statsHtml(); if (!leise) this.liste(); }
   status() { const s = this.root && this.root.querySelector("#ef-cestat"); if (s) s.textContent = this.tab === "modell" ? this.bau.statusText() : t("peStatus"); }
@@ -111,14 +113,14 @@ export class PlaneEditor {
   }
   /* v0.45: gehört das Flugzeug fest zum Spiel (Name eines mitgelieferten)? "" = nur lokal, "std" = im Spiel, "neu" = im Spiel, aber hier geändert */
   herkunft(d) {
-    const sp = STD_PLANES.find((p) => p.def.name === d.name); if (!sp) return ""; const S = this.stdTxt || (this.stdTxt = {}); if (!S[sp.id]) S[sp.id] = JSON.stringify(normPlane(sp.def)); const W = this.herkW || (this.herkW = new WeakMap()); if (d !== this.d && W.has(d)) return W.get(d); const r = JSON.stringify(d) === S[sp.id] ? "std" : "neu"; W.set(d, r); return r;
+    const sp = STD_PLANES.find((p) => p.def.name === d.name); if (!sp) return ""; const S = this.stdTxt || (this.stdTxt = {}); if (!S[sp.id]) S[sp.id] = JSON.stringify(normPlane(sp.def)); const W = this.herkW || (this.herkW = new WeakMap()); if (d !== this.d && W.has(d)) return W.get(d); const r = JSON.stringify(Object.assign({}, d, { std: undefined })) === S[sp.id] ? "std" : "neu"; W.set(d, r); return r;
   }
   liste() {
     const L = this.root.querySelector("#ef-celist"), H = this.C.list.map((d) => this.herkunft(d)), nL = H.filter((h) => !h).length;
     L.innerHTML = "<h4>" + t("pePlanes") + '</h4><button class="ef-cbwide ef-pnur" data-c="nurspiel" aria-pressed="' + this.nurSpiel + '">' + t("peNur") + " <kbd>H</kbd></button>" + '<div class="ef-cecars">' + this.C.list.map((d, i) => (this.nurSpiel && !H[i] ? "" : '<button data-car="' + i + '" class="' + (H[i] ? "ef-pspiel" : "ef-plokal") + '" title="' + t(H[i] === "neu" ? "peHNeu" : H[i] ? "peHStd" : "peHLok") + '" aria-pressed="' + (i === this.C.cur) + '"><i style="background:' + esc(d.color) + '"></i><span>' + esc(d.name || "?") + (H[i] === "neu" ? " *" : "") + "</span></button>")).join("") + "</div>" + '<p class="ef-dim ef-pleg"><b class="ef-pspiel"></b>' + t("peLegS") + ' <b class="ef-plokal"></b>' + t("peLegL") + (H.indexOf("neu") >= 0 ? " · * " + t("peLegN") : "") + "</p>" + (this.nurSpiel && nL ? '<p class="ef-dim">' + t("peWeg").replace("{n}", nL) + "</p>" : "") +
       '<p class="ef-dim">' + esc(this.d.name) + " " + t("peActive") + "</p>" +
       '<div class="ef-btns ef-col"><button data-c="new">' + t("peNew") + '</button><button data-c="dup">' + t("peDup") + '</button><button data-c="del"' + (this.C.list.length < 2 ? " disabled" : "") + ">" + t("peDel") + "</button>" +
-      '<button data-c="exp">' + t("peExp") + '</button><button data-c="copy">' + t("peCopy") + '</button><button data-c="imp">' + t("peImp") + '</button><button data-c="reset">' + t("peReset") + "</button></div>" +
+      '<button data-c="exp">' + t("peExp") + '</button><button data-c="copy">' + t("peCopy") + '</button><button data-c="imp">' + t("peImp") + '</button><button data-c="reset">' + t(this.d.std ? "peReset" : "peResetO") + "</button></div>" +
       '<p class="ef-dim">' + t("peModelHint") + "</p>";
     const n = this.root.querySelector("#ef-cename"); if (n) n.textContent = this.d.name || "";
   }
@@ -175,10 +177,12 @@ export class PlaneEditor {
     if (a === "undo" || a === "redo") { if (this.tab === "modell" || this.tab === "prefabs") { this.bau[a](); if (this.tab === "prefabs") this.panel(); } return; }
     if (a === "nurspiel") { this.nurUmschalten(); return; }
     if (a === "map") { this.app.go("editor"); return; } if (a === "menu") { this.app.menue(); return; }
-    if (a === "new") { const d = normPlane(PLANE_DEF); d.name = (this.app.lang === "en" ? "New aircraft " : "Neues Flugzeug ") + (C.list.length + 1); C.list.push(d); C.cur = C.list.length - 1; }
-    else if (a === "dup") { const d = JSON.parse(JSON.stringify(this.d)); d.name = (d.name || "Flugzeug") + " 2"; C.list.splice(C.cur + 1, 0, d); C.cur++; }
+    if (a === "new") { const d = normPlane(PLANE_DEF); d.name = (this.app.lang === "en" ? "New aircraft " : "Neues Flugzeug ") + (C.list.length + 1); C.list.push(d); C.cur = C.list.length - 1; this.merken0(d); }
+    else if (a === "dup") { const d = JSON.parse(JSON.stringify(this.d)); d.name = (d.name || "Flugzeug") + " 2"; C.list.splice(C.cur + 1, 0, d); C.cur++; this.merken0(d); }
     else if (a === "del") { if (C.list.length < 2 || !window.confirm(t("peDelQ").replace("{n}", this.d.name))) return; C.list.splice(C.cur, 1); C.cur = Math.max(0, C.cur - 1); }
-    else if (a === "reset") { const n = this.d.name; C.list[C.cur] = normPlane(STD_PLANES.length ? STD_PLANES[0].def : PLANE_DEF);   /* v0.24: zurück auf das TESTFLUGZEUG */ C.list[C.cur].name = n; }
+    else if (a === "reset") {   /* v0.56: jedes Flugzeug auf seine eigene Fassung im Spiel (vorher immer auf das TESTFLUGZEUG) */
+      const n = this.d.name, sp = stdZu(this.d.std), alt = this.stand0.get(this.d); if (!sp && !alt) return; if (!window.confirm(t(sp ? "peResetQ" : "peResetQO").replace("{n}", n))) return; const d = normPlane(sp ? sp.def : JSON.parse(alt)); if (sp) { d.name = n; d.std = sp.id; } C.list[C.cur] = d; this.merken0(d); if (sp) this.app.toast(t("peResetD").replace("{n}", n));
+    }
     else if (a === "exp") { const blob = new Blob([JSON.stringify(this.d, null, 1)], { type: "application/json" }), u = URL.createObjectURL(blob), ln = document.createElement("a"); ln.href = u; ln.download = "EuroFly_Flugzeug_" + (this.d.name || "Flugzeug").replace(/[^\wäöüÄÖÜß-]+/g, "_") + ".json"; ln.click(); setTimeout(() => URL.revokeObjectURL(u), 1000); return; }
     else if (a === "copy") { const txt = JSON.stringify(this.d); (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => this.app.toast(t("peCopied")), () => window.prompt("JSON", txt)); return; }
     else if (a === "imp") { this.root.querySelector("#ef-cefile").click(); return; }
@@ -190,7 +194,7 @@ export class PlaneEditor {
     f.text().then((txt) => {
       let o = null; try { o = JSON.parse(txt); } catch (err) { }
       if (!o || !o.mdl || !o.mdl.body || o.thrust == null) { this.app.toast(t("peImpBad")); return; }
-      const d = normPlane(o); this.C.list.push(d); this.C.cur = this.C.list.length - 1; savePlanes(this.C); this.app.toast(t("peImpOk").replace("{n}", d.name || "?"));
+      const d = normPlane(o); if (!stdZu(d.std)) { const sp = STD_PLANES.find((q) => q.def.name === d.name); d.std = sp ? sp.id : undefined; } this.C.list.push(d); this.C.cur = this.C.list.length - 1; this.merken0(d); savePlanes(this.C); this.app.toast(t("peImpOk").replace("{n}", d.name || "?"));
       this.bau.reset(); this.liste(); this.panel();
     });
     e.target.value = "";

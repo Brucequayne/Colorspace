@@ -21,6 +21,7 @@ addTexts({
   atArr: L2("Angekommen auf Parkplatz {n}.", "Arrived at parking stand {n}."),
   atToastClear: L2("Landeerlaubnis: Piste {r}, Anflug aus {s}", "Cleared to land: runway {r}, approach from the {s}"),
   atToastTaxi: L2("Rollen Sie zu Parkplatz {n}", "Taxi to parking stand {n}"), atToastArr: L2("Angekommen auf Parkplatz {n}", "Arrived at parking stand {n}"),
+  atPapi: L2("PAPI: {x}", "PAPI: {x}"), atPapi0: L2("viel zu niedrig", "much too low"), atPapi1: L2("etwas zu niedrig", "slightly too low"), atPapi2: L2("genau richtig", "on the glide path"), atPapi3: L2("etwas zu hoch", "slightly too high"), atPapi4: L2("zu hoch", "too high"),
   atNoClr: L2("Keine Landeerlaubnis. Erst beim Flughafen anfragen.", "No landing clearance. Request it from the airport first."), atNoRwT: L2("Dieser Flughafen hat keine Piste.", "This airport has no runway.")
 });
 
@@ -58,6 +59,7 @@ export class Atc {
       const rn = st.e.name, side = dir8((hdgOf(st.e.u.x, st.e.u.z) + 180) % 360, PR.lang);
       if (st.phase === "clear") {
         s = fmt(t("atClear"), { r: rn, s: side, l: lang(st.rw.len) }) + (st.contact > 0.2 ? "<br>" + fmt(t("atContact"), { s: Math.min(10, Math.floor(st.contact)) }) : "");
+        const pw = this.fl.bl && this.fl.air && this.fl.bl.werte; if (pw) { const n = pw[0] + pw[1] + pw[2] + pw[3]; s += '<div class="ef-papi">' + pw.map((k) => "<i" + (k ? "" : ' class="ef-rot"') + "></i>").join("") + "<span>" + fmt(t("atPapi"), { x: t("atPapi" + n) }) + "</span></div>"; }   /* v0.56 */
         /* v0.28: andere Piste (oder andere Richtung) wählen */
         const alt = []; f.rwys.forEach((rw, ri) => rw.ends.forEach((e, ei) => { if (e !== st.e) alt.push('<button data-a="rw" data-rw="' + ri + "," + ei + '">' + fmt(t("atRwBtn"), { r: e.name, l: lang(rw.len) }) + "</button>"); }));
         altH = alt.length ? "<span>" + t("atOther") + "</span>" + alt.join("") : "";

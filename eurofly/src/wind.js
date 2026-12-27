@@ -84,7 +84,7 @@ export class WindUI {
     this.fl = fl; this.wind = fl.wind; const r = fl.root;
     this.btn = document.createElement("button"); this.btn.className = "ef-wibtn"; this.btn.title = t("wiTitle"); this.btn.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8h11a3 3 0 1 0-3-3"/><path d="M3 12h16a3 3 0 1 1-3 3"/><path d="M3 16h8"/></svg><em></em>';
     this.pan = document.createElement("div"); this.pan.className = "ef-wipan"; this.pan.hidden = true;
-    r.appendChild(this.btn); r.appendChild(this.pan); verschiebbar(this.pan, "h4", "wind");
+    r.appendChild(this.btn); r.appendChild(this.pan); verschiebbar(this.pan, "h4", "wind", () => this.toggle(false));
     this.btn.addEventListener("click", (e) => { e.stopPropagation(); this.toggle(); });
     this.pan.addEventListener("click", (e) => e.stopPropagation());
     this.anzT = 0; this.bauen(); this.knopf();

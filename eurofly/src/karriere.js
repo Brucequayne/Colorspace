@@ -4,7 +4,7 @@
 // Spielstand KEYS.karriere: { v, name, firma, look, hub (Flughafen-id), stufe, geld, rep, seit, sb (Selbstbeteiligung %), flz: [Flugzeug], akt (id), auftrag, boerse, kero, bei, fin, sum, stat, schaden }
 // Flugzeug: { id, typ, art: "pax" | "fracht", kauf, miete, h (Flugstunden), st, ld, ck: { A, B, C, D } (Stand bei letztem Check), sprit (l), z (Zustand), ort: { w: "halle" | "hub" | "platz" | "lage" | "lager", … }, ver (versichert bis, ms) }
 import { store, KEYS, clamp, L2, tl, hash2, PR } from "ef/core.js";
-import { STD_PLANES } from "ef/standardflugzeuge.js";
+import { STD_PLANES, STD_BASIS } from "ef/standardflugzeuge.js";
 import { normPlane, PAX_KG, KEROSIN, startStrecke } from "ef/flugzeug.js";
 import { masse, anzahlTriebwerke, fluegelFlaeche } from "ef/planemesh.js";
 import { HG, HG_LISTE, HG_MAX, passt } from "ef/hangar.js";
@@ -61,7 +61,7 @@ export function lohn(m, r) { return r < 50 ? { km: 0, plus: 0, ab: m.art === "pa
 const DEF = {};
 /* Grunddaten eines Flugzeugtyps: Definition, Maße, Triebwerke, Preis */
 export function typ(id) {
-  if (DEF[id]) return DEF[id]; const s = STD_PLANES.find((p) => p.id === id) || STD_PLANES[0], m = MARKT.find((q) => q.id === id) || MARKT[0], d = normPlane(s.def), M = masse(d.mdl), n = Math.max(1, anzahlTriebwerke(d.mdl));
+  if (DEF[id]) return DEF[id]; const s = STD_PLANES.find((p) => p.id === id) || STD_BASIS, m = MARKT.find((q) => q.id === id) || MARKT[0], d = normPlane(s.def), M = masse(d.mdl), n = Math.max(1, anzahlTriebwerke(d.mdl));
   return (DEF[id] = { id: id, name: d.name, d: d, preis: m.preis || schaetzPreis(d, n), L: M.L, B: M.span, H: M.H, n: n, S: fluegelFlaeche(d.mdl), sitze: d.seats || 0 });
 }
 /* Definition für den Flug: Passagierversion hat Sitze (kosten Zuladung), Frachtversion keine */
@@ -217,7 +217,7 @@ export function umziehen(world, id) {
 }
 /* v0.49.6: Flugzeuge, die es nur noch im freien Flug gibt, gehen aus der Karriere: voller Kaufpreis zurück, bei Miete die Restzeit. Gibt { n, e } oder null zurück */
 export function aussortieren() {
-  const weg = S.flz.filter((f) => { const p = STD_PLANES.find((q) => q.id === f.typ); return p && p.nurFrei; }); if (!weg.length) return null; let e = 0; const n = typ(weg[0].typ).name; weg.forEach((f) => { e += f.miete ? mietErstattung(f) : f.kauf; if (S.akt === f.id) { S.akt = null; S.auftrag = null; } }); S.flz = S.flz.filter((f) => !weg.includes(f)); buchen("verkauf", e, n); sichern(); return { n: n, e: Math.round(e) };
+  const weg = S.flz.filter((f) => f.typ === "ef-std-9"); if (!weg.length) return null; let e = 0; const n = "TESTFLUGZEUG"; weg.forEach((f) => { e += f.miete ? mietErstattung(f) : f.kauf; if (S.akt === f.id) { S.akt = null; S.auftrag = null; } }); S.flz = S.flz.filter((f) => !weg.includes(f)); buchen("verkauf", e, n); sichern(); return { n: n, e: Math.round(e) };
 }
 /* Hangar größer als erlaubt (Karriere von vor v0.44 oder HUB verlegt): auf die erlaubte Stufe, der Kaufpreis der gestrichenen Stufen kommt zurück. Gibt die Erstattung zurück */
 export function stufePruefen(world) { const m = maxStufe(world); if (S.stufe <= m) return 0; let g = 0; for (let i = m + 1; i <= S.stufe; i++) g += HG[HG_LISTE[i]].preis; S.stufe = m; const a = aktiv(); if (a && a.ort.w === "halle" && !imHangar(a)) a.ort = { w: "hub" }; buchen("hangar", g, tl(HG[HG_LISTE[m]].n)); return g; }
@@ -241,5 +241,5 @@ export function unfall(world, s, total, teil, wo, mit) {
   R.sum = R.pos.reduce((a, q) => a + q[1], 0); R.pos.forEach((q) => { S.sum.schaden = (S.sum.schaden || 0) + q[1]; }); S.geld += R.sum; if (R.sum) S.fin.push({ t: R.t, k: "schaden", e: R.sum, n: R.flz, s: S.geld });
   S.rep = clamp(S.rep - (total || s.tot ? ECO.repTot : ECO.repUnf), 0, 100); R.rep2 = S.rep; S.stat.abst++; S.serie = 0;   /* v0.49.91: die Zählung für größere Mietflugzeuge beginnt neu */
   if (f) { if (f.miete) { S.flz = S.flz.filter((q) => q !== f); S.akt = null; const n = S.flz.find((q) => amHub(q)); if (n) stellen(n); } else if (total) { S.sb = Math.min(ECO.sbMax, S.sb + 1); if (R.vers) { const v = f.ver, n = neuesFlugzeug(f.typ, f.art); n.id = f.id; n.ver = v; S.flz[S.flz.indexOf(f)] = n; stellen(n); R.neu = true; } else { S.flz = S.flz.filter((q) => q !== f); S.akt = null; const n = S.flz.find((q) => amHub(q)); if (n) stellen(n); } } else { const z = f.z; z.fed = Math.max(z.fed, 5); z.reif = Math.max(z.reif, 5); delete f.lage; stellen(f); } }
-  S.auftrag = null; S.schaden = R; sichern(); return R;
+  if (f) delete f.ab; S.auftrag = null; S.schaden = R; sichern(); return R;
 }

@@ -5,7 +5,7 @@ import { laden } from "ef/ladebild.js"; import { flugzeugBild } from "ef/flugbil
 import * as THREE from "three";
 import { t, addTexts, L2, tl, fmt, clamp, el, esc, DEG, PR } from "ef/core.js";
 import { airportAt } from "ef/airport.js";
-import { HG, HG_LISTE, halleVon, welt, plaetze, schild } from "ef/hangar.js";
+import { HG, HG_LISTE, halleVon, welt, plaetze, passt } from "ef/hangar.js";
 import { Laptop } from "ef/laptop.js";
 import * as K from "ef/karriere.js";
 import { MP } from "ef/multiplayer.js";
@@ -47,20 +47,19 @@ export function karriereStart(app, o) {
   { const m = K.mietFlz(); if (m && !K.mietRest(m) && !(S.auftrag && S.akt === m.id)) { const n = K.typ(m.typ).name; const e = K.mietEnde(m); if (e != null) app.toast(fmt(t("kfMAus"), { n: n }) + " " + (e > 0 ? "+" : "") + K.euro(e), 9000); } }   /* v0.45: Mietzeit in der Zwischenzeit abgelaufen */
   let f = K.aktiv(); if (!f) { const n = S.flz.find((q) => K.amHub(q)); if (n) { K.stellen(n); f = n; } }
   if (f) f.sprit = Math.min(f.sprit, K.typ(f.typ).d.tank); if (f && f.ort.w === "lager") K.stellen(f); if (f && f.ort.w === "halle" && !K.imHangar(f)) f.ort = { w: "hub" }; if (f && f.ort.w === "lage" && f.ort.map !== W.name) f.ort = { w: "hub" };
-  const gast = MP.gast, leer = !f || (!!gast && f.ort.w !== "lage");   /* v0.52: zu Besuch beim Host ist das Flugzeug nur da, wenn es dorthin geholt wurde */
+  const leer = !f;
   const d = f ? K.flugDef(f) : JSON.parse(JSON.stringify(K.typ(K.MARKT[0].id).d)), m = S.auftrag; if (f && m && m.st >= 1) { if (m.art === "pax") { d.pax = m.st >= 2 ? m.n : 0; d.cargo = m.st >= 2 ? m.bei || 0 : 0; } else d.cargo = m.st >= 2 ? m.t * 1000 : 0; if (m.st === 1) m.st = 0; if (m.st === 3) m.st = 2; }
   app.go("flight", { karriere: true, start: o || {}, leer: leer, planeDef: d, zustand: f ? { get: () => f.z, set: (z) => { f.z = Object.assign(z, { nam: f.z.nam }); } } : null }); return true;
 }
 
 export class KarriereFlug {
   constructor(fl, opts) {
-    this.fl = fl; this.W = fl.world; this.S = K.karriere(); this.mit = MP.mf.mit; this.f = this.mit ? null : K.aktiv();   /* v0.53: mit = Flug als Co-Pilot, dann gehört das Flugzeug nicht zu dieser Karriere */ this.o = opts.start || {}; this.eigen = K.halleAn(this.W, this.S.hub); const w = MP.gast; this.halle = (w && K.halleAn(this.W, w.hub)) || this.eigen; this.hub = w ? w.hub : this.S.hub;   /* v0.52: halle = wo man sich aufhält (Gast: Hangar des Hosts), eigen = eigener Hangar */ this.stress = 0; this.ung = 0; this.saveT = 0; this.uiT = 0; this.flog = false; this.ladeP = null;
-    this.W.objs.halleGroesse(this.eigen, HG_LISTE[this.S.stufe]); this.eigen.e._offen = true; schild(this.eigen.e, this.eigen.root, this.S.firma); if (w) { this.halle.e._offen = true; this.wirtHalle(); } MP.anKF(this); if (this.f) this.f.z.nam = fl.z.namen;
+    this.fl = fl; this.W = fl.world; this.S = K.karriere(); this.mit = MP.mf.mit; this.f = this.mit ? null : K.aktiv();   /* v0.53: mit = Flug als Co-Pilot, dann gehört das Flugzeug nicht zu dieser Karriere */ this.o = opts.start || {}; this.halle = K.halleAn(this.W, this.S.hub); this.hub = this.S.hub; this.stress = 0; this.ung = 0; this.saveT = 0; this.uiT = 0; this.flog = false; this.ladeP = null;
+    MP.anKF(this);   /* Größe, Schild und Zugang der Hangars: multiplayer.js, hallen() */ if (this.f) this.f.z.nam = fl.z.namen;
     this.onHide = () => { if (document.visibilityState === "hidden") this.merken(); }; document.addEventListener("visibilitychange", this.onHide); this.onZu = () => this.merken(); window.addEventListener("pagehide", this.onZu);
   }
   /* laufender Auftrag dieses Flugs: der eigene, als Co-Pilot der des Halters (nur zum Anzeigen und Bewerten) */
   get auftrag() { return this.mit ? this.mit.auf : this.S.auftrag; }
-  wirtHalle() { const w = MP.gast; if (!w) return;   /* v0.52.1: auch wenn beide denselben HUB haben, gilt Größe und Schild des Hosts */ this.W.objs.halleGroesse(this.halle, HG_LISTE[w.stufe]); schild(this.halle.e, this.halle.root, w.firma); }
   /* Multiplayer: Reiter bzw. Auftragsliste neu zeichnen, wenn sie gerade offen sind. Beim Tippen des Codes nicht */
   mpLap() { return this.tb || (this.fl.fuss && this.fl.fuss.lap) || null; }
   mpNeu() { const L = this.mpLap(); this.leisteTxt(); if (!L || L.tab !== "mp" || !L.root.isConnected) return; const a = document.activeElement; if (a && a.matches("[data-mpc]") && MP.phase === "aus" && L.root.contains(a)) return; if (L.root.querySelector(".ef-ja")) return; L.zeichnen(); }
@@ -75,7 +74,7 @@ export class KarriereFlug {
     const stand = (P) => { const s = cg[2] - z0 + 4; return { x: P.end.x - P.u.x * s, z: P.end.z - P.u.z * s, hdg: Math.atan2(-P.u.x, -P.u.z) }; }, mitte = () => { const h = halleVon(e), q = welt(e, 0, -h.D / 2 - ((z0 + z1) / 2 - cg[2])); return { x: q.x, z: q.z, hdg: a }; };
     if (o.w === "lage" && o.soll != null) { const F = K.info(this.W, o.ap), P = typeof o.soll === "number" && F && F.park[o.soll]; if (o.soll === "halle") return mitte(); if (P) return stand(P); const q = welt(e, 0, cg[2] - z0 + 6); return { x: q.x, z: q.z, hdg: a }; }   /* v0.52: Gast holt sein Flugzeug zum Host */
     if (o.w === "lage") return { x: o.p[0], z: o.p[2], hdg: o.hdg };
-    const voll = MP.an && MP.inHalle(e); if (o.w === "halle" && !voll) return mitte(); if (voll) this.vollN = voll.name;   /* v0.52: Steht der Gast noch drin, kommt das eigene Flugzeug auf den Parkplatz */
+    const T = K.typ(f.typ), gross = passt(HG[HG_LISTE[MP.stufeAn(this.S.hub)]], T.B, T.L, T.H), voll = (MP.an && MP.inHalle(e)) || (o.w === "halle" && !gross); if (o.w === "halle" && !voll) return mitte(); if (voll && voll !== true) this.vollN = voll.name;   /* v0.52: Steht der Gast noch drin, kommt das eigene Flugzeug auf den Parkplatz */
     if (f.miete && !voll) { const q = welt(e, 0, cg[2] - z0 + 3); return { x: q.x, z: q.z, hdg: a }; }   /* v0.45: passt das Mietflugzeug nicht hinein, steht es direkt vor dem Tor */
     const F = K.info(this.W, this.S.hub), P = F && F.park.length ? F.park.filter((p) => !MP.an || F.park.length < 2 || MP.frei(p.end.x - p.u.x * M.L / 2, p.end.z - p.u.z * M.L / 2, M.span / 2)).sort((p, q) => Math.hypot(p.end.x - e.x, p.end.z - e.z) - Math.hypot(q.end.x - e.x, q.end.z - e.z))[0] : null;
     if (P) return stand(P);
@@ -88,6 +87,7 @@ export class KarriereFlug {
     if (o && o.w === "lage" && o.luft) { fl.p.set(o.p[0], o.p[1], o.p[2]); fl.q.set(o.q[0], o.q[1], o.q[2], o.q[3]); fl.v.set(o.v[0], o.v[1], o.v[2]); fl.w.set(0, 0, 0); fl.n = o.n; fl.thr = o.thr; fl.flapI = o.flapI; fl.flaps = [0, 0.25, 0.5, 0.75, 1][o.flapI]; fl.gearL = o.gear; fl.gear = o.gear; fl.lk.snap(o.gear); fl.air = true; fl.airT = 10; if (fl.Z) fl.Z.schutzT = 0; fl.camQ.copy(fl.q); fl.hebel(); this.flog = true; this.luftT = 61; fl.pause(true); }
     else if (o && o.w === "lage") { fl.handbrake = true; this.flog = false; }
     else fl.handbrake = true;
+    if (f && f.ab) { if (o.w === "lage") this.bruchSetzen(f.ab); else delete f.ab; }
     if (st.wo) { if (!fl.leer) { fl.motorAus = true; fl.n = 0; } fl.fuss.hin(st.wo[0], st.wo[1], st.wo[2]); fl.fuss.cam.yaw = st.wo[2] + 0.9; return; }   /* v0.53: als Co-Pilot ausgestiegen */
     const auswaerts = f && o.w === "lage"; if (st.rein && f) { fl.motorAus = false; return; }
     if (auswaerts && !st.sitz && !st.halle) return;
@@ -98,15 +98,20 @@ export class KarriereFlug {
   /* Tablet im Flugzeug (Taste I): Aufträge, Kerosin, Flugzeug */
   tablet() { if (this.tb) { this.tb.dispose(); return; } if (this.fl.fuss.lap || this.fl.crashed) return; this.tb = new Laptop(this, { ort: "tablet", zu: () => { this.tb = null; } }); this.fl.blockiert = this.fl.fuss.an; }
   gewechselt() { this.uiT = 0; }
+  /* am selben Ort neu aufstellen (Hangar anders groß oder belegt): am Laptop bleibt man sitzen */
+  neu1() { const Z = this.fl.fuss, o = Z.sitz ? { sitz: true, tab: Z.lap ? Z.lap.tab : "mp" } : Z.an ? { halle: true } : { rein: true }; this.merken(); this.weg = true; this.neuStart(o); }
   neuStart(o) { this.merken(); const app = this.fl.app; laden(app, { nurWeit: 700, titel: this.S.firma, text: t("kfLade"), machen: () => karriereStart(app, o) }); }   /* v0.46: Ladebild nur, wenn es an einen anderen Ort geht */
 
   // ---------- Speichern ----------
   merken(ohneStore) {
     const fl = this.fl, f = this.f; if (this.weg || this.ende) return; if (f && !fl.leer && fl.p) {
-      f.sprit = fl.fuel; fl.z.speichern(true); const F = airportAt(this.W, fl.p.x, fl.p.z), a = new THREE.Vector3(0, 0, 1).applyQuaternion(fl.q), luft = fl.air && fl.airT > 1;
+      f.sprit = fl.fuel; this.bruchMerken(); fl.z.speichern(true); const F = airportAt(this.W, fl.p.x, fl.p.z), a = new THREE.Vector3(0, 0, 1).applyQuaternion(fl.q), luft = fl.air && fl.airT > 1;
       if (f.ort.w === "lage" || luft || fl.v.length() > 0.5 || (this.p0 && this.p0.distanceTo(fl.p) > 1.5)) f.ort = { w: "lage", ap: F ? F.ap.id : null, map: this.W.name, p: fl.p.toArray().map((v) => Math.round(v * 100) / 100), hdg: Math.round(Math.atan2(a.x, a.z) * 1e4) / 1e4, luft: luft, gast: f.ort.gast, q: luft ? fl.q.toArray() : undefined, v: luft ? fl.v.toArray() : undefined, n: fl.n, thr: Math.max(0, fl.thr), flapI: fl.flapI, gear: fl.gearL };
     } if (!ohneStore) K.sichern();
   }
+  /* Abgebrochene Teile (v0.56): Das beschädigte Flugzeug fliegt weiter. Damit Neuladen nichts repariert, stehen sie im Spielstand (f.ab) und fehlen danach wieder */
+  bruchMerken() { const Z = this.fl.Z, L = Z.unfall && !this.fl.crashed ? Z.ev.filter((e) => e.typ === "bruch").map((e) => e.i) : []; if (L.length) this.f.ab = L; else delete this.f.ab; }
+  bruchSetzen(L) { const fl = this.fl, Z = fl.Z, an = fl.sndAn; fl.sndAn = false; L.forEach((i) => { const X = Z.teile[i]; if (X && !X.weg && X.art !== "rumpf") Z.abtrennen(X, "last"); }); fl.sndAn = an; }
   /* Zustand aus dem Spielstand ins laufende Flugzeug (nach Wartung am Laptop) */
   zustandNeu() { MP.mf.zurueck(); const z = this.fl.z, s = this.f.z; z.fed = s.fed; z.reif = s.reif; z.brem = s.brem; z.tw = s.tw.slice(); z.heiss.fill(0); Object.keys(z.tl).forEach((k) => { const q = s.tl && s.tl[k]; if (!q) { z.tl[k].v = 100; z.tl[k].f = null; } }); if (!Object.keys(s.tl || {}).length) this.fl.ul.heil(); z.speichern(true); this.fl.zsPanel(true); }
   /* Werte des laufenden Flugs in den Spielstand (vor Anzeige und Wartung) */
@@ -130,7 +135,7 @@ export class KarriereFlug {
     this.k = el("div", "ef-auftrag"); R.appendChild(this.k); this.kb = el("button", "ef-gwbtn ef-aufbtn", t("kfAuf") + " <kbd>I</kbd>"); R.appendChild(this.kb); this.kb.addEventListener("click", () => this.tablet());
     this.k.addEventListener("click", (e) => { const b = e.target.closest("[data-kf]"); if (b) this.tat(b.getAttribute("data-kf")); }); this.k.addEventListener("input", (e) => { if (e.target.matches("[data-bei]")) { this.bei = +e.target.value; this.beiText(); } });
     this.onGeld = (e) => { const d = el("div", "ef-geldd " + (e.detail.e < 0 ? "ef-schl" : "ef-gut"), (e.detail.e > 0 ? "+" : "") + K.euro(e.detail.e)); this.g.appendChild(d); setTimeout(() => d.remove(), 2600); }; window.addEventListener("ef-geld", this.onGeld); this.konto(1);
-    this.p0 = this.fl.p.clone(); this.leiste = el("div", "ef-mpleiste"); this.leiste.hidden = true; R.appendChild(this.leiste); this.leisteTxt(); if (this.vollN) { const n = this.vollN; this.vollN = null; setTimeout(() => this.fl.app.toast(fmt(t("mpBel"), { n: n }).split(". ")[0] + ".", 6000), 400); }
+    this.p0 = this.fl.p.clone(); this.leiste = el("div", "ef-mpleiste"); this.leiste.hidden = true; R.appendChild(this.leiste); this.leisteTxt(); if (this.vollN) { const n = this.vollN; this.vollN = null; setTimeout(() => this.fl.app.toast(fmt(t("mpBel"), { n: n }), 6000), 400); }
   }
   konto(dt) { const z = this.S.geld; if (Math.abs(z - this.zeig) < 1) this.zeig = z; else this.zeig += (z - this.zeig) * Math.min(1, dt * 5); const s = K.euro(this.zeig); if (s !== this.gTxt) { this.gTxt = s; const b = this.g.querySelector("b"); b.textContent = s; b.classList.toggle("ef-schl", z < 0); } const r = "★ " + K.zahl(this.S.rep, this.S.rep % 1 ? 1 : 0); if (r !== this.rTxt) { this.rTxt = r; this.g.querySelector("i").textContent = r; } }
   name(m) { return (m.art === "pax" ? fmt(t("kfPax"), { n: m.n }) : fmt(t("kfT"), { n: K.zahl(m.t, 1) })) + " · " + tl(K.WAREN[m.art][m.w]); }
@@ -189,9 +194,11 @@ export class KarriereFlug {
 
   // ---------- Absturz ----------
   unfallTick(dt) {
-    const fl = this.fl, Z = fl.Z; if (!this.ende) { if (!(fl.crashed || Z.unfall) || fl.leer) return; this.ende = { t: 0, n: 0, s: null }; if (MP.mf.halter && MP.mf.da) this.mitN = MP.mf.name(); if (this.tb) this.tb.dispose(); } const E = this.ende, s = Z.summe(); E.t += dt; E.n -= dt;
+    /* v0.56: Abgerechnet wird erst, wenn der Flug wirklich vorbei ist: Rumpf zerstört, oder ein beschädigtes Flugzeug steht am Boden. Vorher lief die Uhr ab dem ersten abgebrochenen Teil,
+       und nach 80 s kam der Absturzbericht mitten in der Luft */
+    const fl = this.fl, Z = fl.Z; if (!this.ende) { if (!(fl.crashed || (Z.unfall && Z.halt)) || fl.leer) return; this.ende = { t: 0, n: 0, s: null }; if (MP.mf.halter && MP.mf.da) this.mitN = MP.mf.name(); if (this.tb) this.tb.dispose(); } const E = this.ende, s = Z.summe(); E.t += dt; E.n -= dt;
     if (E.n <= 0) { E.n = 1; const R = Z.rumpf, F = this.flughafen(); if (this.mit) { const u = MP.mf.urteil; this.S.offen = { co: MP.mf.name(), flz: this.fl.d.name, s: u ? u.s : { n: s.n, tot: s.tot, schw: s.schw, leicht: s.leicht }, total: u ? u.total : !!(Z.zerstoert || s.tot > 0 || Z.sb.an || Z.explN), wo: F ? F.ap.name.trim() : "" }; } else this.S.offen = { mit: this.mitN, s: { n: s.n, tot: s.tot, schw: s.schw, leicht: s.leicht }, total: !!(Z.zerstoert || s.tot > 0 || Z.sb.an || Z.explN || Z.wp.sinkt || Z.wp.weg || Z.nass || R.some((X) => X.weg || X.getrennt || X.hp < 0.6) || Z.teile.some((X) => X.weg && X.art !== "bein")), teil: clamp(Z.teile.reduce((a, X) => a + (X.weg ? 1 : 1 - clamp(X.hp, 0, 1)), 0) / Math.max(1, Z.teile.length) * 3, 0, 1), wo: F ? F.ap.name.trim() : "" }; K.sichern(); }
-    const fertig = (Z.halt && (s.drin === 0 || E.t > 40) && E.t > 5) || E.t > 80; if (fertig && E.z == null) E.z = 8; if (E.z != null) { E.z -= dt; const b = fl.root.querySelector("[data-kend]"); if (b) b.textContent = fmt(t("kfEndS"), { s: Math.max(0, Math.ceil(E.z)) }); if (E.z <= 0) this.abrechnen(); }
+    const fertig = (Z.halt && (s.drin === 0 || E.t > 40) && E.t > 5) || (E.t > 80 && (Z.halt || fl.v.length() < 4)) || E.t > 240; if (fertig && E.z == null) E.z = 8; if (E.z != null) { E.z -= dt; const b = fl.root.querySelector("[data-kend]"); if (b) b.textContent = fmt(t("kfEndS"), { s: Math.max(0, Math.ceil(E.z)) }); if (E.z <= 0) this.abrechnen(); }
   }
   abrechnen() { if (this.weg) return; this.weg = true; if (this.mit) { const u = MP.mf.urteil, o = this.S.offen; if (u && o) { o.s = u.s; o.total = u.total; } MP.mf.schluss(); } const app = this.fl.app; setTimeout(() => karriereStart(app, { sitz: true, tab: "bericht" }), 0); }
 

@@ -19,7 +19,7 @@ export class ZuFuss {
   constructor(fl, opts) {
     this.fl = fl; this.world = fl.world; this.eng = fl.eng; this.an = false; this.pl = null; this.act = null; this.sitz = null; this.look = opts && opts.look || null;
     this.cam = { yaw: 0, pitch: 0.3, dist: 5.2, ist: 5.2, snap: true, at: new THREE.Vector3() }; this.licht = new HallenLicht(this.eng); this.gest = 0; this.lockAt = 0; this.lockLost = 0; this.warLock = false;
-    this.world.objs.hl.forEach((o) => { const e = o.e; e._offen = fl.karriere ? o === fl.karriere.halle || o === fl.karriere.eigen : true; if (!fl.karriere && e._torZ == null) { e._torZ = 0; e._tor = 0; } });
+    this.world.objs.hl.forEach((o) => { const e = o.e; if (!fl.karriere) e._offen = true; if (!fl.karriere && e._torZ == null) { e._torZ = 0; e._tor = 0; } });
     this.pr = el("div", "ef-fprompt"); this.pr.hidden = true; fl.root.appendChild(this.pr);
     this.bl = el("button", "ef-raus", '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3H6v18h7M10 12h10M16.5 8.5 20 12l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span></span><kbd>' + t("zfEnter") + "</kbd>"); this.bl.type = "button"; this.bl.hidden = true; this.blT = 0; this.willT = 0; fl.root.appendChild(this.bl); this.bl.addEventListener("click", () => { this.bl.blur(); this.rausWollen(); });
     const c = this.cv = this.eng.renderer.domElement;
@@ -60,7 +60,7 @@ export class ZuFuss {
     this.hin(q.x, q.z, Math.atan2(f.x, f.z) + Math.PI / 2); this.cam.yaw = Math.atan2(f.x, f.z) + 2.6;
   }
   /* zu Fuß an die Stelle x, z stellen (Blick face) */
-  hin(x, z, face) { const F = this.fl; if (!this.pl) this.pl = new Player(this.world, this.look); this.pl.m.group.visible = true; this.pl.place(x, z, face); this.an = true; this.sitz = null; this.cam.yaw = face + Math.PI; this.cam.snap = true; F.root.classList.add("ef-fuss"); this.anzeigen(""); if (F.karriere) F.karriere.gewechselt(); }
+  hin(x, z, face) { const F = this.fl; if (!this.pl) this.pl = new Player(this.world, this.look); this.pl.m.group.visible = true; this.pl.place(x, z, face); this.an = true; this.sitz = null; this.cam.yaw = face + Math.PI; this.cam.snap = true; F.root.classList.add("ef-fuss"); if (F.mm && F.mm.auf) F.mm.toggle(false); this.anzeigen(""); if (F.karriere) F.karriere.gewechselt(); }
   rein() {
     const F = this.fl; if (!this.an || F.leer) return; this.an = false; this.sitz = null; if (this.pl) { this.pl.dispose(); this.pl = null; } F.motorAus = false; F.root.classList.remove("ef-fuss"); this.anzeigen(""); if (document.pointerLockElement === this.cv) { this.selbst = true; document.exitPointerLock(); } F.look.yaw = 0; F.look.pitch = 0; if (F.karriere) F.karriere.gewechselt();
   }
@@ -96,6 +96,7 @@ export class ZuFuss {
     if (this.lap) { if (c === "Escape" || (c === "KeyE" && !e.repeat)) { if (this.lap.zurueck && this.lap.zurueck()) return true; this.auf(); return true; } return true; }
     if (c === "Escape") { if (performance.now() - this.lockLost < 300) return true; F.pause(!F.menuAuf); return true; }
     if (F.menuAuf) return false; if (c === "KeyE" && !e.repeat) { this.benutzen(); return true; } if (c === "KeyO" && !e.repeat) { this.fern(); return true; } if (c === "KeyR" && F.crashed && !F.karriere) { F.neuStart(); return true; }
+    if (c === "KeyK" && !e.ctrlKey && !e.metaKey && !this.sitz) { if (!e.repeat) F.mm.toggle(); return true; }   /* v0.56: Karte zu Fuß */
     if (c === "KeyI" && !e.repeat && F.karriere) { F.karriere.tablet(); return true; } if (c === "KeyM") return false; return /^(Space|Arrow\w+|Key[WASDQRFVXBGZTCNHJP]|Shift\w+|Home)$/.test(c);
   }
   anzeigen(txt, tst) { if (this.txt === txt && this.tst === tst) return; this.txt = txt; this.tst = tst; this.pr.hidden = !txt; this.pr.innerHTML = txt ? "<kbd>" + (tst || "E") + "</kbd> " + txt.replace(/[<&]/g, "") : ""; }
@@ -103,7 +104,7 @@ export class ZuFuss {
   update(dt) {
     const F = this.fl, dtw = F.paused ? 0 : Math.min(dt, 0.1); let bew = this.world.objs.bewegt;
     if (this.an) {
-      const I = F.inp, c = this.cam, p = this.pl, busy = F.menuAuf || !!this.lap || F.blockiert; const cv = this.cv, on = document.pointerLockElement === cv, now = performance.now(), want = !busy && !this.sitz;
+      const I = F.inp, c = this.cam, p = this.pl, busy = F.menuAuf || !!this.lap || F.blockiert; const cv = this.cv, on = document.pointerLockElement === cv, now = performance.now(), want = !busy && !this.sitz && !F.mm.auf;   /* v0.56: Karte offen → Maus frei, laufen geht weiter */
       if (!want && on) { this.selbst = true; document.exitPointerLock(); } else if (want && !on && now - this.gest < 4000 && now - this.lockAt > 600 && document.hasFocus()) { this.lockAt = now; try { const r = cv.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) { } }
       let f = 0, s = 0, run = I.k("ShiftLeft", "ShiftRight"), jump = false; const pad = I.poll();
       if (!busy) {
