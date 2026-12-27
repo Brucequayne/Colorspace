@@ -98,7 +98,7 @@ export class Mitflug {
     } else if (this.off) { this.off.p.addScaledVector(fl.v, dt); fl.p.copy(this.off.p); }   /* bis der erste Zustand des neuen Steuernden da ist: geradeaus weiter */
     fl.simT += dt; const still = now - (this.lastZ || now); if (still > TOT * 1000 && this.da) { if (this.halter) this.ausfall(); else if (now - this.hinT > 4000) { this.hinT = now; this.sag("mfStockt", 3500); } }
     /* wer mitfliegt und trotzdem lenkt, bekommt den Hinweis */
-    const I = fl.inp; if (!fl.fuss.an && !fl.menuAuf && !fl.zs && I.k("KeyW", "KeyS", "KeyA", "KeyD", "KeyQ", "KeyE", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "ShiftLeft", "KeyX", "Space")) this.hinweis();
+    const I = fl.inp; if (!fl.fuss.an && !fl.menuAuf && !fl.zs && I.k("KeyW", "KeyS", "KeyA", "KeyD", "KeyQ", "KeyE", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "ShiftLeft", "KeyC", "Space")) this.hinweis();
     fl.apT = (fl.apT || 0) + dt; if (fl.apT > 0.4) { fl.apT = 0; fl.apPanel(false); }
   }
   hinweis() { const now = performance.now(); if (now - this.hinT < 5000) return; this.hinT = now; this.sag(this.halter ? "mfNurH" : "mfNurP"); }

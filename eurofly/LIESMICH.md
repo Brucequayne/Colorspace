@@ -695,3 +695,6 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **Ursache**: `loadStandard` sprang bei jedem Downloadfehler still auf `world.testflaeche()` um, und `main.js` speicherte sie mit der Kennung der Hauptkarte. `savedIsCurrent` hielt sie danach für aktuell, das Gerät holte die Map nie wieder.
 - **`sceneio.js`**: `holeDatei` (bis zu 4 Versuche, 30 s ohne Daten = Abbruch, gzip wird am Inhalt erkannt). `loadStandard` gibt bei Fehler `false` zurück und lässt die Welt in Ruhe, Grund in `status.grund`. Gespeicherte „Testfläche 24 km“ ohne `ed` gilt nicht mehr als Hauptkarte. Die Adresse der Map hängt am Stand (`STD_NAME`), nicht am Update: **Bei jeder neuen Map `STD_NAME` ändern**.
 - **`ladebild.js`**: `holt()` = Fortschritt in MB, `fehler()` = Meldung mit „Nochmal versuchen“.
+
+## v0.59.1 · Tasten X und C getauscht
+- `flight.js`, `mitflug.js`, `tasten.js`: `KeyC` = weniger Schub / Umkehrschub, `KeyX` = Kamera Cockpit / außen.

@@ -318,9 +318,9 @@ export class Flight {
     let pT = (k("KeyS", "ArrowDown") ? 1 : 0) - (k("KeyW", "ArrowUp") ? 1 : 0), rT = (k("KeyD", "ArrowRight") ? 1 : 0) - (k("KeyA", "ArrowLeft") ? 1 : 0), yT = (k("KeyE") ? 1 : 0) - (k("KeyQ") ? 1 : 0);
     this.pIn = ease(this.pIn, pT, pT ? 2.2 : 4); this.rIn = ease(this.rIn, rT, rT ? 3 : 5); this.yIn = ease(this.yIn, yT, yT ? 2.5 : 4);
     let pi = this.pIn, ri = this.rIn, yi = this.yIn, br = (k("Space") || this.handbrake) ? 1 : 0;   /* Handbremse (Strg+Leertaste, v0.27.2) hält die Radbremsen an */
-    if (!k("ShiftLeft", "ShiftRight", "NumpadAdd", "PageUp", "KeyX", "NumpadSubtract", "PageDown") && !(pad && ((pad.buttons[7] && pad.buttons[7].value > 0.05) || (pad.buttons[6] && pad.buttons[6].value > 0.05)))) this.idleHold = false;
+    if (!k("ShiftLeft", "ShiftRight", "NumpadAdd", "PageUp", "KeyC", "NumpadSubtract", "PageDown") && !(pad && ((pad.buttons[7] && pad.buttons[7].value > 0.05) || (pad.buttons[6] && pad.buttons[6].value > 0.05)))) this.idleHold = false;
     if (k("ShiftLeft", "ShiftRight", "NumpadAdd", "PageUp")) this.schub(dt * 0.45);
-    if (k("KeyX", "NumpadSubtract", "PageDown")) this.schub(-dt * 0.45);
+    if (k("KeyC", "NumpadSubtract", "PageDown")) this.schub(-dt * 0.45);
     if (pad) {
       const dz = (a) => (Math.abs(a) < 0.1 ? 0 : (a - Math.sign(a) * 0.1) / 0.9), b = (i) => !!(pad.buttons[i] && pad.buttons[i].pressed), was = this.padPrev || {};
       const ax = dz(pad.axes[0] || 0), ay = dz(pad.axes[1] || 0), rx = dz(pad.axes[2] || 0);
@@ -333,7 +333,7 @@ export class Flight {
     }
     const AP = this.ap; let ctl = { pitch: pi, roll: ri, yaw: yi, brake: br };
     if (AP && AP.on) {
-      if (pT || rT || yT || k("ShiftLeft", "ShiftRight", "NumpadAdd", "PageUp", "KeyX", "NumpadSubtract", "PageDown") || (pad && (Math.abs(pad.axes[0] || 0) > 0.3 || Math.abs(pad.axes[1] || 0) > 0.3))) { AP.on = false; this.apAktiv = false; this.toast(t("apOffMan")); this.apPanel(true); }
+      if (pT || rT || yT || k("ShiftLeft", "ShiftRight", "NumpadAdd", "PageUp", "KeyC", "NumpadSubtract", "PageDown") || (pad && (Math.abs(pad.axes[0] || 0) > 0.3 || Math.abs(pad.axes[1] || 0) > 0.3))) { AP.on = false; this.apAktiv = false; this.toast(t("apOffMan")); this.apPanel(true); }
       else this.apRegeln(dt, ctl);
     } else this.apAktiv = false;
     this.apT = (this.apT || 0) + dt; if (this.apT > 0.4) { this.apT = 0; this.apPanel(false); }
@@ -417,14 +417,14 @@ export class Flight {
     if (this.karriere && (c === "KeyR" || c === "KeyN")) return true;
     if (c === "KeyR") { this.neuStart(); return true; } if (c === "KeyN" && !e.repeat) { this.andererStart(); return true; }   /* N (v0.37): an anderem Flughafen neu starten */ if (c === "KeyH") { this.atc.zeige(); return true; }
     if (c === "KeyF") { this.klappen(1); return true; } if (c === "KeyV") { this.klappen(-1); return true; }
-    if ((c === "KeyX" || c === "PageDown" || c === "NumpadSubtract") && !e.repeat && this.thr <= 0) this.revOk = true;   /* neu drücken an der Leerlauf-Raste = Umkehrschub */
+    if ((c === "KeyC" || c === "PageDown" || c === "NumpadSubtract") && !e.repeat && this.thr <= 0) this.revOk = true;   /* neu drücken an der Leerlauf-Raste = Umkehrschub */
     if (c === "KeyK" && !e.ctrlKey && !e.metaKey) { if (!e.repeat) this.pfdModus(this.pfdM % 3 + 1, true); return true; }
     if (c === "KeyJ") { this.kameraBezug(); return true; } if (c === "Home") { this.look.yaw = 0; this.look.pitch = 0; this.pan.x = this.pan.y = 0; return true; }
     if (c === "KeyM") { this.sndAn = !this.sndAn; const S = this.app.settings; S.efSnd = this.sndAn; store.set(KEYS.settings, S); if (this.sndAn) this.tonStart(); else this.tonStop(); this.toast(t(this.sndAn ? "fSndOn" : "fSndOff")); return true; }
     if ((c === "Space" && e.ctrlKey) || (c === "KeyP" && !e.ctrlKey && !e.metaKey)) { if (!e.repeat && !MP.mf.befehl("sperr")) { this.handbrake = !this.handbrake; this.toast(t(this.handbrake ? "fHandOn" : "fHandOff")); } return true; }   /* P (v0.29) oder Strg+Leertaste = Parkbremse an/aus */
     if (c === "KeyZ") { this.apSchalten(); return true; }
     if (c === "KeyT") { if (!e.repeat) this.tueren(); return true; }   /* Türen (v0.30) */
-    if (c === "KeyB") { this.luftbremse(); return true; } if (c === "KeyG") { this.fahrwerk(); return true; } if (c === "KeyC") { this.kamera(); return true; }
+    if (c === "KeyB") { this.luftbremse(); return true; } if (c === "KeyG") { this.fahrwerk(); return true; } if (c === "KeyX") { this.kamera(); return true; }
     return /^(Space|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|KeyW|KeyS|KeyA|KeyD|KeyQ|KeyE|KeyX|PageUp|PageDown|NumpadAdd|NumpadSubtract)$/.test(c);
   }
   /* Türen öffnen/schließen (v0.30): Zeit seit „öffnen“ läuft vor (öffnen) oder zurück (schließen), jede Tür rechnet daraus ihre beiden Schritte */
