@@ -681,3 +681,8 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **`bahnlichter.js`** (neu): Randlichter und PAPI in der Marker-Ebene. `platz()` sucht den Platz selbst. Zielpunkt = Anflug-Tore aus `atc.js` (401 m hinter der Schwelle). Farbe nach der Lage des Flugzeugs, nicht der Kamera.
 - **Fenster**: `verschiebbar(P, kopf, key, zu)` setzt das × selbst. Schaden steht in `.ef-zspan` (`Z.schadenHtml()`), `.ef-scpan` gibt es nicht mehr.
 - **Flugzeuge**: `d.std` = Kennung der mitgelieferten Fassung (für „Zurücksetzen“), `stdZu(id)`, Rückfall `STD_BASIS`. TESTFLUGZEUG ist gelöscht.
+
+## v0.57 · Noahs überarbeitete Flugzeuge
+- **`standardflugzeuge.js`**: S-50, B-450, Buffalo, R-50 und HL-8 sind jetzt Noahs Exporte (Kennung …-2, die alte in `alt`), Zahlen auf 4 Stellen gerundet. Nur die E-90 kommt noch aus `bauplaene.js`.
+- **Sound**: In den JSON von Buffalo und HL-8 fehlte der Klang, der in den mitgeschickten WAV steckt. Angenähert: Buffalo = B-450 mit `vol` 1.35, HL-8 = R-50 mit `cut` 5000, `cutMax` 18000. Kommt ein neuer Export mit `snd`, den nehmen.
+- **`flight.js` `augeAuto()`**: Cockpit-Blick ohne `mdl.auge` liegt nie unter der Dachlinie.

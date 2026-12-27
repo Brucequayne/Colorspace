@@ -846,12 +846,17 @@ export class Flight {
     o.type = "square"; o.frequency.value = 2600; g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(0.06, t0 + 0.003); g.gain.exponentialRampToValueAtTime(0.0005, t0 + 0.035);
     o.connect(g); g.connect(masterOut(c)); o.start(t0); o.stop(t0 + 0.04);
   }
+  /* Cockpit-Blick ohne eigene Vorgabe (mdl.auge): vorne oben, aber nie unter der Dachlinie, sonst schaut man von innen gegen den Rumpf (v0.57) */
+  augeAuto() {
+    if (!this.augeV) { const b = this.M.body, cg = this.M.cg, m = this.d.mdl.body, z = b.z1 - Math.min(4, (b.z1 - b.z0) * 0.1); let y = b.y1 - 0.9; m.f.forEach((f) => f.v.forEach((i, k) => { const A = m.p[i], B = m.p[f.v[(k + 1) % f.v.length]]; if ((A[2] - z) * (B[2] - z) > 0 || A[2] === B[2]) return; const u = (z - A[2]) / (B[2] - A[2]); if (Math.abs(A[0] + (B[0] - A[0]) * u) < 0.4) y = Math.max(y, A[1] + (B[1] - A[1]) * u + 0.14); })); this.augeV = new THREE.Vector3(0, y - cg[1], z - cg[2]); }
+    return this.augeV.clone();
+  }
   kameraStellen(dt) {
     if (this.zs) { this.zs.kamera(dt); return; }
     if (this.fuss.an) { this.fuss.kamera(dt); return; }
     const cam = this.eng.camera, q = this.q, L = this.look;   /* seit v0.11: der eingestellte Blick bleibt, kein automatisches Zurückdrehen (Pos1 = zurück) */
     if (this.camMode === 1) {   // Cockpit: vorne oben im Rumpf, Blick in Flugrichtung
-      const b = this.M.body, cg = this.M.cg, au = this.d.mdl.auge, off = au ? new THREE.Vector3(au[0] - cg[0], au[1] - cg[1], au[2] - cg[2]) : new THREE.Vector3(0, b.y1 - cg[1] - 0.9, b.z1 - cg[2] - Math.min(4, (b.z1 - b.z0) * 0.1));
+      const b = this.M.body, cg = this.M.cg, au = this.d.mdl.auge, off = au ? new THREE.Vector3(au[0] - cg[0], au[1] - cg[1], au[2] - cg[2]) : this.augeAuto();
       cam.position.copy(off.applyQuaternion(q).add(this.p));
       const lq = new THREE.Quaternion().setFromEuler(new THREE.Euler(-L.pitch, Math.PI + L.yaw, 0, "YXZ"));
       cam.quaternion.copy(q).multiply(lq);
