@@ -686,3 +686,7 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **`standardflugzeuge.js`**: S-50, B-450, Buffalo, R-50 und HL-8 sind jetzt Noahs Exporte (Kennung …-2, die alte in `alt`), Zahlen auf 4 Stellen gerundet. Nur die E-90 kommt noch aus `bauplaene.js`.
 - **Sound**: In den JSON von Buffalo und HL-8 fehlte der Klang, der in den mitgeschickten WAV steckt. Angenähert: Buffalo = B-450 mit `vol` 1.35, HL-8 = R-50 mit `cut` 5000, `cutMax` 18000. Kommt ein neuer Export mit `snd`, den nehmen.
 - **`flight.js` `augeAuto()`**: Cockpit-Blick ohne `mdl.auge` liegt nie unter der Dachlinie.
+
+## v0.58 · Brior E-90 und Bolder B-450
+- **`standardflugzeuge.js`**: E-90 (`ef-std-e90-2`) und B-450 (`ef-std-b450-3`) sind Noahs neue Exporte, die alten Kennungen stehen in `alt`. `bauplaene.js` wird für die Flugzeuge nicht mehr gebraucht.
+- **Sound der E-90**: In der JSON stand `snd: null`, der Klang ist nach der mitgeschickten WAV angenähert. Kommt ein Export mit `snd`, den nehmen.
