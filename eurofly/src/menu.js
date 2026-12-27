@@ -2,7 +2,7 @@
 // Seit v0.46 ist der Hintergrund eine Luftaufnahme der Map: 4 km über dem Boden, abends, die Kamera zieht langsam ihre Runde. Kein Flugzeug mehr.
 import * as THREE from "three";
 import { t, addTexts, L2, el, esc, store, KEYS, PR } from "ef/core.js";
-import { autosave, neueHauptkarte, loadStandard, STD_NAME } from "ef/sceneio.js";
+import { autosave, neueHauptkarte, loadStandard, STD_NAME, status } from "ef/sceneio.js";
 import { VEG_Q } from "ef/vegetation.js";
 import { wolkenWerte } from "ef/wetter.js";
 import { StartWahl } from "ef/startwahl.js";
@@ -54,7 +54,7 @@ export class Menu {
     if (e.target.closest(".ef-mlink")) { e.preventDefault(); location.hash = ""; return; }
     const b = e.target.closest("[data-m]"); if (!b) return; const m = b.getAttribute("data-m");
     if (m === "flight") { if (this.sw && !this.sw.weg) return; this.root.hidden = true; this.sw = new StartWahl(this.app, { flugzeuge: true, fertig: () => this.app.flug(), abbruch: () => { this.root.hidden = false; } }); }   /* v0.37: erst Flughafen und Startbahn wählen */
-    else if (m === "neuekarte") { if (!window.confirm(t("mNeuF").replace("{n}", STD_NAME))) return; b.disabled = true; b.textContent = t("mNeuL"); setTimeout(() => loadStandard(this.app.world, PR.stamp).then(() => { autosave(this.app.world, "start"); if (this.app.mode === this) this.app.menue(); }), 60); }
+    else if (m === "neuekarte") { if (!window.confirm(t("mNeuF").replace("{n}", STD_NAME))) return; b.disabled = true; b.textContent = t("mNeuL"); setTimeout(() => loadStandard(this.app.world, PR.stamp).then((ok) => { if (!ok) { b.disabled = false; b.textContent = "🗺 " + t("mNeuK").replace("{n}", STD_NAME); this.app.toast(t("laFehlT") + ". " + t(status.grund === "gz" ? "laAlt" : "laFehl"), 8000); return; } autosave(this.app.world, "start"); if (this.app.mode === this) this.app.menue(); }), 60); }
     else if (m === "karrweg") { const k = K.karriere(); if (!k || window.confirm(t("mKarrF").replace("{n}", k.firma))) { K.loeschen(); this.app.go("gruenden"); } }
     else if (m === "karrneu") this.app.go("gruenden");
     else if (m === "karr") { const k = K.karriere(); if (!k || !K.halleAn(this.app.world, k.hub)) this.app.go("gruenden"); else { b.disabled = true; karriereLaden(this.app, {}); } }

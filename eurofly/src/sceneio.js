@@ -74,30 +74,40 @@ export function istGespeichert(world, o) { if (!o || !o.teile) return; world.veg
 export const STD_MAP = "efs-main-1", STD_FILE = "MainMap.txt.gz,MainMap_2.txt.gz", STD_NAME = "MAINMAP 0.33";
 const nr = (n) => { const m = /^MAINMAP\s+(\d+)[.,](\d+)/i.exec(n || ""); return m ? +m[1] * 1000 + +m[2] : null; };
 /* kaputt = es liegt eine Map im Speicher, sie lässt sich aber nicht lesen (dann wird sie beim Start nicht überschrieben) */
-export const status = { kaputt: false };
+export const status = { kaputt: false, grund: "" };
 /* laufendes Speichern abwarten, dann die Teile neu lesen */
 export async function nachlesen() { while (laeuft) await laeuft; if (store.raw(KEYS.scene) == null) await store.karteLesen(); }
 export function savedIsCurrent() {
   const s = store.raw(KEYS.scene), K = s ? null : store.karte(); let o = null; status.kaputt = false; try { o = s ? JSON.parse(s) : ausTeilen(K); } catch (e) { console.warn("Map lesen", e); }
-  if (!o) { status.kaputt = !!(s || (K && K.get("basis"))); return null; } if (o.std !== STD_MAP) return null; if (o.stdN && o.stdN !== STD_NAME && !o.ed) return null; return o;
+  if (!o) { status.kaputt = !!(s || (K && K.get("basis"))); return null; } if (o.std !== STD_MAP) return null; if (o.name === "Testfläche 24 km" && !o.ed) return null;   /* v0.59: Rückfall aus einem abgebrochenen Download, siehe loadStandard */
+  if (o.stdN && o.stdN !== STD_NAME && !o.ed) return null; return o;
 }
 /* Gibt es einen neueren Stand der Hauptkarte als den gespeicherten? */
 export function neueHauptkarte(world) { if (world.std !== STD_MAP || world.stdN === STD_NAME) return false; const a = nr(world.name), b = nr(STD_NAME); return a == null ? !!world.stdN : a < b; }
-/* v0.30.3: Maps über 25 MB passen nicht in den GitHub-Upload, darum liegt die Hauptkarte als .gz im Repo. holeText entpackt im Browser (DecompressionStream) */
-export function holeText(url) {
-  const [pfad, q] = url.split("?"), i = pfad.lastIndexOf("/") + 1, L = pfad.slice(i).split(",");
-  return Promise.all(L.map((f) => fetch(pfad.slice(0, i) + f.trim() + (q ? "?" + q : "")).then((r) => {
-    if (!r.ok) throw new Error(r.status);
-    if (!/\.gz$/.test(f.trim())) return r.text();
-    if (typeof DecompressionStream === "undefined") throw new Error("gz");
-    return r.blob().then(entzip);
-  }))).then((a) => a.join(""));
+/* v0.30.3: Maps über 25 MB passen nicht in den GitHub-Upload, darum liegt die Hauptkarte als .gz im Repo. holeText entpackt im Browser (DecompressionStream).
+   v0.59: Bricht der Download ab (die Hauptkarte hat 28 MB), wird jede Datei bis zu viermal geholt. fort(geladen, gesamt) meldet Bytes */
+const STILL = 30000, PAUSE = [1000, 3000, 8000];
+async function holeDatei(url, fort, neu) {
+  const ab = new AbortController(); let uhr = 0; const wach = () => { clearTimeout(uhr); uhr = setTimeout(() => ab.abort(), STILL); }; wach();   /* 30 s ohne neue Daten = hängt */
+  try {
+    const r = await fetch(url, { signal: ab.signal, cache: neu ? "reload" : "default" }); if (!r.ok) throw new Error("HTTP " + r.status); const L = +r.headers.get("content-length") || 0; let B;
+    if (r.body && r.body.getReader) { const R = r.body.getReader(), T = []; let n = 0; for (;;) { const q = await R.read(); if (q.done) break; T.push(q.value); n += q.value.length; wach(); if (fort) fort(n, L); } B = new Blob(T); } else B = await r.blob();
+    clearTimeout(uhr); return await dateiText(B);   /* erkennt gzip am Inhalt: Manche Server und Firmennetze entpacken .gz schon unterwegs */
+  } finally { clearTimeout(uhr); }
 }
-export function loadStandard(world, stamp) {
-  if (!STD_FILE) { world.testflaeche(); world.std = STD_MAP; return Promise.resolve(true); }
-  return holeText("eurofly/maps/" + STD_FILE + (stamp ? "?v=" + stamp : "")).then((t) => {
-    if (!loadText(world, t)) throw new Error("bad"); world.std = STD_MAP; world.stdN = STD_NAME; world.ed = false; return true;
-  }).catch(() => { world.testflaeche(); world.std = STD_MAP; return true; });   /* Rückfall: eingebaute Testfläche */
+export function holeText(url, fort) {
+  const [pfad, q] = url.split("?"), i = pfad.lastIndexOf("/") + 1, L = pfad.slice(i).split(","), S = L.map(() => [0, 0]), alt = typeof DecompressionStream === "undefined";
+  return Promise.all(L.map(async (f, k) => {
+    const u = pfad.slice(0, i) + f.trim() + (q ? "?" + q : ""); if (alt && /\.gz$/.test(f.trim())) throw new Error("gz");
+    for (let v = 0; ; v++) { try { return await holeDatei(u, (n, g) => { S[k] = [n, g]; if (fort) fort(S.reduce((a, x) => a + x[0], 0), S.every((x) => x[1]) ? S.reduce((a, x) => a + x[1], 0) : 0); }, v > 0); } catch (e) { console.warn("Map-Datei", f, "Versuch " + (v + 1), e); if (v >= PAUSE.length) throw e; await new Promise((r) => setTimeout(r, PAUSE[v])); } }
+  })).then((a) => a.join(""));
+}
+/* true = Hauptkarte ist da. false = nicht geladen, die Welt bleibt, wie sie war, Grund in status.grund.
+   Bis v0.58 sprang hier still die eingebaute Testfläche ein und wurde als Hauptkarte gespeichert: Ein einziger abgebrochener Download, und das Gerät hatte die Map nie wieder */
+export function loadStandard(world, stamp, fort) {
+  return holeText("eurofly/maps/" + STD_FILE + "?v=" + STD_NAME.replace(/\W+/g, "_"), fort).then((t) => {   /* nach dem Stand der Map, nicht nach dem Spiel-Update: So bleibt sie im Browser-Cache */
+    if (!loadText(world, t)) throw new Error("Map unlesbar"); world.std = STD_MAP; world.stdN = STD_NAME; world.ed = false; status.grund = ""; return true;
+  }).catch((e) => { console.warn("Hauptkarte nicht geladen", e); status.grund = String((e && e.message) || e); return false; });
 }
 // Map aus dem Repo laden (eurofly/maps/<datei>)
 export function fetchTrack(world, file, stamp) {

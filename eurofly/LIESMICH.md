@@ -690,3 +690,8 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 ## v0.58 · Brior E-90 und Bolder B-450
 - **`standardflugzeuge.js`**: E-90 (`ef-std-e90-2`) und B-450 (`ef-std-b450-3`) sind Noahs neue Exporte, die alten Kennungen stehen in `alt`. `bauplaene.js` wird für die Flugzeuge nicht mehr gebraucht.
 - **Sound der E-90**: In der JSON stand `snd: null`, der Klang ist nach der mitgeschickten WAV angenähert. Kommt ein Export mit `snd`, den nehmen.
+
+## v0.59 · Hauptkarte auf neuen Geräten
+- **Ursache**: `loadStandard` sprang bei jedem Downloadfehler still auf `world.testflaeche()` um, und `main.js` speicherte sie mit der Kennung der Hauptkarte. `savedIsCurrent` hielt sie danach für aktuell, das Gerät holte die Map nie wieder.
+- **`sceneio.js`**: `holeDatei` (bis zu 4 Versuche, 30 s ohne Daten = Abbruch, gzip wird am Inhalt erkannt). `loadStandard` gibt bei Fehler `false` zurück und lässt die Welt in Ruhe, Grund in `status.grund`. Gespeicherte „Testfläche 24 km“ ohne `ed` gilt nicht mehr als Hauptkarte. Die Adresse der Map hängt am Stand (`STD_NAME`), nicht am Update: **Bei jeder neuen Map `STD_NAME` ändern**.
+- **`ladebild.js`**: `holt()` = Fortschritt in MB, `fehler()` = Meldung mit „Nochmal versuchen“.

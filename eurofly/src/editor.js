@@ -468,7 +468,7 @@ export class Editor {
     else if (a === "std" || a === "blank") {
       if (!confirmLite(t("fSure"))) return; this.push();
       const done = () => { this.selNone(); this.rebuildHandles(); this.panel(); autosave(w); };
-      if (a === "std") loadStandard(w, PR.stamp).then((ok) => { if (!ok) w.standard(); done(); });
+      if (a === "std") loadStandard(w, PR.stamp).then((ok) => { if (ok) done(); else { this.undo.pop(); this.app.toast(t("laFehlT"), 6000); } });
       else { const R = rasterFuer(this.s.msize || MAP_STD); w.blank(R.size); this.cam.x = 0; this.cam.z = 0; this.cam.dist = clamp(R.size * 1.1, 6, 30000); done(); }   // Größe seit v0.17.1   // Standardkarte aus eurofly/maps/MainMap.txt (seit v0.24)
     }
   }

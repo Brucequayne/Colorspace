@@ -867,7 +867,10 @@ export function mount(host, lang, stamp) {
   let da = false;
   app.ready = laden(app, { text: t("laStart"), max: 15000, kuer: 7000, machen: async () => {
     let c = savedIsCurrent(); if (!c) { await nachlesen(); if (A !== app) return; c = savedIsCurrent(); }   /* nachlesen: Spiel ohne Neuladen der Seite wieder geöffnet (v0.39) */
-    if (c && world.fromJSON(c)) { istGespeichert(world, c); da = true; } else { await loadStandard(world, PR.stamp); if (A !== app) return; if (!status.kaputt) autosave(world, "start"); }
+    if (c && world.fromJSON(c)) { istGespeichert(world, c); da = true; } else {
+      /* v0.59: Klappt der Download nicht, wird nachgefragt statt mit einer falschen Map weiterzumachen */
+      for (;;) { const ok = await loadStandard(world, PR.stamp, (n, g) => { if (app.lade) app.lade.holt(n, g); }); if (A !== app) return; if (ok) break; if (!app.lade) throw new Error(status.grund); await app.lade.fehler(status.grund); if (A !== app) return; }
+      if (!status.kaputt) autosave(world, "start"); }
     app.go("menu");
   } }).then(() => { if (A === app && !da && status.kaputt) app.toast(PR.lang === "en" ? "The saved map could not be read. The main map was loaded; the saved data stays untouched until you edit." : "Die gespeicherte Map konnte nicht gelesen werden. Die Hauptkarte wurde geladen, der alte Stand bleibt liegen, bis du etwas änderst.", 9000); });
   app.raf = requestAnimationFrame(loop);
