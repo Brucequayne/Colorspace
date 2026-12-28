@@ -705,3 +705,11 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - `karriere.js`: `einsetzen(s)` speichert den Stand und liest ihn über `karriere()` neu ein, damit alte Stände umgestellt werden.
 - Exportieren: Hauptmenü und Reiter „Karriere“ (Laptop, Tablet). Laden nur im Hauptmenü.
 - Nicht enthalten: eigene Flugzeuge aus dem Ersteller, eigene Maps, Einstellungen.
+
+## v0.61 · Ansprüche, empfindliche Ware, Wetterwechsel, faire Aufträge
+
+- **Notlandung** (`zerstoerung.js`, `ernst()`): Steht das Flugzeug nach einer Berührung (`unfall`), kommt der Bericht nur noch, wenn wirklich etwas Ernstes war (Teil ab, Rumpf unter 85 %, Teil unter 50 %, Schwerverletzte, Feuer, Wasser, Fahrwerk nicht draußen). Sonst wird `unfall` zurückgesetzt.
+- **Aufträge** (`karriere.js`, `boerse()`): je Ziel ein Regionalauftrag und je ein Mini-Auftrag für Passagiere und Fracht, auch zu Pisten unter 1.000 m. Gemischte Aufträge gehen über `seltenstes()` an das Ziel mit den wenigsten.
+- **Ansprüche und Ware**: `ANSPRUCH`, `WARE`, `regeln(m)`, `heil(m)` in `karriere.js`; Auftragsfelder `an` und `em`. Fracht zahlt den heilen Anteil, bei 100 % plus `WARE.bonus`.
+- **Reifen und Bremsen**: fester Preis (`ECO.anteil`). Ausnahme ist die Rückgabe eines Mietflugzeugs (`mietAbrechnung`): dort zählt weiter nur die Abnutzung.
+- **Wetter** (`wetterlauf.js`, neu): Wechsel alle 32 bis 55 min, Dauer 4 bis 7 min, gespeichert in `settings.efLauf`. Gebietsweiser Wind: `wind.js`, `region()`, nur mit `W.reg`. Im Multiplayer rechnet der Host.

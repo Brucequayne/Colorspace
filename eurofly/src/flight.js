@@ -29,6 +29,7 @@ import { StyleEditor } from "ef/styleui.js";   /* Style Editor (seit v0.26) */
 import { Wind, WindUI } from "ef/wind.js";   /* Wind (seit v0.28) */
 import { StartWahl, gewaehlterStart } from "ef/startwahl.js";   /* Flughafen und Startbahn wählen (v0.37) */
 import { WetterUI } from "ef/wetter.js";   /* Wetter (v0.37) */
+import { Wetterlauf } from "ef/wetterlauf.js";   /* Wetter ändert sich von selbst (v0.61) */
 import { ZeitUI } from "ef/zeit.js";   /* Tageszeit (v0.40.1) */
 import { Wirbel, ReifenRauch, Kondens } from "ef/effekte.js";   /* Wirbelschleppen, Reifenrauch (seit v0.28) */
 import { Ueberlast } from "ef/ueberlast.js";   /* Schaden durch zu hohes Tempo (v0.39.4) */
@@ -108,7 +109,7 @@ export class Flight {
       this.tipX = xm; this.tipLoc = [new THREE.Vector3(xm - cg[0], ty - cg[1], tz - cg[2]), new THREE.Vector3(-xm - cg[0], ty - cg[1], tz - cg[2])]; this.tipW = [v3(), v3()];
       const nl = P.legs.filter((l) => l.nose), ml = P.legs.filter((l) => !l.nose); this.radstand = nl.length && ml.length ? Math.max(1, nl[0].A[2] - ml.reduce((q, l) => q + l.A[2], 0) / ml.length) : 10;
     }
-    this.buildUI(); this.windUI = new WindUI(this); this.wetter = new WetterUI(this); this.zeit = new ZeitUI(this); this.mm = new Minimap(this); this.atc = new Atc(this); this.bl = new Bahnlichter(this); if (this.opts.karriere) this.karriere = new KarriereFlug(this, this.opts); this.reset();
+    this.buildUI(); this.windUI = new WindUI(this); this.wetter = new WetterUI(this); this.wind.lauf = this.lauf = new Wetterlauf(this); this.zeit = new ZeitUI(this); this.mm = new Minimap(this); this.atc = new Atc(this); this.bl = new Bahnlichter(this); if (this.opts.karriere) this.karriere = new KarriereFlug(this, this.opts); this.reset();
     this.fuss = new ZuFuss(this, { look: this.opts.karriere ? this.karriere.S.look : app.settings.efLook }); if (this.karriere) this.karriere.bereit(); if (this.opts.halle) inHalle(this, this.opts.halle);
     const c = this.eng.renderer.domElement;
     this.onDown = (e) => { if (this.rp && this.rp.down(e)) return; if (this.zs) { this.zs.down(e); return; } if (this.fuss && this.fuss.an) { if (document.pointerLockElement !== e.target) this.look.drag = { x: e.clientX, y: e.clientY, fuss: true }; return; } if (e.button === 2 || e.button === 1) { this.look.drag = { x: e.clientX, y: e.clientY, pan: e.button === 1 }; e.preventDefault(); try { e.target.setPointerCapture(e.pointerId); } catch (er) {} } };
@@ -738,7 +739,7 @@ export class Flight {
     if (!this.paused) this.atc.update(dt); this.bl.update();
     {   /* v0.28: Rauch, Karte, Wind-Fenster, Flugzeugschatten, Overspeed-Klacker */
       const wdt = this.paused ? 0 : Math.min(dt, 0.1), wB = this.windB; this.rauch.update(wdt, (q, o) => o.copy(wB));
-      this.mm.update(dt); this.windUI.update(dt, this.windV, this.fwdFlat); this.wetter.lage(); this.zeit.lage(); this.fs.update(); this.klacker(dt);
+      this.mm.update(dt); this.windUI.update(dt, this.windV, this.fwdFlat); this.lauf.tick(Math.min(dt, 0.1)); this.wetter.lage(); this.zeit.lage(); this.fs.update(); this.klacker(dt);
     }
     this.anzeigen(); this.Z.sb.bild();
     if (this.gwAuf && (this.gwT = (this.gwT || 0) + dt) > 0.5) { this.gwT = 0; this.gwPanel(false); }

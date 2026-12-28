@@ -45,19 +45,21 @@ export class Wind {
     this.t = 0; this.v = new THREE.Vector3(); this.turbV = new THREE.Vector3(); this.boe = 0;
   }
   speichern() { const S = this.app.settings; if (!S) return; S.efWind = Object.assign({}, this.W); store.set(KEYS.settings, S); }
-  setze(o) { Object.assign(this.W, o); this.speichern(); }
+  setze(o) { Object.assign(this.W, o); this.speichern(); if (this.lauf) this.lauf.hand(); }
+  /* v0.61: gebietsweise anderer Wind (bis ±30° und ±35 %), Gebiete einige 10 km groß, sie wandern langsam mit der echten Zeit (für alle Mitspieler gleich). Nur mit W.reg (wetterlauf.js). Gibt { d: Grad, k: Faktor } */
+  region(p) { const a = Date.now() / 24e5, o = this.rg || (this.rg = { d: 0, k: 1 }); if (!this.W.reg) { o.d = 0; o.k = 1; } else { o.d = 30 * clamp(n3(p.x / 8000, 0, p.z / 8000, a), -1, 1); o.k = 1 + 0.35 * clamp(n3(p.z / 9500 + 11, 0, p.x / 9500, a * 0.8 + 3), -1, 1); } return o; }
   tick(dt) { this.t += dt; }
   /* Wind an der Stelle p (Welt), agl = Höhe über Grund. out = Vector3 (m/s). Getrennt: Turbulenz-Anteil in this.turbV (für Optik/Biegung). */
   at(p, agl, out) {
     const W = this.W, o = out || new THREE.Vector3(); this.turbV.set(0, 0, 0);
     if (!W.on) { this.boe = 0; return o.set(0, 0, 0); }
-    const tt = this.t, h = Math.max(0, agl);
+    const tt = this.t, h = Math.max(0, agl), R = this.region(p);
     /* Grundwind mit Höhenprofil: am Boden (unter 10 m) etwas schwächer, bis 1500 m über Grund + prof % */
-    let s = W.spd / 3.6 * (0.55 + 0.45 * sst(0, 45, h)) * (1 + W.prof / 100 * sst(0, 1500, h));
+    let s = W.spd / 3.6 * (0.55 + 0.45 * sst(0, 45, h)) * (1 + W.prof / 100 * sst(0, 1500, h)) * R.k;
     /* Böen: unregelmäßige Stöße (nur positiv), mit Richtungsschwankung */
     const g = Math.max(0, n1(tt * 0.45, 1.3) * 1.25 + 0.15) * sst(0, 25, W.spd + W.gust * 0.5);   /* v0.37: bei schwachem Wind kaum Böen */ this.boe = Math.min(1, g);
     s += W.gust / 3.6 * Math.pow(this.boe, 1.4);
-    let dir = W.dir * DEG + W.gustDir * DEG * sst(0, 30, W.spd) * n1(tt * 0.3, 4.1) * (0.5 + 0.7 * this.boe);
+    let dir = (W.dir + R.d) * DEG + W.gustDir * DEG * sst(0, 30, W.spd) * n1(tt * 0.3, 4.1) * (0.5 + 0.7 * this.boe);
     /* Windscherung unterhalb shearH (weicher Übergang über ±15 % der Höhe, mindestens 25 m) */
     let down = 0;
     if (W.shear || W.shearTurn || W.shearDown) {
@@ -102,15 +104,17 @@ export class WindUI {
     this.werte();
   }
   werte() {
-    const W = this.wind.W, P = this.pan, lang = this.fl.app.lang, nf = (v) => String(+(+v).toFixed(1)).replace(".", lang === "en" ? "." : ",");
+    const W = this.wind.W, P = this.pan, lang = this.fl.app.lang, nf = (v) => String(+(+v).toFixed(v > 5 ? 0 : 1)).replace(".", lang === "en" ? "." : ",");
     SLIDER.forEach((s) => { if (!s) return; const em = P.querySelector('[data-wiv="' + s[0] + '"]'); if (em) em.textContent = nf(W[s[0]]) + " " + s[5] + (s[0] === "dir" ? " (" + compass(W.dir, lang) + ")" : ""); });
     P.classList.toggle("ef-wioff", !W.on);
   }
   /* kleiner Text am Knopf: Richtung/Stärke */
-  knopf() { const W = this.wind.W, em = this.btn.querySelector("em"); em.textContent = W.on && W.spd > 0 ? Math.round(W.dir) + "°/" + Math.round(W.spd) : W.on ? t("wiCalm") : "–"; }
+  knopf() { const W = this.wind.W, em = this.btn.querySelector("em"), R = this.wind.region(this.fl.p || { x: 0, z: 0 }), s = Math.round(W.spd * R.k), x = W.on && s > 0 ? Math.round(W.dir + R.d + 360) % 360 + "°/" + s : W.on ? t("wiCalm") : "–"; if (x !== this.kTxt) { this.kTxt = x; em.textContent = x; } }   /* seit v0.61 der Wind im Gebiet des Flugzeugs */
+  /* Regler nachziehen, ohne das Fenster neu zu bauen */
+  regler() { const W = this.wind.W; this.pan.querySelectorAll('input[type="range"]').forEach((i) => { i.value = W[i.getAttribute("data-wi")]; }); this.werte(); }
   /* jede Bildrunde: Anzeige „am Flugzeug“ (Gegen-/Rückenwind, Seitenwind) */
   update(dt, wv, fwd) {
-    if (this.pan.hidden) return; this.anzT -= dt; if (this.anzT > 0) return; this.anzT = 0.25;
+    if ((this.kT = (this.kT || 0) - dt) <= 0) { this.kT = 1; this.knopf(); } if (this.pan.hidden) return; this.anzT -= dt; if (this.anzT > 0) return; this.anzT = 0.25;
     const lang = this.fl.app.lang, sp = Math.hypot(wv.x, wv.z) * 3.6, from = ((Math.atan2(-wv.x, -wv.z) / DEG) % 360 + 360) % 360;
     const head = -(wv.x * fwd.x + wv.z * fwd.z) * 3.6, cross = (-wv.x * fwd.z + wv.z * fwd.x) * 3.6;   /* rechts vom Flugzeug = (−fz, fx) in three.js (y oben); cross > 0: Wind weht nach rechts → kommt von links */
     const r = Math.round;

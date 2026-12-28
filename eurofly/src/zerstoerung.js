@@ -722,7 +722,9 @@ export class Zerstoerung {
     // Stillstand, Evakuierung, Opfer
     const still = this.sb.an ? !this.sb.wach || this.rumpf.every((X) => X.weg || X.sruhe) : F.v.length() < (this.wp.n ? 0.9 : 0.6) && F.w.length() < 0.15 && (!F.air || F.crashed);
     if (still) this.haltT += dt; else this.haltT = 0;
-    if (!this.halt && this.haltT > 1.5 && (this.unfall || F.crashed)) { this.halt = true; this.evT = 0; }
+    if (!this.halt && this.haltT > 1.5 && (this.unfall || F.crashed)) {
+      if (F.crashed || this.ernst()) { this.halt = true; this.evT = 0; } else { this.unfall = false; this.gPeak = 0; this.rumpf.forEach((X) => { X.gPeak = 0; X.vnMax = 0; }); }   /* v0.61: nur gestreift */
+    }
     if (this.sb.an) this.stand();
     this.opfer(dt);
     if ((this.uiT = (this.uiT || 0) + dt) > 0.25) { this.uiT = 0; this.bericht(); }
@@ -782,6 +784,10 @@ export class Zerstoerung {
     sb.G.forEach((g) => { if (g.e.filter((e) => sb.E[e].art === "r").length >= 6) nR++; });
     this.teile.forEach((X) => { if (X.weg) return; let n = 0, m = 0; sb.E.forEach((e) => { if (e.T !== X || !e.akt) return; n++; if (e.g === H.id) m++; }); if (n && m < n * 0.5) S.add(X); if (X.art === "rumpf") X.getrennt = X.getrennt || (n > 0 && m < n * 0.5); });
     this.dGetrennt = S; this.nRumpf = nR; if (nR >= 3 && !this.zerstoert) this.zerstoert = this.rumpf.some((X) => X.hp < 0.3);
+  }
+  /* v0.61: War das wirklich ein Unfall? Ein Flügel oder Triebwerk, das beim Rollen den Asphalt streift, ist keiner. Ernst ist es, wenn ein Teil ab ist, der Rumpf oder ein Teil stark beschädigt ist, jemand schwer verletzt wurde, es brannte, Wasser im Spiel war oder das Fahrwerk nicht draußen ist */
+  ernst() {
+    const F = this.F, s = this.summe(); return !!(this.zerstoert || this.sb.an || this.feuerJe || this.explN || this.wp.beruehrt || F.gear < 0.98 || s.tot + s.schw > 0 || this.beinWeg.some(Boolean) || this.klemm.some(Boolean) || this.teile.some((X) => X.weg || X.getrennt || X.hp < (X.art === "rumpf" ? 0.85 : 0.5)));
   }
   opfer(dt) {
     if (!this.unfall && !this.F.crashed) return;

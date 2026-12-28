@@ -123,7 +123,7 @@ export class Mitflug {
   /* Der Steuernde weiß Verschleiß und Bewertung, der Halter Auftrag und Ladung */
   zusatz(kf) {
     const fl = kf.fl, m = kf.auftrag, o = { k: "zus" }; if (this.steuer) { const z = fl.z, tl = {}; Object.keys(z.tl).forEach((k) => { const q = z.tl[k]; if (q.v < 99.9 || q.f != null) tl[k] = [rn(q.v, 10), q.f]; }); o.z = { fed: rn(z.fed, 100), reif: rn(z.reif, 100), brem: rn(z.brem, 100), tw: z.tw.map((v) => rn(v, 1e4)), h: z.heiss.map((v) => rn(v, 10)), voll: z.voll ? 1 : 0, tl: tl }; if (m) { o.m = m.gurt ? 1 : 0; o.r = rn(m.rating == null ? 100 : m.rating, 100); o.st = rn(kf.stress, 1e3); } }
-    if (this.halter) { o.auf = m ? { id: m.id, art: m.art, a: m.a, b: m.b, n: m.n, t: m.t, w: m.w, km: m.km, geld: m.geld, st: m.st, bei: m.bei || 0 } : null; o.pax = fl.d.pax || 0; o.cargo = fl.d.cargo || 0; o.lp = kf.ladeP ? { p: rn(kf.ladeP.p, 100), raus: kf.ladeP.raus } : null; } return o;
+    if (this.halter) { o.auf = m ? { id: m.id, art: m.art, a: m.a, b: m.b, n: m.n, t: m.t, w: m.w, an: m.an, em: m.em, km: m.km, geld: m.geld, st: m.st, bei: m.bei || 0 } : null; o.pax = fl.d.pax || 0; o.cargo = fl.d.cargo || 0; o.lp = kf.ladeP ? { p: rn(kf.ladeP.p, 100), raus: kf.ladeP.raus } : null; } return o;
   }
   zusRein(m) {
     const kf = this.MP.kf, fl = kf && kf.fl; if (!fl || this.wrack || !this.da) return;
