@@ -8,6 +8,7 @@ import { wolkenWerte } from "ef/wetter.js";
 import { StartWahl } from "ef/startwahl.js";
 import * as K from "ef/karriere.js";   /* Karriere (v0.43) */
 import { karriereLaden } from "ef/karriereflug.js";
+import * as SP from "ef/spielstand.js";   /* Spielstand als Datei (v0.60) */
 
 addTexts({
   mSub: L2("Pre-Alpha · Flugzeug-Ersteller und Testflug", "Pre-alpha · aircraft creator and test flight"),
@@ -28,6 +29,7 @@ export class Menu {
     this.root = el("div", "ef-menu",
       '<div class="ef-mbox"><h1>EURO FLIGHT<span>SIMULATOR</span></h1><p class="ef-msub">' + t("mSub") + "</p>" +
       (k ? '<div class="ef-mkarr"><button class="ef-mb ef-pri" data-m="karr">' + t("mKarrW") + "<small>" + esc(k.firma) + " · " + K.euro(k.geld) + " · ★ " + K.zahl(k.rep) + '</small></button><button class="ef-mb ef-mklein" data-m="karrweg">' + t("mKarrN") + "</button></div>" : '<button class="ef-mb ef-pri" data-m="karrneu">' + t("mKarr") + "</button>") +
+      '<div class="ef-ssreihe">' + (k ? '<button class="ef-mb" data-m="ssex" title="' + esc(t("ssH")) + '">' + t("ssEx") + "</button>" : "") + '<button class="ef-mb" data-m="ssim">' + t("ssIm") + "</button></div>" +
       '<button class="ef-mb" data-m="flight">' + t("mFly") + "</button>" +
       '<button class="ef-mb" data-m="planes">' + t("mPlanes") + "</button>" +
       '<button class="ef-mb" data-m="editor">' + t("mEditor") + "</button>" +
@@ -56,6 +58,7 @@ export class Menu {
     if (m === "flight") { if (this.sw && !this.sw.weg) return; this.root.hidden = true; this.sw = new StartWahl(this.app, { flugzeuge: true, fertig: () => this.app.flug(), abbruch: () => { this.root.hidden = false; } }); }   /* v0.37: erst Flughafen und Startbahn wählen */
     else if (m === "neuekarte") { if (!window.confirm(t("mNeuF").replace("{n}", STD_NAME))) return; b.disabled = true; b.textContent = t("mNeuL"); setTimeout(() => loadStandard(this.app.world, PR.stamp).then((ok) => { if (!ok) { b.disabled = false; b.textContent = "🗺 " + t("mNeuK").replace("{n}", STD_NAME); this.app.toast(t("laFehlT") + ". " + t(status.grund === "gz" ? "laAlt" : "laFehl"), 8000); return; } autosave(this.app.world, "start"); if (this.app.mode === this) this.app.menue(); }), 60); }
     else if (m === "karrweg") { const k = K.karriere(); if (!k || window.confirm(t("mKarrF").replace("{n}", k.firma))) { K.loeschen(); this.app.go("gruenden"); } }
+    else if (m === "ssex") SP.exportieren(this.app); else if (m === "ssim") SP.laden(this.app, this.app.ui, () => this.app.go("menu"));
     else if (m === "karrneu") this.app.go("gruenden");
     else if (m === "karr") { const k = K.karriere(); if (!k || !K.halleAn(this.app.world, k.hub)) this.app.go("gruenden"); else { b.disabled = true; karriereLaden(this.app, {}); } }
     else if (m === "planes") this.app.go("planes"); else if (m === "editor") this.app.go("editor");

@@ -2,6 +2,7 @@
 // Laptop(karriereflug, { ort: "laptop" | "tablet", zu, tab }). Zeigt nur an und ruft die Regeln in karriere.js auf. Änderungen, bei denen ein anderes Flugzeug
 // oder ein anderer Hangar dastehen muss, bauen den Flug neu auf (KF.neuStart), man sitzt danach wieder am Laptop.
 // TestLaptop: der Laptop im freien Flug (Flugzeug in den Hangar stellen, alles auf 100 %).
+import { exportieren } from "ef/spielstand.js";
 import { t, addTexts, L2, tl, fmt, clamp, el, esc, DEG, PR } from "ef/core.js";
 import { loadPlanes } from "ef/flugzeug.js";
 import { masse } from "ef/planemesh.js";
@@ -137,7 +138,7 @@ export class Laptop {
     const R = this.S.schaden; if (!R) return '<p class="ef-lleer">' + t("beKein") + "</p>"; const je = (k, n) => { const q = R.pos.find((x) => x[0] === k); if (q && R.mit && k === "tot") n /= 2; return q && n ? n + " × " + K.euro(-q[1] / n) : ""; }, N = { tot: [t("beTot"), je("tot", R.tot)], schw: [t("beSchw"), je("schw", R.schw)], leicht: [t("beLeicht"), je("leicht", R.leicht)], sb: [fmt(t("beSb"), { p: R.sb }), ""], kaution: [t("beKaut"), ""], struktur: [t("beStr"), ""], ladung: [t("beLad"), ""] };
     return '<section class="ef-lkarte"><h3>' + fmt(t("beT"), { w: R.wo ? fmt(t("beAn"), { a: esc(R.wo) }) : "" }) + " <small>" + esc(R.flz) + " · " + new Date(R.t).toLocaleString(PR.lang === "en" ? "en" : "de") + "</small></h3><p>" + fmt(t("beOp"), { n: R.n, u: Math.max(0, R.n - R.tot - R.schw - R.leicht), l: R.leicht, s: R.schw, t: R.tot }) + '</p><div class="ef-lbu ef-lbe">' + R.pos.map((q) => "<div><span>" + N[q[0]][0] + (N[q[0]][1] ? " · " + N[q[0]][1] : "") + '</span><b class="ef-schl">' + K.euro(q[1]) + "</b></div>").join("") + (R.schw + R.leicht && !R.pos.some((q) => q[0] === "schw" || q[0] === "leicht") ? "<div><span>" + fmt(t("beVerl"), { n: R.schw + R.leicht }) + '</span><b class="ef-gut">' + t("beVers") + "</b></div>" : "") + "<div><span><b>" + t("beSum") + '</b></span><b class="ef-schl">' + K.euro(R.sum) + "</b></div></div><p>" + fmt(t("beRep"), { a: K.zahl(R.rep, R.rep % 1 ? 1 : 0), b: K.zahl(R.rep2, R.rep2 % 1 ? 1 : 0) }) + "</p>" + (R.mit && R.tot ? "<p>" + fmt(t("mfTeil"), { n: esc(R.mit) }) + "</p>" : "") + (R.co ? "" : R.neu ? '<p class="ef-gut">' + t("beNeu") + "</p>" : R.pos.some((q) => q[0] === "kaution") ? "" : "<p>" + t(R.total ? "beWeg" : "beHeil") + "</p>") + "</section>";
   }
-  kar() { const S = this.S, D = (a, b) => "<div><small>" + a + "</small><b>" + b + "</b></div>"; return '<section class="ef-lkarte"><h3>' + t("kaT") + '</h3><div class="ef-lwerte">' + D("Name", esc(S.name)) + D("Airline", esc(S.firma)) + D(t("kaHub"), esc(K.apName(this.W, S.hub))) + D(t("kaZy"), nf(S.stat.zy)) + D(t("kaSe"), nf(S.serie)) + D(t("kaSeit"), new Date(S.seit).toLocaleDateString(PR.lang === "en" ? "en" : "de")) + "</div><p>" + t("kaResetH") + '</p><div class="ef-lbtn"><button class="ef-dangerl" data-l="reset" data-ja="' + t("kaSicher") + '">' + t("kaReset") + "</button></div></section>"; }
+  kar() { const S = this.S, D = (a, b) => "<div><small>" + a + "</small><b>" + b + "</b></div>"; return '<section class="ef-lkarte"><h3>' + t("kaT") + '</h3><div class="ef-lwerte">' + D("Name", esc(S.name)) + D("Airline", esc(S.firma)) + D(t("kaHub"), esc(K.apName(this.W, S.hub))) + D(t("kaZy"), nf(S.stat.zy)) + D(t("kaSe"), nf(S.serie)) + D(t("kaSeit"), new Date(S.seit).toLocaleDateString(PR.lang === "en" ? "en" : "de")) + "</div></section><section class=\"ef-lkarte\"><h3>" + t("ssT") + "</h3><p>" + t("ssH") + '</p><div class="ef-lbtn"><button class="ef-pri" data-l="ssex">' + t("ssEx") + '</button></div></section><section class="ef-lkarte"><p>' + t("kaResetH") + '</p><div class="ef-lbtn"><button class="ef-dangerl" data-l="reset" data-ja="' + t("kaSicher") + '">' + t("kaReset") + "</button></div></section>"; }
   // ---------- Bedienung ----------
   eingabe(e) { if (e.target.matches("[data-liter]")) { this.liter = +e.target.value; this.literText(); } }
   aendern(e) { const k = e.target.getAttribute && e.target.getAttribute("data-fi"); if (k) { this.fil[k] = e.target.checked; if (k === "hub" && e.target.checked) this.fil.hier = false; if (k === "hier" && e.target.checked) this.fil.hub = false; Laptop.fil = this.tablet ? Laptop.fil : this.fil; this.zeichnen(); } }
@@ -173,6 +174,7 @@ export class Laptop {
       case "mietende": { const q = K.mietFlz(), war = !!q && q === f; if (war) KF.merken(); if (K.mietEnde(q) == null) return; if (war) { KF.weg = true; KF.neuStart(this.tablet ? { halle: true } : { sitz: true, tab: "markt" }); } else this.zeichnen(); return; }
       case "heim": KF.merken(); KF.neuStart({ halle: true }); return;
       case "tanken": { if (!KF.parkt()) return; KF.stand(); K.tanken(f, this.liter); KF.sprit(); this.liter = null; this.zeichnen(); return; }
+      case "ssex": if (!KF.ende && !KF.fl.crashed) KF.merken(); exportieren(KF.fl.app); return;   /* v0.60 */
       case "reset": KF.weg = true; K.loeschen(); KF.fl.app.menue(); return; default:
     }
   }

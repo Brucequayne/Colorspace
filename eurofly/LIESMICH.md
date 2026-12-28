@@ -698,3 +698,10 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 
 ## v0.59.1 · Tasten X und C getauscht
 - `flight.js`, `mitflug.js`, `tasten.js`: `KeyC` = weniger Schub / Umkehrschub, `KeyX` = Kamera Cockpit / außen.
+
+## v0.60 · Karriere-Spielstand exportieren und laden
+
+- `src/spielstand.js` (neu): Datei `EuroFly_Karriere_<Firma>_<Datum>_<Zeit>.json` mit `{ eurofly:"karriere", f, spiel, t, p, s }`. `p` ist eine Prüfsumme über `s` (erkennt Schäden, kein Schutz vor Schummeln). `f` erhöhen, wenn sich das Format unverträglich ändert.
+- `karriere.js`: `einsetzen(s)` speichert den Stand und liest ihn über `karriere()` neu ein, damit alte Stände umgestellt werden.
+- Exportieren: Hauptmenü und Reiter „Karriere“ (Laptop, Tablet). Laden nur im Hauptmenü.
+- Nicht enthalten: eigene Flugzeuge aus dem Ersteller, eigene Maps, Einstellungen.

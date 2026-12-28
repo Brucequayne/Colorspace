@@ -46,6 +46,8 @@ export function karriere() { if (S) return S; const o = store.get(KEYS.karriere,
 } return S; }
 export function sichern() { if (S) store.set(KEYS.karriere, S); }
 export function loeschen() { S = null; store.remove(KEYS.karriere); }
+/* Spielstand aus einer Datei (v0.60, spielstand.js). Klappt das Speichern nicht, bleibt der bisherige */
+export function einsetzen(s) { const alt = S; if (store.set(KEYS.karriere, s) === false) { S = alt; sichern(); return false; } S = null; return !!karriere(); }
 export function gruenden(o) {
   S = { v: 1, name: o.name, firma: o.firma, look: o.look, hub: o.hub, stufe: 0, serie: 0, geld: ECO.start, rep: 50, seit: jetzt(), sb: 1, flz: [], akt: null, auftrag: null, boerse: null, kero: { last: [] }, bei: {}, fin: [], sum: {}, stat: { zy: 0, fluege: 0, pax: 0, t: 0, km: 0, abst: 0 }, schaden: null };
   S.fin.push({ t: jetzt(), k: "start", e: ECO.start, n: "" }); sichern(); return S;
