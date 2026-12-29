@@ -740,3 +740,12 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **Auftrag abbrechen** (`karriere.js` `ausweichen()`, `karriereflug.js` `umleiten()`, `umgeleitet()`): Auftragsfeld `umw`, das alte Ziel steht in `bz`. Kostet `UMWEG` Reputation, keine Vertragsstrafe.
 - **Wetterfilter** (`minimap.js` `wetter()`): Werte aus `wind.js` `karte()`. `region()` liefert jetzt auch `t` (Turbulenz des Gebiets), nur mit wechselndem Wetter.
 - Tasten: Z = Sitz oder freie Kamera, Y = Autopilot (nach Beschriftung, nicht nach Lage).
+
+## v0.64.1 · Sonne und Schatten im Flugzeug, Schilder an den Hebeln
+
+- **`innenlicht.js`** (neu): `InnenLicht` gehört zu `InnenBild` (`B.L`). Zwei Tiefenbilder je Bild: die Sonne (`karte()`, parallel, eng um den sichtbaren Teil) und das Himmelslicht aus der Frontscheibe (`himmel()`, nur im Cockpit). Beide werden im Material ausgewertet (`patch()`), nicht über die Schatten von three.js.
+- Schattenwerfer liegen auf Ebene 5: alles in der Innenraum-Szene ohne Glas, dazu die Außenhaut mit Flügeln (`huelleNetz()`). Der eigene Kopf ist unsichtbar, wirft aber Schatten (`L.zeig`).
+- Weichheit nach Abstand zum Gegenstand (`SONNE_R`), Auflösung und Anzahl der Proben nach Schatten-Stufe in `STUFE`. Schatten „Aus“ = Licht wie in v0.64.
+- **`innenraum.js` `sonne()`**: Farbe und Stärke aus `eng.sun`, dazu Wolken (`style.wetter`), Berge und Häuser (`eng.occluder`) und Halle (`eng.innenK`). `innenbild.js` `sonnig()` mischt Tageslicht und Lampen.
+- **Schilder** (`innenraum.js` `schild()`, `wert()`, `merkeHebel()`): Name beim Drüberfahren, live beim Betätigen. Änderungen des Autopiloten zeigen kein Schild.
+- Der Cockpit-Editor benutzt weiter das gleichmäßige Licht ohne Sonne.

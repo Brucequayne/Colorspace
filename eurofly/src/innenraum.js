@@ -14,6 +14,7 @@ import { MP } from "ef/multiplayer.js";
 import { loadPlanes } from "ef/flugzeug.js";
 import { STD_PLANES } from "ef/standardflugzeuge.js";
 import { info as apInfo, apName } from "ef/karriere.js";
+import { schattenStufe } from "ef/engine.js";
 
 addTexts({
   inBtn: L2("💺 Innenraum", "💺 Interior"), inT: L2("Innenraum", "Interior"), inLC: L2("Licht Cockpit", "Cockpit light"), inLK: L2("Licht Kabine", "Cabin light"), inL0: L2("Aus", "Off"), inL1: L2("An", "On"), inL2: L2("Rot", "Red"),
@@ -22,7 +23,9 @@ addTexts({
   inApAn: L2("Der Autopilot fliegt, solange du unterwegs bist.", "The autopilot flies while you are away."), inApWeg: L2("Autopilot ist aus! Zurück ins Cockpit!", "Autopilot is off! Back to the cockpit!"), inSetzP: L2("Hinsetzen und steuern", "Sit down and fly"), inSetz: L2("Hinsetzen", "Sit down"), inSteh: L2("Aufstehen", "Stand up"),
   inAdjS: L2("Sitz einstellen", "Adjust seat"), inAdjST: L2("W A S D verschiebt den Sitz, Q und E senken und heben ihn. Umschalt geht schneller.", "W A S D moves the seat, Q and E lower and raise it. Shift is faster."), inAdjF: L2("Freie Kamera", "Free camera"), inAdjFT: L2("W A S D fährt, Q und E runter und hoch, Umschalt schneller. Maus ziehen dreht, Mausrad zoomt.", "W A S D moves, Q and E down and up, Shift faster. Drag the mouse to turn, wheel zooms."),
   inFov: L2("Sichtfeld", "Field of view"), inOk: L2("Bestätigen", "Confirm"), inRes: L2("Zurücksetzen", "Reset"), inMit: L2("Fliegt mit dem Flugzeug mit", "Flies along with the aircraft"), inFolg: L2("Blick folgt dem Flugzeug", "Look follows the aircraft"),
-  inC0: L2("Kamera außen", "Outside camera"), inC1: L2("Cockpit", "Cockpit"), inC2: L2("Freie Kamera · Z: hinstellen", "Free camera · Z: place it"), inZ: L2("Z verstellt den Sitz (im Cockpit) oder die freie Kamera. Autopilot: Y", "Z adjusts the seat (in the cockpit) or the free camera. Autopilot: Y"), inHudA: L2("Anzeigen im Bild AN", "On-screen instruments ON"), inHudZ: L2("Anzeigen im Bild AUS", "On-screen instruments OFF")
+  inC0: L2("Kamera außen", "Outside camera"), inC1: L2("Cockpit", "Cockpit"), inC2: L2("Freie Kamera · Z: hinstellen", "Free camera · Z: place it"), inZ: L2("Z verstellt den Sitz (im Cockpit) oder die freie Kamera. Autopilot: Y", "Z adjusts the seat (in the cockpit) or the free camera. Autopilot: Y"), inHudA: L2("Anzeigen im Bild AN", "On-screen instruments ON"), inHudZ: L2("Anzeigen im Bild AUS", "On-screen instruments OFF"),
+  inEschub: L2("Schubhebel", "Thrust lever"), inErev: L2("Umkehrschub", "Reverse thrust"), inEklappen: L2("Klappen", "Flaps"), inEstoer: L2("Störklappen", "Speedbrake"), inEpark: L2("Parkbremse", "Parking brake"), inEfahrwerk: L2("Fahrwerk", "Landing gear"), inEhorn: L2("Steuerhorn", "Yoke"), inEped: L2("Seitenruder-Pedale", "Rudder pedals"),
+  inEap1: L2("Autopilot Tempo", "Autopilot speed"), inEap2: L2("Autopilot Kurs", "Autopilot heading"), inEap4: L2("Autopilot Höhe", "Autopilot altitude"), inEan: L2("an", "on"), inEaus: L2("aus", "off"), inEst: L2("Stufe {n}", "Stage {n}"), inEf0: L2("eingefahren", "up"), inEf1: L2("ausgefahren", "down")
 });
 const EYE = 1.5, GEH = 1.5, REN = 2.9, FOV = 70, FKAM = 60, V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
 
@@ -45,7 +48,7 @@ export class Innenraum {
   /* Figuren im Cockpit: links der Pilot, rechts der Co-Pilot (im Multiplayer der Mitspieler) */
   figNeu() {
     const F = this.F, B = this.bild, K = F.karriere, ich = F.fuss && F.fuss.look || (K ? K.S.look : F.app.settings.efLook), an = MP.mf.an && MP.leute.get(MP.mf.von), L = this.co ? [an ? an.look : PILOT, ich] : [ich, an ? an.look : this.A.klein ? null : PILOT]; this.fg.forEach((f) => { if (f) B.personWeg(f.m); });
-    this.fg = L.map((look, i) => { if (look === null && !(i === (this.co ? 1 : 0))) return null; const s = i ? -1 : 1, m = B.person(look, "cock"), ein = i === (this.co ? 1 : 0); m.legL.rotation.x = m.legR.rotation.x = -1.42; m.kneeL.rotation.x = m.kneeR.rotation.x = 1.12; m.legL.rotation.z = 0.05; m.legR.rotation.z = -0.05; m.body.rotation.x = -0.05; return { m: m, s: s, ich: ein, h: new THREE.Vector3(), aL: V(), aR: V() }; }); this.mfK = MP.mf.an ? MP.mf.von : "";
+    this.fg = L.map((look, i) => { if (look === null && !(i === (this.co ? 1 : 0))) return null; const s = i ? -1 : 1, m = B.person(look, "cock"), ein = i === (this.co ? 1 : 0); m.legL.rotation.x = m.legR.rotation.x = -1.42; m.kneeL.rotation.x = m.kneeR.rotation.x = 1.12; m.legL.rotation.z = 0.05; m.legR.rotation.z = -0.05; m.body.rotation.x = -0.05; return { m: m, s: s, ich: ein, h: new THREE.Vector3(), aL: V(), aR: V() }; }); this.mfK = MP.mf.an ? MP.mf.von : ""; B.L.zeig = this.fg.filter((f) => f && f.ich).map((f) => f.m.head);   /* der eigene Kopf ist unsichtbar, wirft aber Schatten */
   }
   get steht() { return this.ort !== "sitz"; }
   /* Kamera gerade im Flugzeug? */
@@ -128,16 +131,16 @@ export class Innenraum {
     if (c === "KeyK" && F.camMode === 1) { if (!e.repeat) { this.hudAn(!this.hud); F.toast(t(this.hud ? "inHudA" : "inHudZ")); } return true; } return null;
   }
   hudAn(v) { const S = this.F.app.settings; this.hud = v; S.efEgoHud = v; store.set(KEYS.settings, S); this.F.root.classList.toggle("ef-egohud", v && !this.steht); this.panel(); }
-  strahl(e) { const c = this.F.eng.renderer.domElement.getBoundingClientRect(), R = this.rc || (this.rc = new THREE.Raycaster()), m = this.tmp.m || (this.tmp.m = new THREE.Vector2()); m.set((e.clientX - c.left) / c.width * 2 - 1, -(e.clientY - c.top) / c.height * 2 + 1); this.bild.cam.updateMatrixWorld(); R.setFromCamera(m, this.bild.cam); R.far = 2.2; const h = R.intersectObjects(this.bild.cock.tat, false)[0]; return h ? h.object.userData.was : null; }
+  strahl(e) { const c = this.F.eng.renderer.domElement.getBoundingClientRect(), R = this.rc || (this.rc = new THREE.Raycaster()), m = this.tmp.m || (this.tmp.m = new THREE.Vector2()); m.set((e.clientX - c.left) / c.width * 2 - 1, -(e.clientY - c.top) / c.height * 2 + 1); this.bild.cam.updateMatrixWorld(); R.setFromCamera(m, this.bild.cam); R.far = 2.2; const h = R.intersectObjects(this.bild.cock.tat, false)[0]; this.eS = h ? Math.sign(h.point.x) : 0; return h ? h.object.userData.was : null; }
   down(e) {
     const F = this.F; if (!this.an || F.menuAuf) return false; if (this.steht && F.camMode === 1) { this.schloss(true); F.look.drag = { x: e.clientX, y: e.clientY, inn: "blick" }; return true; }
     if (F.camMode === 2 && e.button !== 1) { F.look.drag = { x: e.clientX, y: e.clientY, inn: "frei" }; try { e.target.setPointerCapture(e.pointerId); } catch (er) {} return true; }
-    if (F.camMode === 1 && e.button === 0 && !this.steht && !this.adj) { const w = this.strahl(e); if (!w) return false; e.preventDefault(); if (w === "park") { if (!MP.mf.befehl("sperr")) { F.handbrake = !F.handbrake; F.toast(t(F.handbrake ? "fHandOn" : "fHandOff")); } } else if (w === "fahrwerk") F.fahrwerk(); else if (/^ap/.test(w)) F.apSetze(F.ap.m ^ +w.slice(2)); else { this.griff = { w: w, y: e.clientY, r: 0, t: performance.now() }; if (w === "schub") { F.idleHold = false; if (F.thr <= 0) F.revOk = true; F.apAus(1); } F.look.drag = { inn: "hebel" }; try { e.target.setPointerCapture(e.pointerId); } catch (er) {} } return true; }
+    if (F.camMode === 1 && e.button === 0 && !this.steht && !this.adj) { const w = this.strahl(e); if (!w || w === "horn" || w === "ped") return false; e.preventDefault(); this.zuletzt(w); if (w === "park") { if (!MP.mf.befehl("sperr")) { F.handbrake = !F.handbrake; F.toast(t(F.handbrake ? "fHandOn" : "fHandOff")); } } else if (w === "fahrwerk") F.fahrwerk(); else if (/^ap/.test(w)) F.apSetze(F.ap.m ^ +w.slice(2)); else { this.griff = { w: w, y: e.clientY, r: 0, t: performance.now() }; if (w === "schub") { F.idleHold = false; if (F.thr <= 0) F.revOk = true; F.apAus(1); } F.look.drag = { inn: "hebel" }; try { e.target.setPointerCapture(e.pointerId); } catch (er) {} } return true; }
     return false;
   }
   move(e) {
     const F = this.F, d = F.look.drag; if (this.steht && F.camMode === 1 && document.pointerLockElement === F.eng.renderer.domElement) { this.blick(e.movementX * 0.0024, e.movementY * 0.0021); return true; }
-    if (!d || !d.inn) { if (this.an && F.camMode === 1 && !this.steht && !d && !this.adj && e.target === F.eng.renderer.domElement && this.sichtbar()) { const n = performance.now(); if (n - (this.hovT || 0) > 70) { this.hovT = n; const w = this.strahl(e); e.target.style.cursor = !w ? "" : /schub|klappen|stoer/.test(w) ? "grab" : "pointer"; this.zeigH = !!w; } } else if (this.zeigH) { this.zeigH = false; F.eng.renderer.domElement.style.cursor = ""; } return false; }
+    if (!d || !d.inn) { if (this.an && F.camMode === 1 && !this.steht && !d && !this.adj && e.target === F.eng.renderer.domElement && this.sichtbar()) { const n = performance.now(); if (n - (this.hovT || 0) > 70) { this.hovT = n; const w = this.strahl(e); e.target.style.cursor = !w || w === "horn" || w === "ped" ? "" : /schub|klappen|stoer/.test(w) ? "grab" : "pointer"; this.zeigH = w || null; } } else if (this.zeigH) { this.zeigH = null; F.eng.renderer.domElement.style.cursor = ""; } return false; }
     if (d.inn === "hebel") { const g = this.griff; if (!g) return true; const dy = g.y - e.clientY, n = performance.now(); g.y = e.clientY; if (g.w === "schub") { const v = dy / 260; F.schub(v, Math.abs(v) / Math.max(0.004, (n - g.t) / 1000)); } else { g.r += dy; const st = g.w === "klappen" ? 30 : 26; while (Math.abs(g.r) > st) { const s = Math.sign(g.r); g.r -= s * st; if (g.w === "klappen") F.klappen(-s); else F.luftbremse(clamp(F.sbL - s * 0.25, 0, 1)); } } g.t = n; return true; }
     const dx = e.clientX - d.x, dy = e.clientY - d.y; d.x = e.clientX; d.y = e.clientY; if (d.inn === "frei") this.freiDrehen(dx, dy); else this.blick(dx * 0.005, dy * 0.004); return true;
   }
@@ -145,10 +148,31 @@ export class Innenraum {
   up() { this.griff = null; }
   rad(d) { const F = this.F; if (!this.an) return false; if (F.camMode === 2 && this.fr) { this.fr.fov = clamp(this.fr.fov * Math.exp(d * 0.0008), 8, 105); if (this.fovZeig && this.adj) this.fovZeig(); this.freiT = 1; return true; } if (F.camMode === 1) { this.zoom = clamp(this.zoom * Math.exp(-d * 0.0009), 1, 5); return true; } return false; }
 
+  // ---------- Schild am Bedienelement (v0.64.1) ----------
+  /* Name beim Drüberfahren, Wert live beim Betätigen (Maus, Tasten oder Gamepad). Das Schild steht über dem Hebel; ist er gerade nicht im Bild, unten in der Mitte */
+  zuletzt(w) { this.eW = w; this.eT = 1.4; }
+  wert(w) {
+    const F = this.F, p = (v) => Math.round(v * 100) + " %", an = (v) => t(v ? "inEan" : "inEaus"); if (w === "schub") return F.thr < -0.005 ? { n: t("inErev"), x: p(-F.thr), b: -F.thr, r: true } : { x: p(F.thr), b: F.thr }; if (w === "klappen") return { x: t("inEst").replace("{n}", F.flapI) + " · " + p(F.flapI / 4), b: F.flaps }; if (w === "stoer") return { x: p(F.sbL), b: F.sb };
+    if (w === "fahrwerk") return { x: F.gear > 0.98 ? t("inEf1") : F.gear < 0.02 ? t("inEf0") : p(F.gear), b: F.gear }; if (w === "park") return { x: an(F.handbrake) }; if (/^ap/.test(w)) return { x: an(F.ap.m & +w.slice(2)) }; return {};
+  }
+  /* Änderungen durch Tasten und Gamepad merken (nicht die des Autopiloten) */
+  merkeHebel(dt) {
+    const F = this.F, N = { schub: F.thr, klappen: F.flapI, stoer: F.sbL, park: F.handbrake ? 1 : 0, fahrwerk: F.gearL }, A = this.eA; this.eA = N; this.eT = Math.max(0, (this.eT || 0) - dt); if (this.griff) this.zuletzt(this.griff.w); if (!A || this.hud) return;
+    for (const k in N) if (Math.abs(N[k] - A[k]) > 1e-4 && !(k === "schub" && F.ap.m & 1)) this.zuletzt(k);
+  }
+  schild(dt) {
+    const F = this.F, E = this.es, B = this.bild; if (F.camMode !== 1 || this.steht || F.rp || this.adj || F.menuAuf || !B) { this.eA = null; if (!E.hidden) E.hidden = true; return; } this.merkeHebel(dt);
+    const akt = this.griff ? this.griff.w : this.eT > 0 ? this.eW : null, w = akt || this.zeigH; if (!w) { if (!E.hidden) E.hidden = true; return; } const W = this.wert(w), live = !!akt && W.b != null, h = "<b>" + (W.n || t("inE" + w)) + "</b>" + (W.x ? "<em>" + W.x + "</em>" : "") + (live ? '<i><u style="width:' + Math.round(clamp(W.b, 0, 1) * 100) + '%"></u></i>' : "");
+    if (h !== this.eH) { this.eH = h; E.innerHTML = h; E.classList.toggle("ef-live", live); E.classList.toggle("ef-rev", !!W.r); } const T = this.tmp, X = T.bx || (T.bx = new THREE.Box3()), b1 = T.b1 || (T.b1 = new THREE.Box3()), v = T.vs || (T.vs = V()); X.makeEmpty();
+    B.cock.tat.forEach((o) => { if (o.userData.was !== w || !o.geometry) return; if (w === "horn" || w === "ped") { const s = o.getWorldPosition(v).x; if (this.eS && Math.sign(s) !== this.eS) return; } if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); X.union(b1.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld)); });
+    const bw = F.eng.vw || innerWidth, bh = F.eng.vh || innerHeight; let x = bw / 2, y = bh * 0.8, da = false; if (!X.isEmpty()) { v.set((X.min.x + X.max.x) / 2, X.max.y + 0.012, (X.min.z + X.max.z) / 2).project(B.cam); da = v.z < 1 && v.z > -1 && Math.abs(v.x) < 1.02 && Math.abs(v.y) < 1.04; if (da) { x = (v.x * 0.5 + 0.5) * bw; y = (0.5 - v.y * 0.5) * bh; } } if (!da && !akt) { E.hidden = true; return; }
+    E.hidden = false; const br = E.offsetWidth / 2 + 8; E.style.left = Math.round(clamp(x, br, bw - br)) + "px"; E.style.top = Math.round(clamp(y, 64, bh - 12)) + "px";
+  }
+
   // ---------- Oberfläche ----------
   ui() {
     const F = this.F, r = F.root; this.btn = el("button", "ef-gwbtn ef-inbtn", t("inBtn")); r.appendChild(this.btn); this.btn.hidden = !this.an; this.P = el("div", "ef-inpan"); this.P.hidden = true; r.appendChild(this.P); this.P.innerHTML = "<h4>" + t("inT") + '</h4><div class="ef-inb"></div>'; verschiebbar(this.P, "h4", "inn", () => this.auf(false)); this.btn.addEventListener("click", () => { this.btn.blur(); this.auf(this.P.hidden); });
-    this.pr = el("div", "ef-fprompt ef-inpr"); this.pr.hidden = true; r.appendChild(this.pr); this.re = el("div", "ef-reihe"); r.appendChild(this.re); this.kb = el("button", "ef-gwbtn ef-insitz"); this.re.appendChild(this.kb); this.kb.addEventListener("click", () => { this.kb.blur(); if (this.steht) this.hinsetzen(); else this.verstellen(); });
+    this.pr = el("div", "ef-fprompt ef-inpr"); this.pr.hidden = true; r.appendChild(this.pr); this.es = el("div", "ef-insch"); this.es.hidden = true; r.appendChild(this.es); this.re = el("div", "ef-reihe"); r.appendChild(this.re); this.kb = el("button", "ef-gwbtn ef-insitz"); this.re.appendChild(this.kb); this.kb.addEventListener("click", () => { this.kb.blur(); if (this.steht) this.hinsetzen(); else this.verstellen(); });
     this.P.addEventListener("click", (e) => { const b = e.target.closest("[data-in]"); if (!b) return; b.blur(); const a = b.getAttribute("data-in"), v = +b.getAttribute("data-v"); if (a === "c" || a === "k") { this.licht[a === "c" ? 0 : 1] = v; const S = F.app.settings; S.efLichtI = this.licht.slice(); store.set(KEYS.settings, S); this.klick(); this.panel(); } else if (a === "auf") { if (this.ort === "sitz") this.aufstehen(); else this.hinsetzen(); } else if (a === "hud") this.hudAn(!this.hud); else if (a === "sitz") { if (F.camMode !== 1) { F.camMode = 1; F.look.yaw = F.look.pitch = 0; this.wechsel(); } if (this.steht) this.hinsetzen(); this.verstellen(); } });
   }
   auf(an) { this.P.hidden = !an; this.btn.classList.toggle("ef-auf", an); if (an) { platzieren(this.P, "inn"); this.panel(); } }
@@ -165,6 +189,7 @@ export class Innenraum {
     if (this.adj && !F.menuAuf) this.schieben(Math.min(dt, 0.05)); if (this.freiT > 0 && !this.adj && (this.freiT -= dt) <= 0) { this.adj = { art: "frei" }; this.fertig(true); this.knopf(); }
     if (this.steht) { if (this.ort === "lauf") this.gehen(Math.min(dt, 0.05)); this.akt = F.menuAuf || F.camMode !== 1 ? null : this.suche(); this.anzeigen(this.akt ? this.akt.txt : ""); this.schloss(F.camMode === 1 && !F.menuAuf && !F.mm.auf); this.warnT = (this.warnT || 0) - dtw; if (F.air && !F.ap.on && !MP.mf.folgt() && this.warnT <= 0) { this.warnT = 6; F.toast(t("inApWeg")); } } else if (this.txt) this.anzeigen("");
     if (dtw > 0 && !F.rp) this.service(dtw); const n = Math.max(0, F.d.pax || 0); if (n !== this.paxN) { this.paxN = n; B.pax(n, this.platz ? this.platz.i : null); } if (B.A.fracht) { const c = F.d.cargo || 0; if (c !== this.carN) { this.carN = c; B.ladung(c / Math.max(500, B.A.art === "fracht" ? F.d.maxPayload || 1e4 : Math.max(2000, (F.d.maxPayload || 1e4) - B.A.seats * 100))); } }
+    if (!this.sichtbar() && !this.es.hidden) this.es.hidden = true;
     if (MP.an && (MP.mf.an ? MP.mf.von : "") !== this.mfK) this.figNeu(); this.rauschen(dt);
   }
   /* Kabinenpersonal: steht vorne und hinten; bei laufendem Board-Service schieben je zwei einen Wagen durch den Gang, halten an den Reihen und bedienen links und rechts */
@@ -198,7 +223,15 @@ export class Innenraum {
   /* von engine.js nach dem Bild der Welt gerufen */
   zeichnen(r, cam) {
     if (!this.sichtbar()) return; const F = this.F, B = this.bild, now = performance.now(), dt = clamp((now - (this.zT || now)) / 1000, 0, 0.1), T = this.tmp, qi = (T.qi || (T.qi = Q())).copy(F.q).invert(); this.zT = now; this.lokal(cam.position, B.cam.position); B.cam.quaternion.copy(T.qi.copy(F.q).invert()).multiply(cam.quaternion); B.cam.fov = cam.fov;
-    this.cockpit(dt); B.tuer(F.doorT || 0); const s = (T.s || (T.s = V())).copy(F.eng.sunDir).applyQuaternion(qi.copy(F.q).invert()); const K = F.karriere, m = K && K.auftrag; B.licht({ tag: clamp(F.eng.tagK == null ? 1 : F.eng.tagK, 0, 1), sonne: [s.x, s.y, s.z], cock: this.licht[0], kab: this.licht[1], gurt: m && m.art === "pax" ? !!m.gurt : !F.air || F.hoehe < 600 }); const c = r.domElement; B.zeichnen(r, c.width, c.height);
+    this.cockpit(dt); B.tuer(F.doorT || 0); const s = (T.s || (T.s = V())).copy(F.eng.sunDir).applyQuaternion(qi.copy(F.q).invert()); const K = F.karriere, m = K && K.auftrag; const so = this.sonne(dt, cam); B.licht({ tag: clamp(F.eng.tagK == null ? 1 : F.eng.tagK, 0, 1), sonne: [s.x, s.y, s.z], stufe: so.stufe, sf: so.f, himmel: so.h, raum: so.raum, cock: this.licht[0], kab: this.licht[1], gurt: m && m.art === "pax" ? !!m.gurt : !F.air || F.hoehe < 600 }); const c = r.domElement; B.zeichnen(r, c.width, c.height); this.schild(dt);
+  }
+
+  /* Sonne im Flugzeug: Farbe und Stärke wie draußen (Uhrzeit), schwächer unter Wolken, weg hinter Bergen und in der Halle. Nachts der Mond, ganz schwach */
+  sonne(dt, cam) {
+    const F = this.F, e = F.eng, o = this.so || (this.so = { frei: 1, wo: 1, f: [0, 0, 0], h: [1, 1, 1], t: 0 }), W = e.style && e.style.wetter, y = cam.position.y; o.stufe = schattenStufe(e.q.shadows); o.raum = clamp(e.innenK == null ? 1 : e.innenK, 0.2, 1);
+    if ((o.t -= dt) <= 0) { o.t = 0.25; o.zu = e.occluder ? !!e.occluder(cam.position, e.sunDir) : false; } o.frei = lerp(o.frei, o.zu ? 0 : 1, 1 - Math.exp(-dt * 5));
+    let k = 1; if (W && W.c1On !== false && W.c1Cov != null) { const m = clamp((W.c1Cov - 5) / 93, 0, 1), voll = clamp((m - 0.3) / 0.6, 0, 1), dach = 1 - 0.94 * voll * voll * (3 - 2 * voll) * (0.55 + 0.45 * clamp(W.c1Dens / 80, 0, 1)); k = lerp(dach, 1, clamp((y - W.c1H - W.c1T * 0.5) / Math.max(120, W.c1T * 0.5), 0, 1)); } o.wo = lerp(o.wo, k, 1 - Math.exp(-dt * 1.5));
+    const i = e.sun.intensity / 2.9 * (e.night ? 0.35 : 1.45) * o.wo * o.frei * clamp((o.raum - 0.85) / 0.13, 0, 1), c = e.sun.color, h = e.hemi.color, g = Math.max(0.2, h.r * 0.3 + h.g * 0.55 + h.b * 0.15); o.f = [c.r * i, c.g * i, c.b * i]; o.h = [h.r / g, h.g / g, h.b / g].map((v) => 0.35 + 0.65 * v); return o;
   }
 
   // ---------- Klang ----------
@@ -216,6 +249,7 @@ export const INNEN_CSS = `
 .ef-root .ef-inbtn{left:140px;bottom:146px}.ef-inpan{position:absolute;left:14px;bottom:190px;width:min(300px,calc(100vw - 28px));box-sizing:border-box;padding:14px 16px;background:rgba(22,30,43,.9);border:1px solid rgba(166,180,198,.14);border-radius:14px;box-shadow:0 10px 30px rgba(6,10,18,.35);color:#C3CEDB;font-size:13px;z-index:3}.ef-inpan[hidden]{display:none!important}.ef-karr .ef-inpan{left:min(360px,max(14px,calc(100vw - 328px)))}
 .ef-inpan h4{margin:0 0 10px;color:#fff;font-size:14px}.ef-inz{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 9px}.ef-inseg{display:flex;gap:4px}.ef-root .ef-inseg button{min-width:44px;padding:6px 9px!important;font-weight:700}.ef-root .ef-inseg button[aria-pressed=true]{background:#F2B391!important;border-color:#F2B391!important;color:#231610!important}
 .ef-inbtns{display:flex;gap:7px;margin:12px 0 0}.ef-root .ef-inbtns button{flex:1;padding:9px 10px!important;font-weight:700}.ef-inbtns button:disabled{opacity:.45;cursor:not-allowed}.ef-inbtns kbd,.ef-kz{padding:1px 6px;border-radius:5px;background:rgba(255,255,255,.16);font:700 11px system-ui,sans-serif}.ef-inbtns .ef-pri kbd{background:rgba(35,22,16,.16)}
+.ef-insch{position:absolute;transform:translate(-50%,-100%);display:flex;flex-wrap:wrap;align-items:baseline;gap:0 9px;padding:5px 11px 6px;border-radius:9px;background:rgba(14,20,30,.88);border:1px solid rgba(166,180,198,.22);box-shadow:0 4px 14px rgba(6,10,18,.4);color:#DCE5EE;font-size:13px;line-height:1.35;white-space:nowrap;pointer-events:none!important;z-index:7}.ef-insch[hidden]{display:none!important}.ef-insch b{font-weight:650}.ef-insch em{font-style:normal;font-weight:800;color:#fff;font-variant-numeric:tabular-nums;margin-left:auto}.ef-insch i{flex:0 0 100%;height:4px;margin-top:4px;border-radius:3px;background:rgba(255,255,255,.16);overflow:hidden}.ef-insch u{display:block;height:100%;border-radius:3px;background:#F2B391}.ef-insch.ef-rev u{background:#ED6A5E}.ef-insch.ef-live{min-width:132px}
 .ef-inchk{display:flex;align-items:center;gap:8px;margin:10px 0 0;cursor:pointer;color:#DCE5EE}.ef-inchk input{accent-color:#F2B391;width:16px;height:16px;margin:0}
 .ef-inadj{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);width:min(430px,calc(100vw - 28px));box-sizing:border-box;padding:14px 18px 16px;background:rgba(22,30,43,.92);border:1px solid rgba(166,180,198,.18);border-radius:16px;box-shadow:0 12px 34px rgba(6,10,18,.45);color:#C3CEDB;font-size:13px;z-index:9}.ef-inadj h4{margin:0 0 4px;color:#fff;font-size:15px}.ef-inadj p{margin:0 0 10px;line-height:1.4}
 .ef-infov{display:grid;grid-template-columns:auto 1fr 40px;gap:10px;align-items:center;color:#DCE5EE}.ef-infov input{width:100%;margin:0}.ef-infov em{font-style:normal;font-weight:700;color:#fff;text-align:right}
