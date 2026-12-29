@@ -72,7 +72,7 @@
     "hangar.js", "figur.js", "zufuss.js",   // Spieler-Hangars, Spielfigur, Aussteigen und Laufen (seit v0.43)
     "karriere.js", "karriereflug.js", "laptop.js", "gruenden.js",   // Karriere: Regeln und Spielstand, Aufträge im Flug, Laptop, Neue Karriere (seit v0.43)
     "editor.js",      // Map-Editor
-    "ladebild.js", "flugbild.js", "tasten.js", "netz.js", "multiplayer.js", "mitflug.js", "teleport.js", "zuschauen.js", "spielstand.js", "wetterlauf.js", "landung.js", "maus.js", "bahnlichter.js", "bauplaene.js",   // Ladebildschirm, Seitenansicht der Flugzeuge (seit v0.46)
+    "ladebild.js", "flugbild.js", "tasten.js", "netz.js", "multiplayer.js", "mitflug.js", "teleport.js", "zuschauen.js", "spielstand.js", "wetterlauf.js", "landung.js", "maus.js", "bahnlichter.js", "bauplaene.js", "innenbau.js", "cockpit.js", "innenbild.js", "innenraum.js", "cockpiteditor.js", "livery.js", "liveryui.js",   // Ladebildschirm, Seitenansicht der Flugzeuge (seit v0.46)
     "menu.js",        // Hauptmenü
     "main.js"         // Hülle: Start, Zustände, Schleife, Gestaltung
   ];

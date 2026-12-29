@@ -1,0 +1,80 @@
+// ===== innenbild.js · Innenraum als eigene Szene: Kabine, Cockpit, Sitze, Passagiere, Ladung, Licht (seit v0.64) =====
+// Die Szene steht in Modell-Koordinaten (+z = Bug, +x = links) und wird mit eigener Kamera über das fertige Bild der Welt gezeichnet (engine.js, eng.innen).
+// Wo eine Scheibe ist, ist in der Szene ein Loch: dort bleibt das Bild der Welt stehen, die Fenster sind also wirklich durchsichtig. Benutzt vom Flug (innenraum.js) und vom Cockpit-Editor.
+import * as THREE from "three";
+import { clamp, hash2 } from "ef/core.js";
+import { merge } from "ef/models.js";
+import { figure, SCALE } from "ef/figur.js";
+import { SKIN } from "ef/kleidung.js";
+import { tuerStand, tuerStellen } from "ef/fenster.js";
+import { anzahlTriebwerke } from "ef/planemesh.js";
+import { aufteilung, kabineBauen, sitzNetz, ladungNetz, wagenNetz } from "ef/innenbau.js";
+import { cockpitBauen } from "ef/cockpit.js";
+
+/* ---------- Menschen ---------- */
+const HAUT = ["#E3B38E", "#F0C8A6", "#C98F66", "#9A6440", "#6E4429", "#D9A57C"], HAAR = ["#2B1D14", "#4A2F1D", "#7A4E2B", "#B98A4E", "#1C1A1A", "#8C8C8C", "#D8D3CA", "#5A2A1A"];
+const OBEN = ["#62929E", "#A8483C", "#E1DFD7", "#2F3E57", "#6B7F4C", "#C99A3A", "#7A5C86", "#3B3F45", "#D07A56", "#4F87B0", "#8E9AA5", "#B5627A"], HOSE = ["#2F3B4A", "#4A5B73", "#6B6256", "#25282C", "#7D8389", "#594738"], SCHUH = ["#2B2E30", "#6A4A33", "#E6E4DE", "#3D4A5C"];
+const KLEID = [{}, { ober: "kl_hemd_1" }, {}, { jacke: "kl_jacke_1" }, {}, {}];
+const lies = (h) => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; }, HAUT0 = lies(SKIN);
+export const CREW = { top: "#22344F", pants: "#1C2A40", shoes: "#1B1D20", hair: "#3A2417" }, PILOT = { top: "#E9EBEC", pants: "#1F2733", shoes: "#17191B", hair: "#2B1D14" };
+/* Hautfarbe tauschen: das Modell kennt nur eine */
+function haut(g, h) { if (h === SKIN) return; const c = g.attributes.color, z = lies(h), n = [0.85, 0.647, 0.471]; void n; for (let i = 0; i < c.count; i++) { const r = c.getX(i) / HAUT0[0]; if (Math.abs(c.getY(i) / HAUT0[1] - r) < 0.02 && Math.abs(c.getZ(i) / HAUT0[2] - r) < 0.02 && r > 0.85 && r < 1.12) c.setXYZ(i, z[0] * r, z[1] * r, z[2] * r); } }
+const armZu = (g, x, y, z) => { const v = new THREE.Vector3(x, y, z).sub(g.position).normalize(); g.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), v); };
+export function backen(look, o) {
+  o = o || {}; const m = figure(look), L = []; if (o.sitz) { m.legL.rotation.x = m.legR.rotation.x = -1.5; m.kneeL.rotation.x = m.kneeR.rotation.x = 1.5 + (o.bein || 0); m.legL.rotation.z = 0.04 + (o.breit || 0); m.legR.rotation.z = -0.04 - (o.breit || 0); m.armL.position.x = -0.24; m.armR.position.x = 0.24; const a = o.arm == null ? -0.62 : o.arm; m.armL.rotation.set(a + (o.dreh || 0), 0, 0.14); m.armR.rotation.set(a, 0, -0.14); m.body.rotation.x = -0.1; m.head.rotation.set(o.kopfX || 0, o.kopfY || 0, 0); }
+  m.group.scale.set(SCALE * (o.schmal || 1), SCALE, SCALE); m.group.updateMatrixWorld(true); m.group.traverse((q) => { if (q.isMesh) { const g = q.geometry.clone(); g.applyMatrix4(q.matrixWorld); L.push(g); } }); const g = merge(L); L.forEach((q) => q.dispose()); m.group.traverse((q) => { if (q.geometry) { q.geometry.dispose(); q.material.dispose(); } }); if (o.haut) haut(g, o.haut); return g;
+}
+const VAR = 14; let PAXG = null;
+function paxGeos() { if (!PAXG) PAXG = Array.from({ length: VAR }, (_, i) => { const r = (k) => hash2(i * 13 + 3, k, 77), w = (L, k) => L[Math.floor(r(k) * L.length * 0.9999)]; return backen({ top: OBEN[i % OBEN.length], pants: w(HOSE, 1), shoes: w(SCHUH, 2), hair: w(HAAR, 3), outfit: KLEID[i % KLEID.length] }, { sitz: true, haut: HAUT[(i * 5 + (r(4) * 3 | 0)) % HAUT.length], arm: -0.45 - r(5) * 0.6, dreh: r(6) > 0.7 ? -0.35 : 0, bein: (r(7) - 0.5) * 0.35, kopfX: r(8) > 0.55 ? 0.12 + r(8) * 0.22 : -0.06, kopfY: (r(9) - 0.5) * 0.9, schmal: 0.86 }); }); return PAXG; }
+
+/* ---------- Bild ---------- */
+export const LICHT = { aus: 0, an: 1, rot: 2 };
+export class InnenBild {
+  constructor(d, o) {
+    o = o || {}; this.d = d; const A = this.A = aufteilung(d); A.nEng = anzahlTriebwerke(d.mdl); this.nurCockpit = !!o.nurCockpit; this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(60, 1, 0.03, 120); this.wdet = null;
+    this.hemi = new THREE.HemisphereLight(0xffffff, 0xC9C5BE, Math.PI); this.dir = new THREE.DirectionalLight(0xffffff, Math.PI * 0.42); this.dir.position.set(0.3, 1, 0.4); this.scene.add(this.hemi, this.dir, this.dir.target);
+    const satz = () => { const L = () => new THREE.MeshLambertMaterial({ vertexColors: true }), B = () => new THREE.MeshBasicMaterial({ vertexColors: true }); return { m: L(), l: B(), l2: B(), gurt: B(), w: B(), g: new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.07, depthWrite: false, side: THREE.DoubleSide }) }; };
+    this.K = satz(); this.C = satz(); this.K.m.side = this.C.m.side = THREE.FrontSide; this.kab = new THREE.Group(); this.scene.add(this.kab); this.weg = []; this.stand = { kab: 1, cock: 1, gurt: true };
+    /* Kabine */
+    this.T = kabineBauen(A); ["m", "l", "l2", "gurt", "w"].forEach((k) => this.netz(this.T.netz, k, this.K[k], this.kab));
+    this.tueren = this.T.tueren.map((T) => { const n = new THREE.Group(), g = T.netz.geo("m"), H = T.D.H, k = T.sx ? -1 : 1; g.translate(-k * H[0], -H[1], -H[2]); const m = new THREE.Mesh(g, this.K.m); m.frustumCulled = false; n.add(m); this.kab.add(n); this.weg.push(g); tuerStellen(n, T.D, 0, 0, T.sx); return { node: n, D: T.D, sx: T.sx }; });
+    /* Sitze */
+    const S = A.sitze, M4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), eins = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3(); this.mat = (x, y, z, ry, s, rx) => M4.compose(v.set(x, y, z), q.setFromEuler(e.set(rx || 0, ry || 0, 0, "YXZ")), eins.setScalar(s || 1));
+    if (S.length && !this.nurCockpit) { const g = sitzNetz(A).geo("m"), I = new THREE.InstancedMesh(g, this.K.m, S.length); S.forEach((s, i) => I.setMatrixAt(i, this.mat(s.x, s.y, s.z, s.ry))); I.frustumCulled = false; this.kab.add(I); this.weg.push(g); }
+    /* Passagiere: feste Sitzordnung aus dem Namen des Flugzeugs, die ersten n sind da */
+    this.ord = S.map((_, i) => [hash2(i, 5, 19), i]).sort((a, b) => a[0] - b[0]).map((a) => a[1]); this.paxN = 0; this.paxM = null; this.frei = null; this.fr = null; this.frK = "";
+    /* Cockpit */
+    this.cock = null; this.cockpitNeu();
+    this.licht({ tag: 1, sonne: [0.3, 1, 0.4] });
+  }
+  netz(N, k, mat, par) { const g = N.geo(k); if (!g) return null; const m = new THREE.Mesh(g, mat); m.frustumCulled = false; par.add(m); this.weg.push(g); return m; }
+  cockpitNeu() { if (this.cock) { this.scene.remove(this.cock.gruppe); this.cock.dispose(); } this.cock = cockpitBauen(this.A, this.C); this.scene.add(this.cock.gruppe); }
+  /* n Passagiere setzen (Sitznummern in „frei“ bleiben leer) */
+  pax(n, frei) {
+    const S = this.A.sitze; n = clamp(Math.round(n || 0), 0, S.length); const fk = frei == null ? -1 : frei; if (this.paxM && n === this.paxN && fk === this.frei) return; this.paxN = n; this.frei = fk; if (!S.length) return;
+    const G = paxGeos(), k = this.A.klein, h = this.A.art === "truppe" ? 0.46 : k ? 0.36 : 0.485; if (!this.paxM) { const je = Array(VAR).fill(0); S.forEach((_, i) => je[this.typ(i)]++); this.paxM = G.map((g, i) => { const m = new THREE.InstancedMesh(g, this.K.m, Math.max(1, je[i])); m.frustumCulled = false; m.count = 0; this.kab.add(m); return m; }); }
+    const z = Array(VAR).fill(0); let da = 0; for (const i of this.ord) { if (da >= n) break; if (i === fk) continue; da++; const s = S[i], y = this.typ(i), sc = 0.93 + hash2(i, 8, 4) * 0.1, f = 0.05; this.paxM[y].setMatrixAt(z[y]++, this.mat(s.x - Math.sin(s.ry) * f, s.y + h + (0.08 - 0.92) * SCALE * sc, s.z - Math.cos(s.ry) * f, s.ry, sc)); } this.paxM.forEach((m, i) => { m.count = z[i]; m.instanceMatrix.needsUpdate = true; m.visible = z[i] > 0; });
+  }
+  typ(i) { return Math.floor(hash2(i, 3, 61) * VAR * 0.9999); }
+  besetzt(i) { return this.ord.filter((q) => q !== this.frei).indexOf(i) < this.paxN && i !== this.frei; }
+  /* Laderaum füllen: k = Anteil 0–1 */
+  ladung(k) {
+    const L = this.A.fracht; if (!L) return; const n = k > 0.001 ? clamp(Math.ceil(L.length * k), 1, L.length) : 0, key = n + ""; if (key === this.frK) return; this.frK = key; if (this.fr) { this.fr.children.forEach((m) => m.geometry.dispose()); this.kab.remove(this.fr); } this.fr = new THREE.Group(); this.kab.add(this.fr);
+    for (let i = 0; i < n; i++) { const c = L[Math.floor(i * L.length / n)], N = ladungNetz(c, this.A.klein ? "kiste" : c.h > 1.4 && c.w > 1.8 && i % 3 !== 1 ? "alu" : "netz", i), g = N.geo("m"), m = new THREE.Mesh(g, this.K.m); m.position.set(c.x, this.A.yF + (this.A.klein ? 0 : 0.06), c.z); this.fr.add(m); }
+  }
+  /* Servicewagen und Kabinenpersonal */
+  wagen() { if (!this.wg) { const g = wagenNetz().geo("m"); this.wg = new THREE.Mesh(g, this.K.m); this.wg.visible = false; this.kab.add(this.wg); this.weg.push(g); } return this.wg; }
+  person(look, bereich, h) { const m = figure(look), mat = (bereich === "cock" ? this.C : this.K).m; m.group.traverse((q) => { if (q.isMesh) { q.material.dispose(); q.material = mat; q.frustumCulled = false; if (h) haut(q.geometry, h); } }); this.scene.add(m.group); return m; }
+  personWeg(m) { m.group.traverse((q) => { if (q.geometry) q.geometry.dispose(); }); m.group.removeFromParent(); }
+  tuer(t) { this.tueren.forEach((T) => { const s = tuerStand(T.D, t || 0); tuerStellen(T.node, T.D, s[0], s[1], T.sx); }); }
+  /* Licht: tag 0–1, sonne = Richtung im Flugzeug, kab/cock = 0 aus, 1 an, 2 rot gedimmt */
+  licht(o) {
+    const S = Object.assign(this.stand, o), tag = S.tag, far = (h, lamp, f) => (lamp === 1 ? [h + f[0], h + f[1], h + f[2]] : lamp === 2 ? [h + 0.42, h + 0.035, h + 0.02] : [h, h, h]), kl = (c) => c.map((v) => Math.min(1.12, v)), T = S.tint || [1, 1, 1], st = (m, c) => m.color.setRGB(c[0], c[1], c[2], THREE.LinearSRGBColorSpace);
+    const hk = 0.012 + tag * (this.A.art === "fracht" || this.A.mil ? 0.2 : 0.46), hc = 0.012 + tag * 0.72, nacht = 1 - tag, k = kl(far(hk, S.kab, [0.5 - 0.06 * nacht, 0.49 - 0.07 * nacht, 0.475 - 0.1 * nacht])), c = kl(far(hc, S.cock, [0.32, 0.31, 0.29])); st(this.K.m, k.map((v, i) => v * T[i])); st(this.C.m, c.map((v, i) => v * T[i]));
+    const an = S.kab === 1 ? [1, 0.98, 0.94] : S.kab === 2 ? [0.9, 0.1, 0.06] : [0.12 + 0.3 * tag, 0.12 + 0.3 * tag, 0.12 + 0.3 * tag]; st(this.K.l, an); st(this.K.l2, S.kab === 1 ? [1, 1, 1] : S.kab === 2 ? [0.7, 0.06, 0.04] : [0.1 + 0.4 * tag, 0.1 + 0.4 * tag, 0.1 + 0.4 * tag]); const cl = S.cock === 1 ? 1 : S.cock === 2 ? 0.5 : 0.35; st(this.C.l, [cl, cl, cl]); st(this.C.w, S.cock === 2 ? [0.9, 0.35, 0.25] : [1, 1, 1]); st(this.K.gurt, S.gurt ? [1, 0.78, 0.35] : [0.07, 0.07, 0.07]);
+    if (S.sonne) { const s = S.sonne; this.dir.position.set(s[0], Math.max(0.25, s[1]), s[2]); this.dir.intensity = Math.PI * (0.2 + 0.24 * tag); this.hemi.intensity = Math.PI * (0.98 - 0.14 * tag); }
+  }
+  zeichnen(r, breite, hoehe) { const c = this.cam, a = breite / hoehe; if (Math.abs(c.aspect - a) > 1e-4) { c.aspect = a; } c.updateProjectionMatrix(); const alt = r.autoClear; r.autoClear = false; r.clearDepth(); r.render(this.scene, c); r.autoClear = alt; }
+  dispose() { this.cock.dispose(); this.weg.forEach((g) => g.dispose()); if (this.fr) this.fr.children.forEach((m) => m.geometry.dispose()); this.scene.traverse((o) => { if (o.geometry && !(PAXG && PAXG.indexOf(o.geometry) >= 0)) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); [this.K, this.C].forEach((S) => Object.values(S).forEach((m) => m.dispose())); }
+}
+export { armZu };

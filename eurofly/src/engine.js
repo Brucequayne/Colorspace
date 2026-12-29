@@ -229,9 +229,10 @@ export class Engine {
      mieten) wurden darum dieselben 25 bis 80 Programme neu übersetzt, unter Windows ein Standbild von vielen Sekunden. Jetzt zählt jedes Programm einmal mehr als benutzt */
   behalten() { const L = this.renderer.info.programs; if (!L || L.length === this.prN) return; this.prN = L.length; if (L.length < 900) L.forEach((p) => { if (!p._fest) { p._fest = true; p.usedTimes++; } }); }
   /* alle Shader der Szene vorab übersetzen (läuft im Hintergrund), mit demselben Ziel wie beim Zeichnen: sonst entstehen andere Varianten. Gibt die Materialien zurück */
-  shader() { const r = this.renderer, S = this.style, P = S && S.post, alt = r.getRenderTarget(); if (S && S.aktiv && S.aktiv()) S.scan(true); if (S && S.aktiv && S.aktiv() && P && P.sRT) r.setRenderTarget(P.sRT); try { return Array.from(r.compile(this.scene, this.camera)); } finally { r.setRenderTarget(alt); this.behalten(); } }
+  shader() { const r = this.renderer, S = this.style, P = S && S.post, alt = r.getRenderTarget(); if (S && S.aktiv && S.aktiv()) S.scan(true); if (S && S.aktiv && S.aktiv() && P && P.sRT) r.setRenderTarget(P.sRT); try { const L = Array.from(r.compile(this.scene, this.camera)); if (this.innen) this.innen.vorab(r, this.scene, this.camera); return L; } finally { r.setRenderTarget(alt); this.behalten(); } }
   renderBild() {
-    this.bild(); this.behalten(); if (this.marker) { const S = this.style; this.marker.zeichnen(this.renderer, this.camera, S && S.aktiv() ? S.post && S.post.sRT && S.post.sRT.depthTexture : this.look || this.dof ? this.dofRT && this.dofRT.depthTexture : null); }   /* v0.39.4: Anflug-Marken über dem fertigen Bild */
+    if (this.innen) this.innen.vor(); this.bild(); this.behalten(); if (this.marker) { const S = this.style; this.marker.zeichnen(this.renderer, this.camera, S && S.aktiv() ? S.post && S.post.sRT && S.post.sRT.depthTexture : this.look || this.dof ? this.dofRT && this.dofRT.depthTexture : null); }   /* v0.39.4: Anflug-Marken über dem fertigen Bild */
+    if (this.innen) this.innen.zeichnen(this.renderer, this.camera);   /* v0.64: Innenraum des Flugzeugs; wo dort ein Fenster ist, bleibt das Bild der Welt stehen */
   }
   bild() {
     this.place(); const r = this.renderer;

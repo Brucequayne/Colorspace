@@ -23,7 +23,7 @@ export class ZuFuss {
     this.pr = el("div", "ef-fprompt"); this.pr.hidden = true; fl.root.appendChild(this.pr);
     this.bl = el("button", "ef-raus", '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3H6v18h7M10 12h10M16.5 8.5 20 12l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span></span><kbd>' + t("zfEnter") + "</kbd>"); this.bl.type = "button"; this.bl.hidden = true; this.blT = 0; this.willT = 0; fl.root.appendChild(this.bl); this.bl.addEventListener("click", () => { this.bl.blur(); this.rausWollen(); });
     const c = this.cv = this.eng.renderer.domElement;
-    this.onGest = () => { this.gest = performance.now(); }; this.onLock = () => { const on = document.pointerLockElement === c; if (this.warLock && !on) { if (this.selbst) this.selbst = false; else { this.lockLost = performance.now(); if (this.an && !fl.menuAuf && !this.offen()) fl.pause(true); } } this.warLock = on; };
+    this.onGest = () => { this.gest = performance.now(); }; this.onLock = () => { const on = document.pointerLockElement === c; if (this.warLock && !on) { if (this.selbst) this.selbst = false; else { this.lockLost = performance.now(); if ((this.an || (fl.inn && fl.inn.steht)) && !fl.menuAuf && !this.offen()) fl.pause(true); } } this.warLock = on; };
     window.addEventListener("pointerdown", this.onGest, true); window.addEventListener("keydown", this.onGest, true); document.addEventListener("pointerlockchange", this.onLock);
   }
   dispose() {
@@ -56,7 +56,7 @@ export class ZuFuss {
     return this.world.objs.hl.some((o) => { const e = o.e; if (!e._offen || e._torZ || Math.hypot(e.x - F.p.x, e.z - F.p.z) > 160) return false; if (drinnen(e, F.p.x, F.p.z)) return true; const h = halleVon(e), q = lokal(e, f.x, f.z); return Math.abs(q.x) < h.W / 2 && q.z > 0 && q.z < 45; }) ? t("zfTorA") : "";
   }
   raus() {
-    const F = this.fl; if (this.an) return; MP.mf.zurueck(); this.blWeg(); F.handbrake = true; F.motorAus = true; F.thr = 0; F.hebel(); const q = this.bug(true), f = new THREE.Vector3(0, 0, 1).applyQuaternion(F.q);
+    const F = this.fl; if (this.an) return; if (F.inn) F.inn.zurueck(); MP.mf.zurueck(); this.blWeg(); F.handbrake = true; F.motorAus = true; F.thr = 0; F.hebel(); const q = this.bug(true), f = new THREE.Vector3(0, 0, 1).applyQuaternion(F.q);
     this.hin(q.x, q.z, Math.atan2(f.x, f.z) + Math.PI / 2); this.cam.yaw = Math.atan2(f.x, f.z) + 2.6;
   }
   /* zu Fuß an die Stelle x, z stellen (Blick face) */

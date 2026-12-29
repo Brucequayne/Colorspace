@@ -723,3 +723,20 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **Gebühren** (`karriere.js`): `landeGeb(f)`; während eines Auftrags in `auftrag.geb` gesammelt und bei der Abrechnung gebucht.
 - **Board-Service** (`karriere.js` `SERVICE`): Auftragsfelder `bs`, `bsK` (Personal), `bsE` (verdient), `bsT` (Verkaufszeit in min), `bsX` (von Hand aus), `bsL` (letzter Verkauf).
 - **Flugabrechnung**: `karriereflug.js` `abrHtml()`. Kerosin ist der Verbrauch seit der Annahme zum zuletzt bezahlten Preis (`lv`, `le`).
+
+## v0.62 · Autopilot ohne Strömungsabriss
+
+- `flight.js` `apRegeln()`: Höhe über Steig- und Sinkrate, Grenzen in `AP` (oben in der Datei). Tempo geht vor Höhe, gemessen am echten Abrisstempo `vsE` (Gewicht, Klappen, Kurve). Vorher galt der alte feste Wert `d.vr`.
+- `alphaGrenze()`: begrenzt das Ziehen nahe am Abrisswinkel, auch für `maus.js`.
+
+## v0.64 · Innenräume, Cockpit, Lackier-Studio
+
+- **`innenbau.js`** (neu): `aufteilung(d)` rechnet aus dem Modell Boden, Sitze, Gänge, Türen, Frachtplätze und Laufwege (`lauf`, `wegHoehe`). `kabineBauen(A)` macht daraus Netze. Arten: `pax`, `klein` (kein Gang), `truppe` (Klappsitze längs), `fracht` (`seats` = 0). Sitze nebeneinander nach Kabinenbreite, Tabelle `BLOECKE`.
+- **`cockpit.js`** (neu): Hülle aus den Rumpfflächen, Scheiben sind Flächen mit `t: "win"`. Jedes Modul (`MODULE`) ist eine eigene Gruppe, Änderungen aus `def.inn.cp[id] = { p, r, s, aus }`. Bildschirme: eine Zeichenfläche (`Schirme`).
+- **`innenbild.js`** (neu): eigene Szene mit eigener Kamera, gezeichnet nach dem Bild der Welt (`engine.js`, `eng.innen`). Wo ein Fenster ist, bleibt die Welt stehen. Darum zeichnet `innenraum.js` (`vor()`, `seiten()`) die Außenhaut von innen nicht mit.
+- **`innenraum.js`** (neu): `F.inn`. Kameras 0 außen, 1 innen, 2 frei; Sitz und Kamera verstellen, laufen, Personal, Licht, Rauschen. Einstellungen: `efSitz`, `efFrei`, `efLichtI`, `efEgoHud`.
+- **`cockpiteditor.js`** (neu): Reiter „Cockpit“ im Flugzeug-Ersteller. In der Karriere gilt `def.inn` des Flugzeugs mit derselben Kennung (`std`) aus der Liste.
+- **`livery.js`**, **`liveryui.js`** (neu): Objekte in der Seitenansicht (x = Nase bis Heck, 0 bis 1), als Projektion über eigene Materialkopien. Karriere: `S.liv` und `f.liv`, freier Flug: `settings.efLiv`. Multiplayer: Nachricht `liv`.
+- **Auftrag abbrechen** (`karriere.js` `ausweichen()`, `karriereflug.js` `umleiten()`, `umgeleitet()`): Auftragsfeld `umw`, das alte Ziel steht in `bz`. Kostet `UMWEG` Reputation, keine Vertragsstrafe.
+- **Wetterfilter** (`minimap.js` `wetter()`): Werte aus `wind.js` `karte()`. `region()` liefert jetzt auch `t` (Turbulenz des Gebiets), nur mit wechselndem Wetter.
+- Tasten: Z = Sitz oder freie Kamera, Y = Autopilot (nach Beschriftung, nicht nach Lage).

@@ -24,7 +24,7 @@ export class MausSteuer {
   steuern(dt, ctl, frei) {
     const fl = this.fl, zu = !this.an || fl.menuAuf || fl.crashed; if (this.ui.hidden !== zu) this.ui.hidden = zu; if (zu) return;
     const k = Math.min(1, dt / 0.12); this.x += (this.zx - this.x) * k; this.y += (this.zy - this.y) * k; const f = (v) => { const a = Math.max(0, Math.abs(v) - M.tot) / (1 - M.tot); return Math.sign(v) * a * (0.45 + 0.55 * a); }, x = f(this.x), y = f(this.y);
-    if (fl.air && fl.airT > 0.4) { if (frei.r) ctl.roll = clamp((x * M.bank * DEG - fl.bank) * 3, -1, 1); if (frei.n) { const V = Math.max(40, fl.v.length()); ctl.pitch = clamp((y * (y > 0 ? M.hoch : M.runter) * DEG - fl.gamma) * 7 + 9.81 / V * (1 / Math.max(0.5, Math.cos(fl.bank)) - 1) / Math.max(0.01, fl.d.pitch * DEG), -1, 1); } }   /* zweiter Teil: in der Kurve etwas ziehen, damit die Höhe bleibt */
+    if (fl.air && fl.airT > 0.4) { if (frei.r) ctl.roll = clamp((x * M.bank * DEG - fl.bank) * 3, -1, 1); if (frei.n) { const V = Math.max(40, fl.v.length()); ctl.pitch = fl.alphaGrenze(clamp(((fl.hoehe < 40 ? (g) => g : (g) => fl.fahrtGrenze(g))(y * (y > 0 ? M.hoch : M.runter) * DEG) - fl.gamma) * 7 + 9.81 / V * (1 / Math.max(0.5, Math.cos(fl.bank)) - 1) / Math.max(0.01, fl.d.pitch * DEG), -1, 1)); } }   /* zweiter Teil: in der Kurve etwas ziehen, damit die Höhe bleibt */
     else { if (frei.y) ctl.yaw = x; if (frei.n) ctl.pitch = Math.max(0, y); }
     const X = (this.x * 90).toFixed(1), Y = (-this.y * 90).toFixed(1); this.li.setAttribute("x2", X); this.li.setAttribute("y2", Y); this.pk.setAttribute("cx", X); this.pk.setAttribute("cy", Y);
   }

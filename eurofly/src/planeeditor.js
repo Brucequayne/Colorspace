@@ -9,6 +9,7 @@ import { STD_PLANES, stdZu } from "ef/standardflugzeuge.js";
 import { gewichtHtml, UEBER_MAX } from "ef/gewichtui.js";
 import { anzahlTriebwerke, masse, fluegelFlaeche } from "ef/planemesh.js";
 import { PrefabTab } from "ef/prefabs.js";   /* fertige Bauteile (v0.44) */
+import { CockpitTab } from "ef/cockpiteditor.js";   /* Cockpit und Farben innen (v0.64) */
 import { JetSoundTab } from "ef/jetsoundtab.js";   // Triebwerk-Sound-Editor (seit v0.11)
 
 addTexts({
@@ -63,16 +64,16 @@ export class PlaneEditor {
     this.app = app; this.eng = app.engine; this.world = app.world;
     this.C = loadPlanes(); this.stand0 = new WeakMap(); this.C.list.forEach((d) => this.merken0(d)); this.tab = "modell"; this.open = { 0: true, 1: true, 7: true }; this.yaw = 0.7; this.dist = 60; this.pitch = 0.3;
     this.hid = [this.world.terrain.group, this.world.roadGroup, this.world.veg.group, this.world.houseGroup, this.world.objs && this.world.objs.group, this.world.bauten && this.world.bauten.group].filter(Boolean).map((g) => [g, g.visible]); this.hid.forEach((h) => { h[0].visible = false; });
-    this.stage = new THREE.Group(); this.eng.scene.add(this.stage);
+    this.near0 = this.eng.camera.near; this.stage = new THREE.Group(); this.eng.scene.add(this.stage);
     const gp = new THREE.Mesh(new THREE.CircleGeometry(160, 64), new THREE.MeshLambertMaterial({ color: 0x4A5254 })); gp.rotation.x = -Math.PI / 2; gp.receiveShadow = true; this.stage.add(gp);
     this.envAlt = Object.assign({}, this.eng.env); this.eng.setEnv({ view: 2500, fog: 10 });
-    this.bau = new Bau(this); this.snd = new JetSoundTab(this); this.pf = new PrefabTab(this); this.nurSpiel = (store.get(KEYS.ui, {}) || {}).peNur === true; this.buildUI();
+    this.bau = new Bau(this); this.snd = new JetSoundTab(this); this.pf = new PrefabTab(this); this.ck = new CockpitTab(this); this.nurSpiel = (store.get(KEYS.ui, {}) || {}).peNur === true; this.buildUI();
     const c = this.eng.renderer.domElement; this.drag = null;
-    this.onDown = (e) => { if (this.tab === "modell") { if (e.button === 1) e.preventDefault(); this.bau.down(e); return; } this.drag = { x: e.clientX, y: e.clientY }; };
-    this.onUp = (e) => { if (this.tab === "modell") { this.bau.up(e); return; } this.drag = null; };
+    this.onDown = (e) => { if (this.tab === "modell") { if (e.button === 1) e.preventDefault(); this.bau.down(e); return; } if (this.tab === "cock") { if (e.button === 1) e.preventDefault(); this.ck.down(e); return; } this.drag = { x: e.clientX, y: e.clientY }; };
+    this.onUp = (e) => { if (this.tab === "modell") { this.bau.up(e); return; } if (this.tab === "cock") { this.ck.up(e); return; } this.drag = null; };
     this.onCtx = (e) => e.preventDefault();
-    this.onMove = (e) => { if (this.tab === "modell") { this.bau.move(e); return; } if (!this.drag) return; this.yaw -= (e.clientX - this.drag.x) * 0.008; this.pitch = clamp(this.pitch + (e.clientY - this.drag.y) * 0.005, 0.05, 1.3); this.drag = { x: e.clientX, y: e.clientY }; this.auto = 4; };
-    this.onWheel = (e) => { e.preventDefault(); if (this.tab === "modell") { this.bau.wheel(e); return; } this.dist = clamp(this.dist * Math.exp(e.deltaY * 0.0012), 8, 250); };
+    this.onMove = (e) => { if (this.tab === "modell") { this.bau.move(e); return; } if (this.tab === "cock") { this.ck.move(e); return; } if (!this.drag) return; this.yaw -= (e.clientX - this.drag.x) * 0.008; this.pitch = clamp(this.pitch + (e.clientY - this.drag.y) * 0.005, 0.05, 1.3); this.drag = { x: e.clientX, y: e.clientY }; this.auto = 4; };
+    this.onWheel = (e) => { e.preventDefault(); if (this.tab === "modell") { this.bau.wheel(e); return; } if (this.tab === "cock") { this.ck.wheel(e); return; } this.dist = clamp(this.dist * Math.exp(e.deltaY * 0.0012), 8, 250); };
     c.addEventListener("pointerdown", this.onDown); window.addEventListener("pointermove", this.onMove); window.addEventListener("pointerup", this.onUp); c.addEventListener("wheel", this.onWheel, { passive: false }); c.addEventListener("contextmenu", this.onCtx);
   }
   get d() { return this.C.list[this.C.cur]; }
@@ -80,20 +81,21 @@ export class PlaneEditor {
   merken0(d) { if (!stdZu(d.std)) this.stand0.set(d, JSON.stringify(d)); }
   speichern() { clearTimeout(this.saveT); this.saveT = setTimeout(() => savePlanes(this.C), 300); }
   modellGeaendert(leise) { clearTimeout(this.saveT); this.saveT = setTimeout(() => savePlanes(this.C), 400); this.statsHtml(); if (!leise) this.liste(); }
-  status() { const s = this.root && this.root.querySelector("#ef-cestat"); if (s) s.textContent = this.tab === "modell" ? this.bau.statusText() : t("peStatus"); }
+  status() { const s = this.root && this.root.querySelector("#ef-cestat"); if (s) s.textContent = this.tab === "modell" ? this.bau.statusText()  : this.tab === "cock" ? t("ckSt") : t("peStatus"); }
   bauInfo() { }
   key(e) {
     if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && e.target.type !== "range" && e.target.type !== "checkbox") return false;
     if (e.code === "KeyH" && !e.ctrlKey && !e.metaKey && !e.altKey && !this.bau.op) { this.nurUmschalten(); return true; }   /* v0.45 */
     if (this.tab === "modell") return this.bau.key(e);
     if (this.tab === "sound") return this.snd.key(e);
+    if (this.tab === "cock") return this.ck.key(e);
     if (this.tab === "prefabs" && (e.ctrlKey || e.metaKey) && (e.code === "KeyZ" || e.code === "KeyY")) return this.bau.key(e);
     return false;
   }
   nurUmschalten() { this.nurSpiel = !this.nurSpiel; const u = store.get(KEYS.ui, {}) || {}; u.peNur = this.nurSpiel; store.set(KEYS.ui, u); this.liste(); }
   dispose() {
     const c = this.eng.renderer.domElement; c.removeEventListener("pointerdown", this.onDown); window.removeEventListener("pointermove", this.onMove); window.removeEventListener("pointerup", this.onUp); c.removeEventListener("wheel", this.onWheel); c.removeEventListener("contextmenu", this.onCtx);
-    clearTimeout(this.saveT); savePlanes(this.C); this.bau.popupWeg(); this.bau.dispose(); this.snd.dispose();
+    clearTimeout(this.saveT); savePlanes(this.C); this.bau.popupWeg(); this.bau.dispose(); this.snd.dispose(); this.ck.aus(); this.eng.camera.near = this.near0; this.eng.camera.updateProjectionMatrix();
     this.stage.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); this.eng.scene.remove(this.stage); this.hid.forEach((h) => { h[0].visible = h[1]; });
     this.eng.setEnv({ view: this.envAlt.view, fog: this.envAlt.fog });
     this.root.remove();
@@ -102,7 +104,7 @@ export class PlaneEditor {
   set(k, v) { this.d[k] = v; savePlanes(this.C); }
   buildUI() {
     const r = this.root = el("div", "ef-ed ef-ce");
-    r.innerHTML = '<div class="ef-top"><b>' + t("peTitle") + '</b><span class="ef-name" id="ef-cename"></span><div class="ef-seg ef-cetabs"><button data-tab="modell">' + t("peTabM") + '</button><button data-tab="prefabs">' + t("pfTab") + '</button><button data-tab="specs">' + t("peTabS") + '</button><button data-tab="sound">' + t("peTabSn") + '</button></div><span class="ef-sp"></span>' +
+    r.innerHTML = '<div class="ef-top"><b>' + t("peTitle") + '</b><span class="ef-name" id="ef-cename"></span><div class="ef-seg ef-cetabs"><button data-tab="modell">' + t("peTabM") + '</button><button data-tab="prefabs">' + t("pfTab") + '</button><button data-tab="cock">' + t("ckTab") + '</button><button data-tab="specs">' + t("peTabS") + '</button><button data-tab="sound">' + t("peTabSn") + '</button></div><span class="ef-sp"></span>' +
       '<span class="ef-ceundo" id="ef-ceundo"><button data-c="undo" id="ef-ceun" title="Strg+Z" aria-label="Undo">↶</button><button data-c="redo" id="ef-cere" title="Strg+Y" aria-label="Redo">↷</button></span>' +
       '<button data-c="test" class="ef-pri">' + t("peTest") + '</button><button data-c="map">' + t("peMap") + '</button><button data-c="menu">' + t("peMenu") + "</button></div>" +
       '<div class="ef-hparts ef-celist" id="ef-celist"></div><div class="ef-panel ef-cepanel" id="ef-cepanel"></div>' +
@@ -113,7 +115,7 @@ export class PlaneEditor {
   }
   /* v0.45: gehört das Flugzeug fest zum Spiel (Name eines mitgelieferten)? "" = nur lokal, "std" = im Spiel, "neu" = im Spiel, aber hier geändert */
   herkunft(d) {
-    const sp = STD_PLANES.find((p) => p.def.name === d.name); if (!sp) return ""; const S = this.stdTxt || (this.stdTxt = {}); if (!S[sp.id]) S[sp.id] = JSON.stringify(normPlane(sp.def)); const W = this.herkW || (this.herkW = new WeakMap()); if (d !== this.d && W.has(d)) return W.get(d); const r = JSON.stringify(Object.assign({}, d, { std: undefined })) === S[sp.id] ? "std" : "neu"; W.set(d, r); return r;
+    const sp = STD_PLANES.find((p) => p.def.name === d.name); if (!sp) return ""; const S = this.stdTxt || (this.stdTxt = {}); if (!S[sp.id]) S[sp.id] = JSON.stringify(normPlane(sp.def)); const W = this.herkW || (this.herkW = new WeakMap()); if (d !== this.d && W.has(d)) return W.get(d); const iv = d.inn && (Object.keys(d.inn.cp || {}).length || Object.keys(d.inn.farben || {}).length), r = JSON.stringify(Object.assign({}, d, { std: undefined, inn: iv ? d.inn : undefined })) === S[sp.id] ? "std" : "neu"; W.set(d, r); return r;
   }
   liste() {
     const L = this.root.querySelector("#ef-celist"), H = this.C.list.map((d) => this.herkunft(d)), nL = H.filter((h) => !h).length;
@@ -129,8 +131,8 @@ export class PlaneEditor {
     const P = this.root.querySelector("#ef-cepanel"), sc = P.scrollTop;
     this.root.querySelectorAll("[data-tab]").forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute("data-tab") === this.tab)));
     P.classList.toggle("ef-cbpanel", this.tab === "modell"); this.bau.cage.visible = this.tab === "modell";   /* v0.44: Gitternetz nur beim Modellieren */
-    if (this.tab === "modell") { P.innerHTML = this.bau.panelHtml((v, st) => this.fmt(v, st)); P.scrollTop = sc; this.bau.popup(this.root); this.bau.ansichtUI(this.root); return; }
-    this.bau.popup(null, true); this.bau.ansichtUI(null, true);
+    if (this.tab === "modell") { this.cockWeg(); P.innerHTML = this.bau.panelHtml((v, st) => this.fmt(v, st)); P.scrollTop = sc; this.bau.popup(this.root); this.bau.ansichtUI(this.root); return; }
+    this.bau.popup(null, true); this.bau.ansichtUI(null, true); if (this.tab === "cock") { this.ck.an(); P.classList.add("ef-cbpanel"); P.innerHTML = this.ck.html(); P.scrollTop = sc; return; } this.cockWeg();
     if (this.tab === "prefabs") { P.innerHTML = this.pf.html(); P.scrollTop = sc; return; }
     if (this.tab === "sound") { P.innerHTML = this.snd.html(); P.scrollTop = sc; this.snd.nachPanel(); return; }
     const row = (q) => {
@@ -142,6 +144,8 @@ export class PlaneEditor {
     P.innerHTML = '<div class="ef-cestats" id="ef-cestats"></div><div class="ef-cestats ef-cerc" id="ef-cerc"></div>' + GR.map((g, i) => '<details class="ef-cegr"' + (this.open[i] ? " open" : "") + ' data-gr="' + i + '"><summary>' + esc(tl(g[0])) + "</summary>" + g[1].map(row).join("") + "</details>").join("");
     P.scrollTop = sc; this.statsHtml();
   }
+  /* Reiter Cockpit verlassen: Kamera und Bild wieder wie vorher */
+  cockWeg() { if (!this.ck.B) return; this.ck.aus(); this.eng.camera.near = this.near0; this.eng.camera.updateProjectionMatrix(); }
   statsHtml() {
     const box = this.root && this.root.querySelector("#ef-cestats"); if (!box) return;
     const d = this.d, n = anzahlTriebwerke(d.mdl), k = kennwerte(d, n, fluegelFlaeche(d.mdl)), ms = masse(d.mdl), f = (v, st) => this.fmt(v, st), tn = (v) => f(v / 1000, 0.1) + " t";
@@ -170,11 +174,12 @@ export class PlaneEditor {
     if (this.tab === "modell" && e.target.closest("#ef-cepanel, .ef-ptpop, .ef-ceans") && this.bau.click(e)) return;   /* v0.29: auch im Teil-Fenster */
     if (this.tab === "sound" && e.target.closest("#ef-cepanel") && this.snd.click(e)) return;
     if (this.tab === "prefabs" && e.target.closest("#ef-cepanel") && this.pf.click(e)) return;
+    if (this.tab === "cock" && e.target.closest("#ef-cepanel") && this.ck.click(e)) return;
     const g = e.target.closest("summary"); if (g) { const dd = g.parentNode, i = +dd.getAttribute("data-gr"); setTimeout(() => { this.open[i] = dd.open; }, 0); return; }
-    const cb = e.target.closest("[data-car]"); if (cb) { this.snd.stop(); this.C.cur = +cb.getAttribute("data-car"); savePlanes(this.C); this.bau.reset(); this.liste(); this.panel(); return; }
+    const cb = e.target.closest("[data-car]"); if (cb) { this.snd.stop(); this.C.cur = +cb.getAttribute("data-car"); savePlanes(this.C); this.ck.id = null; this.bau.reset(); this.liste(); this.panel(); return; }
     const b = e.target.closest("[data-c]"); if (!b) return; const a = b.getAttribute("data-c"), C = this.C; if (a !== "undo" && a !== "redo") this.snd.stop();
     if (a === "test") { savePlanes(C); this.app.flug({ planeDef: JSON.parse(JSON.stringify(this.d)), fromPlanes: true }); return; }
-    if (a === "undo" || a === "redo") { if (this.tab === "modell" || this.tab === "prefabs") { this.bau[a](); if (this.tab === "prefabs") this.panel(); } return; }
+    if (a === "undo" || a === "redo") { if (this.tab === "cock") { this.ck[a](); return; } if (this.tab === "modell" || this.tab === "prefabs") { this.bau[a](); if (this.tab === "prefabs") this.panel(); } return; }
     if (a === "nurspiel") { this.nurUmschalten(); return; }
     if (a === "map") { this.app.go("editor"); return; } if (a === "menu") { this.app.menue(); return; }
     if (a === "new") { const d = normPlane(PLANE_DEF); d.name = (this.app.lang === "en" ? "New aircraft " : "Neues Flugzeug ") + (C.list.length + 1); C.list.push(d); C.cur = C.list.length - 1; this.merken0(d); }
@@ -189,7 +194,7 @@ export class PlaneEditor {
     savePlanes(C); this.bau.reset(); this.liste(); this.panel();
   }
   change(e) {
-    if (this.pf.change(e)) return;
+    if (this.pf.change(e)) return; if (this.tab === "cock" && this.ck.change(e)) return;
     const f = e.target.id === "ef-cefile" && e.target.files[0]; if (!f) return;
     f.text().then((txt) => {
       let o = null; try { o = JSON.parse(txt); } catch (err) { }
@@ -203,6 +208,7 @@ export class PlaneEditor {
     if (this.tab === "modell" && this.bau.input(e, (v, st) => this.fmt(v, st))) return;
     if (this.tab === "sound" && this.snd.input(e)) return;
     if (this.tab === "prefabs" && this.pf.input(e)) return;
+    if (this.tab === "cock" && this.ck.input(e)) return;
     const rk = e.target.getAttribute("data-rc"); if (rk) { this.rc[rk] = +e.target.value; clearTimeout(this.rcT); this.rcT = setTimeout(() => { const y = this.root.querySelector("#ef-cepanel").scrollTop; this.statsHtml(); this.root.querySelector("#ef-cepanel").scrollTop = y; }, 60); const em = this.root.querySelector("#rc-" + rk); if (em) em.textContent = Math.round(+e.target.value).toLocaleString("de") + (rk === "thr" ? " %" : " m"); return; }
     const k = e.target.getAttribute("data-k"); if (!k) return;
     const v = e.target.type === "range" ? +e.target.value : e.target.value;
@@ -215,9 +221,10 @@ export class PlaneEditor {
   faerben(c) { const m = this.d.mdl; m.body.f.forEach((f) => { if (!f.t) f.c = c; }); savePlanes(this.C); this.bau.rebuild(); }
   update(dt) {
     this.snd.update(dt);
-    { const u = this.root.querySelector("#ef-ceundo"), on = this.tab === "modell" || this.tab === "prefabs"; if (u) { u.hidden = !on; if (on) { const a = this.root.querySelector("#ef-ceun"), b = this.root.querySelector("#ef-cere"), ua = !this.bau.undoS.length || !!this.bau.op, rb = !this.bau.redoS.length || !!this.bau.op; if (a.disabled !== ua) a.disabled = ua; if (b.disabled !== rb) b.disabled = rb; } } }
+    { const u = this.root.querySelector("#ef-ceundo"), ck = this.tab === "cock", on = ck || this.tab === "modell" || this.tab === "prefabs"; if (u) { u.hidden = !on; if (on) { const a = this.root.querySelector("#ef-ceun"), b = this.root.querySelector("#ef-cere"), ua = ck ? !this.ck.un.length : !this.bau.undoS.length || !!this.bau.op, rb = ck ? !this.ck.re.length : !this.bau.redoS.length || !!this.bau.op; if (a.disabled !== ua) a.disabled = ua; if (b.disabled !== rb) b.disabled = rb; } } }
     this.bau.tick(dt);
     if (this.tab === "modell") { this.bau.kamera(); this.eng.focus(new THREE.Vector3(0, 0, 0)); return; }
+    if (this.tab === "cock") { this.ck.update(dt); return; }
     if (this.auto > 0) this.auto -= dt; else if (!this.drag) this.yaw += dt * 0.2;
     const cam = this.eng.camera, cp = Math.cos(this.pitch), y = 3;
     cam.position.set(Math.sin(this.yaw) * cp * this.dist, y + Math.sin(this.pitch) * this.dist, Math.cos(this.yaw) * cp * this.dist); cam.lookAt(0, y, 0);

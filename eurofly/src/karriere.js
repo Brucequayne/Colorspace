@@ -189,6 +189,12 @@ export const serviceKosten = (m) => Math.round((SERVICE.fix + SERVICE.kopf * m.n
 export const serviceRate = (m, min) => m.n * SERVICE.min * (SERVICE.art[m.an == null ? 1 : m.an] || 1) / (1 + (min || 0) / SERVICE.satt);   /* € je Minute nach min Minuten Verkauf */
 export const serviceLohnt = (m) => { let g = 0, i = 0; const k = serviceKosten(m); while (g < k && i < 600) { g += serviceRate(m, i / 10) / 10; i++; } return i / 10; };
 export const SNACKS = [L2("Kaffee und Kuchen", "Coffee and cake"), L2("Sandwiches", "Sandwiches"), L2("Wasser und Saft", "Water and juice"), L2("Snacks", "Snacks"), L2("Tee und Kekse", "Tea and biscuits"), L2("Wein und Käse", "Wine and cheese"), L2("Limonade", "Lemonade"), L2("Warme Mahlzeiten", "Hot meals")];
+/* v0.64: mit Ladung an Bord abbrechen. Neues Ziel ist der nächste Flughafen mit Parkplatz, dessen Piste für dieses Flugzeug reicht. Dort steigen alle aus (karriereflug.js, umgeleitet). Bezahlt wird nichts, die Reputation sinkt um UMWEG */
+export const UMWEG = 5;
+export function ausweichen(world, x, z) {
+  const m = S.auftrag, f = aktiv(); if (!m || m.st < 2 || m.umw) return null; let s = 0; if (f) { const d = fest(f).d; s = strecke(f, Math.min(d.mtow, d.mass + kg(m) + d.tank * KEROSIN * 0.35)); if (!isFinite(s)) s = 0; }
+  const L = (world.apInfo || []).filter((q) => q.park && q.park.length).map((q) => ({ q: q, d: Math.hypot(q.cx - x, q.cz - z) })).sort((a, b) => a.d - b.d), n = L.find((e) => bahn(e.q) >= s) || L[0]; m.umw = 1; m.bz = m.b; if (n) m.b = n.q.ap.id; sichern(); return n ? n.q : info(world, m.b);
+}
 export function abbrechen(world) { const m = S.auftrag; if (!m) return; gebAbrechnen(m, world); const voll = m.st >= 2; ruf(voll ? -8 : -3); if (voll) buchen("strafe", -m.geld * 0.15, tl(WAREN[m.art][m.w])); S.auftrag = null; sichern(); }
 /* Beiladung (engl. belly cargo): Kleinfracht im freien Frachtraum eines Passagierflugs. Menge je Flughafen, wächst alle 40 min nach */
 export function beiladung(world, ap) { const f = info(world, ap); if (!f) return 0; const T = Math.floor(jetzt() / 24e5), b = S.bei[ap]; if (!b || b.t !== T) S.bei[ap] = { t: T, v: Math.round(({ intl: 14000, reg: 6500, field: 1800 }[f.ap.kind] || 3000) * (0.35 + 0.65 * hash2(T, f.i, 41)) / 100) * 100 }; return S.bei[ap].v; }

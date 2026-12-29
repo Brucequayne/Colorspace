@@ -76,4 +76,6 @@ function schritt(art, lauf) {
   const s = c.createBufferSource(), g = c.createGain(); s.buffer = set[i]; s.playbackRate.value = (erde ? 0.8 : 1) * (0.94 + Math.random() * 0.12); g.gain.value = Math.min(0.9, (erde ? 0.75 : 0.5) * (0.65 + 0.35 * Math.min(1.6, lauf / 3.8)));
   let n = s; if (erde) { const f = c.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 750; s.connect(f); n = f; } n.connect(g); g.connect(masterOut(c)); s.start();
 }
+/* Schritte im Flugzeug (v0.64): Teppich über festem Boden, leiser */
+export function schrittInnen(v) { laden(); schritt("erde", v * 0.5); }
 function untergrund(world, p, g) { if (g.kind !== "terrain" || p.y > g.h + 0.08) return "hart"; const L = world.terrain.layerAt(p.x, p.z); return L === 3 ? "erde" : L === 4 || L === 6 ? "hart" : "gras"; }

@@ -90,7 +90,7 @@ export function loadPlanes() {
   const seen = Array.isArray(C.std) ? C.std : (C.std = []); let neu = false;
   STD_PLANES.forEach((sp) => {
     if (seen.indexOf(sp.id) >= 0) return; seen.push(sp.id); neu = true;
-    if (sp.ersetzt) { const weg = sp.ersetzt.concat([sp.def.name]); C.list = C.list.filter((d) => weg.indexOf(d.name) < 0); C.list.push(normPlane(sp.def)); C.cur = C.list.length - 1; return; }   /* v0.24: überschreibt gleichnamige und ersetzte Flugzeuge */
+    if (sp.ersetzt) { const weg = sp.ersetzt.concat([sp.def.name]), innAlt = (C.list.find((d) => d.inn && weg.indexOf(d.name) >= 0) || {}).inn;   /* v0.64: Cockpit und Farben innen bleiben */ C.list = C.list.filter((d) => weg.indexOf(d.name) < 0); C.list.push(normPlane(innAlt ? Object.assign({}, sp.def, { inn: innAlt }) : sp.def)); C.cur = C.list.length - 1; return; }   /* v0.24: überschreibt gleichnamige und ersetzte Flugzeuge */
     if (!C.list.some((d) => d.name === sp.def.name)) { C.list.push(normPlane(sp.def)); C.cur = C.list.length - 1; }
   });
   if (seen.indexOf("v044-harkon") < 0) { seen.push("v044-harkon"); neu = true; C.list.forEach((d) => { if (/^TESTFLUGZEUG MILITÄR/.test(d.name || "")) harkon(d); }); }

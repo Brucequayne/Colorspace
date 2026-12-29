@@ -14,6 +14,7 @@ import { Player, HEIGHT } from "ef/figur.js";
 import { HG_LISTE, halleVon, drinnen, schild } from "ef/hangar.js";
 import { JetSound, audioCtx, masterOut, jetOf } from "ef/jetsound.js";
 import * as K from "ef/karriere.js";
+import { LiveryBild, pruefen } from "ef/livery.js";   /* eigene Lackierungen (v0.64) */
 import { Teleport, TP_CSS } from "ef/teleport.js";
 import { Mitflug, MF_CSS } from "ef/mitflug.js";   /* Pilot und Co-Pilot in einem Flugzeug (v0.53) */
 
@@ -46,10 +47,10 @@ class Anderer {
   rein(m) { const now = performance.now() / 1000, d = now - m.T; this.zuletzt = now * 1000; if (this.versatz == null || d < this.versatz || Math.abs(d - this.versatz) > 2) this.versatz = d; else this.versatz += (d - this.versatz) * 0.002; const L = this.buf[this.buf.length - 1]; if (L && m.T <= L.T) { if (L.T - m.T < 5) return; this.buf.length = 0; } this.buf.push(m); if (this.buf.length > 40) this.buf.shift(); }
   // Flugzeug aufbauen (gleicher Aufbau wie in flight.js, aber ohne Physik, Schaden und Rauch)
   bauen(typ, W, E) {
-    this.abbauen(); this.typ = typ; if (!typ) return; let T; try { T = K.typ(typ); } catch (e) { return; } const d = this.d = Object.assign({}, T.d, { mdl: rumpfGanz(JSON.parse(JSON.stringify(T.d.mdl))) }), P = this.P = flugzeugAusModell(d, E.renderer); this.M = P.M; this.T = T; E.scene.add(P.group); P.group.visible = false; this.lkI = []; let n = 0; (d.mdl.parts || []).forEach((q, i) => { if (istLuke(q)) this.lkI[i] = n++; }); this.prop = istProp(d.mdl); this.fanW = 0; this.ail = this.elv = this.rud = 0; this.R = Math.max(T.L, T.B) / 2;
+    this.abbauen(); this.typ = typ; if (!typ) return; let T; try { T = K.typ(typ); } catch (e) { return; } const d = this.d = Object.assign({}, T.d, { mdl: rumpfGanz(JSON.parse(JSON.stringify(T.d.mdl))) }), P = this.P = flugzeugAusModell(d, E.renderer); this.lack = new LiveryBild(P); this.lack.setze(this.liv || null); this.M = P.M; this.T = T; E.scene.add(P.group); P.group.visible = false; this.lkI = []; let n = 0; (d.mdl.parts || []).forEach((q, i) => { if (istLuke(q)) this.lkI[i] = n++; }); this.prop = istProp(d.mdl); this.fanW = 0; this.ail = this.elv = this.rud = 0; this.R = Math.max(T.L, T.B) / 2;
     const M = P.M, cg = M.cg; this.hull = [[0, M.body.z0], [0, M.body.z1], [M.wing.W / 2, (M.wing.z0 + M.wing.z1) / 2], [-M.wing.W / 2, (M.wing.z0 + M.wing.z1) / 2]].map((a) => new THREE.Vector3(a[0], 0, a[1] - cg[2]));
   }
-  abbauen() { if (this.P) { this.P.group.removeFromParent(); const g = new Set(); this.P.group.traverse((o) => { if (o.geometry) g.add(o.geometry); }); g.forEach((x) => x.dispose()); this.P = null; } this.tonWeg(); this.typ = null; }
+  abbauen() { if (this.P) { this.P.group.removeFromParent(); const g = new Set(); this.P.group.traverse((o) => { if (o.geometry) g.add(o.geometry); }); g.forEach((x) => x.dispose()); this.P = null; if (this.lack) { this.lack.dispose(); this.lack = null; } } this.tonWeg(); this.typ = null; }
   tonWeg() { if (this.js) { try { this.js.stop(); } catch (e) {} this.js = null; } if (this.jg) { this.jg.disconnect(); this.jg = null; } }
   weg() { this.abbauen(); if (this.pl) { this.pl.dispose(); this.pl = null; } this.schild.remove(); }
   /* jedes Bild */
@@ -119,7 +120,7 @@ class Multiplayer {
   }
   /* Fingerabdruck der Map: Flughäfen, Straßen, Objekte */
   karte(W) { let h = 7; const s = W.apInfo.map((f) => f.ap.id + Math.round(f.cx) + "," + Math.round(f.cz) + f.rwys.length + f.park.length).join("|") + W.roads.length + "/" + W.objs.hl.map((o) => o.e.k + Math.round(o.e.x) + "," + Math.round(o.e.z)).join(); for (let i = 0; i < s.length; i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) | 0; return h; }
-  uhr() { clearInterval(this.takt); this.takt = setInterval(() => { if (!this.an) return; this.net.send({ t: "da" }); if (this.host) this.boerseTeilen(); this.status(); this.neuT = (this.neuT || 0) + 1; if (this.neuT % 3 === 0) this.neu(); }, 1000); }
+  uhr() { this.livK = null; clearInterval(this.takt); this.takt = setInterval(() => { if (!this.an) return; this.net.send({ t: "da" }); if (this.host) this.boerseTeilen(); this.status(); this.livPruefen(); this.neuT = (this.neuT || 0) + 1; if (this.neuT % 3 === 0) this.neu(); }, 1000); }
   schluss() { const co = this.mf.verloren(null); this.tp.leeren(); if (this.wirt) this.envFrei(); this.mk = null; clearInterval(this.takt); if (this.net) this.net.close(); this.net = null; this.phase = "aus"; this.wirt = null; this.blGast = null; this.hlZ = null; this.envS = null; K.NETZ.gast = null; this.leute.forEach((A) => A.weg()); this.leute.clear(); this.hallen(); return co; }
   /* selbst gehen. ohneUmbau: beim Wechsel ins Hauptmenü */
   verlassen(ohneUmbau) {
@@ -137,15 +138,16 @@ class Multiplayer {
   rein(von, m) {
     if (!m || typeof m.t !== "string" || !this.net) return; const H = this.host, id = H ? von : m.w || this.net.hostId, A = this.leute.get(id); if (A) A.zuletzt = performance.now();
     if (m.t === "tp") { if (H && m.an && m.an !== this.net.myId) { this.net.send(Object.assign({}, m, { w: von }), false, m.an); return; } this.tp.rein(id, m); return; }
-    if (H && A && (m.t === "z" || m.t === "st" || m.t === "hl" || m.t === "hub") && this.leute.size > 1) this.net.send(Object.assign({}, m, { w: von }), m.t === "z", null, von);
+    if (H && A && (m.t === "z" || m.t === "st" || m.t === "liv" || m.t === "hl" || m.t === "hub") && this.leute.size > 1) this.net.send(Object.assign({}, m, { w: von }), m.t === "z", null, von);
     if (m.t === "mz") { this.mf.zRein(id, m); return; } if (m.t === "mf") { if (A) this.mf.rein(id, m); return; }
     if (m.t === "z") { if (A && typeof m.T === "number") A.rein(m); }
     else if (m.t === "st") { if (A) { A.st = m; this.neu(); } }
+    else if (m.t === "liv") { if (A) { A.liv = m.l ? pruefen(m.l) : null; if (A.lack) A.lack.setze(A.liv); if (this.mf.co && this.mf.von === id && this.kf) { this.kf.fl.lack.setze(A.liv); this.kf.fl.inn.farbenNeu(); } } }   /* v0.64 */
     else if (m.t === "hl") this.halleRein(m);
     else if (m.t === "hallo" && H) {
       const nein = (k, v) => this.net.send({ t: "nein", k: k, v: v }, false, von); if (!this.kf) return; const W = this.kf.W; if (m.v !== PR.VERSION) { nein("ver", PR.VERSION); return; } if (m.map !== this.karte(W)) { nein("map", W.name); return; } if (this.leute.size >= MAX - 1) { nein("voll"); return; }
       const S = K.karriere(); this.leute.set(von, new Anderer(von, { name: String(m.name || "?").slice(0, 18), firma: String(m.firma || "").slice(0, 26), look: m.look, hub: m.hub, stufe: m.stufe | 0 })); this.hallen(); this.net.send({ t: "willkommen", hub: S.hub, stufe: S.stufe, leute: this.liste(), env: this.env(), bl: K.boerse(W).map((q) => this.packen(q)), hl: this.hlAlle() }, false, von); this.net.send({ t: "leute", l: this.liste() }, false, null, von);
-      this.blIds = new Set(K.boerse(W).map((q) => q.id)); this.sag(fmt(t("mpDa"), { n: m.name })); this.gong(); this.stS = null; this.neu();
+      this.blIds = new Set(K.boerse(W).map((q) => q.id)); this.sag(fmt(t("mpDa"), { n: m.name })); this.gong(); this.stS = null; this.livK = null; this.neu();
     }
     else if (m.t === "willkommen" && !H) {
       const h = m.leute[0]; this.wirt = { hub: m.hub, stufe: m.stufe, name: h.name, firma: h.firma }; this.leuteRein(m.leute); this.envGast = m.env; this.blGast = m.bl.map((q) => this.auspacken(q)); K.NETZ.gast = { liste: () => this.blGast.filter((q) => q.bis > Date.now()) }; this.phase = "lobby"; this.uhr(); const kf = this.kf; this.hlZ = Object.assign({}, m.hl); if (kf) { this.envSetzen(); const g = K.karriere(), selb = g.hub === m.hub, um = selb && g.stufe !== m.stufe; if (!um) this.hallen(); this.hlSetzen(); this.hlS = {}; if (!selb) { const o = K.halleAn(kf.W, g.hub); if (o) this.net.send({ t: "hl", a: g.hub, h: this.halleStand(o) }); } this.pruefT = selb ? 2.5 : 0; this.umT = um; kf.fl.app.toast(fmt(t("mpWillk"), { f: h.firma, n: h.name }), 8000); } this.neu();
@@ -191,7 +193,7 @@ class Multiplayer {
     let eng = false; this.leute.forEach((A) => { if (A.P && A.typ && Math.hypot(A.p.x - fl.p.x, A.p.z - fl.p.z) < A.T.B * 0.4 + fl.M.span * 0.4) eng = true; }); const da = f.ort.w === "halle" || f.ort.w === "hub"; if (da && (eng || um)) kf.neu1(); else if (um && !da) this.hallen();
   }
   // ---------- an den laufenden Flug hängen ----------
-  anKF(kf) { this.kf = kf; this.hlS = {}; this.stS = null; if (this.an) { const S = K.karriere(); this.net.send({ t: "hub", hub: S.hub, stufe: S.stufe }); } this.hallen(kf); }
+  anKF(kf) { this.kf = kf; this.hlS = {}; this.stS = null; this.livK = null; if (this.an) { const S = K.karriere(); this.net.send({ t: "hub", hub: S.hub, stufe: S.stufe }); } this.hallen(kf); }
   abKF(kf) { if (this.kf === kf) { if (this.mf.halter) { this.mf.sende({ k: "raus" }); this.mf.epAlt = this.mf.ep; this.mf.leeren(); } this.kf = null; this.leute.forEach((A) => { if (A.pl) { A.pl.dispose(); A.pl = null; } A.schild.remove(); A.tonWeg(); }); } }
   /* nach dem Aufbau des Flugs */
   bereit() { if (!this.an) return; if (this.gast) this.envSetzen(); this.hlSetzen(true); }   /* Umbau: Tor, Tür und Licht bleiben, wie sie waren */
@@ -211,6 +213,10 @@ class Multiplayer {
     if (f && !fl.leer) { const L = fl.legs; o.y = f.typ; o.p = [r2(fl.p.x), r2(fl.p.y), r2(fl.p.z)]; o.q = fl.q.toArray().map(r5); o.v = [r2(fl.v.x), r2(fl.v.y), r2(fl.v.z)]; o.f = (fl.air ? 1 : 0) | (fl.fuel > 0 && !fl.motorAus && !fl.crashed ? 2 : 0) | (fl.crashed ? 4 : 0); const nl = L.findIndex((q, i) => fl.P.legs[i].nose); o.s = [fl.n, fl.flaps, fl.sb, fl.gear, fl.ailS || 0, fl.elvS || 0, fl.rudS || 0, fl.doorT || 0, nl >= 0 ? L[nl].steer || 0 : 0].map(r3); o.c = L.map((q) => r3(q.c)); if (fl.lk.s.length) o.l = fl.lk.s.map(r2); }
     const Z = fl.fuss; if (Z.an && Z.pl) { const p = Z.pl; o.g = [r2(p.p.x), r2(p.p.y), r2(p.p.z), r3(p.face), r2(p.speed), (p.sit ? 1 : 0) | (p.onGround ? 0 : 2)]; } return o;
   }
+  /* eigene Livery den anderen zeigen: beim Verbinden und nach dem Umlackieren. Sehr große (viele Pinselstriche) ohne Striche */
+  livSenden() { if (!this.voll || !this.kf || !this.net || this.mf.co) return; const L = this.kf.fl.lack && this.kf.fl.lack.L || null; let m = { t: "liv", l: L }; if (L && JSON.stringify(L).length > 6e4) m = { t: "liv", l: Object.assign({}, L, { o: L.o.filter((o) => o.k !== "s") }) }; this.livK = (L ? L.id : "") + "|" + this.leute.size + "|" + this.livN(); this.net.send(m); }
+  livN() { return this.kf && this.kf.f ? this.kf.f.id : ""; }
+  livPruefen() { if (!this.voll || !this.kf || this.mf.co) return; const L = this.kf.fl.lack && this.kf.fl.lack.L; if ((L ? L.id : "") + "|" + this.leute.size + "|" + this.livN() !== this.livK) this.livSenden(); }
   status() { if (!this.voll || !this.kf) return; const fl = this.kf.fl, S = K.karriere(), m = S.auftrag, f = this.kf.f, o = { t: "st", k: this.mf.co ? "Co" : fl.crashed ? "Abst" : fl.fuss.lap ? "Lap" : fl.fuss.an ? "Fuss" : fl.air ? "Luft" : "Bod", f: this.mf.co ? K.typ(this.mf.mit.typ).name : f && !fl.leer ? K.typ(f.typ).name : "", a: m ? [m.a, m.b, m.st >= 2 ? 1 : 0] : null, r: Math.round(S.rep) }, s = JSON.stringify(o); if (s !== this.stS) { this.stS = s; this.net.send(o); } }
   gong() { const c = audioCtx(); if (!c) return; [660, 880].forEach((h, i) => { const o = c.createOscillator(), g = c.createGain(), a = c.currentTime + i * 0.13; o.frequency.value = h; g.gain.setValueAtTime(0, a); g.gain.linearRampToValueAtTime(0.09, a + 0.02); g.gain.exponentialRampToValueAtTime(0.0005, a + 0.5); o.connect(g); g.connect(masterOut(c)); o.start(a); o.stop(a + 0.55); }); }
   // ---------- Platz für Flugzeuge ----------

@@ -5,13 +5,16 @@
 // Nach dem Verschieben folgt die Karte dem Flugzeug nicht mehr; der Knopf ⌖ (oder Doppelklick) zentriert wieder und folgt.
 // Das Kartenbild wird beim ersten Öffnen in Häppchen gerechnet (einige Zeilen pro Bild), damit nichts ruckelt.
 import * as THREE from "three";
-import { t, addTexts, L2, clamp } from "ef/core.js";
+import { t, addTexts, L2, clamp, store, KEYS } from "ef/core.js";
 import { LAYER_COL } from "ef/terrain.js";
 import { verschiebbar, platzieren } from "ef/popup.js";
 import { MP } from "ef/multiplayer.js";
 
-addTexts({ mmBtn: L2("🗺 Karte", "🗺 Map"), mmFuss: L2("K: Karte schließen · Laufen geht weiter · Maus ziehen: umschauen", "K: close the map · you can keep walking · drag mouse: look around"), mmTitle: L2("Karte", "Map"), mmCenter: L2("Zentrieren und folgen", "Centre and follow"), mmHint: L2("Mausrad zoomen · ziehen verschieben · Doppelklick zentrieren", "Wheel zoom · drag to pan · double-click to centre"), mmBuild: L2("Karte wird gezeichnet …", "Drawing map …") });
+addTexts({ mmBtn: L2("🗺 Karte", "🗺 Map"), mmFuss: L2("K: Karte schließen · Laufen geht weiter · Maus ziehen: umschauen", "K: close the map · you can keep walking · drag mouse: look around"), mmTitle: L2("Karte", "Map"), mmCenter: L2("Zentrieren und folgen", "Centre and follow"), mmHint: L2("Mausrad zoomen · ziehen verschieben · Doppelklick zentrieren", "Wheel zoom · drag to pan · double-click to centre"), mmW: L2("Wetter", "Weather"), mmWT: L2("Wind und Turbulenzen in deiner Flughöhe zeigen", "Show wind and turbulence at your altitude"), mmWL: L2("Turbulenz", "Turbulence"), mmW0: L2("ruhig", "calm"), mmW1: L2("leicht", "light"), mmW2: L2("mäßig", "moderate"), mmW3: L2("stark", "severe"), mmBuild: L2("Karte wird gezeichnet …", "Drawing map …") });
 
+/* Turbulenz (m/s) → Farbe mit Deckkraft */
+const TF = [[0, 92, 190, 120, 60], [1, 120, 196, 96, 90], [2, 242, 207, 82, 130], [3.6, 238, 140, 60, 160], [5.5, 214, 58, 52, 185], [9, 160, 30, 80, 200]];
+function turbFarbe(v) { let i = 0; while (i < TF.length - 2 && TF[i + 1][0] < v) i++; const a = TF[i], b = TF[i + 1], u = clamp((v - a[0]) / (b[0] - a[0]), 0, 1); return [1, 2, 3, 4].map((k) => Math.round(a[k] + (b[k] - a[k]) * u)); }
 const IMG = 512, CW = 340, CH = 300;
 export class Minimap {
   constructor(fl) {
@@ -19,11 +22,12 @@ export class Minimap {
     const r = fl.root;
     this.btn = document.createElement("button"); this.btn.className = "ef-gwbtn ef-mmbtn"; this.btn.innerHTML = t("mmBtn") + "<kbd>K</kbd>"; r.appendChild(this.btn);
     this.pan = document.createElement("div"); this.pan.className = "ef-mmpan"; this.pan.hidden = true;
-    this.pan.innerHTML = "<h4>" + t("mmTitle") + '<button data-mm="c" title="' + t("mmCenter") + '">⌖</button></h4><canvas></canvas><p class="ef-dim">' + t("mmHint") + '</p><p class="ef-dim ef-mmf">' + t("mmFuss") + "</p>";
+    this.pan.innerHTML = "<h4>" + t("mmTitle") + '<button data-mm="w" title="' + t("mmWT") + '" aria-pressed="false">' + t("mmW") + '</button><button data-mm="c" title="' + t("mmCenter") + '">⌖</button></h4><canvas></canvas><p class="ef-dim">' + t("mmHint") + '</p><p class="ef-dim ef-mmf">' + t("mmFuss") + "</p>";
     r.appendChild(this.pan); verschiebbar(this.pan, "h4", "map", () => this.toggle(false));
     this.cv = this.pan.querySelector("canvas"); this.cx2 = this.cv.getContext("2d");
     this.btn.addEventListener("click", (e) => { e.stopPropagation(); this.toggle(); });
     this.pan.querySelector('[data-mm="c"]').addEventListener("click", (e) => { e.stopPropagation(); this.follow = true; });
+    { const b = this.pan.querySelector('[data-mm="w"]'), S = fl.app.settings, zeig = () => { b.classList.toggle("ef-auf", this.wet); b.setAttribute("aria-pressed", String(this.wet)); }; this.wet = !!S.efMmW; zeig(); b.addEventListener("click", (e) => { e.stopPropagation(); b.blur(); this.wet = !this.wet; S.efMmW = this.wet; store.set(KEYS.settings, S); zeig(); }); }
     this.bounds();
     const cv = this.cv;
     cv.addEventListener("wheel", (e) => {
@@ -96,6 +100,7 @@ export class Minimap {
       [this.basis, this.detail].forEach((J) => { if (!J || (J !== this.basis && !J.fertig)) return; const s = J.s / this.mpp, X = this.sx(J.x0 + J.s), Y = this.sy(J.z0 + J.s); c.imageSmoothingEnabled = true; c.drawImage(J.c, X, Y, s, s); });
       if (!this.basis.fertig) { c.fillStyle = "rgba(15,21,30,.75)"; c.fillRect(0, CH - 22, CW, 22); c.fillStyle = "#C3CEDB"; c.font = "600 11px system-ui,sans-serif"; c.textAlign = "left"; c.fillText(t("mmBuild") + " " + Math.round(this.basis.row / IMG * 100) + " %", 8, CH - 7); }
     }
+    if (this.wet) this.wetter(c);
     /* Flughäfen: Pisten als Linien, Name */
     c.lineCap = "round"; c.font = "600 11px system-ui,sans-serif"; c.textAlign = "center";
     (this.world.apInfo || []).forEach((f) => {
@@ -126,10 +131,21 @@ export class Minimap {
     }
     /* Mitspieler (v0.52): blauer Pfeil, zu Fuß ein Punkt */
     if (MP.an && fl.karriere) MP.leute.forEach((A) => { if (A.innen || (A.mitf && !A.pl)) return; const fl2 = A.P && A.typ, q = fl2 ? A.p : A.pl ? A.pl.p : null; if (!q || !A.buf.length) return; const x = clamp(this.sx(q.x), 8, CW - 8), y = clamp(this.sy(q.z), 8, CH - 8); c.save(); c.translate(x, y); c.fillStyle = "#4F9BE8"; c.strokeStyle = "#fff"; c.lineWidth = 1.5; c.beginPath(); if (fl2) { const g = new THREE.Vector3(0, 0, 1).applyQuaternion(A.q); c.rotate(Math.atan2(-g.x, g.z)); c.moveTo(0, -11); c.lineTo(7, 8); c.lineTo(0, 4); c.lineTo(-7, 8); c.closePath(); } else c.arc(0, 0, 5, 0, 7); c.fill(); c.stroke(); c.restore(); c.font = "700 12px system-ui,sans-serif"; c.textAlign = "center"; c.strokeStyle = "rgba(0,0,0,.75)"; c.lineWidth = 3; c.strokeText(A.name, x, y + 22); c.fillStyle = "#CFE4FA"; c.fillText(A.name, x, y + 22); });
+    if (this.wet) this.legende(c);
     /* Maßstab und Nordpfeil */
     const nice = [50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000], m = nice.find((v) => v / this.mpp > 60) || 50000, w = m / this.mpp;
     c.fillStyle = "rgba(15,21,30,.75)"; c.fillRect(8, 8, w + 16, 22); c.strokeStyle = "#fff"; c.lineWidth = 2; c.beginPath(); c.moveTo(16, 22); c.lineTo(16 + w, 22); c.stroke(); c.fillStyle = "#fff"; c.textAlign = "center"; c.fillText(m >= 1000 ? m / 1000 + " km" : m + " m", 16 + w / 2, 18);
     c.fillText("N", CW - 16, 20); c.beginPath(); c.moveTo(CW - 16, 24); c.lineTo(CW - 20, 34); c.lineTo(CW - 12, 34); c.closePath(); c.fill();
   }
+  /* Wetterfilter (v0.64): Farbe = Turbulenz (grün ruhig, gelb leicht, orange mäßig, rot stark), Pfeile = Wind, je länger und dicker desto stärker, mit km/h. Gilt für die Flughöhe, am Boden für 1000 m */
+  wetter(c) {
+    const W = this.fl.wind, NX = 44, NY = 39, agl = this.fl.air ? Math.max(150, this.fl.hoehe || 0) : 1000, o = this.wo || (this.wo = {}), jetzt = performance.now(), key = [this.cx, this.cz, this.mpp, Math.round(agl / 100)].join("|");
+    if (key !== this.wKey || jetzt - this.wT > 2000) { this.wKey = key; this.wT = jetzt; const g = this.wc || (this.wc = Object.assign(document.createElement("canvas"), { width: NX, height: NY })), x = g.getContext("2d"), D = this.wd || (this.wd = x.createImageData(NX, NY)); for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) { W.karte(this.cx - ((i + 0.5) / NX - 0.5) * CW * this.mpp, this.cz - ((j + 0.5) / NY - 0.5) * CH * this.mpp, agl, o); const f = turbFarbe(o.t), k = (j * NX + i) * 4; D.data[k] = f[0]; D.data[k + 1] = f[1]; D.data[k + 2] = f[2]; D.data[k + 3] = f[3]; } x.putImageData(D, 0, 0); }
+    c.save(); c.imageSmoothingEnabled = true; c.drawImage(this.wc, 0, 0, CW, CH); const st = 62; c.lineCap = "round"; c.lineJoin = "round"; c.font = "700 10px system-ui,sans-serif"; c.textAlign = "center";
+    for (let y = st * 0.55; y < CH; y += st) for (let x = st * 0.55; x < CW; x += st) { W.karte(this.cx - (x - CW / 2) * this.mpp, this.cz - (y - CH / 2) * this.mpp, agl, o); if (o.v < 1) continue; const a = (o.d + 180) * Math.PI / 180, l = clamp(7 + o.v * 0.16, 8, 22), dx = Math.sin(a), dy = -Math.cos(a); const pf = (w, f) => { c.strokeStyle = f; c.lineWidth = w; c.beginPath(); c.moveTo(x - dx * l, y - dy * l); c.lineTo(x + dx * l, y + dy * l); c.moveTo(x + dx * l - dx * 6 - dy * 5, y + dy * l - dy * 6 + dx * 5); c.lineTo(x + dx * l, y + dy * l); c.lineTo(x + dx * l - dx * 6 + dy * 5, y + dy * l - dy * 6 - dx * 5); c.stroke(); }, b = o.v > 60 ? 3 : o.v > 30 ? 2.4 : 1.8; pf(b + 2.4, "rgba(8,14,22,.7)"); pf(b, "#fff"); const s = Math.round(o.v), ty = y + (Math.abs(dy) > 0.8 ? 4 : 16), tx = x + (Math.abs(dy) > 0.8 ? 14 : 0); c.strokeStyle = "rgba(8,14,22,.8)"; c.lineWidth = 3; c.strokeText(s, tx, ty); c.fillStyle = "#fff"; c.fillText(s, tx, ty); }
+    c.restore(); this.wLeg = true;
+  }
+  /* Legende unten, nach allem anderen */
+  legende(c) { const T = [["mmW0", 0.5], ["mmW1", 1.7], ["mmW2", 3.2], ["mmW3", 5.5]]; c.fillStyle = "rgba(15,21,30,.82)"; c.fillRect(0, CH - 21, CW, 21); c.font = "600 11px system-ui,sans-serif"; c.textAlign = "left"; c.fillStyle = "#C3CEDB"; c.fillText(t("mmWL"), 8, CH - 7); let x = 78; T.forEach((q) => { const f = turbFarbe(q[1]); c.fillStyle = "rgb(" + f[0] + "," + f[1] + "," + f[2] + ")"; c.fillRect(x, CH - 15, 10, 10); c.fillStyle = "#fff"; c.fillText(t(q[0]), x + 14, CH - 7); x += 24 + c.measureText(t(q[0])).width; }); c.textAlign = "right"; c.fillStyle = "#C3CEDB"; c.fillText("km/h →", CW - 8, CH - 7); }
   dispose() { this.btn.remove(); this.pan.remove(); }
 }
