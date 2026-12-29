@@ -22,7 +22,7 @@ export class Zuschauer {
   constructor(F) {
     this.F = F; this.id = MP.leute.keys().next().value; this.name = MP.leute.get(this.id).name; this.cam = "v"; this.yaw = 0.5; this.pit = 0.14; this.dist = 1; this.zoom = this.zoomT = 1; this.p = V(); this.v = V(); this.q = new THREE.Quaternion(); this.kurs = null; this.fc = { pos: V(), yaw: 0, pitch: 0, folgt: true, mit: false }; this.sp = V(); this.sq = new THREE.Quaternion(); this.neu = true; this.da = false;
     const c = F.eng.camera; this.snap = { mode: F.camMode, fov: c.fov, near: c.near, block: F.blockiert }; F.camMode = 0; F.blockiert = true; F.look.drag = null;
-    if (!F.leer && !F.fuss.an && !F.crashed && !MP.mf.folgt()) { if (F.air) { if (!F.ap.on) { Object.assign(F.ap, F.apWerte(), { set: true, on: true }); F.apPanel(true); } F.app.toast(t("zuAp"), 5000); } else { F.thr = 0; F.handbrake = true; F.hebel(); } }
+    if (!F.leer && !F.fuss.an && !F.crashed && !MP.mf.folgt()) { if (F.air) { if (F.ap.m !== 7) { Object.assign(F.ap, F.apWerte(), { set: true, on: true }); F.apPanel(true); } F.app.toast(t("zuAp"), 5000); } else { F.thr = 0; F.handbrake = true; F.hebel(); } }
     F.root.classList.add("ef-rpmode", "ef-zumode"); this.bauen(); this.zeigen();
   }
   bauen() {
@@ -52,7 +52,7 @@ export class Zuschauer {
   // ---------- jedes Bild, statt der Kamera des Flugs ----------
   kamera(dt) {
     const F = this.F, cam = F.eng.camera; if (!MP.voll || !MP.leute.has(this.id)) { F.zuschauEnde("zuWeg", this.name); return; }
-    if (!F.leer && !F.fuss.an && !MP.mf.folgt() && (F.crashed || (F.air && (!F.ap.on || F.hoehe < 90)))) { F.zuschauEnde("zuAus"); return; }
+    if (!F.leer && !F.fuss.an && !MP.mf.folgt() && (F.crashed || (F.air && (F.ap.m !== 7 || F.hoehe < 90)))) { F.zuschauEnde("zuAus"); return; }
     const war = this.p.clone(), da = this.ziel(); if (da && (!this.da || war.distanceTo(this.p) > 600)) { this.neu = true; this.platz = null; } this.da = da || this.da; if (!this.da) return;
     this.zoom += (this.zoomT - this.zoom) * (this.neu ? 1 : 1 - Math.exp(-dt * 8)); let fov = 55; const T = this.T || (this.T = V()); T.copy(this.p); T.y += this.H * 0.3;
     const f = V().set(0, 0, 1).applyQuaternion(this.q), k = Math.atan2(f.x, f.z); if (this.kurs == null || this.neu) this.kurs = k; else { let d = k - this.kurs; d = Math.atan2(Math.sin(d), Math.cos(d)); this.kurs += d * Math.min(1, dt * 1.8); }

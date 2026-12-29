@@ -1,6 +1,6 @@
 // ===== atc.js · Flughafen im Flug: Himmelspunkte, Info-Fenster, Landeerlaubnis, Piste zeigen (H), Parkplatz zuweisen (seit v0.16) =====
 // Ablauf: Punkt über dem Flughafen anklicken → Info-Fenster → „Nach Landeerlaubnis fragen“ → das Spiel nennt die Piste und die Anflugseite.
-// 10 s ununterbrochener Bodenkontakt auf dieser Piste → das Spiel weist den nächsten Parkplatz zu. Kommt die Nase im Stand an dessen Ende an → „angekommen“.
+// Seit v0.61.1 meldet landung.js die Landung (vorher 10 s Bodenkontakt auf genau dieser Piste; auf kurzen Pisten war man da schon abgerollt) → das Spiel weist den nächsten Parkplatz zu, auch ohne Landeerlaubnis. Kommt die Nase im Stand an dessen Ende an → „angekommen“.
 // Ereignisse für spätere Updates: window-Event „ef-atc“ mit detail.type = "clearance" | "landed" | "arrived" (+ airport, runway, parking).
 import * as THREE from "three";
 import { t, addTexts, L2, clamp, el, PR, fmt, DEG } from "ef/core.js";
@@ -16,7 +16,7 @@ addTexts({
   atClear: L2("Landeerlaubnis erteilt: Piste {r} ({l} m). Anflug aus {s}. Taste H zeigt die Piste.", "Cleared to land: runway {r} ({l} m). Approach from the {s}. Press H to show the runway."),
   atOther: L2("Andere Piste verwenden:", "Use another runway:"), atRwBtn: L2("Piste {r} · {l} m", "Runway {r} · {l} m"), atToastSwitch: L2("Neue Freigabe: Piste {r} ({l} m), Anflug aus {s}", "New clearance: runway {r} ({l} m), approach from the {s}"),
   atLen: L2("Länge", "Length"), atWid: L2("Breite", "Width"),
-  atContact: L2("Bodenkontakt: {s} von 10 s", "Ground contact: {s} of 10 s"),
+  atGeb: L2("Landegebühr: {e}", "Landing fee: {e}"),
   atTaxi: L2("Rollen Sie zu Parkplatz {n}.", "Taxi to parking stand {n}."), atNoPark: L2("Gelandet. In dieser Zone gibt es keinen Parkplatz.", "Landed. There is no parking stand in this zone."),
   atArr: L2("Angekommen auf Parkplatz {n}.", "Arrived at parking stand {n}."),
   atToastClear: L2("Landeerlaubnis: Piste {r}, Anflug aus {s}", "Cleared to land: runway {r}, approach from the {s}"),
@@ -53,12 +53,12 @@ export class Atc {
     const f = this.info(); this.pan.hidden = !f; if (!f) return; if (full) platzieren(this.pan, "atc");
     const q = this.pan.querySelector.bind(this.pan), p = this.fl.p, dist = Math.hypot(f.cx - p.x, f.cz - p.z) / 1000, st = this.st && this.st.i === this.open ? this.st : null;
     q(".ef-atcn").textContent = f.ap.name; q(".ef-atck").textContent = t("atKind_" + f.ap.kind) + " · " + fmt(t("atDist"), { d: num(dist, 1) });
-    if (full) q(".ef-atcr").innerHTML = (f.rwys.length ? "<b>" + t("atRw") + "</b>" + f.rwys.map((r) => '<div class="ef-atcrw"><b>' + r.name + "</b><span>" + t("atLen") + " <b>" + lang(r.len) + " m</b> · " + t("atWid") + " " + num(r.w, 0) + " m</span></div>").join("") : '<div class="ef-dim">' + t("atNoRw") + "</div>") + "<div>" + fmt(t("atPk"), { n: f.park.length }) + "</div>";
+    if (full) q(".ef-atcr").innerHTML = (f.rwys.length ? "<b>" + t("atRw") + "</b>" + f.rwys.map((r) => '<div class="ef-atcrw"><b>' + r.name + "</b><span>" + t("atLen") + " <b>" + lang(r.len) + " m</b> · " + t("atWid") + " " + num(r.w, 0) + " m</span></div>").join("") : '<div class="ef-dim">' + t("atNoRw") + "</div>") + "<div>" + fmt(t("atPk"), { n: f.park.length }) + (this.fl.karriere && f.rwys.length ? " · " + fmt(t("atGeb"), { e: this.fl.karriere.gebText(f) }) : "") + "</div>";
     let s = t("atNone"), altH = "";
     if (st) {
       const rn = st.e.name, side = dir8((hdgOf(st.e.u.x, st.e.u.z) + 180) % 360, PR.lang);
       if (st.phase === "clear") {
-        s = fmt(t("atClear"), { r: rn, s: side, l: lang(st.rw.len) }) + (st.contact > 0.2 ? "<br>" + fmt(t("atContact"), { s: Math.min(10, Math.floor(st.contact)) }) : "");
+        s = fmt(t("atClear"), { r: rn, s: side, l: lang(st.rw.len) });
         const pw = this.fl.bl && this.fl.air && this.fl.bl.werte; if (pw) { const n = pw[0] + pw[1] + pw[2] + pw[3]; s += '<div class="ef-papi">' + pw.map((k) => "<i" + (k ? "" : ' class="ef-rot"') + "></i>").join("") + "<span>" + fmt(t("atPapi"), { x: t("atPapi" + n) }) + "</span></div>"; }   /* v0.56 */
         /* v0.28: andere Piste (oder andere Richtung) wählen */
         const alt = []; f.rwys.forEach((rw, ri) => rw.ends.forEach((e, ei) => { if (e !== st.e) alt.push('<button data-a="rw" data-rw="' + ri + "," + ei + '">' + fmt(t("atRwBtn"), { r: e.name, l: lang(rw.len) }) + "</button>"); }));
@@ -79,7 +79,7 @@ export class Atc {
       const sc = Math.hypot(vx, vz) + Math.abs(lat) * 0.5 + (along > 0 ? 6000 : 0);   // Anflugseite: vor der Schwelle, möglichst in Bahnrichtung
       if (!best || sc < best.sc) best = { sc: sc, rw: rw, e: e };
     }));
-    this.clearBeacon(); this.st = { i: this.open, f: f, rw: best.rw, e: best.e, phase: "clear", contact: 0, gap: 0, still: 0, park: null };
+    this.clearBeacon(); this.st = { i: this.open, f: f, rw: best.rw, e: best.e, phase: "clear", still: 0, park: null };
     const side = dir8((hdgOf(best.e.u.x, best.e.u.z) + 180) % 360, PR.lang);
     this.fl.toast(fmt(t("atToastClear"), { r: best.e.name, s: side }) + " · " + lang(best.rw.len) + " m"); this.ev("clearance", { airport: f.ap.name, runway: best.e.name });
     this.fill(); this.zeige();
@@ -87,7 +87,7 @@ export class Atc {
   /* v0.28: bestimmte Piste/Richtung als Freigabe setzen */
   waehle(ri, ei) {
     const st = this.st, f = st ? st.f : null; if (!f || st.phase !== "clear") return; const rw = f.rwys[ri], e = rw && rw.ends[ei]; if (!e) return;
-    st.rw = rw; st.e = e; st.contact = 0; st.gap = 0; const side = dir8((hdgOf(e.u.x, e.u.z) + 180) % 360, PR.lang);
+    st.rw = rw; st.e = e; const side = dir8((hdgOf(e.u.x, e.u.z) + 180) % 360, PR.lang);
     this.fl.toast(fmt(t("atToastSwitch"), { r: e.name, s: side, l: lang(rw.len) })); this.ev("clearance", { airport: f.ap.name, runway: e.name }); this.fill(); this.zeige();
   }
   // ---------- Piste zeigen (H): Piste, Anflug-Tore und Gleitpfad für ZEIGE_T Sekunden ----------
@@ -123,6 +123,18 @@ export class Atc {
   }
   clearBeacon() { if (!this.beacon) return; this.mk.remove(this.beacon); if (this.beaconB) { this.mk.remove(this.beaconB); this.beaconB.geometry.dispose(); this.beaconB.material.dispose(); this.beaconB = null; } this.beacon.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); this.beacon = null; }
   nose() { const fl = this.fl, L = fl.P.legs.find((l) => l.nose); return L ? v3().set(L.A[0], L.A[1], L.A[2]).applyQuaternion(fl.q).add(fl.p) : fl.p; }
+  // ---------- von landung.js ----------
+  /* gelandet: nächsten Parkplatz zuweisen */
+  gelandet(f) {
+    const fl = this.fl, st0 = this.st; if (st0 && st0.f === f && st0.phase !== "clear") return; let S = st0 && st0.f === f ? st0 : null;
+    if (!S) { let b = null; f.rwys.forEach((rw) => rw.ends.forEach((e) => { const d = Math.hypot(e.T.x - fl.p.x, e.T.z - fl.p.z); if (!b || d < b.d) b = { d: d, rw: rw, e: e }; })); S = { i: f.i, f: f, rw: b && b.rw, e: b && b.e, still: 0, park: null }; }
+    let best = null; f.park.forEach((p) => { const d = Math.hypot(p.end.x - fl.p.x, p.end.z - fl.p.z); if (!best || d < best.d) best = { d: d, p: p }; });
+    this.clearVis(); this.clearBeacon(); this.st = S; this.ev("landed", { airport: f.ap.name, runway: S.e ? S.e.name : "" });
+    if (best) { S.park = best.p; S.phase = "taxi"; S.still = 0; this.setBeacon(best.p); fl.toast(fmt(t("atToastTaxi"), { n: best.p.nr })); } else { S.phase = "nopark"; fl.toast(t("atNoPark")); } this.fill();
+  }
+  durchgestartet() {}
+  /* wieder in der Luft: der alte Parkplatz gilt nicht mehr */
+  abgeflogen() { if (this.st && this.st.phase !== "clear") { this.st = null; this.clearBeacon(); this.fill(); } }
   // ---------- jedes Bild ----------
   update(dt) {
     const fl = this.fl, cam = fl.eng.camera; cam.updateMatrixWorld(); cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
@@ -141,17 +153,7 @@ export class Atc {
     }
     if (this.beacon) { const m = this.beacon.userData.mat; if (m) m.uniforms.uA.value = 0.75 + 0.25 * Math.sin(performance.now() / 300); }
     if (st && !fl.crashed) {
-      if (st.phase === "clear") {
-        const q = st.rw.road.query(fl.p.x, fl.p.z);
-        if (!fl.air && q) { st.contact += dt; st.gap = 0; } else { st.gap += dt; if (fl.air ? st.gap > 1 : !q) st.contact = 0; }
-        if (st.contact >= 10) {
-          const f = st.f; let best = null; f.park.forEach((p) => { const d = Math.hypot(p.end.x - fl.p.x, p.end.z - fl.p.z); if (!best || d < best.d) best = { d: d, p: p }; });
-          this.ev("landed", { airport: f.ap.name, runway: st.e.name });
-          if (best) { st.park = best.p; st.phase = "taxi"; st.still = 0; this.setBeacon(best.p); fl.toast(fmt(t("atToastTaxi"), { n: best.p.nr })); }
-          else { st.phase = "nopark"; fl.toast(t("atNoPark")); }
-          this.fill();
-        }
-      } else if (st.phase === "taxi") {
+      if (st.phase === "taxi") {
         const p = st.park, N = this.nose(), vx = N.x - p.end.x, vz = N.z - p.end.z, along = vx * p.u.x + vz * p.u.z, lat = vx * -p.u.z + vz * p.u.x;
         if (!fl.air && fl.v.length() < 0.7 && along > -45 && along < 8 && Math.abs(lat) < p.w / 2 + 3) st.still += dt; else st.still = 0;
         if (st.still >= 1.5) { st.phase = "arrived"; this.clearBeacon(); fl.toast(fmt(t("atToastArr"), { n: p.nr })); this.ev("arrived", { airport: st.f.ap.name, runway: st.e.name, parking: p.nr }); this.fill(); }

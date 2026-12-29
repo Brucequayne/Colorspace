@@ -1,7 +1,7 @@
 // ===== airport.js · Flughäfen (seit v0.16) =====
 // Ein Flughafen ist eine Zone (Vieleck) auf der Karte mit Name und Art. Alles darin wird vom Spiel automatisch erkannt und benannt:
 //  · Pisten (Straßentyp „Piste“, Mitte in der Zone) = Landebahnen. Beide Enden bekommen eine Nummer aus dem Kurs (Kurs/10, gerundet),
-//    parallele Bahnen L / C / R. Kompass wie im PFD: 0° = +z, 90° = +x.
+//    parallele Bahnen L / C / R. Kompass wie im PFD: 0° = +z, 90° = −x (seit v0.61.1).
 //  · Parkspots (Mitte des freien Endes in der Zone) = Parkplätze, nummeriert in der Reihenfolge, in der sie gesetzt wurden (Reihenfolge von world.roads).
 // world.airports = [{ id, name, kind, poly: [[x, z], …] }], world.apInfo = Auswertung (analyse), world.apGroup = aufgemalte Nummern.
 import * as THREE from "three";
@@ -10,7 +10,8 @@ import { TYPEN } from "ef/road.js";
 
 export const KINDS = ["intl", "reg", "field"];
 const pad2 = (n) => (n < 10 ? "0" : "") + n;
-export const hdgOf = (x, z) => ((Math.atan2(x, z) / DEG) % 360 + 360) % 360;
+/* Kurs in Grad: 0 = Norden (+Z), 90 = Osten (−X, auf der Karte rechts). Bis v0.61 war Osten +X, also auf der Karte links: Ost und West waren vertauscht */
+export const hdgOf = (x, z) => ((Math.atan2(-x, z) / DEG) % 360 + 360) % 360;
 
 export function inPoly(P, x, z) { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const a = P[i], b = P[j]; if ((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; }
 

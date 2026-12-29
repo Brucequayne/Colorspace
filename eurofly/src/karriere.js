@@ -178,7 +178,18 @@ export function annehmen(world, m) {
   if (S.auftrag || m.rep > S.rep || !aktiv()) return false;
   S.auftrag = Object.assign({}, m, { st: 0, rating: 100, seit: jetzt() }); if (S.boerse) S.boerse.l = S.boerse.l.filter((q) => q.id !== m.id); sichern(); return true;
 }
-export function abbrechen() { const m = S.auftrag; if (!m) return; const voll = m.st >= 2; ruf(voll ? -8 : -3); if (voll) buchen("strafe", -m.geld * 0.15, tl(WAREN[m.art][m.w])); S.auftrag = null; sichern(); }
+/* v0.61.1: Landegebühr nach Art des Flughafens und längster Piste, 1.000 bis 6.000 €, für jedes Flugzeug gleich. Ein Go-around kostet dasselbe noch einmal */
+export const landeGeb = (f) => { const g = { field: [1000, 0.4, 1500], reg: [2000, 0.6, 3500], intl: [4000, 0.6, 6000] }[f.ap.kind] || [2000, 0.6, 3500]; return Math.round(Math.min(g[2], g[0] + bahn(f) * g[1]) / 100) * 100; };
+/* Während eines Auftrags wird gesammelt (m.geb: { a: Flughafen, e: €, k: "l" Landung | "g" Go-around }) und am Ende abgerechnet, sonst gleich gebucht */
+export function gebuehr(world, f, k) { const e = landeGeb(f), m = S.auftrag; if (m) { (m.geb || (m.geb = [])).push({ a: f.ap.id, e: e, k: k }); sichern(); } else buchen("gebuehr", -e, apName(world, f.ap.id) + (k === "g" ? " · Go-around" : "")); return e; }
+export function gebAbrechnen(m, world) { (m && m.geb || []).forEach((q) => buchen("gebuehr", -q.e, (world ? apName(world, q.a) : "") + (q.k === "g" ? " · Go-around" : ""))); if (m) m.geb = []; }
+/* Board-Service (v0.61.1): Personal kostet vorab, verkauft wird nur in der Luft ohne Anschnallzeichen. Lohnt sich ab rund 5 min Verkaufszeit, danach wird langsam weniger gekauft */
+export const SERVICE = { fix: 600, kopf: 300, min: 70, satt: 25, art: [0.9, 1, 1.2] };
+export const serviceKosten = (m) => Math.round((SERVICE.fix + SERVICE.kopf * m.n) / 100) * 100;
+export const serviceRate = (m, min) => m.n * SERVICE.min * (SERVICE.art[m.an == null ? 1 : m.an] || 1) / (1 + (min || 0) / SERVICE.satt);   /* € je Minute nach min Minuten Verkauf */
+export const serviceLohnt = (m) => { let g = 0, i = 0; const k = serviceKosten(m); while (g < k && i < 600) { g += serviceRate(m, i / 10) / 10; i++; } return i / 10; };
+export const SNACKS = [L2("Kaffee und Kuchen", "Coffee and cake"), L2("Sandwiches", "Sandwiches"), L2("Wasser und Saft", "Water and juice"), L2("Snacks", "Snacks"), L2("Tee und Kekse", "Tea and biscuits"), L2("Wein und Käse", "Wine and cheese"), L2("Limonade", "Lemonade"), L2("Warme Mahlzeiten", "Hot meals")];
+export function abbrechen(world) { const m = S.auftrag; if (!m) return; gebAbrechnen(m, world); const voll = m.st >= 2; ruf(voll ? -8 : -3); if (voll) buchen("strafe", -m.geld * 0.15, tl(WAREN[m.art][m.w])); S.auftrag = null; sichern(); }
 /* Beiladung (engl. belly cargo): Kleinfracht im freien Frachtraum eines Passagierflugs. Menge je Flughafen, wächst alle 40 min nach */
 export function beiladung(world, ap) { const f = info(world, ap); if (!f) return 0; const T = Math.floor(jetzt() / 24e5), b = S.bei[ap]; if (!b || b.t !== T) S.bei[ap] = { t: T, v: Math.round(({ intl: 14000, reg: 6500, field: 1800 }[f.ap.kind] || 3000) * (0.35 + 0.65 * hash2(T, f.i, 41)) / 100) * 100 }; return S.bei[ap].v; }
 export const beiPreis = (km) => ECO.beiFix + ECO.beiKm * km;   /* € je t */
@@ -251,7 +262,7 @@ export function unfall(world, s, total, teil, wo, mit) {
     if (f.miete) P("kaution", -ECO.kaution); else if (total) { R.vers = versichert(f); if (R.vers) { R.sb = S.sb; P("sb", -f.kauf * S.sb / 100); } } else P("struktur", -f.kauf * clamp(0.02 + teil * 0.3, 0.02, 0.35));
   }
   if (m && m.st >= 2) P("ladung", -m.geld * 0.25);
-  R.sum = R.pos.reduce((a, q) => a + q[1], 0); R.pos.forEach((q) => { S.sum.schaden = (S.sum.schaden || 0) + q[1]; }); S.geld += R.sum; if (R.sum) S.fin.push({ t: R.t, k: "schaden", e: R.sum, n: R.flz, s: S.geld });
+  gebAbrechnen(m, world); R.sum = R.pos.reduce((a, q) => a + q[1], 0); R.pos.forEach((q) => { S.sum.schaden = (S.sum.schaden || 0) + q[1]; }); S.geld += R.sum; if (R.sum) S.fin.push({ t: R.t, k: "schaden", e: R.sum, n: R.flz, s: S.geld });
   S.rep = clamp(S.rep - (total || s.tot ? ECO.repTot : ECO.repUnf), 0, 100); R.rep2 = S.rep; S.stat.abst++; S.serie = 0;   /* v0.49.91: die Zählung für größere Mietflugzeuge beginnt neu */
   if (f) { if (f.miete) { S.flz = S.flz.filter((q) => q !== f); S.akt = null; const n = S.flz.find((q) => amHub(q)); if (n) stellen(n); } else if (total) { S.sb = Math.min(ECO.sbMax, S.sb + 1); if (R.vers) { const v = f.ver, n = neuesFlugzeug(f.typ, f.art); n.id = f.id; n.ver = v; S.flz[S.flz.indexOf(f)] = n; stellen(n); R.neu = true; } else { S.flz = S.flz.filter((q) => q !== f); S.akt = null; const n = S.flz.find((q) => amHub(q)); if (n) stellen(n); } } else { const z = f.z; z.fed = Math.max(z.fed, 5); z.reif = Math.max(z.reif, 5); delete f.lage; stellen(f); } }
   if (f) delete f.ab; S.auftrag = null; S.schaden = R; sichern(); return R;

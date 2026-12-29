@@ -1,7 +1,7 @@
 // ===== wind.js · Wind im Testflug (seit v0.28) =====
 // Ein Windfeld, das der Flug jede Bildrunde abfragt: wind(p, agl, t) → Windgeschwindigkeit (m/s, Welt) an der Stelle p.
 // Bestandteile (alle im Wind-Fenster oben rechts einstellbar, gespeichert in den Einstellungen):
-//  · Grundwind: Richtung (woher, 0° = Norden = +Z, 90° = Osten = +X), Stärke in Bodennähe, Zunahme mit der Höhe (bis 1500 m über Grund)
+//  · Grundwind: Richtung (woher, 0° = Norden = +Z, 90° = Osten = −X, seit v0.61.1), Stärke in Bodennähe, Zunahme mit der Höhe (bis 1500 m über Grund)
 //  · Böen: zusätzliche Stärke in unregelmäßigen Stößen, dazu Richtungsschwankung (Seitenböen)
 //  · Turbulenz: unruhige Luft in alle Richtungen (auch auf und ab), räumlich verteilt – man fliegt hindurch
 //  · Windscherung: unterhalb einer Höhe über Grund ändert sich der Wind (Stärke, Richtung) und es gibt Fallwind
@@ -67,7 +67,7 @@ export class Wind {
       s = Math.max(0, s + W.shear / 3.6 * k); dir += W.shearTurn * DEG * k; down = W.shearDown * k * sst(0, 30, h);
     }
     /* Wind weht IN Richtung dir + 180° */
-    o.set(-Math.sin(dir) * s, -down, -Math.cos(dir) * s);
+    o.set(Math.sin(dir) * s, -down, -Math.cos(dir) * s);
     /* Turbulenz: räumliches Feld (Maßstab ~ 90 m und ~ 30 m), langsam veränderlich; Stärke wächst mit dem Wind, in Bodennähe mechanisch stärker */
     if (W.turb > 0) {
       const I = W.turb / 100 * (1.4 + 0.045 * W.spd + 0.03 * W.gust) * (1 + 0.6 * (1 - sst(0, 400, h))), sc = 1 / 90, sc2 = 1 / 28, x = p.x, y = p.y, z = p.z, a = tt * 0.35;
@@ -115,7 +115,7 @@ export class WindUI {
   /* jede Bildrunde: Anzeige „am Flugzeug“ (Gegen-/Rückenwind, Seitenwind) */
   update(dt, wv, fwd) {
     if ((this.kT = (this.kT || 0) - dt) <= 0) { this.kT = 1; this.knopf(); } if (this.pan.hidden) return; this.anzT -= dt; if (this.anzT > 0) return; this.anzT = 0.25;
-    const lang = this.fl.app.lang, sp = Math.hypot(wv.x, wv.z) * 3.6, from = ((Math.atan2(-wv.x, -wv.z) / DEG) % 360 + 360) % 360;
+    const lang = this.fl.app.lang, sp = Math.hypot(wv.x, wv.z) * 3.6, from = ((Math.atan2(wv.x, -wv.z) / DEG) % 360 + 360) % 360;
     const head = -(wv.x * fwd.x + wv.z * fwd.z) * 3.6, cross = (-wv.x * fwd.z + wv.z * fwd.x) * 3.6;   /* rechts vom Flugzeug = (−fz, fx) in three.js (y oben); cross > 0: Wind weht nach rechts → kommt von links */
     const r = Math.round;
     this.pan.querySelector(".ef-winow").innerHTML = "<b>" + t("wiNow") + "</b> " + r(from) + "° " + compass(from, lang) + " · " + r(sp) + " km/h" + (wv.y < -0.3 ? " · ↓ " + (-wv.y).toFixed(1) + " m/s" : "") + "<br>" + t(head >= 0 ? "wiHead" : "wiTail") + " " + r(Math.abs(head)) + " km/h · " + t("wiCross") + " " + r(Math.abs(cross)) + " km/h " + (Math.abs(cross) >= 1 ? t(cross > 0 ? "wiFromL" : "wiFromR") : "");

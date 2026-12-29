@@ -713,3 +713,13 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **Ansprüche und Ware**: `ANSPRUCH`, `WARE`, `regeln(m)`, `heil(m)` in `karriere.js`; Auftragsfelder `an` und `em`. Fracht zahlt den heilen Anteil, bei 100 % plus `WARE.bonus`.
 - **Reifen und Bremsen**: fester Preis (`ECO.anteil`). Ausnahme ist die Rückgabe eines Mietflugzeugs (`mietAbrechnung`): dort zählt weiter nur die Abnutzung.
 - **Wetter** (`wetterlauf.js`, neu): Wechsel alle 32 bis 55 min, Dauer 4 bis 7 min, gespeichert in `settings.efLauf`. Gebietsweiser Wind: `wind.js`, `region()`, nur mit `W.reg`. Im Multiplayer rechnet der Host.
+
+## v0.61.1 · Autopilot in Teilen, Maussteuerung, Board-Service, Flugabrechnung, Landegebühren
+
+- **Kompass**: Osten ist −X (auf der Karte rechts), Kurs = `atan2(-x, z)` (`airport.js` `hdgOf`, `flight.js`, `wind.js`). Vorher waren Ost und West vertauscht. Interne Winkel (`hdg` in rad beim Hinstellen) sind weiter `atan2(x, z)`.
+- **Autopilot**: `ap.m` = was er hält (1 Tempo, 2 Kurs, 4 Höhe), `ap.sm` = wo ein Wert gesetzt ist; `ap.on` und `ap.set` meinen alles. `apSetze(m)`, `apAus(m)`.
+- **`maus.js`** (neu): Maussteuerung, gemerkt in `settings.efMaus`. Teile, die der Autopilot hält, lässt sie in Ruhe.
+- **`landung.js`** (neu): erkennt Landung und Go-around, meldet `gelandet`, `durchgestartet`, `abgeflogen` an `atc.js` (Parkplatz) und `karriereflug.js` (Gebühr). Grenzwerte in `G`.
+- **Gebühren** (`karriere.js`): `landeGeb(f)`; während eines Auftrags in `auftrag.geb` gesammelt und bei der Abrechnung gebucht.
+- **Board-Service** (`karriere.js` `SERVICE`): Auftragsfelder `bs`, `bsK` (Personal), `bsE` (verdient), `bsT` (Verkaufszeit in min), `bsX` (von Hand aus), `bsL` (letzter Verkauf).
+- **Flugabrechnung**: `karriereflug.js` `abrHtml()`. Kerosin ist der Verbrauch seit der Annahme zum zuletzt bezahlten Preis (`lv`, `le`).

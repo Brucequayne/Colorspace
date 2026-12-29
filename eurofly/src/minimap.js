@@ -1,5 +1,5 @@
 // ===== minimap.js · Karte im Testflug (seit v0.28) =====
-// 4. Knopf unten links öffnet ein verschiebbares Fenster mit einer Karte von oben (Norden oben, wie der Kurs im PFD: 0° = +Z).
+// 4. Knopf unten links öffnet ein verschiebbares Fenster mit einer Karte von oben (Norden oben = +Z, Osten rechts = −X, wie der Kurs im PFD).
 // Zu sehen: Gelände (Farbe der Bodenschicht, Hang-Schattierung, Wasser), Flughäfen mit Pisten und Namen, das eigene Flugzeug als roter Pfeil
 // in Flugrichtung und die geflogene Strecke als Linie. Mausrad zoomt (um den Mauszeiger), Ziehen verschiebt die Karte.
 // Nach dem Verschieben folgt die Karte dem Flugzeug nicht mehr; der Knopf ⌖ (oder Doppelklick) zentriert wieder und folgt.
