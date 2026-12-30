@@ -757,3 +757,11 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **Multiplayer** (`mitflug.js`): Nachricht `sv` = Gast bedient (Geld bucht der Halter), `geh` = der andere läuft oder sitzt (10×/s), gezeichnet in `innenraum.js` `partner()`. In `lohn` steckt mit `h` der Anteil von Hand, den bekommt auch der Co-Pilot. An jemanden, der gerade läuft, lässt sich das Steuer nicht übergeben.
 - **`pistenlinie.js`** (neu): `PistenLinie` (`I.pl`), SVG über dem Bild, Einstellung `efPLin`, Taste 1. Piste: Landeerlaubnis, sonst Ziel des Auftrags, sonst nächster Flughafen.
 - `wagenNetz(o)` in `innenbau.js`: `leer` = ohne Flaschen, `f` = Farbe der Sorte.
+
+## v0.66 · Großaufträge, Wiedererkennung, teurere Miete
+
+- **`gross.js`** (neu): Zahlen in `GROSS` (höchstens 3 Verträge, 1 bis 10 Flüge, 25 bis 50 % über dem Einzelauftrag, Signing-Bonus 5 bis 15 %). Angebote `S.ga`, Verträge `S.gv`. Die Uhr (`tick`) zählt Spielzeit, keine echte Zeit.
+- **Flug**: bleibt ein normaler `S.auftrag`. `plan()` rechnet aus, was mitfliegt, `einladen()` schreibt `v0`/`g0` (Einzelauftrag), `vv` (Großauftrag), `vw` (Lackierung), `gv` (Vertrag). `m.n`/`m.t` ist danach alles an Bord. `vt` = Flug nur für den Großauftrag. `zurueck()` macht das Einladen rückgängig, `abliefern()` schreibt gut und zahlt bei Abschluss aus. Fracht zählt nur, soweit sie heil ist.
+- **Co-Pilot**: bekommt pro Flug den Anteil am Großauftrag, der mitgeflogen ist (`vg.ant` in `lohn`).
+- **Lackierung**: `LACK` 15 %, `bunt(f)` (eigenes Flugzeug, Livery mit Farbe oder Ebenen). Mietflugzeuge: gesperrt in `liveryui.js`.
+- **Miete**: `ECO.miete` 0,015 (vorher 0,012).
