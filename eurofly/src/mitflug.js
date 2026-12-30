@@ -4,7 +4,7 @@
 // Wer steuert, rechnet: Nur bei ihm läuft die Physik. Der andere folgt (folgt(fl) = true → flight.js ruft folgen() statt der Physik auf).
 // ep = Nummer der Steuer-Übergabe. Sie steigt bei jedem Wechsel; wer Zustände mit höherer Nummer empfängt, folgt ab da. So kann es nie zwei Steuernde geben.
 // Nachrichten { t: "mf", k }: ein (darf ich mit?), ja / nein, da (bin eingestiegen), aus (steige aus), raus (Flug des Halters endet), geb (Steuer übergeben), nimm (Halter holt es zurück),
-//   will (Co-Pilot bittet um das Steuer), bef (Klappen, Fahrwerk … vom Mitfliegenden), zus (1×/s und bei Änderung: Verschleiß, Auftrag, Ladung), td (Landung), cr (Absturz), ur (Opfer), lohn (Auftrag erledigt).
+//   geh (steht auf und läuft, o = 0 sitzt am Steuer, 1 läuft, 2 Fluggastsitz, w = Wagen), sv (Gast von Hand bedient), will (Co-Pilot bittet um das Steuer), bef (Klappen, Fahrwerk … vom Mitfliegenden), zus (1×/s und bei Änderung: Verschleiß, Auftrag, Ladung), td (Landung), cr (Absturz), ur (Opfer), lohn (Auftrag erledigt).
 // Das Feld w ist in allen Nachrichten für den Absender reserviert (Weiterleitung in multiplayer.js), die Drehrate heißt deshalb dr.
 // "mz" = Zustand des gemeinsamen Flugzeugs, 30×/s über den schnellen Kanal, immer vom Steuernden.
 import * as THREE from "three";
@@ -27,7 +27,7 @@ const rn = (v, k) => Math.round(v * k) / k, V = () => new THREE.Vector3();
 
 export class Mitflug {
   constructor(MP) { this.MP = MP; this.leeren(); }
-  leeren() { this.rolle = null; this.von = null; this.mit = null; this.steuer = false; this.ep = 0; this.buf = []; this.vs = this.vz = null; this.da = false; this.pend = 0; this.zT = 0; this.sT = 0; this.zS = ""; this.off = null; this.wrack = false; this.urteil = null; this.hinT = 0; this.warte = 0; if (this.ui) { this.ui.remove(); this.ui = null; } this.uS = ""; this.evN = null; }
+  leeren() { this.rolle = null; this.von = null; this.mit = null; this.steuer = false; this.ep = 0; this.buf = []; this.vs = this.vz = null; this.da = false; this.pend = 0; this.zT = 0; this.sT = 0; this.zS = ""; this.off = null; this.wrack = false; this.urteil = null; this.hinT = 0; this.warte = 0; this.gast = null; if (this.ui) { this.ui.remove(); this.ui = null; } this.uS = ""; this.evN = null; }
   get an() { return !!this.rolle; }
   get co() { return this.rolle === "co"; }
   get halter() { return this.rolle === "halter"; }
@@ -56,7 +56,7 @@ export class Mitflug {
   /* der eine Knopf (Tab): übergeben, zurückholen oder bitten */
   taste() {
     const fl = this.fl; if (!this.an || !this.da || !fl || this.pend) return; if (fl.crashed || this.wrack) { this.sag("mfKaputt"); return; }
-    if (this.steuer) { const A = this.MP.leute.get(this.von); if ((this.co && A && A.fuss) || (this.halter && fl.fuss.an)) { this.sag("mfSitz"); return; } this.pend = performance.now(); this.sende({ k: "geb", ep: this.ep + 1, st: this.paket(fl) }); }
+    if (this.steuer) { const A = this.MP.leute.get(this.von); if ((this.co && A && A.fuss) || (this.halter && fl.fuss.an) || (this.gast && this.gast.o)) { this.sag("mfSitz"); return; } this.pend = performance.now(); this.sende({ k: "geb", ep: this.ep + 1, st: this.paket(fl) }); }
     else if (this.halter) this.zurueck(); else if (performance.now() - this.hinT > 1500) { this.hinT = performance.now(); this.sende({ k: "will" }); this.sag("mfGefragt"); }
     this.zeigen();
   }
@@ -123,7 +123,7 @@ export class Mitflug {
   /* Der Steuernde weiß Verschleiß und Bewertung, der Halter Auftrag und Ladung */
   zusatz(kf) {
     const fl = kf.fl, m = kf.auftrag, o = { k: "zus" }; if (this.steuer) { const z = fl.z, tl = {}; Object.keys(z.tl).forEach((k) => { const q = z.tl[k]; if (q.v < 99.9 || q.f != null) tl[k] = [rn(q.v, 10), q.f]; }); o.z = { fed: rn(z.fed, 100), reif: rn(z.reif, 100), brem: rn(z.brem, 100), tw: z.tw.map((v) => rn(v, 1e4)), h: z.heiss.map((v) => rn(v, 10)), voll: z.voll ? 1 : 0, tl: tl }; if (m) { o.m = m.gurt ? 1 : 0; o.r = rn(m.rating == null ? 100 : m.rating, 100); o.st = rn(kf.stress, 1e3); } }
-    if (this.halter) { o.auf = m ? { id: m.id, art: m.art, a: m.a, b: m.b, umw: m.umw, n: m.n, t: m.t, w: m.w, an: m.an, em: m.em, km: m.km, geld: m.geld, st: m.st, bei: m.bei || 0, bs: m.bs, bsK: m.bsK, bsE: m.bsE, bsX: m.bsX, bsL: m.bsL } : null; o.pax = fl.d.pax || 0; o.cargo = fl.d.cargo || 0; o.lp = kf.ladeP ? { p: rn(kf.ladeP.p, 100), raus: kf.ladeP.raus } : null; } return o;
+    if (this.halter) { o.auf = m ? { id: m.id, art: m.art, a: m.a, b: m.b, umw: m.umw, n: m.n, t: m.t, w: m.w, an: m.an, em: m.em, km: m.km, geld: m.geld, st: m.st, bei: m.bei || 0, bs: m.bs, bsK: m.bsK, bsE: m.bsE, bsX: m.bsX, bsL: m.bsL, bsT: m.bsT, bsH: m.bsH, bsG: m.bsG } : null; o.pax = fl.d.pax || 0; o.cargo = fl.d.cargo || 0; o.lp = kf.ladeP ? { p: rn(kf.ladeP.p, 100), raus: kf.ladeP.raus } : null; } return o;
   }
   zusRein(m) {
     const kf = this.MP.kf, fl = kf && kf.fl; if (!fl || this.wrack || !this.da) return;
@@ -143,10 +143,10 @@ export class Mitflug {
   landung(sink, R) { if (this.an && this.steuer) this.sende({ k: "td", s: rn(sink, 10), f: rn(R.f, 10), r: rn(R.r, 10) }); }
 
   // ---------- Auftrag geschafft ----------
-  lohn(m, e, r, d) { if (this.halter && this.da && m.mit) this.sende({ k: "lohn", a: m.a, b: m.b, art: m.art, n: m.n, tt: m.t, km: m.km, e: Math.round(e), r: Math.round(r), d: d }); }
+  lohn(m, e, r, d) { if (this.halter && this.da && m.mit) this.sende({ k: "lohn", a: m.a, b: m.b, art: m.art, n: m.n, tt: m.t, km: m.km, e: Math.round(e), h: Math.round(m.bsH || 0), r: Math.round(r), d: d }); }
   lohnRein(m) {
-    const S = K.karriere(), W = this.MP.kf.W, e = clamp(+m.e || 0, 0, 5e7), d = clamp(+m.d || 0, -10, 30); K.buchen("auftrag", e, K.apName(W, m.a) + " → " + K.apName(W, m.b) + " · Co-Pilot"); const g = K.ruf(d); S.stat.fluege++; S.stat.km += +m.km || 0; if (m.art === "pax") S.stat.pax += m.n || 0; else S.stat.t += m.tt || 0; S.stat.zy++; S.serie++; S.letzt = { t: Date.now(), a: m.a, b: m.b, e: e, r: m.r, d: g }; K.sichern();
-    this.fl.app.toast(fmt(t("mfLohn"), { e: K.euro(e) }) + " · " + fmt(t("kfDone2"), { r: m.r, p: (g >= 0 ? "+" : "") + K.zahl(g, 1) }), 8000);
+    const S = K.karriere(), W = this.MP.kf.W, e = clamp(+m.e || 0, 0, 5e7), d = clamp(+m.d || 0, -10, 30); K.buchen("auftrag", e, K.apName(W, m.a) + " → " + K.apName(W, m.b) + " · Co-Pilot"); const h = clamp(+m.h || 0, 0, 5e7); if (h) K.buchen("service", h, K.apName(W, m.a) + " → " + K.apName(W, m.b) + " · Co-Pilot"); const g = K.ruf(d); S.stat.fluege++; S.stat.km += +m.km || 0; if (m.art === "pax") S.stat.pax += m.n || 0; else S.stat.t += m.tt || 0; S.stat.zy++; S.serie++; S.letzt = { t: Date.now(), a: m.a, b: m.b, e: e, r: m.r, d: g }; K.sichern();
+    this.fl.app.toast(fmt(t("mfLohn"), { e: K.euro(e + h) }) + " · " + fmt(t("kfDone2"), { r: m.r, p: (g >= 0 ? "+" : "") + K.zahl(g, 1) }), 8000);
   }
 
   // ---------- Nachrichten ----------
@@ -155,7 +155,7 @@ export class Mitflug {
     const kf = this.MP.kf, fl = kf && kf.fl, k = m.k;
     if (k === "ein") {
       const nein = (x) => this.MP.net.send({ t: "mf", k: "nein", x: x }, false, this.MP.host ? von : undefined), f = kf && kf.f; if (this.an) { nein("mfVoll"); return; } if (!fl || fl.leer || !f || kf.ende || kf.weg || fl.crashed || fl.Z.unfall || fl.air || fl.v.length() > 0.5) { nein("mfNicht"); return; }
-      this.leeren(); this.rolle = "halter"; this.von = von; this.nam = this.name(); this.steuer = true; this.ep = (this.epAlt || 0) + 1; fl.z.speichern(true); const o = this.zusatz(kf); this.sende({ k: "ja", ep: this.ep, typ: f.typ, art: f.art, z: f.z, st: this.paket(fl), auf: o.auf && Object.assign({ rating: 100, gurt: false }, o.auf, { gurt: !!(kf.auftrag && kf.auftrag.gurt) }), pax: o.pax, cargo: o.cargo }); this.anT = performance.now(); return;
+      this.leeren(); this.rolle = "halter"; this.von = von; this.nam = this.name(); this.steuer = true; this.ep = (this.epAlt || 0) + 1; fl.z.speichern(true); const o = this.zusatz(kf); this.sende({ k: "ja", ep: this.ep, typ: f.typ, art: f.art, z: f.z, st: this.paket(fl), auf: o.auf && Object.assign({ rating: 100, gurt: false }, o.auf, { gurt: !!(kf.auftrag && kf.auftrag.gurt), bsS: (kf.auftrag && kf.auftrag.bsS || []).slice() }), pax: o.pax, cargo: o.cargo }); this.anT = performance.now(); return;
     }
     if (von !== this.von) return;
     if (k === "ja") this.einsteigen(m); else if (k === "nein") { if (this.warte) { this.warte = 0; this.von = null; if (fl) fl.app.toast(t(m.x), 4500); } }
@@ -165,6 +165,7 @@ export class Mitflug {
     else if (k === "geb") { if (m.ep > this.ep && !this.steuer && fl && !this.wrack && !(this.halter && fl.fuss.an)) this.uebernehmen(m.ep, m.st); else if (this.halter && fl && fl.fuss.an) this.uebernehmen(m.ep, m.st, true); }
     else if (k === "nimm") { if (m.ep > this.ep) this.folgenAb(m.ep); } else if (k === "will") { if (this.steuer) { this.sag("mfBitte", 7000); this.MP.gong(); } } else if (k === "bef") { if (m.n === "tat") this.tatRein(m); else this.befehlRein(m); } else if (k === "zus") this.zusRein(m);
     else if (k === "td" && fl && !this.steuer) { const nf = (v) => v.toFixed(1).replace(".", PR.lang === "en" ? "." : ","); fl.toast(t("fLandRep").replace("{v}", nf(m.s)).replace("{f}", nf(m.f)).replace("{r}", nf(m.r))); }
+    else if (k === "geh") { const z = (v) => clamp(+v || 0, -200, 200); this.gast = { o: clamp(m.o | 0, 0, 2), x: z(m.x), y: z(m.y), z: z(m.z), r: +m.r || 0, w: clamp(m.w | 0, -1, 2), s: m.s < 0 ? -1 : 1, i: m.i | 0 }; } else if (k === "sv") { if (kf) kf.handRein(m); }   /* v0.65: der andere läuft durchs Flugzeug bzw. hat einen Gast bedient */
     else if (k === "lohn" && this.co && kf) this.lohnRein(m); else if (k === "ur" && this.co) this.urteil = m; else if (k === "cr" && fl && !this.wrack) this.absturz(m); else if (k === "br" && fl && !this.steuer && !this.wrack) kf.bruchSetzen([m.i]);
   }
   /* Der Steuernde ist verunglückt: ab der letzten Lage davor rechnet jeder den Unfall bei sich. Was gilt (Opfer, Kosten), entscheidet der Halter */

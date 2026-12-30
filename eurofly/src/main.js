@@ -12,7 +12,7 @@ import { Editor } from "ef/editor.js";
 import { PlaneEditor } from "ef/planeeditor.js";
 import { Flight } from "ef/flight.js";
 import { SP_CSS } from "ef/spielstand.js";
-import { MAUS_CSS } from "ef/maus.js"; import { INNEN_CSS } from "ef/innenraum.js"; import { LIV_CSS } from "ef/liveryui.js"; import { CK_CSS } from "ef/cockpiteditor.js";
+import { MAUS_CSS } from "ef/maus.js"; import { INNEN_CSS } from "ef/innenraum.js"; import { SV_CSS } from "ef/service.js"; import { PL_CSS } from "ef/pistenlinie.js"; import { LIV_CSS } from "ef/liveryui.js"; import { CK_CSS } from "ef/cockpiteditor.js";
 import { ZU_CSS } from "ef/zuschauen.js";
 import { MP, MP_CSS } from "ef/multiplayer.js";   /* Zusammen spielen (v0.52) */
 import { Gruendung } from "ef/gruenden.js";   /* Neue Karriere (v0.43) */
@@ -833,7 +833,7 @@ let A = null;
 export function mount(host, lang, stamp) {
   if (A) unmount();
   PR.lang = lang === "en" ? "en" : "de"; PR.stamp = stamp || "";
-  if (!document.getElementById("ef-css")) { const s = document.createElement("style"); s.id = "ef-css"; s.textContent = thema(CSS) + LAP_CSS + PF_CSS + LADE_CSS + TASTEN_CSS + MP_CSS + ZU_CSS + SP_CSS + MAUS_CSS + INNEN_CSS + LIV_CSS + CK_CSS; document.head.appendChild(s); }
+  if (!document.getElementById("ef-css")) { const s = document.createElement("style"); s.id = "ef-css"; s.textContent = thema(CSS) + LAP_CSS + PF_CSS + LADE_CSS + TASTEN_CSS + SV_CSS + PL_CSS + MP_CSS + ZU_CSS + SP_CSS + MAUS_CSS + INNEN_CSS + LIV_CSS + CK_CSS; document.head.appendChild(s); }
   host.innerHTML = "";
   const root = el("div", "ef-root"); host.appendChild(root);
   const engine = new Engine(root), ui = el("div", "ef-ui"); root.appendChild(ui);

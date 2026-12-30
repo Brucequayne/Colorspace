@@ -188,6 +188,10 @@ export const SERVICE = { fix: 600, kopf: 300, min: 70, satt: 25, art: [0.9, 1, 1
 export const serviceKosten = (m) => Math.round((SERVICE.fix + SERVICE.kopf * m.n) / 100) * 100;
 export const serviceRate = (m, min) => m.n * SERVICE.min * (SERVICE.art[m.an == null ? 1 : m.an] || 1) / (1 + (min || 0) / SERVICE.satt);   /* € je Minute nach min Minuten Verkauf */
 export const serviceLohnt = (m) => { let g = 0, i = 0; const k = serviceKosten(m); while (g < k && i < 600) { g += serviceRate(m, i / 10) / 10; i++; } return i / 10; };
+/* Service von Hand (v0.65, service.js): will = so wahrscheinlich will ein Gast eine Sorte. Zum Preis der Waren kommt ein Tempo-Bonus: 80 bis 150 % von dem, was das Personal in der gleichen Zeit verkauft (das verkauft nebenher weiter).
+   Zeit = Sekunden seit dem letzten Gast; schnell bis soll, langsam ab lahm (je [fest, pro Teil]). Länger als lahm zählt nicht, Herumstehen bringt also nichts */
+export const HAND = { will: 0.4, min: 0.8, max: 1.5, soll: [7, 3], lahm: [26, 6] };
+export function handBonus(m, sek, n) { const a = HAND.soll[0] + HAND.soll[1] * n, b = HAND.lahm[0] + HAND.lahm[1] * n, f = HAND.max - (HAND.max - HAND.min) * Math.min(1, Math.max(0, (sek - a) / (b - a))); return { f: f, b: Math.round(serviceRate(m, m.bsT) / 60 * Math.min(sek, b) * f) }; }
 export const SNACKS = [L2("Kaffee und Kuchen", "Coffee and cake"), L2("Sandwiches", "Sandwiches"), L2("Wasser und Saft", "Water and juice"), L2("Snacks", "Snacks"), L2("Tee und Kekse", "Tea and biscuits"), L2("Wein und Käse", "Wine and cheese"), L2("Limonade", "Lemonade"), L2("Warme Mahlzeiten", "Hot meals")];
 /* v0.64: mit Ladung an Bord abbrechen. Neues Ziel ist der nächste Flughafen mit Parkplatz, dessen Piste für dieses Flugzeug reicht. Dort steigen alle aus (karriereflug.js, umgeleitet). Bezahlt wird nichts, die Reputation sinkt um UMWEG */
 export const UMWEG = 5;

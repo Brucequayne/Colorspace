@@ -749,3 +749,11 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **`innenraum.js` `sonne()`**: Farbe und Stärke aus `eng.sun`, dazu Wolken (`style.wetter`), Berge und Häuser (`eng.occluder`) und Halle (`eng.innenK`). `innenbild.js` `sonnig()` mischt Tageslicht und Lampen.
 - **Schilder** (`innenraum.js` `schild()`, `wert()`, `merkeHebel()`): Name beim Drüberfahren, live beim Betätigen. Änderungen des Autopiloten zeigen kein Schild.
 - Der Cockpit-Editor benutzt weiter das gleichmäßige Licht ohne Sonne.
+
+## v0.65 · Service von Hand, Landebahn-Linie
+
+- **`service.js`** (neu): `Handservice` hängt am Innenraum (`I.sv`). Waren und Preise in `SORTEN`, Modelle in `MACH`. Wer was will (`wunsch`) und bestellt (`bestellung`), wird aus Auftragsnummer, Sitz und Sorte gerechnet, darum sehen beide Spieler dasselbe ohne Übertragung.
+- **Geld**: `karriere.js` `HAND` und `handBonus()`. Preis der Waren plus 80 bis 150 % der Rate des Personals (`serviceRate`) für die Zeit seit dem letzten Gast. Das Personal verkauft nebenher weiter. Neue Auftragsfelder: `bsS` (bedient: Sitz × 3 + Sorte), `bsH` (Einnahmen von Hand, in `bsE` enthalten), `bsG` (Anzahl Gäste).
+- **Multiplayer** (`mitflug.js`): Nachricht `sv` = Gast bedient (Geld bucht der Halter), `geh` = der andere läuft oder sitzt (10×/s), gezeichnet in `innenraum.js` `partner()`. In `lohn` steckt mit `h` der Anteil von Hand, den bekommt auch der Co-Pilot. An jemanden, der gerade läuft, lässt sich das Steuer nicht übergeben.
+- **`pistenlinie.js`** (neu): `PistenLinie` (`I.pl`), SVG über dem Bild, Einstellung `efPLin`, Taste 1. Piste: Landeerlaubnis, sonst Ziel des Auftrags, sonst nächster Flughafen.
+- `wagenNetz(o)` in `innenbau.js`: `leer` = ohne Flaschen, `f` = Farbe der Sorte.
