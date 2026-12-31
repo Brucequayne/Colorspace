@@ -214,7 +214,7 @@ export function makeKit(o) {
     e = e || {}; const seg = K.hi && e.seg > 1 ? Math.round(e.seg * 1.6) : e.seg || 1, cut = e.cut == null ? 0.6 : e.cut, y0 = prof[0][0], dirt = e.dirt === false ? 0 : (y0 < 0.3 ? 0.5 : 0.25) * (0.35 + 0.65 * K.wear);
     const PR = []; prof.forEach((q, i) => { PR.push(q); const n = prof[i + 1]; if (dirt && n && n[0] - q[0] > 3 && q[0] - y0 < 2.2) PR.push([q[0] + 1.4, mitt(q[1], n[1], 1.4 / (n[0] - q[0])), q[2]]); });
     const cAt = (q) => { const k = dirt * Math.exp(-Math.max(0, q[0] - y0) / 1.1); return sh(lerp3(col, C.dust, k * 0.75), (q[2] || 1) * (1 - k * 0.28)); };
-    const RG = PR.map((q) => ring(r, q[1], cut, seg)), n = RG[0].length, nurL = !!e.nurLod;   /* nurLod: nur Flächen und LOD-Hülle, keine Dreiecke (seit v0.35) */
+    const RG = PR.map((q) => ring(r, q[1], cut, seg)), n = RG[0].length, nurL = !!e.nurLod;   /* nurLod: nur Flächen und LOD-Hülle, keine Dreiecke (seit v0.35). eck: breite gebrochene Ecken bekommen im LOD ein eigenes Bild (seit v0.36) */
     if (!nurL) for (let k = 0; k + 1 < PR.length; k++) {
       const A = RG[k], B = RG[k + 1], ya = PR[k][0], yb = PR[k + 1][0], di = abst(PR[k][1], PR[k + 1][1]) * (typeof PR[k][1] === "number" && PR[k + 1][1] < PR[k][1] ? -1 : 1), dy = yb - ya, l = Math.hypot(di, dy); if (l < 1e-5) continue; const ca = cAt(PR[k]), cb = cAt(PR[k + 1]);
       for (let i = 0; i < n; i++) {
@@ -236,7 +236,7 @@ export function makeKit(o) {
         const Pa = ring(r, a[1], cK, 1), Pb = ring(r, b[1], cK, 1); if (dy < 0 ) continue;
         for (let i = 0; i < 8; i++) {
           const j = (i + 1) % 8, pts = [[Pa[i].x, a[0], Pa[i].z], [Pa[j].x, a[0], Pa[j].z], [Pb[j].x, b[0], Pb[j].z], [Pb[i].x, b[0], Pb[i].z]], wb = len(sub(pts[1], pts[0])), ec = Pa[i].k === 0, nn = norm(cross(sub(pts[1], pts[0]), sub(pts[2], pts[0]))); if (wb < 0.06 || !isFinite(nn[0])) continue;
-          const gross = !ec && wb * Math.hypot(dy, dd) > K.lodMin && dy > 0.6;
+          const gross = (!ec || e.eck) && wb * Math.hypot(dy, dd) > K.lodMin && dy > 0.6;
           K.lf(pts, nn, gross ? lc : sh(lc, 0.98), gross ? (e.hin ? { wand: true, nah0: e.vor || 1.35, hin0: e.hin } : { wand: true, nah0: e.vor || 1.35 }) : { glatt: true });
         }
       }

@@ -23,7 +23,7 @@ export function rumpf(K, r, y0, y1, o) {
   const hk = k.map((e) => e * (o.steil || 1)), hu = u.slice(), mk = Math.max(...hk), mu = Math.max(...hu); if (mk + mu > h * 0.93) { const f = h * 0.93 / (mk + mu); for (let i = 0; i < 4; i++) { hk[i] *= f; hu[i] *= f; } }
   const I = (y) => [0, 1, 2, 3].map((s) => (hu[s] > 0.001 ? u[s] * Math.max(0, 1 - (y - y0) / hu[s]) : 0) + (hk[s] > 0.001 ? k[s] * Math.max(0, (y - (y1 - hk[s])) / hk[s]) : 0) + zu[s] * (y - y0) / h), Y = [y0, y1].concat(hu.map((e) => y0 + e), hk.map((e) => y1 - e)).sort((a, b) => a - b).filter((e, i, A) => !i || e - A[i - 1] > 0.02);
   const P = Y.map((y) => [y, I(y), y >= y1 - 0.01 ? 1.06 : mu > 0.05 && y < y0 + 0.01 ? 0.74 : 1]), L = I(y1), rand = o.rand || 0, plus = (e) => L.map((v) => v + e); if (rand > 0) P.push([y1, plus(0.26), 1.05], [y1 - rand, plus(0.32), 0.66]);
-  const B = K.hull(o.m || "hull", r, P, o.col || C.hull, { cut: o.cut, seg: o.seg, deckC: o.deckC || (rand > 0 ? C.roof : undefined), boden: o.boden, unten: o.boden === true, vor: o.vor, lod: o.lod, dirt: o.dirt, nurLod: o.nurLod, hin: o.hin }), F = (s, a, b) => K.flaeche(r, o.cut, [a, I(a)], [b, I(b)], s);
+  const B = K.hull(o.m || "hull", r, P, o.col || C.hull, { cut: o.cut, seg: o.seg, deckC: o.deckC || (rand > 0 ? C.roof : undefined), boden: o.boden, unten: o.boden === true, vor: o.vor, lod: o.lod, dirt: o.dirt, nurLod: o.nurLod, hin: o.hin, eck: o.eck }), F = (s, a, b) => K.flaeche(r, o.cut, [a, I(a)], [b, I(b)], s);
   B.F = [0, 1, 2, 3].map((s) => F(s, y0 + hu[s], Math.max(y0 + hu[s] + 0.02, y1 - hk[s]))); B.Fy = F; B.rampe = (s) => F(s, y1 - hk[s], y1); B.unten = (s) => F(s, y0, y0 + hu[s]); B.hk = hk; B.hu = hu; B.top = y1; B.innen = rand; B.I = I; B.Y = Y; return B;
 }
 

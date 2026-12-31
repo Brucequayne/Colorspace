@@ -41,6 +41,10 @@ addTexts({
   palSeeds: L2("Seeds variieren", "Vary seeds"), palRoll: L2("Neu würfeln", "Re-roll"), palZip: L2("Pack exportieren (ZIP)", "Export pack (ZIP)"), palDone: L2("Fertig", "Done"),
   palPick: L2("Variante übernehmen:", "Take over variation:"), palInfo: L2("Variante 1 ist dein Modell. Der Pack enthält jede Variante als eigene GLB-Datei und alle zusammen in einer Datei.", "Variation 1 is your model. The pack contains each variation as its own GLB file plus all of them in one file."),
   palWork: L2("Exportiere Variante {i} von {n} …", "Exporting variation {i} of {n} …"), palDoneT: L2("Pack exportiert", "Pack exported"),
+  palZipLod: L2("Pack mit LOD exportieren (ZIP)", "Export pack with LOD (ZIP)"), palZipLodT: L2("Jede Variante als Original, LOD1 (nah) und LOD2 (fern), dazu alle Varianten zusammen in jeder Stufe.", "Each variation as original, LOD1 (near) and LOD2 (far), plus all variations together at every level."),
+  palInfoLod: L2("Mit LOD kommen zu jeder Datei zwei einfache Stufen dazu: LOD1 und LOD2.", "With LOD, every file gets two simple levels: LOD1 and LOD2."),
+  palLodWork: L2("Baue LOD-Stufen für Variante {i} von {n} …", "Building LOD levels for variation {i} of {n} …"), palLodDone: L2("Pack mit LOD exportiert", "Pack with LOD exported"),
+  palLodFehlt: L2("Pack exportiert, aber ohne LOD bei Variante {v}", "Pack exported, but without LOD for variation {v}"), palFail: L2("Pack konnte nicht exportiert werden.", "Could not export the pack."),
   fine: L2("Feinberechnung …", "Refining …"), preview: L2("Vorschau", "Preview"), exporting: L2("Exportiere …", "Exporting …"),
   offset: L2("Versatz", "Offset")
 });
@@ -433,8 +437,8 @@ function footprint(parts) {
   return isFinite(x0) ? { x0: x0, x1: x1, z0: z0, z1: z1 } : { x0: -1, x1: 1, z0: -1, z1: 1 };
 }
 /* Varianten im Raster nebeneinander: liefert verschobene Teile */
-function arrange(list) {
-  const fps = list.map(footprint), cell = Math.max(...fps.map((f) => Math.max(f.x1 - f.x0, f.z1 - f.z0))) * 1.3, cols = Math.ceil(Math.sqrt(list.length)), all = [];
+function arrange(list, wie) {   /* wie: Maße einer anderen Liste nehmen, damit LOD-Stufen genau auf dem Original liegen (seit v0.36) */
+  const fps = (wie || list).map(footprint), cell = Math.max(...fps.map((f) => Math.max(f.x1 - f.x0, f.z1 - f.z0))) * 1.3, cols = Math.ceil(Math.sqrt(list.length)), all = [];
   list.forEach((parts, i) => {
     const f = fps[i], cx = (i % cols - (cols - 1) / 2) * cell - (f.x0 + f.x1) / 2, cz = (Math.floor(i / cols) - (Math.ceil(list.length / cols) - 1) / 2) * cell - (f.z0 + f.z1) / 2;
     parts.forEach((p) => all.push(Object.assign({}, p, { name: "V" + String(i + 1).padStart(2, "0") + " " + p.name, mesh: moved(p.mesh, cx, 0, cz) })));
@@ -456,26 +460,36 @@ function renderPal() {
   box.innerHTML = '<div class="acl">' + t("palTitle") + '</div>' + sl("n", 2, 12, 1, P.n, t("palN")) +
     '<div class="acr acrow"><label>' + t("palSeeds") + '</label><input type="checkbox" data-pal="seeds"' + (P.seeds ? " checked" : "") + '></div>' +
     palList().map((s) => sl("sp:" + s.k, 0, s.max, s.type === "pct" ? 1 : s.type === "add" ? 0.01 : 1, P.spread[s.k] != null ? P.spread[s.k] : s.def, tl(s.l))).join("") +
-    '<div class="acch"><button type="button" class="acb" data-act="palRoll">🎲 ' + t("palRoll") + '</button><button type="button" class="acb pri" data-act="palZip">⬇ ' + t("palZip") + '</button><button type="button" class="acb" data-act="pal">' + t("palDone") + '</button></div>' +
-    '<p class="acsm">' + t("palPick") + '</p><div class="acch">' + Array.from({ length: P.n }, (_, i) => '<button type="button" class="acb" data-palpick="' + i + '">' + (i + 1) + '</button>').join("") + '</div><p class="acsm">' + t("palInfo") + '</p>';
+    '<div class="acch"><button type="button" class="acb" data-act="palRoll">🎲 ' + t("palRoll") + '</button><button type="button" class="acb pri" data-act="palZip">⬇ ' + t("palZip") + '</button>' + (V.ed.lod ? '<button type="button" class="acb" data-act="palZipLod" title="' + esc(t("palZipLodT")) + '">⬇ ' + t("palZipLod") + '</button>' : "") + '<button type="button" class="acb" data-act="pal">' + t("palDone") + '</button></div>' +
+    '<p class="acsm">' + t("palPick") + '</p><div class="acch">' + Array.from({ length: P.n }, (_, i) => '<button type="button" class="acb" data-palpick="' + i + '">' + (i + 1) + '</button>').join("") + '</div><p class="acsm">' + t("palInfo") + (V.ed.lod ? " " + t("palInfoLod") : "") + '</p>'; packKnoepfe(!!V.packLaeuft);
 }
 function togglePal(on) {
   V.pal = palState(); V.pal.on = on == null ? !V.pal.on : on;
   if (V.pal.on && V.tool) setTool(null);
   renderPal(); renderTools(); werkGriffe(); schedule(); (V.fitNext = true);
 }
-async function exportPack() {
-  const n = V.pal.n, files = [], built = [], base = fileBase();
-  for (let i = 0; i < n; i++) {
-    toast(fmt(t("palWork"), { i: i + 1, n: n }));
-    await new Promise((r) => setTimeout(r, 20));
-    const out = V.ed.buildAsync ? await V.ed.buildAsync(variantParams(i), { quick: false }) : V.ed.build(variantParams(i), { quick: false }); built.push(out.parts);
-    files.push({ name: base + "_" + String(i + 1).padStart(2, "0") + ".glb", data: await buildGLB(out.parts, { name: base + " " + (i + 1), version: AC.VERSION }) });
-  }
-  files.push({ name: base + "_Pack.glb", data: await buildGLB(arrange(built), { name: base + " Pack", version: AC.VERSION }) });
-  Store.download(base + "_Pack.zip", Store.zip(files), "application/zip");
-  toast(t("palDoneT") + " · " + n + " × GLB");
+/* Pack exportieren. mitLod (seit v0.36): zu jeder Variante und zum Gesamtpaket kommen LOD1 und LOD2 dazu */
+async function exportPack(mitLod) {
+  if (V.packLaeuft) return; const X = V, ed = V.ed; X.packLaeuft = true; const da = () => V === X && V.ed === ed && V.pal && V.pal.on, n = V.pal.n, base = fileBase(); mitLod = !!(mitLod && ed.lod);
+  const P = Array.from({ length: n }, (_, i) => variantParams(i)), files = [], built = [], stufen = [[], []], fehlt = [], warte = () => new Promise((r) => setTimeout(r, 20));   /* Werte vorab festhalten: Regler dürfen sich während des Exports ändern */
+  const glb = async (datei, name, parts) => files.push({ name: datei + ".glb", data: await buildGLB(parts, { name: name, version: AC.VERSION }) });
+  packKnoepfe(true);
+  try {
+    for (let i = 0; i < n; i++) {
+      const nr = String(i + 1).padStart(2, "0"); toast(fmt(t("palWork"), { i: i + 1, n: n })); await warte();
+      const out = ed.buildAsync ? await ed.buildAsync(P[i], { quick: false }) : ed.build(P[i], { quick: false }), parts = out.parts.filter((q) => !q.helper); if (!da()) return;
+      built.push(parts); await glb(base + "_" + nr, base + " " + (i + 1), parts);
+      if (mitLod) {
+        toast(fmt(t("palLodWork"), { i: i + 1, n: n })); await warte(); let L = null; try { L = await baueLOD(parts, out.meta && out.meta.lod, { name: base + "_" + nr }); } catch (e) { console.error(e); } if (!da()) return;
+        if (!L) fehlt.push(i + 1); for (let k = 0; k < 2; k++) { const q = L && L.stufen[k]; stufen[k].push(q ? q.parts : parts); if (q) await glb(base + "_" + nr + "_LOD" + (k + 1), base + " " + (i + 1) + " LOD" + (k + 1), q.parts); }
+      }
+    }
+    await glb(base + "_Pack", base + " Pack", arrange(built)); if (mitLod && fehlt.length < n) for (let k = 0; k < 2; k++) await glb(base + "_Pack_LOD" + (k + 1), base + " Pack LOD" + (k + 1), arrange(stufen[k], built));
+    if (!da()) return; Store.download(base + (mitLod ? "_Pack_mit_LOD.zip" : "_Pack.zip"), Store.zip(files), "application/zip");
+    toast(fehlt.length ? fmt(t("palLodFehlt"), { v: fehlt.join(", ") }) : t(mitLod ? "palLodDone" : "palDoneT") + " · " + n + " × " + (mitLod ? "3 " : "") + "GLB", !!fehlt.length);
+  } catch (e) { console.error(e); if (da()) toast(t("palFail"), true); } finally { X.packLaeuft = false; packKnoepfe(false); }
 }
+function packKnoepfe(aus) { if (V && V.root) V.root.querySelectorAll('[data-act="palZip"],[data-act="palZipLod"]').forEach((b) => { b.disabled = aus; }); }
 
 /* ---------- Bildschirme ---------- */
 function showMenu() {
@@ -555,7 +569,7 @@ async function doExport() {
 }
 /* Export mit LOD (seit v0.21, neue Technik v0.28): Original, LOD1 und LOD2 zusammen als ZIP */
 async function doExportLod() {
-  if (V.pal && V.pal.on) return;
+  if (V.pal && V.pal.on) return exportPack(true);   /* Palette: ganzer Pack mit LOD (seit v0.36) */
   if (V.quick) { clearTimeout(V.finT); await rebuild(false); }
   const M = exportModell(), parts = M && M.parts;
   if (!parts || !parts.some((p) => p.mesh.idx.length)) { toast(t("empty"), true); return; }
@@ -596,6 +610,7 @@ function onAct(a) {
   else if (a === "pal") togglePal();
   else if (a === "palRoll") { V.pal.salt = 1 + Math.floor(Math.random() * 99999); schedule(); }
   else if (a === "palZip") exportPack();
+  else if (a === "palZipLod") exportPack(true);
   else if (a === "new") { const n = defaultsOf(V.ed); if (V.ed.nav) V.ed.nav(V.params).forEach((q) => { n[q.k] = V.params[q.k]; if (q.k !== "era" && V.ed.onParam) V.ed.onParam(q.k, n); }); V.params = n; syncUI(); commit(); schedule(); (V.fitNext = true); }
   else if (a === "psave") saveFile();
   else if (a === "pload") V.root.querySelector("#ac-file").click();

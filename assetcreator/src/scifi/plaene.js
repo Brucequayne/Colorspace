@@ -4,9 +4,10 @@
 import { rng, hash, clamp } from "ac/core.js";
 import { TYPES, turmH } from "ac/scifi/types.js";
 import { plaene as dystopian } from "ac/scifi/dystopian/plaene.js";   /* eigene Kompositionen eines Styles (seit v0.35) */
+import { plaene as neoceo } from "ac/scifi/neoceo/plaene.js";
 
 const rd = (v, s) => Math.round(v / (s || 0.25)) * (s || 0.25), W = (R, L) => L[Math.floor(R() * L.length)];
-const EIG = { retro80: { fb: 4.6, ec: 0.42 }, outsider: { fb: 3.9, ec: 0.42 }, crossaint: { fb: 2.8, ec: 0.42 }, dystopian: { fb: 4.4, ec: 0 } }, EIGENE = { dystopian: dystopian };
+const EIG = { retro80: { fb: 4.6, ec: 0.42 }, outsider: { fb: 3.9, ec: 0.42 }, crossaint: { fb: 2.8, ec: 0.42 }, dystopian: { fb: 4.4, ec: 0 }, neoceo: { fb: 3.6, ec: 0.5 } }, EIGENE = { dystopian: dystopian, neoceo: neoceo };
 
 function hof(n, q, r, tor) { if (q.hof === "keiner") return; const b = q.hofB, v = b * 1.35 + 1.5; n("platz", { x: 0, z: rd((v - b) / 2 + (r.z || 0)), w: rd(r.w + 2 * b), d: rd(r.d + b + v), ra: q.hof, gr: q.gruen, mo: 0.35, es: "vorne" }); void tor; }
 
