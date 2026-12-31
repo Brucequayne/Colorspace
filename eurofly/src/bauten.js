@@ -4,6 +4,7 @@
 // gezeichnet: alle Kopien eines Haus-Typs = ein Zeichenaufruf. So gehen tausende Häuser.
 // In der Map: world.bauten.l = [[typ, x, z, drehung°, maßstab], …] (Export als Feld „bauten“). Höhe = tiefste Ecke des Grundrisses im Gelände
 // (Haus steckt am Hang etwas im Boden statt zu schweben). Kollision: Grundriss als gedrehtes Rechteck (+ Abstand), Raster-Suche je 50 m.
+import { GQ } from "ef/grafikwerte.js";
 import * as THREE from "three";
 import { L2, PR } from "ef/core.js";
 import { EU, EU_ALT, EU_DATEI, EU_MASS, euLod, euPasst } from "ef/euhaus.js";
@@ -15,11 +16,8 @@ export const STILE = [
   { id: "buero", n: L2("Büros", "Offices"), dir: "buero/", teile: true, typen: Array.from({ length: 20 }, (_, i) => i + 1).map((k) => ({ id: "bu" + k, n: L2("Büro " + k, "Office " + k), file: "Buero_" + (k < 10 ? "0" : "") + k + ".glb" })) }
 ];
 /* Büro-LOD (seit v0.25.2): je Modell [x min, x max, Höhe, z min, z max] und häufigste Farbe, aus den .glb berechnet (Fern-Quader, ohne die Datei zu laden) */
-export const LOD_NAH = 6000, LOD_AUS = 16000;   /* Objekte */
-export const BUERO_NAH = 10000, BUERO_AUS = 24000;   /* Büros (seit v0.25.4) */
 const BUERO_LOD = {"1":{"b":[-10.3,10.3,77.8,-8.6,10.3],"f":"#EBEBEB"},"2":{"b":[-10.3,13.7,52.2,-6.9,15.4],"f":"#ECECEC"},"3":{"b":[-10.3,13.7,39.4,-6.9,15.4],"f":"#ECECEC"},"4":{"b":[-10.3,13.7,26.6,-13.7,15.4],"f":"#ECECEC"},"5":{"b":[-10.3,10.3,29.8,-13.7,15.4],"f":"#ECECEC"},"6":{"b":[-10.3,10.3,61.8,-13.7,15.4],"f":"#EBEBEB"},"7":{"b":[-10.3,10.3,42.6,-8.6,10.3],"f":"#EAEAEA"},"8":{"b":[-10.3,10.3,36.2,-8.6,10.3],"f":"#EAEAEA"},"9":{"b":[-12.0,12.0,29.8,-8.6,10.3],"f":"#77736C"},"10":{"b":[-12.0,12.0,84.2,-8.6,10.3],"f":"#EAEAEA"},"11":{"b":[-12.1,12.1,45.24,-9.1,10.8],"f":"#6F8494"},"12":{"b":[-6.1,6.1,52.64,-9.1,10.8],"f":"#6C8495"},"13":{"b":[-7.6,7.6,52.04,-24.1,25.8],"f":"#6E8494"},"14":{"b":[-15.1,15.1,38.44,-15.1,16.8],"f":"#718391"},"15":{"b":[-15.1,15.1,29.48,-15.1,16.8],"f":"#708391"},"16":{"b":[-15.1,15.1,28.24,-13.6,15.3],"f":"#72838F"},"17":{"b":[-15.1,15.1,110.55,-13.6,15.3],"f":"#6D8494"},"18":{"b":[-10.6,13.56,72.44,-13.6,15.3],"f":"#6F8392"},"19":{"b":[-32.3,32.3,330.8,-27.7,29.4],"f":"#6B7176"},"20":{"b":[-36.9,36.9,303.5,-30.0,31.7],"f":"#6A7075"}};
-/* v0.39.2: bis HAUS_NAH das Hauptmodell (höchstens etwa HAUS_MAX Häuser, in dichten Städten wird der Umkreis kleiner), bis HAUS_MITTE das Fern-Modell mit Fenstern, darüber das schlichte Fern-Modell */
-export const HAUS_NAH = 650, HAUS_MITTE = 1100, HAUS_MAX = 420;
+/* v0.39.2: bis hausNah das Hauptmodell (höchstens etwa hausMax Häuser, in dichten Städten wird der Umkreis kleiner), bis hausMitte das Fern-Modell mit Fenstern, darüber das schlichte Fern-Modell */
 export const TYPEN = {}; STILE.forEach((S) => S.typen.forEach((T) => { T.stil = S.id; T.teile = !!S.teile; T.url = BASIS + S.dir + T.file; T.haus = !!S.haus; TYPEN[T.id] = T; }));
 /* alte Haus-Typen aus gespeicherten Maps: bleiben gültig, werden mit den neuen Häusern gezeichnet */
 Object.keys(EU_ALT).forEach((id) => { TYPEN[id] = { id: id, stil: "europa", haus: true, alt: true }; });
@@ -183,7 +181,7 @@ export function glbFertig(buf, nur) {
   return Promise.all(R.teile.map((q) => (q.bild ? texFuer(q.bild) : Promise.resolve(null)).then((tex) => ({ geo: q.geo, mat: matFuer(q, tex), glas: q.glas })))).then((teile) => ({ teile: teile, bb: bb }));
 }
 const GEO = {}, LADEN = {};
-/* Typen mit Fern-Quader (teile: true) sind sofort mit Maßen da (Stellen, Kollision, Pinsel); das Modell lädt erst, wenn ein Gebäude näher als LOD_NAH kommt */
+/* Typen mit Fern-Quader (teile: true) sind sofort mit Maßen da (Stellen, Kollision, Pinsel); das Modell lädt erst, wenn ein Gebäude näher als this.nah kommt */
 STILE.forEach((S) => { if (S.teile) S.typen.forEach((T, i) => { const D = BUERO_LOD[i + 1]; if (!D) return; const b = D.b; T.farbe = D.f; GEO[T.id] = { teile: null, hx: (b[1] - b[0]) / 2, hz: (b[4] - b[3]) / 2, cx: (b[1] + b[0]) / 2, cz: (b[4] + b[3]) / 2, h: b[2] }; }); });
 /* Häuser: Maße sofort bekannt, Fern-Modell wird gerechnet; die Hauptmodelle lädt hausLaden() einmal, sobald ein Haus in die Nähe kommt */
 EU.forEach((H, i) => { const m = EU_MASS; GEO["en" + (i + 1)] = { teile: null, hx: (H.b[1] - H.b[0]) / 2 * m, hz: (H.b[4] - H.b[3]) / 2 * m, cx: 0, cz: 0, h: H.b[2] * m }; });
@@ -220,7 +218,7 @@ let ENR = 0;
    gestellt, und Blöcke außerhalb des Bildes zeichnet die Grafikkarte gar nicht. Büros (wenige, aber große Modelle mit LOD) bleiben eine Gruppe je Typ.
    Das Suchraster hält die Einträge selbst statt ihrer Nummern. Eintrag e = [typ, x, z, drehung, maßstab], e.y = gemerkte Bodenhöhe, e.nr = Kennung. */
 export class Bauten {
-  constructor(world) { this.world = world; this.l = []; this.group = new THREE.Group(); world.engine.scene.add(this.group); this.gr = new Map(); this.schmutz = new Set(); this.lodN = 0; this.grid = new Map(); this.ver = 0; this.vm = 0; this.sv = new Set(); this.nah = BUERO_NAH; this.sicht = 1e9; this.warten = new Set(); this.hausNah = HAUS_NAH; this.nahR = HAUS_NAH; this.det = [[], []]; this.detNeu = new Set(); }
+  constructor(world) { this.world = world; this.l = []; this.group = new THREE.Group(); world.engine.scene.add(this.group); this.gr = new Map(); this.schmutz = new Set(); this.lodN = 0; this.grid = new Map(); this.ver = 0; this.vm = 0; this.sv = new Set(); this.stufe(); this.sicht = 1e9; this.warten = new Set(); this.det = [[], []]; this.detNeu = new Set(); }
   /* Haus auf seinem Platz (gemerkt am Eintrag), null bei Büros */
   haus(e) { const T = TYPEN[e[0]]; return T && T.haus ? e.f || (e.f = euPasst(e)) : null; }
   hoch(e) { const F = this.haus(e), G = GEO[e[0]]; return F ? F.h : (G && G.h ? G.h : 8) * (e[4] || 1); }
@@ -296,7 +294,7 @@ export class Bauten {
   }
   /* Häuser dieser Gruppe verteilen: st 0 = fern, 1 = Zwischenstufe, 2 = Hauptmodell (4 % Hysterese, damit nichts hin und her springt) */
   hausTeilen(g, force) {
-    const D = g.D; if (!D) return; const cam = this.world.engine.camera.position, R2 = Math.min(this.nahR, this.hausNah), R1 = HAUS_MITTE, B = g.kasten, dx = Math.max(0, B.min.x - cam.x, cam.x - B.max.x), dz = Math.max(0, B.min.z - cam.z, cam.z - B.max.z), fern = dx * dx + dz * dz > R1 * R1 * 1.1;
+    const D = g.D; if (!D) return; const cam = this.world.engine.camera.position, R2 = Math.min(this.nahR, this.hausNah), R1 = this.hausMitte, B = g.kasten, dx = Math.max(0, B.min.x - cam.x, cam.x - B.max.x), dz = Math.max(0, B.min.z - cam.z, cam.z - B.max.z), fern = dx * dx + dz * dz > R1 * R1 * 1.1;
     if (fern && !g.nahN && !force) return; let chg = !!force, nah = 0;
     if (!fern && !HAUS) hausLaden();
     for (let i = 0; i < D.n; i++) {
@@ -317,8 +315,10 @@ export class Bauten {
           let o = 0; const B = new THREE.Box3(); G.forEach((g) => { const D = g.D; for (let i = 0; i < D.n; i++) if (D.st[i] === st) { d.A.array.set(D.m.subarray(i * 16, i * 16 + 16), o++ * 16); B.expandByPoint(V.set(D.p[i * 3], D.p[i * 3 + 1], D.p[i * 3 + 2])); } });
           d.n = o; d.A.needsUpdate = true; d.ms.forEach((m) => { m.count = o; m.visible = o > 0; if (o) { B.getBoundingSphere(m.boundingSphere); m.boundingSphere.radius += 40; } });
         }); }); }
-    const N = this.det[1].reduce((a, d) => a + (d ? d.n || 0 : 0), 0); if (N > HAUS_MAX) this.nahR = Math.max(120, this.nahR * Math.max(0.6, Math.sqrt(HAUS_MAX * 0.9 / N))); else if (N < HAUS_MAX * 0.7 && this.nahR < this.hausNah) this.nahR = Math.min(this.hausNah, this.nahR * 1.06);
+    const N = this.det[1].reduce((a, d) => a + (d ? d.n || 0 : 0), 0); if (N > this.hausMax) this.nahR = Math.max(120, this.nahR * Math.max(0.6, Math.sqrt(this.hausMax * 0.9 / N))); else if (N < this.hausMax * 0.7 && this.nahR < this.hausNah) this.nahR = Math.min(this.hausNah, this.nahR * 1.06);
   }
+  /* Reichweiten aus der Grafik-Tabelle (v0.71). nah/hausNah setzt der Map-Editor kleiner */
+  stufe() { this.nah = GQ.bueroN; this.bueroAus = GQ.bueroW; this.hausNah = this.nahR = GQ.hausN; this.hausMitte = Math.max(GQ.hausM, GQ.hausN); this.hausMax = GQ.hausX; }
   mWeg(g) { if (g.lod) { this.group.remove(g.lod); g.lod.dispose(); g.lod = null; if (g.nahN) this.detNeu.add(g.h); g.nahN = 0; } if (g.ms) { g.ms.forEach((m) => { this.group.remove(m); m.dispose(); }); g.ms = null; } if (g.cube) { this.group.remove(g.cube); g.cube.dispose(); g.cube = null; } g.D = null; }
   /* geänderte Gruppen neu stellen */
   neu() {
@@ -344,9 +344,9 @@ export class Bauten {
     });
     this.schmutz.clear();
   }
-  // LOD der Büros (seit v0.25.2): bis this.nah (BUERO_NAH 10000 m, im Editor weniger) das Modell, bis BUERO_AUS (24000 m) ein einfarbiger Quader (Maße × Maßstab des Gebäudes), darüber nichts. 2 % Hysterese.
+  // LOD der Büros (seit v0.25.2): bis this.nah (im Editor weniger) das Modell, bis this.bueroAus ein einfarbiger Quader (Maße × Maßstab des Gebäudes), darüber nichts. 2 % Hysterese.
   lodAn(g, force) {
-    const D = g.D, G = GEO[g.id], T = TYPEN[g.id]; if (!D || !G) return; const NAH = this.nah, AUS = Math.min(BUERO_AUS, this.sicht);
+    const D = g.D, G = GEO[g.id], T = TYPEN[g.id]; if (!D || !G) return; const NAH = this.nah, AUS = Math.min(this.bueroAus, this.sicht);
     const cam = this.world.engine.camera.position; let chg = !!force, need = false; const st = D.st, n = D.n;
     for (let i = 0; i < n; i++) {
       const d = Math.hypot(cam.x - D.p[i * 3], cam.y - D.p[i * 3 + 1], cam.z - D.p[i * 3 + 2]), prev = st[i]; let k;

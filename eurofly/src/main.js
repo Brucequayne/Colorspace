@@ -3,7 +3,7 @@
 import { laden, ladenAbbrechen, LADE_CSS } from "ef/ladebild.js"; import { flugzeugBild } from "ef/flugbild.js"; import { gewaehlterStart } from "ef/startwahl.js"; import { aktuellesFlugzeug } from "ef/flugzeug.js";   /* v0.46 */
 import { thema } from "ef/thema.js";   /* Farben und Formen (v0.37) */
 import { PR, KEYS, store, el, storeUsage, kb, t } from "ef/core.js";
-import { Engine } from "ef/engine.js"; import { StyleSystem } from "ef/style.js"; import { wolkenStufe } from "ef/grafik.js";
+import { Engine } from "ef/engine.js"; import { StyleSystem } from "ef/style.js"; import { grafikAnwenden } from "ef/grafik.js"; import { GrafikModus, GF_CSS } from "ef/grafikui.js"; import { GQ } from "ef/grafikwerte.js";
 import { World } from "ef/world.js";
 import { Input } from "ef/input.js";
 import { Leistung } from "ef/leistung.js";   /* Leistungsanzeige (v0.40) */
@@ -833,20 +833,19 @@ let A = null;
 export function mount(host, lang, stamp) {
   if (A) unmount();
   PR.lang = lang === "en" ? "en" : "de"; PR.stamp = stamp || "";
-  if (!document.getElementById("ef-css")) { const s = document.createElement("style"); s.id = "ef-css"; s.textContent = thema(CSS) + LAP_CSS + PF_CSS + LADE_CSS + TASTEN_CSS + SV_CSS + PL_CSS + GR_CSS + MP_CSS + WK_CSS + ZU_CSS + SP_CSS + MAUS_CSS + INNEN_CSS + LIV_CSS + CK_CSS; document.head.appendChild(s); }
+  if (!document.getElementById("ef-css")) { const s = document.createElement("style"); s.id = "ef-css"; s.textContent = thema(CSS) + LAP_CSS + PF_CSS + LADE_CSS + TASTEN_CSS + SV_CSS + PL_CSS + GR_CSS + MP_CSS + WK_CSS + GF_CSS + ZU_CSS + SP_CSS + MAUS_CSS + INNEN_CSS + LIV_CSS + CK_CSS; document.head.appendChild(s); }
   host.innerHTML = "";
   const root = el("div", "ef-root"); host.appendChild(root);
   const engine = new Engine(root), ui = el("div", "ef-ui"); root.appendChild(ui);
-  const settings = Object.assign({ shadows: "low", scale: 1, grass: 100, shadowDist: "near", objDetail: "mid", vegDens: "high", terr: "mid" }, store.get(KEYS.settings, {}));
-  engine.quality({ shadows: settings.shadows, scale: settings.scale, shadowDist: settings.shadowDist || "near" });
-  const world = new World(engine); if (!engine.style) engine.style = new StyleSystem(engine); wolkenStufe({ settings: settings, engine: engine }); engine.style.wasser = () => (world.env.wOn ? +world.env.wY || 0 : 0);   /* v0.70 */
+  const settings = Object.assign({ grass: 100 }, store.get(KEYS.settings, {}));
+  const world = new World(engine); if (!engine.style) engine.style = new StyleSystem(engine); engine.style.spWelt = engine.spWelt; engine.style.wasser = () => (world.env.wOn ? +world.env.wY || 0 : 0);   /* v0.70 */
   const app = A = { engine: engine, world: world, ui: ui, root: root, input: new Input(), settings: settings, lang: PR.lang, mode: null, modeName: "", raf: 0, last: performance.now() };
-  world.veg.setDist(settings.grass); world.veg.setLod(settings.objDetail); world.veg.setQ({ high: 1, mid: 0.6, low: 0.3 }[settings.vegDens] || 1);    world.veg.gelaende(settings.terr);   /* Vegetationsdichte (v0.23), Werte wie VEG_Q in vegetation.js */
+  world.veg.setDist(settings.grass); grafikAnwenden(app);   /* Grafikstufe (v0.71) */
   app.go = (name, opts) => {
     if (name !== "flight" || !(opts && opts.karriere)) MP.verlassen(true);   /* v0.52: außerhalb der Karriere gibt es keine Lobby */
     if (app.mode) app.mode.dispose();
-    engine.style.wkAus = name === "editor" || name === "planes"; app.modeName = name; ui.setAttribute("data-mode", name);
-    app.mode = name === "editor" ? new Editor(app) : name === "planes" ? new PlaneEditor(app) : name === "flight" ? new Flight(app, opts) : name === "gruenden" ? new Gruendung(app) : name === "wolken" ? new WolkenModus(app) : new Menu(app, opts);
+    engine.style.wkAus = name === "editor" || name === "planes"; engine.sichtMenu = name === "menu"; app.modeName = name; if (app.ged && name !== "flight") app.ged.zu(); ui.setAttribute("data-mode", name);
+    app.mode = name === "editor" ? new Editor(app) : name === "planes" ? new PlaneEditor(app) : name === "flight" ? new Flight(app, opts) : name === "gruenden" ? new Gruendung(app) : name === "wolken" ? new WolkenModus(app) : name === "grafik" ? new GrafikModus(app) : new Menu(app, opts);
   };
   app.toast = (msg, ms) => { if (app.lade) { setTimeout(() => { if (A === app) app.toast(msg, ms); }, 400); return; }   /* hinter dem Ladebildschirm sähe sie niemand: danach zeigen */
     const tEl = el("div", "ef-toast", ""); tEl.textContent = msg; ui.appendChild(tEl); setTimeout(() => tEl.remove(), ms || 2600); };
@@ -862,9 +861,10 @@ export function mount(host, lang, stamp) {
   const loop = (now) => {
     app.raf = requestAnimationFrame(loop);
     if (app.lade) { app.last = now; app.lade.tick(); return; }
+    if (GQ.fps && now - app.last < 1000 / GQ.fps - 1.5) return;   /* Bildrate begrenzen (v0.71) */
     const dt = Math.min(0.05, (now - app.last) / 1000); app.last = now;
     const lf = app.lf.an ? app.lf : null; if (lf) lf.beginn(now);
-    world.update(dt); if (lf) lf.teil("welt"); if (app.mode) app.mode.update(dt); if (lf) lf.teil("flug"); engine.render(); if (lf) lf.ende();
+    world.update(dt); if (lf) lf.teil("welt"); if (app.mode) app.mode.update(dt); if (app.ged) app.ged.update(dt); if (lf) lf.teil("flug"); engine.render(); if (lf) lf.ende();
   };
   /* v0.46: ein Ladebildschirm für den ganzen Start: Map lesen (Browser-Speicher oder Hauptkarte), Hauptmenü aufbauen, Welt darunter fertig laden */
   let da = false;
@@ -882,6 +882,6 @@ export function mount(host, lang, stamp) {
 export function unmount() {
   if (!A) return; ladenAbbrechen(A);
   cancelAnimationFrame(A.raf); if (A.onFull) window.removeEventListener("ef-storefull", A.onFull); window.removeEventListener("keydown", A.onKey); window.removeEventListener("resize", A.onResize);
-  if (A.modeName === "editor") autosave(A.world, true);
+  if (A.modeName === "editor") autosave(A.world, true); if (A.ged) A.ged.zu();
   if (A.mode) A.mode.dispose(); A.input.dispose(); A.engine.dispose(); A.root.remove(); A = null; window.EFDBG = null;
 }

@@ -1,7 +1,7 @@
 // ===== gruenden.js · Neue Karriere: Name, Airline, Aussehen, HUB (seit v0.43) =====
 // Die Figur steht vor dem Tor des gewählten Hangars (Charakter-Editor aus Leaarn). Als HUB gehen nur Flughäfen, an denen im Map-Editor (Reiter „Spieler“) ein Hangar steht.
 import * as THREE from "three";
-import { t, addTexts, L2, tl, el, esc, fmt, clamp } from "ef/core.js";
+import { t, addTexts, L2, tl, el, esc, fmt, clamp, edKnoepfe } from "ef/core.js";
 import { figure, figurWeg, LOOK } from "ef/figur.js";
 import { halleVon, welt, HG, HG_LISTE, HG_MAX } from "ef/hangar.js";
 import * as K from "ef/karriere.js";
@@ -22,7 +22,7 @@ export class Gruendung {
     const c = app.engine.renderer.domElement; this.onDown = (e) => { this.drag = e.clientX; }; this.onMove = (e) => { if (this.drag == null) return; this.yaw += (e.clientX - this.drag) * 0.012; this.drag = e.clientX; }; this.onUp = () => { this.drag = null; }; c.addEventListener("pointerdown", this.onDown); window.addEventListener("pointermove", this.onMove); window.addEventListener("pointerup", this.onUp);
   }
   bauen() {
-    if (!this.ok.length) { this.root.innerHTML = '<div class="ef-grb"><h1>' + t("grT") + "</h1><p>" + t(this.H.length ? "grKeinF" : "grKein") + '</p><div class="ef-lbtn"><button class="ef-pri" data-g="ed">' + t("grEd") + '</button><button data-g="ab">' + t("grAb") + "</button></div></div>"; return; }
+    if (!this.ok.length) { this.root.innerHTML = '<div class="ef-grb"><h1>' + t("grT") + "</h1><p>" + t(this.H.length ? "grKeinF" : "grKein") + '</p><div class="ef-lbtn">' + (edKnoepfe() ? '<button class="ef-pri" data-g="ed">' + t("grEd") + "</button>" : "") + '<button data-g="ab">' + t("grAb") + "</button></div></div>"; return; }
     const row = (k, l) => '<div class="ef-grc"><span>' + l + '</span><div class="ef-grs">' + SW[k].map((c) => '<button data-c="' + k + '" data-v="' + c + '" style="background:' + c + '" aria-label="' + c + '"></button>').join("") + '<label title="' + t("grEig") + '">+<input type="color" data-own="' + k + '" value="' + this.c[k] + '"></label></div></div>';
     this.root.innerHTML = '<div class="ef-grb"><h1>' + t(this.um ? "grUm" : "grT") + "</h1><p>" + (this.um ? t("grHubNeu") : fmt(t("grS"), { e: K.euro(K.ECO.start) })) + "</p>" + (this.um ? "" : '<label class="ef-grf">' + t("grName") + '<input type="text" id="ef-grn" maxlength="18" autocomplete="off" value="' + esc(this.name) + '"></label><label class="ef-grf">' + t("grAir") + '<input type="text" id="ef-gra" maxlength="26" autocomplete="off" value="' + esc(this.firma) + '"></label>' + row("top", t("grTop")) + row("pants", t("grHose")) + row("shoes", t("grSch")) + row("hair", t("grHaar"))) +
       '<label class="ef-grf">' + t("grHub") + '</label><div class="ef-grh">' + this.H.map((f) => '<button data-hub="' + esc(f.ap.id) + '" aria-pressed="' + (f.ap.id === this.hub) + '"' + (this.ok.includes(f) ? "" : " disabled") + '><b>' + esc(f.ap.name) + "</b><small>" + fmt(t("grP"), { l: K.zahl(K.bahn(f)), p: f.park.length, k: t("swKind_" + f.ap.kind) }) + " · " + (this.ok.includes(f) ? fmt(t("grHg"), { n: tl(HG[HG_LISTE[HG_MAX[f.ap.kind] == null ? 2 : HG_MAX[f.ap.kind]]].n) }) : t(this.um ? "umgross" : "grSpaet")) + "</small></button>").join("") + '</div>' + (this.um ? "" : '<p class="ef-dim">' + t("grStart") + "</p>") + '<p class="ef-grm"></p><div class="ef-lbtn"><button class="ef-pri" data-g="go">' + t(this.um ? "grUm" : "grGo") + '</button><button data-g="ab">' + t("grAb") + '</button></div></div>'; this.marke();

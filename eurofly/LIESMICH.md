@@ -799,3 +799,13 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **`regen.js`** (neu): Tropfen und Ton. **`wolkenui.js`** (neu): `WolkenEditor` (Fenster) und `WolkenModus` (Hauptmenü).
 - **Grafik**: `settings.wolken` low, mid, high. Startwert nach Grafikkarte (`wolkenStart` in `grafik.js`). Map-Editor und Flugzeug-Ersteller nutzen immer das einfache System (`wkAus`).
 - **Map**: `MainMap.txt.gz`, `MainMap_2.txt.gz`, `MainMap_3.txt.gz` (zusammen eine Datei, geteilt wegen 25 MB). Versionen der Map zählen jetzt als Kommazahl (0.4 ist neuer als 0.33).
+
+## v0.71 · Spiegelung im Wasser, Grafik-Presets, Grafik-Editor, versteckte Editoren
+
+- **`spiegel.js`** (neu): Spiegelung im Wasser. 1. `Spiegel.landschaft()` zeichnet vor dem Bild ausgewählte Teile der Szene (`world.spiegelWelt()`) klein für die gespiegelte Kamera. 2. `Wolken3D.spiegel()` (`wolken.js`) rechnet dieselben Wolken für diese Kamera. 3. Durchgang `SPIEGELN` in `stylepost.js` setzt Himmel, Wolken und Landschaft ein. Das Wasser schreibt dafür 1 − Spiegelstärke in den Alphakanal (`uSp` in `wasser.js`). Eine Occlusion Query am Wassernetz schaltet alles ab, wenn kein Wasser im Bild ist. Nicht in Map-Editor und Flugzeug-Ersteller (`wkAus`).
+- **`grafikwerte.js`** (neu): einzige Tabelle aller Grafikwerte (`GF_FELDER`) mit den drei Stufen (`GF_STD`). `GQ` = geltende Werte, alle anderen Dateien lesen nur daraus. Neue Standardwerte aus Noahs Export hier eintragen und `GF_VER` hochsetzen.
+- **`grafik.js`**: Spieler wählen `settings.grafik` (low, mid, high). `grafikAnwenden()` verteilt die Werte. Eigene Presets liegen in `eurofly-grafik-v1`.
+- **`grafikui.js`** (neu): `GrafikEditor` (Fenster) und `GrafikModus` (freie Kamera, sechs Blicke). Export `EuroFly_Grafik.json` mit allen drei Stufen. „Im Flug testen“ öffnet das Fenster über einem Flug (`app.ged`).
+- **Editoren**: nur noch hinter dem Knopf oben rechts im Hauptmenü (`.ef-edk`). `edKnoepfe()` in `core.js` zeigt die Editor-Knöpfe auch im Spiel (Wetter-Fenster, Replay, Pausenmenü).
+- **Wolken**: Standard = Noahs Export vom 31.12. (`WK_VER` 0.71). Gras-Distanz und Büschel-Distanz sind vom Style-Editor in die Grafik-Tabelle gezogen.
+- **Map**: MAINMAP 0.5 (12 Flughäfen), sechs Dateien `MAINMAP_05_1…6.txt.gz` je rund 7,5 MB. Ein Upload auf GitHub soll zusammen unter 30 MB bleiben (46 MB wurden abgelehnt), darum zwei Uploads: erst Map-Teile, dann der Rest. Die alten `MainMap*.txt.gz` werden nicht mehr geladen.

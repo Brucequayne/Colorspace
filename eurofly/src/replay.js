@@ -5,7 +5,7 @@
 // Blick folgt wahlweise dem Flugzeug). Mausrad zoomt, Bewegung und Zoom werden geglättet (Regler „Glättung“).
 // Beim Beenden wird der Flug genau so wiederhergestellt, wie er beim Öffnen war.
 import * as THREE from "three";
-import { t, addTexts, L2, clamp, el } from "ef/core.js";
+import { t, addTexts, L2, clamp, el, edKnoepfe } from "ef/core.js";
 
 addTexts({
   rpBtn: L2("🎬 Replay", "🎬 Replay"), rpNone: L2("Noch keine Aufnahme – erst ein Stück fliegen.", "No recording yet – fly a bit first."),
@@ -74,7 +74,7 @@ export class Replay {
       '<div class="ef-rxrow"><div class="ef-rxseg">' + [["spiel", "rpCamGame"], ["cockpit", "rpCamCock"], ["frei", "rpCamFree"]].map((c, i) => '<button data-rpcam="' + c[0] + '"><kbd>' + (i + 1) + "</kbd> " + t(c[1]) + "</button>").join("") + "</div>" +
       '<label class="ef-rxsl">' + t("rpSmooth") + ' <input type="range" data-rp="glatt" min="0" max="100" step="1" value="' + this.glatt + '"><em>' + this.glatt + " %</em></label>" +
       '<label class="ef-rxchk ef-rxfree"><input type="checkbox" data-rp="follow" checked> ' + t("rpFollow") + '</label><label class="ef-rxchk ef-rxfree"><input type="checkbox" data-rp="carry"> ' + t("rpCarry") + '</label><button data-rp="toplane" class="ef-rxfree">' + t("rpToPlane") + "</button>" +
-      '<span class="ef-rxzoom"></span><span class="ef-rxgap"></span><button data-rp="style" class="ef-rxstyle">' + t("rpStyle") + '</button><button data-rp="exit">' + t("rpExit") + "</button></div>" +
+      '<span class="ef-rxzoom"></span><span class="ef-rxgap"></span>' + (edKnoepfe() ? '<button data-rp="style" class="ef-rxstyle">' + t("rpStyle") + "</button>" : "") + '<button data-rp="exit">' + t("rpExit") + "</button></div>" +
       '<p class="ef-rxhint"></p>';
     this.F.app.ui.appendChild(u);
     const tl = u.querySelector(".ef-rxtl");

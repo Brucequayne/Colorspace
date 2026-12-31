@@ -1,6 +1,6 @@
 // ===== core.js · Namensraum, Texte, Speicher, Mathe, Zufall, Rauschen (aus Poly Racer übernommen) =====
-export const PR = { lang: "de", VERSION: "0.70", stamp: "" };   /* Euro Flight Simulator (seit 08.12.2026, Grundgerüst aus Raycrr v0.21.2) */
-export const KEYS = { scene: "eurofly-scene-v1", settings: "eurofly-settings-v1", dev: "eurofly-dev", ui: "eurofly-ui-v1", save: "eurofly-save-v1", houses: "eurofly-houses-v1", house: "eurofly-house-edit-v1", planes: "eurofly-planes-v1", zustand: "eurofly-zustand-v1", karriere: "eurofly-karriere-v1", prefabs: "eurofly-prefabs-v1", spuren: "eurofly-spuren-v1", wolken: "eurofly-wolken-v1" };
+export const PR = { lang: "de", VERSION: "0.71", stamp: "" };   /* Euro Flight Simulator (seit 08.12.2026, Grundgerüst aus Raycrr v0.21.2) */
+export const KEYS = { scene: "eurofly-scene-v1", settings: "eurofly-settings-v1", dev: "eurofly-dev", ui: "eurofly-ui-v1", save: "eurofly-save-v1", houses: "eurofly-houses-v1", house: "eurofly-house-edit-v1", planes: "eurofly-planes-v1", zustand: "eurofly-zustand-v1", karriere: "eurofly-karriere-v1", prefabs: "eurofly-prefabs-v1", spuren: "eurofly-spuren-v1", wolken: "eurofly-wolken-v1", grafik: "eurofly-grafik-v1", knoepfe: "eurofly-editorknoepfe-v1" };
 export const DEV_CODE = "282828";   /* Masterpasswort fürs Dev-kit (seit v0.30) */
 
 const TX = {};
@@ -102,6 +102,10 @@ export function kb(z) { return z >= 1e6 ? (z / 1e6).toFixed(1).replace(".", PR.l
 let devOk = false;
 export function isDev() { if (devOk) return true; if (store.raw(KEYS.dev) === DEV_CODE) return true; try { return sessionStorage.getItem(KEYS.dev) === DEV_CODE; } catch (e) { return false; } }
 export function unlockDev() { devOk = true; if (store.raw(KEYS.dev) === DEV_CODE) return true; let ok = false; try { localStorage.setItem(KEYS.dev, DEV_CODE); ok = true; } catch (e) {} if (!ok) { try { sessionStorage.setItem(KEYS.dev, DEV_CODE); } catch (e) {} } return ok; }
+
+/* v0.71: Editoren sind für Spieler unsichtbar. Der kleine Knopf oben rechts im Hauptmenü öffnet sie; dort lässt sich auch dieser Schalter setzen, der die Editor-Knöpfe im Spiel zeigt
+   (Wolken-Editor im Wetter-Fenster, Style-Editor im Replay, Flugzeug-Ersteller und Map-Editor im Pausenmenü) */
+export function edKnoepfe(v) { if (v != null) store.set(KEYS.knoepfe, v ? 1 : 0); return !!store.get(KEYS.knoepfe, 0); }
 
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const lerp = (a, b, k) => a + (b - a) * k;

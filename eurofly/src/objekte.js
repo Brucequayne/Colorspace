@@ -10,7 +10,8 @@ import { fbxGeo } from "ef/fbxdaten.js";
 import { SPIELAUTOS, lackiert, spielAuto } from "ef/spielautos.js";
 import { carAusModell } from "ef/carmesh.js";
 import { normCar, mountOf } from "ef/car.js";
-import { glbFertig, LOD_NAH, LOD_AUS } from "ef/bauten.js";
+import { glbFertig } from "ef/bauten.js";
+import { GQ } from "ef/grafikwerte.js";
 import { eintrag, HG_LISTE, istHalle, halleVon, boden, belegt as halleBelegt, schadenKaesten, tick as halleTick, welt as halleWelt } from "ef/hangar.js";   /* Spieler-Hangars (v0.43) */
 
 const MAT = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
@@ -256,9 +257,9 @@ export class Objekte {
     return best ? Math.atan2(best.cx - x, best.cz - z) * 180 / Math.PI : null;
   }
   // ---------- Katalog-Objekte (seit v0.25.1): LOD, Auswahl-Leuchten, Kollision ----------
-  // LOD: bis LOD_NAH (6000 m) das echte Modell (wird erst dann geladen), bis LOD_AUS (16000 m) ein einfarbiger Quader in Größe und Hauptfarbe, darüber nichts.
+  // LOD: bis LOD_NAH das echte Modell (wird erst dann geladen), bis LOD_AUS ein einfarbiger Quader in Größe und Hauptfarbe, darüber nichts.
   lod(cam) {
-    GLOW.uniforms.uTime.value = HOLO.uniforms.uTime.value = performance.now() / 1000;
+    const LOD_NAH = GQ.objN, LOD_AUS = Math.max(GQ.objW, GQ.objN); GLOW.uniforms.uTime.value = HOLO.uniforms.uTime.value = performance.now() / 1000;
     for (const o of this.hl) o.root.visible = Math.hypot(cam.x - o.e.x, cam.z - o.e.z) < 9000;
     for (const o of this.list) {
       const K = o.root.userData.kat; if (!K) continue;

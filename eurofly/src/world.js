@@ -1,6 +1,7 @@
 // ===== world.js · Welt = Gelände + Straßen + Vegetation + Häuser + Umgebung (aus Poly Racer, Häuser seit Leaarn v0.1) =====
 // Seit v0.13 mehrere Straßen (roads). Die Hauptstrecke (road) ist der erste Rundkurs, sonst die längste Straße.
 import * as THREE from "three";
+import { GQ } from "ef/grafikwerte.js";
 import { fbm, rng, clamp, lerp, smooth } from "ef/core.js";
 import { Terrain, MAP_STD, rasterFuer, ASPHALT } from "ef/terrain.js";
 import { Welt } from "ef/welt.js";   /* Welt aus Kacheln (v0.20) */
@@ -38,7 +39,22 @@ export class World {
     this.addRoad();
     engine.scene.add(this.terrain.group); engine.scene.add(this.roadGroup); engine.scene.add(this.veg.group); engine.scene.add(this.houseGroup); engine.scene.add(this.objs.group);
     this.n = new THREE.Vector3();
+    engine.spWelt = this.spiegelWelt();   /* was sich im Wasser spiegelt (v0.71) */
     engine.occluder = (o, d) => this.sunBlocked(o, d);   // Linsenreflex nur bei freier Sicht zur Sonne (seit v0.21.1)
+  }
+  /* Teile der Welt für spiegel.js. was: 1 = nur Gelände, 2 = dazu Straßen, Gebäude, Objekte und Flugzeuge, 3 = dazu Bäume und Felsen (ohne Gras und Kleinkram). um = Umkreis für alles außer dem
+     Gelände (m): was weiter weg steht, sieht man im Spiegelbild nicht. Die Liste wird alle 0,4 s neu gemacht */
+  spiegelWelt() {
+    const me = this, S = new THREE.Sphere();
+    const nahe = (G, R, c, L) => { const l = Array.isArray(G) ? G : G.children; for (let i = 0; i < l.length; i++) { const m = l[i]; if (!m.visible) continue; if (m.isMesh) { if (m === me.water.mesh || !m.geometry) continue; if (m.isInstancedMesh) { if (!m.count) continue; if (!m.boundingSphere) m.computeBoundingSphere(); S.copy(m.boundingSphere); } else { if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); S.copy(m.geometry.boundingSphere); } S.applyMatrix4(m.matrixWorld); if (S.center.distanceTo(c) - S.radius < R) L.push(m); } else if (m.position.x || m.position.z ? Math.hypot(m.position.x - c.x, m.position.z - c.z) < R + 150 : true) L.push(m); } };
+    return {
+      wasser: this.water, kinder(was, um, alle) {
+        const L = [me.terrain.group]; if (was < 2) return L; const c = me.engine.camera.position, t = performance.now(), k = was + "," + um;
+        if (!this.L || t - this.lT > 400 || k !== this.lK) { this.lT = t; this.lK = k; const l = this.L = []; [me.roadGroup, me.houseGroup, me.objs.group, me.bauten.group].forEach((G) => nahe(G, um, c, l)); if (was > 2) nahe(me.veg.grosse(), um, c, l); }
+        this.L.forEach((m) => { if (m.parent) L.push(m); }); const G = [me.terrain.group, me.roadGroup, me.veg.group, me.houseGroup, me.objs.group, me.bauten.group]; alle.forEach((o) => { if (o.isGroup && o.visible && G.indexOf(o) < 0 && o !== me.engine.sunDisc) L.push(o); }); return L;   /* Rest: Flugzeuge, Figuren. Den Glanz der Sonne rechnet das Wasser selbst */
+      },
+      vor() { this.wv = me.water.mesh.visible; me.water.mesh.visible = false; }, nach() { me.water.mesh.visible = this.wv; }
+    };
   }
   // Ist die Sonne von hier aus verdeckt? Strahl über das Gelände und die Häuser (Bäume zählen nicht)
   sunBlocked(o, d) {
@@ -230,8 +246,10 @@ export class World {
     this.roadChanged(); this.bauten.dirty = true;
   }
   rebuildAll() { this.veg.proc.reset(); this.zonePatches(); this.buildRoads(); this.roadSig(); this.terrain.recalc(); this.terrain.rebuild(); this.veg.refresh(true); this.setEnv(); this.bauten.dirty = true; }   /* v0.30.2: Pflanzen-Suchgitter hängt nicht am Gelände, kein Neuaufbau mehr (veg.fromJSON baut es) */
-  update(dt) { this.ledT = (this.ledT || 0) + dt; ledTick(this.ledT); this.water.tick(dt, this.engine.camera.position); if (this.terrain.update) { const f = this.focus || this.engine.camera.position; this.terrain.feinR = this.veg.gelK === "high" ? 16000 : 0; this.terrain.malt = !!this.malt; this.terrain.feinN = this.allTiles ? clamp((f.dist || 0) * 1.4, 7000, 14000) : this.veg.gelK === "high" ? 10000 : this.veg.gelK === "low" ? 3500 : 6000; this.terrain.update(f.x, f.z, Math.max(this.env.view || 16000, this.sichtMin || 0), !!this.allTiles, 6); }   /* Kachel-Netze nach Kamera (v0.20) */
-    this.veg.update(dt, this.env.wind / 100, this.env.windDir); { const v = this.sichtEd || Math.max(this.env.view || 16000, this.sichtMin || 0) + 2500; this.veg.sichtB = v; this.bauten.sicht = v; } this.veg.cull(this.engine.camera.position); this.houses.forEach((h) => h.update(dt, this.sensor)); this.bauten.update(); this.objs.bewegt = this.objs.hl.length ? this.objs.tick(dt, this.engine.camera.position) : false; this.objs.lod(this.engine.camera.position); }
+  /* geltende Sichtweite (v0.71): Grafikstufe im Spiel, Map in den Editoren; sichtMin = Hauptmenü */
+  sicht() { return this.engine.sicht(Math.max(this.env.view || 16000, this.sichtMin || 0)); }
+  update(dt) { this.ledT = (this.ledT || 0) + dt; ledTick(this.ledT); this.water.tick(dt, this.engine.camera.position); if (this.terrain.update) { const f = this.focus || this.engine.camera.position; this.terrain.feinR = this.allTiles ? 0 : GQ.gMittel; this.terrain.malt = !!this.malt; this.terrain.feinN = this.allTiles ? clamp((f.dist || 0) * 1.4, 7000, 14000) : GQ.gFein; this.terrain.update(f.x, f.z, this.sicht(), !!this.allTiles, 6); }   /* Kachel-Netze nach Kamera (v0.20) */
+    this.veg.update(dt, this.env.wind / 100, this.env.windDir); { const v = this.sichtEd || this.sicht() + 2500; this.veg.sichtB = this.sichtEd || !this.veg.limit ? v : Math.min(v, GQ.baumW); this.bauten.sicht = v; } this.veg.cull(this.engine.camera.position); this.houses.forEach((h) => h.update(dt, this.sensor)); this.bauten.update(); this.objs.bewegt = this.objs.hl.length ? this.objs.tick(dt, this.engine.camera.position) : false; this.objs.lod(this.engine.camera.position); }
   // road = Hauptstrecke (für ältere Versionen), roads = alle Straßen
   toJSON() { const rs = this.roads.filter((r) => r.pts.length > 1); return { v: 1, std: this.std || undefined, name: this.name, env: this.env, terrain: this.tiled ? undefined : this.terrain.toJSON(), welt: this.tiled ? this.terrain.toJSON() : undefined, road: this.road.toJSON(), roads: rs.map((r) => r.toJSON()), veg: this.veg.toJSON(), objs: this.objs.toJSON(), houses: this.houses.map((h) => houseOut(h.e)), bauten: this.bauten.count() ? this.bauten.toJSON() : undefined, airports: this.airports.length ? this.airports.map(airportOut) : undefined, stadt: this.stadt.isEmpty() ? undefined : this.stadt.toJSON(), race: raceOut(this.race) }; }
   /* opt.keepVeg (v0.30.2, Rückgängig): von Hand gesetzte Pflanzen sind dieselben wie jetzt – nicht neu laden */

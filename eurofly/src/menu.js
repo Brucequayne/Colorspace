@@ -1,9 +1,8 @@
-// ===== menu.js · Hauptmenü (seit v0.1): Testflug, Flugzeug-Ersteller, Map-Editor, Einstellungen =====
+// ===== menu.js · Hauptmenü (seit v0.1): Karriere, freier Flug, Einstellungen; Editoren versteckt oben rechts (v0.71) =====
 // Seit v0.46 ist der Hintergrund eine Luftaufnahme der Map: 4 km über dem Boden, abends, die Kamera zieht langsam ihre Runde. Kein Flugzeug mehr.
 import * as THREE from "three";
-import { t, addTexts, L2, el, esc, store, KEYS, PR } from "ef/core.js";
+import { t, addTexts, L2, el, esc, store, KEYS, PR, edKnoepfe } from "ef/core.js";
 import { autosave, neueHauptkarte, loadStandard, STD_NAME, status } from "ef/sceneio.js";
-import { VEG_Q } from "ef/vegetation.js";
 import { wolkenWerte } from "ef/wetter.js";
 import { StartWahl } from "ef/startwahl.js";
 import * as K from "ef/karriere.js"; import { grafikHtml, grafikKlick } from "ef/grafik.js";   /* Karriere (v0.43) */
@@ -11,8 +10,8 @@ import { karriereLaden } from "ef/karriereflug.js";
 import * as SP from "ef/spielstand.js";   /* Spielstand als Datei (v0.60) */
 
 addTexts({
-  mSub: L2("Pre-Alpha · Flugzeug-Ersteller und Testflug", "Pre-alpha · aircraft creator and test flight"),
-  mFly: L2("Freier Flug", "Free flight"), mPlanes: L2("Flugzeug-Ersteller", "Aircraft creator"), mEditor: L2("Map-Editor", "Map editor"), mWolken: L2("Wolken-Editor", "Cloud editor"), mSet: L2("Einstellungen", "Settings"),
+  mSub: L2("Pre-Alpha · Karriere und freier Flug", "Pre-alpha · career and free flight"),
+  mFly: L2("Freier Flug", "Free flight"), mPlanes: L2("Flugzeug-Ersteller", "Aircraft creator"), mEditor: L2("Map-Editor", "Map editor"), mWolken: L2("Wolken-Editor", "Cloud editor"), mGrafik: L2("Grafik-Editor", "Graphics editor"), mEdT: L2("Editoren", "Editors"), mEdK: L2("Editor-Knöpfe auch im Spiel zeigen (Wetter-Fenster, Replay, Pausenmenü). Gilt nur in diesem Browser.", "Also show editor buttons in the game (weather panel, replay, pause menu). Only applies in this browser."), mSet: L2("Einstellungen", "Settings"),
   mKarr: L2("Karriere starten", "Start career"), mKarrW: L2("Karriere fortsetzen", "Continue career"), mKarrN: L2("Neu", "New"), mKarrF: L2("Eine neue Karriere löscht die bisherige ({n}). Weiter?", "A new career deletes the current one ({n}). Continue?"),
   mBack: L2("Zurück zu Color Space", "Back to Color Space"), mFoot: L2("Euro Flight Simulator v{v} · Hauptkarte", "Euro Flight Simulator v{v} · main map"),
   mNeuK: L2("Neue Hauptkarte laden ({n})", "Load new main map ({n})"), mNeuH: L2("Es gibt einen neueren Stand der Hauptkarte. Laden ersetzt die Map, die in diesem Browser gespeichert ist.", "There is a newer version of the main map. Loading replaces the map saved in this browser."), mNeuF: L2("Gespeicherte Map in diesem Browser durch {n} ersetzen? Eigene Änderungen gehen verloren (vorher im Map-Editor exportieren).", "Replace the map saved in this browser with {n}? Your own changes will be lost (export them in the map editor first)."), mNeuL: L2("Hauptkarte wird geladen …", "Loading main map …")
@@ -28,14 +27,15 @@ export class Menu {
       (k ? '<div class="ef-mkarr"><button class="ef-mb ef-pri" data-m="karr">' + t("mKarrW") + "<small>" + esc(k.firma) + " · " + K.euro(k.geld) + " · ★ " + K.zahl(k.rep) + '</small></button><button class="ef-mb ef-mklein" data-m="karrweg">' + t("mKarrN") + "</button></div>" : '<button class="ef-mb ef-pri" data-m="karrneu">' + t("mKarr") + "</button>") +
       '<div class="ef-ssreihe">' + (k ? '<button class="ef-mb" data-m="ssex" title="' + esc(t("ssH")) + '">' + t("ssEx") + "</button>" : "") + '<button class="ef-mb" data-m="ssim">' + t("ssIm") + "</button></div>" +
       '<button class="ef-mb" data-m="flight">' + t("mFly") + "</button>" +
-      '<button class="ef-mb" data-m="planes">' + t("mPlanes") + "</button>" +
-      '<button class="ef-mb" data-m="editor">' + t("mEditor") + "</button>" +
-      '<button class="ef-mb" data-m="wolken">' + t("mWolken") + "</button>" +
       (neueHauptkarte(app.world) ? '<div class="ef-mneu"><button class="ef-mb" data-m="neuekarte">🗺 ' + esc(t("mNeuK").replace("{n}", STD_NAME)) + '</button><p class="ef-dim">' + t("mNeuH") + "</p></div>" : "") +
       '<details class="ef-set"><summary>' + t("mSet") + "</summary>" +
       grafikHtml(s) + "</details>" +
       '<a class="ef-mlink" href="#">← ' + t("mBack") + "</a></div>" +
-      '<div class="ef-mfoot"><span>' + t("mFoot").replace("{v}", PR.VERSION) + "</span></div>");
+      '<div class="ef-mfoot"><span>' + t("mFoot").replace("{v}", PR.VERSION) + "</span></div>" +
+      /* v0.71: die Editoren stehen nicht mehr im Menü, nur noch hinter diesem unauffälligen Knopf oben rechts */
+      '<button class="ef-edk" data-m="ed" aria-expanded="false" title="' + t("mEdT") + '" aria-label="' + t("mEdT") + '"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg></button><div class="ef-edp" hidden><b>' + t("mEdT") + "</b>" +
+      [["editor", "mEditor"], ["planes", "mPlanes"], ["wolken", "mWolken"], ["grafik", "mGrafik"]].map((q) => '<button class="ef-mb" data-m="' + q[0] + '">' + t(q[1]) + "</button>").join("") + '<label><input type="checkbox" data-edk' + (edKnoepfe() ? " checked" : "") + "> <span>" + t("mEdK") + "</span></label></div>");
+    this.root.addEventListener("change", (e) => { if (e.target.hasAttribute("data-edk")) edKnoepfe(e.target.checked); });
     app.ui.appendChild(this.root);
     this.root.addEventListener("click", (e) => this.click(e));
     this.luft();
@@ -56,7 +56,7 @@ export class Menu {
     else if (m === "ssex") SP.exportieren(this.app); else if (m === "ssim") SP.laden(this.app, this.app.ui, () => this.app.go("menu"));
     else if (m === "karrneu") this.app.go("gruenden");
     else if (m === "karr") { const k = K.karriere(); if (!k || !K.halleAn(this.app.world, k.hub)) this.app.go("gruenden"); else { b.disabled = true; karriereLaden(this.app, {}); } }
-    else if (m === "planes") this.app.go("planes"); else if (m === "editor") this.app.go("editor"); else if (m === "wolken") this.app.go("wolken");
+    else if (m === "planes") this.app.go("planes"); else if (m === "editor") this.app.go("editor"); else if (m === "wolken" || m === "grafik") this.app.go(m); else if (m === "ed") { const p = this.root.querySelector(".ef-edp"); p.hidden = !p.hidden; b.setAttribute("aria-expanded", String(!p.hidden)); }
   }
   key() { return false; }
   /* sehenswerte Stelle suchen: viel Land und Berge im Umkreis, dazu etwas Wasser. Grobes Raster (1 km) über die ganze Map, dauert wenige Millisekunden und passt auch für eigene Maps */

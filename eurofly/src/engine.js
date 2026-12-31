@@ -3,20 +3,11 @@ import * as THREE from "three";
 import { clamp, lerp, DEG } from "ef/core.js";
 import { LookPass } from "ef/post.js";
 import { FernSchatten } from "ef/fernschatten.js";   /* Fern-Schatten des Geländes (seit v0.27.2) */
+import { GQ } from "ef/grafikwerte.js";   /* Grafik-Tabelle (v0.71) */
 import { StyleSystem } from "ef/style.js";   /* Style-System (seit v0.26) */
 
 const C = (h) => new THREE.Color(h);
-// Schatten-Stufen (seit Raycrr v0.17.2). map = Auflösung der Schattenkarte, half = halbe Breite des Schattenbereichs (m), nb = Versatz gegen Flimmern,
-// fwd = Bereich um diesen Anteil in Blickrichtung verschieben (mehr Schatten im Bild), pcf = scharfe Kanten mit leichter Glättung statt weicher Kante
-export const SCHATTEN = {
-  low: { map: 2048, half: 90, bias: -0.0003, nb: 0.2, fwd: 0, pcf: false },          // bisherige Einstellung (≈ 9 cm je Schattenpunkt); Versatz 0,5 → 0,2, sonst verschwinden Autoschatten
-  mid: { map: 4096, half: 70, bias: -0.0003, nb: 0.14, fwd: 0.35, pcf: false },       // ≈ 3,4 cm
-  high: { map: 4096, half: 42, bias: -0.00012, nb: 0.045, fwd: 0.45, pcf: true }     // ≈ 2 cm, scharf
-};
-export const SCHATTEN_DIST = { near: 1, mid: 1.7, far: 2.6 };
-/* seit v0.15.4: Schattenweite für die Flugzeug-Maßstäbe, je nach Grafikstufe ×5 / ×10 / ×20 (niedrig 450 m, mittel 700 m, hoch 840 m Halbbreite) */
-export const SCHATTEN_WEITE = { low: 5, mid: 10, high: 20 };
-export const schattenStufe = (v) => (v === false || v === "off" ? null : v === true || !SCHATTEN[v] ? "low" : v);
+const SCHATTEN0 = { map: 2048, half: 450, fwd: 0, sunD: 975 };   /* bis quality() lief */
 // weicher Lichtschein und Ring für Sonne und Linsenreflex (Canvas-Texturen, seit v0.21.1)
 function glowTexture() {
   const cv = document.createElement("canvas"); cv.width = cv.height = 128; const g = cv.getContext("2d"), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
@@ -45,7 +36,7 @@ export class Engine {
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(55, 1, 0.3, 4000);
     this.env = { time: 14, fog: 35, view: 1400 };
-    this.q = { shadows: true, scale: 1 };
+    this.q = { shadows: "an", scale: 1 };
     // Himmelskugel mit Farbverlauf (Eckfarben)
     const sg = new THREE.SphereGeometry(1, 24, 12);
     sg.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(sg.attributes.position.count * 3), 3));
@@ -101,14 +92,16 @@ export class Engine {
     if (night) { this.sun.color.set(0x8FA6D8); this.sun.intensity = 0.35; this.hemi.intensity = 0.35; this.hemi.color.set(0x41507A); this.hemi.groundColor.set(0x14161C); }
     else { this.sun.color.copy(warm); this.sun.intensity = lerp(0.6, 2.9, kd * (0.3 + 0.7 * k)); this.hemi.intensity = lerp(0.42, 0.85, kd); /* seit v0.21.1: mehr Sonne, weniger Umgebungslicht → deutlichere Schatten */ this.hemi.color.copy(zen).lerp(new THREE.Color(0xFFFFFF), 0.45); this.hemi.groundColor.set(0x4A4636).lerp(new THREE.Color(0x1A1814), 1 - kd); }
     this.sunDisc.visible = !night && up > -0.05; this.sunCore.material.color.copy(warm).lerp(new THREE.Color(0xFFFFFF), 0.4); this.sunGlow.material.color.copy(warm).lerp(new THREE.Color(0xFFE7B0), 0.5); this.night = night || up < -0.02;
-    const dens = this.env.fog / 100, far = this.env.view;
+    const dens = clamp(this.env.fog * GQ.nebel / 100, 0, 100) / 100, far = this.sicht(this.env.view);   /* v0.71: Sichtweite und Dunst aus der Grafikstufe */
     this.scene.fog.color.copy(hor); this.scene.fog.near = lerp(far * 0.9, 40, dens); this.scene.fog.far = lerp(far * 1.2, far * 0.35 + 150, dens);
     this.camera.far = Math.max(600, far * 1.3); this.camera.near = clamp(this.camera.far / 40000, 0.3, 1.2); this.camera.updateProjectionMatrix();   /* Sichtweite bis 40 km (seit v0.15.4) */
   }
+  /* v0.71: geltende Sichtweite (m). Im Spiel bestimmt die Grafikstufe, in den Bau-Editoren die Map. Hat ein Modus eine eigene, kürzere Sicht (Hauptmenü), bleibt sie */
+  sicht(map) { map = map || 16000; if (this.style && this.style.wkAus) return map; return this.sichtMenu ? Math.min(map, GQ.sicht) : GQ.sicht; }
   // Schatten folgen dem Blickpunkt (Kamera-Ziel bzw. Auto)
   focus(v) {
     this.focusAt.copy(v);
-    const s = this.sun, S = this.sh || SCHATTEN.low, p = this._fp || (this._fp = new THREE.Vector3());
+    const s = this.sun, S = this.sh || SCHATTEN0, p = this._fp || (this._fp = new THREE.Vector3());
     p.copy(v);
     if (S.fwd) { const d = this.camera.getWorldDirection(this._fd || (this._fd = new THREE.Vector3())); d.y = 0; if (d.lengthSq() > 1e-6) p.addScaledVector(d.normalize(), S.half * S.fwd); }   // mehr Schatten vor der Kamera
     // auf das Raster der Schattenkarte einrasten: Schattenkanten flimmern beim Fahren nicht
@@ -142,19 +135,17 @@ export class Engine {
     this.flares.forEach((f) => { const k = 1 - f.t; f.m.position.set(sx * k, sy * k, 0); f.m.scale.setScalar(f.s); f.m.material.opacity = f.o * this.flareVis * (this.flareK == null ? 1 : this.flareK); });
     return true;
   }
-  quality(q) {
-    Object.assign(this.q, q);
-    const st = schattenStufe(this.q.shadows), s = this.sun, r = this.renderer;
-    r.shadowMap.enabled = !!st; s.castShadow = !!st;
-    if (st) {
-      // Schattendistanz (seit v0.20): near = wie bisher, mid ×1,7, far ×2,6 Bereich; Karte wächst mit (höchstens 4096), Versatz mit der Punktgröße
-      const f = (SCHATTEN_WEITE[st] || 1) * (SCHATTEN_DIST[this.q.shadowDist] || 1), S0 = SCHATTEN[st], S = this.sh = Object.assign({}, S0, { half: S0.half * f, map: S0.map, nb: S0.nb * Math.sqrt(f), sunD: 300 + S0.half * f * 1.5 }), sc = s.shadow.camera;
+  /* Schatten und Auflösung aus der Grafik-Tabelle (v0.71, vorher drei feste Stufen). Alle Materialien werden nur dann neu übersetzt, wenn Schatten an/aus oder die Kantenart wechselt */
+  quality() {
+    const s = this.sun, r = this.renderer, an = !!GQ.sAn, pcf = !!GQ.sScharf, typ = pcf ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap, neu = !this.qDa || s.castShadow !== an || r.shadowMap.enabled !== an || r.shadowMap.type !== typ; this.qDa = true;
+    this.q.shadows = an ? "an" : false; this.q.scale = GQ.scale / 100; r.shadowMap.enabled = an; s.castShadow = an;
+    if (an) {
+      const map = Math.min(GQ.sMap, r.capabilities.maxTextureSize), half = GQ.sWeit, tex = 2 * half / map, S = this.sh = { map: map, half: half, fwd: pcf ? 0.45 : half > 600 ? 0.35 : 0, nb: Math.max(0.045, tex * (pcf ? 0.49 : 1.12)), bias: pcf ? -0.00012 : -0.0003, pcf: pcf, sunD: 300 + half * 1.5 }, sc = s.shadow.camera;   /* nb = Versatz gegen Flimmern, wächst mit der Größe eines Schattenpunkts. fwd = Bereich um diesen Anteil in Blickrichtung verschieben */
       if (s.shadow.mapSize.x !== S.map) { s.shadow.mapSize.set(S.map, S.map); if (s.shadow.map) { s.shadow.map.dispose(); s.shadow.map = null; } }
       sc.left = -S.half; sc.right = S.half; sc.top = S.half; sc.bottom = -S.half; sc.near = 1; sc.far = S.sunD + S.half * 1.5 + 400; sc.updateProjectionMatrix();
-      s.shadow.bias = S.bias; s.shadow.normalBias = S.nb; s.shadow.radius = S.pcf ? 1.4 : 1;
-      r.shadowMap.type = S.pcf ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap; r.shadowMap.needsUpdate = true;
+      s.shadow.bias = S.bias; s.shadow.normalBias = S.nb; s.shadow.radius = S.pcf ? 1.4 : 1; r.shadowMap.type = typ; r.shadowMap.needsUpdate = true;
     }
-    this.scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { m.needsUpdate = true; }); });
+    if (neu) this.scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { m.needsUpdate = true; }); });
     this.resize();
   }
   resize() {

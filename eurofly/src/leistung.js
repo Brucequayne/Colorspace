@@ -4,6 +4,7 @@
 //  · Prozessor: Rechenzeit der Schleife (Welt + Pflanzen, Flug, Zeichenbefehle).   · Grafikkarte: echte Zeit je Bild über EXT_disjoint_timer_query_webgl2 (kann der Browser sperren).
 //  · „1 % langsamste“: Bilder pro Sekunde in den schlechtesten Momenten der letzten 5 s; daran sieht man Ruckler, die der Durchschnitt versteckt.
 import { el, store, KEYS, L2, addTexts, t, PR } from "ef/core.js";
+import { GQ } from "ef/grafikwerte.js";
 
 addTexts({
   lfT: L2("Leistung", "Performance"), lfCpu: L2("Prozessor", "CPU"), lfGpu: L2("Grafikkarte", "GPU"), lfLow: L2("1 % langsamste", "1 % low"), lfFrame: L2("Zeit je Bild", "Frame time"), lfCalls: L2("Zeichenbefehle", "Draw calls"), lfTri: L2("Dreiecke", "Triangles"), lfRes: L2("Auflösung", "Resolution"), lfMem: L2("Speicher", "Memory"),
@@ -76,7 +77,7 @@ export class Leistung {
   }
   kopieren(b) {
     const A = this.werte(5), I = this.r.info, S = this.app.settings, g = this.gl, e = g.getExtension("WEBGL_debug_renderer_info"), c = this.r.domElement; if (!A) return; const cam = this.app.engine.camera.position, r = (x) => x.toFixed(1), st = this.app.engine.style;
-    const tx = ["EuroFly v" + PR.VERSION + " · " + this.app.modeName, "FPS " + r(A.fps) + " · 1 % " + r(A.low) + " · Bild " + r(A.bild) + " ms · CPU " + r(A.cpu) + " ms (Pflanzen " + r(this.X.welt) + ", Flug " + r(this.X.flug) + ", Bild " + r(this.X.bild) + ") · GPU " + (A.gpu == null ? "?" : r(A.gpu) + " ms"), "Befehle " + I.render.calls + " · Dreiecke " + I.render.triangles + " · Netze " + I.memory.geometries + " · Texturen " + I.memory.textures, "Auflösung " + c.width + "x" + c.height + " · DPR " + devicePixelRatio + " · Skala " + S.scale, "Schatten " + S.shadows + "/" + S.shadowDist + " · Objekte " + S.objDetail + " · Pflanzen " + S.vegDens + " · Gras " + S.grass + " · Look " + (st && st.aktiv() ? "an" : "aus"), "Ort " + [cam.x, cam.y, cam.z].map(Math.round).join(", "), e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : ""].join("\n");
+    const tx = ["EuroFly v" + PR.VERSION + " · " + this.app.modeName, "FPS " + r(A.fps) + " · 1 % " + r(A.low) + " · Bild " + r(A.bild) + " ms · CPU " + r(A.cpu) + " ms (Pflanzen " + r(this.X.welt) + ", Flug " + r(this.X.flug) + ", Bild " + r(this.X.bild) + ") · GPU " + (A.gpu == null ? "?" : r(A.gpu) + " ms"), "Befehle " + I.render.calls + " · Dreiecke " + I.render.triangles + " · Netze " + I.memory.geometries + " · Texturen " + I.memory.textures, "Auflösung " + c.width + "x" + c.height + " · DPR " + devicePixelRatio + " · Skala " + GQ.scale + " %", "Stufe " + S.grafik + " · Schatten " + (GQ.sAn ? GQ.sMap + "/" + GQ.sWeit + " m" : "aus") + " · Sicht " + GQ.sicht + " m · Spiegelung " + (GQ.spAn ? GQ.spWas : "aus") + " · Look " + (st && st.aktiv() ? "an" : "aus"), "Ort " + [cam.x, cam.y, cam.z].map(Math.round).join(", "), e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : ""].join("\n");
     this.text = tx; const ok = () => { b.textContent = t("lfCopied"); setTimeout(() => { b.textContent = t("lfCopy"); }, 1500); }; const alt = () => { const a = document.createElement("textarea"); a.value = tx; document.body.appendChild(a); a.select(); try { document.execCommand("copy"); ok(); } catch (er) { /* nichts zu machen */ } a.remove(); }; if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(tx).then(ok, alt); else alt();
   }
 }

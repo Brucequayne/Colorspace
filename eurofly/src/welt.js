@@ -3,13 +3,14 @@
 // Leere Kachel = offenes Meer (−100 m, nichts wird gezeichnet). Alle Daten (Höhen, Bodenarten, hr) bleiben im Speicher (≈ 10 MB je Kachel, seit v0.68 im 24-m-Raster), damit heightAt() überall stimmt;
 // nur die Netze (Dreiecke) gibt es für Kacheln nahe der Kamera: Kachel unter der Kamera mit 48 m, Nachbarn bis 14 km 4-fach gröber, weiter weg 8-fach; Blöcke mit feinen Formen in der Nähe mit 24 m (lod).
 // Welt hat dieselbe Schnittstelle wie Terrain für alles außerhalb von terrain.js (heightAt, normalAt, layerAt, upAt, inside, raycast, sculpt, paintAt, erode, recalc, rebuild …).
+import { GQ } from "ef/grafikwerte.js";
 import * as THREE from "three";
 import { clamp } from "ef/core.js";
 import { Terrain } from "ef/terrain.js";
 import { formen, erosion } from "ef/pinsel.js";
 
 export const KACHEL = 24576, RASTER = 8, ERSTE = -1, SEE = -100;   /* ERSTE = kleinste Kachel-Nummer */
-const strideFuer = (d, cur) => { const m = 500; if (d <= (cur === 1 ? m : 0)) return 1; if (d < (cur === 4 ? 14000 + m : 14000 - (cur === 8 ? m : 0))) return 4; return 8; };
+const strideFuer = (d, cur) => { const m = 500; if (d <= (cur === 1 ? m : 0)) return 1; const g = GQ.gGrob; if (d < (cur === 4 ? g + m : g - (cur === 8 ? m : 0))) return 4; return 8; };
 
 export class Welt {
   constructor(carve, onRebuild) {

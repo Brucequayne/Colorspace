@@ -2,7 +2,7 @@
 // Knopf oben rechts neben dem Wind: Wolken mit drei einfachen Reglern (Menge = wie bedeckt, Dichte, Dicke) und „Zufallswetter“ von klar bis stark bewölkt.
 // Die Werte überschreiben beim Zeichnen die Wolkenschichten des Looks (style.js: engine.style.wetter), der Look selbst bleibt unverändert.
 // „Vom Look“ = wie bisher. Gespeichert in settings.efWetter = { an, menge, dichte, dicke, struktur, samen }. Struktur seit v0.39.4: sanfte Watte bis zerrissene, dunkle Wolken (stylepost.js: clD).
-import { t, addTexts, L2, clamp, store, KEYS } from "ef/core.js";
+import { t, addTexts, L2, clamp, store, KEYS, edKnoepfe } from "ef/core.js";
 import { verschiebbar, platzieren } from "ef/popup.js";
 import * as GB from "ef/gebiet.js";
 
@@ -38,7 +38,7 @@ export class WetterUI {
     this.pan = document.createElement("div"); this.pan.className = "ef-wipan ef-wepan"; this.pan.hidden = true; r.appendChild(this.btn); r.appendChild(this.pan); verschiebbar(this.pan, "h4", "wetter", () => this.toggle(false));
     this.btn.addEventListener("click", (e) => { e.stopPropagation(); this.toggle(); }); this.pan.addEventListener("click", (e) => { e.stopPropagation(); const b = e.target.closest("[data-we]"); if (!b) return; const a = b.getAttribute("data-we"); if (a === "ed") { this.toggle(false); fl.wolkenEd(); return; } if (a === "rnd") this.zufall(); else if (/^\d+$/.test(a)) this.setze({ an: true, menge: [0, 22, 46, 72, 96][+a], struktur: neueStruktur(), samen: 1 + Math.floor(Math.random() * 90) }); });
     this.pan.innerHTML = "<h4>" + t("weTitle") + '</h4><button data-we="rnd" class="ef-pri ef-wernd">' + t("weRnd") + '</button><div class="ef-wechips">' + [0, 1, 2, 3, 4].map((i) => '<button data-we="' + i + '">' + t("weN" + i) + "</button>").join("") + "</div>" +
-      [["menge", "weMenge"], ["dichte", "weDichte"], ["dicke", "weDicke"], ["struktur", "weStruktur"]].map((s) => '<label class="ef-row"><span>' + t(s[1]) + ' <em data-wev="' + s[0] + '"></em></span><input type="range" data-wes="' + s[0] + '" min="0" max="100" step="1"></label>').join("") + '<label class="ef-wion"><input type="checkbox" data-wel> ' + t("weLook") + '</label><label class="ef-wion"><input type="checkbox" data-wea> ' + t("weLauf") + '</label><button data-we="ed" class="ef-wernd" style="margin-top:8px">' + t("weEd") + "</button>";
+      [["menge", "weMenge"], ["dichte", "weDichte"], ["dicke", "weDicke"], ["struktur", "weStruktur"]].map((s) => '<label class="ef-row"><span>' + t(s[1]) + ' <em data-wev="' + s[0] + '"></em></span><input type="range" data-wes="' + s[0] + '" min="0" max="100" step="1"></label>').join("") + '<label class="ef-wion"><input type="checkbox" data-wel> ' + t("weLook") + '</label><label class="ef-wion"><input type="checkbox" data-wea> ' + t("weLauf") + '</label>' + (edKnoepfe() ? '<button data-we="ed" class="ef-wernd" style="margin-top:8px">' + t("weEd") + "</button>" : "");
     this.pan.addEventListener("input", (e) => { const k = e.target.getAttribute("data-wes"); if (e.target.hasAttribute("data-wea")) { if (this.setze !== WetterUI.prototype.setze) this.setze({}); else fl.lauf.schalten(e.target.checked); this.anwenden(); return; } if (k) this.setze({ an: true, [k]: +e.target.value }); else if (e.target.hasAttribute("data-wel")) this.setze({ an: !e.target.checked }); });
     this.anwenden();
   }

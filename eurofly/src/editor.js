@@ -18,7 +18,7 @@ import { ImportUI } from "ef/importui.js";   /* Gelände-Import aus Höhenkarte 
 import { StadtUI } from "ef/stadtui.js";   // Infrastruktur- und Stadtflächen-Werkzeug (seit v0.17)
 import { HOUSES } from "ef/haeuser.js";
 import { HouseInst, MAT } from "ef/houses.js";
-import { STILE, bautenPinseln, stilLaden, typInfo, BUERO_NAH, HAUS_NAH } from "ef/bauten.js";   /* Gebäude-Pinsel (seit v0.15) */
+import { STILE, bautenPinseln, stilLaden, typInfo } from "ef/bauten.js";   /* Gebäude-Pinsel (seit v0.15) */
 
 const euro0 = (n) => n.toLocaleString("de-DE") + " €";
 addTexts({
@@ -200,7 +200,7 @@ export class Editor {
     c.removeEventListener("wheel", this.onWheel); c.removeEventListener("contextmenu", this.onCtx);
     this.setGhost(null); this.objAus();
     this.eng.dof = null; this.world.objs.zeigeHelfer(false, true);   // Szenen-Helfer nur im Editor (seit v0.17.1)
-    this.world.focus = null; this.world.allTiles = false; this.world.veg.limit = true; this.world.bauten.nah = BUERO_NAH; this.world.bauten.hausNah = HAUS_NAH; this.world.sichtEd = 0; this.world.malt = false; if (this.selM) { this.eng.scene.remove(this.selM); this.selM.geometry.dispose(); }
+    this.world.focus = null; this.world.allTiles = false; this.world.veg.limit = true; this.world.bauten.stufe(); this.world.sichtEd = 0; this.world.malt = false; if (this.selM) { this.eng.scene.remove(this.selM); this.selM.geometry.dispose(); }
     if (this.cutM) { this.eng.scene.remove(this.cutM); this.cutM.geometry.dispose(); }
     this.stDispose(); this.world.setEnv(); this.apClear(); this.eng.scene.remove(this.apG); this.eng.scene.remove(this.apPv); this.apPv.geometry.dispose();
     this.eng.scene.remove(this.ring); this.eng.scene.remove(this.handles); this.eng.scene.remove(this.pv); this.eng.scene.remove(this.gm); this.eng.scene.remove(this.gl); this.eng.scene.remove(this.mk); this.gates.dispose(); this.root.remove(); this.saveUI();

@@ -59,7 +59,7 @@ class Ladebild {
   /* jedes Bild statt des Spiels (main.js) */
   tick() {
     if (this.phase !== "welt") return; const A = this.app, W = A.world, V = W.veg, c = A.engine.camera, f = W.focus || c.position, T = W.terrain, zeit = performance.now() - this.t0;
-    W.update(0.016); if (T.update) T.update(f.x, f.z, Math.max(W.env.view || 16000, W.sichtMin || 0), !!W.allTiles, 26); V.proc.update(c.position, 22); V.decke.update(c.position, 14);
+    W.update(0.016); if (T.update) T.update(f.x, f.z, W.sicht(), !!W.allTiles, 26); V.proc.update(c.position, 22); V.decke.update(c.position, 14);
     const R = this.rest(), G = R.g * 3 + R.o * 6 + R.nah + R.fern * 0.6; this.max0 = Math.max(this.max0, G, 1);
     const pflicht = R.g + R.o + R.nah, max = this.o.max || 12000; this.zeig(Math.max(0.08 + 0.72 * (1 - G / this.max0), 0.08), t(R.g ? "laWelt" : R.o ? "laHaus" : "laWald"));
     if ((!pflicht && (!R.fern || zeit > (this.o.kuer || 5000))) || zeit > max) { this.phase = "grafik"; this.offen = R; this.zeig(0.82, t("laShad")); this.grafik().then(this.fertig, (e) => { console.warn("Laden: Grafik", e); this.fertig(); }); }

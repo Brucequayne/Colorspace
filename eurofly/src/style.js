@@ -13,7 +13,7 @@
 // Licht, Nebel, Himmel und Kamera werden nur für das Rendern verändert und danach zurückgesetzt.
 import { schattenPatch } from "ef/flugschatten.js";
 import * as THREE from "three";
-import { STD_STYLE, STD_STYLE_VER } from "ef/stilstd.js";
+import { STD_STYLE, STD_STYLE_VER } from "ef/stilstd.js"; import { GQ, SPQ, WKQ } from "ef/grafikwerte.js";
 import { store, clamp, KEYS } from "ef/core.js";
 import { Wolken3D, WK_VER, WK_U, WK_DECL, WK_LICHT, norm as wkNorm } from "ef/wolken.js";   /* volumetrische Wolken (v0.70) */
 import { StylePost } from "ef/stylepost.js";
@@ -203,11 +203,11 @@ export class StyleSystem {
     if (store.get(STYLE_KEY + "-std", null) !== STD_STYLE_VER) { this.S = styleNorm(STD_STYLE); this.imSpiel = true; this.speichern(); store.set(STYLE_KEY + "-on", true); store.set(STYLE_KEY + "-std", STD_STYLE_VER); }   /* v0.27: Standard-Look einmal pro Version laden und einschalten */
     this.tmp = { c: new THREE.Color(), c2: new THREE.Color() };
     /* v0.70: Einstellungen der volumetrischen Wolken. Eigene Werte aus dem Wolken-Editor bleiben, bis eine Version mit neuem Standard kommt (WK_VER) */
-    const wk = store.get(KEYS.wolken, null); this.wkP = wk && wk.ver === WK_VER ? wkNorm(wk.P) : wkNorm(null); this.wkStufe = "low";
+    const wk = store.get(KEYS.wolken, null); this.wkP = wk && wk.ver === WK_VER ? wkNorm(wk.P) : wkNorm(null); 
   }
   wkVorab(r) { if (!this.volumen) return []; if (!this.post) this.post = new StylePost(); const p = this.post; if (!p.w3) p.w3 = new Wolken3D(); return p.w3.vorab(r); }
   wkSpeichern() { store.set(KEYS.wolken, { ver: WK_VER, P: this.wkP }); }
-  get volumen() { return !this.wkAus && this.wkStufe !== "low"; }   /* wkAus: Map-Editor und Flugzeug-Ersteller behalten die einfachen Wolken, freie Sicht und volle Leistung */
+  get volumen() { return !this.wkAus && !!GQ.wArt; }   /* wkAus: Map-Editor und Flugzeug-Ersteller behalten die einfachen Wolken, freie Sicht und volle Leistung */
   /* Werte an der Kamera (Sonne 0…1, Regen, Nebel) oder null, wenn das alte System läuft */
   get wkInfo() { const p = this.post; return this.volumen && p && p.w3 && p.VU.uVol.value > 0.5 ? p.w3.info : null; }
   aktiv() { return this.vorschau || this.imSpiel || !!this.wetter; }
@@ -293,8 +293,9 @@ export class StyleSystem {
     if (!this.post) this.post = new StylePost();
     if (this.volumen) {
       const P = this.S.pre, roh = P.roh || { menge: P.c1On ? P.c1Cov : 0, dichte: P.c1Dens, dicke: clamp((P.c1T - 140) / 18, 0, 100), struktur: P.c1Struct, samen: P.c1Seed };   /* „Wolken vom Look“ */
-      const L = this.wkL || (this.wkL = { sonne: new THREE.Color(), hor: new THREE.Color(), zen: new THREE.Color() }); L.sonne.copy(e.sun.color); L.hor.copy(e.scene.fog ? e.scene.fog.color : e.skyHor); L.zen.copy(e.skyZen); L.sunDir = e.sunDir; L.tagK = e.tagK == null ? 1 : e.tagK; L.uhr = this.wkUhr || null; /* fester Startpunkt der Wolken im Wolken-Editor */ L.wasser = this.wasser ? this.wasser() : 0; this.post.vol3 = { P: this.wkP, stufe: this.wkStufe, licht: L, roh: roh };
+      const L = this.wkL || (this.wkL = { sonne: new THREE.Color(), hor: new THREE.Color(), zen: new THREE.Color() }); L.sonne.copy(e.sun.color); L.hor.copy(e.scene.fog ? e.scene.fog.color : e.skyHor); L.zen.copy(e.skyZen); L.sunDir = e.sunDir; L.tagK = e.tagK == null ? 1 : e.tagK; L.uhr = this.wkUhr || null; /* fester Startpunkt der Wolken im Wolken-Editor */ L.wasser = this.wasser ? this.wasser() : 0; this.post.vol3 = { P: this.wkP, stufe: WKQ, licht: L, roh: roh };
     } else this.post.vol3 = null;
+    this.post.spE = SPQ.an && this.spWelt && !this.wkAus ? { Q: SPQ, wasser: this.spWelt.wasser, welt: this.spWelt } : null;   /* Spiegelung im Wasser (v0.71), nicht in den Bau-Editoren */
     this.post.sunDir = e.sunDir; this.post.tagK = e.tagK == null ? 1 : e.tagK;
     try { this.post.render(e.renderer, e.scene, e.camera, this.S, this.ctx, (performance.now() - this.t0) / 1000); }
     finally { back(); }

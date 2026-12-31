@@ -71,7 +71,8 @@ export function istGespeichert(world, o) { if (!o || !o.teile) return; world.veg
 // Kennung wird beim nächsten Start einmal durch die neue Standardkarte ersetzt; wer im Editor weiterbaut, behält seine Änderungen.
 // STD_NAME (v0.39): Stand der Hauptkarte. Wer die Hauptkarte nie bearbeitet hat, bekommt einen neuen Stand automatisch; sonst zeigt das Hauptmenü einen Knopf.
 // STD_FILE darf mehrere Dateien enthalten (mit Komma getrennt), sie werden aneinandergehängt – falls die Map einmal größer als 25 MB gepackt ist.
-export const STD_MAP = "efs-main-1", STD_FILE = "MainMap.txt.gz,MainMap_2.txt.gz,MainMap_3.txt.gz", STD_NAME = "MAINMAP 0.4";
+// v0.71: sechs kleine Teile mit dem Stand im Namen. GitHub nahm 46 MB in einem Upload nicht an; mit neuen Namen lässt sich in zwei Schritten hochladen, ohne dass das laufende Spiel zwischendurch halbe Maps lädt.
+export const STD_MAP = "efs-main-1", STD_FILE = [1, 2, 3, 4, 5, 6].map((n) => "MAINMAP_05_" + n + ".txt.gz").join(","), STD_NAME = "MAINMAP 0.5";
 const nr = (n) => { const m = /^MAINMAP\s+(\d+)[.,](\d+)/i.exec(n || ""); return m ? parseFloat(m[1] + "." + m[2]) : null; };   /* 0.4 ist neuer als 0.33 */
 /* kaputt = es liegt eine Map im Speicher, sie lässt sich aber nicht lesen (dann wird sie beim Start nicht überschrieben) */
 export const status = { kaputt: false, grund: "" };

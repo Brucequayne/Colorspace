@@ -5,9 +5,10 @@
 // der diesen Schatten auf das direkte Sonnenlicht legt. Das Flugzeug wirft dafür nicht mehr in die normale Karte (sonst doppelt und unscharf).
 // Stufen: niedrig 1024 (weich), mittel 2048, hoch 4096 (präzise, klare Kante). Auch der Eigenschatten am Flugzeug (Flügel auf Rumpf) wird so scharf.
 import * as THREE from "three";
+import { GQ } from "ef/grafikwerte.js";
 
 export const PS_U = { uPSM: { value: null }, uPSMat: { value: new THREE.Matrix4() }, uPSP: { value: new THREE.Vector4(0, 0.05, 0.001, 1) } };   /* an | Texel (m) | Versatz (Tiefe 0–1) | PCF-Radius (Texel) */
-const STUFE = { low: { map: 1024, r: 1.6 }, mid: { map: 2048, r: 1.25 }, high: { map: 4096, r: 0.9 } };
+const STUFE = { 1024: { map: 1024, r: 1.6 }, 2048: { map: 2048, r: 1.25 }, 4096: { map: 4096, r: 0.9 }, 8192: { map: 8192, r: 0.8 } };   /* seit v0.71 nach der Größe der Karte (grafikwerte.js: sFlug, 0 = aus) */
 const DECL = `uniform sampler2D uPSM; uniform mat4 uPSMat; uniform vec4 uPSP;
 float psVis(vec3 wp, vec3 wn) {
   if (uPSP.x < 0.5) return 1.0;
@@ -47,7 +48,7 @@ export class FlugSchatten {
   scan() { this.e.scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => schattenPatch(o, m)); }); }
   /* jedes Bild vor dem Rendern */
   update() {
-    const e = this.e, r = e.renderer, st = e.q && e.q.shadows, stufe = st === true ? "low" : st, S = STUFE[stufe], U = PS_U;
+    const e = this.e, r = e.renderer, st = e.q && e.q.shadows, S = st ? STUFE[GQ.sFlug] : null, U = PS_U;
     const on = !!(S && e.sun.castShadow && this.g.visible);
     if (on !== this.an) { this.an = on; this.meshes.forEach((o) => { o.castShadow = on ? false : o.userData.psCast; }); }   /* Flugzeug wirft nur in die eigene Karte */
     U.uPSP.value.x = on ? 1 : 0; if (!on) return;

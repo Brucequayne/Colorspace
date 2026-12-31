@@ -3,6 +3,7 @@
 // (gleicher Zufall je Kachel → immer dasselbe Bild), weit entfernte Kacheln werden wieder gelöscht. Ersetzt die Millionen von Hand gemalten Pflanzen
 // bei großen Karten. Von Hand gemalte Pflanzen haben Vorrang: Wo in einem 64-m-Feld schon mehr als 3 gleich große Pflanzen stehen, erzeugt dieses Modul dort
 // nichts; der Radierer sperrt Felder (32 m) dauerhaft. Bodenart-Nummern wie LAYERS in terrain.js (0 Gras, 1 trocken, 2 Wald, 3 Erde, 4 Kies, 5 Sand, 6 Fels, 7 Schnee, 8 Buschland).
+import { GQ } from "ef/grafikwerte.js";
 import * as THREE from "three";
 import { Buendel, statisch } from "ef/buendel.js";
 import { rng, fbm, clamp } from "ef/core.js";
@@ -95,12 +96,12 @@ export class ProcVeg {
     if (!this.on) { if (this.cells.size) this.reset(); return; }
     const gy = T.heightAt(clamp(cam.x, T.ox - T.size / 2, T.ox + T.size / 2), clamp(cam.z, T.oz - T.size / 2, T.oz + T.size / 2)), alt = cam.y - gy;
     const Rb = alt > 4500 ? 0 : 1600, aG = V.limit ? alt / (V.grasH || 1) : alt, fh = V.limit ? Math.round(clamp(1 - (aG - 120) / 230, 0, 1) * 8) / 8 : 1, Rs = aG > 700 ? 0 : V.limit ? Math.max(V.gs || 0, 12) : 220;   /* v0.23.1: bis 900 m (doppelte Gras-Sichtweite) */
-    const Rf = Rb ? Math.min(Rb * FERN, Math.max(Rb, V.world.env && V.world.env.view || 16000)) : 0, Rm = !Rs ? 0 : V.limit ? Math.max(V.gm || 0, Rs) : Rs * 2, Rx = V.limit && (V.q || 1) >= 1 && Rm ? Math.max(Rm, V.gx || 0) : 0;   /* Rx (v0.39.5): sichtbares Gras bei „Hoch“ doppelt so weit */
+    const Rf = Rb ? Math.min(Rb * 40, Math.max(Rb, Math.min(V.sichtB, V.limit ? GQ.baumW * 0.74 : 25600))) : 0, Rm = !Rs ? 0 : V.limit ? Math.max(V.gm || 0, Rs) : Rs * 2, Rx = V.limit && Rm && (V.gx || 0) > Rm ? V.gx : 0;   /* Rx (v0.39.5): sichtbares Gras bei „Hoch“ doppelt so weit */
     V.distN.value = Rs; V.distM.value = Rm || 1e6; V.distX.value = Rx > Rm ? Rx : 1e6;
     /* v0.40: Mit der Höhe rücken die Gras-Ringe zusammen (ab 350 m weg): von oben wären die Halme nur noch flimmernde Punkte, die Bodendecke übernimmt */
     { const g = V.limit ? clamp(1 - (aG - 120) / 230, 0, 1) : 1; if (g < 1) { V.distM.value = Rs + (Rm - Rs) * g; V.distX.value = Rx > Rm ? V.distM.value + (Rx - Rm) * g : 1e6; } }
     V.fernD.value = Rb ? this.fernAb(Rb) : 0;
-    const key = Math.round(cam.x / 24) + "," + Math.round(cam.z / 24) + "," + Rb + "," + Rs + "," + Rm + "," + Rf + "," + Rx + "," + this.on + this.d + "," + fh + "," + Math.round(V.hoeheF * 8) + "," + this.wd + "," + (V.q || 1);
+    const key = Math.round(cam.x / 24) + "," + Math.round(cam.z / 24) + "," + Rb + "," + Rs + "," + Rm + "," + Rf + "," + Rx + "," + this.on + this.d + "," + fh + "," + Math.round(V.hoeheF * 8) + "," + this.wd + "," + (V.q || 1) + "," + V.qg;
     if (key !== this.last) {
       this.last = key; this.fh = fh; this.R.b = Rb; this.R.s = Rs; this.R.f = Rf; this.R.m = Rm; this.R.x = Rx; this.todo = [];
       const want = (CS, R, kind) => {
@@ -142,7 +143,7 @@ export class ProcVeg {
   gen(q, cam) {
     const V = this.veg, W = V.world, T0 = W.terrain, R = rng(((q.a * 73856093) ^ (q.b * 19349663) ^ (q.kind * 83492791)) >>> 0), CS = q.CS, x0 = q.a * CS, z0 = q.b * CS;
     const by = {}, push = (t, x, y, z, rot, s) => { (by[t] || (by[t] = [])).push(x, y, z, rot, s); };
-    const wy = T0.waterU.value, d = this.d * (V.q || 1), wd = this.wd, bigCls = q.kind === 0 ? 0 : 1;
+    const wy = T0.waterU.value, d = this.d * (q.kind === 0 || q.kind === 2 ? V.q || 1 : V.qg), wd = this.wd, bigCls = q.kind === 0 ? 0 : 1;
     /* Straße in der Nähe der Kachel? Nur dann wird je Pflanze gemessen */
     const cx = x0 + CS / 2, cz = z0 + CS / 2, rd0 = W.roadDist(cx, cz), nearRoad = rd0 < CS * 0.71 + 12, hasPl = W.houses && W.houses.length > 0, bt = W.bauten, ob = W.objs ? W.objs.nahe(cx, cz, CS * 0.71 + 24) : [];
     let T = T0; if (T0.tileAt) { const Q = T0.tileAt(cx, cz), r = CS / 2 + 40; if (Q && Math.abs(cx - Q.ox) + r < Q.size / 2 && Math.abs(cz - Q.oz) + r < Q.size / 2) T = Q; }   /* v0.40: Gelände-Stück direkt fragen */

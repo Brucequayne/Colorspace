@@ -12,63 +12,63 @@ import { GB_U, GB_GLSL } from "ef/gebiet.js";
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, f) => a + (b - a) * f, sst = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 /* Gruppe | Schlüssel | Deutsch | Englisch | von | bis | Schritt | Einheit | Standard */
 export const FELDER = [
-  ["form", "basis", "Höhe der Unterseite", "Cloud base", 200, 5000, 50, " m", 1500],
-  ["form", "dicke", "Höhe der Türme", "Tower height", 300, 9000, 50, " m", 3200],
-  ["form", "groesse", "Größe der Wolken", "Cloud size", 3000, 30000, 250, " m", 9000],
-  ["form", "turm", "Unterschied niedrig / hoch", "Low / tall variation", 0, 100, 1, " %", 65],
-  ["form", "quell", "Quellform (Blumenkohl)", "Billow shape", 0, 100, 1, " %", 60],
-  ["form", "rund", "Runde Kuppen", "Rounded tops", 0, 100, 1, " %", 55],
+  ["form", "basis", "Höhe der Unterseite", "Cloud base", 200, 5000, 50, " m", 1950],
+  ["form", "dicke", "Höhe der Türme", "Tower height", 300, 9000, 50, " m", 4650],
+  ["form", "groesse", "Größe der Wolken", "Cloud size", 3000, 30000, 250, " m", 18000],
+  ["form", "turm", "Unterschied niedrig / hoch", "Low / tall variation", 0, 100, 1, " %", 53],
+  ["form", "quell", "Quellform (Blumenkohl)", "Billow shape", 0, 100, 1, " %", 48],
+  ["form", "rund", "Runde Kuppen", "Rounded tops", 0, 100, 1, " %", 72],
   ["form", "flach", "Flache Unterseite", "Flat base", 0, 100, 1, " %", 70],
   ["form", "schaerfe", "Schärfe der Ränder", "Edge sharpness", 0, 100, 1, " %", 62],
-  ["form", "detail", "Fransen und Details", "Fringes and detail", 0, 100, 1, " %", 45],
-  ["form", "detailG", "Größe der Details", "Detail size", 200, 3000, 20, " m", 950],
-  ["form", "fetzen", "Zerrissen durch Wind", "Torn by wind", 0, 100, 1, " %", 25],
+  ["form", "detail", "Fransen und Details", "Fringes and detail", 0, 100, 1, " %", 52],
+  ["form", "detailG", "Größe der Details", "Detail size", 200, 3000, 20, " m", 780],
+  ["form", "fetzen", "Zerrissen durch Wind", "Torn by wind", 0, 100, 1, " %", 67],
   ["form", "neigung", "Wind neigt die Türme", "Wind tilts towers", 0, 3000, 50, " m", 500],
-  ["form", "haufen", "Haufen und Lücken", "Clusters and gaps", 0, 100, 1, " %", 55],
+  ["form", "haufen", "Haufen und Lücken", "Clusters and gaps", 0, 100, 1, " %", 60],
   ["form", "haufenG", "Größe der Haufen", "Cluster size", 3000, 40000, 500, " m", 13000],
-  ["form", "samen", "Zufall", "Seed", 0, 99, 1, "", 7],
-  ["licht", "dichte", "Dichte", "Density", 1, 100, 1, " %", 52],
-  ["licht", "sonne", "Sonnenlicht", "Sunlight", 0, 300, 1, " %", 118],
-  ["licht", "sonneF", "Sonnenfarbe übernehmen", "Use sun colour", 0, 100, 1, " %", 80],
-  ["licht", "schatten", "Eigenschatten", "Self shadow", 0, 200, 1, " %", 100],
-  ["licht", "streu", "Licht im Inneren", "Light inside", 0, 100, 1, " %", 58],
-  ["licht", "rand", "Leuchtende Ränder im Gegenlicht", "Glowing edges against the sun", 0, 200, 1, " %", 85],
+  ["form", "samen", "Zufall", "Seed", 0, 99, 1, "", 56],
+  ["licht", "dichte", "Dichte", "Density", 1, 100, 1, " %", 66],
+  ["licht", "sonne", "Sonnenlicht", "Sunlight", 0, 300, 1, " %", 127],
+  ["licht", "sonneF", "Sonnenfarbe übernehmen", "Use sun colour", 0, 100, 1, " %", 60],
+  ["licht", "schatten", "Eigenschatten", "Self shadow", 0, 200, 1, " %", 79],
+  ["licht", "streu", "Licht im Inneren", "Light inside", 0, 100, 1, " %", 35],
+  ["licht", "rand", "Leuchtende Ränder im Gegenlicht", "Glowing edges against the sun", 0, 200, 1, " %", 119],
   ["licht", "randB", "Breite des Leuchtens", "Width of the glow", 0, 100, 1, " %", 40],
   ["licht", "puder", "Dunkle Falten zur Sonne", "Dark creases towards the sun", 0, 100, 1, " %", 30],
   ["licht", "himmel", "Himmelslicht", "Sky light", 0, 300, 1, " %", 100],
   ["licht", "bauch", "Dunkler Bauch", "Dark belly", 0, 100, 1, " %", 55],
-  ["licht", "falten", "Tiefe Falten", "Deep creases", 0, 100, 1, " %", 55],
+  ["licht", "falten", "Tiefe Falten", "Deep creases", 0, 100, 1, " %", 63],
   ["licht", "farbeO", "Farbe des Himmelslichts oben", "Sky light colour, top", "farbe", 0, 0, "", "#b7cbe6"],
   ["licht", "farbeU", "Farbe des Lichts von unten", "Light colour from below", "farbe", 0, 0, "", "#a7adba"],
-  ["licht", "abend", "Abendrot", "Evening glow", 0, 200, 1, " %", 100],
-  ["zug", "tempo", "Zugtempo", "Drift speed", 0, 80, 1, " m/s", 12],
-  ["zug", "richtung", "Zugrichtung", "Drift direction", 0, 359, 1, "°", 60],
-  ["zug", "wandel", "Veränderung der Form", "Shape change", 0, 100, 1, " %", 35],
-  ["zug", "wirbel", "Bewegung der Details", "Detail motion", 0, 100, 1, " %", 35],
-  ["ferne", "dunst", "Dunst verschluckt Wolken ab", "Haze hides clouds from", 10000, 150000, 1000, " m", 62000],
-  ["ferne", "sicht", "Sicht mitten in der Wolke", "Visibility inside a cloud", 20, 600, 10, " m", 200],
+  ["licht", "abend", "Abendrot", "Evening glow", 0, 200, 1, " %", 143],
+  ["zug", "tempo", "Zugtempo", "Drift speed", 0, 80, 1, " m/s", 45],
+  ["zug", "richtung", "Zugrichtung", "Drift direction", 0, 359, 1, "°", 88],
+  ["zug", "wandel", "Veränderung der Form", "Shape change", 0, 100, 1, " %", 42],
+  ["zug", "wirbel", "Bewegung der Details", "Detail motion", 0, 100, 1, " %", 42],
+  ["ferne", "dunst", "Dunst verschluckt Wolken ab", "Haze hides clouds from", 10000, 150000, 1000, " m", 105000],
+  ["ferne", "sicht", "Sicht mitten in der Wolke", "Visibility inside a cloud", 20, 600, 10, " m", 230],
   ["ferne", "weit", "Sichtweite der Wolken", "Cloud view distance", 20000, 80000, 1000, " m", 75000],
-  ["boden", "bschatten", "Wolkenschatten am Boden", "Cloud shadows on the ground", 0, 100, 1, " %", 90],
+  ["boden", "bschatten", "Wolkenschatten am Boden", "Cloud shadows on the ground", 0, 100, 1, " %", 53],
   ["boden", "bfarbe", "Farbe im Schatten", "Colour in shadow", "farbe", 0, 0, "", "#b4c0d6"],
-  ["boden", "strahlen", "Lichtstrahlen durch Lücken", "Light shafts through gaps", 0, 100, 1, " %", 35],
-  ["schleier", "sMenge", "Menge", "Amount", 0, 100, 1, " %", 35],
-  ["schleier", "sHoehe", "Höhe", "Height", 5000, 14000, 100, " m", 9500],
-  ["schleier", "sDichte", "Dichte", "Density", 0, 100, 1, " %", 35],
-  ["schleier", "sGroesse", "Größe", "Size", 5000, 80000, 1000, " m", 32000],
-  ["schleier", "sStreck", "Langgezogen", "Stretched", 0, 100, 1, " %", 60],
-  ["regen", "rAb", "Regen ab Wolkenstärke", "Rain from cloud strength", 30, 100, 1, " %", 58],
-  ["regen", "rStark", "Stärke", "Strength", 0, 100, 1, " %", 55],
+  ["boden", "strahlen", "Lichtstrahlen durch Lücken", "Light shafts through gaps", 0, 100, 1, " %", 28],
+  ["schleier", "sMenge", "Menge", "Amount", 0, 100, 1, " %", 65],
+  ["schleier", "sHoehe", "Höhe", "Height", 5000, 14000, 100, " m", 12400],
+  ["schleier", "sDichte", "Dichte", "Density", 0, 100, 1, " %", 64],
+  ["schleier", "sGroesse", "Größe", "Size", 5000, 80000, 1000, " m", 78000],
+  ["schleier", "sStreck", "Langgezogen", "Stretched", 0, 100, 1, " %", 22],
+  ["regen", "rAb", "Regen ab Wolkenstärke", "Rain from cloud strength", 30, 100, 1, " %", 50],
+  ["regen", "rStark", "Stärke", "Strength", 0, 100, 1, " %", 64],
   ["regen", "rSicht", "Regenschleier in der Ferne", "Rain curtains in the distance", 0, 100, 1, " %", 55],
   ["regen", "rFarbe", "Farbe der Schleier", "Curtain colour", "farbe", 0, 0, "", "#7d8797"],
-  ["bild", "look", "Farben und Pinsel des Looks auf Wolken", "Look colours and brush on clouds", 0, 100, 1, " %", 0],
-  ["bild", "hell", "Helligkeit", "Brightness", 30, 200, 1, " %", 100],
+  ["bild", "look", "Farben und Pinsel des Looks auf Wolken", "Look colours and brush on clouds", 0, 100, 1, " %", 53],
+  ["bild", "hell", "Helligkeit", "Brightness", 30, 200, 1, " %", 161],
   ["bild", "kontrast", "Kontrast", "Contrast", 50, 200, 1, " %", 105],
   ["bild", "satt", "Farbigkeit", "Saturation", 0, 200, 1, " %", 112],
-  ["bild", "schritte", "Genauigkeit", "Precision", 30, 200, 5, " %", 100],
-  ["bild", "ruhe", "Glättung über mehrere Bilder", "Smoothing over frames", 0, 100, 1, " %", 82]
+  ["bild", "schritte", "Genauigkeit", "Precision", 30, 200, 5, " %", 85],
+  ["bild", "ruhe", "Glättung über mehrere Bilder", "Smoothing over frames", 0, 100, 1, " %", 66]
 ];
 export const GRUPPEN = [["form", "Form", "Shape"], ["licht", "Licht", "Light"], ["zug", "Bewegung", "Motion"], ["boden", "Schatten und Strahlen", "Shadows and shafts"], ["schleier", "Schleierwolken (hoch)", "Veil clouds (high)"], ["regen", "Regen", "Rain"], ["ferne", "Ferne", "Distance"], ["bild", "Bild und Leistung", "Image and performance"]];
-export const WK_VER = "0.70";   /* neue Nummer = der Standard unten gilt einmal für alle neu */
+export const WK_VER = "0.71";   /* neue Nummer = der Standard unten gilt einmal für alle neu */
 export const WK_STD = Object.fromEntries(FELDER.map((f) => [f[1], f[8]]));
 export function norm(o) { const r = Object.assign({}, WK_STD); if (o && typeof o === "object") FELDER.forEach((f) => { const v = o[f[1]]; if (f[4] === "farbe") { if (/^#[0-9a-f]{6}$/i.test(v || "")) r[f[1]] = v; } else if (v != null && isFinite(+v)) r[f[1]] = clamp(+v, f[4], f[5]); }); return r; }
 
@@ -76,7 +76,8 @@ export function norm(o) { const r = Object.assign({}, WK_STD); if (o && typeof o
    Benutzt die Schattenkarte vom letzten Bild. uWkP = Stärke, Unterseite, Dicke der Wolken */
 export const WK_U = { uWkP: { value: new THREE.Vector4(0, 0, 1, 0) }, uWkM: { value: new THREE.Vector4(0, 0, 1, 0) }, uWkL: { value: new THREE.Vector3(0, 1, 0) }, tWk: { value: null } };
 export const WK_DECL = `uniform vec4 uWkP, uWkM; uniform vec3 uWkL; uniform sampler2D tWk;
-float wkSonne(vec3 vp) { if (uWkP.x < 0.001) return 1.0; vec3 p = cameraPosition - transpose(mat3(viewMatrix)) * vp; vec2 b = (p.xz - uWkL.xz / uWkL.y * p.y - uWkM.xy) / uWkM.z; float s = textureLod(tWk, b + 0.5, 0.0).r; s = mix(s, 1.0, max(smoothstep(0.43, 0.5, max(abs(b.x), abs(b.y))), smoothstep(uWkP.y + 0.05 * uWkP.z, uWkP.y + 0.6 * uWkP.z, p.y))); return mix(1.0, s, uWkP.x); }
+float wkWelt(vec3 p) { if (uWkP.x < 0.001) return 1.0; vec2 b = (p.xz - uWkL.xz / uWkL.y * p.y - uWkM.xy) / uWkM.z; float s = textureLod(tWk, b + 0.5, 0.0).r; s = mix(s, 1.0, max(smoothstep(0.43, 0.5, max(abs(b.x), abs(b.y))), smoothstep(uWkP.y + 0.05 * uWkP.z, uWkP.y + 0.6 * uWkP.z, p.y))); return mix(1.0, s, uWkP.x); }
+float wkSonne(vec3 vp) { return uWkP.x < 0.001 ? 1.0 : wkWelt(cameraPosition - transpose(mat3(viewMatrix)) * vp); }
 `;
 export const WK_LICHT = "#include <lights_fragment_begin>\n{ float wkS = wkSonne(vViewPosition); reflectedLight.directDiffuse *= wkS; reflectedLight.directSpecular *= wkS; }";
 
@@ -179,10 +180,15 @@ void main() {
   else gl_FragColor = vec4(beleuchten(uCam, w, max(d, 0.2), 1.0, 1.0, 0.5), w.a);
 }`;
 const MARSCH = `layout(location = 1) out highp vec4 aus2;
-` + KOPF + LICHT + `uniform sampler2D tDep, tSch; uniform vec3 uRayX, uRayY, uRayZ, uNF, uCam, uHor, uRf; uniform vec4 uSM, uMa, uMb, uSl, uSm; uniform float uBild, uNah, uPix, uFern;
+` + KOPF + LICHT + `uniform sampler2D tDep, tSch; uniform vec3 uRayX, uRayY, uRayZ, uNF, uCam, uHor, uRf; uniform vec4 uSM, uMa, uMb, uSl, uSm; uniform float uBild, uNah, uPix, uFern, uRs;
 /* uMa = Schritte, kleinster Schritt, Wachstum, Sichtweite | uMb = Dunst, Regenschleier, Strahlen, Wasserhöhe | uSl = Schleier: Menge, Höhe, Dichte, 1/Größe | uSm = Streckung, sin, cos, Versatz */
 void main() {
-  vec2 n = vUv * 2.0 - 1.0; vec3 ray = uRayX * n.x + uRayY * n.y + uRayZ, v = normalize(ray); float z = texture2D(tDep, vUv).x, dS = z >= 0.9999999 ? 1e6 : length(ray) * (uNF.x / max(uNF.y - z * uNF.z, 1e-6));
+  vec2 n = vUv * 2.0 - 1.0; vec3 ray = uRayX * n.x + uRayY * n.y + uRayZ, v = normalize(ray);
+#ifdef SPIEGEL   /* v0.71: Blick der gespiegelten Kamera, nur nach oben und ohne Hindernisse */
+  float dS = 1e6; if (v.y < -0.03) { gl_FragColor = vec4(0.0); aus2 = vec4(900.0, 0.0, 0.0, 1.0); return; } v.y = max(v.y, 0.0004);
+#else
+  float z = texture2D(tDep, vUv).x, dS = z >= 0.9999999 ? 1e6 : length(ray) * (uNF.x / max(uNF.y - z * uNF.z, 1e-6));
+#endif
   if (dS < uNah) dS = v.y < -0.0001 ? max(uCam.y - uMb.w, 1.0) / -v.y : 1e6;   /* Flugzeug und andere nahe Dinge: dahinter weiterrechnen, den Rest macht das Einsetzen (stylepost.js) */
   float ce = min(dS, uMa.w), jit = ign(gl_FragCoord.xy + 5.588238 * mod(uBild, 64.0)), mu = dot(v, uLs), ph = phase(mu), ph2 = phase(mu * 0.5);
   vec3 col = vec3(0.0); float Tr = 1.0, tS = 0.0, tW = 0.0;
@@ -220,13 +226,13 @@ void main() {
     }
   }
   /* Unter den Wolken: Regenschleier und Lichtstrahlen (nutzt die Schattenkarte) */
-  if (uMb.y + uMb.z > 0.001) {
+  if (uMb.y + uMb.z > 0.001 && uRs > 0.5) {
     float yo = uFo.x + uFo.y * 0.12, r0 = 0.0, r1 = min(ce, 45000.0); if (uCam.y > yo) { if (v.y >= -0.0001) r1 = -1.0; else r0 = (yo - uCam.y) / v.y; } else if (v.y > 0.0001) r1 = min(r1, (yo - uCam.y) / v.y);
     if (r1 > r0) {
       vec3 cR = vec3(0.0); float TR = 1.0, seg = r1 - r0, vph = mix(0.25, hg(mu, 0.72), 0.75), add = 0.0;
-      for (int i = 0; i < 14; i++) {
-        float u = (float(i) + jit) / 14.0, tt = r0 + seg * u * u, st = seg * 2.0 * u / 14.0; vec3 p = uCam + v * tt; vec4 w = wetter(p.xz); vec2 sp = p.xz - uLs.xz / uLs.y * p.y; float vis = textureLod(tSch, (sp - uSM.xy) / uSM.z + 0.5, 0.0).r;
-        if (w.b > 0.004 && uMb.y > 0.001) { vec4 s = textureLod(tForm, vec3(p.x * 0.00021, p.y * 0.000028, p.z * 0.00021) + vec3(0.0, uDr.w, 0.0), 0.0); float dn = w.b * uMb.y * smoothstep(0.25, 0.75, s.a + s.r * 0.25) * smoothstep(yo, yo - 500.0, p.y) * 0.00055, T = exp(-dn * st); vec3 L = mix(uRf * (uAo + uAu) * 0.62 + uSo * vis * 0.12 * (0.6 + hg(mu, 0.6) * 0.4), uHor, 1.0 - exp(-tt / uMb.x)); cR += TR * (1.0 - T) * L; TR *= T; }
+      for (int i = 0; i < 24; i++) {
+        if (float(i) >= uRs) break; float u = (float(i) + jit) / uRs, tt = r0 + seg * u * u, st = seg * 2.0 * u / uRs; vec3 p = uCam + v * tt; vec4 w = wetter(p.xz); vec2 sp = p.xz - uLs.xz / uLs.y * p.y; float vis = textureLod(tSch, (sp - uSM.xy) / uSM.z + 0.5, 0.0).r;
+        if (w.b > 0.004 && uMb.y > 0.001) { vec4 s = textureLod(tForm, vec3(p.x * 0.00021, p.y * 0.000028, p.z * 0.00021) + vec3(0.0, uDr.w, 0.0), 0.0); float dn = w.b * uMb.y * (1.0 - smoothstep(16000.0, 40000.0, tt)) * smoothstep(0.25, 0.75, s.a + s.r * 0.25) * smoothstep(yo, yo - 500.0, p.y) * 0.00055, T = exp(-dn * st); vec3 L = mix(uRf * (uAo + uAu) * 0.62 + uSo * vis * 0.12 * (0.6 + hg(mu, 0.6) * 0.4), uHor, 1.0 - exp(-tt / uMb.x)); cR += TR * (1.0 - T) * L; TR *= T; }
         add += TR * vis * st * exp(-p.y / 1400.0) * exp(-tt / 26000.0);
       }
       cR += uSo * add * vph * uMb.z * 0.0000085;
@@ -249,6 +255,7 @@ void main() {
 }`;
 
 const lin = new THREE.Color(), hex = (h, v) => { lin.set(h); return v.set(lin.r, lin.g, lin.b); };
+/* Qualität: seit v0.71 aus der Grafik-Tabelle (grafikwerte.js, WKQ). Diese zwei bleiben für die Testseite */
 export const STUFEN = { mid: { hoehe: 540, schritte: 72, klein: 60, wachs: 0.021, licht: 4, schatten: 512 }, high: { hoehe: 760, schritte: 120, klein: 38, wachs: 0.0135, licht: 6, schatten: 768 } };
 const EPOCHE = 1767222000;   /* 1.1.2026: gemeinsame Uhr, damit im Multiplayer alle dieselben Wolken sehen */
 const WK = 164000, SK = 84000;
@@ -256,7 +263,7 @@ const WK = 164000, SK = 84000;
 export class Wolken3D {
   constructor() {
     const v4 = () => ({ value: new THREE.Vector4() }), v3 = () => ({ value: new THREE.Vector3() }), f = (x) => ({ value: x || 0 });
-    this.U = { tForm: f(null), tFein: f(null), tWet: f(null), tSch: f(null), tDep: f(null), uWM: v4(), uFo: v4(), uFp: v4(), uFq: v4(), uDr: v4(), uDd: v4(), uLs: v3(), uExt: f(), uDg: f(), uPix: f(), uFern: f(), uWa: v4(), uWb: v4(), uWc: v4(), uReg: GB_U, uSM: v4(), uSo: v3(), uAo: v3(), uAu: v3(), uLi: v4(), uLj: v4(), uLn: f(4), uCam: v3(), uHor: v3(), uRf: v3(), uMa: v4(), uMb: v4(), uSl: v4(), uSm: v4(), uBild: f(), uNah: f(400), uRayX: v3(), uRayY: v3(), uRayZ: v3(), uNF: v3(), tCur: f(null), tCur2: f(null), tAlt: f(null), uPM: { value: new THREE.Matrix4() }, uR: { value: new THREE.Vector2() }, uA: f(1) };
+    this.U = { tForm: f(null), tFein: f(null), tWet: f(null), tSch: f(null), tDep: f(null), uWM: v4(), uFo: v4(), uFp: v4(), uFq: v4(), uDr: v4(), uDd: v4(), uLs: v3(), uExt: f(), uDg: f(), uPix: f(), uFern: f(), uWa: v4(), uWb: v4(), uWc: v4(), uReg: GB_U, uSM: v4(), uSo: v3(), uAo: v3(), uAu: v3(), uLi: v4(), uLj: v4(), uLn: f(4), uCam: v3(), uHor: v3(), uRf: v3(), uMa: v4(), uMb: v4(), uSl: v4(), uSm: v4(), uBild: f(), uRs: f(14), uNah: f(400), uRayX: v3(), uRayY: v3(), uRayZ: v3(), uNF: v3(), tCur: f(null), tCur2: f(null), tAlt: f(null), uPM: { value: new THREE.Matrix4() }, uR: { value: new THREE.Vector2() }, uA: f(1) };
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.quad.frustumCulled = false; this.sz = new THREE.Scene(); this.sz.add(this.quad); this.oc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); this.M = {}; this.T = {}; this.n = 0; this.bild = 0;
     this.info = { nebel: 0, sonne: 1, regen: 0, menge: 0, stark: 0 }; this.buf = new Float32Array(8);
   }
@@ -265,7 +272,7 @@ export class Wolken3D {
   pass(r, m, T) { this.quad.material = m; r.setRenderTarget(T); r.render(this.sz, this.oc); }
   /* W = Wetter { menge, dichte, dicke, struktur, samen } (0…100), P = Regler, L = { sonne: Color, sunDir, tagK, hor, zen }, cam = Kamera, CU = gemeinsame Werte aus stylepost.js */
   zeichne(r, CU, cam, size, W, P, L, stufe) {
-    this.uhr(r, true); const U = this.U, Q = STUFEN[stufe] || STUFEN.mid, jetzt = performance.now(), dt = this.tL == null ? 0 : clamp((jetzt - this.tL) / 1000, 0, 0.5), uhr = L.uhr ? L.uhr[1] + Date.now() / 1000 - L.uhr[0] : Date.now() / 1000 - EPOCHE; this.tL = jetzt;
+    this.uhr(r, true); const U = this.U, Q = typeof stufe === "object" && stufe ? stufe : STUFEN[stufe] || STUFEN.mid, jetzt = performance.now(), dt = this.tL == null ? 0 : clamp((jetzt - this.tL) / 1000, 0, 0.5), uhr = L.uhr ? L.uhr[1] + Date.now() / 1000 - L.uhr[0] : Date.now() / 1000 - EPOCHE; this.tL = jetzt;
     if (!U.tForm.value) { this.F1 = rausch3D(r, 128, 0); this.F2 = rausch3D(r, 64, 1); U.tForm.value = this.F1.texture; U.tFein.value = this.F2.texture; }
     const m = clamp(W.menge / 100, 0, 1), k = clamp(W.dicke / 100, 0, 1), di = clamp(W.dichte / 100, 0, 1), u = clamp((W.struktur == null ? 45 : W.struktur) / 100, 0, 1), dg = sst(0.6, 1, u), voll = sst(0.55, 1, m), sd = P.samen * 13 + (W.samen || 0) * 7;
     // Form
@@ -284,14 +291,14 @@ export class Wolken3D {
     const fa = [1, mix(1, mix(0.98, 0.75, tief), ab), mix(1, mix(0.95, 0.42, tief), ab)], sk = P.sonne / 100 * (0.17 + 0.83 * tg) * mix(0.92, 1.35, tief), lm = Math.max(L.sonne.r, L.sonne.g, L.sonne.b, 0.01), sf = P.sonneF / 100 * mix(0.4, 1, tief);
     so.set(mix(1, L.sonne.r / lm * fa[0], sf), mix(1, L.sonne.g / lm * fa[1], sf), mix(1, L.sonne.b / lm * fa[2], sf)).multiplyScalar(sk); if (tg < 1) { so.x = mix(0.62 * sk, so.x, tg); so.y = mix(0.76 * sk, so.y, tg); so.z = mix(sk, so.z, tg); }
     const hi = P.himmel / 100 * (0.2 + 0.8 * tg) * (1 - 0.3 * dg) * mix(0.34, 0.17, tief); hex(P.farbeO, U.uAo.value); hex(P.farbeU, U.uAu.value); { const A = U.uAo.value, B = U.uAu.value, q = 0.45 * tief * ab; A.set(A.x * (1 + 0.25 * q), A.y * (1 - 0.18 * q), A.z * (1 - 0.1 * q)); A.lerp(new THREE.Vector3(L.zen.r, L.zen.g, L.zen.b), 0.25); A.multiplyScalar(hi); B.multiplyScalar(hi * 0.9); }
-    U.uLi.value.set(P.schatten / 100, P.streu / 100, P.rand / 100, P.randB / 100); U.uLj.value.set(P.puder / 100, clamp(P.bauch / 100 * (0.7 + 0.6 * dg), 0, 1), P.falten / 100, 1); U.uLn.value = Q.licht; U.uFern.value = sst(0.2, 0.95, m) * 0.85;
+    U.uLi.value.set(P.schatten / 100, P.streu / 100, P.rand / 100, P.randB / 100); U.uLj.value.set(P.puder / 100, clamp(P.bauch / 100 * (0.7 + 0.6 * dg), 0, 1), P.falten / 100, 1); U.uLn.value = Q.licht; U.uRs.value = Q.regen == null ? 14 : Q.regen; U.uFern.value = sst(0.2, 0.95, m) * 0.85;
     U.uHor.value.set(L.hor.r, L.hor.g, L.hor.b); hex(P.rFarbe, U.uRf.value).multiplyScalar(2);
     // Blick
     U.uCam.value.copy(c); U.uRayX.value.copy(CU.uRayX.value); U.uRayY.value.copy(CU.uRayY.value); U.uRayZ.value.copy(CU.uRayZ.value); U.uNF.value.copy(CU.uNF.value); U.tDep.value = CU.tDep.value;
     const ge = P.schritte / 100; U.uMa.value.set(Math.min(220, Q.schritte * Math.sqrt(ge) * (ge > 1 ? ge : 1)), Q.klein / ge, Q.wachs / ge, P.weit); U.uMb.value.set(P.dunst, P.rSicht / 100 * 1.4, P.strahlen / 100, L.wasser || 0);
     const cir = clamp(P.sMenge / 100 * (0.55 + 0.9 * m), 0, 1); U.uSl.value.set(cir, P.sHoehe, P.sDichte / 100 * 0.55, 1 / P.sGroesse); U.uSm.value.set(P.sStreck / 100, Math.sin(ri), Math.cos(ri), mod(uhr * P.tempo * 1.6 / P.sGroesse + sd * 0.31, 1));
     // Schattenkarte
-    const sn = Q.schatten, st = SK / sn; if (this.bild % 3 === 0 || !this.T.sch || this.T.sch.width !== sn || this.neuS) { const T = this.rt("sch", sn, sn); U.tSch.value = null; U.uSM.value.set(Math.round(c.x / st) * st, Math.round(c.z / st) * st, SK, 0); this.pass(r, this.mat("sch", SCHATTEN), T); this.neuS = false; } U.tSch.value = this.T.sch.texture;
+    const sn = Q.schatten, st = SK / sn; if (this.bild % (Q.takt || 3) === 0 || !this.T.sch || this.T.sch.width !== sn || this.neuS) { const T = this.rt("sch", sn, sn); U.tSch.value = null; U.uSM.value.set(Math.round(c.x / st) * st, Math.round(c.z / st) * st, SK, 0); this.pass(r, this.mat("sch", SCHATTEN), T); this.neuS = false; } U.tSch.value = this.T.sch.texture;
     // Info
     this.rt("info", 2, 1, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); this.pass(r, this.mat("info", INFO), this.T.info); this.lies(r);
     // Marsch und Sammeln
@@ -303,6 +310,21 @@ export class Wolken3D {
     const ziel = mix(0.3, 0.045, P.ruhe / 100); this.n = Math.min(this.n + 1, 400); U.uA.value = Math.max(1 / this.n, ziel); U.uR.value.set(w, h); const alt = this.bild & 1 ? this.T.a : this.T.b, neu = this.bild & 1 ? this.T.b : this.T.a; U.tCur.value = this.T.cur.textures[0]; U.tCur2.value = this.T.cur.textures[1]; U.tAlt.value = alt.texture; this.pass(r, this.mat("sammeln", SAMMELN), neu); r.setRenderTarget(null);
     (this.cA || (this.cA = new THREE.Vector3())).copy(c); (this.pA || (this.pA = new THREE.Matrix4())).copy(cam.projectionMatrix); (this.vA || (this.vA = new THREE.Matrix4())).copy(V); this.bild++; this.zug = [wx, wz]; this.basis = basis; this.dicke = dicke; WK_U.uWkM.value.copy(U.uSM.value); WK_U.uWkL.value.copy(U.uLs.value); WK_U.tWk.value = this.T.sch.texture; this.sst = P.bschatten / 100 * (0.25 + 0.75 * tg);
     this.uhr(r, false); return { tex: neu.texture, w: w, h: h, sch: this.T.sch.texture, sm: U.uSM.value, info: this.T.info.texture };
+  }
+  /* v0.71: dieselben Wolken fürs Wasser. Nach zeichne() aufrufen (nutzt deren Wetter- und Schattenkarte). Rechnet für die Kamera unter dem Wasserspiegel in kleiner Auflösung, das Bild steht
+     aufrecht wie das Hauptbild (Bildpunkt des Wassers → Wolke, die sich dort spiegelt). Q = { wolken: Zeilen, schritte }, VP bekommt die Matrix Richtung → Stelle im Bild */
+  spiegel(r, cam, size, Q, wy, P, VP) {
+    const U = this.U, c = cam.position, R = 1.12, X = U.uRayX.value, Y = U.uRayY.value, Z = U.uRayZ.value, alt = { c: U.uCam.value.clone(), x: X.clone(), y: Y.clone(), z: Z.clone(), a: U.uMa.value.clone(), b: U.uMb.value.clone(), l: U.uLn.value, p: U.uPix.value };
+    const h = Math.max(16, Math.min(Math.round(Q.wolken), size[1])), w = Math.max(16, Math.round(h * size[0] / size[1])), O = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }, jetzt = performance.now(), dt = this.tS == null ? 9 : (jetzt - this.tS) / 1000; this.tS = jetzt;
+    U.uCam.value.y = 2 * wy - c.y; [X, Y, Z].forEach((v) => { v.y = -v.y; }); X.multiplyScalar(R); Y.multiplyScalar(R);
+    const n = Math.max(16, Q.schritte); U.uMa.value.set(n, 4600 / n, 1.6 / n, P.weit); U.uMb.value.z = 0; U.uLn.value = 3; U.uPix.value = 2 * Y.length() / h;
+    if (!this.T.scur || this.T.scur.width !== w || this.T.scur.height !== h) this.nS = 0; this.rt("scur", w, h, { count: 2, ...O }); this.rt("sa", w, h, O); this.rt("sb", w, h, O); if (!this.cS || c.distanceTo(this.cS) > 60 + 900 * dt || dt >= 0.5) this.nS = 0;
+    this.pass(r, this.M.marschS || this.mat("marschS", "#define SPIEGEL\n" + MARSCH), this.T.scur);
+    const V = new THREE.Matrix4().makeRotationFromQuaternion(cam.quaternion).invert(), M = new THREE.Matrix4().makeScale(1, -1, 1), S = new THREE.Matrix4().makeScale(1 / R, 1 / R, 1); VP.copy(S).multiply(cam.projectionMatrix).multiply(V).multiply(M);
+    if (this.cS) U.uPM.value.copy(this.vpS).multiply(new THREE.Matrix4().makeTranslation(c.x - this.cS.x - this.zug[0] * dt, this.cS.y - c.y, c.z - this.cS.z - this.zug[1] * dt));
+    this.nS = Math.min((this.nS || 0) + 1, 400); U.uA.value = Math.max(1 / this.nS, 0.12); U.uR.value.set(w, h); const a = this.nS & 1 ? this.T.sa : this.T.sb, b = this.nS & 1 ? this.T.sb : this.T.sa; U.tCur.value = this.T.scur.textures[0]; U.tCur2.value = this.T.scur.textures[1]; U.tAlt.value = a.texture; this.pass(r, this.mat("sammeln", SAMMELN), b); r.setRenderTarget(null);
+    (this.cS || (this.cS = new THREE.Vector3())).copy(c); (this.vpS || (this.vpS = new THREE.Matrix4())).copy(VP);
+    U.uCam.value.copy(alt.c); X.copy(alt.x); Y.copy(alt.y); Z.copy(alt.z); U.uMa.value.copy(alt.a); U.uMb.value.copy(alt.b); U.uLn.value = alt.l; U.uPix.value = alt.p; return b.texture;
   }
   /* Rechenzeit auf der Grafikkarte (nur solange der Wolken-Editor offen ist) */
   uhr(r, an) {

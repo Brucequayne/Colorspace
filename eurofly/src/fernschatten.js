@@ -1,10 +1,10 @@
 // ===== fernschatten.js · Fern-Schatten der Landschaft (seit v0.27.2) =====
 // Berge werfen ihre Schatten viel weiter als die normale Schattenkarte reicht (450–840 m Halbbreite). Hier rendert eine zweite, grobe Schattenkarte NUR das Gelände
-// (Ebene 2) mit Faktor 8 Halbbreite. Das Gelände nutzt sie dort, wo die normale Schattenkarte nicht mehr hinreicht (weicher Übergang). Flugzeuge, Häuser und Bäume
+// (Ebene 2), Reichweite und Auflösung stehen in grafikwerte.js. Das Gelände nutzt sie dort, wo die normale Schattenkarte nicht mehr hinreicht (weicher Übergang). Flugzeuge, Häuser und Bäume
 // bleiben bei der normalen Schattenkarte. Neu gerendert wird nur, wenn man sich ein Stück bewegt hat, die Sonne wandert oder das Gelände neu gebaut wurde.
 import * as THREE from "three";
+import { GQ } from "ef/grafikwerte.js";
 
-export const FERN_FAKTOR = 8;
 /* Gemeinsame Uniforms für alle Gelände-Materialien (Terrain/Welt-Kacheln) */
 export const FS_U = { uFSM: { value: null }, uFSMat: { value: new THREE.Matrix4() }, uNSMat: { value: new THREE.Matrix4() }, uFSP: { value: new THREE.Vector4(1, 1, 0, 0) } };
 
@@ -34,9 +34,9 @@ export class FernSchatten {
   dirty() { this.stale = true; }
   update(focus) {
     const e = this.e, r = e.renderer, S = e.sh, U = FS_U, st = e.q && e.q.shadows;
-    const on = !!(S && st && st !== "off" && e.sun.castShadow);
+    const on = !!(S && st && e.sun.castShadow && GQ.sFern > S.half);
     U.uFSP.value.z = on ? 1 : 0; if (!on) { this.an = false; return; }
-    const H = S.half * FERN_FAKTOR, res = S.map >= 4096 ? 4096 : 2048, now = performance.now();
+    const H = GQ.sFern, res = Math.min(GQ.sFernMap, r.capabilities.maxTextureSize), now = performance.now();
     if (res !== this.res) { this.res = res; if (this.rt) { this.rt.depthTexture.dispose(); this.rt.dispose(); } const dt = new THREE.DepthTexture(res, res); dt.minFilter = dt.magFilter = THREE.NearestFilter; this.rt = new THREE.WebGLRenderTarget(res, res, { depthTexture: dt, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false }); this.stale = true; U.uFSM.value = dt; }
     const moved = this.last.distanceTo(focus) > H * 0.07, sunMoved = this.lastSun.distanceToSquared(e.sunDir) > 4e-5;
     if (!(this.stale || moved || sunMoved || H !== this.half) || now - this.t < 400 && !this.stale) { return; }

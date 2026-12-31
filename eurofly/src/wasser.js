@@ -6,6 +6,7 @@
 //    Daraus entstehen laufende Schaumlinien und ein Streifen am Ufer, dazu hellere Flachwasser-Farbe.
 //  · Fake-Wellen: die Fläche bleibt eben, aber die Normale wird animiert (Summe aus Sinus-Wellen und Rauschen). Das verzerrt die Spiegelung und den Sonnenglanz.
 import * as THREE from "three";
+import { WK_U, WK_DECL } from "ef/wolken.js";
 
 export const WATER_DEF = {
   wOn: false, wY: 0, wCol: "#2E6F8E", wRef: 34,
@@ -17,32 +18,13 @@ export const WATER_DEF = {
 export const WATER_KEYS = Object.keys(WATER_DEF);
 const SHORE_N = 1024, SHORE_SIZE = 6144;   /* Uferkarte: 1024² Punkte über 6,1 km (6 m je Punkt), folgt der Kamera */
 
-const VS = `
-varying vec3 vW;
-#include <fog_pars_vertex>
-void main() {
-  vec4 wp = modelMatrix * vec4(position, 1.0); vW = wp.xyz;
-  vec4 mvPosition = viewMatrix * wp; gl_Position = projectionMatrix * mvPosition;
-  #include <fog_vertex>
-}`;
-const FS = `
-uniform vec3 uCol; uniform vec3 uZen; uniform vec3 uHor; uniform vec3 uSun; uniform float uRef; uniform float uLight; uniform float uGlint; uniform float uT;
-uniform samplerCube uEnv; uniform float uEnvOn;
-uniform sampler2D uShore; uniform vec4 uWin; uniform float uShoreOn;
-uniform float uDB; uniform mat4 uVP;   /* Tiefen-Zuschlag */
-uniform vec4 uWv; uniform vec4 uWv2;   /* Amp, Länge, Tempo, Richtung(rad) | Chaos, Detail, Fade, Farbvariation */
-uniform vec4 uFm; uniform vec4 uFm2; uniform vec3 uFmCol;   /* Breite, Stärke, Linienabstand, Tempo | Körnung, Kante, Sichtweite, Flachwasser-Tönung */
-varying vec3 vW;
-#include <fog_pars_fragment>
+/* Wellen (seit v0.71 eigener Baustein, auch für die Spiegelung in spiegel.js): Steigung der Wasserfläche an der Stelle p, dc = Abstand zur Kamera */
+export const WELLEN = `uniform vec4 uWv; uniform vec4 uWv2; uniform float uT;   /* Amp, Länge, Tempo, Richtung(rad) | Chaos, Detail, Fade, Farbvariation */
 float hs(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hs(i), hs(i + vec2(1.0, 0.0)), f.x), mix(hs(i + vec2(0.0, 1.0)), hs(i + vec2(1.0, 1.0)), f.x), f.y); }
-float fbm(vec2 p) { return vn(p) * 0.55 + vn(p * 2.03 + 7.1) * 0.3 + vn(p * 4.1 + 3.7) * 0.15; }
 vec2 ngrad(vec2 p) { float e = 0.35; float c = vn(p); return vec2(vn(p + vec2(e, 0.0)) - c, vn(p + vec2(0.0, e)) - c) / e; }
-void main() {
-  vec3 V = normalize(cameraPosition - vW);
-  float dc = length(cameraPosition - vW);
-  /* --- Fake-Wellen: Normale aus animierten Sinus-Wellen + Rauschen --- */
-  vec2 p = vW.xz; vec2 gr = vec2(0.0);
+vec2 wellen(vec2 p, float dc) {
+  vec2 gr = vec2(0.0);
   float amp = uWv.x, L = max(uWv.y, 0.5), spd = uWv.z, dir = uWv.w, chop = uWv2.x, det = uWv2.y;
   float fadeW = 1.0 - smoothstep(uWv2.z * 0.25, uWv2.z, dc);
   if (amp > 0.001 && fadeW > 0.001) {
@@ -62,6 +44,31 @@ void main() {
     gr += det * 1.4 * fd * ngrad(p / max(L * 0.12, 0.3) + vec2(uT * spd * 0.9, -uT * spd * 0.6));
     gr *= amp * 0.06 * fadeW;
   }
+  return gr;
+}
+`;
+const VS = `
+varying vec3 vW;
+#include <fog_pars_vertex>
+void main() {
+  vec4 wp = modelMatrix * vec4(position, 1.0); vW = wp.xyz;
+  vec4 mvPosition = viewMatrix * wp; gl_Position = projectionMatrix * mvPosition;
+  #include <fog_vertex>
+}`;
+const FS = WELLEN + WK_DECL + `
+uniform vec3 uCol; uniform vec3 uZen; uniform vec3 uHor; uniform vec3 uSun; uniform float uRef; uniform float uLight; uniform float uGlint; uniform float uSp;   /* uSp > 0: Spiegelung kommt aus spiegel.js, hier nur die Stärke in den Alphakanal */
+uniform samplerCube uEnv; uniform float uEnvOn;
+uniform sampler2D uShore; uniform vec4 uWin; uniform float uShoreOn;
+uniform float uDB; uniform mat4 uVP;   /* Tiefen-Zuschlag */
+uniform vec4 uFm; uniform vec4 uFm2; uniform vec3 uFmCol;   /* Breite, Stärke, Linienabstand, Tempo | Körnung, Kante, Sichtweite, Flachwasser-Tönung */
+varying vec3 vW;
+#include <fog_pars_fragment>
+float fbm(vec2 p) { return vn(p) * 0.55 + vn(p * 2.03 + 7.1) * 0.3 + vn(p * 4.1 + 3.7) * 0.15; }
+void main() {
+  vec3 V = normalize(cameraPosition - vW);
+  float dc = length(cameraPosition - vW);
+  /* --- Fake-Wellen: Normale aus animierten Sinus-Wellen + Rauschen --- */
+  vec2 p = vW.xz; float L = max(uWv.y, 0.5); vec2 gr = wellen(p, dc);
   vec3 N = normalize(vec3(-gr.x, 1.0, -gr.y));
   float c = clamp(dot(N, V), 0.0, 1.0);
   float F = 0.03 + 0.97 * pow(1.0 - c, 5.0);
@@ -97,18 +104,22 @@ void main() {
   }
   base = mix(base, uCol * uLight * 1.7 + vec3(0.02, 0.06, 0.05) * uLight, shallow);
   float k = clamp(F * 0.9 + uRef * 0.35, 0.0, 1.0) * uRef;
-  vec3 col = mix(base, env, clamp(k * 1.6, 0.0, 0.95));
+  float kk = clamp(k * 1.6, 0.0, 0.95), wk = 1.0; if (uSp > 0.0) { kk = min(kk * uSp, 0.97); wk = wkWelt(vW); base *= mix(0.5, 1.0, wk); }   /* unter Wolken wird das Wasser dunkler, sein Spiegelbild nicht */
+  vec3 col = uSp > 0.0 ? base * (1.0 - kk) : mix(base, env, kk);
   vec3 Rg = R;
   float g = pow(max(dot(Rg, uSun), 0.0), 260.0) * 3.0 + pow(max(dot(Rg, uSun), 0.0), 28.0) * 0.25;
-  col += vec3(1.0, 0.93, 0.78) * g * uRef * uGlint;
+  col += vec3(1.0, 0.93, 0.78) * g * uRef * uGlint * wk;
   col = mix(col, uFmCol * (0.25 + 0.75 * uLight), foam);
-  gl_FragColor = vec4(col, 1.0);
+  gl_FragColor = vec4(col, uSp > 0.0 ? 1.0 - kk * (1.0 - foam) : 1.0);
   /* v0.27: Wasser-Tiefe entlang des Sehstrahls nach hinten schieben, wachsend mit dem Quadrat der Entfernung (so grob ist der Tiefenpuffer dort).
      Sonst streiten sich Wasser und flaches Land knapp über dem Wasserstand und flackern. */
   { vec4 cp = uVP * vec4(vW + (vW - cameraPosition) / max(dc, 0.001) * (1.0 + dc * dc * uDB), 1.0); gl_FragDepth = clamp(cp.z / cp.w * 0.5 + 0.5, 0.0, 1.0); }
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   #include <fog_fragment>
+  #ifdef USE_FOG
+    if (uSp > 0.0) gl_FragColor.a = 1.0 - (1.0 - gl_FragColor.a) * (1.0 - fogFactor);
+  #endif
 }`;
 
 const hf = THREE.DataUtils.toHalfFloat;
@@ -124,9 +135,10 @@ export class Wasser {
       vertexShader: VS, fragmentShader: FS, fog: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8,   /* Wasser nach hinten schieben: am Ufer gewinnt das Gelände (das unter Wasser wird im Gelände-Shader weggelassen, siehe terrain.js) */
       uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
         uCol: { value: new THREE.Color() }, uZen: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uRef: { value: 0.6 }, uLight: { value: 1 }, uGlint: { value: 1 }, uT: { value: 0 },
-        uEnv: { value: null }, uEnvOn: { value: 0 }, uShore: { value: this.shore }, uWin: V4(), uShoreOn: { value: 0 }, uDB: { value: 0 }, uVP: { value: new THREE.Matrix4() }, uWv: V4(), uWv2: V4(), uFm: V4(), uFm2: V4(), uFmCol: { value: new THREE.Color("#ffffff") }
+        uEnv: { value: null }, uEnvOn: { value: 0 }, uShore: { value: this.shore }, uWin: V4(), uShoreOn: { value: 0 }, uDB: { value: 0 }, uVP: { value: new THREE.Matrix4() }, uWv: V4(), uWv2: V4(), uFm: V4(), uFm2: V4(), uFmCol: { value: new THREE.Color("#ffffff") }, uSp: { value: 0 }
       }])
     });
+    Object.assign(this.mat.uniforms, WK_U);   /* Wolkenschatten auf dem Wasser (v0.71) */
     this.mat.uniforms.uShore.value = this.shore;   /* UniformsUtils.merge klont Texturen: die echte einsetzen */
     this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.visible = false; this.mesh.renderOrder = -2.5;   /* nach Gelände (−3), vor Stadtflächen und Objekten */
     this.mesh.onBeforeRender = (r, s, cam) => {
@@ -134,8 +146,10 @@ export class Wasser {
       m.position.x = cam.position.x; m.position.z = cam.position.z; m.scale.setScalar(Math.max(2000, cam.far * 1.5)); m.updateMatrixWorld();
       if (e.skyZen) { u.uZen.value.copy(e.skyZen); u.uHor.value.copy(e.skyHor); }
       u.uSun.value.copy(e.sunDir); u.uLight.value = Math.min(1, 0.18 + 0.82 * Math.min(1, e.sun.intensity / 2.2)); u.uGlint.value = e.night ? 0.25 : 1;
+      if (this.spiegel) this.spiegel.frage(r, true);
       u.uT.value = performance.now() / 1000 % 3600; u.uVP.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); u.uDB.value = 4 / (Math.max(0.2, cam.near) * 16777216);
     };
+    this.mesh.onAfterRender = (r) => { if (this.spiegel) this.spiegel.frage(r, false); };   /* ist überhaupt Wasser zu sehen? (spiegel.js) */
     parent.add(this.mesh);
   }
   set(env) {
