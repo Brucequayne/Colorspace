@@ -273,7 +273,7 @@ export class Wolken3D {
   /* W = Wetter { menge, dichte, dicke, struktur, samen } (0…100), P = Regler, L = { sonne: Color, sunDir, tagK, hor, zen }, cam = Kamera, CU = gemeinsame Werte aus stylepost.js */
   zeichne(r, CU, cam, size, W, P, L, stufe) {
     this.uhr(r, true); const U = this.U, Q = typeof stufe === "object" && stufe ? stufe : STUFEN[stufe] || STUFEN.mid, jetzt = performance.now(), dt = this.tL == null ? 0 : clamp((jetzt - this.tL) / 1000, 0, 0.5), uhr = L.uhr ? L.uhr[1] + Date.now() / 1000 - L.uhr[0] : Date.now() / 1000 - EPOCHE; this.tL = jetzt;
-    if (!U.tForm.value) { this.F1 = rausch3D(r, 128, 0); this.F2 = rausch3D(r, 64, 1); U.tForm.value = this.F1.texture; U.tFein.value = this.F2.texture; }
+    if (!U.tForm.value) { this.F1 = rausch3D(r, 128, 0); this.F2 = rausch3D(r, 64, 1); U.tForm.value = this.F1.texture; U.tFein.value = this.F2.texture; this.halb = !!r._trocken; }
     const m = clamp(W.menge / 100, 0, 1), k = clamp(W.dicke / 100, 0, 1), di = clamp(W.dichte / 100, 0, 1), u = clamp((W.struktur == null ? 45 : W.struktur) / 100, 0, 1), dg = sst(0.6, 1, u), voll = sst(0.55, 1, m), sd = P.samen * 13 + (W.samen || 0) * 7;
     // Form
     const basis = P.basis * (1.12 - 0.34 * k - 0.16 * voll), dicke = P.dicke * (0.42 + 1.2 * k), ri = P.richtung * Math.PI / 180, wx = Math.sin(ri) * P.tempo, wz = -Math.cos(ri) * P.tempo, mod = (a, b) => ((a % b) + b) % b;
@@ -339,9 +339,11 @@ export class Wolken3D {
   }
   /* Shader schon beim Laden übersetzen lassen (ladebild.js wartet darauf) */
   vorab(r) {
-    const alt = r.getRenderTarget(), L = [["wetter", WETTER], ["sch", SCHATTEN], ["info", INFO], ["marsch", MARSCH], ["sammeln", SAMMELN]].map((q) => this.mat(q[0], q[1])), T = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false, count: 2 });
+    const alt = r.getRenderTarget(), L = [["wetter", WETTER], ["sch", SCHATTEN], ["info", INFO], ["marsch", MARSCH], ["marschS", "#define SPIEGEL\n" + MARSCH], ["sammeln", SAMMELN]].map((q) => this.mat(q[0], q[1])), T = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false, count: 2 });
     try { r.setRenderTarget(T); L.forEach((m) => { this.quad.material = m; r.compile(this.sz, this.oc); }); } finally { r.setRenderTarget(alt); T.dispose(); } return L;
   }
+  /* nach den Probebildern im Ladebild (v0.72) */
+  neu() { if (this.halb && this.F1) { this.F1.dispose(); this.F2.dispose(); this.F1 = this.F2 = null; this.U.tForm.value = null; this.halb = false; } this.vergessen(); this.nS = 0; }
   vergessen() { this.n = 0; this.neuS = true; }
   dispose() { Object.keys(this.T).forEach((k) => this.T[k].dispose()); Object.keys(this.M).forEach((k) => this.M[k].dispose()); if (this.F1) { this.F1.dispose(); this.F2.dispose(); } this.quad.geometry.dispose(); this.U.tForm.value = null; this.T = {}; this.M = {}; }
 }

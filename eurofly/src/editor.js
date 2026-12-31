@@ -174,7 +174,7 @@ export class Editor {
     this.handles = new THREE.Group(); this.eng.scene.add(this.handles);
     this.world.focus = this.cam; this.world.allTiles = true;   /* Kachel-Welt: Netze nach Editor-Ziel, alle Kacheln sichtbar (v0.20) */
     this.world.veg.limit = false;   // im Map-Editor kurzer Umkreis für prozedurales Gras
-    this.world.bauten.nah = 2500; this.world.bauten.hausNah = 350;   /* Büros im Editor nur in der Nähe als volles Modell (v0.39) */
+    this.world.bauten.nah = 600; this.world.bauten.hausNah = 350;   /* Büros im Editor nur in der Nähe als volles Modell (v0.39) */
     this.hGeo = new THREE.SphereGeometry(1.4, 10, 6); this.hMat = new THREE.MeshBasicMaterial({ color: 0xFFD34A, depthTest: false }); this.hSel = new THREE.MeshBasicMaterial({ color: 0xFF5A2A, depthTest: false }); this.hOff = new THREE.MeshBasicMaterial({ color: 0x8FD3E0, depthTest: false });
     this.hOff2 = this.hOff; this.hBr = new THREE.MeshBasicMaterial({ color: 0x62929E, depthTest: false }); this.hCp = new THREE.MeshBasicMaterial({ color: 0xFFFFFF, depthTest: false });
     this.gates = new GateMarkers(this.world);

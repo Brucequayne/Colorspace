@@ -149,14 +149,14 @@ export class Vegetation {
           (/P$/.test(kind) ? " float lgf = uFernD * (lgk / uLodD); if (abs(instanceMatrix[1].x) > 5.0e-5) { if (lgd > lgf) transformed *= 0.0; } else transformed *= 1.0 - smoothstep(lgf * 0.8, lgf, lgd);" : "") +
           (kind === "fern" ? " transformed *= mix(0.66667, 1.0, smoothstep(uLodD, uLodD * 2.4, lgd));" : "") + " }\n#endif\n#include <project_vertex>");
       }
-      if (!sway) return;
-      sh.vertexShader = "uniform float uTime;uniform float uWind;uniform vec2 uWindDir;\n" + sh.vertexShader.replace("#include <begin_vertex>",
-        "#include <begin_vertex>\n#ifdef USE_INSTANCING\nfloat wph = instanceMatrix[3].x * 0.17 + instanceMatrix[3].z * 0.13;\nfloat wy = max(0.0, position.y);\nfloat wk = wy * uWind * " + sway.toFixed(2) + ";\n" +
+      if (!sway) return; sh.uniforms.uSway = { value: sway };
+      sh.vertexShader = "uniform float uTime;uniform float uWind;uniform float uSway;uniform vec2 uWindDir;\n" + sh.vertexShader.replace("#include <begin_vertex>",
+        "#include <begin_vertex>\n#ifdef USE_INSTANCING\nfloat wph = instanceMatrix[3].x * 0.17 + instanceMatrix[3].z * 0.13;\nfloat wy = max(0.0, position.y);\nfloat wk = wy * uWind * uSway;\n" +
         "float gust = 0.6 + 0.4 * sin(uTime * 0.7 + dot(instanceMatrix[3].xz, uWindDir) * 0.05);\n" +
         "vec2 wo = uWindDir * (0.035 + sin(uTime * 1.9 + wph) * 0.03) * gust + vec2(-uWindDir.y, uWindDir.x) * sin(uTime * 3.1 + wph * 1.7) * 0.012;\n" +
         "vec3 wl = (inverse(mat3(instanceMatrix)) * vec3(wo.x, 0.0, wo.y)) * wk;\ntransformed += wl;\n#endif");
     };
-    m.customProgramCacheKey = () => "veg-" + mk;   // je Typ eigenes Programm (Wind-Stärke steht im Shader)
+    const pk = "veg-" + [bl ? 1 : 0, sway ? 1 : 0, small ? 1 : 0, kind || ""].join(); m.customProgramCacheKey = () => pk;   /* v0.72: Windstärke ist ein Regler statt fester Text. So teilen sich alle Pflanzen gleicher Bauart einen Shader (vorher je Art ein eigener, zusammen über 60) */
     return (this.mat[mk] = m);
   }
   // ---------- Felder und Blöcke (v0.39) ----------

@@ -809,3 +809,12 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **Editoren**: nur noch hinter dem Knopf oben rechts im Hauptmenü (`.ef-edk`). `edKnoepfe()` in `core.js` zeigt die Editor-Knöpfe auch im Spiel (Wetter-Fenster, Replay, Pausenmenü).
 - **Wolken**: Standard = Noahs Export vom 31.12. (`WK_VER` 0.71). Gras-Distanz und Büschel-Distanz sind vom Style-Editor in die Grafik-Tabelle gezogen.
 - **Map**: MAINMAP 0.5 (12 Flughäfen), sechs Dateien `MAINMAP_05_1…6.txt.gz` je rund 7,5 MB. Ein Upload auf GitHub soll zusammen unter 30 MB bleiben (46 MB wurden abgelehnt), darum zwei Uploads: erst Map-Teile, dann der Rest. Die alten `MainMap*.txt.gz` werden nicht mehr geladen.
+
+## v0.72 · Stabilität und Leistung
+
+- `shaderwache.js` (neu): sitzt vor `renderer.renderBufferDirect`. Im Ladebild zeichnet `ladebild.js` Probebilder in vier Richtungen, sammelt alle fehlenden Programme (auch Schatten, Wolken, Spiegelung, Regen, Nachbearbeitung) und wartet darauf (höchstens 60 s). Im Spiel werden Materialien, die neu in die Szene kommen, im Hintergrund übersetzt und erst gezeichnet, wenn sie fertig sind. Braucht `KHR_parallel_shader_compile`; ohne die Erweiterung läuft alles wie vorher. `engine.probeEnde()` setzt danach zurück, was in Probebildern unvollständig war.
+- `style.js` `einer(o, m)`: erweitert ein einzelnes Material, bevor es zum ersten Mal übersetzt wird (vorher wurden neue Materialien zweimal übersetzt).
+- `vegetation.js`: Schwanken im Wind ist ein Uniform, gleich gebaute Pflanzen teilen sich einen Shader.
+- Büros: `bueroform.js` (erzeugt) und `assets/haeuser/buero/Buero_LOD.webp` enthalten die Hüllen der 20 Modelle (13 bis 66 Flächen, ein Material). `bauten.js` zeigt bis `bueroV` das volle Modell, bis `bueroW` die Hülle. Maße ohne Antenne aus `BF[i].b`. Ändert sich ein Büromodell, müssen Bild und `bueroform.js` neu erzeugt werden.
+- Grafik-Tabelle: `bueroV` (250/400/600 m) ersetzt `bueroN`.
+- `veglod.js` `steinFarbe()`: Stein- und Felsen-LOD bekommen die mittlere Farbe des normalen Modells.

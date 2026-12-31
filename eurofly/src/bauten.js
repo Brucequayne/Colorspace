@@ -7,6 +7,7 @@
 import { GQ } from "ef/grafikwerte.js";
 import * as THREE from "three";
 import { L2, PR } from "ef/core.js";
+import { BF, BF_BILD } from "ef/bueroform.js";   /* Hüllen der Büros für die Ferne (v0.72) */
 import { EU, EU_ALT, EU_DATEI, EU_MASS, euLod, euPasst } from "ef/euhaus.js";
 
 const BASIS = "eurofly/assets/haeuser/";
@@ -15,8 +16,6 @@ export const STILE = [
   /* Büros (seit v0.25): Modelle mit Vertexfarben und Texturen, mehrere Materialien je Modell (teile: true → glbTeile statt glbLesen) */
   { id: "buero", n: L2("Büros", "Offices"), dir: "buero/", teile: true, typen: Array.from({ length: 20 }, (_, i) => i + 1).map((k) => ({ id: "bu" + k, n: L2("Büro " + k, "Office " + k), file: "Buero_" + (k < 10 ? "0" : "") + k + ".glb" })) }
 ];
-/* Büro-LOD (seit v0.25.2): je Modell [x min, x max, Höhe, z min, z max] und häufigste Farbe, aus den .glb berechnet (Fern-Quader, ohne die Datei zu laden) */
-const BUERO_LOD = {"1":{"b":[-10.3,10.3,77.8,-8.6,10.3],"f":"#EBEBEB"},"2":{"b":[-10.3,13.7,52.2,-6.9,15.4],"f":"#ECECEC"},"3":{"b":[-10.3,13.7,39.4,-6.9,15.4],"f":"#ECECEC"},"4":{"b":[-10.3,13.7,26.6,-13.7,15.4],"f":"#ECECEC"},"5":{"b":[-10.3,10.3,29.8,-13.7,15.4],"f":"#ECECEC"},"6":{"b":[-10.3,10.3,61.8,-13.7,15.4],"f":"#EBEBEB"},"7":{"b":[-10.3,10.3,42.6,-8.6,10.3],"f":"#EAEAEA"},"8":{"b":[-10.3,10.3,36.2,-8.6,10.3],"f":"#EAEAEA"},"9":{"b":[-12.0,12.0,29.8,-8.6,10.3],"f":"#77736C"},"10":{"b":[-12.0,12.0,84.2,-8.6,10.3],"f":"#EAEAEA"},"11":{"b":[-12.1,12.1,45.24,-9.1,10.8],"f":"#6F8494"},"12":{"b":[-6.1,6.1,52.64,-9.1,10.8],"f":"#6C8495"},"13":{"b":[-7.6,7.6,52.04,-24.1,25.8],"f":"#6E8494"},"14":{"b":[-15.1,15.1,38.44,-15.1,16.8],"f":"#718391"},"15":{"b":[-15.1,15.1,29.48,-15.1,16.8],"f":"#708391"},"16":{"b":[-15.1,15.1,28.24,-13.6,15.3],"f":"#72838F"},"17":{"b":[-15.1,15.1,110.55,-13.6,15.3],"f":"#6D8494"},"18":{"b":[-10.6,13.56,72.44,-13.6,15.3],"f":"#6F8392"},"19":{"b":[-32.3,32.3,330.8,-27.7,29.4],"f":"#6B7176"},"20":{"b":[-36.9,36.9,303.5,-30.0,31.7],"f":"#6A7075"}};
 /* v0.39.2: bis hausNah das Hauptmodell (höchstens etwa hausMax Häuser, in dichten Städten wird der Umkreis kleiner), bis hausMitte das Fern-Modell mit Fenstern, darüber das schlichte Fern-Modell */
 export const TYPEN = {}; STILE.forEach((S) => S.typen.forEach((T) => { T.stil = S.id; T.teile = !!S.teile; T.url = BASIS + S.dir + T.file; T.haus = !!S.haus; TYPEN[T.id] = T; }));
 /* alte Haus-Typen aus gespeicherten Maps: bleiben gültig, werden mit den neuen Häusern gezeichnet */
@@ -181,8 +180,20 @@ export function glbFertig(buf, nur) {
   return Promise.all(R.teile.map((q) => (q.bild ? texFuer(q.bild) : Promise.resolve(null)).then((tex) => ({ geo: q.geo, mat: matFuer(q, tex), glas: q.glas })))).then((teile) => ({ teile: teile, bb: bb }));
 }
 const GEO = {}, LADEN = {};
-/* Typen mit Fern-Quader (teile: true) sind sofort mit Maßen da (Stellen, Kollision, Pinsel); das Modell lädt erst, wenn ein Gebäude näher als this.nah kommt */
-STILE.forEach((S) => { if (S.teile) S.typen.forEach((T, i) => { const D = BUERO_LOD[i + 1]; if (!D) return; const b = D.b; T.farbe = D.f; GEO[T.id] = { teile: null, hx: (b[1] - b[0]) / 2, hz: (b[4] - b[3]) / 2, cx: (b[1] + b[0]) / 2, cz: (b[4] + b[3]) / 2, h: b[2] }; }); });
+/* Büros (teile: true) sind sofort mit Maßen da (Stellen, Kollision, Pinsel); das volle Modell lädt erst, wenn ein Gebäude näher als this.nah kommt. v0.72: Maße des Baukörpers ohne Antenne */
+STILE.forEach((S) => { if (S.teile) S.typen.forEach((T, i) => { const D = BF[i + 1]; if (!D) return; const b = D.b; T.farbe = D.f; T.huelle = D; GEO[T.id] = { teile: null, hx: (b[1] - b[0]) / 2, hz: (b[4] - b[3]) / 2, cx: (b[1] + b[0]) / 2, cz: (b[4] + b[3]) / 2, h: b[2] }; }); });
+/* Hülle eines Büros (v0.72): 26 bis 132 Dreiecke mit fotografierter Fassade statt 2.600 bis 38.000. Alle Hüllen teilen sich ein Bild und ein Material */
+const HUELLE = {}; let HMAT = null, HMATW = null;
+function huelleMat() {
+  return HMATW || (HMATW = fetch(BASIS + "buero/" + BF_BILD[0] + (PR.stamp ? "?v=" + PR.stamp : "")).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); }).then((b) => createImageBitmap(b)).then((bm) => {
+    const t = new THREE.Texture(bm); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true; return (HMAT = new THREE.MeshStandardMaterial({ vertexColors: true, map: t, roughness: 0.6, metalness: 0 }));
+  }).catch((e) => { console.warn("Fassaden der Büros nicht geladen", e); return null; }));
+}
+function huelleGeo(T) {
+  if (HUELLE[T.id]) return HUELLE[T.id]; const R = [[1, 0, 0, 0, 0, -1, 0, 1, 0], [-1, 0, 0, 0, 0, 1, 0, 1, 0], [0, 0, 1, 1, 0, 0, 0, 1, 0], [0, 0, -1, -1, 0, 0, 0, 1, 0], [0, 1, 0, 1, 0, 0, 0, 0, -1], [0, -1, 0, 1, 0, 0, 0, 0, 1]], P = [], N = [], C = [], U = [], I = [], E = 0.03;   /* je Richtung: Normale, Achse rechts, Achse oben. E: Flächen überlappen 3 cm, damit keine Ritzen bleiben */
+  T.huelle.q.forEach((q) => { const r = R[q[0]], w = q[4] / 2 + E, h = q[5] / 2 + E, o = P.length / 3; [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach((e) => { for (let k = 0; k < 3; k++) { P.push(q[1 + k] + r[3 + k] * e[0] * w + r[6 + k] * e[1] * h); } N.push(r[0], r[1], r[2]); C.push(1, 1, 1); U.push((q[6] + (e[0] > 0 ? q[8] : 0)) / BF_BILD[1], (q[7] + (e[1] > 0 ? 0 : q[9])) / BF_BILD[2]); }); I.push(o, o + 1, o + 2, o, o + 2, o + 3); });
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); return (HUELLE[T.id] = g);
+}
 /* Häuser: Maße sofort bekannt, Fern-Modell wird gerechnet; die Hauptmodelle lädt hausLaden() einmal, sobald ein Haus in die Nähe kommt */
 EU.forEach((H, i) => { const m = EU_MASS; GEO["en" + (i + 1)] = { teile: null, hx: (H.b[1] - H.b[0]) / 2 * m, hz: (H.b[4] - H.b[3]) / 2 * m, cx: 0, cz: 0, h: H.b[2] * m }; });
 let HAUS = null, HAUSW = null; const HLOD = [];
@@ -203,7 +214,7 @@ export function typLaden(id) {
   return (LADEN[id] = fetch(T.url + (PR.stamp ? "?v=" + PR.stamp : "")).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((b) => {
     const info = (bb, teile) => (GEO[id] = { teile: teile, hx: (bb.max.x - bb.min.x) / 2, hz: (bb.max.z - bb.min.z) / 2, cx: (bb.max.x + bb.min.x) / 2, cz: (bb.max.z + bb.min.z) / 2, h: bb.max.y });
     if (!T.teile) { const g = geoPutzen(glbLesen(b)); return info(g.boundingBox, [{ geo: g, mat: MAT }]); }
-    return glbFertig(b).then((R) => info(R.bb, R.teile));
+    return glbFertig(b).then((R) => { const G = GEO[id]; if (!G) return info(R.bb, R.teile); G.teile = R.teile; return G; });   /* Maße bleiben die des Baukörpers (v0.72), vorher zählte die Antenne mit */
   }).catch((e) => { console.warn("Haus " + id + " nicht geladen", e); return null; }));
 }
 export const typInfo = (id) => GEO[id] || null;
@@ -318,7 +329,7 @@ export class Bauten {
     const N = this.det[1].reduce((a, d) => a + (d ? d.n || 0 : 0), 0); if (N > this.hausMax) this.nahR = Math.max(120, this.nahR * Math.max(0.6, Math.sqrt(this.hausMax * 0.9 / N))); else if (N < this.hausMax * 0.7 && this.nahR < this.hausNah) this.nahR = Math.min(this.hausNah, this.nahR * 1.06);
   }
   /* Reichweiten aus der Grafik-Tabelle (v0.71). nah/hausNah setzt der Map-Editor kleiner */
-  stufe() { this.nah = GQ.bueroN; this.bueroAus = GQ.bueroW; this.hausNah = this.nahR = GQ.hausN; this.hausMitte = Math.max(GQ.hausM, GQ.hausN); this.hausMax = GQ.hausX; }
+  stufe() { this.nah = GQ.bueroV; this.bueroAus = GQ.bueroW; this.hausNah = this.nahR = GQ.hausN; this.hausMitte = Math.max(GQ.hausM, GQ.hausN); this.hausMax = GQ.hausX; }
   mWeg(g) { if (g.lod) { this.group.remove(g.lod); g.lod.dispose(); g.lod = null; if (g.nahN) this.detNeu.add(g.h); g.nahN = 0; } if (g.ms) { g.ms.forEach((m) => { this.group.remove(m); m.dispose(); }); g.ms = null; } if (g.cube) { this.group.remove(g.cube); g.cube.dispose(); g.cube = null; } g.D = null; }
   /* geänderte Gruppen neu stellen */
   neu() {
@@ -329,9 +340,9 @@ export class Bauten {
       if (!n) { this.mWeg(g); this.gr.delete(g.k); return; } if (!T) return;
       if (!G) { if (!this.warten.has(g.id)) { this.warten.add(g.id); typLaden(g.id).then(() => { this.warten.delete(g.id); if (!GEO[g.id]) return; this.gr.forEach((q) => { if (q.id !== g.id) return; q.L.forEach((e) => { e.y = null; this.rasterWeg(e); this.rasterDazu(e); }); q.ab = 0; this.schmutz.add(q); }); }); } return; }
       const mat = (e) => { const s = e[4] || 1; Q.setFromAxisAngle(Y, (e[3] || 0) * DEG); V.set(e[1], this.hoehe(e) - 0.05, e[2]); S.set(s, s, s); return M.compose(V, Q, S); };
-      if (T.teile) {   /* Büros: Matrizen für Modell (m) und Fern-Quader (cm) */
-        const D = { n: n, m: new Float32Array(n * 16), cm: new Float32Array(n * 16), p: new Float32Array(n * 3), st: new Uint8Array(n).fill(255) };
-        L.forEach((e, i) => { mat(e).toArray(D.m, i * 16); D.p[i * 3] = V.x; D.p[i * 3 + 1] = V.y; D.p[i * 3 + 2] = V.z; C.compose(new THREE.Vector3(G.cx, G.h / 2, G.cz), I, new THREE.Vector3(G.hx * 2, G.h, G.hz * 2)).premultiply(M).toArray(D.cm, i * 16); });
+      if (T.teile) {   /* Büros: Matrizen für Modell und Hülle (m) und Quader (cm) */
+        const D = { n: n, m: new Float32Array(n * 16), cm: new Float32Array(n * 16), p: new Float32Array(n * 3), s: new Float32Array(n), st: new Uint8Array(n).fill(255) };
+        L.forEach((e, i) => { D.s[i] = e[4] || 1; mat(e).toArray(D.m, i * 16); D.p[i * 3] = V.x; D.p[i * 3 + 1] = V.y; D.p[i * 3 + 2] = V.z; C.compose(new THREE.Vector3(G.cx, G.h / 2, G.cz), I, new THREE.Vector3(G.hx * 2, G.h, G.hz * 2)).premultiply(M).toArray(D.cm, i * 16); });
         if ((g.cube && g.cube.instanceMatrix.count < n) || (g.ms && g.ms[0].instanceMatrix.count < n)) this.mWeg(g);
         g.D = D; this.lodAn(g, true); return;
       }
@@ -344,29 +355,28 @@ export class Bauten {
     });
     this.schmutz.clear();
   }
-  // LOD der Büros (seit v0.25.2): bis this.nah (im Editor weniger) das Modell, bis this.bueroAus ein einfarbiger Quader (Maße × Maßstab des Gebäudes), darüber nichts. 2 % Hysterese.
+  // LOD der Büros: bis this.nah das volle Modell, bis this.bueroAus die Hülle mit Fassade (v0.72, vorher ein einfarbiger Quader), darüber nichts. 3 % Hysterese. Solange das Fassaden-Bild noch lädt, steht der Quader.
   lodAn(g, force) {
     const D = g.D, G = GEO[g.id], T = TYPEN[g.id]; if (!D || !G) return; const NAH = this.nah, AUS = Math.min(this.bueroAus, this.sicht);
-    const cam = this.world.engine.camera.position; let chg = !!force, need = false; const st = D.st, n = D.n;
+    const cam = this.world.engine.camera.position; let chg = !!force, need = false; const st = D.st, n = D.n, p = D.p;
     for (let i = 0; i < n; i++) {
-      const d = Math.hypot(cam.x - D.p[i * 3], cam.y - D.p[i * 3 + 1], cam.z - D.p[i * 3 + 2]), prev = st[i]; let k;
-      if (prev === 255) k = d > AUS ? 2 : d > NAH ? 1 : 0;
-      else { k = prev; if (k === 0 && d > NAH * 1.02) k = 1; else if (k >= 1 && d < NAH * 0.98) k = 0; if (k === 1 && d > AUS * 1.02) k = 2; else if (k === 2 && d < AUS * 0.98) k = d < NAH ? 0 : 1; }
+      const y0 = p[i * 3 + 1], y1 = y0 + G.h * D.s[i], dy = cam.y < y0 ? y0 - cam.y : cam.y > y1 ? cam.y - y1 : 0, dx = cam.x - p[i * 3], dz = cam.z - p[i * 3 + 2], d = Math.sqrt(dx * dx + dy * dy + dz * dz), prev = st[i], k = d < NAH * (prev === 0 ? 1.03 : 1) ? 0 : d < AUS * (prev === 1 ? 1.03 : 1) ? 1 : 2;
       if (k !== prev) { st[i] = k; chg = true; } if (k === 0) need = true;
     }
-    if (need && !G.teile) typLaden(g.id).then((R) => { if (R && g.D) this.lodAn(g, true); });   /* Modell erst laden, wenn eins nahe ist; bis dahin Quader */
+    if (need && !G.teile) typLaden(g.id).then((R) => { if (R && g.D) this.lodAn(g, true); });   /* Modell erst laden, wenn eins nahe ist; bis dahin die Hülle */
+    if (!HMAT && T.huelle && !HMATW) huelleMat().then(() => { this.gr.forEach((q) => { if (q.b < 0 && q.D) { if (q.cube) { this.group.remove(q.cube); q.cube.dispose(); q.cube = null; } this.lodAn(q, true); } }); });
     if (!chg) return;
-    const det = !!G.teile, cap = Math.ceil(n * 1.5) + 8; let nd = 0, nc = 0;
-    if (det && !g.ms) g.ms = G.teile.map((q) => { const m = new THREE.InstancedMesh(q.geo, q.mat, cap); m.castShadow = true; m.receiveShadow = true; this.group.add(m); return m; });
-    if (!g.cube) { const c = g.cube = new THREE.InstancedMesh(KUB, cubeMat(g.id, T.farbe), cap); c.receiveShadow = true; this.group.add(c); }
-    const dms = g.ms || [], cm = g.cube;
+    const det = !!G.teile, cap = Math.ceil(n * 1.5) + 8, hu = !!(HMAT && T.huelle), V = new THREE.Vector3(); let nd = 0, nc = 0;
+    if (det && !g.ms) { const A = new THREE.InstancedBufferAttribute(new Float32Array(cap * 16), 16); A.setUsage(THREE.DynamicDrawUsage); g.ms = G.teile.map((q) => { const m = new THREE.InstancedMesh(q.geo, q.mat, 0); m.instanceMatrix = A; m.castShadow = true; m.receiveShadow = true; m.boundingSphere = new THREE.Sphere(); this.group.add(m); return m; }); }
+    if (!g.cube) { const c = g.cube = new THREE.InstancedMesh(hu ? huelleGeo(T) : KUB, hu ? HMAT : cubeMat(g.id, T.farbe), cap); c.castShadow = hu; c.receiveShadow = true; c.boundingSphere = new THREE.Sphere(); this.group.add(c); }
+    const dms = g.ms || [], cm = g.cube, A = det ? dms[0].instanceMatrix : null, W = hu ? D.m : D.cm, Bd = new THREE.Box3(), Bc = new THREE.Box3();
     for (let i = 0; i < n; i++) {
-      const k = st[i];
-      if (k === 0 && det) { const a = D.m.subarray(i * 16, i * 16 + 16); dms.forEach((m) => m.instanceMatrix.array.set(a, nd * 16)); nd++; }
-      else if (k <= 1) { cm.instanceMatrix.array.set(D.cm.subarray(i * 16, i * 16 + 16), nc * 16); nc++; }
+      const k = st[i]; if (k > 1) continue; V.set(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]);
+      if (k === 0 && det) { A.array.set(D.m.subarray(i * 16, i * 16 + 16), nd++ * 16); Bd.expandByPoint(V); } else { cm.instanceMatrix.array.set(W.subarray(i * 16, i * 16 + 16), nc++ * 16); Bc.expandByPoint(V); }
     }
-    dms.forEach((m) => { m.count = nd; m.visible = nd > 0; m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); });
-    cm.count = nc; cm.visible = nc > 0; cm.instanceMatrix.needsUpdate = true; cm.computeBoundingSphere();
+    const rand = 1.6 * (G.h + Math.hypot(G.hx, G.hz) + 90);   /* Größe des Hauses (mit Maßstab und Antenne) um die Standpunkte herum */
+    if (A) A.needsUpdate = true; dms.forEach((m) => { m.count = nd; m.visible = nd > 0; if (nd) { Bd.getBoundingSphere(m.boundingSphere); m.boundingSphere.radius += rand; } });
+    cm.count = nc; cm.visible = nc > 0; cm.instanceMatrix.needsUpdate = true; if (nc) { Bc.getBoundingSphere(cm.boundingSphere); cm.boundingSphere.radius += rand; } g.nd = nd;
   }
   static kurz(e) { return [e[0], Math.round(e[1] * 10) / 10, Math.round(e[2] * 10) / 10, Math.round(e[3] * 10) / 10, Math.round((e[4] || 1) * 1000) / 1000]; }
   toJSON() { return { v: 1, l: this.l.map(Bauten.kurz) }; }

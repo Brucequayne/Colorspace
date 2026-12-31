@@ -35,9 +35,15 @@ function nadelGruen(g) {
   for (let i = 0; i < c.count; i++) { C.setRGB(c.getX(i), c.getY(i), c.getZ(i)); C.getHSL(h); C.setHSL(h.h, h.s * NADEL_SAT, h.l * NADEL_HELL); c.setXYZ(i, C.r, C.g, C.b); }
   c.needsUpdate = true;
 }
+/* v0.72: Stein- und Felsen-LOD waren fast weiß. Sie bekommen die mittlere Farbe des normalen Modells (nach Fläche gewichtet) */
+function steinFarbe(g, typ) {
+  const N = MODELS[typ](), n = N.index ? N.toNonIndexed() : N, p = n.attributes.position, c = n.attributes.color, a = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3(), S = [0, 0, 0]; let F = 0; if (!c) return;
+  for (let i = 0; i < p.count; i += 3) { a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1).sub(a); d.fromBufferAttribute(p, i + 2).sub(a); const f = b.cross(d).length(); F += f; S[0] += c.getX(i) * f; S[1] += c.getY(i) * f; S[2] += c.getZ(i) * f; }
+  const q = g.attributes.position.count, z = new Float32Array(q * 3); for (let i = 0; i < q; i++) z.set([S[0] / F, S[1] / F, S[2] / F], i * 3); g.setAttribute("color", new THREE.BufferAttribute(z, 3));
+}
 let LADEN = null;
 export function lodLaden() {
   if (LADEN) return LADEN;
   return (LADEN = Promise.all(Object.keys(LOD_DATEI).map((t) => fetch("eurofly/assets/vegetation/lod/" + LOD_DATEI[t][0] + "_LOD.glb" + (PR.stamp ? "?v=" + PR.stamp : "")).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
-    .then((b) => { LODG[t] = anpassen(t, glbLesen(b), LOD_DATEI[t][1]); if (t === "pine" || t === "fir") nadelGruen(LODG[t]); }).catch((e) => { console.warn("LOD " + t + " nicht geladen", e); }))).then(() => Object.keys(LODG).length));
+    .then((b) => { LODG[t] = anpassen(t, glbLesen(b), LOD_DATEI[t][1]); if (t === "pine" || t === "fir") nadelGruen(LODG[t]); if (LOD_DATEI[t][1] === "fels") steinFarbe(LODG[t], t); }).catch((e) => { console.warn("LOD " + t + " nicht geladen", e); }))).then(() => Object.keys(LODG).length));
 }

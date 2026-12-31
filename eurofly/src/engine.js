@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { clamp, lerp, DEG } from "ef/core.js";
 import { LookPass } from "ef/post.js";
 import { FernSchatten } from "ef/fernschatten.js";   /* Fern-Schatten des Geländes (seit v0.27.2) */
+import { ShaderWache } from "ef/shaderwache.js";   /* neue Shader ohne Standbild (v0.72) */
 import { GQ } from "ef/grafikwerte.js";   /* Grafik-Tabelle (v0.71) */
 import { StyleSystem } from "ef/style.js";   /* Style-System (seit v0.26) */
 
@@ -32,6 +33,7 @@ export class Engine {
     const r = this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance", stencil: true });   // Stencil: Pool-Becken (seit v0.21.1)
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.wache = new ShaderWache(this);
     r.domElement.className = "ef-cv"; host.appendChild(r.domElement);
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(55, 1, 0.3, 4000);
@@ -216,10 +218,15 @@ export class Engine {
     this.lookPass.render(r, c, this.look, col, this.dofRT.depthTexture, w, h, this.lookCtx);
   }
   /* v0.43: im Hangar kommt weniger Himmelslicht an (innenK, setzt hangar.js) */
-  render() { const k = this.innenK, h = this.hemi, i = h.intensity; if (k == null || Math.abs(k - 1) < 0.001) return this.renderBild(); h.intensity = i * k; try { this.renderBild(); } finally { h.intensity = i; } }
+  render() {
+    const k = this.innenK, h = this.hemi, i = h.intensity, w = this.wache; if (k != null && Math.abs(k - 1) >= 0.001) h.intensity = i * k;
+    try { this.renderBild(); if (w && w.spiel()) this.renderBild(); } finally { h.intensity = i; }
+  }
   /* Shader behalten (v0.54): three.js wirft ein Shader-Programm weg, sobald das letzte Material damit entsorgt ist. Bei jedem Neuaufbau eines Flugs (einsteigen, mitfliegen,
      mieten) wurden darum dieselben 25 bis 80 Programme neu übersetzt, unter Windows ein Standbild von vielen Sekunden. Jetzt zählt jedes Programm einmal mehr als benutzt */
   behalten() { const L = this.renderer.info.programs; if (!L || L.length === this.prN) return; this.prN = L.length; if (L.length < 900) L.forEach((p) => { if (!p._fest) { p._fest = true; p.usedTimes++; } }); }
+  /* v0.72: Was in Probebildern unvollständig gezeichnet wurde und sonst nicht neu entsteht: Rauschbilder der Wolken, Fernschatten, Schattenkarten */
+  probeEnde() { const S = this.style, w = S && S.post && S.post.w3; if (w) w.neu(); if (this.fern) this.fern.dirty(); this.scene.traverse((l) => { if (l.isLight && l.castShadow) l.shadow.needsUpdate = true; }); }
   /* alle Shader der Szene vorab übersetzen (läuft im Hintergrund), mit demselben Ziel wie beim Zeichnen: sonst entstehen andere Varianten. Gibt die Materialien zurück */
   shader() { const r = this.renderer, S = this.style, P = S && S.post, alt = r.getRenderTarget(); if (S && S.aktiv && S.aktiv()) S.scan(true); if (S && S.aktiv && S.aktiv() && P && P.sRT) r.setRenderTarget(P.sRT); try { const L = Array.from(r.compile(this.scene, this.camera)); if (S && S.wkVorab) L.push(...S.wkVorab(r)); if (this.innen) this.innen.vorab(r, this.scene, this.camera); return L; } finally { r.setRenderTarget(alt); this.behalten(); } }
   renderBild() {

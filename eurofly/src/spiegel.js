@@ -46,7 +46,7 @@ export class Spiegel {
   frage(r, an) {
     const gl = r.getContext(); if (an) { if (this.lauf || this.wart) return; if (!this.q) this.q = gl.createQuery(); gl.beginQuery(gl.ANY_SAMPLES_PASSED, this.q); this.lauf = true; } else if (this.lauf) { gl.endQuery(gl.ANY_SAMPLES_PASSED); this.lauf = false; this.wart = true; }
   }
-  wasserDa(r) { const gl = r.getContext(), t = performance.now(); if (this.wart && gl.getQueryParameter(this.q, gl.QUERY_RESULT_AVAILABLE)) { this.wart = false; if (gl.getQueryParameter(this.q, gl.QUERY_RESULT)) this.seit = t; this.frueher = true; } return !this.frueher || t - this.seit < 1000; }
+  wasserDa(r) { if (r._trocken) return true; const gl = r.getContext(), t = performance.now(); if (this.wart && gl.getQueryParameter(this.q, gl.QUERY_RESULT_AVAILABLE)) { this.wart = false; if (gl.getQueryParameter(this.q, gl.QUERY_RESULT)) this.seit = t; this.frueher = true; } return !this.frueher || t - this.seit < 1000; }
   /* Landschaft für die gespiegelte Kamera zeichnen. welt = { kinder(was, um, alle) → Liste, vor(), nach() }, size = Bildgröße, wy = Wasserhöhe */
   landschaft(r, scene, cam, Q, wy, size, welt) {
     const c = cam.position, hoch = c.y - wy; if (!welt || hoch <= 0.05 || Q.was < 1) { this.gut = false; return; }

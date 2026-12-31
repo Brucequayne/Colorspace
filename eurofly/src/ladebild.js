@@ -11,7 +11,7 @@ import { lodLaden } from "ef/veglod.js";
 addTexts({
   laHol: L2("Map wird heruntergeladen: {n} von {g} MB", "Downloading map: {n} of {g} MB"), laHolO: L2("Map wird heruntergeladen: {n} MB", "Downloading map: {n} MB"), laFehlT: L2("Die Map konnte nicht geladen werden", "The map could not be loaded"), laFehl: L2("Prüfe die Internetverbindung und versuch es nochmal. Die Map ist etwa 28 MB groß und wird nur beim ersten Start auf einem Gerät heruntergeladen.", "Check your internet connection and try again. The map is about 28 MB and is only downloaded the first time you start on a device."), laAlt: L2("Dieser Browser ist zu alt für die Map. Bitte aktualisiere ihn oder nimm eine aktuelle Version von Chrome, Edge oder Firefox.", "This browser is too old for the map. Please update it or use a current version of Chrome, Edge or Firefox."), laNoch: L2("Nochmal versuchen", "Try again"),
   laStart: L2("Map und Welt werden geladen", "Loading map and world"), laMenu: L2("Hauptmenü", "Main menu"), laFlug: L2("Freier Flug", "Free flight"),
-  laWelt: L2("Gelände", "Terrain"), laHaus: L2("Gebäude und Objekte", "Buildings and objects"), laWald: L2("Wald und Wiesen", "Forests and meadows"), laShad: L2("Grafik vorbereiten", "Preparing graphics"), laBau: L2("Aufbau", "Setting up"), laKarte: L2("Hauptkarte", "Main map"),
+  laWelt: L2("Gelände", "Terrain"), laHaus: L2("Gebäude und Objekte", "Buildings and objects"), laWald: L2("Wald und Wiesen", "Forests and meadows"), laShad: L2("Grafik vorbereiten", "Preparing graphics"), laShN: L2("Grafik vorbereiten: noch {n} Shader. Beim ersten Start nach einem Update dauert das länger.", "Preparing graphics: {n} shaders left. This takes longer on the first start after an update."), laBau: L2("Aufbau", "Setting up"), laKarte: L2("Hauptkarte", "Main map"),
   laT5: L2("Die Tastenbelegung steht im Pausenmenü (Esc).", "You'll find the controls in the pause menu (Esc)."), laT0: L2("N startet den freien Flug an einem anderen Flughafen neu.", "N restarts the free flight at another airport."), laT1: L2("L blendet die Leistungsanzeige ein.", "L shows the performance display."), laT2: L2("Uhrzeit und Wetter stellst du im Flug oben rechts ein.", "Set time of day and weather at the top right during the flight."), laT3: L2("Gegenwind verkürzt die Startstrecke. Die Flughafen-Auswahl zeigt die beste Bahn an.", "Headwind shortens the take-off run. The airport selection shows the best runway."), laT4: L2("Ruckelt es? Unter Einstellungen im Hauptmenü helfen Vegetationsdichte und Auflösung am meisten.", "Stuttering? In the main menu settings, vegetation density and resolution help the most.")
 });
 let tip = Math.floor(Math.random() * 6);
@@ -67,24 +67,32 @@ class Ladebild {
   /* Shader übersetzen lassen und warten, bis alle fertig sind (eigene Schleife statt compileAsync: die bricht ab, wenn ein Material kein Programm hat). ab, bis = Bereich im Balken */
   async shader(max, ab, bis) {
     const E = this.app.engine, r = E.renderer, M = E.shader(), t0 = performance.now(); if (!r.extensions.has("KHR_parallel_shader_compile")) return;
-    for (;;) { const n = M.filter((m) => { const p = r.properties.get(m).currentProgram; return p && p.isReady && !p.isReady(); }).length; if (bis) this.zeig(ab + (bis - ab) * (1 - n / Math.max(1, M.length))); if (!n || this.weg || performance.now() - t0 > max) return; await new Promise((f) => setTimeout(f, 20)); }
+    await this.warte(Array.from(new Set(M.map((m) => r.properties.get(m).currentProgram).filter((p) => p && p.isReady))), t0 + max, ab, bis);
+    /* v0.72: Probebilder in alle Richtungen, bis kein neuer Shader mehr auftaucht (Schatten, Wolken, Spiegelung, Regen, Nachbearbeitung). Vorher kamen diese erst im Spiel dran, jeder ein Standbild */
+    const w = E.wache, c = E.camera, q = c.quaternion.clone(), Y = new THREE.Vector3(0, 1, 0), D = new THREE.Quaternion(); if (!w || !w.kann) return;
+    for (let i = 0; i < 8 && !this.weg && performance.now() - t0 < max; i++) {
+      let L = []; try { for (let k = 0; k < 4; k++) { c.quaternion.copy(q).premultiply(D.setFromAxisAngle(Y, k * Math.PI / 2)); c.updateMatrixWorld(); L = L.concat(w.probe(() => E.render())); } } finally { c.quaternion.copy(q); c.updateMatrixWorld(); }
+      E.behalten(); if (!L.length && i) break; await this.warte(L, t0 + max, bis, bis); await malen();
+    }
+    E.probeEnde();
   }
+  async warte(L, ende, ab, bis) { const g = Math.max(1, L.length); for (;;) { L = L.filter((p) => !p.isReady()); this.zeig(ab + (bis - ab) * (1 - L.length / g), L.length ? fmt(t("laShN"), { n: L.length }) : t("laShad")); if (!L.length || this.weg || performance.now() > ende) return; await new Promise((f) => setTimeout(f, 30)); } }
   /* kurzer Weg (v0.54): gleicher Ort, anderes Flugzeug. Die Welt steht schon, es fehlen nur die Shader und das erste Bild */
   async nah() {
-    const A = this.app, E = A.engine; this.phase = "grafik"; this.zeig(0.35, t("laShad")); await malen(); try { await this.shader(20000, 0.35, 0.85); } catch (e) { console.warn("Shader vorbereiten", e); }
+    const A = this.app, E = A.engine; this.phase = "grafik"; this.zeig(0.35, t("laShad")); await malen(); try { await this.shader(30000, 0.35, 0.85); } catch (e) { console.warn("Shader vorbereiten", e); }
     if (this.weg) return; E.render(); this.zeig(0.95); await malen(); for (let i = 0; i < 4 && !this.weg; i++) { if (A.mode && A.mode.update) A.mode.update(0.016); E.render(); await malen(); } this.zeig(1);
   }
   async grafik() {
     const E = this.app.engine, r = E.renderer, c = E.camera, S = E.style, P = S && S.post, q = c.quaternion.clone(); await malen();
     /* Shader auf allen Kernen gleichzeitig übersetzen */
-    try { await this.shader(6000); } catch (e) { console.warn("Shader vorbereiten", e); }
+    try { await this.shader(60000, 0.82, 0.9); } catch (e) { console.warn("Shader vorbereiten", e); }
     this.zeig(0.9); const Y = new THREE.Vector3(0, 1, 0), D = new THREE.Quaternion();
     for (let i = 3; i >= 0; i--) { if (this.weg) return; c.quaternion.copy(q).premultiply(D.setFromAxisAngle(Y, i * Math.PI / 2)); c.updateMatrixWorld(); E.render(); this.zeig(0.92 + (3 - i) * 0.025); await malen(); }
     /* Einlaufen: noch verdeckt ein paar Bilder normal rechnen. Kamera und Anzeigen setzen sich, frisch gebaute Kacheln werden gebündelt */
     const A = this.app; for (let i = 0; i < 30 && !this.weg; i++) { A.world.update(0.016); if (A.mode && A.mode.update) A.mode.update(0.016); if (i % 6 === 5) await new Promise((f) => setTimeout(f, 30)); }
     if (!this.weg) E.render(); this.zeig(1);
   }
-  zu() { this.weg = true; this.phase = "aus"; this.root.classList.add("ef-laweg"); setTimeout(() => this.root.remove(), 480); }
+  zu() { this.weg = true; if (this.app.engine.wache) this.app.engine.wache.an = true; this.phase = "aus"; this.root.classList.add("ef-laweg"); setTimeout(() => this.root.remove(), 480); }
 }
 
 /* o = { titel, text, bild, machen() → Promise oder nichts, max (ms), kuer (ms), nurWeit (m): steht die Kamera nach machen() fast am selben Ort, wird nur die Grafik vorbereitet } */

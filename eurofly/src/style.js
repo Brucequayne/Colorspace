@@ -220,14 +220,16 @@ export class StyleSystem {
     const flat = !!this.S.pre.flat, flatWechsel = flat !== this.flatAn; this.flatAn = flat;
     this.engine.scene.traverse((o) => {
       if (!o.material) return;
-      [].concat(o.material).forEach((m) => {
-        if (!istLicht(m)) return; schattenPatch(o, m); patchMat(m);
-        if (flatWechsel || (flat && !m.userData.stFlat)) {
-          if (m.userData.stFlat0 === undefined) m.userData.stFlat0 = !!m.flatShading;
-          const want = flat ? true : m.userData.stFlat0; if (m.flatShading !== want) { m.flatShading = want; m.needsUpdate = true; } m.userData.stFlat = flat;
-        }
-      });
+      if (Array.isArray(o.material)) o.material.forEach((m) => this.einer(o, m, flatWechsel)); else this.einer(o, o.material, flatWechsel);
     });
+  }
+  /* ein Material erweitern. v0.72: auch die Shaderwache ruft das auf, bevor ein neues Material zum ersten Mal übersetzt wird (vorher: erst ohne, eine Sekunde später noch einmal mit) */
+  einer(o, m, flatWechsel) {
+    if (!istLicht(m)) return; schattenPatch(o, m); patchMat(m); const flat = !!this.S.pre.flat;
+    if (flatWechsel || (flat && !m.userData.stFlat)) {
+      if (m.userData.stFlat0 === undefined) m.userData.stFlat0 = !!m.flatShading;
+      const want = flat ? true : m.userData.stFlat0; if (m.flatShading !== want) { m.flatShading = want; m.needsUpdate = true; } m.userData.stFlat = flat;
+    }
   }
   /* Vor dem Rendern: Pre-Werte setzen (Licht, Nebel, Himmel, Kamera). Gibt eine Funktion zurück, die alles zurücksetzt. */
   vorher() {

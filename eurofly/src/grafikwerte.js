@@ -62,7 +62,7 @@ export const GF_FELDER = [
   ["haus", "hausN", "Häuser: volles Modell bis", "Houses: full model up to", [100, 3000, 25], " m", 350, 650, 900],
   ["haus", "hausM", "Häuser: Modell mit Fenstern bis", "Houses: model with windows up to", [200, 8000, 50], " m", 800, 1100, 1800, "Dahinter steht das schlichte Fern-Modell.", "Behind that the plain distant model is used."],
   ["haus", "hausX", "Häuser: höchstens so viele volle Modelle", "Houses: at most this many full models", [50, 2500, 10], "", 220, 420, 650, "In dichten Städten wird der Umkreis dafür kleiner.", "In dense cities the radius shrinks to fit."],
-  ["haus", "bueroN", "Büros und Hochhäuser: Modell bis", "Offices and towers: model up to", [1000, 25000, 250], " m", 4000, 10000, 10000],
+  ["haus", "bueroV", "Büros und Hochhäuser: volles Modell bis", "Offices and towers: full model up to", [100, 3000, 25], " m", 250, 400, 600, "Dahinter steht eine schlichte Hülle mit fotografierter Fassade (rund 40 statt 7.000 Dreiecke). In dichten Städten der stärkste Hebel.", "Beyond that a plain shell with a photographed facade is used (about 40 instead of 7,000 triangles). The strongest lever in dense cities."],
   ["haus", "bueroW", "Büros und Hochhäuser sichtbar bis", "Offices and towers visible up to", [4000, 60000, 500], " m", 16000, 24000, 28000],
   ["haus", "objN", "Hallen und Objekte: Modell bis", "Hangars and objects: model up to", [500, 20000, 250], " m", 3000, 6000, 6000],
   ["haus", "objW", "Hallen und Objekte sichtbar bis", "Hangars and objects visible up to", [2000, 40000, 500], " m", 10000, 16000, 16000],

@@ -29,7 +29,7 @@ export function grafikAnwenden(app, P) {
   if (neu("sicht", "nebel")) E.setEnv({});
   if (W) {
     if (neu("baumQ", "grasQ")) W.veg.setQ(GQ.baumQ / 100, GQ.grasQ / 100); if (neu("baumD")) W.veg.setLod(GQ.baumD); if (neu("grasW", "grasN", "grasQ", "deckeW", "decke")) W.veg.culled = null;
-    if (neu("gFein", "gMittel", "gGrob") && W.terrain.tiles) W.terrain.lodNeu = true; if (neu("hausN", "hausM", "hausX", "bueroN", "bueroW") && app.modeName !== "editor") W.bauten.stufe();
+    if (neu("gFein", "gMittel", "gGrob") && W.terrain.tiles) W.terrain.lodNeu = true; if (neu("hausN", "hausM", "hausX", "bueroV", "bueroW") && app.modeName !== "editor") W.bauten.stufe();
   }
   const p = E.style && E.style.post; if (p && p.w3 && neu("wZeil", "wSchr", "wKlein", "wWachs", "wLicht", "wSch")) { p.w3.n = Math.min(p.w3.n, 2); p.w3.neuS = true; }
 }
