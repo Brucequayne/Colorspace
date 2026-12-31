@@ -824,3 +824,9 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - `stylepost.js`: Kanten-Effekte (Comic, Umrisse) lasen Rauschen der Tiefe als Flächenknicke. `vPos()` rechnet relativ zur Kamera und über 1 − Tiefe, `dRau()` schätzt den Fehler, `nSt()` nimmt dann weiter entfernte Proben, `nOk()` blendet die Normalen-Kanten aus, wo sie nichts mehr taugen.
 - `flight.js` `flugAbstand()`: Die vordere Bildgrenze richtet sich nach dem Abstand zum Quader um das Flugzeug statt zu einer Kugel und rückt dadurch früher vor.
 - `wolken.js`: `buN` = Beulen der Unterseite (große aus der Form, kleine aus `tFein`), sie verschieben die Unterkante und steuern das durchscheinende Licht (Regler `durch`, uLj.w). Helligkeit nach der Wolkendicke darüber: 1 / (1 + 0,09 · Tau).
+
+## v0.73.1 · Ein Schadensfall je Stunde, Horizont hinter Wolken
+
+- `karriere.js`: `f.vg` = Sekunden Spielzeit, bis die Versicherung dieses Flugzeugs wieder zahlt (`VERS_SPERRE` = 3600). Gesetzt in `unfall()`, sobald die Versicherung gezahlt hat, läuft in `versTick()`. Kündigen, Wechseln und das Ersatzflugzeug behalten den Wert.
+- `wolken.js` MARSCH: Regen und Lichtstrahlen hinter dem mittleren Wolkenabstand (`vW`) werden mit der Durchlässigkeit der Wolke (`TW`) abgeschwächt. Vorher lagen sie bis 45 km immer davor.
+- `flight.js` `reiseK()`: Anteil des Seitenwinds, der den Vorhaltewinkel erzeugt: 100 % unter 150 m oder langsam, 35 % ab 600 m und 1,2-fachem Abhebetempo. `hold.b`: Restquerneigung unter 6° geht nach dem Loslassen auf 0.

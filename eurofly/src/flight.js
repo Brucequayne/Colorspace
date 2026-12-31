@@ -208,7 +208,7 @@ export class Flight {
        und drehen es nicht in den Wind. Seitlich zählt dann nur die Bewegung über Grund (wie vor v0.28); Auftrieb und Widerstand rechnen weiter mit der Luft. */
     /* v0.37: Beim Abheben und Aufsetzen reicht ein Hauptrad am Boden, damit der Wind nicht schiebt; danach baut sich der Seitenwind in 3 s weich auf */
     const allOn = this.legs.some((S, i) => S.on && !this.P.legs[i].nose); this.bodenK = allOn ? 0 : Math.min(1, (this.bodenK == null ? 1 : this.bodenK) + dt / 3);
-    const vf = va.dot(f), vu = va.dot(u), vl = v.dot(l) - this.windS.dot(l) * this.bodenK;   /* windS = träger Wind (1,5 s): ein großes Flugzeug zuckt nicht bei jeder Bö zur Seite */
+    const vf = va.dot(f), vu = va.dot(u), vl = v.dot(l) - this.windS.dot(l) * this.bodenK * this.reiseK(Veq / vr);   /* windS = träger Wind (1,5 s): ein großes Flugzeug zuckt nicht bei jeder Bö zur Seite */
     const alpha = V > 2 ? Math.atan2(-vu, Math.max(0.5, vf)) / DEG : 0, beta = V > 2 ? Math.atan2(vl, Math.max(0.5, Math.abs(vf))) : 0;
     const st = d.stall - kF * 1.5;
     let c = (alpha + 2) / 10;
@@ -290,7 +290,8 @@ export class Flight {
     if (this.air && this.airT > 1 && Veq > vr * 0.6) {
       if (Math.abs(pIn) < 0.04) { if (this.hold == null || this.hold.g == null) this.hold = Object.assign(this.hold || {}, { g: gamma }); let qd = (this.hold.g - gamma) * 0.9 + G / Math.max(30, V) * (1 / Math.max(0.3, Math.cos(bank)) - 1) * 0.9; if (alpha > st - 3) qd = Math.min(qd, -(alpha - st + 3) * 0.05); tx = -clamp(qd, -d.pitch * DEG, d.pitch * DEG); }
       else if (this.hold) this.hold.g = null;
-      if (Math.abs(rIn) < 0.04) { if (this.hold == null || this.hold.b == null) this.hold = Object.assign(this.hold || {}, { b: clamp(bank, -33 * DEG, 33 * DEG) }); tz = clamp((this.hold.b - bank) * 1.4, -d.roll * DEG, d.roll * DEG); }
+      if (Math.abs(rIn) < 0.04) { if (this.hold == null || this.hold.b == null) this.hold = Object.assign(this.hold || {}, { b: Math.abs(bank) < 6 * DEG ? 0 : clamp(bank, -33 * DEG, 33 * DEG) });   /* v0.73.1: Ein kleiner Rest unter 6° geht auf 0, vorher flog man damit ewig leicht schief */
+        tz = clamp((this.hold.b - bank) * 1.4, -d.roll * DEG, d.roll * DEG); }
       else if (this.hold) this.hold.b = null;
     } else this.hold = null;
     if (tx == null) tx = -pIn * d.pitch * DEG; if (tz == null) tz = rIn * d.roll * DEG;
@@ -315,6 +316,8 @@ export class Flight {
     }
     const ang = w.length() * dt; if (ang > 1e-9) { const dq = (T.dq || (T.dq = new THREE.Quaternion())).setFromAxisAngle((T.ax || (T.ax = v3())).copy(w).normalize(), ang); q.multiply(dq).normalize(); }
   }
+  /* v0.73.1: Anteil des Seitenwinds, der das Flugzeug schräg zum Kurs stellt. Start, Anflug und Landung (unter 150 m oder langsam): voll. Im Reiseflug (über 600 m, ab 1,2-fachem Abhebetempo) nur 35 % */
+  reiseK(k) { const s = (a, b, x) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); }; return 1 - 0.65 * s(150, 600, this.hoehe || 0) * s(1.0, 1.2, k); }
   /* v0.35: kein Standbild mehr – das Flugzeug bleibt in der Physik (rutscht, überschlägt sich, bricht weiter), Steuerung und Triebwerke sind aus.
      Wenn alles steht, zeigt zerstoerung.js den Unfallbericht. */
   absturz(why) { if (this.crashed) return; this.crashed = true; this.thr = 0; if (this.ap) this.ap.on = false; this.hebel(); }

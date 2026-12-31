@@ -132,9 +132,12 @@ export function versKosten(f, vs) { return versPreis(f, vs) - (versichert(f) && 
 export function versichern(f, vs) { const e = versKosten(f, vs); if (!VERS[vs] || S.geld < e) return false; f.vr = 3600; f.vs = vs; f.va = 1; buchen("vers", -e, typ(f.typ).name + " · 1 h"); sichern(); return true; }
 export function versSchalten(f, an) { f.va = an ? 1 : 0; sichern(); }
 /* s Sekunden gespielt. Gibt "aus" zurück, wenn der Schutz gerade endet */
-export function versTick(f, s) { if (!f || f.miete || !versichert(f)) return null; f.vr -= s; if (f.vr > 0) return null; const e = versPreis(f, f.vs); if (f.va && S.geld >= e) { f.vr += 3600; buchen("vers", -e, typ(f.typ).name + " · 1 h"); return null; } f.vr = 0; f.va = 0; sichern(); return "aus"; }
+export function versTick(f, s) { if (f && f.vg > 0) f.vg = Math.max(0, f.vg - s); if (!f || f.miete || !versichert(f)) return null; f.vr -= s; if (f.vr > 0) return null; const e = versPreis(f, f.vs); if (f.va && S.geld >= e) { f.vr += 3600; buchen("vers", -e, typ(f.typ).name + " · 1 h"); return null; } f.vr = 0; f.va = 0; sichern(); return "aus"; }
+/* v0.73.1: Nur ein Schadensfall je Spielstunde, in jeder Stufe. f.vg = Sekunden Spielzeit, bis die Versicherung wieder zahlt (läuft in versTick, auch ohne Schutz; Kündigen, Wechseln oder ein Ersatzflugzeug ändern nichts daran) */
+export const VERS_SPERRE = 3600;
+export const versGesperrt = (f) => (f && f.vg > 0 ? f.vg : 0);
 /* greift die Versicherung bei diesem Unfall? */
-const deckung = (f, tech) => { const V = f && !f.miete && versichert(f) ? VERS[versStufe(f)] : null; return V && (!V.tech || tech) ? V : null; };
+const deckung = (f, tech) => { const V = f && !f.miete && versichert(f) && !versGesperrt(f) ? VERS[versStufe(f)] : null; return V && (!V.tech || tech) ? V : null; };
 export const totFrei = (f, tech) => { const V = deckung(f, tech); return !!(V && V.tot); };
 
 // ---------- Kerosinpreis ----------
@@ -296,14 +299,15 @@ export function unfallCo(u) {
 /* mit = Name des Co-Piloten (v0.53): Kosten für Tote werden geteilt */
 export function unfall(world, s, total, teil, wo, mit, tech) {
   const f = aktiv(), m = S.auftrag, pax = !!(m && m.art === "pax" && m.st >= 2), R = { t: jetzt(), wo: wo || "", flz: f ? typ(f.typ).name : "", total: total, n: s.n, tot: s.tot, schw: s.schw, leicht: s.leicht, pos: [], rep: S.rep, pax: pax, mit: mit || "" }, P = (k, e) => { e = Math.round(e); if (e) R.pos.push([k, e]); };
-  const V = deckung(f, tech), hb = mit ? 0.5 : 1; R.tech = !!tech; if (f && !f.miete && versichert(f)) R.vs = versStufe(f); R.greift = !!V; R.tf = !!(V && V.tot);
+  const V = deckung(f, tech), hb = mit ? 0.5 : 1; R.tech = !!tech; if (f && !f.miete && versichert(f)) { R.vs = versStufe(f); if (versGesperrt(f)) R.sperr = f.vg; } R.greift = !!V; R.tf = !!(V && V.tot);
   if (!R.tf) P("tot", -s.tot * ECO.tot * hb); if (f && !f.miete && !(V && V.verl)) { P("schw", -s.schw * ECO.schw); P("leicht", -s.leicht * ECO.leicht); }
   if (f) {
     if (f.miete) P("kaution", -ECO.kaution); else { const st = f.kauf * clamp(0.02 + teil * 0.3, 0.02, 0.35); R.vers = !!V; if (V) { R.sb = V.sb * 100; P("sb", -(total ? f.kauf * V.sb : Math.min(st, f.kauf * V.sb))); } else if (!total) P("struktur", -st); }
   }
+  if (V) f.vg = VERS_SPERRE;   /* dieser Fall ist bezahlt */
   if (m && m.st >= 2) P("ladung", -m.geld * 0.25);
   gebAbrechnen(m, world); R.sum = R.pos.reduce((a, q) => a + q[1], 0); R.pos.forEach((q) => { S.sum.schaden = (S.sum.schaden || 0) + q[1]; }); S.geld += R.sum; if (R.sum) S.fin.push({ t: R.t, k: "schaden", e: R.sum, n: R.flz, s: S.geld });
   S.rep = clamp(S.rep - (total || s.tot ? ECO.repTot : ECO.repUnf), 0, 100); R.rep2 = S.rep; S.stat.abst++; S.serie = 0;   /* v0.49.91: die Zählung für größere Mietflugzeuge beginnt neu */
-  if (f) { if (f.miete) { S.flz = S.flz.filter((q) => q !== f); S.akt = null; const n = S.flz.find((q) => amHub(q)); if (n) stellen(n); } else if (total) { if (R.vers) { const n = neuesFlugzeug(f.typ, f.art); n.id = f.id; n.vr = f.vr; n.va = f.va; n.vs = f.vs; if (f.liv) n.liv = f.liv; S.flz[S.flz.indexOf(f)] = n; stellen(n); R.neu = true; } else { S.flz = S.flz.filter((q) => q !== f); S.akt = null; const n = S.flz.find((q) => amHub(q)); if (n) stellen(n); } } else { const z = f.z; z.fed = Math.max(z.fed, 5); z.reif = Math.max(z.reif, 5); delete f.lage; stellen(f); } }
+  if (f) { if (f.miete) { S.flz = S.flz.filter((q) => q !== f); S.akt = null; const n = S.flz.find((q) => amHub(q)); if (n) stellen(n); } else if (total) { if (R.vers) { const n = neuesFlugzeug(f.typ, f.art); n.id = f.id; n.vr = f.vr; n.va = f.va; n.vs = f.vs; n.vg = f.vg; if (f.liv) n.liv = f.liv; S.flz[S.flz.indexOf(f)] = n; stellen(n); R.neu = true; } else { S.flz = S.flz.filter((q) => q !== f); S.akt = null; const n = S.flz.find((q) => amHub(q)); if (n) stellen(n); } } else { const z = f.z; z.fed = Math.max(z.fed, 5); z.reif = Math.max(z.reif, 5); delete f.lage; stellen(f); } }
   if (f) delete f.ab; S.auftrag = null; S.schaden = R; sichern(); return R;
 }

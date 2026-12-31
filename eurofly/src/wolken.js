@@ -221,7 +221,7 @@ void main() {
       } else { leer++; tv = t; t += max(st, ds * 0.35); if (leer > 3) in_ = false; }
     }
   }
-  float vor = tW > 0.0 ? tS / tW : 1e6;
+  float vor = tW > 0.0 ? tS / tW : 1e6, vW = vor, TW = Tr; vec3 cW = col;   /* v0.73.1: Abstand, Durchlässigkeit und Farbe der Wolken allein, für den Regen dahinter */
   /* hinter der Sichtweite: eine gedachte Wolkendecke, damit am Horizont kein heller Streifen bleibt */
   if (dS > 5e5 && Tr > 0.02) { float te = v.y * (yB + 0.3 * uFo.y - uCam.y) > 0.0 ? (yB + 0.3 * uFo.y - uCam.y) / v.y : 1e7, a = smoothstep(uMa.w * 0.55, uMa.w * 1.2, te) * uFern * (uCam.y < yT ? 1.0 : 0.0); col += Tr * a * mix(uHor, uAo * 0.9 + uSo * 0.3, 0.55); Tr *= 1.0 - a; }
   /* Schleierwolken: eine dünne, hohe Schicht */
@@ -237,14 +237,14 @@ void main() {
   if (uMb.y + uMb.z > 0.001 && uRs > 0.5) {
     float yo = uFo.x + uFo.y * 0.12, r0 = 0.0, r1 = min(ce, 45000.0); if (uCam.y > yo) { if (v.y >= -0.0001) r1 = -1.0; else r0 = (yo - uCam.y) / v.y; } else if (v.y > 0.0001) r1 = min(r1, (yo - uCam.y) / v.y);
     if (r1 > r0) {
-      vec3 cR = vec3(0.0); float TR = 1.0, seg = r1 - r0, vph = mix(0.25, hg(mu, 0.72), 0.75), add = 0.0;
+      vec3 cR = vec3(0.0); float TR = 1.0, TV = 1.0, seg = r1 - r0, vph = mix(0.25, hg(mu, 0.72), 0.75), add = 0.0;
       for (int i = 0; i < 24; i++) {
-        if (float(i) >= uRs) break; float u = (float(i) + jit) / uRs, tt = r0 + seg * u * u, st = seg * 2.0 * u / uRs; vec3 p = uCam + v * tt; vec4 w = wetter(p.xz); vec2 sp = p.xz - uLs.xz / uLs.y * p.y; float vis = textureLod(tSch, (sp - uSM.xy) / uSM.z + 0.5, 0.0).r;
-        if (w.b > 0.004 && uMb.y > 0.001) { vec4 s = textureLod(tForm, vec3(p.x * 0.00021, p.y * 0.000028, p.z * 0.00021) + vec3(0.0, uDr.w, 0.0), 0.0); float dn = w.b * uMb.y * (1.0 - smoothstep(16000.0, 40000.0, tt)) * smoothstep(0.25, 0.75, s.a + s.r * 0.25) * smoothstep(yo, yo - 500.0, p.y) * 0.00055, T = exp(-dn * st); vec3 L = mix(uRf * (uAo + uAu) * 0.62 + uSo * vis * 0.12 * (0.6 + hg(mu, 0.6) * 0.4), uHor, 1.0 - exp(-tt / uMb.x)); cR += TR * (1.0 - T) * L; TR *= T; }
-        add += TR * vis * st * exp(-p.y / 1400.0) * exp(-tt / 26000.0);
+        if (float(i) >= uRs) break; float u = (float(i) + jit) / uRs, tt = r0 + seg * u * u, st = seg * 2.0 * u / uRs; vec3 p = uCam + v * tt; vec4 w = wetter(p.xz); vec2 sp = p.xz - uLs.xz / uLs.y * p.y; float vis = textureLod(tSch, (sp - uSM.xy) / uSM.z + 0.5, 0.0).r, hin = uCam.y <= yo ? smoothstep(vW * 0.85, vW * 1.1, tt) : 0.0, sb = mix(1.0, TW, hin);   /* v0.73.1: Was hinter der Wolke liegt, verdeckt sie auch. Vorher lag der Regen bis 45 km immer davor, und am Horizont schien ein heller Streifen durch */
+        if (w.b > 0.004 && uMb.y > 0.001) { vec4 s = textureLod(tForm, vec3(p.x * 0.00021, p.y * 0.000028, p.z * 0.00021) + vec3(0.0, uDr.w, 0.0), 0.0); float dn = w.b * uMb.y * (1.0 - smoothstep(16000.0, 40000.0, tt)) * smoothstep(0.25, 0.75, s.a + s.r * 0.25) * smoothstep(yo, yo - 500.0, p.y) * 0.00055, T = exp(-dn * st); vec3 L = mix(uRf * (uAo + uAu) * 0.62 + uSo * vis * 0.12 * (0.6 + hg(mu, 0.6) * 0.4), uHor, 1.0 - exp(-tt / uMb.x)); cR += TR * (1.0 - T) * L * sb; TR *= T; TV *= mix(T, 1.0, hin); }
+        add += sb * TR * vis * st * exp(-p.y / 1400.0) * exp(-tt / 26000.0);
       }
       cR += uSo * add * vph * uMb.z * 0.0000085;
-      if (uCam.y <= yo) { col = cR + col * TR; } else { col += Tr * cR; } if (tW <= 0.0 && TR < 0.98) vor = min(vor, r0 + seg * 0.3); Tr *= TR;
+      if (uCam.y <= yo) { col = cR + cW * TV + (col - cW) * TR; } else { col += Tr * cR; } if (tW <= 0.0 && TR < 0.98) vor = min(vor, r0 + seg * 0.3); Tr *= TR;
     }
   }
   gl_FragColor = vec4(max(col, 0.0), 1.0 - Tr); aus2 = vec4(min(vor, 90000.0) * 0.01, 0.0, 0.0, 1.0);
