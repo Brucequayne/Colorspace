@@ -788,3 +788,14 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **Pinseln**: `gelaendeRect()` merkt Blöcke nur vor (`eil`), `pump()` baut sie. Flughafen-Flächen folgen alle 0,3 s (`pfNach`).
 - **`world.js` `carveVor()`**: 256-m-Felder mit Straßen, Kreuzungen und Gebäuden; nur dort wird die Einbettung gerechnet.
 - Einzelnes Gelände heißt im Stand jetzt `i: -99` (−1 ist seit v0.67 eine echte Kachel).
+
+## v0.70 · Volumetrische Wolken, Wolken-Editor, Regen, MAINMAP 0.4
+
+- **`wolken.js`** (neu): `Wolken3D.zeichne()` läuft vor der Farbe in `stylepost.js`. Durchgänge: Wetterkarte (512², 164 km), Schattenkarte (84 km, jedes 3. Bild), Werte an der Kamera (`info`: Nebel, Sonne, Regen), Marsch in kleinerer Auflösung (`STUFEN`: höchstens 540 oder 760 Zeilen), Sammeln über mehrere Bilder.
+- **Regler**: `FELDER` in `wolken.js` ist die einzige Liste (Name, Grenzen, Standard). `WK_STD` = Standard. Neue Werte von Noah dort eintragen und `WK_VER` erhöhen, dann gelten sie einmal für alle neu.
+- **Wetter → Wolken**: `menge`, `dichte`, `dicke`, `struktur` aus dem Wetter-Fenster kommen als `roh` durch (`wetter.js` `wolkenWerte`). Die Regler geben den Look vor, das Wetter verändert ihn. Gebiete wie bisher aus `gebiet.js`, Zug nach gemeinsamer Uhr (`EPOCHE`), damit im Multiplayer alle dieselben Wolken sehen.
+- **Einsetzen**: `VOLUMEN` in `stylepost.js`. Alles näher als 400 m (Flugzeug) wird beim Marsch übersprungen und bekommt nur den Nebel an der Kamera, daher saubere Kanten. `WMIX` setzt die Wolken nach den Pinsel-Effekten noch einmal klar ein.
+- **Schatten im Licht**: `WK_DECL`/`WK_LICHT` in `patchMat` (`style.js`) nehmen das direkte Sonnenlicht weg, `uSchF` färbt.
+- **`regen.js`** (neu): Tropfen und Ton. **`wolkenui.js`** (neu): `WolkenEditor` (Fenster) und `WolkenModus` (Hauptmenü).
+- **Grafik**: `settings.wolken` low, mid, high. Startwert nach Grafikkarte (`wolkenStart` in `grafik.js`). Map-Editor und Flugzeug-Ersteller nutzen immer das einfache System (`wkAus`).
+- **Map**: `MainMap.txt.gz`, `MainMap_2.txt.gz`, `MainMap_3.txt.gz` (zusammen eine Datei, geteilt wegen 25 MB). Versionen der Map zählen jetzt als Kommazahl (0.4 ist neuer als 0.33).

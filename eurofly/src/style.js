@@ -14,7 +14,8 @@
 import { schattenPatch } from "ef/flugschatten.js";
 import * as THREE from "three";
 import { STD_STYLE, STD_STYLE_VER } from "ef/stilstd.js";
-import { store, clamp } from "ef/core.js";
+import { store, clamp, KEYS } from "ef/core.js";
+import { Wolken3D, WK_VER, WK_U, WK_DECL, WK_LICHT, norm as wkNorm } from "ef/wolken.js";   /* volumetrische Wolken (v0.70) */
 import { StylePost } from "ef/stylepost.js";
 
 export const ART_IDS = ["pixel", "poster", "dither", "palette", "oil", "paint", "water", "comic", "outline", "hatch", "charcoal", "woodcut", "halftone", "point", "ascii", "mosaic", "paper", "neon", "blueprint"];
@@ -181,14 +182,15 @@ function patchMat(m) {
   const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey;
   m.onBeforeCompile = function (sh, r) {
     if (prev) prev.call(this, sh, r);
-    Object.keys(SU).forEach((k) => { sh.uniforms[k] = SU[k]; });
-    sh.fragmentShader = DECL_F + sh.fragmentShader
+    Object.keys(SU).forEach((k) => { sh.uniforms[k] = SU[k]; }); Object.assign(sh.uniforms, WK_U);
+    sh.fragmentShader = DECL_F + WK_DECL + sh.fragmentShader
+      .replace("#include <lights_fragment_begin>", WK_LICHT)
       .replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), diffuseColor.rgb, uStSat);")
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor * (1.0 - uStGloss * 0.8), 0.03, 1.0);")
       .replace("#include <opaque_fragment>", TOON);
     sh.vertexShader = DECL_V + sh.vertexShader.replace("#include <project_vertex>", WOB);
   };
-  m.customProgramCacheKey = function () { return (prevKey ? prevKey.call(this) : "") + "|st1"; };
+  m.customProgramCacheKey = function () { return (prevKey ? prevKey.call(this) : "") + "|st2"; };
   m.needsUpdate = true;
 }
 const lin = (hex, out) => (out || new THREE.Color()).set(hex);
@@ -200,7 +202,14 @@ export class StyleSystem {
     this.S = styleNorm(store.get(STYLE_KEY, null)); this.imSpiel = !!store.get(STYLE_KEY + "-on", false); this.ctx = {};
     if (store.get(STYLE_KEY + "-std", null) !== STD_STYLE_VER) { this.S = styleNorm(STD_STYLE); this.imSpiel = true; this.speichern(); store.set(STYLE_KEY + "-on", true); store.set(STYLE_KEY + "-std", STD_STYLE_VER); }   /* v0.27: Standard-Look einmal pro Version laden und einschalten */
     this.tmp = { c: new THREE.Color(), c2: new THREE.Color() };
+    /* v0.70: Einstellungen der volumetrischen Wolken. Eigene Werte aus dem Wolken-Editor bleiben, bis eine Version mit neuem Standard kommt (WK_VER) */
+    const wk = store.get(KEYS.wolken, null); this.wkP = wk && wk.ver === WK_VER ? wkNorm(wk.P) : wkNorm(null); this.wkStufe = "low";
   }
+  wkVorab(r) { if (!this.volumen) return []; if (!this.post) this.post = new StylePost(); const p = this.post; if (!p.w3) p.w3 = new Wolken3D(); return p.w3.vorab(r); }
+  wkSpeichern() { store.set(KEYS.wolken, { ver: WK_VER, P: this.wkP }); }
+  get volumen() { return !this.wkAus && this.wkStufe !== "low"; }   /* wkAus: Map-Editor und Flugzeug-Ersteller behalten die einfachen Wolken, freie Sicht und volle Leistung */
+  /* Werte an der Kamera (Sonne 0…1, Regen, Nebel) oder null, wenn das alte System läuft */
+  get wkInfo() { const p = this.post; return this.volumen && p && p.w3 && p.VU.uVol.value > 0.5 ? p.w3.info : null; }
   aktiv() { return this.vorschau || this.imSpiel || !!this.wetter; }
   speichern() { store.set(STYLE_KEY, this.S); }
   setImSpiel(on) { this.imSpiel = !!on; store.set(STYLE_KEY + "-on", this.imSpiel); }
@@ -268,6 +277,7 @@ export class StyleSystem {
       const e2 = new THREE.Euler(n(1) * a, n(5) * a, C.dutch * Math.PI / 180 + n(9) * a * 0.6, "YXZ");
       cam.quaternion.multiply(new THREE.Quaternion().setFromEuler(e2));
     }
+    { const w = this.volumen && this.post && this.post.w3 && this.post.VU.uVol.value > 0.5 ? this.post.w3 : null; WK_U.uWkP.value.set(w ? w.sst : 0, w ? w.basis : 0, w ? w.dicke : 1, 0); undo.push(() => { WK_U.uWkP.value.x = 0; }); }   /* v0.70 */
     cam.updateMatrixWorld();
     undo.push(() => { cam.quaternion.copy(q0); if (cam.fov !== fov0) { cam.fov = fov0; cam.updateProjectionMatrix(); } cam.updateMatrixWorld(); });
     return () => { for (let i = undo.length - 1; i >= 0; i--) undo[i](); };
@@ -275,12 +285,16 @@ export class StyleSystem {
   /* v0.37: Wetter im Flug (wetter.js) überschreibt nur beim Zeichnen die Wolken des Looks. Ist der Look aus, wird nur das Wetter auf neutralem Look gezeichnet */
   render() {
     const W = this.wetterAus ? null : this.wetter, S0 = this.S; if (!W) { this.zeichne(); return; }
-    const B = this.vorschau || this.imSpiel ? S0 : this.neutral || (this.neutral = styleNeu()), P = Object.assign({}, B.pre, W); P.sunI = B.pre.sunI * (W.sunK || 1); P.ambI = B.pre.ambI * (W.ambK || 1);
+    const B = this.vorschau || this.imSpiel ? S0 : this.neutral || (this.neutral = styleNeu()), P = Object.assign({}, B.pre, W); if (this.volumen) { const q = W.roh || {}; P.ambI = B.pre.ambI * (1 - 0.25 * (q.vl || 0)) * (1 - 0.12 * (q.dg || 0)); } else { P.sunI = B.pre.sunI * (W.sunK || 1); P.ambI = B.pre.ambI * (W.ambK || 1); }   /* mit Volumen-Wolken macht der echte Wolkenschatten das Sonnenlicht dunkler */
     this.S = Object.assign({}, B, { pre: P }); try { this.zeichne(); } finally { this.S = S0; }
   }
   zeichne() {
     const e = this.engine, back = this.vorher();
     if (!this.post) this.post = new StylePost();
+    if (this.volumen) {
+      const P = this.S.pre, roh = P.roh || { menge: P.c1On ? P.c1Cov : 0, dichte: P.c1Dens, dicke: clamp((P.c1T - 140) / 18, 0, 100), struktur: P.c1Struct, samen: P.c1Seed };   /* „Wolken vom Look“ */
+      const L = this.wkL || (this.wkL = { sonne: new THREE.Color(), hor: new THREE.Color(), zen: new THREE.Color() }); L.sonne.copy(e.sun.color); L.hor.copy(e.scene.fog ? e.scene.fog.color : e.skyHor); L.zen.copy(e.skyZen); L.sunDir = e.sunDir; L.tagK = e.tagK == null ? 1 : e.tagK; L.uhr = this.wkUhr || null; /* fester Startpunkt der Wolken im Wolken-Editor */ L.wasser = this.wasser ? this.wasser() : 0; this.post.vol3 = { P: this.wkP, stufe: this.wkStufe, licht: L, roh: roh };
+    } else this.post.vol3 = null;
     this.post.sunDir = e.sunDir; this.post.tagK = e.tagK == null ? 1 : e.tagK;
     try { this.post.render(e.renderer, e.scene, e.camera, this.S, this.ctx, (performance.now() - this.t0) / 1000); }
     finally { back(); }

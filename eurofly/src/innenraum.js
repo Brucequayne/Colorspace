@@ -248,7 +248,7 @@ export class Innenraum {
   sonne(dt, cam) {
     const F = this.F, e = F.eng, o = this.so || (this.so = { frei: 1, wo: 1, f: [0, 0, 0], h: [1, 1, 1], t: 0 }), W = e.style && e.style.wetter, y = cam.position.y; o.stufe = schattenStufe(e.q.shadows); o.raum = clamp(e.innenK == null ? 1 : e.innenK, 0.2, 1);
     if ((o.t -= dt) <= 0) { o.t = 0.25; o.zu = e.occluder ? !!e.occluder(cam.position, e.sunDir) : false; } o.frei = lerp(o.frei, o.zu ? 0 : 1, 1 - Math.exp(-dt * 5));
-    let k = 1; if (W && W.c1On !== false && W.c1Cov != null) { const m = clamp((W.c1Cov - 5) / 93, 0, 1), voll = clamp((m - 0.3) / 0.6, 0, 1), dach = 1 - 0.94 * voll * voll * (3 - 2 * voll) * (0.55 + 0.45 * clamp(W.c1Dens / 80, 0, 1)); k = lerp(dach, 1, clamp((y - W.c1H - W.c1T * 0.5) / Math.max(120, W.c1T * 0.5), 0, 1)); } o.wo = lerp(o.wo, k, 1 - Math.exp(-dt * 1.5));
+    let k = 1; if (W && W.c1On !== false && W.c1Cov != null) { const m = clamp((W.c1Cov - 5) / 93, 0, 1), voll = clamp((m - 0.3) / 0.6, 0, 1), dach = 1 - 0.94 * voll * voll * (3 - 2 * voll) * (0.55 + 0.45 * clamp(W.c1Dens / 80, 0, 1)); k = lerp(dach, 1, clamp((y - W.c1H - W.c1T * 0.5) / Math.max(120, W.c1T * 0.5), 0, 1)); } { const wi = e.style && e.style.wkInfo; if (wi) k = 0.06 + 0.94 * wi.sonne; }   /* v0.70: echter Wolkenschatten an der Kamera */ o.wo = lerp(o.wo, k, 1 - Math.exp(-dt * 1.5));
     const i = e.sun.intensity / 2.9 * (e.night ? 0.35 : 1.45) * o.wo * o.frei * clamp((o.raum - 0.85) / 0.13, 0, 1), c = e.sun.color, h = e.hemi.color, g = Math.max(0.2, h.r * 0.3 + h.g * 0.55 + h.b * 0.15); o.f = [c.r * i, c.g * i, c.b * i]; o.h = [h.r / g, h.g / g, h.b / g].map((v) => 0.35 + 0.65 * v); return o;
   }
 

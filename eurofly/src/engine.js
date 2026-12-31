@@ -132,7 +132,8 @@ export class Engine {
     let want = 0;
     if (front && !this.night && this.sunDisc.visible && Math.abs(v.x) < 1.15 && Math.abs(v.y) < 1.15) {
       const now = performance.now(); if (now - this.occT > 120) { this.occT = now; this.occ = this.occluder ? !!this.occluder(c.position, this.sunDir) : false; }
-      if (!this.occ) want = Math.max(0, 1 - Math.max(Math.abs(v.x), Math.abs(v.y)) / 1.15) * clamp(this.sunDir.y * 6, 0, 1);
+      const wi = this.style && this.style.wkInfo, ws = wi ? clamp(wi.sonne * 1.3 - 0.15, 0, 1) : 1;   /* v0.70: hinter Wolken kein Linsenreflex */
+      if (!this.occ) want = ws * Math.max(0, 1 - Math.max(Math.abs(v.x), Math.abs(v.y)) / 1.15) * clamp(this.sunDir.y * 6, 0, 1);
     }
     this.flareVis = lerp(this.flareVis, want, want > this.flareVis ? 0.18 : 0.4);
     if (this.flareVis < 0.01) return false;
@@ -229,9 +230,10 @@ export class Engine {
      mieten) wurden darum dieselben 25 bis 80 Programme neu übersetzt, unter Windows ein Standbild von vielen Sekunden. Jetzt zählt jedes Programm einmal mehr als benutzt */
   behalten() { const L = this.renderer.info.programs; if (!L || L.length === this.prN) return; this.prN = L.length; if (L.length < 900) L.forEach((p) => { if (!p._fest) { p._fest = true; p.usedTimes++; } }); }
   /* alle Shader der Szene vorab übersetzen (läuft im Hintergrund), mit demselben Ziel wie beim Zeichnen: sonst entstehen andere Varianten. Gibt die Materialien zurück */
-  shader() { const r = this.renderer, S = this.style, P = S && S.post, alt = r.getRenderTarget(); if (S && S.aktiv && S.aktiv()) S.scan(true); if (S && S.aktiv && S.aktiv() && P && P.sRT) r.setRenderTarget(P.sRT); try { const L = Array.from(r.compile(this.scene, this.camera)); if (this.innen) this.innen.vorab(r, this.scene, this.camera); return L; } finally { r.setRenderTarget(alt); this.behalten(); } }
+  shader() { const r = this.renderer, S = this.style, P = S && S.post, alt = r.getRenderTarget(); if (S && S.aktiv && S.aktiv()) S.scan(true); if (S && S.aktiv && S.aktiv() && P && P.sRT) r.setRenderTarget(P.sRT); try { const L = Array.from(r.compile(this.scene, this.camera)); if (S && S.wkVorab) L.push(...S.wkVorab(r)); if (this.innen) this.innen.vorab(r, this.scene, this.camera); return L; } finally { r.setRenderTarget(alt); this.behalten(); } }
   renderBild() {
-    if (this.innen) this.innen.vor(); this.bild(); this.behalten(); if (this.marker) { const S = this.style; this.marker.zeichnen(this.renderer, this.camera, S && S.aktiv() ? S.post && S.post.sRT && S.post.sRT.depthTexture : this.look || this.dof ? this.dofRT && this.dofRT.depthTexture : null); }   /* v0.39.4: Anflug-Marken über dem fertigen Bild */
+    if (this.innen) this.innen.vor(); this.bild(); this.behalten(); if (this.regen) { const S = this.style; this.regen.zeichnen(this.renderer, this.camera, S && S.aktiv() && S.post && S.post.sRT ? S.post.sRT.depthTexture : null); }   /* v0.70: Regentropfen */
+    if (this.marker) { const S = this.style; this.marker.zeichnen(this.renderer, this.camera, S && S.aktiv() ? S.post && S.post.sRT && S.post.sRT.depthTexture : this.look || this.dof ? this.dofRT && this.dofRT.depthTexture : null); }   /* v0.39.4: Anflug-Marken über dem fertigen Bild */
     if (this.innen) this.innen.zeichnen(this.renderer, this.camera);   /* v0.64: Innenraum des Flugzeugs; wo dort ein Fenster ist, bleibt das Bild der Welt stehen */
   }
   bild() {

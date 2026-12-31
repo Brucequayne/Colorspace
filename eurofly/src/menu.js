@@ -12,7 +12,7 @@ import * as SP from "ef/spielstand.js";   /* Spielstand als Datei (v0.60) */
 
 addTexts({
   mSub: L2("Pre-Alpha · Flugzeug-Ersteller und Testflug", "Pre-alpha · aircraft creator and test flight"),
-  mFly: L2("Freier Flug", "Free flight"), mPlanes: L2("Flugzeug-Ersteller", "Aircraft creator"), mEditor: L2("Map-Editor", "Map editor"), mSet: L2("Einstellungen", "Settings"),
+  mFly: L2("Freier Flug", "Free flight"), mPlanes: L2("Flugzeug-Ersteller", "Aircraft creator"), mEditor: L2("Map-Editor", "Map editor"), mWolken: L2("Wolken-Editor", "Cloud editor"), mSet: L2("Einstellungen", "Settings"),
   mKarr: L2("Karriere starten", "Start career"), mKarrW: L2("Karriere fortsetzen", "Continue career"), mKarrN: L2("Neu", "New"), mKarrF: L2("Eine neue Karriere löscht die bisherige ({n}). Weiter?", "A new career deletes the current one ({n}). Continue?"),
   mBack: L2("Zurück zu Color Space", "Back to Color Space"), mFoot: L2("Euro Flight Simulator v{v} · Hauptkarte", "Euro Flight Simulator v{v} · main map"),
   mNeuK: L2("Neue Hauptkarte laden ({n})", "Load new main map ({n})"), mNeuH: L2("Es gibt einen neueren Stand der Hauptkarte. Laden ersetzt die Map, die in diesem Browser gespeichert ist.", "There is a newer version of the main map. Loading replaces the map saved in this browser."), mNeuF: L2("Gespeicherte Map in diesem Browser durch {n} ersetzen? Eigene Änderungen gehen verloren (vorher im Map-Editor exportieren).", "Replace the map saved in this browser with {n}? Your own changes will be lost (export them in the map editor first)."), mNeuL: L2("Hauptkarte wird geladen …", "Loading main map …")
@@ -30,6 +30,7 @@ export class Menu {
       '<button class="ef-mb" data-m="flight">' + t("mFly") + "</button>" +
       '<button class="ef-mb" data-m="planes">' + t("mPlanes") + "</button>" +
       '<button class="ef-mb" data-m="editor">' + t("mEditor") + "</button>" +
+      '<button class="ef-mb" data-m="wolken">' + t("mWolken") + "</button>" +
       (neueHauptkarte(app.world) ? '<div class="ef-mneu"><button class="ef-mb" data-m="neuekarte">🗺 ' + esc(t("mNeuK").replace("{n}", STD_NAME)) + '</button><p class="ef-dim">' + t("mNeuH") + "</p></div>" : "") +
       '<details class="ef-set"><summary>' + t("mSet") + "</summary>" +
       grafikHtml(s) + "</details>" +
@@ -55,7 +56,7 @@ export class Menu {
     else if (m === "ssex") SP.exportieren(this.app); else if (m === "ssim") SP.laden(this.app, this.app.ui, () => this.app.go("menu"));
     else if (m === "karrneu") this.app.go("gruenden");
     else if (m === "karr") { const k = K.karriere(); if (!k || !K.halleAn(this.app.world, k.hub)) this.app.go("gruenden"); else { b.disabled = true; karriereLaden(this.app, {}); } }
-    else if (m === "planes") this.app.go("planes"); else if (m === "editor") this.app.go("editor");
+    else if (m === "planes") this.app.go("planes"); else if (m === "editor") this.app.go("editor"); else if (m === "wolken") this.app.go("wolken");
   }
   key() { return false; }
   /* sehenswerte Stelle suchen: viel Land und Berge im Umkreis, dazu etwas Wasser. Grobes Raster (1 km) über die ganze Map, dauert wenige Millisekunden und passt auch für eigene Maps */

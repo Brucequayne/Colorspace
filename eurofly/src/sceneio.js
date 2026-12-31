@@ -71,8 +71,8 @@ export function istGespeichert(world, o) { if (!o || !o.teile) return; world.veg
 // Kennung wird beim nächsten Start einmal durch die neue Standardkarte ersetzt; wer im Editor weiterbaut, behält seine Änderungen.
 // STD_NAME (v0.39): Stand der Hauptkarte. Wer die Hauptkarte nie bearbeitet hat, bekommt einen neuen Stand automatisch; sonst zeigt das Hauptmenü einen Knopf.
 // STD_FILE darf mehrere Dateien enthalten (mit Komma getrennt), sie werden aneinandergehängt – falls die Map einmal größer als 25 MB gepackt ist.
-export const STD_MAP = "efs-main-1", STD_FILE = "MainMap.txt.gz,MainMap_2.txt.gz", STD_NAME = "MAINMAP 0.33";
-const nr = (n) => { const m = /^MAINMAP\s+(\d+)[.,](\d+)/i.exec(n || ""); return m ? +m[1] * 1000 + +m[2] : null; };
+export const STD_MAP = "efs-main-1", STD_FILE = "MainMap.txt.gz,MainMap_2.txt.gz,MainMap_3.txt.gz", STD_NAME = "MAINMAP 0.4";
+const nr = (n) => { const m = /^MAINMAP\s+(\d+)[.,](\d+)/i.exec(n || ""); return m ? parseFloat(m[1] + "." + m[2]) : null; };   /* 0.4 ist neuer als 0.33 */
 /* kaputt = es liegt eine Map im Speicher, sie lässt sich aber nicht lesen (dann wird sie beim Start nicht überschrieben) */
 export const status = { kaputt: false, grund: "" };
 /* laufendes Speichern abwarten, dann die Teile neu lesen */
@@ -85,7 +85,7 @@ export function savedIsCurrent() {
 /* Gibt es einen neueren Stand der Hauptkarte als den gespeicherten? */
 export function neueHauptkarte(world) { if (world.std !== STD_MAP || world.stdN === STD_NAME) return false; const a = nr(world.name), b = nr(STD_NAME); return a == null ? !!world.stdN : a < b; }
 /* v0.30.3: Maps über 25 MB passen nicht in den GitHub-Upload, darum liegt die Hauptkarte als .gz im Repo. holeText entpackt im Browser (DecompressionStream).
-   v0.59: Bricht der Download ab (die Hauptkarte hat 28 MB), wird jede Datei bis zu viermal geholt. fort(geladen, gesamt) meldet Bytes */
+   v0.59: Bricht der Download ab (die Hauptkarte hat rund 38 MB), wird jede Datei bis zu viermal geholt. fort(geladen, gesamt) meldet Bytes */
 const STILL = 30000, PAUSE = [1000, 3000, 8000];
 async function holeDatei(url, fort, neu) {
   const ab = new AbortController(); let uhr = 0; const wach = () => { clearTimeout(uhr); uhr = setTimeout(() => ab.abort(), STILL); }; wach();   /* 30 s ohne neue Daten = hängt */

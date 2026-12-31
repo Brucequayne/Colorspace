@@ -28,6 +28,7 @@ import { Innenraum } from "ef/innenraum.js";   /* Kabine, Cockpit, freie Kamera 
 import { LiveryBild } from "ef/livery.js"; import { liveryFuer } from "ef/liveryui.js";   /* eigene Lackierungen (v0.64) */
 import { Zuschauer, STUMM } from "ef/zuschauen.js";   /* Mitspielern zuschauen (v0.56) */
 import { Recorder, Replay } from "ef/replay.js";   /* Replay-Editor (seit v0.26) */
+import { WolkenEditor } from "ef/wolkenui.js"; import { Regen } from "ef/regen.js";   /* v0.70 */
 import { StyleEditor } from "ef/styleui.js";   /* Style Editor (seit v0.26) */
 import { Wind, WindUI } from "ef/wind.js";   /* Wind (seit v0.28) */
 import { StartWahl, gewaehlterStart } from "ef/startwahl.js";   /* Flughafen und Startbahn wählen (v0.37) */
@@ -117,7 +118,7 @@ export class Flight {
       this.tipX = xm; this.tipLoc = [new THREE.Vector3(xm - cg[0], ty - cg[1], tz - cg[2]), new THREE.Vector3(-xm - cg[0], ty - cg[1], tz - cg[2])]; this.tipW = [v3(), v3()];
       const nl = P.legs.filter((l) => l.nose), ml = P.legs.filter((l) => !l.nose); this.radstand = nl.length && ml.length ? Math.max(1, nl[0].A[2] - ml.reduce((q, l) => q + l.A[2], 0) / ml.length) : 10;
     }
-    this.buildUI(); this.windUI = new WindUI(this); this.wetter = new WetterUI(this); this.wind.lauf = this.lauf = new Wetterlauf(this); this.zeit = new ZeitUI(this); this.ms = new MausSteuer(this); this.wache = new Landewache(this); this.mm = new Minimap(this); this.atc = new Atc(this); this.bl = new Bahnlichter(this); if (this.opts.karriere) this.karriere = new KarriereFlug(this, this.opts); this.abd = new Abdruecke(this); this.reset();
+    this.buildUI(); this.windUI = new WindUI(this); this.wetter = new WetterUI(this); this.regen = new Regen(this.eng, { ton: () => (this.sndAn && !this.paused ? 1 : 0), dumpf: () => (this.camMode === 1 ? 1 : 0) }); this.wind.lauf = this.lauf = new Wetterlauf(this); this.zeit = new ZeitUI(this); this.ms = new MausSteuer(this); this.wache = new Landewache(this); this.mm = new Minimap(this); this.atc = new Atc(this); this.bl = new Bahnlichter(this); if (this.opts.karriere) this.karriere = new KarriereFlug(this, this.opts); this.abd = new Abdruecke(this); this.reset();
     this.fuss = new ZuFuss(this, { look: this.opts.karriere ? this.karriere.S.look : app.settings.efLook }); this.inn = new Innenraum(this); this.inn.re.appendChild(this.fuss.bl); if (this.karriere) this.karriere.bereit(); if (this.opts.halle) inHalle(this, this.opts.halle);
     const c = this.eng.renderer.domElement;
     this.onDown = (e) => { if (this.rp && this.rp.down(e)) return; if (this.zs) { this.zs.down(e); return; } if (this.inn && !(this.fuss && this.fuss.an) && this.inn.down(e)) return; if (this.fuss && this.fuss.an) { if (document.pointerLockElement !== e.target) this.look.drag = { x: e.clientX, y: e.clientY, fuss: true }; return; } if (e.button === 2 || e.button === 1) { this.look.drag = { x: e.clientX, y: e.clientY, pan: e.button === 1 }; e.preventDefault(); try { e.target.setPointerCapture(e.pointerId); } catch (er) {} } };
@@ -781,12 +782,14 @@ export class Flight {
     if (!this.paused) { this.wache.tick(Math.min(dt, 0.1)); this.atc.update(dt); } this.bl.update();
     {   /* v0.28: Rauch, Karte, Wind-Fenster, Flugzeugschatten, Overspeed-Klacker */
       const wdt = this.paused ? 0 : Math.min(dt, 0.1), wB = this.windB; this.rauch.update(wdt, (q, o) => o.copy(wB));
-      this.mm.update(dt); this.windUI.update(dt, this.windV, this.fwdFlat); this.lauf.tick(Math.min(dt, 0.1)); this.wetter.lage(); this.zeit.lage(); this.fs.update(); this.klacker(dt);
+      this.mm.update(dt); this.windUI.update(dt, this.windV, this.fwdFlat); this.lauf.tick(Math.min(dt, 0.1)); this.wetter.lage(); this.zeit.lage(); this.regen.update(dt); if (this.wkE) this.wkE.update(dt); this.fs.update(); this.klacker(dt);
     }
     this.abd.update(dt, this.paused || !!this.rp); this.anzeigen(); this.Z.sb.bild();
     if (this.gwAuf && (this.gwT = (this.gwT || 0) + dt) > 0.5) { this.gwT = 0; this.gwPanel(false); }
     if (this.zsAuf && (this.zsT = (this.zsT || 0) + dt) > 0.25) { this.zsT = 0; this.zsPanel(false); }
   }
+  /* v0.70: Wolken-Editor über dem Flug */
+  wolkenEd(an) { an = an == null ? !this.wkE : an; if (an && !this.wkE) this.wkE = new WolkenEditor(this.app, { zu: () => this.wolkenEd(false) }); else if (!an && this.wkE) { this.wkE.dispose(); this.wkE = null; } }
   /* Darstellung des Flugzeugs (Lage, Fans, Klappen, Federung, Kondensstreifen); auch vom Replay benutzt (v0.26) */
   darstellen(dt, ctDt) {
     const P = this.P, q = this.q;
@@ -942,7 +945,7 @@ export class Flight {
     this.inn.dispose(); if (this.karriere) this.karriere.dispose(); this.fuss.dispose(); if (this.sw && !this.sw.weg) this.sw.zu(false);
     if (this.zs) { this.zs.ende(); this.zs = null; } if (this.rp) { if (this.rp.ui) this.rp.ui.remove(); this.rp = null; } if (this.app.styleEditor) this.app.styleEditor.toggle(false);
     if (this.ct) { this.ct.dispose(); this.ct = null; }
-    this.abd.dispose(); this.wb.dispose(); this.kond.dispose(); this.wetter.dispose(); this.zeit.dispose(); if (this.sw && !this.sw.weg) this.sw.zu(false); this.rauch.dispose(); this.fs.dispose(); this.Z.dispose(); this.mm.dispose(); this.windUI.dispose();
+    this.abd.dispose(); this.wb.dispose(); this.kond.dispose(); this.wetter.dispose(); this.regen.dispose(); this.wolkenEd(false); this.zeit.dispose(); if (this.sw && !this.sw.weg) this.sw.zu(false); this.rauch.dispose(); this.fs.dispose(); this.Z.dispose(); this.mm.dispose(); this.windUI.dispose();
     const c = this.eng.renderer.domElement; c.removeEventListener("pointerdown", this.onDown); c.removeEventListener("mousedown", this.onMouseDown); c.removeEventListener("auxclick", this.onMouseDown); window.removeEventListener("pointermove", this.onMove); window.removeEventListener("pointerup", this.onUp); c.removeEventListener("wheel", this.onWheel); c.removeEventListener("contextmenu", this.onCtx);
     this.z.speichern(true); this.lack.dispose(); this.bl.dispose(); this.ms.dispose(); this.atc.dispose(); this.tonStop(); this.eng.scene.remove(this.P.group); this.world.setEnv({ view: this.envAlt.view, fog: this.envAlt.fog });
     this.eng.camera.near = this.nearAlt; this.eng.camera.updateProjectionMatrix();

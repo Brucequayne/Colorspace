@@ -10,6 +10,7 @@
 //     Zeilensprung, CRT, Vignette, Flackern, Staub, Korn, Vorher/Nachher                     → Bildschirm
 // Layer: jeder Bildpunkt kennt Abstand und Höhe (aus der Tiefe). Die Werte der Layer werden pro Bildpunkt gemischt.
 import { GB_U, GB_GLSL } from "ef/gebiet.js";
+import { Wolken3D, WK_STD } from "ef/wolken.js";   /* volumetrische Wolken (seit v0.70) */
 import * as THREE from "three";
 
 const VS = "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }";
@@ -367,7 +368,26 @@ void main() {
   }
   m /= max(ws, 0.0001); if (uTeil > 0.5) m.y = d0; gl_FragColor = m;
 }`;
-const GRADE = `uniform vec4 uG[${NV * 4}]; uniform float uHf, uHfH, uHfFall, uAer, uAerD, uTm; uniform vec3 uHfCol, uAerCol;
+/* v0.70: Einsetzen der volumetrischen Wolken (wolken.js). Für Bildpunkte näher als uVNah (Flugzeug, Häuser vor der Nase) zählt nur der Nebel zwischen Kamera und Ding,
+   so hat das Flugzeug vor Wolken immer eine saubere Kante. uVolF = Helligkeit, Kontrast, Farbigkeit, Anteil des Looks */
+const VOLUMEN = `uniform float uVol, uVNah, uVWy, uVSi; uniform sampler2D tVol, tSch, tInfo; uniform vec2 uVolR; uniform vec4 uSchM, uSchP, uVolF; uniform vec3 uSchF, uVLs;
+float vAb(vec2 uv) { float d = isSky(uv) ? 6e4 : distance(wPos(uv), uCam); if (d < uVNah) { vec3 v = normalize(vRay(uv)); d = v.y < -0.0001 ? max(uCam.y - uVWy, 1.0) / -v.y : 6e4; } return clamp(d, 1.0, 6e4); }
+vec4 vFarbe(vec4 k) {
+  if (k.a < 0.0005) return vec4(0.0); vec3 c = k.rgb / k.a * uVolF.x; float l = lum(c); c = max(mix(vec3(l), c, uVolF.z), 0.0); c = pow(c / 0.45, vec3(uVolF.y)) * 0.45;
+  vec3 h = max(c - 0.78, 0.0); c = min(c, vec3(0.78)) + 0.24 * (1.0 - exp(-h / 0.24)); return vec4(c * k.a, k.a);
+}
+vec4 volumen(vec2 uv) {
+  float dn = isSky(uv) ? 1e6 : distance(wPos(uv), uCam); if (dn < uVNah) { float a = 1.0 - exp(-min(texture2D(tInfo, vec2(0.25, 0.5)).x, uVSi) * dn); return vFarbe(vec4(texture2D(tInfo, vec2(0.75, 0.5)).rgb * a, a)); }
+  dn = clamp(dn, 1.0, 6e4); vec2 g = uv * uVolR - 0.5, b0 = floor(g), f = g - b0; vec4 s = vec4(0.0); float ws = 0.0;
+  for (int i = 0; i < 4; i++) { vec2 o = vec2(i == 1 || i == 3 ? 1.0 : 0.0, i > 1 ? 1.0 : 0.0), q = (clamp(b0 + o, vec2(0.0), uVolR - 1.0) + 0.5) / uVolR; float w = (o.x > 0.5 ? f.x : 1.0 - f.x) * (o.y > 0.5 ? f.y : 1.0 - f.y) + 0.001; w *= exp(-abs(log(dn / vAb(q))) * 10.0) + 1e-5; s += texture2D(tVol, q) * w; ws += w; }
+  return vFarbe(s / ws);
+}
+/* Wolkenschatten: Sonnenanteil 0…1 an einer Stelle der Welt */
+float vSonne(vec3 p) { vec2 b = (p.xz - uVLs.xz / uVLs.y * p.y - uSchM.xy) / uSchM.z; float s = texture2D(tSch, b + 0.5).r; s = mix(s, 1.0, smoothstep(0.43, 0.5, max(abs(b.x), abs(b.y)))); return mix(s, 1.0, smoothstep(uSchP.y + 0.05 * uSchP.z, uSchP.y + 0.6 * uSchP.z, p.y)); }
+`;
+/* Nach den Pinsel-Effekten: Wolken wieder so klar einsetzen, wie sie gerechnet wurden (Anteil 1 − uVolF.w) */
+const WMIX = VOLUMEN + `void main() { vec3 c = tex(vUv); vec4 k = volumen(vUv); if (k.a > 0.001) c = mix(c, srgb(clamp(k.rgb / k.a, 0.0, 1.0)), k.a * (1.0 - uVolF.w * (isSky(vUv) ? 1.0 : 1.0 - smoothstep(0.4, 0.95, k.a)))); gl_FragColor = vec4(c, 1.0); }`;
+const GRADE = VOLUMEN + `uniform vec4 uG[${NV * 4}]; uniform float uHf, uHfH, uHfFall, uAer, uAerD, uTm; uniform vec3 uHfCol, uAerCol;
 uniform vec4 uHfN, uHfP, uHfO;
 uniform sampler2D tCl, tClS; uniform vec2 uClR; uniform float uClAn;
 vec3 tmap(vec3 c) {
@@ -395,6 +415,7 @@ void main() {
     else { vec3 nb2 = (tex(vUv + tx * 1.7) + tex(vUv - tx * 1.7) + tex(vUv + tx * vec2(1.7, -1.7)) + tex(vUv + tx * vec2(-1.7, 1.7))) * 0.25; c = mix(c, (nb + nb2) * 0.5, -sharp); }
   }
   vec2 nu = nearUv(vUv); bool sk = isSky(nu); vec3 wp = wPos(nu); float d = sk ? uFar : distance(wp, uCam);   /* Nächster Pixel der Umgebung: sauberer Rand um Vordergrund (v0.27.1) */
+  if (uVol > 0.5 && !isSky(vUv)) { vec3 wq = wPos(vUv); c *= mix(vec3(1.0), uSchF * (abs(wq.y - uVWy) < 2.0 ? 0.55 : 0.92), (1.0 - vSonne(wq)) * uSchP.x); }   /* das Sonnenlicht nimmt schon das Material weg (style.js), hier kommt nur die Farbe des Schattens dazu; das Wasser hat eigene Shader und wird hier dunkler */
   if (uAer > 0.0) c = mix(c, uAerCol, (1.0 - exp(-d / max(uAerD, 1.0))) * uAer);
   /* Wolken, Wolkenschatten und gemusterter Höhennebel kommen fertig geglättet aus eigenen Durchgängen in halber Auflösung (v0.39.1, siehe WOLKEN). Einsetzen: die vier Nachbarpunkte nach
      Abstand gewichtet, damit an Bergen und am Flugzeug nichts überläuft. hb = (Schatten, Abstand, Nebel) */
@@ -412,6 +433,7 @@ void main() {
     c = mix(c, uHfCol, (1.0 - exp(-d * acc * uHf * 0.003)));
   }
   if (uClAn > 0.5) { if (!sk) c *= mix(vec3(1.0), vec3(0.40, 0.47, 0.62), hb.x); c = c * (1.0 - cl.a) + cl.rgb; }
+  if (uVol > 0.5) { vec4 k = volumen(vUv); c = c * (1.0 - k.a) + k.rgb; }
   c = mix(c, P[12].rgb, P[9].z);
   c *= exp2(P[0].x);
   float tmp = P[1].z, tnt = P[1].w; c *= vec3(1.0 + tmp * 0.25 + tnt * 0.05, 1.0 - tnt * 0.2, 1.0 - tmp * 0.25 + tnt * 0.05);
@@ -525,6 +547,7 @@ export class StylePost {
     this.CU = { tDep: { value: null }, uRes: { value: new THREE.Vector2() }, uTime: { value: 0 }, uFar: { value: 1e4 }, uRayX: { value: new THREE.Vector3() }, uRayY: { value: new THREE.Vector3() }, uRayZ: { value: new THREE.Vector3() }, uNF: { value: new THREE.Vector3() }, uCam: { value: new THREE.Vector3() }, uLy: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) } };
     /* Wolken: gemeinsame Werte der Durchgänge (v0.39.1) */
     this.WU = { uReg: GB_U, uCl: { value: Array.from({ length: 10 }, () => new THREE.Vector4()) }, uClS: { value: new THREE.Vector4(0, 1, 0, 1) }, uClC: { value: Array.from({ length: 4 }, () => new THREE.Vector3()) }, uCx: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, uClQ: { value: new THREE.Vector4() }, uClSC: { value: new THREE.Vector3(1, 1, 1) }, tCl: { value: null }, tClS: { value: null }, uClR: { value: new THREE.Vector2(1, 1) }, uClAn: { value: 0 }, uHf: { value: 0 }, uHfH: { value: 0 }, uHfFall: { value: 1 }, uHfN: { value: new THREE.Vector4() }, uHfP: { value: new THREE.Vector4() }, uHfO: { value: new THREE.Vector4() } };
+    this.VU = { uVol: { value: 0 }, uVNah: { value: 400 }, uVSi: { value: 0.015 }, uVWy: { value: 0 }, tVol: { value: null }, tSch: { value: null }, tInfo: { value: null }, uVolR: { value: new THREE.Vector2(1, 1) }, uSchM: { value: new THREE.Vector4(0, 0, 1, 0) }, uSchP: { value: new THREE.Vector4() }, uVolF: { value: new THREE.Vector4(1, 1, 1, 1) }, uSchF: { value: new THREE.Vector3(1, 1, 1) }, uVLs: { value: new THREE.Vector3(0, 1, 0) } };
     this.mats = {}; this.size = [0, 0]; this.prevVP = new THREE.Matrix4(); this.hasPrev = false; this.gArr = new Array(NV * 4).fill(0).map(() => new THREE.Vector4());
   }
   mat(id, fs, own) {
@@ -584,7 +607,7 @@ export class StylePost {
     }
     // Atmosphäre + Farbe (je Layer)
     {
-      const m = this.mat("grade", GRADE, { uG: { value: this.gArr }, uHf: this.WU.uHf, uHfH: this.WU.uHfH, uHfFall: this.WU.uHfFall, uHfN: this.WU.uHfN, uHfP: this.WU.uHfP, uHfO: this.WU.uHfO, tCl: this.WU.tCl, tClS: this.WU.tClS, uClR: this.WU.uClR, uClAn: this.WU.uClAn, uAer: { value: 0 }, uAerD: { value: 1 }, uTm: { value: 0 }, uHfCol: { value: new THREE.Vector3() }, uAerCol: { value: new THREE.Vector3() } }), U = m.uniforms;
+      const m = this.mat("grade", GRADE, { ...this.VU, uG: { value: this.gArr }, uHf: this.WU.uHf, uHfH: this.WU.uHfH, uHfFall: this.WU.uHfFall, uHfN: this.WU.uHfN, uHfP: this.WU.uHfP, uHfO: this.WU.uHfO, tCl: this.WU.tCl, tClS: this.WU.tClS, uClR: this.WU.uClR, uClAn: this.WU.uClAn, uAer: { value: 0 }, uAerD: { value: 1 }, uTm: { value: 0 }, uHfCol: { value: new THREE.Vector3() }, uAerCol: { value: new THREE.Vector3() } }), U = m.uniforms;
       S.L.forEach((L, i) => this.packLayer(L, i));
       let wolkenAn = false; U.uHf.value = P.hfog / 100; U.uHfH.value = P.hfogH; U.uHfFall.value = P.hfogFall; linV(P.hfogCol, U.uHfCol.value); const tg = this.tagK == null ? 1 : this.tagK, nl = 0.07 + 0.93 * tg; U.uHfCol.value.multiplyScalar(nl);   /* v0.40.1: Nacht */
       {
@@ -622,6 +645,13 @@ export class StylePost {
         U.uHfP.value.set(Math.sin(a), Math.cos(a), 1 / sz, str);
         U.uHfO.value.set(-H.drift / (sz * str) + sd * 17.13, sd * 7.31, H.evo + sd * 3.7, Math.max(1, Math.min(4, Math.round(+P.hfogOct || 3))));
       }
+      /* v0.70: volumetrische Wolken statt der alten Schichten (Grafikstufe mittel und hoch) */
+      const V3 = this.vol3; this.VU.uVol.value = 0; if (V3) { const roh = V3.roh;
+        wolkenAn = false; this.WU.uCl.value[4].z = this.WU.uCl.value[9].z = 0; if (roh.menge >= 3 || +V3.P.sMenge > 0) {
+          if (!this.w3) this.w3 = new Wolken3D(); const p = V3.P || WK_STD, A = this.w3.zeichne(r, CU, camera, this.size, roh, p, V3.licht, V3.stufe), X = this.VU; X.uVol.value = 1; X.tVol.value = A.tex; X.tSch.value = A.sch; X.tInfo.value = A.info; X.uVolR.value.set(A.w, A.h); X.uSchM.value.copy(A.sm); X.uVWy.value = V3.licht.wasser || 0; X.uVSi.value = 3 / p.sicht;
+          X.uSchP.value.set(p.bschatten / 100 * (0.25 + 0.75 * tg), this.w3.basis, this.w3.dicke, 0); raw(p.bfarbe, X.uSchF.value); X.uVLs.value.copy(this.w3.U.uLs.value); X.uVolF.value.set(p.hell / 100, p.kontrast / 100, p.satt / 100, p.look / 100);
+        }
+      } else if (this.w3) this.w3.vergessen();
       { const nb = P.hfog > 0 && (P.hfogN > 0 || P.hfogWave > 0.5), an = wolkenAn || nb; this.WU.uClAn.value = an ? 1 : 0; if (an) this.wolken(r, wolkenAn); }
       U.uAer.value = P.aerial / 100; U.uAerD.value = P.aerialDist; linV(P.aerialCol, U.uAerCol.value); U.uAerCol.value.multiplyScalar(nl);
       U.uTm.value = { keine: 0, aces: 1, filmic: 2, agx: 3, reinhard: 4 }[S.grade.tm] || 0;
@@ -636,6 +666,7 @@ export class StylePost {
       const m = this.artMat(id); m.uniforms.uAmt.value.set(amt[0], amt[1], amt[2], amt[3]);
       this.artUniforms(id, m.uniforms, S.art.p[id] || {}); cur = this.step(r, m, cur);
     });
+    if (this.VU.uVol.value > 0.5 && this.VU.uVolF.value.w < 0.995) cur = this.step(r, this.mat("wmix", WMIX, { ...this.VU }), cur);   /* v0.70 */
     // Linse
     const F = this.mat("final", FINAL, {
       tOrig: { value: null }, tBloom: { value: null }, tHal: { value: null }, tStreak: { value: null }, tDiff: { value: null }, uVigCol: { value: new THREE.Vector3() }, uHalCol: { value: new THREE.Vector3() }, uStreakCol: { value: new THREE.Vector3() },
@@ -694,6 +725,6 @@ export class StylePost {
   }
   dispose() {
     [this.sRT, this.A, this.B].forEach((x) => { if (x) { x.dispose(); if (x.depthTexture) x.depthTexture.dispose(); } });
-    Object.keys(this.q || {}).forEach((k) => this.q[k].dispose()); Object.keys(this.mats).forEach((k) => this.mats[k].dispose());
+    if (this.w3) this.w3.dispose(); Object.keys(this.q || {}).forEach((k) => this.q[k].dispose()); Object.keys(this.mats).forEach((k) => this.mats[k].dispose());
   }
 }
