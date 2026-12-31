@@ -37,6 +37,7 @@ export const FELDER = [
   ["licht", "puder", "Dunkle Falten zur Sonne", "Dark creases towards the sun", 0, 100, 1, " %", 30],
   ["licht", "himmel", "Himmelslicht", "Sky light", 0, 300, 1, " %", 100],
   ["licht", "bauch", "Dunkler Bauch", "Dark belly", 0, 100, 1, " %", 55],
+  ["licht", "durch", "Licht durch dünne Stellen (von unten)", "Light through thin parts (from below)", 0, 200, 1, " %", 100],
   ["licht", "falten", "Tiefe Falten", "Deep creases", 0, 100, 1, " %", 63],
   ["licht", "farbeO", "Farbe des Himmelslichts oben", "Sky light colour, top", "farbe", 0, 0, "", "#b7cbe6"],
   ["licht", "farbeU", "Farbe des Lichts von unten", "Light colour from below", "farbe", 0, 0, "", "#a7adba"],
@@ -114,15 +115,17 @@ const KOPF = `varying vec2 vUv;
 uniform sampler3D tForm, tFein; uniform sampler2D tWet; uniform vec4 uWM, uFo, uFp, uFq, uDr, uDd; uniform vec3 uLs; uniform float uExt, uDg;
 /* uWM = Mitte x, z der Wetterkarte, Kante, Punkte | uFo = Unterseite, Dicke, 1/Größe, 1/Details | uFp = Quell, Rund, Flach, 1/Weichheit | uFq = Fransen, Fetzen, Neigung x, z | uDr = Versatz der Form xyz | uDd = Versatz der Details xyz */
 vec4 wetter(vec2 p) { return textureLod(tWet, (p - uWM.xy) / uWM.z + 0.5, 0.0); }
-float hFr = 0.0, faN = 0.5;   /* Höhe 0…1 in der Wolke, Falte (0 = Tal, 1 = Kuppe) */
+float hFr = 0.0, maN = 0.0, faN = 0.5, buN = 0.5;   /* Höhe 0…1 in der Wolke, Falte (0 = Tal, 1 = Kuppe) */
 /* Dichte 0…1. w = Wetter an der Stelle, lod = Mipstufe, fein = 0…1 Anteil der Details */
 float dichte(vec3 p, vec4 w, float lod, float fein) {
   float top = max(w.g, 0.04), h = (p.y - uFo.x) / (uFo.y * top); hFr = h; if (h <= 0.0 || h >= 1.0 || w.r < 0.004) return 0.0;
   vec3 q = p; q.xz -= uFq.zw * h * h * top; vec3 q0 = q * uFo.z; q0.y *= uDd.w; vec4 n = textureLod(tForm, q0 + uDr.xyz, lod);   /* uDd.w: flache Wolken aus einem Guss, hohe Türme mit Stockwerken */
   float s = n.r * mix(1.0, n.g * 1.28, uFp.x) - (1.0 - n.b) * 0.22 * uFp.x; s = (s - 0.42) * mix(1.0, 1.75, uFp.x) + 0.42;
   float thr = mix(0.92, -0.12, w.r) + mix(0.3, 1.0, uFp.y) * pow(h, 1.6) * mix(0.6, 1.0, w.r) + smoothstep(0.65, 1.0, h) * 0.55;
-  faN = n.g; float boden = smoothstep(0.0, mix(0.35, 0.05, uFp.z), h - (1.0 - n.g) * 0.09 * (1.0 - 0.5 * uFp.z)), d = (s - thr) * boden - (1.0 - boden) * 0.05 * uFp.z;
-  if (d <= 0.0) return 0.0;
+  faN = n.g; buN = clamp((n.g * 0.6 + n.b * 0.4 - 0.71) * 1.7 + 0.5, 0.0, 1.0);
+  if (fein > 0.01 && h < 0.3) { vec4 b = textureLod(tFein, q * uFo.w * 0.42 + uDd.xyz * 0.42 + 0.17, max(lod + uDg - 1.25, 0.0)); buN = clamp(buN + (b.r * 0.6 + b.g * 0.4 - 0.69) * 2.4 * fein, 0.0, 1.0); }   /* v0.73: kleinere Beulen in der Unterseite, sonst ist sie aus der Nähe eine glatte Platte */
+  float boden = smoothstep(0.0, mix(0.35, 0.05, uFp.z), h - (1.0 - buN) * 0.13 * (1.0 - 0.5 * uFp.z)), d = (s - thr) * boden - (1.0 - boden) * 0.05 * uFp.z;
+  maN = s - thr; if (d <= 0.0) return 0.0;
   if (fein > 0.01) {
     vec3 u = q * uFo.w + uDd.xyz; u.xz += (n.gb - 0.5) * 0.35 * uFq.y; vec4 k = textureLod(tFein, u, max(lod + uDg, 0.0)); float f = k.r * 0.6 + k.g * 0.3 + k.b * 0.1;
     if (lod < -1.2) { vec4 k2 = textureLod(tFein, u * 3.7 + 0.31, max(lod + uDg + 1.9, 0.0)); f = mix(f, f * 0.72 + (k2.r * 0.7 + k2.g * 0.3) * 0.28, smoothstep(-1.2, -2.4, lod)); }   /* ganz nah: noch eine Größe feiner */
@@ -163,12 +166,17 @@ float jL = 0.5;   /* Versatz je Bildpunkt und Bild: sonst Streifen im Schatten *
 float weg(vec3 p, float lod) { float s = 0.0, l = 45.0, t = 0.0; for (int i = 0; i < 7; i++) { if (float(i) >= uLn) break; vec3 q = p + uLs * (t + l * jL); s += dichte(q, wetter(q.xz), lod + float(i) * 0.45, i < 2 ? 0.6 : 0.0) * l; t += l; l *= 1.85; } return s; }
 float phase(float c) { return mix(1.0, mix(hg(c, -0.18), hg(c, mix(0.88, 0.45, uLi.w)), 0.55), clamp(uLi.z, 0.0, 1.0)) * (1.0 + max(uLi.z - 1.0, 0.0) * pow(max(c, 0.0), 4.0)); }
 vec3 beleuchten(vec3 p, vec4 w, float d, float ph, float ph2, float lod) {
-  float h = hFr, fa = faN, od = weg(p, lod) * uExt * uLi.x * 0.38, st = uLi.y;
+  float h = hFr, fa = faN, ma = maN, bu = buN, od = weg(p, lod) * uExt * uLi.x * 0.38, st = uLi.y;
   float e = exp(-od) * ph + st * 0.8 * exp(-od * 0.3) * ph2 + st * st * 0.6 * exp(-od * 0.08); e /= 1.0 + 0.5 * st;
   e *= mix(1.0, 1.0 - 0.8 * exp(-od * 2.5 - d), uLj.x);
-  float ao = 1.0; if (uLj.z > 0.01) { vec3 q = p + vec3(0.0, 60.0 + 140.0 * jL, 0.0); float o = dichte(q, wetter(q.xz), lod + 0.6, 0.35); q.y += 180.0 + 300.0 * jL; o += 1.6 * dichte(q, wetter(q.xz), lod + 1.4, 0.0); ao = mix(1.0, exp(-o * 1.15), uLj.z); }
+  float ao = 1.0, unt = uLj.w * (1.0 - smoothstep(0.1, 0.5, h)); if (uLj.z > 0.01) { vec3 q = p + vec3(0.0, 60.0 + 140.0 * jL, 0.0); float o = dichte(q, wetter(q.xz), lod + 0.6, 0.35); q.y += 180.0 + 300.0 * jL; o += 1.6 * dichte(q, wetter(q.xz), lod + 1.4, 0.0); ao = mix(1.0, exp(-o * 1.15), uLj.z); }
   float kl = 1.0 - smoothstep(0.12, 0.6, w.a), ba = uLj.y * (1.0 - 0.65 * kl);   /* kleine Wolken lassen Licht durch, ihr Bauch bleibt hell */
-  vec3 a = (1.0 + 1.2 * kl) * mix(uAu * mix(1.0, 0.45, ba), uAo, smoothstep(0.0, 0.9, h)) * mix(1.0, 0.4 + 0.6 * smoothstep(0.0, 0.75, h), ba) * mix(0.35, 1.0, ao) * mix(1.0, 0.35 + 1.05 * smoothstep(0.35, 0.95, fa), uLj.z);
+  vec3 a = (1.0 + 1.2 * kl) * mix(uAu * mix(1.0, 0.45, ba), uAo, smoothstep(0.0, 0.9, h)) * mix(1.0, 0.4 + 0.6 * smoothstep(0.0, 0.75, h), ba) * mix(0.35, 1.0, ao) * mix(1.0, 0.35 + 1.05 * smoothstep(0.35, 0.95, fa), uLj.z * (1.0 - 0.7 * min(unt, 1.0)));
+  /* v0.73: Von unten sah die Wolke wie eine graue Platte aus, dünne Ränder waren so dunkel wie die dicke Mitte. Jetzt kommt das Tageslicht von oben durch: je weniger Wolke darüber, desto heller */
+  if (unt > 0.01) {
+    float q = clamp(ma / 0.6, 0.0, 1.0), tau = uFo.y * w.g * (1.0 - h) * 0.5 * q * sqrt(q) * uExt * mix(0.2, 2.4, bu * bu * (3.0 - 2.0 * bu));   /* Beulen nach unten sind dicker und dunkler, Mulden heller */
+    a += (uAo * 0.7 + uSo * 0.38 * clamp(uLs.y * 1.4 + 0.15, 0.0, 1.0)) * unt / (1.0 + 0.09 * tau);
+  }
   return uSo * e * mix(0.72, 1.0, ao) * mix(1.0, 0.7 + 0.4 * smoothstep(0.3, 0.9, fa), uLj.z) + a;
 }
 `;
@@ -187,7 +195,7 @@ void main() {
 #ifdef SPIEGEL   /* v0.71: Blick der gespiegelten Kamera, nur nach oben und ohne Hindernisse */
   float dS = 1e6; if (v.y < -0.03) { gl_FragColor = vec4(0.0); aus2 = vec4(900.0, 0.0, 0.0, 1.0); return; } v.y = max(v.y, 0.0004);
 #else
-  float z = texture2D(tDep, vUv).x, dS = z >= 0.9999999 ? 1e6 : length(ray) * (uNF.x / max(uNF.y - z * uNF.z, 1e-6));
+  float z = texture2D(tDep, vUv).x, dS = z >= 0.9999999 ? 1e6 : length(ray) * (uNF.x / max(uNF.x / uNF.y + (1.0 - z) * uNF.z, 1e-6));
 #endif
   if (dS < uNah) dS = v.y < -0.0001 ? max(uCam.y - uMb.w, 1.0) / -v.y : 1e6;   /* Flugzeug und andere nahe Dinge: dahinter weiterrechnen, den Rest macht das Einsetzen (stylepost.js) */
   float ce = min(dS, uMa.w), jit = ign(gl_FragCoord.xy + 5.588238 * mod(uBild, 64.0)), mu = dot(v, uLs), ph = phase(mu), ph2 = phase(mu * 0.5);
@@ -291,7 +299,7 @@ export class Wolken3D {
     const fa = [1, mix(1, mix(0.98, 0.75, tief), ab), mix(1, mix(0.95, 0.42, tief), ab)], sk = P.sonne / 100 * (0.17 + 0.83 * tg) * mix(0.92, 1.35, tief), lm = Math.max(L.sonne.r, L.sonne.g, L.sonne.b, 0.01), sf = P.sonneF / 100 * mix(0.4, 1, tief);
     so.set(mix(1, L.sonne.r / lm * fa[0], sf), mix(1, L.sonne.g / lm * fa[1], sf), mix(1, L.sonne.b / lm * fa[2], sf)).multiplyScalar(sk); if (tg < 1) { so.x = mix(0.62 * sk, so.x, tg); so.y = mix(0.76 * sk, so.y, tg); so.z = mix(sk, so.z, tg); }
     const hi = P.himmel / 100 * (0.2 + 0.8 * tg) * (1 - 0.3 * dg) * mix(0.34, 0.17, tief); hex(P.farbeO, U.uAo.value); hex(P.farbeU, U.uAu.value); { const A = U.uAo.value, B = U.uAu.value, q = 0.45 * tief * ab; A.set(A.x * (1 + 0.25 * q), A.y * (1 - 0.18 * q), A.z * (1 - 0.1 * q)); A.lerp(new THREE.Vector3(L.zen.r, L.zen.g, L.zen.b), 0.25); A.multiplyScalar(hi); B.multiplyScalar(hi * 0.9); }
-    U.uLi.value.set(P.schatten / 100, P.streu / 100, P.rand / 100, P.randB / 100); U.uLj.value.set(P.puder / 100, clamp(P.bauch / 100 * (0.7 + 0.6 * dg), 0, 1), P.falten / 100, 1); U.uLn.value = Q.licht; U.uRs.value = Q.regen == null ? 14 : Q.regen; U.uFern.value = sst(0.2, 0.95, m) * 0.85;
+    U.uLi.value.set(P.schatten / 100, P.streu / 100, P.rand / 100, P.randB / 100); U.uLj.value.set(P.puder / 100, clamp(P.bauch / 100 * (0.7 + 0.6 * dg), 0, 1), P.falten / 100, P.durch / 100); U.uLn.value = Q.licht; U.uRs.value = Q.regen == null ? 14 : Q.regen; U.uFern.value = sst(0.2, 0.95, m) * 0.85;
     U.uHor.value.set(L.hor.r, L.hor.g, L.hor.b); hex(P.rFarbe, U.uRf.value).multiplyScalar(2);
     // Blick
     U.uCam.value.copy(c); U.uRayX.value.copy(CU.uRayX.value); U.uRayY.value.copy(CU.uRayY.value); U.uRayZ.value.copy(CU.uRayZ.value); U.uNF.value.copy(CU.uNF.value); U.tDep.value = CU.tDep.value;

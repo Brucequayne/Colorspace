@@ -23,9 +23,11 @@ float dRaw(vec2 uv) { return texture2D(tDep, uv).x; }
 /* v0.39.1: Lage eines Bildpunkts = Kamera + Blickstrahl × Tiefe. Vorher lief das über die umgekehrte Gesamt-Matrix; weit weg vom Kartenmittelpunkt (30–80 km) verlor die
    Grafikkarte dabei so viele Nachkommastellen, dass Richtung und Abstand von Bild zu Bild zitterten. uNF = (nah · fern, fern, fern − nah) */
 vec3 vRay(vec2 uv) { vec2 n = uv * 2.0 - 1.0; return uRayX * n.x + uRayY * n.y + uRayZ; }
-vec3 wPos(vec2 uv) { return uCam + vRay(uv) * (uNF.x / max(uNF.y - dRaw(uv) * uNF.z, 1e-6)); }
+/* v0.73: Abstand über 1 − Tiefe (genauer) und Lage zuerst relativ zur Kamera. Mit der Kartenposition dazu (bis 100.000 m) gehen die Zentimeter verloren, die Kanten-Effekte brauchen */
+vec3 vPos(vec2 uv) { return vRay(uv) * (uNF.x / max(uNF.x / uNF.y + (1.0 - dRaw(uv)) * uNF.z, 1e-6)); }
+vec3 wPos(vec2 uv) { return uCam + vPos(uv); }
 bool isSky(vec2 uv) { return dRaw(uv) >= 0.9999999; }   /* nur wirklich leerer Himmel; bis v0.39 zählte alles ab etwa 28 km dazu, Berge kippten dort hin und her */
-float dist(vec2 uv) { return isSky(uv) ? uFar : distance(wPos(uv), uCam); }
+float dist(vec2 uv) { return isSky(uv) ? uFar : length(vPos(uv)); }
 float lw1(vec4 L, float d, float h) { if (L.w < 0.5) return 0.0; float v = L.w < 1.5 ? d : h; float s = max(L.z, 0.01); return smoothstep(L.x - s, L.x + s, v) * (1.0 - smoothstep(L.y - s, L.y + s, v)); }
 /* v0.27.1: Layer-Gewichte aus dem NÄCHSTEN Pixel der Umgebung (Radius ~4 px) statt aus dem eigenen. An Rändern von Vordergrund-Objekten (Flugzeug) liefert der Tiefenpuffer
    sonst Zwischenwerte aus Flugzeug und Hintergrund; dort griffen die hinteren Layer (Öl, Aquarell …) ins Flugzeug und gaben fransige Pixel. So bleibt der Rand sauber. */
@@ -50,8 +52,12 @@ float fbm(vec2 p) { return vnoise(p) * 0.5 + vnoise(p * 2.03 + 5.1) * 0.3 + vnoi
 float lum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 vec3 tex(vec2 uv) { return texture2D(tIn, uv).rgb; }
 vec3 srgb(vec3 c) { c = clamp(c, 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+/* v0.73: Wie grob die Tiefe an dieser Stelle ist, als Neigungsfehler der Fläche bei 1 Pixel Abstand. Weit weg und bei naher vorderer Bildgrenze rauscht die Tiefe; auf dem Wasser wurden daraus dunkle Körnchen */
+float dRau(vec2 uv) { return length(vPos(uv)) / (uNF.x / uNF.y) * 2.4e-7 * uRes.x / (2.0 * length(uRayX)); }
+float nSt(float k) { return clamp(k / 0.09, 2.0, 7.0); }   /* Abstand der Proben: mindestens 2 Pixel, bei grober Tiefe mehr */
+float nOk(float k) { return 1.0 - smoothstep(0.09, 0.16, k / nSt(k)); }   /* ab hier taugen die Normalen nicht mehr */
 vec3 nrmAt(vec2 uv) {
-  vec2 tx = 2.0 / uRes; vec3 p = wPos(uv), r = wPos(uv + vec2(tx.x, 0.0)), l = wPos(uv - vec2(tx.x, 0.0)), u = wPos(uv + vec2(0.0, tx.y)), d = wPos(uv - vec2(0.0, tx.y));
+  vec2 tx = nSt(dRau(uv)) / uRes; vec3 p = vPos(uv), r = vPos(uv + vec2(tx.x, 0.0)), l = vPos(uv - vec2(tx.x, 0.0)), u = vPos(uv + vec2(0.0, tx.y)), d = vPos(uv - vec2(0.0, tx.y));
   vec3 dx = length(r - p) < length(p - l) ? r - p : p - l, dy = length(u - p) < length(p - d) ? u - p : p - d;
   vec3 n = cross(dx, dy); float k = length(n); return k > 1e-12 ? n / k : vec3(0.0, 1.0, 0.0);
 }
@@ -62,10 +68,11 @@ float edgeDN(vec2 uv, float th, float ds, float ns) {
   float dm = max(abs(xr + xl - 2.0 * d0), abs(yu + yd - 2.0 * d0)) / max(d0, 0.5);
   float a = 0.06 * (1.0 - ds) + 0.006, b = 0.3 * (1.0 - ns) + 0.06;
   float e = ds > 0.0 ? smoothstep(a, a * 2.5, dm) : 0.0;
-  if (ns > 0.0 && !s0) {
+  float ok = s0 ? 0.0 : nOk(dRau(uv));
+  if (ns > 0.0 && ok > 0.0) {
     vec3 n0 = nrmAt(uv); float nm = 0.0;
     for (int i = 0; i < 4; i++) { vec2 o = i == 0 ? vec2(1.0, 0.0) : i == 1 ? vec2(-1.0, 0.0) : i == 2 ? vec2(0.0, 1.0) : vec2(0.0, -1.0); vec2 q = uv + o * tx; if (!isSky(q)) nm = max(nm, 1.0 - dot(n0, nrmAt(q))); }
-    e = max(e, smoothstep(b, b + 0.12, nm));
+    e = max(e, smoothstep(b, b + 0.12, nm) * ok);
   }
   return e;
 }

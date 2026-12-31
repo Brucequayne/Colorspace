@@ -104,7 +104,7 @@ export class Flight {
     this.S = fluegelFlaeche(this.d.mdl); this.vrRef = Math.sqrt((this.d.mtow || this.d.mass + this.d.tank * KEROSIN) * G / auftriebK(this.d, this.S, RHO0));
     this.kD0 = widerstandK(this.d, this.nEng); this.atm = atmo(0); this.mach = 0; this.lps = 0; this.quiet = [];
     this.camRef = (app.settings.camRef === "welt") ? "welt" : "flug"; this.camPF = 0;   /* J (seit v0.11): Kamera dreht mit dem Flugzeug („flug“) oder bleibt an den Welt-Achsen („welt“) */
-    this.camMode = 0; this.camDist = this.camDist0 = Math.max(17, L * 1.25 + S * 0.25); this.nahR = Math.hypot(L, S) / 2; this.look = { yaw: 0, pitch: 0, drag: null }; this.pan = { x: 0, y: 0 }; this.camQ = new THREE.Quaternion();
+    this.camMode = 0; this.camDist = this.camDist0 = Math.max(17, L * 1.25 + S * 0.25); this.nahM = [S / 2 + 1, L * 0.3 + 2, L * 0.15 + 2, L * 0.6 + 2]; this.look = { yaw: 0, pitch: 0, drag: null }; this.pan = { x: 0, y: 0 }; this.camQ = new THREE.Quaternion();
     this.tmp = {}; this.paused = false;
     this.sndAn = app.settings.efSnd !== false; this.tonStart();
     this.wind = new Wind(app); this.windV = v3(); this.windS = v3(); this.windB = v3(); this.Vair = 0; this.aUp = 0;   /* Wind (v0.28): windV am Flugzeug, windB in Bodennähe (für Rauch) */
@@ -386,8 +386,13 @@ export class Flight {
   }
   /* v0.41: Vordere Grenze des Bildes. Ist nichts in der Nähe der Kamera (Außenansicht, über den Baumwipfeln), rückt sie von 0,8 auf bis zu 6,4 m vor. Dann unterscheidet die Grafikkarte
      Entfernungen achtmal feiner: in 5 km auf 25 cm statt auf 2 m, ferne Flächen dicht übereinander flackern nicht */
+  /* v0.73: Abstand zum Quader um das Flugzeug (vorher Kugel: schon aus 25 m Entfernung galt die Kamera als „ganz nah dran“) */
+  flugAbstand(p) {
+    const v = (this._fa || (this._fa = new THREE.Vector3())).copy(p).sub(this.p).applyQuaternion((this._fq || (this._fq = new THREE.Quaternion())).copy(this.q).invert()), M = this.nahM;
+    return Math.hypot(Math.max(Math.abs(v.x) - M[0], 0), Math.max(v.y - M[1], -M[2] - v.y, 0), Math.max(Math.abs(v.z) - M[3], 0));
+  }
   nahbereich(c) {
-    let n = 0.8; if (this.camMode === 0 && !this.rp && !this.crashed) { const p = c.position, w = Math.min((p.distanceTo(this.p) - this.nahR) * 0.4, (p.y - this.world.terrain.heightAt(p.x, p.z) - 30) * 0.25); while (n < 6 && w > n * (n * 2 > c.near ? 2.3 : 2)) n *= 2; }
+    let n = 0.8; if (this.camMode === 0 && !this.rp && !this.crashed) { const p = c.position, w = Math.min(this.flugAbstand(p) * 0.5, (p.y - this.world.terrain.heightAt(p.x, p.z) - 30) * 0.25); while (n < 6 && w > n * (n * 2 > c.near ? 2.3 : 2)) n *= 2; }
     if (Math.abs(c.near - n) > 1e-3) { c.near = n; c.updateProjectionMatrix(); }
   }
   /* X: außen → im Flugzeug → freie Kamera (v0.64) */

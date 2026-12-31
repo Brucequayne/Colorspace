@@ -818,3 +818,9 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - Büros: `bueroform.js` (erzeugt) und `assets/haeuser/buero/Buero_LOD.webp` enthalten die Hüllen der 20 Modelle (13 bis 66 Flächen, ein Material). `bauten.js` zeigt bis `bueroV` das volle Modell, bis `bueroW` die Hülle. Maße ohne Antenne aus `BF[i].b`. Ändert sich ein Büromodell, müssen Bild und `bueroform.js` neu erzeugt werden.
 - Grafik-Tabelle: `bueroV` (250/400/600 m) ersetzt `bueroN`.
 - `veglod.js` `steinFarbe()`: Stein- und Felsen-LOD bekommen die mittlere Farbe des normalen Modells.
+
+## v0.73 · Körnchen auf dem Wasser, Wolken von unten
+
+- `stylepost.js`: Kanten-Effekte (Comic, Umrisse) lasen Rauschen der Tiefe als Flächenknicke. `vPos()` rechnet relativ zur Kamera und über 1 − Tiefe, `dRau()` schätzt den Fehler, `nSt()` nimmt dann weiter entfernte Proben, `nOk()` blendet die Normalen-Kanten aus, wo sie nichts mehr taugen.
+- `flight.js` `flugAbstand()`: Die vordere Bildgrenze richtet sich nach dem Abstand zum Quader um das Flugzeug statt zu einer Kugel und rückt dadurch früher vor.
+- `wolken.js`: `buN` = Beulen der Unterseite (große aus der Form, kleine aus `tFein`), sie verschieben die Unterkante und steuern das durchscheinende Licht (Regler `durch`, uLj.w). Helligkeit nach der Wolkendicke darüber: 1 / (1 + 0,09 · Tau).
