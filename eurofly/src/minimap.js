@@ -4,6 +4,7 @@
 // in Flugrichtung und die geflogene Strecke als Linie. Mausrad zoomt (um den Mauszeiger), Ziehen verschiebt die Karte.
 // Nach dem Verschieben folgt die Karte dem Flugzeug nicht mehr; der Knopf ⌖ (oder Doppelklick) zentriert wieder und folgt.
 // Das Kartenbild wird beim ersten Öffnen in Häppchen gerechnet (einige Zeilen pro Bild), damit nichts ruckelt.
+import { feld, menge, staerke } from "ef/gebiet.js";
 import * as THREE from "three";
 import { t, addTexts, L2, clamp, store, KEYS } from "ef/core.js";
 import { LAYER_COL } from "ef/terrain.js";
@@ -143,6 +144,7 @@ export class Minimap {
     if (key !== this.wKey || jetzt - this.wT > 2000) { this.wKey = key; this.wT = jetzt; const g = this.wc || (this.wc = Object.assign(document.createElement("canvas"), { width: NX, height: NY })), x = g.getContext("2d"), D = this.wd || (this.wd = x.createImageData(NX, NY)); for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) { W.karte(this.cx - ((i + 0.5) / NX - 0.5) * CW * this.mpp, this.cz - ((j + 0.5) / NY - 0.5) * CH * this.mpp, agl, o); const f = turbFarbe(o.t), k = (j * NX + i) * 4; D.data[k] = f[0]; D.data[k + 1] = f[1]; D.data[k + 2] = f[2]; D.data[k + 3] = f[3]; } x.putImageData(D, 0, 0); }
     c.save(); c.imageSmoothingEnabled = true; c.drawImage(this.wc, 0, 0, CW, CH); const st = 62; c.lineCap = "round"; c.lineJoin = "round"; c.font = "700 10px system-ui,sans-serif"; c.textAlign = "center";
     for (let y = st * 0.55; y < CH; y += st) for (let x = st * 0.55; x < CW; x += st) { W.karte(this.cx - (x - CW / 2) * this.mpp, this.cz - (y - CH / 2) * this.mpp, agl, o); if (o.v < 1) continue; const a = (o.d + 180) * Math.PI / 180, l = clamp(7 + o.v * 0.16, 8, 22), dx = Math.sin(a), dy = -Math.cos(a); const pf = (w, f) => { c.strokeStyle = f; c.lineWidth = w; c.beginPath(); c.moveTo(x - dx * l, y - dy * l); c.lineTo(x + dx * l, y + dy * l); c.moveTo(x + dx * l - dx * 6 - dy * 5, y + dy * l - dy * 6 + dx * 5); c.lineTo(x + dx * l, y + dy * l); c.lineTo(x + dx * l - dx * 6 + dy * 5, y + dy * l - dy * 6 - dx * 5); c.stroke(); }, b = o.v > 60 ? 3 : o.v > 30 ? 2.4 : 1.8; pf(b + 2.4, "rgba(8,14,22,.7)"); pf(b, "#fff"); const s = Math.round(o.v), ty = y + (Math.abs(dy) > 0.8 ? 4 : 16), tx = x + (Math.abs(dy) > 0.8 ? 14 : 0); c.strokeStyle = "rgba(8,14,22,.8)"; c.lineWidth = 3; c.strokeText(s, tx, ty); c.fillStyle = "#fff"; c.fillText(s, tx, ty); }
+    { const we = this.fl.wetter.W, k = this.fl.wetter.reg ? staerke(we.menge) : 0; if (we.an) { c.font = "20px system-ui,sans-serif"; for (let y = st; y < CH - 24; y += st * 1.5) for (let x = st; x < CW; x += st * 1.5) { const m = k ? menge(we.menge / 100, feld(this.cx - (x - CW / 2) * this.mpp, this.cz - (y - CH / 2) * this.mpp), k) : we.menge / 100; c.fillText(m > 0.72 ? "☁️" : m > 0.4 ? "⛅" : m > 0.15 ? "🌤️" : "☀️", x, y); } } }   /* v0.67: Bewölkung je Gebiet */
     c.restore(); this.wLeg = true;
   }
   /* Legende unten, nach allem anderen */

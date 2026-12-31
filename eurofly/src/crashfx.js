@@ -331,7 +331,7 @@ export class CrashFx {
   /* Replay-Sprung: die letzten Sekunden Spritzwasser vorrechnen */
   vorspulen(tt, wind) { let a = tt - 2.4; const z = this.zeit; this.zeit = null; for (let i = 0; i < 24; i++, a += 0.1) { this.nurWasser = true; this.abspielen(a, a + 0.1); this.nurWasser = false; this.tropfen.update(0.1, wind); this.nebel.update(0.1, wind); } this.zeit = z; }
   /* Bodenspur von a nach b; art: "erde" (Gelände) oder "kratzer" (Asphalt) */
-  spur(a, b, w, art, time) { this.spuren.add(a.x, a.y, a.z, b.x, b.y, b.z, w, FARBE[art] || FARBE.erde, time); }
+  spur(a, b, w, art, time) { if (this.merkSpur) this.merkSpur(a, b, w, art); this.spuren.add(a.x, a.y, a.z, b.x, b.y, b.z, w, FARBE[art] || FARBE.erde, time); }
   ort(q, out) { if (q.sb && this.sb && this.sb.zeigt) return this.sb.ort(q.sb, out); if (q.an) { q.an.updateWorldMatrix(true, false); return out.copy(q.lp).applyMatrix4(q.an.matrixWorld); } return out.copy(q.wp); }
   /* pro Bild: Quellen ausstoßen lassen, Teilchen bewegen, Lichter auf die stärksten Feuer; zeit = Replay-Zeit (nur Quellen, die da brennen) */
   update(dt, windAt, cam, zeit) {

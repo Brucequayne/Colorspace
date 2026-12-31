@@ -2,7 +2,7 @@
 // Kamera: rechte Maustaste drehen, mittlere Maustaste (oder Umschalt + rechte) verschieben, Mausrad zoomen, WASD bewegen.
 import * as THREE from "three";
 import { t, addTexts, L2, tl, clamp, lerp, el, esc, fmt, store, KEYS, PR } from "ef/core.js";
-import { LAYERS, rasterFuer, MAP_STD } from "ef/terrain.js";
+import { LAYERS, ASPHALT, rasterFuer, MAP_STD } from "ef/terrain.js";
 import { TYPES } from "ef/vegetation.js";
 import { Road, TYPEN, BREITE } from "ef/road.js";
 import { OBJEKTE, objName, istAuto, einrasten, KAM_DEF, kameraPose, kameraFokus, objHoehe, hologramm } from "ef/objekte.js";
@@ -36,7 +36,8 @@ addTexts({
   bAll: L2("Alle gleich", "All equal"), bNone: L2("Alle aus", "All off"), bCount: L2("{n} Gebäude in der Map", "{n} buildings in the map"), bOnly: L2("Nur diesen Stil löschen", "Erase only this style"),
   bHelp: L2("Linke Maus gedrückt halten und über die Karte ziehen. Häuser berühren sich nie und halten den Mindestabstand ein, Straßen und Landebahn bleiben frei, Bäume im Grundriss verschwinden. Umschalt + Maus löscht im Kreis. Neue Stile (weitere Häuser-Pakete) kommen als eigene Knöpfe dazu.", "Hold the left mouse button and drag over the map. Houses never touch and keep the minimum gap, roads and runways stay clear, trees inside a footprint are removed. Shift + mouse erases in the circle. New styles (more house packs) appear as their own buttons."), tHouse: L2("Häuser", "Houses"), tEnv: L2("Umgebung", "Environment"), tFile: L2("Datei", "File"),
   mRaise: L2("Anheben", "Raise"), mLower: L2("Absenken", "Lower"), mSmooth: L2("Glätten", "Smooth"), mFlatten: L2("Ebnen", "Flatten"), mNoise: L2("Aufrauen", "Roughen"), mErode: L2("Erosion", "Erosion"),
-  hErode: L2("Erosion: Regen läuft an Hängen ab etwa 18° bergab, gräbt Rinnen und lagert das Material unten wieder ab. Flache Stellen bleiben unverändert. Länger halten = tiefere Rinnen, Stärke regelt das Tempo.", "Erosion: rain runs down slopes from about 18°, carves gullies and deposits the material further down. Flat ground stays as it is. Hold longer for deeper gullies, strength sets the speed."),
+  erGrob: L2("Feine Rinnen ↔ große Täler", "Fine gullies ↔ large valleys"), erAbl: L2("Ablagerung im Tal", "Deposits in the valley"),
+  hErode: L2("Erosion: Wasser sammelt sich am ganzen Hang und schneidet verzweigte Täler, dazwischen bleiben Grate stehen. Am besten mit großem Pinsel (ab etwa 300 m) über einen ganzen Berg, 1 bis 3 Sekunden halten. Flache Stellen und alles unter Wasser bleiben, wie sie sind.", "Erosion: water collects over the whole slope and carves branching valleys, leaving ridges between them. Works best with a large brush (from about 300 m) over a whole mountain, held for 1 to 3 seconds. Flat ground and everything under water stay as they are."),
   radius: L2("Pinselgröße", "Brush size"), strength: L2("Stärke", "Strength"),
   hTerrain: L2("Linke Maus formt. Umschalt kehrt Anheben/Absenken um. Ebnen nimmt die Höhe beim Klick. Die Straße bleibt immer auf ihrer Höhe, das Gelände wird darunter weggedrückt.", "Left mouse shapes. Shift inverts raise/lower. Flatten takes the height at the click. The road always keeps its height, the terrain is pushed away below it."),
   hPaint: L2("Linke Maus malt die Bodenart. Steile Hänge werden automatisch zu Fels. Die Bodenart bestimmt später die Haftung neben der Strecke.", "Left mouse paints the ground type. Steep slopes turn to rock automatically. The ground type later sets the grip next to the track."),
@@ -155,7 +156,7 @@ export class Editor {
   constructor(app) {
     this.app = app; this.world = app.world; this.eng = app.engine;
     const u = store.get(KEYS.ui, {});
-    this.s = Object.assign({ tool: "terrain", tmode: "raise", tr: 22, ts: 0.5, layer: 0, pr: 12, psmin: 0, psmax: 90, vg: 0, vmode: "paint", vr: 18, vonly: false, rmode: "straight", rtyp: "zwei-gw", ok: "hangar1", sk: "mittel", sauto: true, oa: 0, oauto: true, rterr: 1, rh: 0, bstil: "europa", bmode: "paint", br: 60, bgap: 4, bdens: 20, brot: 0, bsmin: 90, bsmax: 115, bonly: false, bw: {}, rhard: 60, stw: 45, hk: "starter", ha: 0, gk: "start" }, u.ed || {});
+    this.s = Object.assign({ tool: "terrain", tmode: "raise", er: 40, ea: 50, tr: 22, ts: 0.5, layer: 0, pr: 12, psmin: 0, psmax: 90, vg: 0, vmode: "paint", vr: 18, vonly: false, rmode: "straight", rtyp: "zwei-gw", ok: "hangar1", sk: "mittel", sauto: true, oa: 0, oauto: true, rterr: 1, rh: 0, bstil: "europa", bmode: "paint", br: 60, bgap: 4, bdens: 20, brot: 0, bsmin: 90, bsmax: 115, bonly: false, bw: {}, rhard: 60, stw: 45, hk: "starter", ha: 0, gk: "start" }, u.ed || {});
     if (!OBJEKTE[this.s.ok] || !OBJEKTE[this.s.ok].kat) this.s.ok = "hangar1";   /* alte Assets stehen nicht mehr zur Wahl (v0.25.1) */
     if (!this.s.pr20) { this.s.pr = Math.min(1600, (this.s.pr || 12) * 20); this.s.pr20 = 1; }   /* Bodenpinsel 20-mal so groß (v0.17.6), gespeicherten Wert einmal mit 20 malen */
     if (!this.s.vr2) { this.s.vr = Math.min(160, (this.s.vr || 18) * 2); this.s.vr2 = 1; }   /* Vegetationspinsel doppelt so groß (v0.17.6), gespeicherten Wert einmal verdoppeln */
@@ -227,7 +228,7 @@ export class Editor {
     const chk = (k, lab, v) => '<label class="ef-chk"><input type="checkbox" data-k="' + k + '"' + (v ? " checked" : "") + "> " + lab + "</label>";
     let h = "";
     if (s.tool === "terrain") h = "<h3>" + t("tTerrain") + "</h3>" + seg("tmode", [["raise", t("mRaise")], ["lower", t("mLower")], ["smooth", t("mSmooth")], ["flatten", t("mFlatten")], ["noise", t("mNoise")], ["erode", t("mErode")]], s.tmode) +
-      sl("tr", t("radius"), 3, 2400, 1, s.tr, " m") + sl("ts", t("strength"), 0.05, 10, 0.05, s.ts) + (s.tmode === "erode" ? "<p>" + t("hErode") + "</p>" : "") + "<p>" + t("hTerrain") + "</p>";
+      sl("tr", t("radius"), 3, 2400, 1, s.tr, " m") + sl("ts", t("strength"), 0.05, 10, 0.05, s.ts) + (s.tmode === "erode" ? sl("er", t("erGrob"), 0, 100, 5, s.er, " %") + sl("ea", t("erAbl"), 0, 100, 5, s.ea, " %") + "<p>" + t("hErode") + "</p>" : "") + "<p>" + t("hTerrain") + "</p>";
     else if (s.tool === "paint") h = "<h3>" + t("tPaint") + '</h3><div class="ef-layers">' + LAYERS.map((L, i) => '<button data-seg="layer" data-v="' + i + '" aria-pressed="' + (s.layer === i) + '"><i style="background:' + L.c + '"></i>' + tl(L.n) + "</button>").join("") + "</div>" +
       sl("pr", t("radius"), 2, 1600, 1, s.pr, " m") + sl("psmin", t("slMin"), 0, 90, 1, s.psmin, "°") + sl("psmax", t("slMax"), 0, 90, 1, s.psmax, "°") + "<p>" + t("hPaint") + " " + t("hSlope") + "</p>";
     else if (s.tool === "road") {
@@ -672,7 +673,7 @@ export class Editor {
   }
   // ---------- Rückgängig ----------
   /* Rückgängig (v0.39): Ein Schritt merkt sich keinen Text der ganzen Map mehr, sondern nur die Teile, die sich danach ändern (Blöcke werden vor der Änderung kopiert). Kostet wenige ms, deshalb 40 Schritte */
-  push() { this.undo.push(this.world.stand()); while (this.undo.length > 40) this.undo.shift(); this.redo = []; this.world.ed = true; }
+  push() { this.undo.push(this.world.stand()); while (this.undo.length > 40) this.undo.shift(); { const M = new Set(); for (let k = this.undo.length - 1; k >= 0; k--) { this.undo[k].T.forEach((q) => M.add(q.t)); if (M.size > 30) { this.undo.splice(0, k); break; } } }   /* v0.68: höchstens rund 30 Gelände-Stände (je 5 MB) */ this.redo = []; this.world.ed = true; }
   doUndo() { if (!this.undo.length) return; const u = this.undo.pop(), C = this.world.stand(); this.redo.push(C); this.world.standHolen(u, C); this.after(); }
   doRedo() { if (!this.redo.length) return; const u = this.redo.pop(), C = this.world.stand(); this.undo.push(C); this.world.standHolen(u, C); this.after(); }
   after() { this.stAfter(); this.apNew = false; this.apDraw = null; this.apDrag = null; this.apSel = Math.min(this.apSel, this.world.airports.length - 1); this.gsel = null; this.hsel = null; this.hdrag = null; this.hmove = null; this.osel = null; this.odrag = null; if (!this.rd()) this.selNone(); else if (this.sel >= this.rd().pts.length) this.sel = -1; this.rebuildHandles(); this.panel(); autosave(this.world); }
@@ -1062,7 +1063,7 @@ export class Editor {
     if (this.drag) { if (this.drag.moved) this.roadEdit(true); else this.undo.pop(); this.drag = null; this.place = null; }
     // Rechtsklick ohne Ziehen beendet die Straße (wie Esc)
     if (this.btn === 2 && this.s.tool === "road" && this.d0 && Math.hypot(e.clientX - this.d0[0], e.clientY - this.d0[1]) < 5) this.endRoad();
-    if (this.painting) { this.painting = false; const w = this.world; if (this.s.tool === "terrain") { const b = this.tbox, T = w.terrain; this.tbox = null; if (b) { const q = T.boxToWorld(b); w.veg.heightsChanged(q[0], q[1], q[2], q[3]); } else w.veg.refresh(false); } else if ((this.s.tool === "paint" || this.s.tool === "bau") && this.pbox) w.veg.proc.resetBox(this.pbox[0], this.pbox[1], this.pbox[2], this.pbox[3]); w.malt = false; autosave(w); }   /* v0.19: nur die berührten Pflanzen-Kacheln neu, nicht mehr alles */
+    if (this.painting) { this.painting = false; const w = this.world; if (this.s.tool === "terrain") { const b = this.tbox, T = w.terrain; this.tbox = null; if (b) { const q = b; w.veg.heightsChanged(q[0], q[1], q[2], q[3]); } else w.veg.refresh(false); } else if ((this.s.tool === "paint" || this.s.tool === "bau") && this.pbox) w.veg.proc.resetBox(this.pbox[0], this.pbox[1], this.pbox[2], this.pbox[3]); w.malt = false; autosave(w); }   /* v0.19: nur die berührten Pflanzen-Kacheln neu, nicht mehr alles */
     this.btn = -1; this.saveUI();
     if (this.s.tool === "road") this.preview();
   }
@@ -1120,7 +1121,7 @@ export class Editor {
       if (rot && (s0.tool === "spieler" || (s0.tool === "obj" && OBJEKTE[s0.ok] && OBJEKTE[s0.ok].kat))) { s0.oa = (((s0.oa + rot * (inp.k("ShiftLeft", "ShiftRight") ? 12 : 70) * dt) % 360) + 360) % 360; this.oaUI(); }   /* Objekt-Vorschau drehen (seit v0.25.1) */
       else if (rot) c.yaw += rot * 1.9 * dt;   // Q/E halten: Kamera drehen (seit v0.17)
     }
-    const lim = this.world.terrain.size / 2 + 20; c.x = clamp(c.x, -lim, lim); c.z = clamp(c.z, -lim, lim);
+    const lT = this.world.terrain, lim = lT.size / 2 + 20; c.x = clamp(c.x, lT.ox - lim, lT.ox + lim); c.z = clamp(c.z, lT.oz - lim, lT.oz + lim);
     if (this.camView) {   // Kamera-Vorschau (seit v0.17.1)
       const o = this.camView; if (this.world.objs.list.indexOf(o) < 0) { this.camViewSet(null); return; }
       const P = kameraPose(o.e), k = Object.assign({}, KAM_DEF, o.e), d = kameraFokus(o.e, this.world), cam = this.eng.camera;
@@ -1157,9 +1158,9 @@ export class Editor {
       const w = this.world, hp = this.hit; { const R = rad + 45, b = this.pbox || (this.pbox = [1e9, 1e9, -1e9, -1e9]); b[0] = Math.min(b[0], hp.x - R); b[1] = Math.min(b[1], hp.z - R); b[2] = Math.max(b[2], hp.x + R); b[3] = Math.max(b[3], hp.z + R); }   /* berührtes Rechteck (m) */
       if (s.tool === "terrain") {
         let mode = s.tmode; if (inp.k("ShiftLeft", "ShiftRight")) mode = mode === "raise" ? "lower" : mode === "lower" ? "raise" : mode;
-        const box = mode === "erode" ? T.erode(hp.x, hp.z, s.tr, s.ts, Math.min(dt, 0.05), Math.random) : T.sculpt(mode, hp.x, hp.z, s.tr, s.ts * 10, Math.min(dt, 0.05), this.flatY);
-        if (box) { w.terrainChanged(box); const b = this.tbox; this.tbox = b ? [Math.min(b[0], box[0]), Math.min(b[1], box[1]), Math.max(b[2], box[2]), Math.max(b[3], box[3])] : box.slice(); }
-      } else if (s.tool === "paint") { const box = T.paintAt(s.layer, hp.x, hp.z, s.pr, Math.min(s.psmin, s.psmax), Math.max(s.psmin, s.psmax)); T.rebuild(box[0], box[1], box[2], box[3]); }
+        const roh = mode === "erode" ? T.erode(hp.x, hp.z, s.tr, { str: s.ts, dt: Math.min(dt, 0.05), grob: s.er / 100, abl: s.ea / 100, see: w.env.wOn ? +w.env.wY || 0 : null }) : T.sculpt(mode, hp.x, hp.z, s.tr, s.ts * 10, Math.min(dt, 0.05), this.flatY), box = roh && T.boxToWorld(roh);
+        if (box) { w.gelaendeRect(box); const b = this.tbox; this.tbox = b ? [Math.min(b[0], box[0]), Math.min(b[1], box[1]), Math.max(b[2], box[2]), Math.max(b[3], box[3])] : box.slice(); }
+      } else if (s.tool === "paint") { const box = T.paintAt(s.layer, hp.x, hp.z, s.pr, Math.min(s.psmin, s.psmax), Math.max(s.psmin, s.psmax)); w.gelaendeRect(T.boxToWorld(box), true); if (s.layer === ASPHALT) w.veg.erase(hp.x, hp.z, s.pr); }   /* v0.67: auf Asphalt wächst nichts, auch gesetzte Pflanzen kommen weg */
       else if (s.tool === "veg") {
         const g = w.veg.groups[s.vg]; if (!g) return;
         if (s.vmode === "erase" || inp.k("ShiftLeft", "ShiftRight")) w.veg.erase(hp.x, hp.z, s.vr, s.vonly ? g.items.map((it) => it.t) : null);

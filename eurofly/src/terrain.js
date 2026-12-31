@@ -7,6 +7,7 @@ import { FS_U, FS_DECL, FS_FRAG } from "ef/fernschatten.js";
 import { statisch } from "ef/buendel.js";
 import { DECK_U, DECK_DECL, DECK_FARBE, DECK_NORMAL } from "ef/deckmuster.js";
 import { clamp, lerp, hash2, b64, unb64, L2, tl } from "ef/core.js";
+import { formen, erosion } from "ef/pinsel.js";
 
 export const LAYERS = [
   { id: "grass", n: L2("Gras", "Grass"), c: "#6E9A45" },
@@ -17,8 +18,10 @@ export const LAYERS = [
   { id: "sand", n: L2("Sand", "Sand"), c: "#D2BD88" },
   { id: "rock", n: L2("Fels", "Rock"), c: "#7D7A73" },
   { id: "snow", n: L2("Schnee", "Snow"), c: "#ECEFF2" },
-  { id: "scrub", n: L2("Buschland", "Scrubland"), c: "#7E8B4C" }   /* seit v0.19: Biome-Import (Heide, Weinberg, Obstwiese) */
+  { id: "scrub", n: L2("Buschland", "Scrubland"), c: "#7E8B4C" },   /* seit v0.19: Biome-Import (Heide, Weinberg, Obstwiese) */
+  { id: "asphalt", n: L2("Asphalt", "Asphalt"), c: "#3D3E41" }   /* v0.67: Farbe wie Pisten und Vorfeld (road.js) */
 ];
+export const ASPHALT = 9;
 export const LAYER_COL = LAYERS.map((l) => new THREE.Color(l.c));
 const ROCK = new THREE.Color("#7D7A73");
 
@@ -27,11 +30,22 @@ export const MAP_STD = 1440, MAP_MAX = 24576;   // Euro Flight Simulator: bis 24
 export const HMAX = 3000;   /* höchste/tiefste Geländehöhe in m (seit v0.15.1) */
 export function rasterFuer(size, fein) {
   size = Math.max(10, Math.min(MAP_MAX, +size || MAP_STD));
-  /* seit v0.19: Tiles aus dem Import (fein = true) und Karten über 24 km bekommen bis zu 512 × 512 Zellen (24,576 km → 48-m-Zellen) */
+  /* seit v0.19: Tiles aus dem Import (fein = true) und Karten über 24 km bekommen bis zu 512 × 512 Zellen (24,576 km → 48-m-Zellen); seit v0.68 volle Kacheln aus dem Import 1024 × 1024 (24 m) */
+  if (fein && Math.abs(size - MAP_MAX) < 1) return { size: MAP_MAX, res: 1024, cell: 24 };
   if (size > 24000 || (fein && size > MAP_STD)) { const cell = Math.ceil(size / 512), res = Math.round(size / cell); return { size: res * cell, res: res, cell: cell }; }
   // über 1440 m wächst die Zelle mit, damit das Raster höchstens 300 × 300 Zellen hat (24 km → 80-m-Zellen; Flugplatz-Flächen sind eben)
   const cell = size <= 40 ? 0.5 : size <= 160 ? 1 : size <= 640 ? 2 : size <= MAP_STD ? 4 : Math.ceil(size / 300 / 10) * 10, res = Math.max(4, Math.round(size / cell));
   return { size: res * cell, res: res, cell: cell };
+}
+/* v0.68: 48-m-Raster (m × m Punkte) auf das 24-m-Raster (n = 2m − 1). Die Zwischenpunkte liegen genau auf den alten Dreiecken (Diagonale wie im Netz), die Fläche ändert sich also nicht.
+   Bodenart der Zwischenpunkte: eine der beiden Nachbarn, fest ausgewürfelt (sonst verschöben sich alle Grenzen in eine Richtung) */
+export function hochrechnen(h, p, m, H, P, n) {
+  for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
+    const k = j * m + i, f = 2 * j * n + 2 * i, r = i < m - 1, d = j < m - 1; H[f] = h[k]; P[f] = p[k];
+    if (r) { H[f + 1] = (h[k] + h[k + 1]) / 2; P[f + 1] = p[k] === p[k + 1] || hash2(i, j, 61) < 0.5 ? p[k] : p[k + 1]; }
+    if (d) { H[f + n] = (h[k] + h[k + m]) / 2; P[f + n] = p[k] === p[k + m] || hash2(i, j, 62) < 0.5 ? p[k] : p[k + m]; }
+    if (r && d) { const a = (i + j) & 1 ? k + 1 : k, b = (i + j) & 1 ? k + m : k + m + 1; H[f + n + 1] = (h[a] + h[b]) / 2; P[f + n + 1] = p[a] === p[b] || hash2(i, j, 63) < 0.5 ? p[a] : p[b]; }
+  }
 }
 export class Terrain {
   constructor(size = 1440, res = 360, ox = 0, oz = 0, lazy = false) {
@@ -40,7 +54,9 @@ export class Terrain {
     this.ox = ox; this.oz = oz; this.stride = 1; this.meshed = false; this.queue = [];
     this.size = size; this.res = res; this.cell = size / res; this.n = res + 1; this.org = -size / 2;
     this.h = new Float32Array(this.n * this.n); this.hr = new Float32Array(this.n * this.n); this.paint = new Uint8Array(this.n * this.n);
-    this.CH = res % 36 === 0 ? 36 : [40, 32, 30, 24, 20, 16, 12, 10, 8, 5, 4].find((c) => res % c === 0) || res; this.nch = res / this.CH;   // Kachelgröße muss im Raster aufgehen (kleine Maps seit v0.17.1)
+    this.fk = res === 1024 && size > 20000 ? 2 : 1;   /* v0.68: feine Kachel (24 m). fk = Schrittweite des alten 48-m-Rasters */
+    this.CH = this.fk === 2 ? 64 : res % 36 === 0 ? 36 : [40, 32, 30, 24, 20, 16, 12, 10, 8, 5, 4].find((c) => res % c === 0) || res; this.nch = res / this.CH;   // Kachelgröße muss im Raster aufgehen (kleine Maps seit v0.17.1)
+    this.det = new Uint8Array(this.nch * this.nch); this.eil = [];   /* det: Block hat Formen, die nur das feine Raster zeigt */
     this.group = new THREE.Group(); this.group.position.set(ox, 0, oz); statisch(this.group); this.chunks = []; this.bund = null;
     this.mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     /* Wasserspiegel (v0.17.8): Gelände unter dem Wasserstand wird gar nicht gezeichnet (Fragment für Fragment, exakt), das Wasser liegt dahinter.
@@ -68,23 +84,39 @@ export class Terrain {
       const g = new THREE.BufferGeometry(), m = new THREE.Mesh(g, this.mat); m.visible = false; m.renderOrder = -3;   /* unsichtbar, bis buildChunk sie füllt (v0.23) */ m.receiveShadow = true; m.castShadow = true; m.userData.terrain = true;   /* renderOrder: Stadtflächen (v0.17) zeichnen sich danach */ // seit v0.21.1: Hügel werfen Schatten
       this.group.add(m); this.chunks.push({ m: m, cx: cx, cz: cz, st: 0 });
     }
-    if (now) this.chunks.forEach((c) => this.buildChunk(c)); else this.queue = this.chunks.slice();
+    if (now) this.chunks.forEach((c) => this.buildChunk(c)); else { this.queue = this.chunks.slice(); this.queue.forEach((c) => { c.iq = true; }); this.sortiert = false; }
     this.patches.forEach((P) => P.tiles.forEach((T) => { this.group.add(T.m); this.pBuild(P, T); }));   /* v0.24: Detail-Flächen (Flughäfen) auch bauen – in der Kachel-Welt wurden sie vorher nie gebaut, rund um die Pisten fehlte der Boden */
   }
   /* v0.40: ferne Gelände-Kacheln (gröberes Raster) in 16 große Netze statt 256 kleine legen. Gleiche Dreiecke, viel weniger Zeichenbefehle.
      v0.49.91: je Gruppe (4 × 4 Blöcke, 6 km) einzeln, damit nahe Gruppen schon fein sein können (feinUm) und die fernen gebündelt bleiben */
   gruppe(c) { return Math.floor(c.cz / 4) * (this.nch / 4) + Math.floor(c.cx / 4); }
-  /* Grafik „Gelände: Hoch“: Gruppen näher als R Meter an (x, z) bekommen das volle Raster, schon bevor man auf dieser Kachel ist. R = 0: aus */
-  feinUm(x, z, R) {
-    if (!this.meshed || this.nch % 4) return; const n = this.nch / 4, s = this.size / n; if (!R || this.stride < 2) { if (this.fein) { const F = this.fein; this.fein = null; if (this.stride > 1) this.chunks.forEach((c) => { if (F[this.gruppe(c)]) { c.k = 0; this.reihe(c); } }); else this.chunks.forEach((c) => { c.k = 0; }); } return; }
-    if (!this.fein) this.fein = new Array(n * n).fill(false); let neu = null; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const g = j * n + i, x0 = this.ox + this.org + i * s, z0 = this.oz + this.org + j * s, d = Math.hypot(Math.max(0, x0 - x, x - x0 - s), Math.max(0, z0 - z, z - z0 - s)), w = d < (this.fein[g] ? R + 2500 : R); if (w !== this.fein[g]) { this.fein[g] = w; (neu || (neu = new Set())).add(g); } }
-    if (neu) this.chunks.forEach((c) => { const g = this.gruppe(c); if (neu.has(g)) { c.k = this.fein[g] ? 1 : 0; this.reihe(c); } });
+  /* Detailgrad je Block (v0.68, vorher feinUm). R: ferne Kacheln (Schritt 4 und 8) bekommen in diesem Umkreis das 48-m-Raster (Grafik „Gelände: Hoch“).
+     RN: Blöcke mit feinen Formen (det) zeigen in diesem Umkreis das volle 24-m-Raster. Blöcke ohne feine Formen bleiben bei 48 m, das sähe genauso aus. */
+  lod(x, z, R, RN) {
+    if (!this.meshed) return; const fk = this.fk, st = this.stride, weit = st > fk && this.nch % 4 === 0, s = this.CH * this.cell, x0 = this.ox + this.org, z0 = this.oz + this.org, ab = (a, b, w) => Math.hypot(Math.max(0, x0 + a * s - x, x - x0 - a * s - w), Math.max(0, z0 + b * s - z, z - z0 - b * s - w));
+    if (st <= fk && fk === 1) return; let F = null;
+    if (weit) {
+      const n = this.nch / 4; F = this.fein || (this.fein = new Array(n * n).fill(false)); const hat = new Uint8Array(n * n); this.chunks.forEach((c) => { if (this.det[c.cz * this.nch + c.cx]) hat[this.gruppe(c)] = 1; });
+      for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) { const g = b * n + a, d = ab(a * 4, b * 4, s * 4); F[g] = (R > 0 && d < (F[g] ? R + 2500 : R)) || (hat[g] === 1 && d < (F[g] ? RN + 1200 : RN)); }
+    }
+    this.chunks.forEach((c) => {
+      let k = weit && !F[this.gruppe(c)] ? st : Math.min(st, fk); if (fk > 1 && this.det[c.cz * this.nch + c.cx] && ab(c.cx, c.cz, s) < (c.k === 1 ? RN + 600 : RN)) k = 1;
+      k = k === st ? 0 : k; if (k !== (c.k || 0)) { c.k = k; this.reihe(c); }
+    });
   }
-  reihe(c) { if (this.queue.indexOf(c) < 0) this.queue.push(c); this.sortiert = false; }
+  /* Schrittweite des Blocks (cx, cz), auch über den Kachelrand hinaus (welt). 0 = dort ist kein Netz */
+  schritt(cx, cz) {
+    const n = this.nch; if (cx >= 0 && cz >= 0 && cx < n && cz < n) { const c = this.chunks[cz * n + cx]; return c ? c.k || this.stride : 0; }
+    const W = this.welt; if (!W) return 0; const T = W.tile(this.wi + (cx < 0 ? -1 : cx >= n ? 1 : 0), this.wj + (cz < 0 ? -1 : cz >= n ? 1 : 0)); return T && T.meshed && T.res === this.res ? T.schritt((cx + n) % n, (cz + n) % n) : 0;
+  }
+  /* Kennung der gröberen Nachbarn: West, Ost, Nord, Süd (0 = nicht gröber). An diesen Kanten folgt der Block der gröberen Linie, damit keine Spalten entstehen */
+  naht4(c) { const K = c.k || this.stride, g = (a, b) => { const k = this.schritt(c.cx + a, c.cz + b); return k > K ? k : 0; }; return g(-1, 0) + g(1, 0) * 32 + g(0, -1) * 1024 + g(0, 1) * 32768; }
+  naehtePruefen() { if (this.meshed) this.chunks.forEach((c) => { if (c.st && c.st === (c.k || this.stride) && c.sg !== this.naht4(c)) this.reihe(c); }); }
+  reihe(c) { if (!c.iq) { c.iq = true; this.queue.push(c); } this.sortiert = false; }
   buendeln() {
-    if (this.fertig || !this.meshed || this.queue.length || this.stride < 2 || this.nch % 4) return; const n = this.nch / 4, L = Array.from({ length: n * n }, () => []); if (!this.bund) this.bund = new Array(n * n).fill(null); this.fertig = true; this.chunks.forEach((c) => { L[this.gruppe(c)].push(c); });
+    if (this.fertig || !this.meshed || this.queue.length || this.eil.length || this.stride <= this.fk || this.nch % 4) return; const n = this.nch / 4, L = Array.from({ length: n * n }, () => []); if (!this.bund) this.bund = new Array(n * n).fill(null); this.fertig = true; this.chunks.forEach((c) => { L[this.gruppe(c)].push(c); });
     L.forEach((l, gi) => {
-      if (this.bund[gi] || (this.fein && this.fein[gi])) return;
+      if (this.bund[gi] || (this.fein && this.fein[gi]) || l.some((c) => c.k || c.st !== this.stride)) return;
       const g = new THREE.BufferGeometry(); ["position", "normal", "color"].forEach((k) => { let s = 0; l.forEach((c) => { s += c.m.geometry.attributes[k].array.length; }); const A = new Float32Array(s); let o = 0; l.forEach((c) => { const q = c.m.geometry.attributes[k].array; A.set(q, o); o += q.length; }); g.setAttribute(k, new THREE.BufferAttribute(A, 3)); });
       g.computeBoundingSphere(); g.computeBoundingBox(); const m = new THREE.Mesh(g, this.mat); m.renderOrder = -3; m.receiveShadow = true; m.castShadow = true; m.userData.terrain = true; this.group.add(m); this.bund[gi] = m; l.forEach((c) => { c.m.visible = false; });
     });
@@ -95,41 +127,59 @@ export class Terrain {
     this.bund.forEach((m) => { if (m) weg(m); }); this.bund = null; this.chunks.forEach((c) => { c.m.visible = !!c.st; });
   }
   dropMeshes() {
-    this.entbuendeln(); this.meshed = false; this.queue = []; this.fein = null;
+    this.entbuendeln(); this.meshed = false; this.queue = []; this.eil = []; this.fein = null;
     this.chunks.forEach((c) => { this.group.remove(c.m); c.m.geometry.dispose(); }); this.chunks = [];
     this.patches.forEach((P) => P.tiles.forEach((T) => this.group.remove(T.m)));
   }
   setStride(k, now) {
     k = this.CH % k === 0 ? k : 1; if (!this.meshed) { this.makeMeshes(k, now); return; } if (k === this.stride) return;
-    this.entbuendeln(); this.stride = k; this.fein = null; this.sortiert = false; this.chunks.forEach((c) => { c.k = 0; }); if (now) { this.queue = []; this.chunks.forEach((c) => this.buildChunk(c)); } else this.queue = this.chunks.filter((c) => c.st !== k);   /* v0.49.91: schon passende Blöcke nicht noch einmal */
+    this.entbuendeln(); this.stride = k; this.fein = null; this.sortiert = false; this.chunks.forEach((c) => { c.k = 0; c.iq = false; }); if (now) { this.queue = []; this.chunks.forEach((c) => this.buildChunk(c)); } else { this.queue = this.chunks.filter((c) => c.st !== k); this.queue.forEach((c) => { c.iq = true; }); }   /* v0.49.91: schon passende Blöcke nicht noch einmal */
   }
   /* Warteschlange abarbeiten (Welt-Kacheln): höchstens ms Millisekunden; gibt zurück, ob noch etwas offen ist */
   pump(ms, x, z) {
     if (x != null && !this.sortiert && this.queue.length > 1) { const s = this.CH * this.cell, D = (c) => Math.hypot(this.ox + this.org + (c.cx + 0.5) * s - x, this.oz + this.org + (c.cz + 0.5) * s - z); this.queue.sort((a, b) => D(a) - D(b)); this.sortiert = true; }   /* v0.49.91: das Nächste zuerst */
-    const t0 = performance.now(); while (this.queue.length && performance.now() - t0 < ms) { const c = this.queue.shift(); if (c.m.parent) this.buildChunk(c); } return this.queue.length > 0;
+    const t0 = performance.now(); while (this.eil.length && performance.now() - t0 < ms) { const c = this.eil.shift(); c.ie = false; if (c.m.parent) this.buildChunk(c); }   /* v0.68: beim Pinseln geänderte Blöcke zuerst, reihum */
+    while (this.queue.length && performance.now() - t0 < ms) { const c = this.queue.shift(); c.iq = false; if (c.m.parent && (c.neu || c.st !== (c.k || this.stride) || c.sg !== this.naht4(c))) this.buildChunk(c); } return this.queue.length + this.eil.length > 0;
   }
   /* Rechteck aus Rasterpunkten (i0, j0, i1, j1) in Weltmeter */
   boxToWorld(b) { return [this.ox + this.org + b[0] * this.cell, this.oz + this.org + b[1] * this.cell, this.ox + this.org + b[2] * this.cell, this.oz + this.org + b[3] * this.cell]; }
   idx(i, j) { return j * this.n + i; }
   // Gezeichnete Höhe aus Grundhöhe + Straße neu rechnen (Bereich in Rasterpunkten)
-  recalc(i0 = 0, j0 = 0, i1 = this.res, j1 = this.res) {
+  recalc(i0 = 0, j0 = 0, i1 = this.res, j1 = this.res, live) {
     i0 = clamp(i0, 0, this.res); j0 = clamp(j0, 0, this.res); i1 = clamp(i1, 0, this.res); j1 = clamp(j1, 0, this.res);
+    const cz = this.cell * this.fk; if (this.carveVor) this.carveVor((i1 - i0) * (j1 - j0) > 1500 || (!live && this.patches.length > 0));   /* v0.68: Straßen nur dort fragen, wo welche sind */
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const k = this.idx(i, j), b = this.h[k];
-      this.hr[k] = this.carve ? this.carve(this.ox + this.org + i * this.cell, this.oz + this.org + j * this.cell, b, this.cell) : b;   // seit v0.13 rechnet die Welt alle Straßen zusammen
+      this.hr[k] = this.carve ? this.carve(this.ox + this.org + i * this.cell, this.oz + this.org + j * this.cell, b, cz) : b;   // seit v0.13 rechnet die Welt alle Straßen zusammen
     }
-    this.patches.forEach((P) => this.pRecalc(P, i0, j0, i1, j1));
+    if (!live) this.patches.forEach((P) => this.pRecalc(P, i0, j0, i1, j1)); if (this.carveVor) this.carveVor(false); this.detNeu(i0, j0, i1, j1);
+  }
+  /* Welche Blöcke zeigen Formen, die im 48-m-Raster verloren gingen? (v0.68) */
+  detNeu(i0, j0, i1, j1) {
+    if (this.fk < 2) return; const CH = this.CH, n = this.n, H = this.hr, N = this.nch, sk = this.skip, res = this.res, a0 = clamp(Math.floor((i0 - 1) / CH), 0, N - 1), a1 = clamp(Math.floor((i1 + 1) / CH), 0, N - 1), b0 = clamp(Math.floor((j0 - 1) / CH), 0, N - 1), b1 = clamp(Math.floor((j1 + 1) / CH), 0, N - 1), E = 0.06;
+    for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) {
+      let d = 0; for (let j = b * CH; j < (b + 1) * CH && !d; j += 2) for (let i = a * CH; i < (a + 1) * CH; i += 2) {
+        if (sk && sk[j * res + i]) continue; const k = j * n + i, p = H[k], q = H[k + 2], r = H[k + 2 * n], s = H[k + 2 * n + 2];
+        if (Math.abs(H[k + 1] - (p + q) / 2) > E || Math.abs(H[k + n] - (p + r) / 2) > E || Math.abs(H[k + n + 1] - (((i + j) >> 1) & 1 ? (q + r) / 2 : (p + s) / 2)) > E) { d = 1; break; }
+      }
+      if (this.det[b * N + a] !== d) { this.det[b * N + a] = d; if (this.welt) this.welt.lodNeu = true; }
+    }
   }
   // Kacheln neu bauen (alle oder Bereich in Zellen)
-  rebuild(i0 = 0, j0 = 0, i1 = this.res, j1 = this.res) {
+  rebuild(i0 = 0, j0 = 0, i1 = this.res, j1 = this.res, live) {   /* live (v0.68): Blöcke nur vormerken, pump() baut sie in den nächsten Bildern */
     const CH = this.CH; if (!this.meshed) return;
     this.chunks.forEach((ch) => {
       const a0 = ch.cx * CH, b0 = ch.cz * CH;
       if (a0 > i1 || a0 + CH < i0 || b0 > j1 || b0 + CH < j0) return;
-      this.buildChunk(ch);
+      if (live && this.welt) { ch.neu = true; if (!ch.ie) { ch.ie = true; this.eil.push(ch); } } else this.buildChunk(ch);
     });
-    this.patches.forEach((P) => P.tiles.forEach((T) => { const ci0 = P.i0 + T.a0 / P.k, cj0 = P.j0 + T.b0 / P.k, ci1 = P.i0 + (T.a0 + T.w) / P.k, cj1 = P.j0 + (T.b0 + T.h) / P.k; if (ci0 > i1 + 1 || ci1 < i0 - 1 || cj0 > j1 + 1 || cj1 < j0 - 1) return; this.pBuild(P, T); }));
+    if (live && this.welt) { if (this.patches.some((P) => P.i0 <= i1 + 1 && P.i1 >= i0 - 1 && P.j0 <= j1 + 1 && P.j1 >= j0 - 1)) { const q = this.pOff; this.pOff = q ? [Math.min(q[0], i0), Math.min(q[1], j0), Math.max(q[2], i1), Math.max(q[3], j1)] : [i0, j0, i1, j1]; } } else this.pfBauen(i0, j0, i1, j1);
     if (this.onRebuild) this.onRebuild();   /* Stadtflächen/-straßen folgen dem Gelände (v0.17) */
+  }
+  /* v0.68: Flughafen-Flächen (6-m-Raster) sind teuer. Beim Pinseln folgen sie nur alle 0,3 s und am Ende des Strichs */
+  pfNach() { const q = this.pOff; if (!q) return; this.pOff = null; if (this.carveVor) this.carveVor(true); this.patches.forEach((P) => this.pRecalc(P, q[0], q[1], q[2], q[3])); if (this.carveVor) this.carveVor(false); this.pfBauen(q[0], q[1], q[2], q[3]); }
+  pfBauen(i0, j0, i1, j1) {
+    this.patches.forEach((P) => P.tiles.forEach((T) => { const ci0 = P.i0 + T.a0 / P.k, cj0 = P.j0 + T.b0 / P.k, ci1 = P.i0 + (T.a0 + T.w) / P.k, cj1 = P.j0 + (T.b0 + T.h) / P.k; if (ci0 > i1 + 1 || ci1 < i0 - 1 || cj0 > j1 + 1 || cj1 < j0 - 1) return; this.pBuild(P, T); }));
   }
   // ---------- Detail-Flächen (seit v0.16.1) ----------
   // Rechtecke (Welt-Koordinaten) werden aufs grobe Raster erweitert, Überlappungen zusammengelegt. Darin wird das grobe Netz ausgelassen und
@@ -140,6 +190,7 @@ export class Terrain {
     const quellen = this.patches.filter((P) => P.edited && !this.pfNeu).map((P) => ({ x0: P.x0, z0: P.z0, c: P.c, nx: P.nx, nz: P.nz, pt: P.pt })).concat(this.pfAlt || []);
     this.patches.forEach((P) => P.tiles.forEach((T) => { this.group.remove(T.m); T.m.geometry.dispose(); })); this.patches = []; this.pfNeu = false;
     let R = (rects || []).map((r) => [clamp(Math.floor((r[0] - this.ox - this.org) / this.cell), 0, this.res), clamp(Math.floor((r[1] - this.oz - this.org) / this.cell), 0, this.res), clamp(Math.ceil((r[2] - this.ox - this.org) / this.cell), 0, this.res), clamp(Math.ceil((r[3] - this.oz - this.org) / this.cell), 0, this.res)]).filter((r) => r[2] > r[0] && r[3] > r[1]);
+    if (this.fk > 1) R = R.map((r) => [r[0] - r[0] % 2, r[1] - r[1] % 2, r[2] + r[2] % 2, r[3] + r[3] % 2]);   /* v0.68: auf dem 48-m-Raster, damit auch der 48-m-Detailgrad genau anschließt */
     for (let it = 0; it < 20; it++) { let hit = false; for (let a = 0; a < R.length && !hit; a++) for (let b = a + 1; b < R.length && !hit; b++) { const A = R[a], B = R[b]; if (A[0] <= B[2] && B[0] <= A[2] && A[1] <= B[3] && B[1] <= A[3]) { R[a] = [Math.min(A[0], B[0]), Math.min(A[1], B[1]), Math.max(A[2], B[2]), Math.max(A[3], B[3])]; R.splice(b, 1); hit = true; } } if (!hit) break; }
     this.skip = R.length ? new Uint8Array(this.res * this.res) : null;
     R.forEach((r) => {
@@ -195,8 +246,8 @@ export class Terrain {
       for (let q = 0; q < 3; q++) { const pi = pts[q][0], pj = pts[q][1]; Pa[v * 3 + q * 3] = P.x0 + pi * c; Pa[v * 3 + q * 3 + 1] = hr[pj * n1 + pi]; Pa[v * 3 + q * 3 + 2] = P.z0 + pj * c; }
       va.fromArray(Pa, v * 3); vb.fromArray(Pa, v * 3 + 3); vc.fromArray(Pa, v * 3 + 6); nn.crossVectors(e1.subVectors(vb, va), e2.subVectors(vc, va)).normalize();
       const L0 = lay(A[0], A[1]), L1 = lay(B[0], B[1]), L2_ = lay(C[0], C[1]), L = L1 === L2_ ? L1 : L0;
-      col.copy(LAYER_COL[L]); if (L !== 7 && nn.y < 0.82) col.lerp(ROCK, clamp((0.82 - nn.y) / 0.22, 0, 1));
-      col.multiplyScalar(0.9 + hash2(i * 2 + ti, j, 9) * 0.14);
+      col.copy(LAYER_COL[L]); if (L !== 7 && L !== ASPHALT && nn.y < 0.82) col.lerp(ROCK, clamp((0.82 - nn.y) / 0.22, 0, 1));
+      col.multiplyScalar(L === ASPHALT ? 0.97 + hash2(i * 2 + ti, j, 9) * 0.05 : 0.9 + hash2(i * 2 + ti, j, 9) * 0.14);
       for (let q = 0; q < 3; q++) { N[v * 3 + q * 3] = nn.x; N[v * 3 + q * 3 + 1] = nn.y; N[v * 3 + q * 3 + 2] = nn.z; Co[v * 3 + q * 3] = col.r; Co[v * 3 + q * 3 + 1] = col.g; Co[v * 3 + q * 3 + 2] = col.b; }
       v += 3;
     };
@@ -209,34 +260,33 @@ export class Terrain {
   patchAt(x, z) { for (const P of this.patches) if (x >= P.x0 && z >= P.z0 && x <= P.x0 + P.nx * P.c && z <= P.z0 + P.nz * P.c) return P; return null; }
   buildChunk(ch) {
     if (this.nch % 4) this.entbuendeln(); else this.entbuendeln(this.gruppe(ch));
-    const CH = this.CH, K = ch.k || this.stride, NQ = CH / K, nv = NQ * NQ * 6; let g = ch.m.geometry;
+    const CH = this.CH, K = ch.k || this.stride, NQ = CH / K, nv = NQ * NQ * 6, sg = this.naht4(ch); let g = ch.m.geometry; ch.neu = false; ch.sg = sg;
     if (ch.st !== K || !g.attributes.position) {   /* Größe passt nicht (anderer stride): Puffer neu */
       /* v0.23: immer eine ganz neue Geometrie statt neuer Attribute an der alten – manche Grafiktreiber zeichneten sonst mit veralteten Puffern weiter (fehlende Geländeblöcke) */
       const g2 = new THREE.BufferGeometry(); g2.setAttribute("position", new THREE.BufferAttribute(new Float32Array(nv * 3), 3)); g2.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(nv * 3), 3)); g2.setAttribute("color", new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
       g.dispose(); ch.m.geometry = g = g2; ch.st = K;
     }
     const P = g.attributes.position.array, N = g.attributes.normal.array, Co = g.attributes.color.array;
-    const hr = this.hr, cell = this.cell, org = this.org, n = this.n;
+    const hr = this.hr, cell = this.cell, org = this.org, n = this.n, pt = this.paint, sk = this.skip, res = this.res, fk = K >= this.fk ? this.fk : 1;
+    /* Höhen dieses Blocks; an Kanten zu gröberen Nachbarn liegt der Punkt auf deren Linie (v0.68) */
+    const m1 = NQ + 1, Y = new Float32Array(m1 * m1), i0 = ch.cx * CH, j0 = ch.cz * CH;
+    for (let b = 0; b <= NQ; b++) for (let a = 0; a <= NQ; a++) Y[b * m1 + a] = hr[(j0 + b * K) * n + i0 + a * K];
+    if (sg) [[sg & 31, 0, 0, 0, 1], [(sg >> 5) & 31, NQ, 0, 0, 1], [(sg >> 10) & 31, 0, 0, 1, 0], [(sg >> 15) & 31, 0, NQ, 1, 0]].forEach((e) => { const q = e[0] / K; if (q > 1) for (let u = 0; u <= NQ; u++) { const o = u % q; if (!o) continue; const v = u - o, A = Y[(e[2] + e[4] * v) * m1 + e[1] + e[3] * v], B = Y[(e[2] + e[4] * (v + q)) * m1 + e[1] + e[3] * (v + q)]; Y[(e[2] + e[4] * u) * m1 + e[1] + e[3] * u] = A + (B - A) * o / q; } });
     let v = 0;
-    const va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), nn = new THREE.Vector3(), col = new THREE.Color();
-    const tri = (i, j, a, b, c, ti) => {
-      const pts = [a, b, c];
-      for (let q = 0; q < 3; q++) { const pi = pts[q][0], pj = pts[q][1]; P[v * 3 + q * 3] = org + pi * cell; P[v * 3 + q * 3 + 1] = hr[pj * n + pi]; P[v * 3 + q * 3 + 2] = org + pj * cell; }
-      va.fromArray(P, v * 3); vb.fromArray(P, v * 3 + 3); vc.fromArray(P, v * 3 + 6);
-      nn.crossVectors(e1.subVectors(vb, va), e2.subVectors(vc, va)).normalize();
+    const tri = (i, j, a1, b1, a2, b2, a3, b3, ti) => {   /* v0.68: ohne Zwischenobjekte, etwa 3-mal so schnell */
+      const y1 = Y[b1 * m1 + a1], y2 = Y[b2 * m1 + a2], y3 = Y[b3 * m1 + a3], q = v * 3;
+      P[q] = org + (i0 + a1 * K) * cell; P[q + 1] = y1; P[q + 2] = org + (j0 + b1 * K) * cell; P[q + 3] = org + (i0 + a2 * K) * cell; P[q + 4] = y2; P[q + 5] = org + (j0 + b2 * K) * cell; P[q + 6] = org + (i0 + a3 * K) * cell; P[q + 7] = y3; P[q + 8] = org + (j0 + b3 * K) * cell;
+      const ax = P[q + 3] - P[q], ay = y2 - y1, az = P[q + 5] - P[q + 2], bx = P[q + 6] - P[q], by = y3 - y1, bz = P[q + 8] - P[q + 2]; let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx; const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1; nx /= l; ny /= l; nz /= l;
       // Farbe: häufigste Bodenart der drei Ecken, steile Hänge werden zu Fels, leichte Helligkeitsvariation je Dreieck
-      const L0 = this.paint[a[1] * n + a[0]], L1 = this.paint[b[1] * n + b[0]], L2_ = this.paint[c[1] * n + c[0]];
-      const L = L1 === L2_ ? L1 : L0;
-      col.copy(LAYER_COL[L]);
-      if (L !== 7 && nn.y < 0.82) col.lerp(ROCK, clamp((0.82 - nn.y) / 0.22, 0, 1));
-      const br = 0.9 + hash2(i * 2 + ti, j, 7) * 0.14; col.multiplyScalar(br);
-      for (let q = 0; q < 3; q++) { N[v * 3 + q * 3] = nn.x; N[v * 3 + q * 3 + 1] = nn.y; N[v * 3 + q * 3 + 2] = nn.z; Co[v * 3 + q * 3] = col.r; Co[v * 3 + q * 3 + 1] = col.g; Co[v * 3 + q * 3 + 2] = col.b; }
+      const L0 = pt[(j0 + b1 * K) * n + i0 + a1 * K], L1 = pt[(j0 + b2 * K) * n + i0 + a2 * K], L2_ = pt[(j0 + b3 * K) * n + i0 + a3 * K], L = L1 === L2_ ? L1 : L0, C = LAYER_COL[L];
+      const f = L !== 7 && L !== ASPHALT && ny < 0.82 ? clamp((0.82 - ny) / 0.22, 0, 1) : 0, br = L === ASPHALT ? 0.97 + hash2(i / fk * 2 + ti, j / fk, 7) * 0.05 : 0.9 + hash2(i / fk * 2 + ti, j / fk, 7) * 0.14, cr = (C.r + (ROCK.r - C.r) * f) * br, cg = (C.g + (ROCK.g - C.g) * f) * br, cb = (C.b + (ROCK.b - C.b) * f) * br;
+      for (let u = q; u < q + 9; u += 3) { N[u] = nx; N[u + 1] = ny; N[u + 2] = nz; Co[u] = cr; Co[u + 1] = cg; Co[u + 2] = cb; }
       v += 3;
     };
-    for (let jj = 0; jj < NQ; jj++) for (let ii = 0; ii < NQ; ii++) {
-      const i = ch.cx * CH + ii * K, j = ch.cz * CH + jj * K, A = [i, j], B = [i + K, j], Cc = [i, j + K], D = [i + K, j + K];
-      if (this.skip && this.skip[j * this.res + i]) { tri(i, j, A, A, A, 0); tri(i, j, A, A, A, 1); continue; }   // Detail-Fläche zeichnet hier (leere Dreiecke)
-      if (((i + j) / K) & 1) { tri(i, j, A, Cc, B, 0); tri(i, j, B, Cc, D, 1); } else { tri(i, j, A, Cc, D, 0); tri(i, j, A, D, B, 1); }
+    for (let b = 0; b < NQ; b++) for (let a = 0; a < NQ; a++) {
+      const i = i0 + a * K, j = j0 + b * K;
+      if (sk && sk[j * res + i]) { tri(i, j, a, b, a, b, a, b, 0); tri(i, j, a, b, a, b, a, b, 1); continue; }   // Detail-Fläche zeichnet hier (leere Dreiecke)
+      if (((i + j) / K) & 1) { tri(i, j, a, b, a, b + 1, a + 1, b, 0); tri(i, j, a + 1, b, a, b + 1, a + 1, b + 1, 1); } else { tri(i, j, a, b, a, b + 1, a + 1, b + 1, 0); tri(i, j, a, b, a + 1, b + 1, a + 1, b, 1); }
     }
     g.attributes.position.needsUpdate = true; g.attributes.normal.needsUpdate = true; g.attributes.color.needsUpdate = true;
     g.computeBoundingSphere(); g.computeBoundingBox(); ch.m.visible = true;
@@ -283,74 +333,16 @@ export class Terrain {
     }
     return null;
   }
-  // Pinsel: mode raise | lower | smooth | flatten | noise. Rückgabe: betroffener Bereich in Rasterpunkten
-  sculpt(mode, x, z, r, str, dt, target) {
-    x -= this.ox; z -= this.oz;
-    const c = this.cell, i0 = Math.floor((x - r - this.org) / c), i1 = Math.ceil((x + r - this.org) / c), j0 = Math.floor((z - r - this.org) / c), j1 = Math.ceil((z + r - this.org) / c);
-    const H = this.h, n = this.n, src = mode === "smooth" ? H.slice() : null;
-    for (let j = Math.max(0, j0); j <= Math.min(this.res, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(this.res, i1); i++) {
-      const dx = this.org + i * c - x, dz = this.org + j * c - z, d = Math.sqrt(dx * dx + dz * dz) / r;
-      if (d >= 1) continue;
-      const w = (1 - d * d) * (1 - d * d), k = j * n + i;
-      if (mode === "raise") H[k] += str * 14 * dt * w;
-      else if (mode === "lower") H[k] -= str * 14 * dt * w;
-      else if (mode === "flatten") H[k] = lerp(H[k], target, clamp(str * 8 * dt * w, 0, 1));
-      else if (mode === "smooth") {
-        let s = 0, q = 0;
-        for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const ii = i + a, jj = j + b; if (ii < 0 || jj < 0 || ii > this.res || jj > this.res) continue; s += src[jj * n + ii]; q++; }
-        H[k] = lerp(H[k], s / q, clamp(str * 10 * dt * w, 0, 1));
-      } else if (mode === "noise") H[k] += (hash2(i, j, Math.floor(performance.now() / 120)) - 0.5) * str * 30 * dt * w;
-      H[k] = clamp(H[k], -HMAX, HMAX);   /* seit v0.15.1 bis ±3000 m (vorher ±300 m) */
-    }
-    return [i0 - 1, j0 - 1, i1 + 1, j1 + 1];
+  /* ---------- Pinsel (v0.68: gerechnet in pinsel.js auf einem Ausschnitt; Kachel-Welten schneiden den Ausschnitt in welt.js über alle Kacheln) ----------
+     mode raise | lower | smooth | flatten | noise. Rückgabe: betroffener Bereich in Rasterpunkten */
+  ausschnitt(x, z, R) {
+    const c = this.cell, X = this.ox + this.org, Z = this.oz + this.org, i0 = clamp(Math.floor((x - R - X) / c), 0, this.res), i1 = clamp(Math.ceil((x + R - X) / c), 0, this.res), j0 = clamp(Math.floor((z - R - Z) / c), 0, this.res), j1 = clamp(Math.ceil((z + R - Z) / c), 0, this.res);
+    if (i1 <= i0 || j1 <= j0) return null; const w = i1 - i0 + 1, d = j1 - j0 + 1, H = new Float32Array(w * d); for (let j = 0; j < d; j++) H.set(this.h.subarray((j0 + j) * this.n + i0, (j0 + j) * this.n + i0 + w), j * w);
+    return { x0: X + i0 * c, z0: Z + j0 * c, c: c, w: w, d: d, H: H, V: new Uint8Array(w * d).fill(1), i0: i0, j0: j0 };
   }
-  // Regen-Erosion (seit v0.14): Tropfen starten im Pinsel an Hängen (ab ~18°), laufen bergab, tragen Material ab,
-  // solange sie schnell sind, und lagern es ab, wo es flacher wird. So entstehen Rinnen und Schwemmfächer.
-  // R = Zufallsfunktion (0…1). Gibt den geänderten Bereich zurück (Rasterpunkte) oder null.
-  erode(x, z, r, str, dt, R) {
-    x -= this.ox; z -= this.oz;
-    const H = this.h, n = this.n, res = this.res, c = this.cell, rc = r / c, cx = (x - this.org) / c, cz = (z - this.org) / c;
-    const drops = Math.min(300, Math.ceil(str * 260 * dt * Math.max(0.3, (rc / 6) * (rc / 6))));
-    let i0 = 1e9, j0 = 1e9, i1 = -1e9, j1 = -1e9, any = false;
-    const hgt = (px, pz, o) => {   // Höhe und Gefälle (m pro Zelle) bilinear
-      const ix = Math.floor(px), iz = Math.floor(pz), u = px - ix, v = pz - iz, k = iz * n + ix;
-      const a = H[k], b = H[k + 1], cc = H[k + n], d = H[k + n + 1];
-      o.h = a * (1 - u) * (1 - v) + b * u * (1 - v) + cc * (1 - u) * v + d * u * v;
-      o.gx = (b - a) * (1 - v) + (d - cc) * v; o.gz = (cc - a) * (1 - u) + (d - b) * u; return o;
-    };
-    const add = (px, pz, amt) => {   // auf die 4 Nachbarpunkte verteilen
-      const ix = Math.floor(px), iz = Math.floor(pz), u = px - ix, v = pz - iz, k = iz * n + ix;
-      H[k] += amt * (1 - u) * (1 - v); H[k + 1] += amt * u * (1 - v); H[k + n] += amt * (1 - u) * v; H[k + n + 1] += amt * u * v;
-      if (ix < i0) i0 = ix; if (iz < j0) j0 = iz; if (ix + 1 > i1) i1 = ix + 1; if (iz + 1 > j1) j1 = iz + 1; any = true;
-    };
-    const o = {}, o2 = {}, slopeMin = 0.32 * c;   // tan(~18°) × Zellgröße
-    for (let q = 0; q < drops; q++) {
-      const an = R() * Math.PI * 2, rr = Math.sqrt(R()) * rc;
-      let px = cx + Math.cos(an) * rr, pz = cz + Math.sin(an) * rr;
-      if (px < 1 || pz < 1 || px >= res - 1 || pz >= res - 1) continue;
-      hgt(px, pz, o); if (Math.hypot(o.gx, o.gz) < slopeMin) continue;   // flaches Gelände bleibt, wie es ist
-      let dx = 0, dz = 0, sp = 1, water = 1, sed = 0;
-      for (let st = 0; st < 60; st++) {
-        hgt(px, pz, o);
-        dx = dx * 0.1 - o.gx * 0.9; dz = dz * 0.1 - o.gz * 0.9;
-        const L = Math.hypot(dx, dz); if (L < 1e-6) break; dx /= L; dz /= L;
-        const nx = px + dx, nz = pz + dz;
-        if (nx < 1 || nz < 1 || nx >= res - 1 || nz >= res - 1) break;
-        const fall = Math.max(0, 1 - Math.hypot(px - cx, pz - cz) / (rc * 1.6)); if (fall <= 0) break;   // nur im (erweiterten) Pinsel
-        const dh = hgt(nx, nz, o2).h - o.h, cap = Math.max(-dh, 0.05) * sp * water * 0.6;
-        if (sed > cap || dh > 0) {   // ablagern (bergauf: Senke auffüllen)
-          const amt = dh > 0 ? Math.min(dh, sed) : (sed - cap) * 0.25; sed -= amt; add(px, pz, amt);
-        } else {                     // abtragen, über 3×3 Punkte verteilt, damit keine Spitzen entstehen
-          const amt = Math.min((cap - sed) * 0.12 * (0.4 + str) * fall, -dh * 0.5, 0.12); sed += amt;
-          for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const w = (a === 0 && b === 0 ? 0.36 : (a && b ? 0.06 : 0.1)); add(px + a, pz + b, -amt * w); }
-        }
-        sp = Math.min(4, Math.sqrt(Math.max(0, sp * sp - dh * 0.5))); water *= 0.97;
-        px = nx; pz = nz;
-      }
-      if (sed > 0) add(px, pz, sed * 0.8);
-    }
-    return any ? [i0 - 1, j0 - 1, i1 + 1, j1 + 1] : null;
-  }
+  einsetzen(F) { for (let j = 0; j < F.d; j++) this.h.set(F.H.subarray(j * F.w, (j + 1) * F.w), (F.j0 + j) * this.n + F.i0); return [F.i0 - 1, F.j0 - 1, F.i0 + F.w, F.j0 + F.d]; }
+  sculpt(mode, x, z, r, str, dt, target) { const F = this.ausschnitt(x, z, r + this.cell * 9); if (!F) return null; formen(F, mode, x, z, r, str, dt, target); return this.einsetzen(F); }
+  erode(x, z, r, o) { const F = this.ausschnitt(x, z, r * 1.15 + this.cell * 6); return F && erosion(F, x, z, r, o) ? this.einsetzen(F) : null; }
   // Bodenart malen; smin/smax: nur wo die Hangneigung (Grad) dazwischen liegt
   paintAt(layer, x, z, r, smin = 0, smax = 90) {
     x -= this.ox; z -= this.oz;
@@ -384,15 +376,27 @@ export class Terrain {
     return [clamp(i0, 0, this.res), clamp(j0, 0, this.res), clamp(i1, 0, this.res), clamp(j1, 0, this.res)];
   }
   /* Gelände-Einbettung nur in einem Welt-Rechteck neu rechnen und zeichnen (Straße geändert) */
-  recalcWorld(b) { const r = this.rasterBox(b[0], b[1], b[2], b[3]); if (!r) return; this.recalc(r[0], r[1], r[2], r[3]); this.rebuild(r[0], r[1], r[2], r[3]); }
+  recalcWorld(b, live) { const r = this.rasterBox(b[0], b[1], b[2], b[3]); if (!r) return; this.recalc(r[0], r[1], r[2], r[3], live && this.welt && this.meshed); this.rebuild(r[0], r[1], r[2], r[3], live); }
+  rebuildWorld(b, live) { const r = this.rasterBox(b[0], b[1], b[2], b[3]); if (r) this.rebuild(r[0], r[1], r[2], r[3], live); }
   // Speichern: Höhen in Zentimetern als Int16, Bodenarten als Bytes
   toJSON() {
+    if (this.fk > 1) return this.feinJSON();
     /* Höhen als 16-Bit-Zahlen: bis ±327 m in cm wie bisher, höheres Gelände (seit v0.15.1) in dm (hq = 0,1 m, bis ±3276 m) */
     let mx = 0; for (let i = 0; i < this.h.length; i++) mx = Math.max(mx, Math.abs(this.h[i]));
     const hq = mx > 327 ? 0.1 : 0.01, q = new Int16Array(this.h.length); for (let i = 0; i < q.length; i++) q[i] = Math.round(clamp(this.h[i], -3270, 3270) / hq);
     /* pf (v0.30.2): fein bemalte Detail-Flächen (lokale Meter, Zellgröße, Bodenarten je Punkt) */
     const pf = this.patches.filter((P) => P.edited).map((P) => ({ x0: P.x0, z0: P.z0, c: P.c, nx: P.nx, nz: P.nz, d: b64(P.pt) }));
     return { size: this.size, res: this.res, h: b64(new Uint8Array(q.buffer)), p: b64(this.paint), hq: hq === 0.01 ? undefined : hq, pf: pf.length ? pf : undefined };
+  }
+  pfJSON() { const pf = this.patches.filter((P) => P.edited).map((P) => ({ x0: P.x0, z0: P.z0, c: P.c, nx: P.nx, nz: P.nz, d: b64(P.pt) })); return pf.length ? pf : undefined; }
+  /* v0.68: feine Kachel speichern. h und p sind das 48-m-Raster wie bisher (ältere Versionen und kleine Dateien), fh und fp nur der Unterschied dazu im 24-m-Raster.
+     Wo nichts fein geformt ist, stehen dort Nullen, die gepackt fast keinen Platz brauchen. Ganz ohne feine Formen fehlen die Felder. */
+  feinJSON() {
+    const n = this.n, m = this.res / 2 + 1, H = this.h, P = this.paint; let mx = 0; for (let i = 0; i < H.length; i++) mx = Math.max(mx, Math.abs(H[i]));
+    const hq = mx > 327 ? 0.1 : 0.01, q = new Int16Array(m * m), p = new Uint8Array(m * m), g = new Float32Array(m * m); for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) { const k = j * m + i, f = 2 * j * n + 2 * i; q[k] = Math.round(clamp(H[f], -3270, 3270) / hq); p[k] = P[f]; g[k] = q[k] * hq; }
+    const hb = new Float32Array(n * n), pb = new Uint8Array(n * n); hochrechnen(g, p, m, hb, pb, n);
+    const fh = new Int16Array(n * n), fp = new Uint8Array(n * n); let a = false, b = false; for (let k = 0; k < fh.length; k++) { const e = (H[k] - hb[k]) / hq; if (Math.abs(e) > 0.51) { fh[k] = clamp(Math.round(e), -32767, 32767); a = true; } if (P[k] !== pb[k]) { fp[k] = P[k] ^ pb[k]; b = true; } }
+    return { size: this.size, res: m - 1, h: b64(new Uint8Array(q.buffer)), p: b64(p), hq: hq === 0.01 ? undefined : hq, fh: a ? b64(new Uint8Array(fh.buffer)) : undefined, fp: b ? b64(fp) : undefined, pf: this.pfJSON() };
   }
   /* Stand für Rückgängig und Speichern (v0.39): Kopie der Höhen und Bodenarten. Hat sich seit dem letzten Stand nichts geändert, kommt derselbe Stand zurück (kein neuer Speicher) */
   stand() {
@@ -404,11 +408,17 @@ export class Terrain {
   setzeStand(S) { this.h.set(S.h); this.paint.set(S.p); this.pfAlt = S.pf.map((f) => Object.assign({}, f, { pt: f.pt.slice() })); this.pfNeu = true; this._st = S; }
   fromJSON(o) {
     if (!o || !o.res || !o.size) return false;
+    if (o.h instanceof Float32Array && this.fk > 1 && o.res * 2 === this.res && o.size === this.size) { hochrechnen(o.h, o.p, o.res + 1, this.h, this.paint, this.n); this.pfAlt = (o.pf || []).map((f) => Object.assign({}, f, { pt: f.pt.slice() })); this.pfNeu = true; return true; }   /* Browser-Speicher von vor v0.68 */
     if (o.h instanceof Float32Array) { if (o.res !== this.res || o.size !== this.size) return false; this.setzeStand(o); return true; }   /* aus dem Browser-Speicher (v0.39) */
     const u = unb64(o.h), q = new Int16Array(u.buffer, u.byteOffset, u.byteLength >> 1), pp = unb64(o.p), hq = o.hq || 0.01;
     /* feine Bodenarten: werden beim nächsten setPatches in die Detail-Flächen übernommen */
     this.pfAlt = Array.isArray(o.pf) ? o.pf.map((f) => { const d = unb64(f.d); return d.length === (f.nx + 1) * (f.nz + 1) ? { x0: f.x0, z0: f.z0, c: f.c, nx: f.nx, nz: f.nz, pt: d } : null; }).filter(Boolean) : [];
     this.pfNeu = true;   /* geladener Stand gilt, nicht die feinen Farben der Flächen von vorher (Rückgängig) */
+    if (this.fk > 1 && o.res * 2 === this.res && o.size === this.size) {   /* v0.68: 48-m-Raster (alle alten Maps) auf 24 m hochrechnen, Form bleibt genau gleich; dazu der feine Anteil */
+      const m = o.res + 1, g = new Float32Array(m * m); for (let i = 0; i < g.length; i++) g[i] = (q[i] || 0) * hq; hochrechnen(g, pp, m, this.h, this.paint, this.n);
+      if (o.fh) { const f = unb64(o.fh), d = new Int16Array(f.buffer, f.byteOffset, f.byteLength >> 1); for (let i = 0; i < this.h.length; i++) if (d[i]) this.h[i] += d[i] * hq; }
+      if (o.fp) { const f = unb64(o.fp); for (let i = 0; i < this.paint.length; i++) if (f[i]) this.paint[i] ^= f[i]; } return true;
+    }
     if (o.res === this.res && o.size === this.size) {
       for (let i = 0; i < this.h.length; i++) this.h[i] = (q[i] || 0) * hq;
       this.paint.set(pp.subarray(0, this.paint.length)); return true;

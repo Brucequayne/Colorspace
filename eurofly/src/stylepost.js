@@ -9,6 +9,7 @@
 //   → Abschluss: Bildwackeln, Verzerrung, Glitch, VHS, chromatische Aberration, Nachtsicht/Wärmebild/Infrarot,
 //     Zeilensprung, CRT, Vignette, Flackern, Staub, Korn, Vorher/Nachher                     → Bildschirm
 // Layer: jeder Bildpunkt kennt Abstand und Höhe (aus der Tiefe). Die Werte der Layer werden pro Bildpunkt gemischt.
+import { GB_U, GB_GLSL } from "ef/gebiet.js";
 import * as THREE from "three";
 
 const VS = "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }";
@@ -252,7 +253,7 @@ void main() {
 }`;
 const NV = 24;
 /* Rauschen und Wolkendichte (Höhennebel und Wolken) */
-const NOISE = `float hfH(vec3 p) { vec3 q = fract(p * 0.1031); q += dot(q, q.zyx + 31.32); return fract((q.x + q.y) * q.z); }
+const NOISE = GB_GLSL + `float hfH(vec3 p) { vec3 q = fract(p * 0.1031); q += dot(q, q.zyx + 31.32); return fract((q.x + q.y) * q.z); }
 float hfV(vec3 x) {
   vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(hfH(i), hfH(i + vec3(1.0, 0.0, 0.0)), f.x), mix(hfH(i + vec3(0.0, 1.0, 0.0)), hfH(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
@@ -281,6 +282,12 @@ float clD(vec3 q, vec4 A, vec4 B, vec4 Pp, vec4 O, float K) {
   float s = smoothstep(thr - wd, thr + wd, n), top = mix(1.0, 0.25 + 0.75 * s, B.z);
   return s * smoothstep(un, un + e, fy) * (1.0 - smoothstep(max(top - e, 0.0), top, fy));
 }
+/* v0.67: Gebiet (gebiet.js): Bedeckung, Dichte und Dicke je nach Stelle auf der Map */
+float clG(vec3 q, vec4 A, vec4 B, vec4 Pp, vec4 O, float K) {
+  if (uReg.z < 0.01) return clD(q, A, B, Pp, O, K); if (gbG < -0.8) return 0.0;
+  B.x = gbG > 0.0 ? mix(B.x, max(B.x, 0.95), gbG * 0.95 * uReg.z) : B.x * (1.0 + gbG); A.y *= mix(0.5, 1.0, smoothstep(-0.2, 0.9, gbG * uReg.z)); if (q.y > A.x + A.y) return 0.0;
+  return clD(q, A, B, Pp, O, K) * smoothstep(-0.8, -0.35, gbG);
+}
 float clHG(float c, float g) { return (1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * c, 0.0001), 1.5); }
 `;
 /* Wolken (v0.32/v0.33, neu geordnet v0.39.1): Der Sichtstrahl wird mit der Schicht geschnitten und darin abgetastet. Bis v0.39 waren es 10 Proben mit Zufallsversatz je Bildpunkt direkt im Bild;
@@ -305,12 +312,12 @@ void main() {
     vec3 col = vec3(0.0), tA = mix(vec3(1.0), uClSC, X.w), cA = uClC[li * 2] * tA, cB = uClC[li * 2 + 1] * mix(vec3(1.0), tA, 0.4) * mix(1.0, mix(0.35, 1.0, Y.x), self);
     for (int i = 0; i < 28; i++) {
       if (float(i) >= nS || Tr < 0.01) break; float u = (float(i) + cj) / nS, ts = t0 + seg * mix(u, u * u, kr), st = seg / nS * (1.0 - kr + 2.0 * kr * u);
-      vec3 q = uCam + vdir * ts; float dn = clD(q, A, B, Pp, O, Y.z), rau = clR, fal = clB;
+      vec3 q = uCam + vdir * ts; if (i == 0 || (i & 1) == 1) gebiet(q.xz); float dn = clG(q, A, B, Pp, O, Y.z), rau = clR, fal = clB;
       if (dn < 0.002) continue;
       float fy = clamp((q.y - A.x) / A.y, 0.0, 1.0), lit = mix(1.0, smoothstep(0.0, 0.85, fy), B.w);
       if (self > 0.001) {
         float lm = clamp((top - q.y) / max(Ls.y, 0.05), 0.0, 1800.0), ods = 0.0;
-        for (int k = 0; k < 5; k++) { if (float(k) >= lmN) break; ods += clD(q + Ls * (lm * (float(k) + 0.5) / lmN), A, B, Pp, O2, Y.z); }
+        for (int k = 0; k < 5; k++) { if (float(k) >= lmN) break; ods += clG(q + Ls * (lm * (float(k) + 0.5) / lmN), A, B, Pp, O2, Y.z); }
         ods *= lm / lmN * A.z;
         float en = clamp(exp(-ods) * (1.0 - pwk * exp(-ods * 4.0)) * ph, 0.0, 2.2);
         lit = mix(lit, en, self);
@@ -335,7 +342,7 @@ void main() {
     float top = A.x + A.y; if (wp.y >= top) continue;
     float t0 = max((A.x - wp.y) / Ls.y, 0.0), t1 = min((top - wp.y) / Ls.y, t0 + 20000.0); if (t1 <= t0) continue;
     float seg = t1 - t0, od = 0.0;
-    for (int i = 0; i < 4; i++) { if (float(i) >= shN) break; od += clD(wp + Ls * (t0 + seg * ((float(i) + cj) / shN)), A, B, Pp, O, Kst); }
+    for (int i = 0; i < 4; i++) { if (float(i) >= shN) break; vec3 wq = wp + Ls * (t0 + seg * ((float(i) + cj) / shN)); if (i == 0) gebiet(wq.xz); od += clG(wq, A, B, Pp, O, Kst); }
     hell *= 1.0 - (1.0 - exp(-od / shN * seg * A.z)) * X.x * sunUp * exp(-d / max(F.x, 1000.0) * 0.6);
   }
   float nb = 0.0;
@@ -517,7 +524,7 @@ export class StylePost {
     this.scene = new THREE.Scene(); this.scene.add(this.quad); this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this.CU = { tDep: { value: null }, uRes: { value: new THREE.Vector2() }, uTime: { value: 0 }, uFar: { value: 1e4 }, uRayX: { value: new THREE.Vector3() }, uRayY: { value: new THREE.Vector3() }, uRayZ: { value: new THREE.Vector3() }, uNF: { value: new THREE.Vector3() }, uCam: { value: new THREE.Vector3() }, uLy: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) } };
     /* Wolken: gemeinsame Werte der Durchgänge (v0.39.1) */
-    this.WU = { uCl: { value: Array.from({ length: 10 }, () => new THREE.Vector4()) }, uClS: { value: new THREE.Vector4(0, 1, 0, 1) }, uClC: { value: Array.from({ length: 4 }, () => new THREE.Vector3()) }, uCx: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, uClQ: { value: new THREE.Vector4() }, uClSC: { value: new THREE.Vector3(1, 1, 1) }, tCl: { value: null }, tClS: { value: null }, uClR: { value: new THREE.Vector2(1, 1) }, uClAn: { value: 0 }, uHf: { value: 0 }, uHfH: { value: 0 }, uHfFall: { value: 1 }, uHfN: { value: new THREE.Vector4() }, uHfP: { value: new THREE.Vector4() }, uHfO: { value: new THREE.Vector4() } };
+    this.WU = { uReg: GB_U, uCl: { value: Array.from({ length: 10 }, () => new THREE.Vector4()) }, uClS: { value: new THREE.Vector4(0, 1, 0, 1) }, uClC: { value: Array.from({ length: 4 }, () => new THREE.Vector3()) }, uCx: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, uClQ: { value: new THREE.Vector4() }, uClSC: { value: new THREE.Vector3(1, 1, 1) }, tCl: { value: null }, tClS: { value: null }, uClR: { value: new THREE.Vector2(1, 1) }, uClAn: { value: 0 }, uHf: { value: 0 }, uHfH: { value: 0 }, uHfFall: { value: 1 }, uHfN: { value: new THREE.Vector4() }, uHfP: { value: new THREE.Vector4() }, uHfO: { value: new THREE.Vector4() } };
     this.mats = {}; this.size = [0, 0]; this.prevVP = new THREE.Matrix4(); this.hasPrev = false; this.gArr = new Array(NV * 4).fill(0).map(() => new THREE.Vector4());
   }
   mat(id, fs, own) {

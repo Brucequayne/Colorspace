@@ -117,18 +117,18 @@ export class Mitflug {
     }
     const m = kf.auftrag; if (this.halter && m && m.st === 2 && fl.air && fl.airT > 2 && !this.wrack) m.mit = 1;
     this.sT += dt; const o = this.zusatz(kf), s = JSON.stringify([o.m, o.auf, o.pax, o.cargo, o.lp && o.lp.raus]); if (this.sT > 1 || s !== this.zS) { this.sT = 0; this.zS = s; this.sende(o); }
-    if (this.halter && this.wrack && kf.ende && (this.uT = (this.uT || 0) - dt) <= 0) { this.uT = 1; const q = kf.S.offen; if (q) this.sende({ k: "ur", s: q.s, total: q.total, wo: q.wo }); }
+    if (this.halter && this.wrack && kf.ende && (this.uT = (this.uT || 0) - dt) <= 0) { this.uT = 1; const q = kf.S.offen; if (q) this.sende({ k: "ur", s: q.s, total: q.total, wo: q.wo, fr: K.totFrei(kf.f, q.tech) ? 1 : 0 }); }
     this.zeigen();
   }
   /* Der Steuernde weiß Verschleiß und Bewertung, der Halter Auftrag und Ladung */
   zusatz(kf) {
-    const fl = kf.fl, m = kf.auftrag, o = { k: "zus" }; if (this.steuer) { const z = fl.z, tl = {}; Object.keys(z.tl).forEach((k) => { const q = z.tl[k]; if (q.v < 99.9 || q.f != null) tl[k] = [rn(q.v, 10), q.f]; }); o.z = { fed: rn(z.fed, 100), reif: rn(z.reif, 100), brem: rn(z.brem, 100), tw: z.tw.map((v) => rn(v, 1e4)), h: z.heiss.map((v) => rn(v, 10)), voll: z.voll ? 1 : 0, tl: tl }; if (m) { o.m = m.gurt ? 1 : 0; o.r = rn(m.rating == null ? 100 : m.rating, 100); o.st = rn(kf.stress, 1e3); } }
+    const fl = kf.fl, m = kf.auftrag, o = { k: "zus" }; if (this.steuer) { const z = fl.z, tl = {}; Object.keys(z.tl).forEach((k) => { const q = z.tl[k]; if (q.v < 99.9 || q.f != null) tl[k] = [rn(q.v, 10), q.f]; }); o.z = { fed: rn(z.fed, 100), reif: rn(z.reif, 100), brem: rn(z.brem, 100), tw: z.tw.map((v) => rn(v, 1e4)), ta: rn(z.tank, 1e3), pu: z.pump.map((v) => rn(v, 1e3)), h: z.heiss.map((v) => rn(v, 10)), voll: z.voll ? 1 : 0, tl: tl }; if (m) { o.m = m.gurt ? 1 : 0; o.r = rn(m.rating == null ? 100 : m.rating, 100); o.st = rn(kf.stress, 1e3); } }
     if (this.halter) { o.auf = m ? { id: m.id, art: m.art, a: m.a, b: m.b, umw: m.umw, n: m.n, t: m.t, w: m.w, vt: m.vt, vv: m.vv, vw: m.vw, an: m.an, em: m.em, km: m.km, geld: m.geld, st: m.st, bei: m.bei || 0, bs: m.bs, bsK: m.bsK, bsE: m.bsE, bsX: m.bsX, bsL: m.bsL, bsT: m.bsT, bsH: m.bsH, bsG: m.bsG } : null; o.pax = fl.d.pax || 0; o.cargo = fl.d.cargo || 0; o.lp = kf.ladeP ? { p: rn(kf.ladeP.p, 100), raus: kf.ladeP.raus } : null; } return o;
   }
   zusRein(m) {
     const kf = this.MP.kf, fl = kf && kf.fl; if (!fl || this.wrack || !this.da) return;
     if (this.co && m.pax != null) { const alt = this.mit.auf; if (m.auf) this.mit.auf = Object.assign(alt && alt.id === m.auf.id ? alt : { rating: 100, gurt: false }, m.auf); else this.mit.auf = null; kf.ladeP = m.lp ? { p: m.lp.p, raus: m.lp.raus } : null; if (fl.d.pax !== m.pax || fl.d.cargo !== m.cargo) { fl.d.pax = m.pax; fl.d.cargo = m.cargo; if (!m.lp) fl.Z.insassen(); } this.mit.pax = m.pax; this.mit.cargo = m.cargo; }
-    if (m.z && !this.steuer) { const z = fl.z, q = m.z; z.fed = q.fed; z.reif = q.reif; z.brem = q.brem; if (q.tw.length === z.tw.length) { z.tw = q.tw.slice(); z.heiss = q.h.slice(); } z.voll = !!q.voll; let neu = false; Object.keys(q.tl).forEach((k) => { const T = z.tl[k] || (z.tl[k] = { v: 100, f: null }); if (T.f !== q.tl[k][1]) neu = true; T.v = q.tl[k][0]; T.f = q.tl[k][1]; }); if (neu) fl.ul.rechne(); z.dirty = true; const a = kf.auftrag; if (a && m.r != null) { if (!!m.m !== !!a.gurt) { a.gurt = !!m.m; kf.gong(); } a.rating = m.r; kf.stress = m.st; } }
+    if (m.z && !this.steuer) { const z = fl.z, q = m.z; z.fed = q.fed; z.reif = q.reif; z.brem = q.brem; if (q.ta != null) z.tank = q.ta; if (q.pu && q.pu.length === z.pump.length) z.pump = q.pu.slice(); if (q.tw.length === z.tw.length) { z.tw = q.tw.slice(); z.heiss = q.h.slice(); } z.voll = !!q.voll; let neu = false; Object.keys(q.tl).forEach((k) => { const T = z.tl[k] || (z.tl[k] = { v: 100, f: null }); if (T.f !== q.tl[k][1]) neu = true; T.v = q.tl[k][0]; T.f = q.tl[k][1]; }); if (neu) fl.ul.rechne(); z.dirty = true; const a = kf.auftrag; if (a && m.r != null) { if (!!m.m !== !!a.gurt) { a.gurt = !!m.m; kf.gong(); } a.rating = m.r; kf.stress = m.st; } }
   }
 
   // ---------- Klappen, Fahrwerk … vom Mitfliegenden ----------

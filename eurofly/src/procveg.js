@@ -7,7 +7,7 @@ import * as THREE from "three";
 import { Buendel, statisch } from "ef/buendel.js";
 import { rng, fbm, clamp } from "ef/core.js";
 
-const CS_B = 400, CS_S = 64, CS_F = 1024, SP_F = 36, FERN = 16, CS_M = 128, SP_M = 1.4 * Math.SQRT2, CS_X = 256, SP_X = 1.4 * Math.sqrt(12);   /* v0.39.5: äußerer Gras-Ring (2× bis 4× Gras-Sichtweite, nur Vegetation „Hoch“): 1/12 der Dichte (v0.39.9, vorher 1/7: dazwischen liegt jetzt die Bodendecke), dafür größere Büschel aus wenigen Halmen */   /* v0.25.3: Gras-Zwischenstufe (Ring von 1× bis 2× Gras-Sichtweite, Raster √2-fach = halbe Dichte) */   /* v0.24.1: Fernring für Low-Detail-Bäume (Sichtweite ×16, Raster 36 m, ¼ der Dichte) */   /* Kachelgröße Bäume/Steine, Kleinkram (m) */
+const CS_B = 400, CS_S = 64, CS_F = 1008, SP_F = 36, FERN = 16, CS_M = 128, SP_M = 1.4 * Math.SQRT2, CS_X = 256, SP_X = 1.4 * Math.sqrt(12);   /* v0.39.5: äußerer Gras-Ring (2× bis 4× Gras-Sichtweite, nur Vegetation „Hoch“): 1/12 der Dichte (v0.39.9, vorher 1/7: dazwischen liegt jetzt die Bodendecke), dafür größere Büschel aus wenigen Halmen */   /* v0.25.3: Gras-Zwischenstufe (Ring von 1× bis 2× Gras-Sichtweite, Raster √2-fach = halbe Dichte) */   /* v0.24.1: Fernring für Low-Detail-Bäume (Sichtweite ×16, Raster 36 m, ¼ der Dichte) */   /* Kachelgröße Bäume/Steine, Kleinkram (m) */
 const SP_B = 9, SP_S = 1.4, DENS_B = 100 / (SP_B * SP_B), DENS_S = 100 / (SP_S * SP_S);   /* Rasterabstand der Kandidaten und die Dichte (je 100 m²), die damit höchstens möglich ist */
 const MIX = {
   wiese: [["grass", 40], ["grassshort", 25], ["grasslong", 15], ["grassdry", 8], ["flowers", 12]],
@@ -38,11 +38,11 @@ const RULE = {
 Object.keys(MIX).forEach((k) => { let s = 0; MIX[k].forEach((e) => { s += e[1]; e[2] = s; }); MIX[k].sum = s; });
 function pick(m, r) { const M = MIX[m], v = r * M.sum; for (let i = 0; i < M.length; i++) if (v <= M[i][2]) return M[i][0]; return M[M.length - 1][0]; }
 const STEIL = 0.82;   /* v0.23: ab ca. 35° Hangneigung (Normalen-y unter 0,82) wächst nichts mehr – auch keine Steine und Felsbrocken. Von Hand gesetzte bleiben. */
-const kk = (cx, cz) => (cx + 512) * 1024 + cz + 512, nk = (x, z) => (Math.floor(x / 32) + 1024) * 2048 + Math.floor(z / 32) + 1024;
+const kk = (cx, cz) => (cx + 4096) * 8192 + cz + 4096, KART = 67108864, n2 = (a, b) => (a + 8192) * 16384 + b + 8192, ALT = 61440, nk = (x, z) => (Math.floor(x / 32) + 1024) * 2048 + Math.floor(z / 32) + 1024;
 
 export class ProcVeg {
   constructor(veg, TYPES) {
-    this.veg = veg; this.TYPES = TYPES; this.on = false; this.d = 1; this.wd = 1; this.no = new Set(); this.cells = new Map(); this.group = new THREE.Group(); this.group.name = "procveg"; statisch(this.group); veg.group.add(this.group); this.buF = new Buendel(this.group, 2048); this.buX = new Buendel(this.group, 512);   /* v0.40: ferne Bäume und fernes Gras zusammengefasst */
+    this.veg = veg; this.TYPES = TYPES; this.on = false; this.d = 1; this.wd = 1; this.no = new Set(); this.noN = new Set(); this.cells = new Map(); this.group = new THREE.Group(); this.group.name = "procveg"; statisch(this.group); veg.group.add(this.group); this.buF = new Buendel(this.group, 2048); this.buX = new Buendel(this.group, 512);   /* v0.40: ferne Bäume und fernes Gras zusammengefasst */
     this.last = ""; this.aps = null; this.R = { b: 0, s: 0, f: 0, m: 0, x: 0 };
   }
   setOn(v) { v = !!v; if (v !== this.on) { this.on = v; this.reset(); } }
@@ -64,12 +64,14 @@ export class ProcVeg {
   }
   noPaint(x, z, r) {
     if (!this.on) return;
-    for (let a = Math.floor((x - r) / 32); a <= Math.floor((x + r) / 32); a++) for (let b = Math.floor((z - r) / 32); b <= Math.floor((z + r) / 32); b++) this.no.add((a + 1024) * 2048 + b + 1024);
+    for (let a = Math.floor((x - r) / 32); a <= Math.floor((x + r) / 32); a++) for (let b = Math.floor((z - r) / 32); b <= Math.floor((z + r) / 32); b++) this.noN.add(n2(a, b));
     this.cells.forEach((c, key) => { if (Math.abs(c.x - x) < c.h + r && Math.abs(c.z - z) < c.h + r) { this.drop(c); this.cells.delete(key); } });
   }
+  /* gesperrtes Feld? no = Sperren bis v0.66 (nur im alten 5 × 5-Bereich eindeutig), noN = seit dem 8 × 8-Raster (v0.67) */
+  zu(x, z) { return this.noN.has(n2(Math.floor(x / 32), Math.floor(z / 32))) || (this.no.size > 0 && Math.abs(x) < ALT && Math.abs(z) < ALT && this.no.has(nk(x, z))); }
   count() { let n = 0; this.cells.forEach((c) => { n += c.n; }); return n; }
-  toJSON() { return this.on || this.no.size ? { on: this.on ? 1 : 0, d: this.d, wd: this.wd, no: Array.from(this.no) } : undefined; }
-  fromJSON(o) { this.on = !!(o && o.on); this.d = clamp(o && o.d || 1, 0.1, 2); this.wd = clamp(o && o.wd || 1, 0.1, 3); this.no = new Set(o && o.no || []); this.reset(); }
+  toJSON() { return this.on || this.no.size || this.noN.size ? { on: this.on ? 1 : 0, d: this.d, wd: this.wd, no: Array.from(this.no), nn: this.noN.size ? Array.from(this.noN) : undefined } : undefined; }
+  fromJSON(o) { this.on = !!(o && o.on); this.d = clamp(o && o.d || 1, 0.1, 2); this.wd = clamp(o && o.wd || 1, 0.1, 3); this.no = new Set(o && o.no || []); this.noN = new Set(o && o.nn || []); this.reset(); }
   airports() {
     if (this.aps) return this.aps;
     return (this.aps = (this.veg.world.airports || []).filter((a) => a.poly && a.poly.length >= 3).map((a) => {
@@ -91,7 +93,7 @@ export class ProcVeg {
   update(cam, ms) {
     const V = this.veg, W = V.world, T = W.terrain;
     if (!this.on) { if (this.cells.size) this.reset(); return; }
-    const gy = T.heightAt(clamp(cam.x, -T.size / 2, T.size / 2), clamp(cam.z, -T.size / 2, T.size / 2)), alt = cam.y - gy;
+    const gy = T.heightAt(clamp(cam.x, T.ox - T.size / 2, T.ox + T.size / 2), clamp(cam.z, T.oz - T.size / 2, T.oz + T.size / 2)), alt = cam.y - gy;
     const Rb = alt > 4500 ? 0 : 1600, aG = V.limit ? alt / (V.grasH || 1) : alt, fh = V.limit ? Math.round(clamp(1 - (aG - 120) / 230, 0, 1) * 8) / 8 : 1, Rs = aG > 700 ? 0 : V.limit ? Math.max(V.gs || 0, 12) : 220;   /* v0.23.1: bis 900 m (doppelte Gras-Sichtweite) */
     const Rf = Rb ? Math.min(Rb * FERN, Math.max(Rb, V.world.env && V.world.env.view || 16000)) : 0, Rm = !Rs ? 0 : V.limit ? Math.max(V.gm || 0, Rs) : Rs * 2, Rx = V.limit && (V.q || 1) >= 1 && Rm ? Math.max(Rm, V.gx || 0) : 0;   /* Rx (v0.39.5): sichtbares Gras bei „Hoch“ doppelt so weit */
     V.distN.value = Rs; V.distM.value = Rm || 1e6; V.distX.value = Rx > Rm ? Rx : 1e6;
@@ -108,8 +110,8 @@ export class ProcVeg {
           const x = (a + 0.5) * CS, z = (b + 0.5) * CS, d = Math.hypot(x - cam.x, z - cam.z); if (d > R + CS * 0.5) continue;
           if (kind === 3 && d + CS * 0.71 < Rs * 0.8) continue;   /* Ring: Kacheln ganz im Nahbereich überspringen (dort wachsen die Pflanzen noch nicht ein) */
           if (kind === 4 && d + CS * 0.71 < Rm * 0.8) continue;
-          if (Math.abs(x) > T.size / 2 + CS || Math.abs(z) > T.size / 2 + CS) continue;
-          const k = kind * 1048576 + kk(a, b); if (!this.cells.has(k)) this.todo.push({ k: k, a: a, b: b, kind: kind, CS: CS, d: d });
+          if (Math.abs(x - T.ox) > T.size / 2 + CS || Math.abs(z - T.oz) > T.size / 2 + CS) continue;
+          const k = kind * KART + kk(a, b); if (!this.cells.has(k)) this.todo.push({ k: k, a: a, b: b, kind: kind, CS: CS, d: d });
         }
       };
       want(CS_B, Rb, 0); want(CS_S, Rs, 1); want(CS_F, Rf, 2); if (fh > 0) want(CS_M, Rs + (Rm - Rs) * fh, 3); if (Rx > Rm && fh > 0) want(CS_X, Rs + (Rm - Rs) * fh + (Rx - Rm) * fh, 4); this.todo.sort((p, q) => p.d - q.d);
@@ -133,6 +135,10 @@ export class ProcVeg {
     this.cells.forEach((c) => { if (c.kind !== 1) return; const d = Math.hypot(c.x - cam.x, c.z - cam.z), v = V.hoeheF > 0 && d - c.h * 1.42 < V.distV.value + 30; c.meshes.forEach((m) => { m.visible = v; if (m.userData.gt) this.veg.grasLod(m, m.userData.gt, d); }); }); }
   /* Kachel (im Paket) zeigen oder verstecken. Neue Kacheln erscheinen erst mit dem Paket (0,2 s später), schon gezeigte bleiben durchgehend sichtbar */
   zeige(c, v) { const B = this.bu(c); if (!!c.an === v) return; c.an = v; c.meshes.forEach((m) => { if (v) B.rein(m, c.x, c.z, !!c.alt); else B.raus(m); }); c.alt = true; }
+  /* Baumdichte je 9-m-Feld an einer Stelle, Mischung nach Höhe, und ob dort ein Baum stehen darf (Höhe oder null) */
+  baumP(B, x, z, d, wd) { let p = B.d * d / DENS_B; if (B.clump) { const c = fbm(x * 0.004, z * 0.004, 5, 3); if (c < 0.52) return 0; p *= Math.min(1, (c - 0.52) * 6) * 3; } if (B.wald) p *= clamp((fbm(x * 0.007, z * 0.007, 11, 3) - 0.3) / 0.18, 0, 1) * wd; return p; }
+  baumM(B, h, r) { return h > 2300 || (h > 1800 && r > 0.55) ? null : B.m || (h < 900 ? "laub" : h < 1800 ? "berg" : "hoch"); }
+  baumOk(x, z, wy, nearRoad, bt, ob, hasPl) { const W = this.veg.world, T = W.terrain; if (!T.inside(x, z)) return null; const y = T.heightAt(x, z); return y < wy + 0.3 || T.upAt(x, z) < STEIL || (nearRoad && W.roadDist(x, z) < 5.5) || (bt && bt.belegt(x, z, 2)) || (ob.length && W.objs.belegt(x, z, 3, null, ob)) || (hasPl && W.onPlot(x, z, 2)) || this.inAirport(x, z) ? null : y; }
   gen(q, cam) {
     const V = this.veg, W = V.world, T0 = W.terrain, R = rng(((q.a * 73856093) ^ (q.b * 19349663) ^ (q.kind * 83492791)) >>> 0), CS = q.CS, x0 = q.a * CS, z0 = q.b * CS;
     const by = {}, push = (t, x, y, z, rot, s) => { (by[t] || (by[t] = [])).push(x, y, z, rot, s); };
@@ -140,7 +146,18 @@ export class ProcVeg {
     /* Straße in der Nähe der Kachel? Nur dann wird je Pflanze gemessen */
     const cx = x0 + CS / 2, cz = z0 + CS / 2, rd0 = W.roadDist(cx, cz), nearRoad = rd0 < CS * 0.71 + 12, hasPl = W.houses && W.houses.length > 0, bt = W.bauten, ob = W.objs ? W.objs.nahe(cx, cz, CS * 0.71 + 24) : [];
     let T = T0; if (T0.tileAt) { const Q = T0.tileAt(cx, cz), r = CS / 2 + 40; if (Q && Math.abs(cx - Q.ox) + r < Q.size / 2 && Math.abs(cz - Q.oz) + r < Q.size / 2) T = Q; }   /* v0.40: Gelände-Stück direkt fragen */
-    const sp = q.kind === 0 ? SP_B : q.kind === 2 ? SP_F : q.kind === 3 ? SP_M : q.kind === 4 ? SP_X : SP_S, n = Math.floor(CS / sp);
+    const sp = q.kind === 0 ? SP_B : q.kind === 3 ? SP_M : q.kind === 4 ? SP_X : SP_S, n = q.kind === 2 ? 0 : Math.floor(CS / sp);
+    /* v0.67: Kern-Bäume. Jede 36-m-Zelle der Map hat ihre festen Bäume, unabhängig von der Kachel. Der Fernring besteht nur aus ihnen, der Nahbereich enthält sie auch (gleiche Stelle, Art und Größe) und füllt dazwischen auf */
+    if (q.kind === 0 || q.kind === 2) {
+      const c0 = Math.floor((x0 - SP_F * 0.5) / SP_F), c1 = Math.floor((x0 + CS + SP_F * 0.5) / SP_F), e0 = Math.floor((z0 - SP_F * 0.5) / SP_F), e1 = Math.floor((z0 + CS + SP_F * 0.5) / SP_F);
+      for (let a = c0; a <= c1; a++) for (let b = e0; b <= e1; b++) {
+        const Q = rng(((a * 73856093) ^ (b * 19349663) ^ 0x5bd1e995) >>> 0), x = (a + Q()) * SP_F, z = (b + Q()) * SP_F, r1 = Q(); if (!T0.inside(x, z)) continue;
+        const rule = RULE[T0.layerAt(x, z)], B = rule && rule.b; if (!B) continue; const hc = V.feld(x, z); if ((hc && hc.n0 > 3) || this.zu(x, z)) continue;
+        const p = this.baumP(B, x, z, d, wd) * 4, nT = Math.floor(p) + (r1 < p - Math.floor(p) ? 1 : 0); if (!nT) continue; const m = this.baumM(B, T0.heightAt(x, z), Q()); if (!m) continue;
+        for (let e = 0; e < nT; e++) { const rx = Q(), rz = Q(), rr = Q(), ro = Q(), rs = Q(), px = e ? x + (rx - 0.5) * SP_F : x, pz = e ? z + (rz - 0.5) * SP_F : z; if (px < x0 || pz < z0 || px >= x0 + CS || pz >= z0 + CS) continue; const y = this.baumOk(px, pz, wy, nearRoad, bt, ob, hasPl); if (y != null) push(pick(m, rr), px, y, pz, ro * 6.28, 0.85 + rs * 0.45); }
+      }
+      Object.keys(by).forEach((t) => { by[t].kern = by[t].length / 5; });
+    }
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
       const x = x0 + (i + R()) * sp, z = z0 + (j + R()) * sp; if (!T0.inside(x, z)) continue;
       const L = T.layerAt(x, z), rule = RULE[L]; if (!rule) continue;
@@ -148,7 +165,7 @@ export class ProcVeg {
       if (q.kind === 1 || q.kind === 3 || q.kind === 4) {   /* ---- Kleinkram (kind 3 = Ring mit halber Dichte: gleiche Wahrscheinlichkeit, aber Raster √2-fach weit) ---- */
         const S = rule.s; if (!S || r1 > S.d * d / DENS_S) continue;
         const hc = V.feld(x, z); if (hc && hc.n1 > 3 && (q.kind === 1 || !V.limit)) continue;   /* v0.39.5: die Ringe füllen auch gemalte Wiesen, denn gemaltes Gras endet bei der einfachen Sichtweite */
-        if (this.no.has(nk(x, z))) continue;
+        if (this.zu(x, z)) continue;
         if (this.inAirport(x, z)) continue;   /* v0.29.4: im Flughafen-Gebiet auch kein prozedurales Gras und Kleinzeug */
         const y = T.heightAt(x, z); if (y < wy + 0.15) continue;
         if (T.upAt(x, z) < STEIL) continue;
@@ -157,31 +174,22 @@ export class ProcVeg {
         push(art, x, y, z, r3 * 6.28, 0.8 + R() * 0.5);
       } else {   /* ---- Bäume, Büsche, Felsbrocken ---- */
         const hc = V.feld(x, z); if (hc && hc.n0 > 3) continue;
-        if (this.no.has(nk(x, z))) continue;
+        if (this.zu(x, z)) continue;
         let m = null, p = 0, s0 = 0.85, s1 = 1.3, nT = 1;
         const B = rule.b;
         if (B) {
-          p = B.d * d / DENS_B * (q.kind === 2 ? 4 : 1);   /* Fernring: Raster 4× so weit, aber nur ¼ der Dichte (Bäume dafür 1,5× größer) */
-          if (B.clump) { const c = fbm(x * 0.004, z * 0.004, 5, 3); if (c < 0.52) p = 0; else p *= Math.min(1, (c - 0.52) * 6) * 3; }
-          if (B.wald) { const c = fbm(x * 0.007, z * 0.007, 11, 3); p *= clamp((c - 0.3) / 0.18, 0, 1) * wd * (q.kind === 0 ? 1.25 : 1); }   /* v0.40.1: ×1,25, weil die groben Fernring-Bäume nicht mehr dazwischen stehen (Wald bleibt so dicht wie vorher) */
+          p = this.baumP(B, x, z, d, wd) * (B.wald ? 1 : 0.75);   /* der Rest neben den Kern-Bäumen (Wald: 1,25 − 0,25) */
           if (p > 1) { nT = Math.floor(p) + (r1 < p - Math.floor(p) ? 1 : 0); r1 = 0; }   /* dichter als das 9-m-Raster: mehrere Bäume je Rasterpunkt (Walddichte über 100 %) */
-          if (r1 < p) { const h = T.heightAt(x, z); m = B.m || (h < 900 ? "laub" : h < 1800 ? "berg" : "hoch"); if (h > 1800 && r2 > 0.55) m = null; if (h > 2300) m = null; }
+          if (r1 < p) m = this.baumM(B, T.heightAt(x, z), r2);
         }
         if (!m && rule.f && r1 > 0.5) {   /* Felsbrocken: eigener, grober Takt */
-          if (q.kind !== 2 && ((i * 7 + j * 13) % 4) === 0 && R() < rule.f * d / DENS_B * 8) m = "felsen";
+          if (((i * 7 + j * 13) % 4) === 0 && R() < rule.f * d / DENS_B * 8) m = "felsen";
         }
         if (!m) continue;
         for (let e = 0; e < nT; e++) {
           const px = e ? x + (R() - 0.5) * sp : x, pz = e ? z + (R() - 0.5) * sp : z, rr = e ? R() : r2;
-          if (e && !T0.inside(px, pz)) continue;
-          const y = T.heightAt(px, pz); if (y < wy + 0.3) continue;
-          if (T.upAt(px, pz) < STEIL) continue;   /* v0.23: gleiche Grenze für Bäume, Büsche und Felsbrocken */
-          if (nearRoad && W.roadDist(px, pz) < 5.5) continue;
-          if (bt && bt.belegt(px, pz, 2)) continue;
-          if (ob.length && W.objs.belegt(px, pz, 3, null, ob)) continue;
-          if (hasPl && W.onPlot(px, pz, 2)) continue;
-          if (this.inAirport(px, pz)) continue;
-          push(pick(m, rr), px, y, pz, (e ? R() : r3) * 6.28, m === "felsen" ? 0.8 + R() * 1.3 : (s0 + R() * (s1 - s0)) * (q.kind === 2 ? 1.5 : 1));
+          const y = this.baumOk(px, pz, wy, nearRoad, bt, ob, hasPl); if (y == null) continue;
+          push(pick(m, rr), px, y, pz, (e ? R() : r3) * 6.28, m === "felsen" ? 0.8 + R() * 1.3 : s0 + R() * (s1 - s0));
         }
       }
     }
@@ -191,12 +199,12 @@ export class ProcVeg {
     const near = Math.hypot(cx - cam.x, cz - cam.z) < 800;
     Object.keys(by).forEach((t) => {
       const a = by[t], cnt = a.length / 5, TY = this.TYPES[t], lg = q.kind === 0 || q.kind === 2 ? V.lodGeo(t) : null; let geo, mat;
-      if (lg && q.kind === 2) { geo = lg; mat = V.matOf(t, "fern"); } else if (lg) { geo = V.geoOf(t); mat = V.matOf(t, "full"); } else { geo = q.kind === 4 ? V.ringGeo(t, true) : q.kind === 3 ? V.ringGeo(t) : V.geoOf(t); mat = V.matOf(t, q.kind === 4 ? "ring2" : q.kind === 3 ? "ring" : undefined); }
+      if (lg && q.kind === 2) { geo = lg; mat = V.matOf(t, "fern"); } else if (lg) { geo = V.geoOf(t); mat = V.matOf(t, "fullP"); } else { geo = q.kind === 4 ? V.ringGeo(t, true) : q.kind === 3 ? V.ringGeo(t) : V.geoOf(t); mat = V.matOf(t, q.kind === 4 ? "ring2" : q.kind === 3 ? "ring" : undefined); }
       const m = new THREE.InstancedMesh(geo, mat, cnt);
-      for (let i = 0; i < cnt; i++) { const k = i * 5; qq.setFromAxisAngle(up, a[k + 3]); sc.setScalar(a[k + 4]); p.set(a[k], a[k + 1] - 0.08 * a[k + 4], a[k + 2]); mx.compose(p, qq, sc); m.setMatrixAt(i, mx); }
+      for (let i = 0; i < cnt; i++) { const k = i * 5; qq.setFromAxisAngle(up, a[k + 3]); sc.setScalar(a[k + 4] * (q.kind === 2 ? 1.5 : 1)); p.set(a[k], a[k + 1] - 0.08 * a[k + 4], a[k + 2]); mx.compose(p, qq, sc); if (q.kind === 0 && i < a.kern) mx.elements[4] = 1e-4;   /* Marke für den Shader (vegetation.js): Kern-Baum. Fernring-Bäume wachsen mit der Entfernung auf 1,5× */ m.setMatrixAt(i, mx); }
       m.castShadow = !!TY.shadow && near && q.kind === 0; m.receiveShadow = true; m.computeBoundingSphere(); if (q.kind === 1 && TY.blades) m.userData.gt = t; if (q.kind === 0) m.userData.sch = !!TY.shadow; if (q.kind === 2 || q.kind === 4) m.visible = false; this.group.add(m); meshes.push(m); total += cnt; tm[t] = m;
       if (lg && q.kind === 0) {   /* v0.40.1: zweites Netz mit dem Low-Detail-Modell für die Ferne, gleiche Matrizen (ein umgefallener Baum fällt in beiden) */
-        const l = new THREE.InstancedMesh(lg, V.matOf(t, "lod"), 0); l.instanceMatrix = m.instanceMatrix; l.count = cnt; l.receiveShadow = true; l.computeBoundingSphere(); m.userData.lodP = 1; l.userData.lodP = 2; this.group.add(l); meshes.push(l);
+        const l = new THREE.InstancedMesh(lg, V.matOf(t, "lodP"), 0); l.instanceMatrix = m.instanceMatrix; l.count = cnt; l.receiveShadow = true; l.computeBoundingSphere(); m.userData.lodP = 1; l.userData.lodP = 2; this.group.add(l); meshes.push(l);
       }
     });
     this.cells.set(q.k, { meshes: meshes, x: cx, z: cz, h: CS / 2, kind: q.kind, n: total, trees: trees.length ? trees : null, tm: tm });

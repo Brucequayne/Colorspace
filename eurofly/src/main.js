@@ -824,7 +824,7 @@ button.ef-slot2.ef-wot{width:auto;height:auto;min-height:72px;flex-direction:col
 .ef-crash{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(80,20,16,.35);pointer-events:none}
 .ef-crash[hidden],.ef-fpause[hidden]{display:none!important}.ef-crash h2{margin:0;font:800 56px var(--f-display,system-ui,sans-serif);color:#ED6A5E}.ef-crash p{color:#fff;font-weight:700}
 .ef-fpause{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(14,15,17,.55)}.ef-fpause>div{display:flex;flex-direction:column;gap:8px;width:260px;background:#16171A;border-left:4px solid #ED6A5E;padding:16px}
-.ef-fpause h2{margin:0 0 6px}.ef-fpause button{padding:11px!important;font-size:15px!important;text-align:left}
+.ef-root .ef-fpause.ef-pgr>div{width:min(560px,calc(100vw - 32px))}.ef-root .ef-fpause .ef-pgraf:not([hidden]){display:block;overflow-y:auto;min-height:0;padding-right:6px}.ef-pgraf label{display:block;margin:12px 0 5px;font-weight:650}.ef-pgraf p{margin:5px 0 0;font-size:12.5px}.ef-pgraf .ef-seg button{text-align:center;padding:8px!important;font-size:14px!important}.ef-spweg{margin-top:8px;width:auto!important;font-size:13px!important;padding:7px 12px!important}.ef-spweg.ef-ja{background:#8E3B34!important;color:#fff!important}.ef-fpause h2{margin:0 0 6px}.ef-fpause button{padding:11px!important;font-size:15px!important;text-align:left}
 .ef-mplane{color:#C6C5B9;font-weight:700;margin:-8px 0 8px}
 @media (max-width:1100px){.ef-pfd{left:14px;transform:none}}
 `;

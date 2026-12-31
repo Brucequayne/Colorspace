@@ -30,6 +30,7 @@ addTexts({
   kfAkt: L2("Aktueller Auftrag", "Current contract"), kfRein: L2("Steig ins Flugzeug, dann kannst du laden oder entladen.", "Get into the aircraft, then you can load or unload."),
   kfOhne: L2("keine Beschwerden: +2 dabei", "no complaints: +2 included"), kfBesch: L2("Passagiere haben sich beschwert", "passengers complained"), kfBeschF: L2("viel Ladung beschädigt", "much of the cargo damaged"), kfDoneF: L2("{r} % der Ware heil · Reputation {p}", "{r} % of the goods intact · reputation {p}"), kfHeil: L2("alles heil: +{e} Bonus", "all intact: +{e} bonus"), kfBruch: L2("−{e} für beschädigte Ware", "−{e} for damaged goods"), kfKaputt: L2("Ladung beschädigt: noch {r} % heil", "Cargo damaged: {r} % still intact"), kfPayF: L2("Bezahlt wird nur, was heil ankommt", "Only goods that arrive intact are paid"), kfWeg: L2("{n} gibt es nur noch im freien Flug. Du bekommst {e} zurück.", "{n} is only available in free flight now. You get {e} back."),
   kfHub: L2("Nur an deinem HUB", "Only at your HUB"), kfEnd: L2("Weiter in deinen Hangar", "Continue to your hangar"), kfEndS: L2("Abrechnung in {s} s …", "Settlement in {s} s …"), kfWrong: L2("Die Karriere passt nicht zu dieser Map: An deinem HUB steht kein Hangar. Wähle in der Karriere einen neuen HUB.", "The career doesn't match this map: there is no hangar at your HUB. Choose a new HUB in the career menu."),
+  kfPfl: L2("PFLICHT-REPARATUR OFFEN", "MANDATORY REPAIR OPEN"),
   kfStufe: L2("An deinem HUB geht seit v0.44 höchstens „{n}“. Dein Hangar wurde angepasst, {e} kommen zurück.", "Since v0.44 your HUB allows “{n}” at most. Your hangar was adjusted, {e} refunded."), kfMAus: L2("Die Mietzeit für {n} ist abgelaufen. Das Flugzeug wurde zurückgegeben.", "The rental time for {n} is over. The aircraft was returned."), kfMBald: L2("Mietzeit: noch {m} min. Verlängern geht im Laptop (Markt) oder mit I.", "Rental time: {m} min left. Extend it on the laptop (market) or with I."), kfMUe: L2("Mietzeit abgelaufen. Bis zum Abliefern läuft die Miete zum gleichen Preis weiter.", "Rental time is over. Until you deliver, the rent continues at the same rate."), kfMR: L2("Miete {z}", "Rental {z}"), kfLade: L2("Zurück zum HUB …", "Back to the HUB …"), kfSaved: L2("Gespeichert", "Saved"), kfRep: L2("Reputation", "Reputation"), kfCheck: L2("{c}-CHECK FÄLLIG", "{c} CHECK DUE")
 });
 
@@ -44,7 +45,7 @@ export function karriereLaden(app, o) {
 /* Karriere betreten: Flugzeug, Platz und Figur nach Spielstand. o = { sitz: am Laptop, tab: Reiter, rein: gleich ins Flugzeug } */
 export function karriereStart(app, o) {
   const S = K.karriere(), W = app.world; if (!S) return false; if (!K.halleAn(W, S.hub)) { app.toast(t("kfWrong"), 7000); return false; }
-  if (S.offen) { const u = S.offen; S.offen = null; if (u.co) K.unfallCo(u); else K.unfall(W, u.s, u.total, u.teil, u.wo, u.mit); o = { sitz: true, tab: "bericht" }; }
+  if (S.offen) { const u = S.offen; S.offen = null; if (u.co) K.unfallCo(u); else K.unfall(W, u.s, u.total, u.teil, u.wo, u.mit, u.tech); o = { sitz: true, tab: "bericht" }; }
   const mit = MP.mf.mit; if (mit) {   /* v0.53: als Co-Pilot im Flugzeug eines anderen */
     app.go("flight", { karriere: true, start: { mit: true }, leer: false, planeDef: K.flugDef(mit), zustand: { get: () => mit.z, set: (z) => { mit.z = z; } } }); return true;
   }
@@ -123,7 +124,7 @@ export class KarriereFlug {
   bruchMerken() { const Z = this.fl.Z, L = Z.unfall && !this.fl.crashed ? Z.ev.filter((e) => e.typ === "bruch").map((e) => e.i) : []; if (L.length) this.f.ab = L; else delete this.f.ab; }
   bruchSetzen(L) { const fl = this.fl, Z = fl.Z, an = fl.sndAn; fl.sndAn = false; L.forEach((i) => { const X = Z.teile[i]; if (X && !X.weg && X.art !== "rumpf") Z.abtrennen(X, "last"); }); fl.sndAn = an; }
   /* Zustand aus dem Spielstand ins laufende Flugzeug (nach Wartung am Laptop) */
-  zustandNeu() { MP.mf.zurueck(); const z = this.fl.z, s = this.f.z; z.fed = s.fed; z.reif = s.reif; z.brem = s.brem; z.tw = s.tw.slice(); z.heiss.fill(0); Object.keys(z.tl).forEach((k) => { const q = s.tl && s.tl[k]; if (!q) { z.tl[k].v = 100; z.tl[k].f = null; } }); if (!Object.keys(s.tl || {}).length) this.fl.ul.heil(); z.speichern(true); this.fl.zsPanel(true); }
+  zustandNeu() { MP.mf.zurueck(); const z = this.fl.z, s = this.f.z; z.fed = s.fed; z.reif = s.reif; z.brem = s.brem; z.tw = s.tw.slice(); z.tank = s.tank == null ? 100 : s.tank; if (s.pump && s.pump.length === z.pump.length) z.pump = s.pump.slice(); z.heiss.fill(0); Object.keys(z.tl).forEach((k) => { const q = s.tl && s.tl[k]; if (!q) { z.tl[k].v = 100; z.tl[k].f = null; } }); if (!Object.keys(s.tl || {}).length) this.fl.ul.heil(); z.speichern(true); this.fl.zsPanel(true); }
   /* Werte des laufenden Flugs in den Spielstand (vor Anzeige und Wartung) */
   stand() { if (this.f && !this.fl.leer) { this.fl.z.speichern(true); this.f.sprit = this.fl.fuel; } }
   sprit() { MP.mf.zurueck(); this.fl.fuel = this.f.sprit; }
@@ -248,11 +249,11 @@ export class KarriereFlug {
   unfallTick(dt) {
     /* v0.56: Abgerechnet wird erst, wenn der Flug wirklich vorbei ist: Rumpf zerstört, oder ein beschädigtes Flugzeug steht am Boden. Vorher lief die Uhr ab dem ersten abgebrochenen Teil,
        und nach 80 s kam der Absturzbericht mitten in der Luft */
-    const fl = this.fl, Z = fl.Z; if (!this.ende) { if (!(fl.crashed || (Z.unfall && Z.halt)) || fl.leer) return; this.ende = { t: 0, n: 0, s: null }; if (MP.mf.halter && MP.mf.da) this.mitN = MP.mf.name(); if (this.tb) this.tb.dispose(); } const E = this.ende, s = Z.summe(); E.t += dt; E.n -= dt;
-    if (E.n <= 0) { E.n = 1; const R = Z.rumpf, F = this.flughafen(); if (this.mit) { const u = MP.mf.urteil; this.S.offen = { co: MP.mf.name(), flz: this.fl.d.name, s: u ? u.s : { n: s.n, tot: s.tot, schw: s.schw, leicht: s.leicht }, total: u ? u.total : !!(Z.zerstoert || s.tot > 0 || Z.sb.an || Z.explN), wo: F ? F.ap.name.trim() : "" }; } else this.S.offen = { mit: this.mitN, s: { n: s.n, tot: s.tot, schw: s.schw, leicht: s.leicht }, total: !!(Z.zerstoert || s.tot > 0 || Z.sb.an || Z.explN || Z.wp.sinkt || Z.wp.weg || Z.nass || R.some((X) => X.weg || X.getrennt || X.hp < 0.6) || Z.teile.some((X) => X.weg && X.art !== "bein")), teil: clamp(Z.teile.reduce((a, X) => a + (X.weg ? 1 : 1 - clamp(X.hp, 0, 1)), 0) / Math.max(1, Z.teile.length) * 3, 0, 1), wo: F ? F.ap.name.trim() : "" }; K.sichern(); }
+    const fl = this.fl, Z = fl.Z; if (!this.ende) { if (!(fl.crashed || (Z.unfall && Z.halt)) || fl.leer) return; this.ende = { t: 0, n: 0, s: null }; if (MP.mf.halter && MP.mf.da) this.mitN = MP.mf.name(); if (this.tb) this.tb.dispose(); } const E = this.ende, s = Z.summe(); if (E.te == null) E.te = !!(this.tech || fl.z.fed <= 0); E.t += dt; E.n -= dt;
+    if (E.n <= 0) { E.n = 1; const R = Z.rumpf, F = this.flughafen(); if (this.mit) { const u = MP.mf.urteil; this.S.offen = { co: MP.mf.name(), frei: u ? u.fr : 0, flz: this.fl.d.name, s: u ? u.s : { n: s.n, tot: s.tot, schw: s.schw, leicht: s.leicht }, total: u ? u.total : !!(Z.zerstoert || s.tot > 0 || Z.sb.an || Z.explN), wo: F ? F.ap.name.trim() : "" }; } else this.S.offen = { mit: this.mitN, tech: E.te, s: { n: s.n, tot: s.tot, schw: s.schw, leicht: s.leicht }, total: !!(Z.zerstoert || s.tot > 0 || Z.sb.an || Z.explN || Z.wp.sinkt || Z.wp.weg || Z.nass || R.some((X) => X.weg || X.getrennt || X.hp < 0.6) || Z.teile.some((X) => X.weg && X.art !== "bein")), teil: clamp(Z.teile.reduce((a, X) => a + (X.weg ? 1 : 1 - clamp(X.hp, 0, 1)), 0) / Math.max(1, Z.teile.length) * 3, 0, 1), wo: F ? F.ap.name.trim() : "" }; K.sichern(); }
     const fertig = (Z.halt && (s.drin === 0 || E.t > 40) && E.t > 5) || (E.t > 80 && (Z.halt || fl.v.length() < 4)) || E.t > 240; if (fertig && E.z == null) E.z = 8; if (E.z != null) { E.z -= dt; const b = fl.root.querySelector("[data-kend]"); if (b) b.textContent = fmt(t("kfEndS"), { s: Math.max(0, Math.ceil(E.z)) }); if (E.z <= 0) this.abrechnen(); }
   }
-  abrechnen() { if (this.weg) return; this.weg = true; if (this.mit) { const u = MP.mf.urteil, o = this.S.offen; if (u && o) { o.s = u.s; o.total = u.total; } MP.mf.schluss(); } const app = this.fl.app; setTimeout(() => karriereStart(app, { sitz: true, tab: "bericht" }), 0); }
+  abrechnen() { if (this.weg) return; this.weg = true; if (this.mit) { const u = MP.mf.urteil, o = this.S.offen; if (u && o) { o.s = u.s; o.total = u.total; o.frei = u.fr; } MP.mf.schluss(); } const app = this.fl.app; setTimeout(() => karriereStart(app, { sitz: true, tab: "bericht" }), 0); }
 
   // ---------- jedes Bild ----------
   /* Mietzeit (v0.45): Hinweise, Überziehen nur mit laufendem Auftrag oder in der Luft, sonst Rückgabe */
@@ -264,6 +265,7 @@ export class KarriereFlug {
   update(dt) {
     if (this.abS > 0 && (this.abS -= dt) <= 0) this.uiT = 0;   /* Rückfrage „Wirklich abbrechen?“ verfällt nach 5 s */
     GR.tick(this, this.fl.paused); MP.tick(dt); const fl = this.fl, f = this.f, dt0 = fl.paused ? 0 : Math.min(dt, 0.1); this.konto(dt); if (dt0 > 0 && f && !fl.leer) {
+      if (!this.ende && !fl.crashed && !fl.Z.unfall) this.tech = fl.z.technik(fl.fuel <= 0);   /* v0.67: hat vor dem Unfall die Technik versagt? */
       this.unfallTick(dt0); if (this.ende) { this.k.hidden = true; return; } this.laden(dt0); this.bewerten(dt0); this.serviceTick(dt0); this.spritTick();
       if (fl.air && fl.airT > 4 && !this.flog) { this.flog = true; f.st++; } if (!fl.air) { this.bodT = (this.bodT || 0) + dt0; if (this.flog && this.bodT > 3) { this.flog = false; f.ld++; if (this.luftT > 60) K.zyklus(f); this.luftT = 0; } } else this.bodT = 0; if (this.flog) f.h += dt0 / 3600; if (fl.air) this.luftT = (this.luftT || 0) + dt0;   /* Flight Cycle erst ab 1 min in der Luft, ein Hüpfer zählt nicht */
       if ((this.saveT += dt0) > 5) { this.saveT = 0; this.merken(); }
@@ -272,7 +274,7 @@ export class KarriereFlug {
     this.mietTick(dt0); if (this.weg) return;
     if ((this.uiT -= dt) <= 0) { this.uiT = 0.25; { const s = this.S.firma + (f && f.miete ? " · " + fmt(t("kfMR"), { z: K.stdText(K.mietRest(f)) }) : ""); if (s !== this.fTxt) { this.fTxt = s; this.g.querySelector("small").textContent = s; } } const zeigen = !fl.leer && !fl.fuss.lap && (!fl.fuss.an || !!this.auftrag || !!this.abr);   /* v0.49.9: läuft ein Auftrag, steht das Fenster auch zu Fuß da */ this.k.hidden = !zeigen; if (zeigen) this.karte(); const mA = this.auftrag, Zi = mA ? (mA.st < 2 ? mA.a : mA.b) : null; fl.atc.dots.childNodes.forEach((b) => { const q = this.W.apInfo[+b.getAttribute("data-i")]; b.classList.toggle("ef-ziel", !!q && q.ap.id === Zi); }); }
   }
-  warnungen(W) { if (this.f) K.faellig(this.f).forEach((c) => W.push("<b class='ef-wamber'>" + fmt(t("kfCheck"), { c: c }) + "</b>")); }
+  warnungen(W) { if (this.f) K.faellig(this.f).forEach((c) => W.push("<b class='ef-wamber'>" + fmt(t("kfCheck"), { c: c }) + "</b>")); if (this.f && K.pflicht(this.f).length) W.push("<b class='ef-wamber'>" + t("kfPfl") + "</b>"); }
   dispose() { this.merken(); this.weg = true; MP.abKF(this); if (this.tb) this.tb.dispose(); document.removeEventListener("visibilitychange", this.onHide); window.removeEventListener("pagehide", this.onZu); window.removeEventListener("ef-geld", this.onGeld); }
 }
 void HG;

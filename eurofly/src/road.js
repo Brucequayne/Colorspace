@@ -16,7 +16,7 @@ import { clamp, lerp, smooth, DEG, hash2 } from "ef/core.js";
 const COL = { asphalt: new THREE.Color("#3D3E41"), line: new THREE.Color("#E9E7E1"), red: new THREE.Color("#C42F26"), white: new THREE.Color("#EDEDEA"), yellow: new THREE.Color("#E6B422"), skirt: new THREE.Color("#55524D"), dark: new THREE.Color("#1C1C1E") };
 const STEP = 2;    // Abstand der Querschnitte in Metern
 export const CW = 1.3;    // Kerb-Breite
-const GRID = 16;   // Raster für die Abfrage
+export const GRID = 16;   // Raster für die Abfrage
 /* v0.30.2: Zahlen-Schlüssel statt Text (x/z bis ±131 km) – die Abfrage läuft beim Gelände-Einbetten millionenfach */
 export const gkey = (x, z) => (Math.floor(x / GRID) + 8192) * 16384 + Math.floor(z / GRID) + 8192;
 const BR = 1.4;    // ab dieser Höhe über dem Gelände wird (ohne Gelände-Anpassung) eine Brücke gebaut

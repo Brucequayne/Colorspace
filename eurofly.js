@@ -10,7 +10,7 @@
     "post.js",        // Look / Nachbearbeitung
     "stylepost.js",   // Style-Nachbearbeitung (seit v0.26)
     "style.js",       // Style-System: Daten, Pre-Effekte, Kamera-Look (seit v0.26)
-    "terrain.js",     // Gelände (bis 24 × 24 km)
+    "terrain.js", "pinsel.js",     // Gelände (bis 24 × 24 km)
     "road.js",        // Straßen = Landebahnen und Rollwege
     "airport.js",     // Flughäfen: Zonen, Pisten- und Parkplatz-Namen (seit v0.16)
     "wasser.js",      // Wasserspiegel: Ebene mit einstellbarer Höhe, Farbe und Spiegelung (seit v0.17.6)
@@ -72,7 +72,7 @@
     "hangar.js", "figur.js", "zufuss.js",   // Spieler-Hangars, Spielfigur, Aussteigen und Laufen (seit v0.43)
     "karriere.js", "karriereflug.js", "laptop.js", "gruenden.js",   // Karriere: Regeln und Spielstand, Aufträge im Flug, Laptop, Neue Karriere (seit v0.43)
     "editor.js",      // Map-Editor
-    "ladebild.js", "flugbild.js", "tasten.js", "netz.js", "multiplayer.js", "mitflug.js", "teleport.js", "zuschauen.js", "spielstand.js", "wetterlauf.js", "landung.js", "maus.js", "bahnlichter.js", "bauplaene.js", "innenbau.js", "cockpit.js", "innenbild.js", "innenlicht.js", "service.js", "pistenlinie.js", "gross.js", "innenraum.js", "cockpiteditor.js", "livery.js", "liveryui.js",   // Ladebildschirm, Seitenansicht der Flugzeuge (seit v0.46)
+    "ladebild.js", "flugbild.js", "tasten.js", "netz.js", "multiplayer.js", "mitflug.js", "teleport.js", "zuschauen.js", "spielstand.js", "wetterlauf.js", "landung.js", "maus.js", "bahnlichter.js", "bauplaene.js", "innenbau.js", "cockpit.js", "innenbild.js", "innenlicht.js", "service.js", "pistenlinie.js", "gross.js", "gebiet.js", "grafik.js", "abdruecke.js", "innenraum.js", "cockpiteditor.js", "livery.js", "liveryui.js",   // Ladebildschirm, Seitenansicht der Flugzeuge (seit v0.46)
     "menu.js",        // Hauptmenü
     "main.js"         // Hülle: Start, Zustände, Schleife, Gestaltung
   ];

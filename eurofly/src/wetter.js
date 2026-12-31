@@ -4,6 +4,7 @@
 // „Vom Look“ = wie bisher. Gespeichert in settings.efWetter = { an, menge, dichte, dicke, struktur, samen }. Struktur seit v0.39.4: sanfte Watte bis zerrissene, dunkle Wolken (stylepost.js: clD).
 import { t, addTexts, L2, clamp, store, KEYS } from "ef/core.js";
 import { verschiebbar, platzieren } from "ef/popup.js";
+import * as GB from "ef/gebiet.js";
 
 addTexts({
   weTitle: L2("Wetter", "Weather"), weLook: L2("Wolken vom Look übernehmen", "Use the clouds of the look"), weMenge: L2("Menge (wie bedeckt)", "Amount (cloud cover)"), weDichte: L2("Dichte", "Density"), weDicke: L2("Dicke", "Thickness"), weStruktur: L2("Struktur (sanft bis düster)", "Structure (soft to gloomy)"), weS0: L2("sanft", "soft"), weS1: L2("normal", "normal"), weS2: L2("rau", "rugged"), weS3: L2("düster", "gloomy"), weRnd: L2("🎲 Zufallswetter", "🎲 Random weather"),
@@ -17,14 +18,16 @@ const NAMEN = (m) => (m < 6 ? "weN0" : m < 32 ? "weN1" : m < 58 ? "weN2" : m < 8
 const SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3.2"/><path d="M8 1.8v1.4M1.8 8h1.4M3.6 3.6l1 1M12.4 3.6l-1 1"/><path d="M9.5 19.5h8a3.7 3.7 0 0 0 .4-7.4 5.2 5.2 0 0 0-9.9 1.3 3.1 3.1 0 0 0 1.5 6.1z"/></svg>';
 
 /* Regler → Werte der Wolkenschichten */
-export function wolkenWerte(W) {
+/* reg (v0.67): Wetter nach Gebiet. lok = Bewölkung (%) dort, wo man gerade ist: danach richtet sich die Helligkeit */
+export function wolkenWerte(W0, reg, lok) {
+  const W = reg ? Object.assign({}, W0, { menge: Math.max(W0.menge, 10), dicke: Math.min(100, W0.dicke * 1.15 + 12) }) : W0, ml = lok == null ? W.menge / 100 : lok / 100, vl = clamp((ml - 0.55) / 0.45, 0, 1);
   const m = W.menge / 100, d = W.dichte / 100, u = (W.struktur == null ? 45 : W.struktur) / 100, dg = clamp((u - 0.55) / 0.45, 0, 1), k = clamp(W.dicke / 100 + 0.18 * dg, 0, 1); if (m < 0.03) return { c1On: false, c2On: false };
   const voll = clamp((m - 0.55) / 0.45, 0, 1), mix = (a, b, f) => { const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), A = p(a), B = p(b); return "#" + A.map((v, i) => Math.round(v + (B[i] - v) * f).toString(16).padStart(2, "0")).join(""); }, dunkel = clamp(d * 0.55 + k * 0.45, 0, 1) * (0.35 + 0.65 * voll) * (1 - dg) + dg * (0.55 + 0.45 * voll);
   /* v0.61: Werte ungerundet und kleine Mengen weich eingeblendet, damit ein Wetterwechsel nicht springt. gm = Menge, nach der sich die Größe der Wolken richtet: bleibt im Flug fest, sonst wandert das Muster */
   const ein1 = clamp((m - 0.03) / 0.05, 0, 1), ein2 = clamp((m - 0.12) / 0.08, 0, 1), gm = (W.gm == null ? W.menge : W.gm) / 100;
   return {
     c1Struct: 100 * u, c2Struct: 55 * u, c1On: true, c1H: 2300 - 900 * k - 350 * voll, c1T: 140 + 2100 * k * k + 380 * k, c1Dens: (18 + 82 * d) * ein1, c1Cov: 5 + 93 * m, c1Soft: Math.round(62 - 26 * d), c1Bulge: Math.round(35 + 60 * k), c1Size: Math.round(3300 + 3600 * gm), c1Seed: W.samen, c1Col: mix(mix("#ffffff", "#c4ccd8", dunkel), "#aab2bf", dg * 0.6), c1ColB: mix(mix("#a3afc2", "#5b6577", dunkel), "#3b4350", dg * 0.75), c1Amb: Math.round(55 - 20 * dunkel), c1Shd: Math.round(35 + 45 * d),
-    c2On: m > 0.12, c2Cov: 12 + 60 * m, c2Dens: (16 + 34 * d) * ein2, c2Seed: W.samen + 7, sunK: (1 - 0.42 * voll * (0.4 + 0.6 * d)) * (1 - 0.18 * dg * m), ambK: 1 - 0.1 * voll
+    c2On: m > 0.12, c2Cov: 12 + 60 * m, c2Dens: (16 + 34 * d) * ein2, c2Seed: W.samen + 7, sunK: (1 - 0.42 * vl * (0.4 + 0.6 * d)) * (1 - 0.18 * dg * ml), ambK: 1 - 0.1 * vl
   };
 }
 export class WetterUI {
@@ -44,11 +47,16 @@ export class WetterUI {
   /* von klar bis bedeckt gleich oft; Dichte und Dicke hängen etwas von der Menge ab */
   zufall() { let k = this.letzt; while (k === this.letzt) k = Math.floor(Math.random() * 5); this.letzt = k; const R = Math.random, m = [0, 8 + R() * 22, 34 + R() * 22, 60 + R() * 22, 86 + R() * 14][k]; this.setze({ an: true, menge: Math.round(m), dichte: Math.round(clamp(25 + R() * 55 + k * 5, 0, 100)), dicke: Math.round(clamp(8 + R() * 60 + k * 6, 0, 100)), struktur: neueStruktur(), samen: 1 + Math.floor(R() * 90) }); }
   anwenden() {
-    const W = this.W, P = this.pan; if (this.style) this.style.wetter = W.an ? wolkenWerte(W) : null; this.btn.querySelector("em").textContent = t(W.an ? NAMEN(W.menge) : "weTitle"); if (P.hidden) return;
+    const W = this.W, P = this.pan; if (this.style) this.style.wetter = W.an ? wolkenWerte(W, this.reg, this.reg ? this.lok : null) : null; this.btn.querySelector("em").textContent = t(W.an ? NAMEN(this.reg ? this.lok : W.menge) : "weTitle"); if (P.hidden) return;
     ["menge", "dichte", "dicke", "struktur"].forEach((k) => { P.querySelector('[data-wes="' + k + '"]').value = W[k]; P.querySelector('[data-wev="' + k + '"]').textContent = Math.round(W[k]) + " %" + (k === "menge" ? " · " + t(NAMEN(W.menge)) : k === "struktur" ? " · " + t(SNAME(W.struktur)) : ""); });
     P.querySelector("[data-wel]").checked = !W.an; P.querySelector("[data-wea]").checked = !!(this.fl.lauf && this.fl.lauf.an); P.classList.toggle("ef-wioff", !W.an); P.querySelectorAll(".ef-wechips button").forEach((b, i) => b.setAttribute("aria-pressed", String(W.an && NAMEN(W.menge) === "weN" + i)));
   }
   /* links neben dem Wind-Knopf bleiben (dessen Breite wechselt mit dem Text) */
-  lage() { const w = this.fl.windUI && this.fl.windUI.btn.offsetWidth; if (w && w !== this.wb) { this.wb = w; this.btn.style.right = 14 + w + 8 + "px"; } }
-  dispose() { if (this.style) this.style.wetter = null; this.btn.remove(); this.pan.remove(); }
+  lage() { this.gebiet(); const w = this.fl.windUI && this.fl.windUI.btn.offsetWidth; if (w && w !== this.wb) { this.wb = w; this.btn.style.right = 14 + w + 8 + "px"; } }
+  /* v0.67: Wetter dort, wo das Flugzeug (oder die Figur) gerade ist */
+  gebiet() {
+    const fl = this.fl, W = this.W, reg = !!(W.an && fl.wind.W.reg && !(this.style && this.style.wetterAus)), k = reg ? GB.staerke(W.menge) : 0; GB.setzen(k); const p = fl.eng.camera.position, l = reg ? GB.menge(W.menge / 100, GB.feld(p.x, p.z), k) * 100 : W.menge;
+    if (reg !== this.reg || this.lok == null || Math.abs(l - this.lok) > 0.7) { this.reg = reg; this.lok = l; this.anwenden(); }
+  }
+  dispose() { GB.setzen(0); if (this.style) this.style.wetter = null; this.btn.remove(); this.pan.remove(); }
 }

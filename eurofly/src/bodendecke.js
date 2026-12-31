@@ -77,7 +77,7 @@ export class Bodendecke {
   update(cam, ms) {
     const V = this.veg, W = V.world, T = W.terrain; if (!V.limit || !T || this.aus) { if (this.cells.size) this.reset(); DECK_U.uDk.value.set(0, 0, 0, 0); return; }
     const q = (V.q || 1) >= 1 ? 2 : V.q >= 0.6 ? 1 : 0; if (q !== this.q) { this.q = q; this.reset(); }
-    const Q = QUAL[q], hs = T.size / 2, gy = T.heightAt(clamp(cam.x, -hs, hs), clamp(cam.z, -hs, hs)), alt = Math.max(0, cam.y - gy), top = this.stufe(Q.st - 1); this.alt = alt;
+    const Q = QUAL[q], hs = T.size / 2, gy = T.heightAt(clamp(cam.x, T.ox - hs, T.ox + hs), clamp(cam.z, T.oz - hs, T.oz + hs)), alt = Math.max(0, cam.y - gy), top = this.stufe(Q.st - 1); this.alt = alt;
     for (let i = 0; i < Q.st; i++) { const S = this.stufe(i); this.mat(i); this.uL[i].value.set(i ? S.R / 2 : -1, S.R, S.s, i === Q.st - 1 ? 1 : 0); } const ende = Math.min(top.R * 0.99, V.bueW || AUS); this.uA.value.set(ende * AUS_A, ende);
     DECK_U.uDk.value.set(1, ende * 0.53, ende * 0.97, 11);
     const key = Math.round(cam.x / 12) + "," + Math.round(cam.z / 12) + "," + Math.round(alt / 12) + "," + q + "," + ende;

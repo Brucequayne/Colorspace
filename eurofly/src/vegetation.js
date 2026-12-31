@@ -143,9 +143,13 @@ export class Vegetation {
       /* Ring (v0.25.3): wächst zwischen 80 % und 100 % des inneren Radius ein und schrumpft vor dem äußeren Radius wieder weg */
       if (ring) sh.vertexShader = "uniform float uDistN; uniform float uDistM;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n#ifdef USE_INSTANCING\n{ float gd = distance(cameraPosition.xz, (modelMatrix * instanceMatrix[3]).xz); transformed *= smoothstep(uDistN * 0.8, uDistN, gd) * (1.0 - smoothstep(uDistM * 0.8, uDistM, gd)); }\n#endif");
       if (small && !ring) sh.vertexShader = "uniform float uDist;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n#ifdef USE_INSTANCING\n{ float gd = distance(cameraPosition.xz, (modelMatrix * instanceMatrix[3]).xz); transformed *= 1.0 - smoothstep(uDist * 0.8, uDist, gd); }\n#endif");
+      if (kind === "fullP" || kind === "lodP") sh.uniforms.uFernD = U.fernD;
       if (kind && !ring) {   /* LOD-Umschaltung je Pflanze nach Entfernung zur Kamera: full verschwindet jenseits, lod diesseits der Grenze (seit v0.15.5) */
         sh.uniforms.uLodD = kind === "fern" ? U.fernD : U.lodD;
-        sh.vertexShader = "uniform float uLodD;\n" + sh.vertexShader.replace("#include <project_vertex>", "#ifdef USE_INSTANCING\n{ float lgd = distance(cameraPosition.xz, (modelMatrix * instanceMatrix[3]).xz), lgk = uLodD * (" + LOD_STREU.toFixed(2) + " + " + (1 - LOD_STREU).toFixed(2) + " * fract(sin(dot(instanceMatrix[3].xz, vec2(0.129898, 0.78233))) * 437.5453)); " + (kind === "full" ? "if (lgd > lgk) transformed *= 0.0;" : "if (lgd <= lgk) transformed *= 0.0;") + " }\n#endif\n#include <project_vertex>");
+        sh.vertexShader = "uniform float uLodD; " + (/P$/.test(kind) ? "uniform float uFernD;" : "") + "\n" + sh.vertexShader.replace("#include <project_vertex>", "#ifdef USE_INSTANCING\n{ float lgd = distance(cameraPosition.xz, (modelMatrix * instanceMatrix[3]).xz), lgk = uLodD * (" + LOD_STREU.toFixed(2) + " + " + (1 - LOD_STREU).toFixed(2) + " * fract(sin(dot(instanceMatrix[3].xz, vec2(0.129898, 0.78233))) * 437.5453)); " + (/^full/.test(kind) ? "if (lgd > lgk) transformed *= 0.0;" : "if (lgd <= lgk) transformed *= 0.0;") +
+          /* v0.67: gewachsene Bäume (procveg.js). Kern-Bäume (kleine Marke in der Matrix) stehen in Nah und Fern an derselben Stelle und werden dort nur ausgetauscht, alle anderen schrumpfen davor weg. So kommt beim Wegfliegen kein Baum mehr dazu */
+          (/P$/.test(kind) ? " float lgf = uFernD * (lgk / uLodD); if (abs(instanceMatrix[1].x) > 5.0e-5) { if (lgd > lgf) transformed *= 0.0; } else transformed *= 1.0 - smoothstep(lgf * 0.8, lgf, lgd);" : "") +
+          (kind === "fern" ? " transformed *= mix(0.66667, 1.0, smoothstep(uLodD, uLodD * 2.4, lgd));" : "") + " }\n#endif\n#include <project_vertex>");
       }
       if (!sway) return;
       sh.vertexShader = "uniform float uTime;uniform float uWind;uniform vec2 uWindDir;\n" + sh.vertexShader.replace("#include <begin_vertex>",
@@ -359,7 +363,7 @@ export class Vegetation {
     /* v0.40: weniger Rechenzeit je Bild fürs Nachwachsen (gleichmäßigere Bildrate), nur in den ersten Sekunden nach dem Laden mehr */
     const jetzt = performance.now(); if (!this.t0) this.t0 = jetzt; const frisch = jetzt - this.t0 < 4000; if (this.lcx != null && Math.hypot(cam.x - this.lcx, cam.z - this.lcz) > 1500) this.t0 = jetzt; this.lcx = cam.x; this.lcz = cam.z;
     this.grasSetzen();
-    { const T = this.world.terrain, h = T ? cam.y - T.heightAt(clamp(cam.x, -T.size / 2, T.size / 2), clamp(cam.z, -T.size / 2, T.size / 2)) : 0; this.hoeheF = this.limit ? clamp(1 - (h / this.grasH - 220) / 260, 0, 1) : 1; this.distV.value = this.limit ? Math.max(0.01, this.dist.value * this.hoeheF) : this.dist.value; }
+    { const T = this.world.terrain, h = T ? cam.y - T.heightAt(clamp(cam.x, T.ox - T.size / 2, T.ox + T.size / 2), clamp(cam.z, T.oz - T.size / 2, T.oz + T.size / 2)) : 0; this.hoeheF = this.limit ? clamp(1 - (h / this.grasH - 220) / 260, 0, 1) : 1; this.distV.value = this.limit ? Math.max(0.01, this.dist.value * this.hoeheF) : this.dist.value; }
     this.proc.update(cam, frisch ? 8 : 3.5); this.bauen(cam); this.decke.update(cam, frisch ? 5 : this.proc.todo && this.proc.todo.length ? 1.5 : 3);
     const k2 = Math.round(cam.x / 40) + "," + Math.round(cam.z / 40) + "," + this.lodD.value + "," + this.lodMode; if (k2 !== this.lodKey) { this.lodKey = k2; this.lodCull(cam); } this.buB.pflege(1.5);
     const lim = this.hoeheF > 0 ? this.dist.value * this.hoeheF : -1e4, key = Math.round(cam.x / 8) + "," + Math.round(cam.z / 8) + "," + lim;

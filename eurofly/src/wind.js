@@ -10,6 +10,7 @@
 import * as THREE from "three";
 import { t, addTexts, L2, clamp, store, KEYS } from "ef/core.js";
 import { verschiebbar, platzieren } from "ef/popup.js";
+import { feld } from "ef/gebiet.js";
 
 addTexts({
   wiBtn: L2("Wind", "Wind"), wiTitle: L2("Wind", "Wind"), wiOn: L2("Wind an", "Wind on"), wiDir: L2("Richtung (woher)", "Direction (from)"), wiSpd: L2("Stärke", "Speed"),
@@ -48,7 +49,7 @@ export class Wind {
   setze(o) { Object.assign(this.W, o); this.speichern(); if (this.lauf) this.lauf.hand(); }
   /* v0.61: gebietsweise anderer Wind (bis ±30° und ±35 %), Gebiete einige 10 km groß, sie wandern langsam mit der echten Zeit (für alle Mitspieler gleich). Nur mit W.reg (wetterlauf.js). Gibt { d: Grad, k: Faktor } */
   /* v0.64: dazu o.t = Turbulenz-Faktor des Gebiets (0,25 bis 3), auch als Wetterfilter auf der Karte zu sehen (minimap.js) */
-  region(p) { const a = Date.now() / 24e5, o = this.rg || (this.rg = { d: 0, k: 1, t: 1 }); if (!this.W.reg) { o.d = 0; o.k = 1; o.t = 1; } else { o.d = 30 * clamp(n3(p.x / 8000, 0, p.z / 8000, a), -1, 1); const w = clamp(n3(p.z / 9500 + 11, 0, p.x / 9500, a * 0.8 + 3), -1, 1), u = clamp(0.35 * w + 0.85 * n3(p.x / 5200 + 5, 0, p.z / 5200 - 7, a * 1.3 + 1), -1, 1); o.k = 1 + 0.5 * w; o.t = u > 0 ? 1 + 2 * u * u + 0.4 * u : 1 + 0.75 * u; } return o; }
+  region(p) { const a = Date.now() / 24e5, o = this.rg || (this.rg = { d: 0, k: 1, t: 1 }); if (!this.W.reg) { o.d = 0; o.k = 1; o.t = 1; } else { o.d = 30 * clamp(n3(p.x / 8000, 0, p.z / 8000, a), -1, 1); const w = clamp(n3(p.z / 9500 + 11, 0, p.x / 9500, a * 0.8 + 3), -1, 1), u = clamp(0.35 * w + 0.85 * n3(p.x / 5200 + 5, 0, p.z / 5200 - 7, a * 1.3 + 1), -1, 1); o.k = 1 + 0.5 * w; o.t = u > 0 ? 1 + 2 * u * u + 0.4 * u : 1 + 0.75 * u; const g = feld(p.x, p.z); o.d += 32 * g; o.k *= g > 0 ? 1 + 0.75 * g : 1 + 0.5 * g; o.t *= g > 0 ? 1 + 1.1 * g : 1 + 0.65 * g; }   /* v0.67: unter dicken Wolken mehr Wind und Turbulenz, bei klarem Himmel weniger (gebiet.js) */ return o; }
   /* Wetter an der Stelle x, z in der Höhe agl für die Karte: v = Wind (km/h, ohne Böen), d = woher (Grad), t = Turbulenz (m/s) */
   karte(x, z, agl, o) { const W = this.W, R = this.region({ x: x, z: z }), h = Math.max(0, agl); o.d = W.dir + R.d; o.v = W.on ? W.spd * (0.55 + 0.45 * sst(0, 45, h)) * (1 + W.prof / 100 * sst(0, 1500, h)) * R.k : 0; o.t = W.on ? Math.min(7.5, W.turb / 100 * (1.4 + 0.045 * W.spd + 0.03 * W.gust) * (1 + 0.6 * (1 - sst(0, 400, h))) * R.t) : 0; return o; }
   tick(dt) { this.t += dt; }

@@ -765,3 +765,26 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - **Co-Pilot**: bekommt pro Flug den Anteil am Großauftrag, der mitgeflogen ist (`vg.ant` in `lohn`).
 - **Lackierung**: `LACK` 15 %, `bunt(f)` (eigenes Flugzeug, Livery mit Farbe oder Ebenen). Mietflugzeuge: gesperrt in `liveryui.js`.
 - **Miete**: `ECO.miete` 0,015 (vorher 0,012).
+
+## v0.67 · Größere Karte, Gebietswetter, versteckter Zustand, Versicherungen
+
+- **`gebiet.js`** (neu): `feld(x,z)` −1…1, Gebiete von rund 50 km, wandern mit 8 m/s, echte Zeit (online gleich). Wird benutzt von `stylepost.js` (Wolken), `wetter.js`, `wind.js` `region()` und `minimap.js`. Nur aktiv, wenn Wetter und Wind sich von selbst ändern.
+- **`welt.js`**: `RASTER` 8, `ERSTE` −1. Alte Kacheln behalten Nummer (0–4) und Lage, neu sind −1, 5 und 6. Die Mitte der Welt ist `ox/oz`.
+- **Bäume** (`procveg.js`, `vegetation.js`): nah und fern aus denselben 36-m-Zellen, ferne Bäume sind eine Teilmenge der nahen.
+- **`terrain.js`** Ebene 9 `ASPHALT`, harter Boden in `world.js`. Feine Kanten nur im Umriss eines Flughafens, sonst 48-m-Zellen.
+- **`planemesh.js`**: `PAAR_X`, Bugräder als Paar an einem Bein.
+- **`zustand.js`**: `tank`, `pump[]`, `verbrauch`, `leck`, `pumpF`; Triebwerksverschleiß × 0,25.
+- **`karriere.js`**: Checks `ECO.checks` sind nur Analyse, Ergebnis in `f.bef`, `SICHT` = immer sichtbare Teile, `pflicht` 50. `VERS` = Versicherungen je Spielstunde (Anteil vom Kaufpreis, `sb` Selbstbeteiligung), am Flugzeug `vs`, `vr` (Restsekunden), `va` (verlängern). `groesse()` verbindet Auftragsgröße mit Reputation. `ECO.miete` 0,0165.
+- **`grafik.js`** (neu): Grafikeinstellungen für Hauptmenü und Pause. **`abdruecke.js`** (neu): Reifenspuren, Furchen, Einstellung `spuren`, gespeichert je Karriere.
+- **`stilstd.js`**: neuer Standard-Look, `STD_STYLE_VER` 0.67.
+
+## v0.68 · Gelände mit 24-m-Raster, neue Erosion
+
+- **`terrain.js`**: volle Kacheln haben 1024 × 1024 Zellen (`fk` = 2 = Schrittweite des alten 48-m-Rasters). `hochrechnen()` macht aus jedem 48-m-Stand das 24-m-Raster, die Zwischenpunkte liegen genau auf den alten Dreiecken.
+- **Detailgrad**: `det` je Block (1,5 km) = zeigt Formen, die im 48-m-Raster fehlen würden (`detNeu`). `lod()` gibt nur diesen Blöcken in der Nähe (`feinN`: 6 km, Grafik hoch 10 km, niedrig 3,5 km, Editor 7 bis 14 km) das volle Raster. `naht4()`: Kanten zu gröberen Nachbarn folgen deren Linie, auch über Kacheln hinweg.
+- **Speichern**: `h`/`p` sind weiter das 48-m-Raster, `fh`/`fp` nur der Unterschied im 24-m-Raster (fehlen, wenn nichts fein geformt ist).
+- **`pinsel.js`** (neu): `formen()` und `erosion()` auf einem Ausschnitt. `welt.js` schneidet ihn über alle Kacheln (`fenster`, `einsetzen`) und legt beim Anheben leere Kacheln an (`anlegen`).
+- **Erosion**: Einzugsgebiet je Punkt, Einschneiden, Hangrutsch, Ablagerung, in drei Größen (96, 48, 24 m).
+- **Pinseln**: `gelaendeRect()` merkt Blöcke nur vor (`eil`), `pump()` baut sie. Flughafen-Flächen folgen alle 0,3 s (`pfNach`).
+- **`world.js` `carveVor()`**: 256-m-Felder mit Straßen, Kreuzungen und Gebäuden; nur dort wird die Einbettung gerechnet.
+- Einzelnes Gelände heißt im Stand jetzt `i: -99` (−1 ist seit v0.67 eine echte Kachel).
