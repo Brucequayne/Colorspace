@@ -830,3 +830,8 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 - `karriere.js`: `f.vg` = Sekunden Spielzeit, bis die Versicherung dieses Flugzeugs wieder zahlt (`VERS_SPERRE` = 3600). Gesetzt in `unfall()`, sobald die Versicherung gezahlt hat, läuft in `versTick()`. Kündigen, Wechseln und das Ersatzflugzeug behalten den Wert.
 - `wolken.js` MARSCH: Regen und Lichtstrahlen hinter dem mittleren Wolkenabstand (`vW`) werden mit der Durchlässigkeit der Wolke (`TW`) abgeschwächt. Vorher lagen sie bis 45 km immer davor.
 - `flight.js` `reiseK()`: Anteil des Seitenwinds, der den Vorhaltewinkel erzeugt: 100 % unter 150 m oder langsam, 35 % ab 600 m und 1,2-fachem Abhebetempo. `hold.b`: Restquerneigung unter 6° geht nach dem Loslassen auf 0.
+
+## v0.73.2 · Schwarzes Bild
+
+- `stylepost.js`: `wPos` und `dist` sind wieder wortgleich mit v0.72, nur die Kantenfunktionen (`edgeDN`, `nrmAt`) benutzen die genaueren `vPos`/`dFein`. Keine von Bildpunkt zu Bildpunkt wechselnde Verzweigung um Texturzugriffe.
+- `pruefen()`: Wächter in `step()`. Nicht übersetzbare Shader und Durchgänge, die nur Schwarz liefern (5 Punkte beim 3., 40. und 400. Mal), werden ausgelassen, in `post.fehler` gesammelt und über das Ereignis `ef-grafik` gemeldet (Meldung in `main.js`).

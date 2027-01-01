@@ -195,7 +195,7 @@ void main() {
 #ifdef SPIEGEL   /* v0.71: Blick der gespiegelten Kamera, nur nach oben und ohne Hindernisse */
   float dS = 1e6; if (v.y < -0.03) { gl_FragColor = vec4(0.0); aus2 = vec4(900.0, 0.0, 0.0, 1.0); return; } v.y = max(v.y, 0.0004);
 #else
-  float z = texture2D(tDep, vUv).x, dS = z >= 0.9999999 ? 1e6 : length(ray) * (uNF.x / max(uNF.x / uNF.y + (1.0 - z) * uNF.z, 1e-6));
+  float z = texture2D(tDep, vUv).x, dS = z >= 0.9999999 ? 1e6 : length(ray) * (uNF.x / max(uNF.y - z * uNF.z, 1e-6));
 #endif
   if (dS < uNah) dS = v.y < -0.0001 ? max(uCam.y - uMb.w, 1.0) / -v.y : 1e6;   /* Flugzeug und andere nahe Dinge: dahinter weiterrechnen, den Rest macht das Einsetzen (stylepost.js) */
   float ce = min(dS, uMa.w), jit = ign(gl_FragCoord.xy + 5.588238 * mod(uBild, 64.0)), mu = dot(v, uLs), ph = phase(mu), ph2 = phase(mu * 0.5);
