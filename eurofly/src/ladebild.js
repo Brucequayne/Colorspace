@@ -52,7 +52,7 @@ class Ladebild {
   /* was fehlt noch? pflicht = ohne das geht es nicht los, kuer = schön, aber nur bis zur Zeitgrenze */
   rest() {
     const W = this.app.world, V = W.veg, T = W.terrain; let g = 0; if (T.tiles) T.tiles.forEach((k) => { g += k.queue.length; }); else g = (T.queue || []).length;
-    let o = this.modelle ? 0 : 3; if (W.bauten) o += W.bauten.warten.size + W.bauten.schmutz.size; W.objs.list.forEach((q) => { const K = q.root && q.root.userData.kat; if (K && K.A && K.A._p && !K.A._m) o++; });
+    let o = this.modelle ? 0 : 3; if (W.bauten) o += W.bauten.warten.size + W.bauten.schmutz.size + W.bauten.dekod.size; W.objs.list.forEach((q) => { const K = q.root && q.root.userData.kat; if (K && K.A && K.A._p && !K.A._m) o++; });
     let nah = 0, fern = 0; (V.proc.todo || []).forEach((q) => { if (q.kind === 2 || q.d > 1100) fern++; else nah++; }); (V.decke.todo || []).forEach((q) => { if (q.p < 0.5) nah++; else fern++; });
     return { g: g, o: o, nah: nah, fern: fern };
   }

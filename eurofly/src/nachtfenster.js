@@ -27,13 +27,13 @@ export function nachtMat(m) {
   if (m.userData.nacht) return m; m.userData.nacht = true;
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uNacht = NF_U.uNacht; sh.uniforms.uAnteil = NF_U.uAnteil;
-    sh.vertexShader = "attribute float aFe; varying float vFe; varying float vFh; varying vec3 vFp; varying vec3 vFn;\n" + sh.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
+    sh.vertexShader = "attribute float aFe; flat varying float vFe; flat varying float vFh; varying vec3 vFp; varying vec3 vFn;\n" + sh.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
       vFe = aFe; vFp = position; vFn = normal; vec2 nfO = modelMatrix[3].xz;
       #ifdef USE_INSTANCING
         nfO += instanceMatrix[3].xz;
       #endif
       vFh = fract(sin(dot(floor(nfO * 4.0), vec2(0.127, 0.311))) * 437.53);`);
-    sh.fragmentShader = `uniform float uNacht; uniform float uAnteil; varying float vFe; varying float vFh; varying vec3 vFp; varying vec3 vFn;
+    sh.fragmentShader = `uniform float uNacht; uniform float uAnteil; flat varying float vFe; flat varying float vFh; varying vec3 vFp; varying vec3 vFn;
       float nfZ(vec2 p) { p = fract(p * vec2(0.1031, 0.1030) + vFh); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13); }\n` + sh.fragmentShader.replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
       if (uNacht > 0.001 && vFe > 0.01) {
         float z = 1.0, q = 0.0, d = 1.0;
@@ -48,5 +48,5 @@ export function nachtMat(m) {
         totalEmissiveRadiance += (z < uAnteil ? d : 0.0) * uNacht * (0.35 + 0.75 * fract(q * 9.7)) * mix(vec3(1.0, 0.63, 0.28), q > 0.8 ? vec3(0.62, 0.78, 1.0) : vec3(1.0, 0.82, 0.55), smoothstep(0.35, 0.9, q));
       }`);
   };
-  m.customProgramCacheKey = () => "efnf1"; return m;
+  m.customProgramCacheKey = () => "efnf2"; return m;
 }

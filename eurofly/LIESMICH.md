@@ -891,3 +891,12 @@ Durch die neuen Versionsnummern gelten sie bei jedem einmal neu, eigene gespeich
 - Uhr: 2 min = 1 Spielstunde. Karriere nach der echten Zeit (`zeit.js: weltUhr`), freier Flug ab der gewählten Uhrzeit, abschaltbar (`settings.efZeitFest`).
 - Wetter in der Karriere: `wetterlauf.js`, Spielstand `S.wx`, Wechsel alle 40 bis 50 min, nicht einstellbar (`fest`).
 - `tagesziele.js` (`S.tag`), Statistik `S.stat.kmF / sek / l / ap`, Bonus `ECO.ruf100`, Name `f.nm`, `S.mf` = für immer mietbar, `ECO.miete` 0,02475.
+
+## v0.78 · Fünf neue Gebäude-Stile
+
+- Neue Stile im Gebäude-Pinsel (`bauten.js`: STILE, `stadt: true`): `boston` (bo1…12), `hoch` (ho1…12), `platte` (pl1…12), `indu1` (ia1…12), `indu2` (ib1…12). Die Typ-Kennungen stehen in den Maps und dürfen sich nicht mehr ändern.
+- `stadtbau.js`: lädt je Stil `assets/haeuser/stadt/<stil>.bin` (gzip: Kopf als JSON, dann Punkte aller 12 Gebäude und ihrer Fern-Modelle), `<stil>.webp` (Fassaden-Bilder der Fern-Modelle) und `<stil>_fenster.png` (rot = Kennung der Scheibe, grün = Glas). Die vollen Modelle aller Stile teilen sich ein Material; Ziegel, Beton, Putz und Blech liegen als Lagen in `Lagen.webp` (Textur-Array).
+- `stadtform.js`: Maße, Farbe, Dreiecke, Schornsteine je Gebäude (automatisch gerechnet).
+- LOD in `Bauten.lodStadt`: volles Modell bis „Häuser: volles Modell bis“ (Boston) oder „Büros und Hochhäuser: volles Modell bis“ (die anderen), danach Fern-Modell 1 bis zum Vierfachen, dann Fern-Modell 2. In dichten Städten schrumpft der Umkreis (`stF`), Grenze: „Häuser: höchstens so viele volle Modelle“ × 5.000 Dreiecke.
+- Nachtfenster: Kennung und Standort werden jetzt ohne Verlauf (`flat`) an den Shader gegeben, sonst flimmerten einzelne Scheiben.
+- Die Original-.glb (102 MB) liegen nicht im Repo. Neue Modelle in diesem Stil müssen erst umgerechnet werden.

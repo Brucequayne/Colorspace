@@ -286,6 +286,7 @@ export class Editor {
         '<p class="ef-dim">' + fmt(t("vCount"), { n: V.count() }) + "</p><p>" + t("hVeg") + "</p>";
     } else if (s.tool === "bau") {   /* Gebäude-Pinsel (seit v0.15) */
       const S = STILE.find((q) => q.id === s.bstil) || STILE[0], bw = s.bw || {}, rr = [0, 90, 180, 270].map((a) => (a + s.brot) % 360).join("°, ");
+      if (S.stadt) stilLaden(S.id);   /* v0.78: Modelle schon beim Auswählen holen */
       if (S.typen.some((T) => !typInfo(T.id))) stilLaden(S.id).then(() => { if (this.s.tool === "bau" && this.root && this.root.isConnected) this.panel(); });
       h = "<h3>" + t("tBau") + "</h3><h4>" + t("bStil") + '</h4><div class="ef-groups">' + STILE.map((q) => '<button data-seg="bstil" data-v="' + q.id + '" aria-pressed="' + (q.id === S.id) + '">' + esc(tl(q.n)) + "</button>").join("") + "</div>" +
         seg("bmode", [["paint", t("bPaint")], ["erase", t("bErase")]], s.bmode) + sl("br", t("radius"), 10, 400, 5, s.br, " m") + sl("bdens", t("bDens"), 1, 60, 1, s.bdens) + sl("bgap", t("bGap"), 0, 30, 0.5, s.bgap, " m") + (w.netz.bb ? chk("bstr", t("bStr"), s.bstr) + '<p class="ef-dim">' + t("bStrH") + "</p>" : "") +
