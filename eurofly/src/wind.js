@@ -45,8 +45,9 @@ export class Wind {
     this.W = Object.assign({}, WIND_DEF, S.efWind || {});
     this.t = 0; this.v = new THREE.Vector3(); this.turbV = new THREE.Vector3(); this.boe = 0;
   }
-  speichern() { const S = this.app.settings; if (!S) return; S.efWind = Object.assign({}, this.W); store.set(KEYS.settings, S); }
-  setze(o) { Object.assign(this.W, o); this.speichern(); if (this.lauf) this.lauf.hand(); }
+  /* v0.77: fest = Karriere. Dort bestimmt nur wetterlauf.js, gespeichert wird im Spielstand */
+  speichern() { const S = this.app.settings; if (!S || this.fest) return; S.efWind = Object.assign({}, this.W); store.set(KEYS.settings, S); }
+  setze(o) { if (this.fest) return; Object.assign(this.W, o); this.speichern(); if (this.lauf) this.lauf.hand(); }
   /* v0.61: gebietsweise anderer Wind (bis ±30° und ±35 %), Gebiete einige 10 km groß, sie wandern langsam mit der echten Zeit (für alle Mitspieler gleich). Nur mit W.reg (wetterlauf.js). Gibt { d: Grad, k: Faktor } */
   /* v0.64: dazu o.t = Turbulenz-Faktor des Gebiets (0,25 bis 3), auch als Wetterfilter auf der Karte zu sehen (minimap.js) */
   region(p) { const a = Date.now() / 24e5, o = this.rg || (this.rg = { d: 0, k: 1, t: 1 }); if (!this.W.reg) { o.d = 0; o.k = 1; o.t = 1; } else { o.d = 30 * clamp(n3(p.x / 8000, 0, p.z / 8000, a), -1, 1); const w = clamp(n3(p.z / 9500 + 11, 0, p.x / 9500, a * 0.8 + 3), -1, 1), u = clamp(0.35 * w + 0.85 * n3(p.x / 5200 + 5, 0, p.z / 5200 - 7, a * 1.3 + 1), -1, 1); o.k = 1 + 0.5 * w; o.t = u > 0 ? 1 + 2 * u * u + 0.4 * u : 1 + 0.75 * u; const g = feld(p.x, p.z); o.d += 32 * g; o.k *= g > 0 ? 1 + 0.75 * g : 1 + 0.5 * g; o.t *= g > 0 ? 1 + 1.1 * g : 1 + 0.65 * g; }   /* v0.67: unter dicken Wolken mehr Wind und Turbulenz, bei klarem Himmel weniger (gebiet.js) */ return o; }
@@ -91,7 +92,7 @@ export class WindUI {
     this.btn = document.createElement("button"); this.btn.className = "ef-wibtn"; this.btn.title = t("wiTitle"); this.btn.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8h11a3 3 0 1 0-3-3"/><path d="M3 12h16a3 3 0 1 1-3 3"/><path d="M3 16h8"/></svg><em></em>';
     this.pan = document.createElement("div"); this.pan.className = "ef-wipan"; this.pan.hidden = true;
     r.appendChild(this.btn); r.appendChild(this.pan); verschiebbar(this.pan, "h4", "wind", () => this.toggle(false));
-    this.btn.addEventListener("click", (e) => { e.stopPropagation(); this.toggle(); });
+    this.btn.addEventListener("click", (e) => { e.stopPropagation(); if (this.wind.fest) { fl.app.toast(t("zeKarr"), 5000); return; } this.toggle(); });
     this.pan.addEventListener("click", (e) => e.stopPropagation());
     this.anzT = 0; this.bauen(); this.knopf();
   }

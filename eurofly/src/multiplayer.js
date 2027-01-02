@@ -7,7 +7,7 @@
 import * as THREE from "three";
 import { t, addTexts, L2, clamp, el, esc, fmt, PR } from "ef/core.js";
 import { NetSession, cleanCode, netzTest } from "ef/netz.js";
-import { flugzeugAusModell, rumpfGanz, beinStellen, istProp } from "ef/planemesh.js";
+import { flugzeugAusModell, rumpfGanz, beinStellen, istProp } from "ef/planemesh.js"; import { Blinklichter } from "ef/blinklicht.js";
 import { tuerStand, tuerStellen } from "ef/fenster.js";
 import { istLuke } from "ef/luken.js";
 import { Player, HEIGHT } from "ef/figur.js";
@@ -47,10 +47,10 @@ class Anderer {
   rein(m) { const now = performance.now() / 1000, d = now - m.T; this.zuletzt = now * 1000; if (this.versatz == null || d < this.versatz || Math.abs(d - this.versatz) > 2) this.versatz = d; else this.versatz += (d - this.versatz) * 0.002; const L = this.buf[this.buf.length - 1]; if (L && m.T <= L.T) { if (L.T - m.T < 5) return; this.buf.length = 0; } this.buf.push(m); if (this.buf.length > 40) this.buf.shift(); }
   // Flugzeug aufbauen (gleicher Aufbau wie in flight.js, aber ohne Physik, Schaden und Rauch)
   bauen(typ, W, E) {
-    this.abbauen(); this.typ = typ; if (!typ) return; let T; try { T = K.typ(typ); } catch (e) { return; } const d = this.d = Object.assign({}, T.d, { mdl: rumpfGanz(JSON.parse(JSON.stringify(T.d.mdl))) }), P = this.P = flugzeugAusModell(d, E.renderer); this.lack = new LiveryBild(P); this.lack.setze(this.liv || null); this.M = P.M; this.T = T; E.scene.add(P.group); P.group.visible = false; this.lkI = []; let n = 0; (d.mdl.parts || []).forEach((q, i) => { if (istLuke(q)) this.lkI[i] = n++; }); this.prop = istProp(d.mdl); this.fanW = 0; this.ail = this.elv = this.rud = 0; this.R = Math.max(T.L, T.B) / 2;
+    this.abbauen(); this.typ = typ; if (!typ) return; let T; try { T = K.typ(typ); } catch (e) { return; } const d = this.d = Object.assign({}, T.d, { mdl: rumpfGanz(JSON.parse(JSON.stringify(T.d.mdl))) }), P = this.P = flugzeugAusModell(d, E.renderer); this.lack = new LiveryBild(P); this.lack.setze(this.liv || null); this.M = P.M; this.T = T; this.blk = new Blinklichter(P); E.scene.add(P.group); P.group.visible = false; this.lkI = []; let n = 0; (d.mdl.parts || []).forEach((q, i) => { if (istLuke(q)) this.lkI[i] = n++; }); this.prop = istProp(d.mdl); this.fanW = 0; this.ail = this.elv = this.rud = 0; this.R = Math.max(T.L, T.B) / 2;
     const M = P.M, cg = M.cg; this.hull = [[0, M.body.z0], [0, M.body.z1], [M.wing.W / 2, (M.wing.z0 + M.wing.z1) / 2], [-M.wing.W / 2, (M.wing.z0 + M.wing.z1) / 2]].map((a) => new THREE.Vector3(a[0], 0, a[1] - cg[2]));
   }
-  abbauen() { if (this.P) { this.P.group.removeFromParent(); const g = new Set(); this.P.group.traverse((o) => { if (o.geometry) g.add(o.geometry); }); g.forEach((x) => x.dispose()); this.P = null; if (this.lack) { this.lack.dispose(); this.lack = null; } } this.tonWeg(); this.typ = null; }
+  abbauen() { if (this.blk) { this.blk.dispose(); this.blk = null; } if (this.P) { this.P.group.removeFromParent(); const g = new Set(); this.P.group.traverse((o) => { if (o.geometry) g.add(o.geometry); }); g.forEach((x) => x.dispose()); this.P = null; if (this.lack) { this.lack.dispose(); this.lack = null; } } this.tonWeg(); this.typ = null; }
   tonWeg() { if (this.js) { try { this.js.stop(); } catch (e) {} this.js = null; } if (this.jg) { this.jg.disconnect(); this.jg = null; } }
   weg() { this.abbauen(); if (this.pl) { this.pl.dispose(); this.pl = null; } this.schild.remove(); }
   /* jedes Bild */
@@ -77,7 +77,7 @@ class Anderer {
     if (P.fans) { const w = an ? 1.5 + 13 * n : 0; this.fanW += (w - this.fanW) * Math.min(1, dt * 0.7); P.fans.forEach((F) => { F.a += F.dir * this.fanW * dt; F.node.rotation.z = F.a; }); }
     if (P.props && P.props.length) { const w = an ? 5 + 60 * n : 0; this.propW = (this.propW || 0) + (w - (this.propW || 0)) * Math.min(1, dt * 0.8); P.props.forEach((q) => { q.a += q.dir * this.propW * dt; q.rotor.rotation.z = q.a; q.disc.material.opacity = clamp((this.propW - 18) / 30, 0, 1) * 0.3; }); }
     if (P.teile) P.teile.forEach((q, i) => { const y = q.pt.t; if (y === "tail") q.setze(this.elv, this.ail); else if (y === "flap" || y === "track") q.setze(flap); else if (y === "brake") q.setze(sb); else if (y === "luke") q.setze((a.l && a.l[this.lkI[i]]) || 0); else q.setze(y === "ail" ? this.ail : y === "rud" ? this.rud : this.elv); });
-    if (P.tueren) P.tueren.forEach((T) => { const s = tuerStand(T.D, tuer); tuerStellen(T.node, T.D, s[0], s[1], T.sx); }); if (P.flex) { const g = this.air ? 1 : 0; P.flex.step(Math.min(dt, 0.1), g, 1, this.T.d.mass * 1.3, this.T.d.tank * 0.3); }
+    if (P.tueren) P.tueren.forEach((T) => { const s = tuerStand(T.D, tuer); tuerStellen(T.node, T.D, s[0], s[1], T.sx); }); if (this.blk) { this.blk.update(1 - (E.tagK == null ? 1 : E.tagK), an && !this.crashed, E.camera, 0.6); } if (P.flex) { const g = this.air ? 1 : 0; P.flex.step(Math.min(dt, 0.1), g, 1, this.T.d.mass * 1.3, this.T.d.tank * 0.3); }
     P.legs.forEach((L, i) => { this.spin = (this.spin || 0) + (i ? 0 : roll * dt / Math.max(0.2, L.R)); beinStellen(L, a.c ? (a.c[i] || 0) + (((b.c || a.c)[i] || 0) - (a.c[i] || 0)) * f : 0, 1 - gear, L.nose ? lenk : 0, this.spin); });
   }
   ton(fl, a) {

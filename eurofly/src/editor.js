@@ -18,7 +18,8 @@ import { ImportUI } from "ef/importui.js";   /* Gelände-Import aus Höhenkarte 
 import { StadtUI } from "ef/stadtui.js";   // Infrastruktur- und Stadtflächen-Werkzeug (seit v0.17)
 import { HOUSES } from "ef/haeuser.js";
 import { HouseInst, MAT } from "ef/houses.js";
-import { STILE, bautenPinseln, stilLaden, typInfo } from "ef/bauten.js";   /* Gebäude-Pinsel (seit v0.15) */
+import { StaedteUI } from "ef/staedteui.js";   /* Städte mit Straßennetz (v0.77) */
+import { STILE, bautenPinseln, bautenAnStrasse, stilLaden, typInfo } from "ef/bauten.js";   /* Gebäude-Pinsel (seit v0.15) */
 
 const euro0 = (n) => n.toLocaleString("de-DE") + " €";
 addTexts({
@@ -147,7 +148,7 @@ addTexts({
   apLevH: L2("Setzt das Gelände in der Zone auf diese Höhe (weicher Übergang 150 m nach außen) und legt alle Pisten, Rollwege und Parkspots der Zone flach darauf. Vorschlag: mittlere Pistenhöhe. Rückgängig mit Strg+Z.", "Sets the terrain inside the zone to this height (soft 150 m transition outside) and lays all runways, taxiways and parking stands of the zone flat on it. Suggested: mean runway height. Undo with Ctrl+Z."),
   apLevDone: L2("Zone auf {h} m eingeebnet", "Zone levelled to {h} m"), apNone: L2("Noch keine Flughafen-Zone. „Neue Zone“ wählen.", "No airport zone yet. Choose “New zone”.")
 });
-const TOOLS = [["terrain", "tTerrain"], ["paint", "tPaint"], ["road", "tRoad"], ["veg", "tVeg"], ["bau", "tBau"], ["obj", "tObj"], ["env", "tEnv"], ["file", "tFile"], ["airport", "tAirport"], ["infra", "tInfra"], ["city", "tCity"], ["spieler", "tSpieler"]]   /* Häuser und Rennen entfernt (v0.15.3) */;
+const TOOLS = [["terrain", "tTerrain"], ["paint", "tPaint"], ["road", "tRoad"], ["veg", "tVeg"], ["bau", "tBau"], ["obj", "tObj"], ["env", "tEnv"], ["file", "tFile"], ["airport", "tAirport"], ["staedte", "tStaedte"], ["infra", "tInfra"], ["city", "tCity"], ["spieler", "tSpieler"]]   /* Häuser und Rennen entfernt (v0.15.3) */;
 
 // Kamera (seit v0.17.1): Blendenreihe und Schärfebereich (Zerstreuungskreis 0,03 mm, Vollformat)
 const FSTOPS = [1.2, 1.4, 1.8, 2, 2.8, 4, 5.6, 8, 11, 16, 22];
@@ -161,7 +162,7 @@ export class Editor {
     if (!this.s.pr20) { this.s.pr = Math.min(1600, (this.s.pr || 12) * 20); this.s.pr20 = 1; }   /* Bodenpinsel 20-mal so groß (v0.17.6), gespeicherten Wert einmal mit 20 malen */
     if (!this.s.vr2) { this.s.vr = Math.min(160, (this.s.vr || 18) * 2); this.s.vr2 = 1; }   /* Vegetationspinsel doppelt so groß (v0.17.6), gespeicherten Wert einmal verdoppeln */
     if (!TOOLS.some((x) => x[0] === this.s.tool)) this.s.tool = "terrain";   /* gespeicherte Werkzeuge, die es nicht mehr gibt */
-    this.stInit(); this.apSel = -1; this.apNew = false; this.apDraw = null; this.apDrag = null; this.apG = new THREE.Group(); this.eng.scene.add(this.apG);   /* Flughafen-Zonen (v0.16) */
+    this.sgInit(); this.stInit(); this.apSel = -1; this.apNew = false; this.apDraw = null; this.apDrag = null; this.apG = new THREE.Group(); this.eng.scene.add(this.apG);   /* Flughafen-Zonen (v0.16) */
     this.apPv = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xFFD34A, depthTest: false, transparent: true })); this.apPv.renderOrder = 15; this.apPv.frustumCulled = false; this.apPv.visible = false; this.eng.scene.add(this.apPv);
     this.gsel = null; this.gdrag = null;   // Rennen: gewähltes Tor ("start" | "finish" | Index)
     this.hsel = null; this.hghost = null; this.hgk = "";
@@ -202,7 +203,7 @@ export class Editor {
     this.eng.dof = null; this.world.objs.zeigeHelfer(false, true);   // Szenen-Helfer nur im Editor (seit v0.17.1)
     this.world.focus = null; this.world.allTiles = false; this.world.veg.limit = true; this.world.bauten.stufe(); this.world.sichtEd = 0; this.world.malt = false; if (this.selM) { this.eng.scene.remove(this.selM); this.selM.geometry.dispose(); }
     if (this.cutM) { this.eng.scene.remove(this.cutM); this.cutM.geometry.dispose(); }
-    this.stDispose(); this.world.setEnv(); this.apClear(); this.eng.scene.remove(this.apG); this.eng.scene.remove(this.apPv); this.apPv.geometry.dispose();
+    this.sgAus(); this.stDispose(); this.world.setEnv(); this.apClear(); this.eng.scene.remove(this.apG); this.eng.scene.remove(this.apPv); this.apPv.geometry.dispose();
     this.eng.scene.remove(this.ring); this.eng.scene.remove(this.handles); this.eng.scene.remove(this.pv); this.eng.scene.remove(this.gm); this.eng.scene.remove(this.gl); this.eng.scene.remove(this.mk); this.gates.dispose(); this.root.remove(); this.saveUI();
   }
   saveUI() { const u = store.get(KEYS.ui, {}); u.ed = this.s; u.cam = this.cam; store.set(KEYS.ui, u); }
@@ -287,7 +288,7 @@ export class Editor {
       const S = STILE.find((q) => q.id === s.bstil) || STILE[0], bw = s.bw || {}, rr = [0, 90, 180, 270].map((a) => (a + s.brot) % 360).join("°, ");
       if (S.typen.some((T) => !typInfo(T.id))) stilLaden(S.id).then(() => { if (this.s.tool === "bau" && this.root && this.root.isConnected) this.panel(); });
       h = "<h3>" + t("tBau") + "</h3><h4>" + t("bStil") + '</h4><div class="ef-groups">' + STILE.map((q) => '<button data-seg="bstil" data-v="' + q.id + '" aria-pressed="' + (q.id === S.id) + '">' + esc(tl(q.n)) + "</button>").join("") + "</div>" +
-        seg("bmode", [["paint", t("bPaint")], ["erase", t("bErase")]], s.bmode) + sl("br", t("radius"), 10, 400, 5, s.br, " m") + sl("bdens", t("bDens"), 1, 60, 1, s.bdens) + sl("bgap", t("bGap"), 0, 30, 0.5, s.bgap, " m") +
+        seg("bmode", [["paint", t("bPaint")], ["erase", t("bErase")]], s.bmode) + sl("br", t("radius"), 10, 400, 5, s.br, " m") + sl("bdens", t("bDens"), 1, 60, 1, s.bdens) + sl("bgap", t("bGap"), 0, 30, 0.5, s.bgap, " m") + (w.netz.bb ? chk("bstr", t("bStr"), s.bstr) + '<p class="ef-dim">' + t("bStrH") + "</p>" : "") +
         sl("brot", t("bRot"), 0, 89, 1, s.brot, "°") + '<p class="ef-dim" id="ef-brot">' + fmt(t("bRotH"), { a: rr }) + "</p>" +
         sl("bsmin", t("bSmin"), 50, 150, 1, s.bsmin, " %") + sl("bsmax", t("bSmax"), 50, 150, 1, s.bsmax, " %") + chk("bonly", t("bOnly"), s.bonly) +
         "<h4>" + t("bMix") + '</h4><div class="ef-box">' + S.typen.map((T) => { const v = bw[T.id] == null ? 50 : bw[T.id], G = typInfo(T.id); return '<label class="ef-row"><span>' + esc(tl(T.n)) + (G ? ' <i class="ef-dim">' + Math.round(G.hx * 2) + "×" + Math.round(G.hz * 2) + "×" + Math.round(G.h) + " m</i>" : "") + ' <em id="pv-bw_' + T.id + '">' + v + ' %</em></span><input type="range" data-k="bw_' + T.id + '" min="0" max="100" step="1" value="' + v + '" data-u=" %"></label>'; }).join("") +
@@ -336,6 +337,8 @@ export class Editor {
       this.status(fmt(t("rsRace"), { k: t(s.gk === "cp" ? "raCp" : s.gk === "finish" ? "raFin" : lap ? "raSF" : "raStart") }));
     } else if (s.tool === "airport") {
       h = this.apPanel();
+    } else if (s.tool === "staedte") {
+      h = this.sgPanel();
     } else if (s.tool === "infra" || s.tool === "city") {
       h = this.stPanel();
     } else if (s.tool === "file") {
@@ -343,7 +346,7 @@ export class Editor {
         '<div class="ef-btns ef-col"><button data-e="export" class="ef-pri">' + t("fExport") + '</button><button data-e="import">' + t("fImport") + '</button><button data-e="std">' + t("fStd") + '</button>' + "</div>" + this.spielMaps() + this.sizeUI() + this.impUI() + "<p>" + t("fNote") + "</p>";
     }
     P.innerHTML = h; this.apShow(); this.stShow(); if (s.tool === "file") this.impShow();
-    this.ring.visible = s.tool === "terrain" || s.tool === "paint" || s.tool === "veg" || s.tool === "bau";
+    this.ring.visible = s.tool === "terrain" || s.tool === "paint" || s.tool === "veg" || s.tool === "bau" || (s.tool === "staedte" && !!this.sgCur());
     this.handles.visible = s.tool === "road"; if (this.cutM && (s.tool !== "road" || s.rmode !== "cut")) this.cutM.visible = false;
     this.gateShow();
     if (s.tool !== "house") this.setGhost(null);
@@ -405,6 +408,7 @@ export class Editor {
   click(e) {
     const im = e.target.closest("[data-imp]"); if (im) { this.impClick(im); return; }
     const ap = e.target.closest("[data-ap]"); if (ap) { this.apAction(ap.getAttribute("data-ap"), ap); return; }
+    const sgb = e.target.closest("[data-sg]"); if (sgb) { this.sgClick(sgb.getAttribute("data-sg"), sgb); return; }
     const stb = e.target.closest("[data-st]"); if (stb) { this.stClick(stb.getAttribute("data-st"), stb); return; }
     const oc = e.target.closest("[data-ocar]"); if (oc && this.osel) { this.push(); const v = oc.getAttribute("data-ocar"); this.osel.e.car = v || undefined; this.osel.e.l = undefined; this.world.objs.neu(this.osel); this.panel(); autosave(this.world); return; }
     const lk = e.target.closest("[data-olack]"); if (lk && this.osel) { this.push(); this.osel.e.l = +lk.getAttribute("data-olack") || undefined; this.world.objs.neu(this.osel); this.panel(); autosave(this.world); return; }
@@ -477,6 +481,7 @@ export class Editor {
     const k = e.target.getAttribute("data-k"); if (!k) return;
     const w = this.world, R = this.rd(), p = this.pt(), v = e.target.type === "checkbox" ? e.target.checked : e.target.type === "range" ? +e.target.value : e.target.value, g = w.veg.groups[this.s.vg];
     const lab = this.root.querySelector("#pv-" + k); if (lab && e.target.type === "range") lab.textContent = (e.target.step < 1 ? (+v).toFixed(e.target.step < 0.1 ? 2 : 1) : v) + (e.target.getAttribute("data-u") || "");
+    if (/^sg_/.test(k)) { this.sgInput(k, v); return; }
     if (/^st_/.test(k)) { this.stInput(k, v); return; }
     if (k === "aplev") { this.apLev = v; this.apLevI = this.apSel; return; }
     if (k === "apname") { const a = this.world.airports[this.apSel]; if (a) { if (!this.apTyping) { this.push(); this.apTyping = true; } a.name = String(v).slice(0, 60); } return; }
@@ -536,6 +541,7 @@ export class Editor {
     }
     if (k === "gadd" && e.target.value) { const g = w.veg.groups[this.s.vg]; g.items.push({ t: e.target.value, p: 50 }); this.panel(); autosave(w); return; }
     if (k === "hhome" && this.hsel) { this.push(); w.houses.forEach((h) => { delete h.e.home; }); if (e.target.checked) this.hsel.e.home = true; autosave(w); return; }
+    if (/^sg_/.test(k || "")) { this.sgChange(k); return; }
     if (/^st_/.test(k || "")) { this.stChange(); return; }
     if (/^o_/.test(k || "") && this.sliding) { this.sliding = false; autosave(w); this.panel(); return; }
     if (k === "msize") { const R = rasterFuer(String(this.s.msize).replace(",", ".")); this.s.msize = R.size; this.panel(); return; }
@@ -1012,7 +1018,8 @@ export class Editor {
       if (!w.houses.some((h) => h.e.home)) en.home = true;
       this.hsel = w.addHouse(en); w.housesChanged(); this.panel(); autosave(w); return;
     }
-    if (s.tool === "terrain" || s.tool === "paint" || s.tool === "veg" || s.tool === "bau") {
+    if (s.tool === "terrain" || s.tool === "paint" || s.tool === "veg" || s.tool === "bau" || s.tool === "staedte") {
+      if (s.tool === "staedte" && !this.sgDown(e)) return;
       this.push(); this.painting = true; this.pbox = null; this.bacc = 1; this.hit = this.groundHit(e.clientX, e.clientY);
       if (this.hit && s.tool === "terrain") this.flatY = w.terrain.heightAt(this.hit.x, this.hit.z, true);
     }
@@ -1063,7 +1070,7 @@ export class Editor {
     if (this.drag) { if (this.drag.moved) this.roadEdit(true); else this.undo.pop(); this.drag = null; this.place = null; }
     // Rechtsklick ohne Ziehen beendet die Straße (wie Esc)
     if (this.btn === 2 && this.s.tool === "road" && this.d0 && Math.hypot(e.clientX - this.d0[0], e.clientY - this.d0[1]) < 5) this.endRoad();
-    if (this.painting) { this.painting = false; const w = this.world; if (this.s.tool === "terrain") { const b = this.tbox, T = w.terrain; this.tbox = null; if (b) { const q = b; w.veg.heightsChanged(q[0], q[1], q[2], q[3]); } else w.veg.refresh(false); } else if ((this.s.tool === "paint" || this.s.tool === "bau") && this.pbox) w.veg.proc.resetBox(this.pbox[0], this.pbox[1], this.pbox[2], this.pbox[3]); w.malt = false; autosave(w); }   /* v0.19: nur die berührten Pflanzen-Kacheln neu, nicht mehr alles */
+    if (this.painting) { this.painting = false; const w = this.world; if (this.s.tool === "terrain") { const b = this.tbox, T = w.terrain; this.tbox = null; if (b) { const q = b; w.veg.heightsChanged(q[0], q[1], q[2], q[3]); } else w.veg.refresh(false); } else if ((this.s.tool === "paint" || this.s.tool === "bau") && this.pbox) w.veg.proc.resetBox(this.pbox[0], this.pbox[1], this.pbox[2], this.pbox[3]); w.malt = false; autosave(w); if (this.s.tool === "staedte") this.sgUp(); }   /* v0.19: nur die berührten Pflanzen-Kacheln neu, nicht mehr alles */
     this.btn = -1; this.saveUI();
     if (this.s.tool === "road") this.preview();
   }
@@ -1146,8 +1153,9 @@ export class Editor {
     if (s0.tool === "house") this.houseGhost();
     this.objVisual();
     this.world.malt = !!this.painting; { const ab = +this.s.ab || 0; this.world.sichtEd = ab ? ab + c.dist : clamp(c.dist * 5 + 2500, 4000, 45000); }   /* Arbeitsbereich (v0.39): Umkreis um die Kamera */
+    this.sgZeigen();
     // Pinsel-Kreis
-    const s = this.s, rad = s.tool === "terrain" ? s.tr : s.tool === "paint" ? s.pr : s.tool === "bau" ? s.br : s.vr, h = this.btn < 0 || this.btn === 0 ? this.groundHit(this.cx || 0, this.cy || 0) : null;
+    const s = this.s, rad = s.tool === "terrain" ? s.tr : s.tool === "paint" ? s.pr : s.tool === "bau" ? s.br : s.tool === "staedte" ? s.sr_ : s.vr, h = this.btn < 0 || this.btn === 0 ? this.groundHit(this.cx || 0, this.cy || 0) : null;
     if (this.ring.visible && h) {
       const a = this.ring.geometry.attributes.position;
       for (let i = 0; i <= 64; i++) { const an = i / 64 * Math.PI * 2, x = h.x + Math.cos(an) * rad, z = h.z + Math.sin(an) * rad; a.setXYZ(i, x, T.heightAt(x, z) + 0.4, z); }
@@ -1166,9 +1174,10 @@ export class Editor {
         if (s.vmode === "erase" || inp.k("ShiftLeft", "ShiftRight")) w.veg.erase(hp.x, hp.z, s.vr, s.vonly ? g.items.map((it) => it.t) : null);
         else w.veg.paint(g, hp.x, hp.z, s.vr, Math.min(dt, 0.05), Math.random);
         this.status(fmt(t("vCount"), { n: w.veg.count() }));
-      } else if (s.tool === "bau") {   /* Gebäude pinseln: Versuche je Sekunde × Fläche (bezogen auf 60 m Radius) */
+      } else if (s.tool === "staedte") this.sgMalen(hp, s.smode === "erase" || inp.k("ShiftLeft", "ShiftRight"));
+      else if (s.tool === "bau") {   /* Gebäude pinseln: Versuche je Sekunde × Fläche (bezogen auf 60 m Radius) */
         if (s.bmode === "erase" || inp.k("ShiftLeft", "ShiftRight")) w.bauten.weg(hp.x, hp.z, s.br, s.bonly ? s.bstil : null);
-        else { this.bacc += s.bdens * Math.min(dt, 0.05) * Math.max(1, (s.br * s.br) / 3600) * 3; const n = Math.min(400, Math.floor(this.bacc)); this.bacc -= n; if (n) bautenPinseln(w.bauten, s, hp.x, hp.z, n, Math.random); }
+        else { this.bacc += s.bdens * Math.min(dt, 0.05) * Math.max(1, (s.br * s.br) / 3600) * 3; const n = Math.min(400, Math.floor(this.bacc)); this.bacc -= n; if (n && (!s.bstr || bautenAnStrasse(w.bauten, s, hp.x, hp.z, Math.max(1, Math.ceil(n / 3)), Math.random) < 0)) bautenPinseln(w.bauten, s, hp.x, hp.z, n, Math.random); }
         const c = this.root.querySelector("#ef-bcount"); if (c) c.textContent = fmt(t("bCount"), { n: w.bauten.count() }); this.status(fmt(t("bCount"), { n: w.bauten.count() }));
       }
     }
@@ -1244,4 +1253,4 @@ Editor.prototype.halleEntwurf = function (g, k, alt) {
 Editor.prototype.objAus2 = function () { if (this.ogh) { this.eng.scene.remove(this.ogh.g); this.ogh.g.traverse((m) => { if (m.isLine && m.geometry) m.geometry.dispose(); }); this.ogh = null; } };
 function confirmLite(msg) { try { return window.confirm(msg); } catch (e) { return true; } }
 Object.assign(Editor.prototype, ImportUI);
-Object.assign(Editor.prototype, StadtUI);   /* Infrastruktur / Stadtfläche (v0.17) */
+Object.assign(Editor.prototype, StaedteUI); Object.assign(Editor.prototype, StadtUI);   /* Infrastruktur / Stadtfläche (v0.17) */

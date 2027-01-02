@@ -33,10 +33,10 @@ export function wolkenWerte(W0, reg, lok) {
 }
 export class WetterUI {
   constructor(fl) {
-    this.fl = fl; const r = fl.root, S = fl.app.settings; this.W = Object.assign({}, WETTER_DEF, S.efWetter || {}); this.style = fl.eng.style;
+    this.fl = fl; const r = fl.root, S = fl.app.settings; this.W = Object.assign({}, WETTER_DEF, S.efWetter || {}); this.style = fl.eng.style; this.fest = fl.wind.fest = !!fl.opts.karriere;   /* v0.77: in der Karriere nicht einstellbar */
     this.btn = document.createElement("button"); this.btn.className = "ef-wibtn ef-webtn"; this.btn.title = t("weTitle"); this.btn.innerHTML = SVG + "<em></em>";
     this.pan = document.createElement("div"); this.pan.className = "ef-wipan ef-wepan"; this.pan.hidden = true; r.appendChild(this.btn); r.appendChild(this.pan); verschiebbar(this.pan, "h4", "wetter", () => this.toggle(false));
-    this.btn.addEventListener("click", (e) => { e.stopPropagation(); this.toggle(); }); this.pan.addEventListener("click", (e) => { e.stopPropagation(); const b = e.target.closest("[data-we]"); if (!b) return; const a = b.getAttribute("data-we"); if (a === "ed") { this.toggle(false); fl.wolkenEd(); return; } if (a === "rnd") this.zufall(); else if (/^\d+$/.test(a)) this.waehle(+a); });
+    this.btn.addEventListener("click", (e) => { e.stopPropagation(); if (this.fest) { fl.app.toast(t("zeKarr"), 5000); return; } this.toggle(); }); this.pan.addEventListener("click", (e) => { e.stopPropagation(); const b = e.target.closest("[data-we]"); if (!b) return; const a = b.getAttribute("data-we"); if (a === "ed") { this.toggle(false); fl.wolkenEd(); return; } if (a === "rnd") this.zufall(); else if (/^\d+$/.test(a)) this.waehle(+a); });
     this.pan.innerHTML = "<h4>" + t("weTitle") + '</h4><button data-we="rnd" class="ef-pri ef-wernd">' + t("weRnd") + '</button><div class="ef-wechips">' + [0, 1, 2, 3, 4].map((i) => '<button data-we="' + i + '">' + t("weN" + i) + "</button>").join("") + "</div>" +
       [["menge", "weMenge"], ["dichte", "weDichte"], ["dicke", "weDicke"], ["struktur", "weStruktur"]].map((s) => '<label class="ef-row"><span>' + t(s[1]) + ' <em data-wev="' + s[0] + '"></em></span><input type="range" data-wes="' + s[0] + '" min="0" max="100" step="1"></label>').join("") + '<label class="ef-wion"><input type="checkbox" data-wel> ' + t("weLook") + '</label><label class="ef-wion"><input type="checkbox" data-wea> ' + t("weLauf") + '</label>' + (edKnoepfe() ? '<button data-we="ed" class="ef-wernd" style="margin-top:8px">' + t("weEd") + "</button>" : "");
     this.pan.addEventListener("input", (e) => { const k = e.target.getAttribute("data-wes"); if (e.target.hasAttribute("data-wea")) { if (this.setze !== WetterUI.prototype.setze) this.setze({}); else fl.lauf.schalten(e.target.checked); this.anwenden(); return; } if (k) this.setze({ an: true, [k]: +e.target.value }); else if (e.target.hasAttribute("data-wel")) this.setze({ an: !e.target.checked }); });
@@ -46,8 +46,8 @@ export class WetterUI {
   waehle(i) { this.setze({ an: true, menge: [0, 22, 46, 72, 96][i], struktur: neueStruktur(), samen: 1 + Math.floor(Math.random() * 90) }); }
   stufe() { return this.W.an ? +NAMEN(this.reg ? this.lok : this.W.menge).slice(3) : -1; }
   toggle(on) { const v = on != null ? on : this.pan.hidden; this.pan.hidden = !v; this.btn.classList.toggle("ef-auf", v); if (v) { platzieren(this.pan, "wetter"); this.anwenden(); } }
-  sichern() { const S = this.fl.app.settings; S.efWetter = Object.assign({}, this.W); store.set(KEYS.settings, S); }
-  setze(o) { Object.assign(this.W, o); this.W.gm = null; this.sichern(); const L = this.fl.lauf; if (L && L.an) { if (o.an === false) L.schalten(false); else L.hand(); } this.anwenden(); }   /* „Vom Look“ schaltet den Wechsel ab (v0.61) */
+  sichern() { if (this.fest) return; const S = this.fl.app.settings; S.efWetter = Object.assign({}, this.W); store.set(KEYS.settings, S); }
+  setze(o) { if (this.fest) return; Object.assign(this.W, o); this.W.gm = null; this.sichern(); const L = this.fl.lauf; if (L && L.an) { if (o.an === false) L.schalten(false); else L.hand(); } this.anwenden(); }   /* „Vom Look“ schaltet den Wechsel ab (v0.61) */
   /* von klar bis bedeckt gleich oft; Dichte und Dicke hängen etwas von der Menge ab */
   zufall() { let k = this.letzt; while (k === this.letzt) k = Math.floor(Math.random() * 5); this.letzt = k; const R = Math.random, m = [0, 8 + R() * 22, 34 + R() * 22, 60 + R() * 22, 86 + R() * 14][k]; this.setze({ an: true, menge: Math.round(m), dichte: Math.round(clamp(25 + R() * 55 + k * 5, 0, 100)), dicke: Math.round(clamp(8 + R() * 60 + k * 6, 0, 100)), struktur: neueStruktur(), samen: 1 + Math.floor(R() * 90) }); }
   anwenden() {

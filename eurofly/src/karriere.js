@@ -12,7 +12,8 @@ import { HG, HG_LISTE, HG_MAX, passt } from "ef/hangar.js";
 import { airportAt } from "ef/airport.js";
 
 export const ECO = {
-  start: 250000, miete: 0.0165,    /* v0.45: Miete je echter Stunde als Anteil am Kaufpreis (v0.66: 1,5 statt 1,2 %, v0.67: nochmal 10 % mehr) */
+  start: 250000, miete: 0.02475,    /* v0.45: Miete je echter Stunde als Anteil am Kaufpreis (v0.66: 1,5 statt 1,2 %, v0.67: nochmal 10 % mehr, v0.77: nochmal 50 % mehr) */
+  ruf100: 0.1,   /* v0.77: Zuschlag auf abgeschlossene Aufträge, solange die Reputation auf 100 steht */
   mietStd: [1, 2, 4, 8, 12, 24], mietTank: 0.25,   /* v0.49.91: vorher 45 %. Bei der Rückgabe wird bis hierhin aufgefüllt */
   mietZyk: 25,   /* v0.54: Flight Cycles ohne Unfall für das teuerste Flugzeug, kleinere entsprechend weniger, das billigste keine */
   kaution: 150000, cash: 10000000, code: "282828",
@@ -54,17 +55,24 @@ export function karriere() { if (S) return S; const o = store.get(KEYS.karriere,
   S = o; S.flz.forEach((f) => { const s = STD_PLANES.find((p) => p.alt && p.alt.indexOf(f.typ) >= 0); if (s) f.typ = s.id; if (f.miete && !f.mBis) { f.mBis = jetzt() + 36e5; f.mStd = 1; f.mGeld = 0; } if (f.ver) { if (f.ver > jetzt()) { f.vs = "silber"; f.vr = Math.round(Math.min(4, (f.ver - jetzt()) / 6048e5) * 20) * 3600; f.va = 0; } delete f.ver; } if (f.zy == null) f.zy = Math.min(f.st || 0, f.ld || 0); });
   /* v0.49.91: Flight Cycles für laufende Karrieren schätzen: Landungen der vorhandenen Flugzeuge, mindestens die erledigten Aufträge; seit dem letzten Unfall zählen die Aufträge danach */
   if (S.stat.zy == null) { S.stat.zy = Math.max(S.stat.fluege || 0, S.flz.reduce((a, f) => a + f.zy, 0)); const u = S.schaden ? S.schaden.t : 0; S.serie = u ? S.fin.filter((q) => q.k === "auftrag" && q.t > u).length : S.stat.zy; }   /* v0.45: alte Kennungen, alte Mietflugzeuge laufen noch eine Stunde */
-} return S; }
+} if (S) statNeu(S); return S; }
+/* v0.77: neue Zähler. Was schon bekannt ist, wird übernommen: Auftrags-Kilometer, Flugstunden der vorhandenen Flugzeuge, getankte Liter und angeflogene Flughäfen aus dem Kontobuch (letzte 400 Buchungen) */
+function statNeu(S) {
+  const s = S.stat; if (s.kmF == null) { s.kmF = s.km || 0; s.sek = Math.round(S.flz.reduce((a, f) => a + (f.h || 0), 0) * 3600); s.l = S.fin.reduce((a, q) => a + (q.k === "kerosin" && /^[\d.,]+ l$/.test(q.n) ? +q.n.replace(/\D/g, "") || 0 : 0), 0); s.ap = {}; S.fin.forEach((q) => { const m = q.k === "auftrag" && / → (.+)$/.exec(q.n || ""); if (m) { const n = m[1].replace(/ · Co-Pilot$/, "").trim(); s.ap[n] = (s.ap[n] || 0) + 1; } }); }
+  if (!S.mf) { S.mf = {}; MIET_FREI.forEach((id) => { const n = (STD_PLANES.find((p) => p.id === id) || { def: {} }).def.name; if (S.serie >= mietZyk(id) || (n && S.fin.some((q) => q.k === "miete" && String(q.n).indexOf(n) === 0))) S.mf[id] = 1; }); }
+}
+/* Lieblingsflughafen: die meisten Landungen */
+export const liebling = () => { const a = (S.stat && S.stat.ap) || {}, k = Object.keys(a).sort((x, y) => a[y] - a[x])[0]; return k ? [k, a[k]] : null; };
 export function sichern() { if (S) store.set(KEYS.karriere, S); }
 export function loeschen() { S = null; store.remove(KEYS.karriere); }
 /* Spielstand aus einer Datei (v0.60, spielstand.js). Klappt das Speichern nicht, bleibt der bisherige */
 export function einsetzen(s) { const alt = S; if (store.set(KEYS.karriere, s) === false) { S = alt; sichern(); return false; } S = null; return !!karriere(); }
 export function gruenden(o) {
-  S = { v: 1, name: o.name, firma: o.firma, look: o.look, hub: o.hub, stufe: 0, serie: 0, geld: ECO.start, rep: 50, seit: jetzt(), sb: 1, flz: [], akt: null, auftrag: null, boerse: null, kero: { last: [] }, bei: {}, fin: [], sum: {}, stat: { zy: 0, fluege: 0, pax: 0, t: 0, km: 0, abst: 0 }, schaden: null };
+  S = { v: 1, name: o.name, firma: o.firma, look: o.look, hub: o.hub, stufe: 0, serie: 0, geld: ECO.start, rep: 50, seit: jetzt(), sb: 1, flz: [], akt: null, auftrag: null, boerse: null, kero: { last: [] }, bei: {}, fin: [], sum: {}, stat: { zy: 0, fluege: 0, pax: 0, t: 0, km: 0, abst: 0, kmF: 0, sek: 0, l: 0, ap: {} }, mf: {}, schaden: null };
   S.fin.push({ t: jetzt(), k: "start", e: ECO.start, n: "" }); sichern(); return S;
 }
 /* k = Art für die Übersicht: auftrag, kerosin, wartung, check, kauf, miete, vers, hangar, schaden, bonus … */
-export function buchen(k, e, n) { e = Math.round(e); if (!e) return S.geld; S.geld += e; S.sum[k] = (S.sum[k] || 0) + e; S.fin.push({ t: jetzt(), k: k, e: e, n: n || "", s: S.geld }); if (S.fin.length > 400) S.fin.splice(0, S.fin.length - 400); sichern(); try { window.dispatchEvent(new CustomEvent("ef-geld", { detail: { e: e } })); } catch (x) {} return S.geld; }
+export function buchen(k, e, n) { e = Math.round(e); if (!e) return S.geld; S.geld += e; S.sum[k] = (S.sum[k] || 0) + e; S.fin.push({ t: jetzt(), k: k, e: e, n: n || "", s: S.geld }); if (S.fin.length > 400) S.fin.splice(0, S.fin.length - 400); sichern(); try { window.dispatchEvent(new CustomEvent("ef-geld", { detail: { e: e, k: k } })); } catch (x) {} return S.geld; }
 export function ruf(d) { const a = S.rep; S.rep = clamp(Math.round((S.rep + d) * 100) / 100, 0, 100); sichern(); return S.rep - a; }
 /* Reputation für einen abgelieferten Auftrag (v0.49.6): { km, plus, ab }. Unter 50 % Bewertung zählt er nicht als erfolgreich */
 export const repKm = (m) => Math.round(m.km * ECO.repKm * 100) / 100;
@@ -86,6 +94,9 @@ export function kapazitaet(f) { const d = fest(f).d; return { pax: d.seats, kg: 
 /* Startstrecke bei Startgewicht kg, auf 100 kg genau gemerkt */
 function strecke(f, m) { const Q = fest(f), T = typ(f.typ), g = Math.ceil(m / 100) * 100; if (!Q.s.has(g)) Q.s.set(g, startStrecke(Q.d, T.n, T.S, g)); return Q.s.get(g); }
 export const flugzeug = (id) => S.flz.find((f) => f.id === id) || null;
+/* eigener Name eines Flugzeugs (v0.77), sonst der Typ */
+export const flzName = (f) => f.nm || typ(f.typ).name;
+export function taufen(f, n) { n = String(n || "").replace(/[<>]/g, "").trim().slice(0, 28); if (n && n !== typ(f.typ).name) f.nm = n; else delete f.nm; sichern(); }
 export const aktiv = () => (S && S.akt ? flugzeug(S.akt) : null);
 const zNeu = (n) => ({ fed: 100, reif: 100, brem: 100, tw: new Array(n).fill(100), tl: {}, tank: 100, pump: new Array(n).fill(100) });
 export function neuesFlugzeug(id, art, miete) { const T = typ(id), f = { id: kid(), typ: id, art: art, kauf: T.preis, miete: !!miete, seit: jetzt(), h: 0, st: 0, ld: 0, zy: 0, ck: { A: 0, B: 0, C: 0, D: 0 }, sprit: Math.round(T.d.tank * (miete ? ECO.mietTank : 0.3)), z: zNeu(T.n), ort: { w: "hub" } }; return f; }
@@ -257,8 +268,10 @@ const kleinstes = () => { rang(MARKT[0].id); return RANG.id; };
 export const mietNot = (id) => !S.flz.length && (S.rep < mietRep(id) || S.serie < mietZyk(id)) && id === kleinstes();
 /* Flight Cycle (v0.49.91) = ein Start und eine Landung. serie = Cycles seit dem letzten Unfall, stat.zy = alle der Karriere, f.zy = je Flugzeug */
 export const mietZyk = (id) => { const x = rang(id); const n = ECO.mietZyk * Math.pow(x, 0.7); return x ? Math.max(5, n < 13 ? Math.round(n) : Math.round(n / 5) * 5) : 0; };   /* unten genau, oben auf 5 gerundet */
-export const mietDarf = (id) => (S.rep >= mietRep(id) && S.serie >= mietZyk(id)) || mietNot(id);
-export function zyklus(f) { f.zy = (f.zy || 0) + 1; S.stat.zy++; S.serie++; }
+/* v0.77: Wer hier die Flight Cycles einmal geschafft hat, darf das Flugzeug für immer mieten, auch nach einem Unfall (S.mf) */
+const MIET_FREI = ["ef-std-s500-2"];   /* Harkon S-300 */
+export const mietDarf = (id) => !!(S.mf && S.mf[id]) || (S.rep >= mietRep(id) && S.serie >= mietZyk(id)) || mietNot(id);
+export function zyklus(f) { f.zy = (f.zy || 0) + 1; S.stat.zy++; S.serie++; MIET_FREI.forEach((id) => { if (S.serie >= mietZyk(id)) (S.mf || (S.mf = {}))[id] = 1; }); }
 export const mietGeht = (id, std) => S.geld >= mietPreis(id, std) || (std === 1 && !S.flz.length);
 export function mieten(id, art, std) { if (S.auftrag || mietFlz() || !mietDarf(id) || !mietGeht(id, std)) return null; const f = neuesFlugzeug(id, art, true), p = mietPreis(id, std); f.mBis = jetzt() + std * 36e5; f.mStd = std; f.mGeld = p; S.flz.push(f); buchen("miete", -p, typ(id).name + " · " + std + " h"); stellen(f); return f; }
 export function verlaengern(f, std) { const p = mietPreis(f.typ, std); if (!f.miete || S.geld < p) return false; ueberzogen(f); f.mGeld = mietErstattung(f) + p; f.mStd = mietRest(f) / 36e5 + std; f.mBis = Math.max(jetzt(), f.mBis) + std * 36e5; buchen("miete", -p, typ(f.typ).name + " · +" + std + " h"); return true; }
@@ -308,6 +321,6 @@ export function unfall(world, s, total, teil, wo, mit, tech) {
   if (m && m.st >= 2) P("ladung", -m.geld * 0.25);
   gebAbrechnen(m, world); R.sum = R.pos.reduce((a, q) => a + q[1], 0); R.pos.forEach((q) => { S.sum.schaden = (S.sum.schaden || 0) + q[1]; }); S.geld += R.sum; if (R.sum) S.fin.push({ t: R.t, k: "schaden", e: R.sum, n: R.flz, s: S.geld });
   S.rep = clamp(S.rep - (total || s.tot ? ECO.repTot : ECO.repUnf), 0, 100); R.rep2 = S.rep; S.stat.abst++; S.serie = 0;   /* v0.49.91: die Zählung für größere Mietflugzeuge beginnt neu */
-  if (f) { if (f.miete) { S.flz = S.flz.filter((q) => q !== f); S.akt = null; const n = S.flz.find((q) => amHub(q)); if (n) stellen(n); } else if (total) { if (R.vers) { const n = neuesFlugzeug(f.typ, f.art); n.id = f.id; n.vr = f.vr; n.va = f.va; n.vs = f.vs; n.vg = f.vg; if (f.liv) n.liv = f.liv; S.flz[S.flz.indexOf(f)] = n; stellen(n); R.neu = true; } else { S.flz = S.flz.filter((q) => q !== f); S.akt = null; const n = S.flz.find((q) => amHub(q)); if (n) stellen(n); } } else { const z = f.z; z.fed = Math.max(z.fed, 5); z.reif = Math.max(z.reif, 5); delete f.lage; stellen(f); } }
+  if (f) { if (f.miete) { S.flz = S.flz.filter((q) => q !== f); S.akt = null; const n = S.flz.find((q) => amHub(q)); if (n) stellen(n); } else if (total) { if (R.vers) { const n = neuesFlugzeug(f.typ, f.art); n.id = f.id; n.vr = f.vr; n.va = f.va; n.vs = f.vs; n.vg = f.vg; if (f.liv) n.liv = f.liv; if (f.nm) n.nm = f.nm; S.flz[S.flz.indexOf(f)] = n; stellen(n); R.neu = true; } else { S.flz = S.flz.filter((q) => q !== f); S.akt = null; const n = S.flz.find((q) => amHub(q)); if (n) stellen(n); } } else { const z = f.z; z.fed = Math.max(z.fed, 5); z.reif = Math.max(z.reif, 5); delete f.lage; stellen(f); } }
   if (f) delete f.ab; S.auftrag = null; S.schaden = R; sichern(); return R;
 }

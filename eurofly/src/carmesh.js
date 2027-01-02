@@ -281,7 +281,7 @@ function material(f, renderer) {
   if (f.t === "win") return new THREE.MeshStandardMaterial(Object.assign(base, { color: 0x1A242C, roughness: 0.06, metalness: 0.55 }));
   if (f.t === "fl") return new THREE.MeshStandardMaterial(Object.assign(base, { color: 0xFFF6DE, emissive: 0xFFF1C8, emissiveIntensity: 1.6, roughness: 0.2, metalness: 0 }));
   if (f.t === "rl") return new THREE.MeshStandardMaterial(Object.assign(base, { color: 0xC81810, emissive: 0xE21A12, emissiveIntensity: 1.4, roughness: 0.3, metalness: 0 }));
-  return new THREE.MeshStandardMaterial(Object.assign(base, { color: new THREE.Color(f.c || "#888888"), roughness: f.r == null ? 0.5 : f.r, metalness: f.m == null ? 0 : f.m }));
+  return new THREE.MeshStandardMaterial(Object.assign(base, f.c === "#17191C" && f.r === 0.95 ? { name: "tuerboden" } : {}, { color: new THREE.Color(f.c || "#888888"), roughness: f.r == null ? 0.5 : f.r, metalness: f.m == null ? 0 : f.m }));
 }
 // Dreiecke [Punkte, Flächen-Eigenschaften] → BufferGeometry mit Gruppen und Materialliste
 export function geoAus(tris, renderer) {

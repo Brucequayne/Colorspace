@@ -76,7 +76,7 @@ export class Engine {
   setEnv(o) {
     Object.assign(this.env, o);
     const h = this.env.time, day = (h - 6) / 12, el = Math.sin(day * Math.PI) * 62 * DEG, az = (day * 180 - 90) * DEG;
-    const up = Math.sin(el), night = up < -0.08;
+    const up = Math.sin(el), night = up < -0.12;   /* v0.77: Sonne und Mond wechseln erst, wenn beide Lichter auf 0 sind, sonst springt es beim Durchlaufen der Uhr */
     let dir;
     if (!night) dir = new THREE.Vector3(Math.cos(az) * Math.cos(el), Math.max(0.03, up), Math.sin(az) * Math.cos(el) * 0.5 + 0.35);
     else { const md = (((h + 12) % 24) - 6) / 12, mel = Math.sin(md * Math.PI) * 50 * DEG; dir = new THREE.Vector3(Math.cos((md * 180 - 90) * DEG), Math.max(0.2, Math.sin(mel)), 0.3); }
@@ -91,8 +91,8 @@ export class Engine {
     col.needsUpdate = true;
     // Licht
     const warm = new THREE.Color(0xFFFFFF).lerp(new THREE.Color(0xFF9A50), 1 - k);
-    if (night) { this.sun.color.set(0x8FA6D8); this.sun.intensity = 0.35; this.hemi.intensity = 0.35; this.hemi.color.set(0x41507A); this.hemi.groundColor.set(0x14161C); }
-    else { this.sun.color.copy(warm); this.sun.intensity = lerp(0.6, 2.9, kd * (0.3 + 0.7 * k)); this.hemi.intensity = lerp(0.42, 0.85, kd); /* seit v0.21.1: mehr Sonne, weniger Umgebungslicht → deutlichere Schatten */ this.hemi.color.copy(zen).lerp(new THREE.Color(0xFFFFFF), 0.45); this.hemi.groundColor.set(0x4A4636).lerp(new THREE.Color(0x1A1814), 1 - kd); }
+    if (night) { this.sun.color.set(0x8FA6D8); this.sun.intensity = 0.35 * clamp((-0.12 - up) / 0.07, 0, 1); this.hemi.intensity = 0.35; this.hemi.color.set(0x41507A); this.hemi.groundColor.set(0x14161C); }
+    else { this.sun.color.copy(warm); const nk = clamp((-0.02 - up) / 0.1, 0, 1); this.sun.intensity = lerp(0.6, 2.9, kd * (0.3 + 0.7 * k)) * clamp((up + 0.12) / 0.07, 0, 1); this.hemi.intensity = lerp(lerp(0.42, 0.85, kd), 0.35, nk); /* seit v0.21.1: mehr Sonne, weniger Umgebungslicht → deutlichere Schatten */ this.hemi.color.copy(zen).lerp(new THREE.Color(0xFFFFFF), 0.45); this.hemi.groundColor.set(0x4A4636).lerp(new THREE.Color(0x1A1814), 1 - kd); if (nk > 0) { this.hemi.color.lerp(new THREE.Color(0x41507A), nk); this.hemi.groundColor.lerp(new THREE.Color(0x14161C), nk); } }
     this.sunDisc.visible = !night && up > -0.05; this.sunCore.material.color.copy(warm).lerp(new THREE.Color(0xFFFFFF), 0.4); this.sunGlow.material.color.copy(warm).lerp(new THREE.Color(0xFFE7B0), 0.5); this.night = night || up < -0.02;
     const dens = clamp(this.env.fog * GQ.nebel / 100, 0, 100) / 100, far = this.sicht(this.env.view);   /* v0.71: Sichtweite und Dunst aus der Grafikstufe */
     this.scene.fog.color.copy(hor); this.scene.fog.near = lerp(far * 0.9, 40, dens); this.scene.fog.far = lerp(far * 1.2, far * 0.35 + 150, dens);

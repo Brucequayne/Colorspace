@@ -46,7 +46,7 @@ export class HandyLenkrad {
   /* darf das Handy gerade an die Hebel? Nicht im Menü, zu Fuß, im Gang oder in der Wiederholung */
   frei() { const fl = this.fl; return !fl.menuAuf && !fl.crashed && !fl.rp && !fl.zs && !(fl.fuss && fl.fuss.an) && !(fl.inn && fl.inn.stumm()); }
   befehl(m) {
-    const fl = this.fl, v = +m.v; if (m.t === "zeit") { if (isFinite(v)) fl.zeit.setze(clamp(v, 0, 24)); return; } if (m.t === "wet") { if (m.v === "rnd") fl.wetter.zufall(); else if (v >= 0 && v <= 4) fl.wetter.waehle(v | 0); return; }
+    const fl = this.fl, v = +m.v; if ((m.t === "zeit" || m.t === "wet") && fl.zeit.fest) { fl.app.toast(t("zeKarr"), 5000); return; } if (m.t === "zeit") { if (isFinite(v)) fl.zeit.setze(clamp(v, 0, 24)); return; } if (m.t === "wet") { if (m.v === "rnd") fl.wetter.zufall(); else if (v >= 0 && v <= 4) fl.wetter.waehle(v | 0); return; }
     if (m.t === "cam") { if (!fl.menuAuf && !fl.rp && !fl.zs && !(fl.fuss && fl.fuss.an)) fl.kamera(); return; } if (!this.frei() || (!isFinite(v) && m.t !== "ap")) return;
     if (m.t === "thr") { if (MP.mf.befehl("sperr")) return; fl.apAus(1); fl.thr = clamp(v, -1, 1); fl.revOk = fl.thr < 0; fl.idleHold = false; fl.hebel(); }
     else if (m.t === "fl") { const i = clamp(Math.round(v), 0, 4); if (!MP.mf.befehl("klappen", i)) { fl.flapI = i; fl.hebel(); } }

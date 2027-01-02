@@ -14,6 +14,9 @@
     "road.js",        // Straßen = Landebahnen und Rollwege
     "airport.js",     // Flughäfen: Zonen, Pisten- und Parkplatz-Namen (seit v0.16)
     "wasser.js",      // Wasserspiegel: Ebene mit einstellbarer Höhe, Farbe und Spiegelung (seit v0.17.6)
+    "blinklicht.js", "tuerblick.js", "tagesziele.js",   // Blinklichter, Kabine durch offene Türen, Tagesziele (seit v0.77)
+    "nachtfenster.js",   // Fenster, die nachts leuchten (seit v0.77)
+    "strassennetz.js", "staedteui.js",   // Städte mit Straßennetz, Reiter STÄDTE im Map-Editor (seit v0.77)
     "stadt.js",       // Kosmetische Städte: Straßenmuster (einzeln, Raster, Voronoi) und graue Stadtflächen (seit v0.17)
     "marker.js",      // Anflug-Marken über dem fertigen Bild, unabhängig vom Look (seit v0.39.4)
     "ueberlast.js",   // Schaden durch zu hohes Tempo an Fahrwerk, Klappen, Luftbremsen (seit v0.39.4)

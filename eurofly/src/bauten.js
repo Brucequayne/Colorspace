@@ -6,6 +6,7 @@
 // (Haus steckt am Hang etwas im Boden statt zu schweben). Kollision: Grundriss als gedrehtes Rechteck (+ Abstand), Raster-Suche je 50 m.
 import { GQ } from "ef/grafikwerte.js";
 import * as THREE from "three";
+import { nachtMat, scheiben, fuellen } from "ef/nachtfenster.js";   /* nachts leuchtende Fenster (v0.77) */
 import { L2, PR } from "ef/core.js";
 import { BF, BF_BILD } from "ef/bueroform.js";   /* Hüllen der Büros für die Ferne (v0.72) */
 import { EU, EU_ALT, EU_DATEI, EU_MASS, euLod, euPasst } from "ef/euhaus.js";
@@ -172,11 +173,11 @@ function texFuer(b) {
 function matFuer(T, tex) {
   const k = [T.bild ? bildHash(T.bild) : "-", T.rau, T.met, T.glas ? 1 : 0, T.zwei ? 1 : 0].join("|"); if (MATC[k]) return MATC[k];
   /* Glas ohne Umgebungsbild wird sonst fast schwarz: etwas rauer, kaum metallisch (Himmel-/Sonnenlicht trifft dann sichtbar) */
-  return (MATC[k] = new THREE.MeshStandardMaterial({ vertexColors: true, map: tex || null, roughness: T.glas ? Math.max(T.rau, 0.28) : Math.max(T.rau, 0.45), metalness: T.glas ? 0 : Math.min(T.met, 0.15), side: T.zwei ? THREE.DoubleSide : THREE.FrontSide }));
+  const M = MATC[k] = new THREE.MeshStandardMaterial({ vertexColors: true, map: tex || null, roughness: T.glas ? Math.max(T.rau, 0.28) : Math.max(T.rau, 0.45), metalness: T.glas ? 0 : Math.min(T.met, 0.15), side: T.zwei ? THREE.DoubleSide : THREE.FrontSide }); return T.glas ? nachtMat(M) : M;
 }
 // Fertiges mehrteiliges Modell (seit v0.25.1 auch für Objekte): glbTeile + Texturen entschlüsseln + geteilte Materialien → Promise { teile: [{ geo, mat }], bb }
 export function glbFertig(buf, nur) {
-  const R = glbTeile(buf, nur), bb = new THREE.Box3(); R.teile.forEach((q) => bb.union(q.geo.boundingBox));
+  const R = glbTeile(buf, nur), bb = new THREE.Box3(); R.teile.forEach((q) => { bb.union(q.geo.boundingBox); if (q.glas) scheiben(q.geo); });
   return Promise.all(R.teile.map((q) => (q.bild ? texFuer(q.bild) : Promise.resolve(null)).then((tex) => ({ geo: q.geo, mat: matFuer(q, tex), glas: q.glas })))).then((teile) => ({ teile: teile, bb: bb }));
 }
 const GEO = {}, LADEN = {};
@@ -186,13 +187,13 @@ STILE.forEach((S) => { if (S.teile) S.typen.forEach((T, i) => { const D = BF[i +
 const HUELLE = {}; let HMAT = null, HMATW = null;
 function huelleMat() {
   return HMATW || (HMATW = fetch(BASIS + "buero/" + BF_BILD[0] + (PR.stamp ? "?v=" + PR.stamp : "")).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); }).then((b) => createImageBitmap(b)).then((bm) => {
-    const t = new THREE.Texture(bm); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true; return (HMAT = new THREE.MeshStandardMaterial({ vertexColors: true, map: t, roughness: 0.6, metalness: 0 }));
+    const t = new THREE.Texture(bm); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true; return (HMAT = nachtMat(new THREE.MeshStandardMaterial({ vertexColors: true, map: t, roughness: 0.6, metalness: 0 })));
   }).catch((e) => { console.warn("Fassaden der Büros nicht geladen", e); return null; }));
 }
 function huelleGeo(T) {
   if (HUELLE[T.id]) return HUELLE[T.id]; const R = [[1, 0, 0, 0, 0, -1, 0, 1, 0], [-1, 0, 0, 0, 0, 1, 0, 1, 0], [0, 0, 1, 1, 0, 0, 0, 1, 0], [0, 0, -1, -1, 0, 0, 0, 1, 0], [0, 1, 0, 1, 0, 0, 0, 0, -1], [0, -1, 0, 1, 0, 0, 0, 0, 1]], P = [], N = [], C = [], U = [], I = [], E = 0.03;   /* je Richtung: Normale, Achse rechts, Achse oben. E: Flächen überlappen 3 cm, damit keine Ritzen bleiben */
   T.huelle.q.forEach((q) => { const r = R[q[0]], w = q[4] / 2 + E, h = q[5] / 2 + E, o = P.length / 3; [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach((e) => { for (let k = 0; k < 3; k++) { P.push(q[1 + k] + r[3 + k] * e[0] * w + r[6 + k] * e[1] * h); } N.push(r[0], r[1], r[2]); C.push(1, 1, 1); U.push((q[6] + (e[0] > 0 ? q[8] : 0)) / BF_BILD[1], (q[7] + (e[1] > 0 ? 0 : q[9])) / BF_BILD[2]); }); I.push(o, o + 1, o + 2, o, o + 2, o + 3); });
-  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); return (HUELLE[T.id] = g);
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); return (HUELLE[T.id] = fuellen(g, 4));
 }
 /* Häuser: Maße sofort bekannt, Fern-Modell wird gerechnet; die Hauptmodelle lädt hausLaden() einmal, sobald ein Haus in die Nähe kommt */
 EU.forEach((H, i) => { const m = EU_MASS; GEO["en" + (i + 1)] = { teile: null, hx: (H.b[1] - H.b[0]) / 2 * m, hz: (H.b[4] - H.b[3]) / 2 * m, cx: 0, cz: 0, h: H.b[2] * m }; });
@@ -200,11 +201,11 @@ let HAUS = null, HAUSW = null; const HLOD = [];
 /* Zwischenstufe: Fern-Modell + die Glasscheiben des Hauptmodells, 24 cm nach außen auf die Wand gesetzt (rund 270 Dreiecke) */
 const HMIT = [];
 function hausMitte(i) {
-  if (HMIT[i]) return HMIT[i]; const L = hausLod(i), P = Array.from(L.attributes.position.array), N = Array.from(L.attributes.normal.array), C = Array.from(L.attributes.color.array);
-  HAUS[i].teile.filter((q) => q.glas).forEach((q) => { const g = q.geo, p = g.attributes.position.array, n = g.attributes.normal.array, c = g.attributes.color.array; for (let k = 0; k < p.length; k += 3) { P.push(p[k] + n[k] * 0.24, p[k + 1], p[k + 2] + n[k + 2] * 0.24); N.push(n[k], n[k + 1], n[k + 2]); C.push(c[k], c[k + 1], c[k + 2]); } });
-  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3)); return (HMIT[i] = [{ geo: g, mat: MAT }]);
+  if (HMIT[i]) return HMIT[i]; const L = hausLod(i), P = Array.from(L.attributes.position.array), N = Array.from(L.attributes.normal.array), C = Array.from(L.attributes.color.array), F = new Array(P.length / 3).fill(0);
+  HAUS[i].teile.filter((q) => q.glas).forEach((q) => { const g = q.geo, p = g.attributes.position.array, n = g.attributes.normal.array, c = g.attributes.color.array; for (let k = 0; k < p.length; k += 3) { P.push(p[k] + n[k] * 0.24, p[k + 1], p[k + 2] + n[k + 2] * 0.24); N.push(n[k], n[k + 1], n[k + 2]); C.push(c[k], c[k + 1], c[k + 2]); F.push(g.attributes.aFe ? g.attributes.aFe.array[k / 3] : 0); } });
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3)); g.setAttribute("aFe", new THREE.Float32BufferAttribute(F, 1)); return (HMIT[i] = [{ geo: g, mat: MAT }]);
 }
-const hausLod = (i) => HLOD[i] || (HLOD[i] = euLod(i));
+const hausLod = (i) => HLOD[i] || (HLOD[i] = fuellen(euLod(i), 3));
 export function hausLaden() {
   return HAUSW || (HAUSW = fetch(BASIS + EU_DATEI + (PR.stamp ? "?v=" + PR.stamp : "")).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((b) => { const D = glbDaten(b); return Promise.all(EU.map((_, i) => glbFertig(D, i))); }).then((L) => (HAUS = L)).catch((e) => { console.warn("Häuser nicht geladen", e); return null; }));
 }
@@ -219,7 +220,7 @@ export function typLaden(id) {
 }
 export const typInfo = (id) => GEO[id] || null;
 
-const MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0 });
+const MAT = nachtMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0 }));
 const KUB = new THREE.BoxGeometry(1, 1, 1), CUBM = {};
 const cubeMat = (id, c) => CUBM[id] || (CUBM[id] = new THREE.MeshLambertMaterial({ color: c || "#999999" }));
 const ZELLE = 50, DEG = Math.PI / 180, BLOCK = 3072;   /* Suchraster (m) · Zeichen- und Speicher-Block (m, seit v0.39) */
@@ -250,14 +251,17 @@ export class Bauten {
     for (const u of ax) if (Math.abs(dx * u[0] + dz * u[1]) > proj(A, u) + proj(B, u)) return false;
     return true;
   }
-  frei(e, gap) {
+  /* amNetz (v0.77): Haus wird gerade an eine Stadtstraße gestellt, der Abstand dorthin ist schon geprüft */
+  frei(e, gap, amNetz) {
     const b = this.box(e, gap); let ok = true;
     this.zellen(b, (k) => { if (!ok) return; const a = this.grid.get(k); if (a) for (const q of a) { if (Bauten.ueber(b, this.box(q, gap))) { ok = false; return; } } });
     if (!ok) return false;
     const W = this.world, ec = [[1, 1], [1, -1], [-1, 1], [-1, -1], [0, 0]];   /* nicht auf Straßen/Landebahn */
-    for (const q of ec) { const x = b.x + q[0] * b.hx * b.c + q[1] * b.hz * b.s, z = b.z - q[0] * b.hx * b.s + q[1] * b.hz * b.c; if (W.roadDist(x, z) < gap * 0.5 + 1) return false; }
-    return true;
+    for (const q of ec) { const x = b.x + q[0] * b.hx * b.c + q[1] * b.hz * b.s, z = b.z - q[0] * b.hx * b.s + q[1] * b.hz * b.c; if ((amNetz ? W.roadDist0(x, z) : W.roadDist(x, z)) < gap * 0.5 + 1) return false; }
+    return amNetz || !W.netz.bb || this.netzAb(b) > 0.5;
   }
+  /* kleinster Abstand eines Grundrisses zum Rand der Stadtstraßen (v0.77): Umfang in 4-m-Schritten */
+  netzAb(b) { const N = this.world.netz, n = Math.max(1, Math.ceil(b.hx / 2)), m = Math.max(1, Math.ceil(b.hz / 2)); let d = 1e9; const p = (u, v) => { d = Math.min(d, N.dist(b.x + u * b.c + v * b.s, b.z - u * b.s + v * b.c)); }; for (let i = -n; i <= n; i++) { p(b.hx * i / n, b.hz); p(b.hx * i / n, -b.hz); } for (let i = -m; i <= m; i++) { p(b.hx, b.hz * i / m); p(-b.hx, b.hz * i / m); } p(0, 0); return d; }
   // Steht (x, z) in einem Haus? (Vegetation, Flugzeug)
   belegt(x, z, rand, y) {
     const a = this.grid.get(zk(Math.floor(x / ZELLE), Math.floor(z / ZELLE))); if (!a) return false;
@@ -404,4 +408,31 @@ export function bautenPinseln(B, s, x, z, versuche, rnd) {
   if (n) B.world.veg.eraseWhere(x, z, s.br + 40, (vx, vz) => B.belegt(vx, vz, 0.8));   /* Bäume im Grundriss weg */
   return n;
 }
+/* v0.77: Häuser an die Straßen stellen. Jede Straßenseite im Pinsel wird der Länge nach abgegangen: passt ein Haus, kommt es mit der Vorderseite (+z) an den Gehweg, sonst 2 m weiter.
+   Rückgabe: −1 = hier gibt es keine Stadtstraße (dann pinselt der Editor frei wie bisher), sonst Zahl der gesetzten Häuser */
+export function bautenAnStrasse(B, s, x, z, versuche, rnd) {
+  const N = B.world.netz, L = N.bb ? N.stuecke(x, z, s.br) : []; if (!L.length) return -1;
+  const S = STILE.find((q) => q.id === s.bstil) || STILE[0], gew = S.typen.map((T) => Math.max(0, (s.bw || {})[T.id] == null ? 50 : s.bw[T.id])), sum = gew.reduce((a, b) => a + b, 0); if (sum <= 0) return 0;
+  const smin = Math.min(s.bsmin, s.bsmax) / 100, smax = Math.max(s.bsmin, s.bsmax) / 100, seiten = []; L.forEach((q) => seiten.push([q, 1], [q, -1])); for (let i = seiten.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)), t = seiten[i]; seiten[i] = seiten[j]; seiten[j] = t; }
+  const wahl = () => { let w = rnd() * sum, ti = 0; while (ti < gew.length - 1 && w > gew[ti]) { w -= gew[ti]; ti++; } return S.typen[ti]; }; let n = 0, pr = 0;
+  for (const [q, sd] of seiten) {
+    const nx = -q.dz * sd, nz = q.dx * sd, rot = Math.atan2(-nx, -nz) / DEG;
+    for (let u = 1; u < q.l && n < versuche && pr < 900;) {
+      const px = q.ax + q.dx * u, pz = q.az + q.dz * u; if (Math.hypot(px + nx * (q.h + 8) - x, pz + nz * (q.h + 8) - z) > s.br) { u += 4; continue; }
+      let ok = 0; for (let k = 0; k < 2 && !ok; k++) {
+        const T = wahl(), G = GEO[T.id]; if (!G) { typLaden(T.id); continue; } const m = smin + (smax - smin) * rnd(), e = [T.id, 0, 0, (rot + 360) % 360, m], F = T.haus ? euPasst(e) : null, hx = F ? F.hx : G.hx * m, hz = F ? F.hz : G.hz * m, ox = F ? 0 : G.cx * m, oz = F ? 0 : G.cz * m, a = rot * DEG, ca = Math.cos(a), sa = Math.sin(a); if (u + hx * 2 > q.l + hx) break;
+        for (let ab = 0.3; ab < 6 && !ok; ) {
+          const mx = q.ax + q.dx * (u + hx) + nx * (q.h + ab + hz), mz = q.az + q.dz * (u + hx) + nz * (q.h + ab + hz); e[1] = mx - (ox * ca + oz * sa); e[2] = mz - (-ox * sa + oz * ca); const d = B.netzAb(B.box(e)); delete e.f; pr++;
+          if (d < 0.2) { const r = 0.3 - d; if (r > 5) break; ab += Math.max(0.3, r); continue; }
+          if (!B.frei(e, s.bgap, true)) break; B.dazu(e); ok = hx * 2 + s.bgap; n++;
+        }
+      }
+      u += ok ? ok + 0.05 : 2;
+    }
+    if (n >= versuche || pr >= 900) break;
+  }
+  if (n) B.world.veg.eraseWhere(x, z, s.br + 60, (vx, vz) => B.belegt(vx, vz, 0.8)); return n;
+}
+/* Häuser, die auf einer neuen Stadtstraße stehen, abreißen (beim Generieren) */
+export function bautenStrasseFrei(B) { const N = B.world.netz, b = N.bb; if (!b) return 0; const E = new Set(); B.l.forEach((e) => { if (e[1] < b[0] - 60 || e[1] > b[2] + 60 || e[2] < b[1] - 60 || e[2] > b[3] + 60) return; if (B.netzAb(B.box(e)) < 0.2) E.add(e); }); if (E.size) { B.raus(E); B.l = B.l.filter((e) => !E.has(e)); B.ver = ++B.vm; } return E.size; }
 export function stilLaden(stil) { const S = STILE.find((q) => q.id === stil); return Promise.all(S ? S.typen.map((T) => typLaden(T.id)) : []); }

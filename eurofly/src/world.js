@@ -13,7 +13,7 @@ import { Objekte } from "ef/objekte.js";
 import { normRace, raceOut } from "ef/race.js";   // Rennstrecke (seit Raycrr v0.12)
 import { Bauten } from "ef/bauten.js";   // Gebäude-Pinsel (seit v0.15)
 import { analyse, normAirport, airportOut, inPoly } from "ef/airport.js";   // Flughäfen (seit v0.16)
-import { Stadt } from "ef/stadt.js";
+import { Stadt } from "ef/stadt.js"; import { Stadtnetz } from "ef/strassennetz.js"; import { nachtTick } from "ef/nachtfenster.js";   /* Städte mit Straßennetz (v0.77) */
 import { Wasser } from "ef/wasser.js";   // Wasserspiegel (seit v0.17.6)   // kosmetische Städte (seit v0.17)
 import { istRollfeld } from "ef/rollfeld.js";
 import { buildJunctions, junctionMeshes, jQuery, jCarve, jDist, jRand } from "ef/junction.js";
@@ -27,7 +27,7 @@ export class World {
     this.terrain = new Terrain();
     this.roads = []; this.roadGroup = new THREE.Group();
     this.airports = []; this.apInfo = []; this.apGroup = new THREE.Group(); this.roadGroup.add(this.apGroup);   // Flughafen-Zonen, Auswertung, aufgemalte Nummern (v0.16)
-    this.water = new Wasser(engine, this.roadGroup); this.water.hAt = (x, z) => this.terrain.heightAt(x, z); this.stadt = new Stadt(this); this.roadGroup.add(this.stadt.group); this.terrain.onRebuild = () => { this.stadt.dirty(); this.water.dirty(); this.engine.fern && this.engine.fern.dirty(); };   /* kosmetische Städte (v0.17) */
+    this.water = new Wasser(engine, this.roadGroup); this.water.hAt = (x, z) => this.terrain.heightAt(x, z); this.stadt = new Stadt(this); this.roadGroup.add(this.stadt.group); this.netz = new Stadtnetz(this); this.roadGroup.add(this.netz.group); this.terrain.onRebuild = () => { this.stadt.dirty(); this.netz.dirty(); this.water.dirty(); this.engine.fern && this.engine.fern.dirty(); };   /* kosmetische Städte (v0.17) */
     this.junctions = []; [this.jmesh, this.jwmesh] = junctionMeshes(); this.roadGroup.add(this.jmesh); this.roadGroup.add(this.jwmesh);   // Kreuzungen (seit v0.19.8)
     this.veg = new Vegetation(this);
     this.bauten = new Bauten(this);
@@ -148,7 +148,9 @@ export class World {
   // seit v0.19.8: hinter dem Straßenende zählt der Abstand zum Ende, in Kreuzungen der Abstand zur Kreuzungsfläche
   /* nur Flughafen-Flächen (Piste, Rollweg, Parkplatz): dort steht nie Gras, auch kein frei gemaltes (v0.39.2) */
   feldDist(x, z) { let d = Infinity; for (const J of this.junctions) if (J.feld) d = Math.min(d, jDist(J, x, z)); for (const r of this.roads) { if (!istRollfeld(r)) continue; const q = r.nearest(x, z); if (!q || q.over > 0 || q.br || (r.jz.length && r.inZone(q.dist))) continue; d = Math.min(d, Math.abs(q.d) - q.w / 2); } return d; }
-  roadDist(x, z) {
+  /* v0.77: dazu die Straßen der Städte (strassennetz.js), damit dort weder Gras noch Bäume noch Häuser stehen */
+  roadDist(x, z) { const a = this.roadDist0(x, z); return this.netz.bb ? Math.min(a, this.netz.dist(x, z)) : a; }
+  roadDist0(x, z) {
     let d = Infinity;
     for (const r of this.roads) { if (r.S.length < 2) continue; const q = r.nearest(x, z); if (!q || (r.jz.length && r.inZone(q.dist))) continue; const lat = Math.abs(q.d) - q.w / 2 - q.walk; d = Math.min(d, q.over > 0 ? Math.hypot(Math.max(0, lat), q.over) : lat); }
     for (const J of this.junctions) d = Math.min(d, jDist(J, x, z));
@@ -194,10 +196,13 @@ export class World {
   toText() { return JSON.stringify(this.toJSON()); }
   // ---------- Rückgängig und Speichern in Blöcken (v0.39) ----------
   /* alles Kleine (Straßen, Umgebung, Häuser, Flughäfen, Stadt, Rennen) ohne Gelände, Pflanzen, Gebäude und Objekte */
-  kleinJSON() { const rs = this.roads.filter((r) => r.pts.length > 1); return { v: 1, std: this.std || undefined, name: this.name, env: this.env, road: this.road.toJSON(), roads: rs.map((r) => r.toJSON()), houses: this.houses.map((h) => houseOut(h.e)), airports: this.airports.length ? this.airports.map(airportOut) : undefined, stadt: this.stadt.isEmpty() ? undefined : this.stadt.toJSON(), race: raceOut(this.race) }; }
+  kleinJSON(ohneNetz) { const rs = this.roads.filter((r) => r.pts.length > 1); return { v: 1, std: this.std || undefined, name: this.name, env: this.env, road: this.road.toJSON(), roads: rs.map((r) => r.toJSON()), houses: this.houses.map((h) => houseOut(h.e)), airports: this.airports.length ? this.airports.map(airportOut) : undefined, stadt: this.stadt.isEmpty() ? undefined : this.stadt.toJSON(), netz: ohneNetz || this.netz.isEmpty() ? undefined : this.netz.toJSON(), race: raceOut(this.race) }; }
   gelaendeStand() { const T = this.terrain; return this.tiled ? Array.from(T.tiles.values()).map((t) => ({ i: t.wi, j: t.wj, t: t.stand() })) : [{ i: -99, j: -99, t: T.stand() }]; }
   /* Stand der ganzen Map: geteilt mit dem laufenden Zustand, kostet nur die geänderten Teile */
-  stand() { return { k: JSON.stringify(this.kleinJSON()), o: JSON.stringify(this.objs.toJSON()), p: JSON.stringify(this.veg.klein()), T: this.gelaendeStand(), B: this.bauten.stand(), V: this.veg.stand() }; }
+  /* v0.77: Städte getrennt vom Rest, ihr Rückgängig baut nicht die ganze Map neu */
+  netzText() { return this.netz.isEmpty() ? "" : JSON.stringify(this.netz.toJSON()); }
+  netzFrei(C) { const b = C && C.M ? null : C, N = this.netz; if (!b && !N.bb) { this.veg.proc.reset(); return; } const q = b || N.bb, x = (q[0] + q[2]) / 2, z = (q[1] + q[3]) / 2, r = Math.hypot(q[2] - q[0], q[3] - q[1]) / 2 + 30; this.veg.eraseWhere(x, z, r, (a, c) => N.dist(a, c) < 1.3); this.veg.proc.resetBox(q[0] - 40, q[1] - 40, q[2] + 40, q[3] + 40); }
+  stand() { return { n: this.netzText(), k: JSON.stringify(this.kleinJSON(true)), o: JSON.stringify(this.objs.toJSON()), p: JSON.stringify(this.veg.klein()), T: this.gelaendeStand(), B: this.bauten.stand(), V: this.veg.stand() }; }
   /* Zurück zu Stand S (C = jetziger Stand). Gebäude, Pflanzen und Objekte: nur die Unterschiede. Straßen oder Gelände geändert: Netze der Map neu */
   standHolen(S, C) {
     const gT = S.T.length === C.T.length && S.T.every((a, i) => { const b = C.T[i]; return a.i === b.i && a.j === b.j && a.t === b.t; });
@@ -213,6 +218,7 @@ export class World {
       else { const W = this.toTiled(); Array.from(W.tiles.values()).forEach((t) => { if (!S.T.some((q) => q.i === t.wi && q.j === t.wj)) W.entferne(t.wi, t.wj); }); S.T.forEach((q) => { let t = W.tile(q.i, q.j); if (!t || t.size !== q.t.size || t.res !== q.t.res) t = W.setze(q.i, q.j, q.t.size, q.t.res); if (t.stand() !== q.t) t.setzeStand(q.t); }); }
     }
     if (S.k !== C.k) { const o = JSON.parse(S.k); this.name = o.name || "Map"; this.std = o.std || null; Object.assign(this.env, o.env || {}); this.setHouses(o.houses || []); this.setRoads(o.roads && o.roads.length ? o.roads : [o.road || { pts: [] }]); this.race = normRace(o.race); this.airports = (o.airports || []).map(normAirport); this.stadt.fromJSON(o.stadt); }
+    if (S.n !== C.n) { const a = this.netz.bb; this.netz.fromJSON(S.n ? JSON.parse(S.n) : []); [a, this.netz.bb].forEach((b) => b && this.veg.proc.resetBox(b[0] - 40, b[1] - 40, b[2] + 40, b[3] + 40)); }
     this.bauten.holen(S.B); this.veg.holen(S.V); if (S.p !== C.p) this.veg.fromJSON(JSON.parse(S.p), { keepInst: true, noRefresh: true }); if (S.o !== C.o) this.objs.fromJSON(JSON.parse(S.o));
     if (voll) this.rebuildAll();
   }
@@ -249,9 +255,9 @@ export class World {
   /* geltende Sichtweite (v0.71): Grafikstufe im Spiel, Map in den Editoren; sichtMin = Hauptmenü */
   sicht() { return this.engine.sicht(Math.max(this.env.view || 16000, this.sichtMin || 0)); }
   update(dt) { this.ledT = (this.ledT || 0) + dt; ledTick(this.ledT); this.water.tick(dt, this.engine.camera.position); if (this.terrain.update) { const f = this.focus || this.engine.camera.position; this.terrain.feinR = this.allTiles ? 0 : GQ.gMittel; this.terrain.malt = !!this.malt; this.terrain.feinN = this.allTiles ? clamp((f.dist || 0) * 1.4, 7000, 14000) : GQ.gFein; this.terrain.update(f.x, f.z, this.sicht(), !!this.allTiles, 6); }   /* Kachel-Netze nach Kamera (v0.20) */
-    this.veg.update(dt, this.env.wind / 100, this.env.windDir); { const v = this.sichtEd || this.sicht() + 2500; this.veg.sichtB = this.sichtEd || !this.veg.limit ? v : Math.min(v, GQ.baumW); this.bauten.sicht = v; } this.veg.cull(this.engine.camera.position); this.houses.forEach((h) => h.update(dt, this.sensor)); this.bauten.update(); this.objs.bewegt = this.objs.hl.length ? this.objs.tick(dt, this.engine.camera.position) : false; this.objs.lod(this.engine.camera.position); }
+    this.veg.update(dt, this.env.wind / 100, this.env.windDir); { const v = this.sichtEd || this.sicht() + 2500; this.veg.sichtB = this.sichtEd || !this.veg.limit ? v : Math.min(v, GQ.baumW); this.bauten.sicht = v; } this.veg.cull(this.engine.camera.position); this.houses.forEach((h) => h.update(dt, this.sensor)); nachtTick(this.engine); this.bauten.update(); this.objs.bewegt = this.objs.hl.length ? this.objs.tick(dt, this.engine.camera.position) : false; this.objs.lod(this.engine.camera.position); this.netz.update(); }
   // road = Hauptstrecke (für ältere Versionen), roads = alle Straßen
-  toJSON() { const rs = this.roads.filter((r) => r.pts.length > 1); return { v: 1, std: this.std || undefined, name: this.name, env: this.env, terrain: this.tiled ? undefined : this.terrain.toJSON(), welt: this.tiled ? this.terrain.toJSON() : undefined, road: this.road.toJSON(), roads: rs.map((r) => r.toJSON()), veg: this.veg.toJSON(), objs: this.objs.toJSON(), houses: this.houses.map((h) => houseOut(h.e)), bauten: this.bauten.count() ? this.bauten.toJSON() : undefined, airports: this.airports.length ? this.airports.map(airportOut) : undefined, stadt: this.stadt.isEmpty() ? undefined : this.stadt.toJSON(), race: raceOut(this.race) }; }
+  toJSON() { const rs = this.roads.filter((r) => r.pts.length > 1); return { v: 1, std: this.std || undefined, name: this.name, env: this.env, terrain: this.tiled ? undefined : this.terrain.toJSON(), welt: this.tiled ? this.terrain.toJSON() : undefined, road: this.road.toJSON(), roads: rs.map((r) => r.toJSON()), veg: this.veg.toJSON(), objs: this.objs.toJSON(), houses: this.houses.map((h) => houseOut(h.e)), bauten: this.bauten.count() ? this.bauten.toJSON() : undefined, airports: this.airports.length ? this.airports.map(airportOut) : undefined, stadt: this.stadt.isEmpty() ? undefined : this.stadt.toJSON(), netz: this.netz.isEmpty() ? undefined : this.netz.toJSON(), race: raceOut(this.race) }; }
   /* opt.keepVeg (v0.30.2, Rückgängig): von Hand gesetzte Pflanzen sind dieselben wie jetzt – nicht neu laden */
   fromJSON(o, opt) {
     if (!o || (!o.terrain && !o.welt)) return false;
@@ -264,7 +270,7 @@ export class World {
     this.name = o.name || "Map"; this.std = o.std || null; this.stdN = o.stdN || null; this.ed = !!o.ed; Object.assign(this.env, o.env || {}); if (!(this.env.view >= 4000)) this.env.view = 16000;   /* alte Karten (Regler bis 3000 m, Auto-Maßstab) auf den Flugzeug-Maßstab (v0.15.4) */   // std (seit v0.20): Kennung der Standardkarte
     this.setHouses(o.houses || []);
     this.setRoads(o.roads && o.roads.length ? o.roads : [o.road || { pts: [] }]);
-    this.race = normRace(o.race); this.airports = (o.airports || []).map(normAirport); this.stadt.fromJSON(o.stadt);
+    this.race = normRace(o.race); this.airports = (o.airports || []).map(normAirport); this.stadt.fromJSON(o.stadt); this.netz.fromJSON(o.netz);
     this.bauten.fromJSON(o.bauten); this.veg.fromJSON(o.veg, { keepInst: !!(opt && opt.keepVeg), noRefresh: true }); this.objs.fromJSON(o.objs); this.rebuildAll(); this.veg.clearRoad(null, true); return true;
   }
   // Gelände neu anlegen, wenn sich die Map-Größe ändert (seit v0.17.1). Alles andere greift immer über world.terrain zu.
@@ -273,25 +279,25 @@ export class World {
   toTiled() {
     if (this.tiled) return this.terrain;
     const T0 = this.terrain, vis = T0.group.visible; this.engine.scene.remove(T0.group); T0.chunks.forEach((c) => c.m.geometry.dispose()); T0.mat.dispose();
-    const W = this.terrain = new Welt((x, z, b, c) => this.carve(x, z, b, c), () => { this.stadt.dirty(); this.water.dirty(); this.engine.fern && this.engine.fern.dirty(); }); W.carveVor = (an) => this.carveVor(an); W.waterU.value = this.env.wOn ? +this.env.wY || 0 : -1e9; W.group.visible = vis; this.engine.scene.add(W.group); return W;
+    const W = this.terrain = new Welt((x, z, b, c) => this.carve(x, z, b, c), () => { this.stadt.dirty(); this.netz.dirty(); this.water.dirty(); this.engine.fern && this.engine.fern.dirty(); }); W.carveVor = (an) => this.carveVor(an); W.waterU.value = this.env.wOn ? +this.env.wY || 0 : -1e9; W.group.visible = vis; this.engine.scene.add(W.group); return W;
   }
   toSingle(size, res) {
     if (!this.tiled) return;
     const W = this.terrain, vis = W.group.visible; this.engine.scene.remove(W.group); W.leeren();
-    const T = this.terrain = new Terrain(size || MAP_STD, res || MAP_STD / 4); T.carve = (x, z, b, c) => this.carve(x, z, b, c); T.carveVor = (an) => this.carveVor(an); T.onRebuild = () => { this.stadt.dirty(); this.water.dirty(); this.engine.fern && this.engine.fern.dirty(); }; T.waterU.value = this.env.wOn ? +this.env.wY || 0 : -1e9; T.group.visible = vis; this.engine.scene.add(T.group);
+    const T = this.terrain = new Terrain(size || MAP_STD, res || MAP_STD / 4); T.carve = (x, z, b, c) => this.carve(x, z, b, c); T.carveVor = (an) => this.carveVor(an); T.onRebuild = () => { this.stadt.dirty(); this.netz.dirty(); this.water.dirty(); this.engine.fern && this.engine.fern.dirty(); }; T.waterU.value = this.env.wOn ? +this.env.wY || 0 : -1e9; T.group.visible = vis; this.engine.scene.add(T.group);
   }
   setTerrain(size, res) {
     if (this.tiled) this.toSingle(size, res);
     const T0 = this.terrain; if (T0.size === size && T0.res === res) return false;
     const vis = T0.group.visible; this.engine.scene.remove(T0.group); T0.chunks.forEach((c) => c.m.geometry.dispose()); T0.mat.dispose();
-    const T = this.terrain = new Terrain(size, res); T.carve = (x, z, b, c) => this.carve(x, z, b, c); T.carveVor = (an) => this.carveVor(an); T.onRebuild = () => { this.stadt.dirty(); this.water.dirty(); this.engine.fern && this.engine.fern.dirty(); }; T.waterU.value = this.env.wOn ? +this.env.wY || 0 : -1e9; T.group.visible = vis; this.engine.scene.add(T.group);
+    const T = this.terrain = new Terrain(size, res); T.carve = (x, z, b, c) => this.carve(x, z, b, c); T.carveVor = (an) => this.carveVor(an); T.onRebuild = () => { this.stadt.dirty(); this.netz.dirty(); this.water.dirty(); this.engine.fern && this.engine.fern.dirty(); }; T.waterU.value = this.env.wOn ? +this.env.wY || 0 : -1e9; T.group.visible = vis; this.engine.scene.add(T.group);
     return true;
   }
   // Leere Fläche (size in Metern, seit v0.17.1; ohne Angabe die bisherige Größe)
   blank(size, fein) {
     if (this.tiled) this.toSingle(size, 4);
     if (size) { const R = rasterFuer(size, fein); this.setTerrain(R.size, R.res); }
-    this.terrain.h.fill(0); this.terrain.paint.fill(0); this.setRoads([]); this.setHouses([]); this.bauten.fromJSON(null); this.objs.clear(); this.veg.fromJSON({}); this.name = "Neue Map"; this.race = null; this.airports = []; this.stadt.clear(); this.rebuildAll();
+    this.terrain.h.fill(0); this.terrain.paint.fill(0); this.setRoads([]); this.setHouses([]); this.bauten.fromJSON(null); this.objs.clear(); this.veg.fromJSON({}); this.name = "Neue Map"; this.race = null; this.airports = []; this.stadt.clear(); this.netz.clear(); this.rebuildAll();
   }
   // Testfläche (Euro Flight Simulator v0.1): 24 × 24 km, in der Mitte eben, Landebahn 3 km × 45 m (Nord–Süd), außen Hügel und Berge,
   // Wälder und Wiesen als Orientierung. Alles prozedural, keine Datei nötig.

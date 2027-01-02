@@ -870,3 +870,24 @@ Noahs drei Exporte vom 02.01.2027 sind jetzt der Standard, Wert für Wert übern
 - Grafikstufen: `grafikwerte.js` (Spalten Niedrig, Mittel, Hoch in `GF_FELDER`, `GF_VER` 0.76)
 
 Durch die neuen Versionsnummern gelten sie bei jedem einmal neu, eigene gespeicherte Werte werden dabei ersetzt.
+
+## v0.77 · Städte mit Straßennetz, Nacht, Tagesziele
+
+**Städte** (`strassennetz.js` = Daten, Generator, Zeichnen; `staedteui.js` = Reiter STÄDTE im Map-Editor)
+- Eine Stadt = Maske aus 24-m-Feldern + Knoten und Kanten. In der Map als Feld `netz` (auch in `kleinJSON`), im Rückgängig-Stand getrennt (`S.n`), damit ein Strich nicht die ganze Map neu baut.
+- Generator: Gitter mit fester Kennung (i, j) je Knoten, der Zufall hängt nur an Kennung und Startzahl. Erweitern lässt vorhandene Kanten stehen, neue schließen genau an. Europäisch: verbogenes Gitter, fehlende Stücke, schräge Gassen. Amerikanisch: gerades Raster 1 : 1,7.
+- Frei bleiben Wasser, Flughäfen (40 m), vorhandene Straßen und Steigungen über 34 %.
+- Bänder und Kreuzungen werden an den Dreiecken des Geländes geschnitten. Linien, Zebrastreifen, Gehweg und Laternenschein malt der Shader. Blöcke von 768 m, Autos bis 1,5 km, Lichtpunkte nachts bis 15 km.
+- `world.roadDist` enthält jetzt auch Stadtstraßen (Gras, Bäume, Häuser bleiben weg), `roadDist0` ist der alte Wert.
+- Gebäude-Pinsel: `bautenAnStrasse` in `bauten.js`, Vorderseite der Modelle = +z.
+
+**Nacht**
+- `nachtfenster.js`: leuchtende Fenster über das Attribut `aFe`. **Neue Gebäudemodelle** bekommen sie von selbst, wenn das Glas-Material „Glas“ im Namen hat (`glbFertig`). Fern-Modelle: `fuellen(geo, 3)` für glatte Wände, 4 für Foto-Hüllen.
+- `blinklicht.js`: rote Blinklichter an Flügelspitzen und Rumpf, auch bei Mitspielern.
+- `engine.js`: Sonne und Mond wechseln erst, wenn beide Lichter auf 0 sind.
+- `tuerblick.js`: Kabine durch offene Türen; der schwarze Boden (Material `tuerboden`) ist nur noch bei geschlossener Tür da.
+
+**Karriere**
+- Uhr: 2 min = 1 Spielstunde. Karriere nach der echten Zeit (`zeit.js: weltUhr`), freier Flug ab der gewählten Uhrzeit, abschaltbar (`settings.efZeitFest`).
+- Wetter in der Karriere: `wetterlauf.js`, Spielstand `S.wx`, Wechsel alle 40 bis 50 min, nicht einstellbar (`fest`).
+- `tagesziele.js` (`S.tag`), Statistik `S.stat.kmF / sek / l / ap`, Bonus `ECO.ruf100`, Name `f.nm`, `S.mf` = für immer mietbar, `ECO.miete` 0,02475.

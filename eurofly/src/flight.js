@@ -35,6 +35,7 @@ import { StartWahl, gewaehlterStart } from "ef/startwahl.js";   /* Flughafen und
 import { WetterUI } from "ef/wetter.js";   /* Wetter (v0.37) */
 import { Landewache } from "ef/landung.js"; import { MausSteuer } from "ef/maus.js"; import { HandyLenkrad } from "ef/handy.js";   /* v0.74 */   /* v0.61.1 */
 import { Wetterlauf } from "ef/wetterlauf.js";   /* Wetter ändert sich von selbst (v0.61) */
+import { Blinklichter } from "ef/blinklicht.js"; import { Tuerblick } from "ef/tuerblick.js";   /* v0.77 */
 import { ZeitUI } from "ef/zeit.js";   /* Tageszeit (v0.40.1) */
 import { Wirbel, ReifenRauch, Kondens } from "ef/effekte.js";   /* Wirbelschleppen, Reifenrauch (seit v0.28) */
 import { Ueberlast } from "ef/ueberlast.js";   /* Schaden durch zu hohes Tempo (v0.39.4) */
@@ -120,7 +121,7 @@ export class Flight {
       const nl = P.legs.filter((l) => l.nose), ml = P.legs.filter((l) => !l.nose); this.radstand = nl.length && ml.length ? Math.max(1, nl[0].A[2] - ml.reduce((q, l) => q + l.A[2], 0) / ml.length) : 10;
     }
     this.buildUI(); this.windUI = new WindUI(this); this.wetter = new WetterUI(this); this.regen = new Regen(this.eng, { ton: () => (this.sndAn && !this.paused ? 1 : 0), dumpf: () => (this.camMode === 1 ? 1 : 0) }); this.wind.lauf = this.lauf = new Wetterlauf(this); this.zeit = new ZeitUI(this); this.ms = new MausSteuer(this); this.handy = new HandyLenkrad(this); this.wache = new Landewache(this); this.mm = new Minimap(this); this.atc = new Atc(this); this.bl = new Bahnlichter(this); if (this.opts.karriere) this.karriere = new KarriereFlug(this, this.opts); this.abd = new Abdruecke(this); this.reset();
-    this.fuss = new ZuFuss(this, { look: this.opts.karriere ? this.karriere.S.look : app.settings.efLook }); this.inn = new Innenraum(this); this.inn.re.appendChild(this.fuss.bl); if (this.karriere) this.karriere.bereit(); if (this.opts.halle) inHalle(this, this.opts.halle);
+    this.fuss = new ZuFuss(this, { look: this.opts.karriere ? this.karriere.S.look : app.settings.efLook }); this.inn = new Innenraum(this); this.blk = new Blinklichter(this.P); this.tbl = new Tuerblick(this); this.inn.re.appendChild(this.fuss.bl); if (this.karriere) this.karriere.bereit(); if (this.opts.halle) inHalle(this, this.opts.halle);
     const c = this.eng.renderer.domElement;
     this.onDown = (e) => { if (this.rp && this.rp.down(e)) return; if (this.zs) { this.zs.down(e); return; } if (this.inn && !(this.fuss && this.fuss.an) && this.inn.down(e)) return; if (this.fuss && this.fuss.an) { if (document.pointerLockElement !== e.target) this.look.drag = { x: e.clientX, y: e.clientY, fuss: true }; return; } if (e.button === 2 || e.button === 1) { this.look.drag = { x: e.clientX, y: e.clientY, pan: e.button === 1 }; e.preventDefault(); try { e.target.setPointerCapture(e.pointerId); } catch (er) {} } };
     this.onMouseDown = (e) => { if (e.button === 1) e.preventDefault(); };   /* Mausrad-Klick: kein Autoscroll-Symbol des Browsers (v0.27.2) */
@@ -804,7 +805,7 @@ export class Flight {
     if (!this.paused) { this.wache.tick(Math.min(dt, 0.1)); this.atc.update(dt); } this.bl.update(); this.handy.update();
     {   /* v0.28: Rauch, Karte, Wind-Fenster, Flugzeugschatten, Overspeed-Klacker */
       const wdt = this.paused ? 0 : Math.min(dt, 0.1), wB = this.windB; this.rauch.update(wdt, (q, o) => o.copy(wB));
-      this.mm.update(dt); this.windUI.update(dt, this.windV, this.fwdFlat); this.lauf.tick(Math.min(dt, 0.1)); this.wetter.lage(); this.zeit.lage(); this.regen.update(dt); if (this.wkE) this.wkE.update(dt); this.fs.update(); this.klacker(dt);
+      this.mm.update(dt); this.windUI.update(dt, this.windV, this.fwdFlat); this.lauf.tick(Math.min(dt, 0.1)); this.wetter.lage(); this.zeit.lage(Math.min(dt, 0.1)); this.regen.update(dt); if (this.wkE) this.wkE.update(dt); this.fs.update(); this.klacker(dt);
     }
     this.abd.update(dt, this.paused || !!this.rp); this.anzeigen(); this.Z.sb.bild();
     if (this.gwAuf && (this.gwT = (this.gwT || 0) + dt) > 0.5) { this.gwT = 0; this.gwPanel(false); }
@@ -844,6 +845,7 @@ export class Flight {
       if (this.crashed || !this.air || (this.Z && this.Z.unfall && !this.rp)) k = 0; this.kond.update(ctDt, k, this.p, q, P.flex ? (x) => P.flex.defAt(x) : null);
     }
     if (P.tueren) P.tueren.forEach((T) => { const st = tuerStand(T.D, this.doorT || 0); tuerStellen(T.node, T.D, st[0], st[1], T.sx); });   /* Türen (v0.30) */
+    if (this.blk) { this.blk.update(1 - (this.eng.tagK == null ? 1 : this.eng.tagK), !this.leer && !this.crashed && !(this.Z && this.Z.unfall) && this.P.group.visible, this.eng.camera, 0); this.tbl.update(); }
     let bc = 0, bn = 0, bs = 0; P.legs.forEach((L, i) => { const S = this.legs[i]; if (!S.on) S.c = Math.max(0, S.c - dt * 0.6); if (L.paar) { bc += S.c; bs += S.spin; bn++; } });   /* v0.67: Doppelrad am Bug federt und dreht gemeinsam */
     P.legs.forEach((L, i) => { const S = L.paar && bn > 1 ? { c: bc / bn, spin: bs / bn, steer: this.legs[i].steer } : this.legs[i]; if (this.Z.beinAb(i)) return; beinStellen(L, Math.min(S.c, L.nose ? this.d.travelNose : this.d.travelMain), 1 - this.Z.gearLeg(i), S.steer, S.spin); });
     this.drehgestelle(dt);
@@ -967,7 +969,7 @@ export class Flight {
     this.inn.dispose(); if (this.karriere) this.karriere.dispose(); this.fuss.dispose(); if (this.sw && !this.sw.weg) this.sw.zu(false);
     if (this.zs) { this.zs.ende(); this.zs = null; } if (this.rp) { if (this.rp.ui) this.rp.ui.remove(); this.rp = null; } if (this.app.styleEditor) this.app.styleEditor.toggle(false);
     if (this.ct) { this.ct.dispose(); this.ct = null; }
-    this.abd.dispose(); this.wb.dispose(); this.kond.dispose(); this.wetter.dispose(); this.regen.dispose(); this.wolkenEd(false); this.zeit.dispose(); if (this.sw && !this.sw.weg) this.sw.zu(false); this.rauch.dispose(); this.fs.dispose(); this.Z.dispose(); this.mm.dispose(); this.windUI.dispose();
+    this.tbl.dispose(); this.blk.dispose(); this.abd.dispose(); this.wb.dispose(); this.kond.dispose(); this.wetter.dispose(); this.regen.dispose(); this.wolkenEd(false); this.zeit.dispose(); if (this.sw && !this.sw.weg) this.sw.zu(false); this.rauch.dispose(); this.fs.dispose(); this.Z.dispose(); this.mm.dispose(); this.windUI.dispose();
     const c = this.eng.renderer.domElement; c.removeEventListener("pointerdown", this.onDown); c.removeEventListener("mousedown", this.onMouseDown); c.removeEventListener("auxclick", this.onMouseDown); window.removeEventListener("pointermove", this.onMove); window.removeEventListener("pointerup", this.onUp); c.removeEventListener("wheel", this.onWheel); c.removeEventListener("contextmenu", this.onCtx);
     this.z.speichern(true); this.lack.dispose(); this.bl.dispose(); this.ms.dispose(); this.handy.dispose(); this.atc.dispose(); this.tonStop(); this.eng.scene.remove(this.P.group); this.world.setEnv({ view: this.envAlt.view, fog: this.envAlt.fog });
     this.eng.camera.near = this.nearAlt; this.eng.camera.updateProjectionMatrix();
