@@ -849,7 +849,7 @@ export function mount(host, lang, stamp) {
   };
   app.toast = (msg, ms) => { if (app.lade) { setTimeout(() => { if (A === app) app.toast(msg, ms); }, 400); return; }   /* hinter dem Ladebildschirm sähe sie niemand: danach zeigen */
     const tEl = el("div", "ef-toast", ""); tEl.textContent = msg; ui.appendChild(tEl); setTimeout(() => tEl.remove(), ms || 2600); };
-  if (!window._efGrafik) { window._efGrafik = true; window.addEventListener("ef-grafik", (e) => { if (A) A.toast((PR.lang === "en" ? "A graphics effect does not run on this graphics card and was skipped: " : "Ein Grafik-Effekt läuft auf dieser Grafikkarte nicht und wurde ausgelassen: ") + e.detail, 15000); }); }   /* v0.73.2, stylepost.js pruefen() */
+  if (!window._efGrafik) { window._efGrafik = true; window.addEventListener("ef-heil", (e) => { if (A) A.toast((PR.lang === "en" ? "Picture was black and has been rebuilt (code " : "Das Bild war schwarz und wurde neu aufgebaut (Code ") + e.detail + ")", 9000); }); window.addEventListener("ef-grafik", (e) => { if (A) A.toast((PR.lang === "en" ? "A graphics effect does not run on this graphics card and was skipped: " : "Ein Grafik-Effekt läuft auf dieser Grafikkarte nicht und wurde ausgelassen: ") + e.detail, 15000); }); }   /* v0.73.2, stylepost.js pruefen() */
   const onFull = () => { const u = storeUsage(3); app.toast((PR.lang === "de" ? "Speichern fehlgeschlagen: Browser-Speicher voll (" + kb(u.sum) + "). Größte Einträge: " : "Saving failed: browser storage full (" + kb(u.sum) + "). Largest entries: ") + u.top.map((q) => q[0] + " " + kb(q[1])).join(", "), 7000); };
   window.addEventListener("ef-storefull", onFull); app.onFull = onFull;
   app.lf = new Leistung(app);
@@ -863,7 +863,7 @@ export function mount(host, lang, stamp) {
     app.raf = requestAnimationFrame(loop);
     if (app.lade) { app.last = now; app.lade.tick(); return; }
     if (GQ.fps && now - app.last < 1000 / GQ.fps - 1.5) return;   /* Bildrate begrenzen (v0.71) */
-    const dt = Math.min(0.05, (now - app.last) / 1000); app.last = now;
+    const dt = Math.max(0.001, Math.min(0.05, (now - app.last) / 1000)); app.last = now;   /* v0.75: nie rückwärts und nie null. Nach dem Ladebild lag „now“ manchmal vor „last“, dann rechnete ein Bild mit negativer Zeit (Flugzeug schoss davon) */
     const lf = app.lf.an ? app.lf : null; if (lf) lf.beginn(now);
     world.update(dt); if (lf) lf.teil("welt"); if (app.mode) app.mode.update(dt); if (app.ged) app.ged.update(dt); if (lf) lf.teil("flug"); engine.render(); if (lf) lf.ende();
   };

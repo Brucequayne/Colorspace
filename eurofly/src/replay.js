@@ -177,7 +177,7 @@ export class Replay {
       if (this.cam === "cockpit") { const fov = 62 / this.zoom; if (Math.abs(cam.fov - fov) > 1e-3) { cam.fov = fov; cam.updateProjectionMatrix(); } }
     }
     cam.userData.zoom = this.zoom;
-    if (F.eng.style) F.eng.style.ctx.fokus = cam.position.distanceTo(F.p);
+    F.nahbereich(cam); if (F.eng.style) F.eng.style.ctx.fokus = cam.position.distanceTo(F.p);
     const was = F.paused; F.paused = !this.playing; F.ton(); F.paused = was;
     if ((this.uiT = (this.uiT || 0) + dt) > 0.1) { this.uiT = 0; this.anzeige(); }
   }

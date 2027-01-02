@@ -204,11 +204,15 @@ void main() {
   if (abs(v.y) < 0.00001) { if (uCam.y > yB && uCam.y < yT) a1 = ce; } else { float ta = (yB - uCam.y) / v.y, tb = (yT - uCam.y) / v.y; a0 = max(min(ta, tb), 0.0); a1 = min(max(ta, tb), ce); }
   if (a1 > a0) {
     jL = ign(gl_FragCoord.xy + vec2(113.7, 47.3) + 5.588238 * mod(uBild * 7.0 + 31.0, 64.0)); float t = a0, ds = uMa.y + t * uMa.z, st = 0.0, tv = a0; t += ds * jit * 2.6; bool in_ = false; int leer = 0;
-    for (int i = 0; i < 240; i++) {
-      if (float(i) >= uMa.x || t > a1 || Tr < 0.012) break;
-      ds = uMa.y + t * uMa.z; vec3 p = uCam + v * t; vec4 w = wetter(p.xz); float px = t * uPix, lod = log2(max(px, 2.0) * uFo.z * 128.0), fein = 1.0 - smoothstep(18000.0, 45000.0, t);
+    /* v0.75: Die Schritte reichen immer bis ans Ende. Vorher verbrauchte ein Strahl, der am Rand einer nahen Wolke entlangstrich, dort alle Schritte, und die Wolken dahinter fehlten: Löcher und durchsichtige Streifen an jedem Wolkenrand.
+       Jetzt darf so ein Strahl die Hälfte mehr rechnen, und wird es trotzdem knapp, werden seine Schritte größer (wa = ln der Entfernung am Ende) */
+    float sm = uMa.x * 1.5, wa = log(uMa.y + a1 * uMa.z);
+    for (int i = 0; i < 360; i++) {
+      if (float(i) >= sm || t > a1 || Tr < 0.012) break;
+      ds = uMa.y + t * uMa.z; ds *= max(1.0, (wa - log(ds)) / (2.6 * uMa.z) / max((sm - float(i)) * 0.8, 1.0)); vec3 p = uCam + v * t; vec4 w = wetter(p.xz); float px = t * uPix, lod = log2(max(px, 2.0) * uFo.z * 128.0), fein = 1.0 - smoothstep(18000.0, 45000.0, t);
       if (!in_) {   /* Suche: große Schritte mit der groben Form. Treffer: Eintrittspunkt durch Halbieren genau suchen, dann mit kleinen Schritten hinein */
         if (w.r > 0.01 && dichte(p, w, max(lod, 0.0), 0.0) > 0.0) {
+          if (fein > 0.01 && dichte(p, w, lod, fein) <= 0.0) { tv = t; t += ds * 0.6; continue; }   /* nur im Saum, den die Details wegfressen: weitergehen statt mit kleinen Schritten hinein */
           float lo = tv, hi = t; for (int b = 0; b < 5; b++) { float mi = 0.5 * (lo + hi); vec3 q = uCam + v * mi; if (dichte(q, wetter(q.xz), lod, fein) > 0.0) hi = mi; else lo = mi; }
           st = max(uMa.y * 0.3, px * 1.4); t = min(hi, a1) + st * jit * 0.6; in_ = true; leer = 0;
         } else { tv = t; t += ds * 2.6; }
@@ -218,7 +222,7 @@ void main() {
       if (d > 0.002) {
         leer = 0; vec3 L = beleuchten(p, w, d, ph, ph2, lod); float ab = 1.0 - exp(-t / uMb.x); L = mix(L, uHor, ab * ab);
         float T = exp(-d * uExt * st), g = Tr * (1.0 - T); col += g * L; tS += g * t; tW += g; Tr *= T; t += st; st = min(st * 1.4, ds * 1.5);
-      } else { leer++; tv = t; t += max(st, ds * 0.35); if (leer > 3) in_ = false; }
+      } else { leer++; tv = t; t += max(st, ds * 0.35 * float(leer)); if (leer > 2) in_ = false; }
     }
   }
   float vor = tW > 0.0 ? tS / tW : 1e6, vW = vor, TW = Tr; vec3 cW = col;   /* v0.73.1: Abstand, Durchlässigkeit und Farbe der Wolken allein, für den Regen dahinter */
@@ -353,5 +357,7 @@ export class Wolken3D {
   /* nach den Probebildern im Ladebild (v0.72) */
   neu() { if (this.halb && this.F1) { this.F1.dispose(); this.F2.dispose(); this.F1 = this.F2 = null; this.U.tForm.value = null; this.halb = false; } this.vergessen(); this.nS = 0; }
   vergessen() { this.n = 0; this.neuS = true; }
+  /* v0.75: alle Bilder neu anlegen (stylepost.js: frisch). Die Schattenkarte bleibt, bis sie ersetzt ist, sonst wäre die Welt ein Bild lang ohne Sonne */
+  frisch() { Object.keys(this.T).forEach((k) => { if (k !== "sch") { this.T[k].dispose(); delete this.T[k]; } }); this.cA = this.cS = null; this.nS = 0; this.vergessen(); }
   dispose() { Object.keys(this.T).forEach((k) => this.T[k].dispose()); Object.keys(this.M).forEach((k) => this.M[k].dispose()); if (this.F1) { this.F1.dispose(); this.F2.dispose(); } this.quad.geometry.dispose(); this.U.tForm.value = null; this.T = {}; this.M = {}; }
 }

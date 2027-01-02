@@ -551,6 +551,8 @@ const raw = (hex, v) => { const n = parseInt(String(hex || "#000000").replace("#
 const linC = new THREE.Color();
 const linV = (hex, v) => { linC.set(hex || "#000000"); return (v || new THREE.Vector3()).set(linC.r, linC.g, linC.b); };
 const BWF = { neutral: [0.2126, 0.7152, 0.0722], rot: [0.75, 0.25, 0.0], orange: [0.55, 0.4, 0.05], gelb: [0.45, 0.5, 0.05], gruen: [0.2, 0.7, 0.1], blau: [0.1, 0.25, 0.65] };
+/* v0.75: Lebt das Bild? 4 × 4 Punkte mit je 4 Proben: r = hellste Stelle vor dem Look, g = hellste Stelle der gezeichneten Welt, b = Anteil kaputter Werte (NaN) */
+const LEBT = `uniform sampler2D tRoh; void main() { vec3 o = vec3(0.0); for (int i = 0; i < 4; i++) { vec2 u = vUv + (vec2(i == 1 || i == 3 ? 1.0 : -1.0, i > 1 ? 1.0 : -1.0)) * 0.06; vec3 a = texture2D(tIn, u).rgb, b = texture2D(tRoh, u).rgb; float x = a.r + a.g + a.b, y = b.r + b.g + b.b; if (!(x < 1e6)) { o.b += 0.25; x = 0.0; } if (!(y < 1e6)) { o.b += 0.25; y = 0.0; } o.r = max(o.r, x); o.g = max(o.g, y); } gl_FragColor = vec4(o, 1.0); }`;
 const rt = (w, h, o) => new THREE.WebGLRenderTarget(Math.max(1, w), Math.max(1, h), Object.assign({ type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }, o || {}));
 
 export class StylePost {
@@ -575,12 +577,13 @@ export class StylePost {
     return this.mat("art_" + id, A[0] + ARTMAIN, own);
   }
   resize(w, h) {
-    if (this.size[0] === w && this.size[1] === h && this.msaa === GQ.msaa) return; this.size = [w, h]; this.msaa = GQ.msaa;
+    if (this.size[0] === w && this.size[1] === h && this.msaa === this.ms()) return; this.size = [w, h]; this.msaa = this.ms();
     [this.sRT, this.A, this.B].forEach((x) => { if (x) { x.dispose(); if (x.depthTexture) x.depthTexture.dispose(); } });
     Object.keys(this.q || {}).forEach((k) => this.q[k].dispose()); this.q = {}; this.wAlt = null;
-    this.sRT = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: GQ.msaa, depthTexture: new THREE.DepthTexture(w, h, THREE.FloatType) });
+    this.sRT = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: this.msaa, depthTexture: new THREE.DepthTexture(w, h, THREE.FloatType) });
     this.A = rt(w, h); this.B = rt(w, h); if (this.C) { this.C.dispose(); this.C = null; }
   }
+  ms() { return this.msNot == null ? GQ.msaa : Math.min(GQ.msaa, this.msNot); }   /* msNot: kleinere Kantenglättung als Notlösung (style.js: heilen) */
   /* Wolken und Wolkenschatten in halber Auflösung zeichnen und glätten → WU.tCl, WU.tClS */
   wolken(r, mit) {
     const W = this.WU, w = Math.ceil(this.size[0] / 2), h = Math.ceil(this.size[1] / 2), z = (k) => { if (!this.q[k]) this.q[k] = rt(w, h, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, type: k[2] === "s" ? THREE.FloatType : THREE.HalfFloatType }); return this.q[k]; };
@@ -599,6 +602,20 @@ export class StylePost {
     if (!W.ok) { const p = r.properties.get(m).currentProgram; if (p) { p.getUniforms(); W.ok = true; const d = p.diagnostics; if (d && d.runnable === false) warum = "nicht übersetzbar: " + ((d.fragmentShader && d.fragmentShader.log) || d.programLog || ""); } }
     if (!warum && (W.n === 3 || W.n === 40 || W.n === 400)) { const q = [this.sRT, this.A, this.B].find((t) => t && t.texture === src); if (q && this.hell(r, q) > 0.6 && this.hell(r, dst) === 0) warum = "liefert nur Schwarz"; }
     if (!warum) return true; W.aus = true; const n = Object.keys(this.mats).find((k) => this.mats[k] === m) || "?"; this.fehler.push(n + " " + warum); console.warn("Grafik-Effekt ausgelassen: " + n + " " + warum); if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("ef-grafik", { detail: n + " (" + warum.slice(0, 60) + ")" })); return false;
+  }
+  /* v0.75: Bei manchen Grafikkarten war das Bild nach dem Laden schwarz (nur Wolken und Dunst zu sehen), bis man die Grafikstufe einmal umstellte. Dieser Wächter sieht nach, ob die Welt am Tag überhaupt
+     Farbe hat, und meldet sonst in „kaputt“, was fehlt: S = die Welt selbst, P = die Spiegelung danach, N = ungültige Werte. Das Zurücklesen läuft nebenher und kostet fast nichts. Heilen: style.js */
+  lebt(r, cur, jetzt) {
+    if (r._trocken) return; const t = performance.now(), W = this.wa || (this.wa = { t: 0, n: 0, b: new Float32Array(64), schlecht: 0 }); if (!jetzt && (W.wart || t < W.t)) return;
+    if (!W.rt) W.rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.FloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); const m = this.mat("lebt", LEBT, { tRoh: { value: null } }); m.uniforms.tIn.value = cur; m.uniforms.tRoh.value = this.sRT.texture; this.pass(r, m, W.rt);
+    const tag = this.tagK == null || this.tagK > 0.6, b = jetzt ? new Float32Array(64) : W.b, urteil = () => { let x = 0, y = 0, n = 0; for (let i = 0; i < 16; i++) { x = Math.max(x, b[i * 4]); y = Math.max(y, b[i * 4 + 1]); n += b[i * 4 + 2]; } const k = n > 6 ? "N" : !tag ? "" : y < 0.006 ? "S" : x < 0.006 ? "P" : ""; W.werte = [+x.toFixed(4), +y.toFixed(4), +n.toFixed(2)]; W.schlecht = k ? W.schlecht + 1 : 0; if (k && (jetzt || W.schlecht > 1)) this.kaputt = k; W.n++; if (!k && W.n > 60) this.heilN = 0; };
+    if (jetzt) { r.readRenderTargetPixels(W.rt, 0, 0, 4, 4, b); urteil(); return; } W.t = t + (W.n < 60 || W.schlecht ? 400 : 3000); if (!r.readRenderTargetPixelsAsync) return; W.wart = true;
+    const gl = r.getContext(), V = r.readRenderTargetPixelsAsync(W.rt, 0, 0, 4, 4, b); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); V.then(() => { W.wart = false; urteil(); }, () => { W.wart = false; });
+  }
+  /* alle Bildspeicher wegwerfen und neu anlegen (dasselbe, was beim Umstellen der Grafikstufe passiert) */
+  frisch() {
+    [this.sRT, this.A, this.B].forEach((x) => { if (x) { if (x.depthTexture) x.depthTexture.dispose(); x.dispose(); } }); this.sRT = this.A = this.B = null; if (this.C) { this.C.dispose(); this.C = null; }
+    Object.keys(this.q || {}).forEach((k) => this.q[k].dispose()); this.q = {}; this.wAlt = null; this.size = [0, 0]; this.hasPrev = false; if (this.sp) this.sp.weg(); if (this.w3) this.w3.frisch(); if (this.wa) { this.wa.schlecht = 0; this.wa.n = 0; this.wa.t = 0; } this.kaputt = "";
   }
   hell(r, t) { const b = this.pxb || (this.pxb = new Uint16Array(4)); let s = 0; [[0.5, 0.9], [0.15, 0.7], [0.85, 0.7], [0.3, 0.3], [0.7, 0.15]].forEach((p) => { b.fill(0); r.readRenderTargetPixels(t, Math.floor(p[0] * t.width), Math.floor(p[1] * t.height), 1, 1, b); for (let i = 0; i < 3; i++) s += THREE.DataUtils.fromHalfFloat(b[i]); }); return isFinite(s) ? s : 1; }
   down(r, src, sw, sh, dst, th) { const m = this.mat("down", DOWN, { tSrc: { value: null }, uTx: { value: new THREE.Vector2() }, uTh: { value: -1 } }); m.uniforms.tSrc.value = src; m.uniforms.uTx.value.set(1 / sw, 1 / sh); m.uniforms.uTh.value = th; this.pass(r, m, dst); }
@@ -679,6 +696,7 @@ export class StylePost {
       U.uAer.value = P.aerial / 100; U.uAerD.value = P.aerialDist; linV(P.aerialCol, U.uAerCol.value); U.uAerCol.value.multiplyScalar(nl);
       U.uTm.value = { keine: 0, aces: 1, filmic: 2, agx: 3, reinhard: 4 }[S.grade.tm] || 0;
       if (sp) cur = this.spiegeln(r, camera, sp, cur, U);
+      this.lebt(r, cur, this.pruefJetzt);
       cur = this.step(r, m, cur);
       if (this.VU.uVol.value > 0.5 && this.VU.uVolF.value.w > 0.005 && GQ.look) { if (!this.C) this.C = rt(w, h); const k = cur === this.A.texture ? "A" : "B", T = this[k]; this[k] = this.C; this.C = T; }   /* dieses Bild aufheben: in C bleibt es für WMIX stehen, A oder B bekommt dafür den dritten Speicher */
       else if (this.C) { this.C.dispose(); this.C = null; }
@@ -764,6 +782,6 @@ export class StylePost {
   }
   dispose() {
     [this.sRT, this.A, this.B].forEach((x) => { if (x) { x.dispose(); if (x.depthTexture) x.depthTexture.dispose(); } });
-    if (this.C) this.C.dispose(); if (this.sp) this.sp.dispose(); if (this.w3) this.w3.dispose(); Object.keys(this.q || {}).forEach((k) => this.q[k].dispose()); Object.keys(this.mats).forEach((k) => this.mats[k].dispose());
+    if (this.C) this.C.dispose(); if (this.sp) this.sp.dispose(); if (this.w3) this.w3.dispose(); if (this.wa && this.wa.rt) this.wa.rt.dispose(); Object.keys(this.q || {}).forEach((k) => this.q[k].dispose()); Object.keys(this.mats).forEach((k) => this.mats[k].dispose());
   }
 }

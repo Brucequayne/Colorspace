@@ -74,13 +74,13 @@ class Ladebild {
       let L = []; try { for (let k = 0; k < 4; k++) { c.quaternion.copy(q).premultiply(D.setFromAxisAngle(Y, k * Math.PI / 2)); c.updateMatrixWorld(); L = L.concat(w.probe(() => E.render())); } } finally { c.quaternion.copy(q); c.updateMatrixWorld(); }
       E.behalten(); if (!L.length && i) break; await this.warte(L, t0 + max, bis, bis); await malen();
     }
-    E.probeEnde();
+    E.probeEnde(); if (E.style && E.style.aktiv()) E.style.frisch();   /* v0.75: Was in den Probebildern halb gezeichnet wurde, entsteht ganz neu */
   }
   async warte(L, ende, ab, bis) { const g = Math.max(1, L.length); for (;;) { L = L.filter((p) => !p.isReady()); this.zeig(ab + (bis - ab) * (1 - L.length / g), L.length ? fmt(t("laShN"), { n: L.length }) : t("laShad")); if (!L.length || this.weg || performance.now() > ende) return; await new Promise((f) => setTimeout(f, 30)); } }
   /* kurzer Weg (v0.54): gleicher Ort, anderes Flugzeug. Die Welt steht schon, es fehlen nur die Shader und das erste Bild */
   async nah() {
     const A = this.app, E = A.engine; this.phase = "grafik"; this.zeig(0.35, t("laShad")); await malen(); try { await this.shader(30000, 0.35, 0.85); } catch (e) { console.warn("Shader vorbereiten", e); }
-    if (this.weg) return; E.render(); this.zeig(0.95); await malen(); for (let i = 0; i < 4 && !this.weg; i++) { if (A.mode && A.mode.update) A.mode.update(0.016); E.render(); await malen(); } this.zeig(1);
+    if (this.weg) return; E.render(); this.zeig(0.95); await malen(); for (let i = 0; i < 4 && !this.weg; i++) { if (A.mode && A.mode.update) A.mode.update(0.016); E.render(); await malen(); } if (!this.weg && E.style && E.style.aktiv()) E.style.sichern(); this.zeig(1);
   }
   async grafik() {
     const E = this.app.engine, r = E.renderer, c = E.camera, S = E.style, P = S && S.post, q = c.quaternion.clone(); await malen();
@@ -90,7 +90,7 @@ class Ladebild {
     for (let i = 3; i >= 0; i--) { if (this.weg) return; c.quaternion.copy(q).premultiply(D.setFromAxisAngle(Y, i * Math.PI / 2)); c.updateMatrixWorld(); E.render(); this.zeig(0.92 + (3 - i) * 0.025); await malen(); }
     /* Einlaufen: noch verdeckt ein paar Bilder normal rechnen. Kamera und Anzeigen setzen sich, frisch gebaute Kacheln werden gebündelt */
     const A = this.app; for (let i = 0; i < 30 && !this.weg; i++) { A.world.update(0.016); if (A.mode && A.mode.update) A.mode.update(0.016); if (i % 6 === 5) await new Promise((f) => setTimeout(f, 30)); }
-    if (!this.weg) E.render(); this.zeig(1);
+    if (!this.weg) { if (E.style && E.style.aktiv()) E.style.sichern(); else E.render(); } this.zeig(1);
   }
   zu() { this.weg = true; if (this.app.engine.wache) this.app.engine.wache.an = true; this.phase = "aus"; this.root.classList.add("ef-laweg"); setTimeout(() => this.root.remove(), 480); }
 }

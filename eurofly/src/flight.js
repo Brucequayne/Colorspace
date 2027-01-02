@@ -407,7 +407,8 @@ export class Flight {
     return Math.hypot(Math.max(Math.abs(v.x) - M[0], 0), Math.max(v.y - M[1], -M[2] - v.y, 0), Math.max(Math.abs(v.z) - M[3], 0));
   }
   nahbereich(c) {
-    let n = 0.8; if (this.camMode === 0 && !this.rp && !this.crashed) { const p = c.position, w = Math.min(this.flugAbstand(p) * 0.5, (p.y - this.world.terrain.heightAt(p.x, p.z) - 30) * 0.25); while (n < 6 && w > n * (n * 2 > c.near ? 2.3 : 2)) n *= 2; }
+    let n = 0.8; if ((this.rp ? this.rp.cam !== "cockpit" : this.camMode === 0 || (this.camMode === 2 && !(this.fuss && this.fuss.an))) && !this.crashed) {   /* v0.75: auch freie Kamera und Replay, dort flackerten ferne Flächen am stärksten */
+       const p = c.position, w = Math.min(this.flugAbstand(p) * 0.5, (p.y - this.world.terrain.heightAt(p.x, p.z) - 30) * 0.25); while (n < 6 && w > n * (n * 2 > c.near ? 2.3 : 2)) n *= 2; }
     if (Math.abs(c.near - n) > 1e-3) { c.near = n; c.updateProjectionMatrix(); }
   }
   /* X: außen → im Flugzeug → freie Kamera (v0.64) */

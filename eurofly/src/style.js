@@ -299,8 +299,18 @@ export class StyleSystem {
     } else this.post.vol3 = null;
     this.post.spE = SPQ.an && this.spWelt && !this.wkAus ? { Q: SPQ, wasser: this.spWelt.wasser, welt: this.spWelt } : null;   /* Spiegelung im Wasser (v0.71), nicht in den Bau-Editoren */
     this.post.sunDir = e.sunDir; this.post.tagK = e.tagK == null ? 1 : e.tagK;
+    if (this.post.kaputt) this.heilen();
     try { this.post.render(e.renderer, e.scene, e.camera, this.S, this.ctx, (performance.now() - this.t0) / 1000); }
     finally { back(); }
   }
+  /* v0.75: Bild schwarz? Stufe 1: alle Bildspeicher, Materialien und die Schattenkarte neu aufbauen (das machte vorher nur „Niedrig → Hoch“ von Hand). Stufe 2: dazu ohne Kantenglättung. Stufe 3: dazu ohne Spiegelung.
+     Danach ist Schluss. Der Code in der Meldung (z. B. S1) sagt, was fehlte und was geholfen hat */
+  heilen() {
+    const p = this.post, k = p.kaputt, n = (p.heilN = (p.heilN || 0) + 1); p.kaputt = ""; if (n > 3) return; if (n >= 2) p.msNot = 0; if (n >= 3 && p.mats.spiegeln) p.mats.spiegeln.userData.aus = true;
+    this.frisch(); console.warn("Bild neu aufgebaut: " + k + n, p.wa && p.wa.werte); if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("ef-heil", { detail: k + n }));
+  }
+  frisch() { const e = this.engine, s = e.sun; if (this.post) this.post.frisch(); e.scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { m.needsUpdate = true; }); }); if (s.shadow.map) { s.shadow.map.dispose(); s.shadow.map = null; } e.renderer.shadowMap.needsUpdate = true; if (e.fern) e.fern.dirty(); }
+  /* beim Laden, noch hinter dem Ladebild: ein Bild zeichnen und gleich nachsehen, notfalls heilen */
+  sichern() { const e = this.engine; for (let i = 0; i < 4; i++) { if (!this.post) { e.render(); if (!this.post) return true; } this.post.pruefJetzt = true; try { e.render(); } finally { this.post.pruefJetzt = false; } if (!this.post.kaputt) return true; this.heilen(); } return false; }
   dispose() { if (this.post) this.post.dispose(); }
 }

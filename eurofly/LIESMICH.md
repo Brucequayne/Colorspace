@@ -849,3 +849,15 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 **Sitze** (`innenraum.js`: `suche`, `blickZu`, `prOrt`): Es zählt der freie Sitz im Blick (bis 2,5 m), die Taste steht über dem Sitz.
 
 **Kabinenlicht** (`innenlicht.js`: `laLicht`, `innenbild.js`: `MODI`, `lampen`): Deckenleuchten und Lichtleisten als lange Leuchten mit Abfall, unter den Sitzen dunkler, Leuchtstreifen im Gang mit Schein auf dem Boden. Lichtarten 0 aus, 1 hell, 2 rot, 3 warm, 4 Abend, 5 Nacht und Dimmer in `efLichtI = [Cockpit, Kabine, Helligkeit]`. Schalter: `innenbau.js` `T.schalter`, Fenster `liMenu`.
+
+## v0.75 · Dunkles Bild, Küsten, Wolken hinter Wolken
+
+**Dunkles Bild** (`stylepost.js`: `lebt`, `frisch`; `style.js`: `frisch`, `heilen`, `sichern`; `ladebild.js`)
+- Erscheinung: Nach dem Laden ist die gezeichnete Welt schwarz, nur Dunst und Wolken sind zu sehen. „Niedrig → Hoch“ half, weil dabei alle Bildspeicher neu entstehen. Die eigentliche Ursache auf der Grafikkarte ist nicht nachgewiesen (in Software nicht nachstellbar).
+- Vorbeugen: Nach den Probebildern im Ladebild wird alles neu angelegt (`style.frisch()`), danach sieht `style.sichern()` noch hinter dem Ladebild nach.
+- Wächter im Spiel: alle 0,4 s, später alle 3 s, 16 Punkte, Zurücklesen nebenher. Codes: S = Welt schwarz, P = nach der Spiegelung schwarz, N = ungültige Werte; Ziffer = Stufe (1 neu aufbauen, 2 ohne Kantenglättung, 3 ohne Spiegelung). Ereignis `ef-heil` → Meldung im Bild.
+- `main.js`: Zeitschritt mindestens 1 ms. `app.last` lag nach dem Ladebild hinter der Zeit des nächsten Bildes, ein Bild lief rückwärts.
+
+**Küsten** (`wasser.js`): Die Tiefe des Wassers kommt direkt aus dem Abstand zur Kamera (`vRel`, `uNF`). Über die Gesamt-Matrix mit Kartenwerten bis 100.000 m rauschte sie in 6 km um bis zu ±28 m, jetzt ±1,3 m. Dazu rückt `nahbereich()` auch im Replay und in der freien Kamera die vordere Bildgrenze vor.
+
+**Wolken** (`wolken.js`, MARSCH): Die Schritte eines Sichtstrahls reichen immer bis ans Ende. Strahlen am Rand einer nahen Wolke dürfen 50 % mehr rechnen, danach wachsen die Schritte. Den Saum, den die Details wegfressen, überspringt die Suche.
