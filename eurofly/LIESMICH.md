@@ -861,3 +861,12 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 **Küsten** (`wasser.js`): Die Tiefe des Wassers kommt direkt aus dem Abstand zur Kamera (`vRel`, `uNF`). Über die Gesamt-Matrix mit Kartenwerten bis 100.000 m rauschte sie in 6 km um bis zu ±28 m, jetzt ±1,3 m. Dazu rückt `nahbereich()` auch im Replay und in der freien Kamera die vordere Bildgrenze vor.
 
 **Wolken** (`wolken.js`, MARSCH): Die Schritte eines Sichtstrahls reichen immer bis ans Ende. Strahlen am Rand einer nahen Wolke dürfen 50 % mehr rechnen, danach wachsen die Schritte. Den Saum, den die Details wegfressen, überspringt die Suche.
+
+## v0.76 · Neue Standardwerte für Look, Wolken und Grafikstufen
+
+Noahs drei Exporte vom 02.01.2027 sind jetzt der Standard, Wert für Wert übernommen:
+- Look: `stilstd.js` (`STD_STYLE`, `STD_STYLE_VER` 0.76)
+- Wolken: `wolken.js` (Spalte Standard in `FELDER`, `WK_VER` 0.76). Zugtempo 0: Die Wolken stehen, nur Form und Details bewegen sich.
+- Grafikstufen: `grafikwerte.js` (Spalten Niedrig, Mittel, Hoch in `GF_FELDER`, `GF_VER` 0.76)
+
+Durch die neuen Versionsnummern gelten sie bei jedem einmal neu, eigene gespeicherte Werte werden dabei ersetzt.
