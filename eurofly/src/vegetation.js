@@ -63,6 +63,7 @@ function orient(q, t, rot) {
   if (m >= 3) { const s1 = Math.sqrt(1 - a), s2 = Math.sqrt(a); return q.set(s1 * Math.sin(TAU * b), s1 * Math.cos(TAU * b), s2 * Math.sin(TAU * c), s2 * Math.cos(TAU * c)); }   // gleichverteilte Zufallsdrehung
   AX.set(Math.cos(a * TAU), 0, Math.sin(a * TAU)); QT.setFromAxisAngle(AX, b * m); return q.premultiply(QT);
 }
+const smooth = (t) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
 const BIG = 1.2;   // ab diesem Mindestabstand zählt ein Typ als groß
 export const DEFAULT_GROUPS = [
   { id: "g1", n: "Nadelwald", items: [{ t: "pine", p: 55 }, { t: "fir", p: 30 }, { t: "bush", p: 10 }, { t: "rock", p: 5 }], dens: 3, smin: 0.85, smax: 1.25, slopeMin: 0, slope: 38, road: 3 },
@@ -266,6 +267,34 @@ export class Vegetation {
   erase(x, z, r, only) { const r2 = r * r; this.proc && this.proc.noPaint(x, z, r); this.felder(x - r, z - r, x + r, z + r, (F) => { this.siebe(F, (a, b) => (a - x) * (a - x) + (b - z) * (b - z) <= r2, only); }); }
   // Pflanzen im Kreis entfernen, für die fn(x, z) zutrifft (Gebäude-Pinsel, seit v0.15)
   eraseWhere(x, z, r, fn) { const r2 = r * r; this.felder(x - r, z - r, x + r, z + r, (F) => { this.siebe(F, (a, b) => (a - x) * (a - x) + (b - z) * (b - z) <= r2 && fn(a, b)); }); }
+  /* Ausdünnen (v0.79): nimmt im Kreis den Anteil k (0…1) der Pflanzen weg, in der Mitte voll, zum Rand hin weich auslaufend. Zuerst gehen Pflanzen, die dicht neben einer anderen gleicher Größe stehen, darum
+     entstehen keine Löcher. min = Restdichte, unter die es nirgends geht. cb(typ, anzahl) für die Anzeige.
+     Gemalte Pflanzen werden wirklich gelöscht (die Map wird kleiner), für gewachsene merkt sich procveg.js die Restdichte je 16-m-Feld. Diese Karte läuft auch unter gemalten Pflanzen mit und kennt so die Grenze min */
+  duenne(x, z, r, k, min, fern, cb) {
+    const P = this.proc, w = (a, b) => { const d = Math.hypot(a - x, b - z) / r; return d >= 1 ? 0 : 1 - smooth((d - 0.35) / 0.65); }, re = Math.max(r, 14);
+    this.felder(x - r, z - r, x + r, z + r, (F) => this.duenneFeld(F, (a, b) => { const g = w(a, b); return g > 0 && P.rest(a, b) > min + 0.004 ? g * k : 0; }, cb));
+    P.senke(x, z, re, (a, b) => { const d = Math.hypot(a - x, b - z) / re; return d >= 1 ? 0 : k * (1 - smooth((d - 0.35) / 0.65)); }, min); P.lichte(x, z, re + 16, fern, cb);
+  }
+  duenneFeld(F0, w, cb) {
+    const weg = new Map(), x0 = F0.fx * FELD, z0 = F0.fz * FELD;
+    [true, false].forEach((gross) => {
+      const n = gross ? F0.n0 : F0.n1; if (!n) return; const X = [], Z = [], W = [], T = [], I = []; let sum = 0, mx = 0;
+      Object.keys(F0.by).forEach((t) => { if ((TYPES[t].sp >= BIG) !== gross) return; const L = F0.by[t], a = L.a; for (let i = 0; i < L.n; i += 4) { const g = w(a[i], a[i + 1]); X.push(a[i]); Z.push(a[i + 1]); W.push(g); T.push(t); I.push(i); sum += g; if (g > mx) mx = g; } });
+      let q = Math.floor(sum + Math.random()); if (n > 3) q = Math.min(q, n - 4);   /* ab 4 Pflanzen gehört das Feld der Hand: Fiele es darunter, wüchsen plötzlich gewachsene Pflanzen hinein (procveg.js) */
+      if (q <= 0) return; const N = X.length, C = Math.max(1, Math.sqrt(FELD * FELD / N) * 1.2), G = Math.ceil(FELD / C), kopf = new Int32Array(G * G).fill(-1), next = new Int32Array(N), tot = new Uint8Array(N), zx = (v) => Math.min(G - 1, Math.max(0, Math.floor(v / C)));
+      for (let i = 0; i < N; i++) { const c = zx(X[i] - x0) * G + zx(Z[i] - z0); next[i] = kopf[c]; kopf[c] = i; }
+      const eng = (i) => { const a = zx(X[i] - x0), b = zx(Z[i] - z0); let d = 4 * C * C; for (let u = Math.max(0, a - 1); u <= Math.min(G - 1, a + 1); u++) for (let v = Math.max(0, b - 1); v <= Math.min(G - 1, b + 1); v++) for (let j = kopf[u * G + v]; j >= 0; j = next[j]) { if (j === i || tot[j]) continue; const e = (X[j] - X[i]) ** 2 + (Z[j] - Z[i]) ** 2; if (e < d) d = e; } return d; };
+      /* viermal so viele Kandidaten wie nötig auslosen (Mitte öfter als Rand), die engsten davon gehen */
+      const K = [], da = new Uint8Array(N); for (let v = 0; v < q * 16 && K.length < q * 4; v++) { const i = Math.floor(Math.random() * N); if (da[i] || Math.random() * mx >= W[i]) continue; da[i] = 1; K.push([eng(i), i]); } K.sort((a, b) => a[0] - b[0]);
+      let rest = q; const nimm = (i) => { tot[i] = 1; rest--; let s = weg.get(T[i]); if (!s) weg.set(T[i], (s = new Set())); s.add(I[i]); };
+      const spaet = []; for (const c of K) { if (!rest) break; if (eng(c[1]) > c[0] * 1.7 + 1e-6) spaet.push(c[1]); else nimm(c[1]); } for (const i of spaet) { if (!rest) break; nimm(i); }   /* Nachbar eben erst verschwunden: nur, wenn sonst zu wenige zusammenkommen */
+    });
+    if (!weg.size) return; const F = this.feldW(F0.fx, F0.fz);
+    weg.forEach((S, t) => { const L = this.listeW(F, t), b = L.a; let o = 0; for (let i = 0; i < L.n; i += 4) { if (S.has(i)) continue; if (o !== i) { b[o] = b[i]; b[o + 1] = b[i + 1]; b[o + 2] = b[i + 2]; b[o + 3] = b[i + 3]; } o += 4; } L.n = o; if (!o) delete F.by[t]; if (TYPES[t].sp >= BIG) F.n0 -= S.size; else F.n1 -= S.size; this.anz -= S.size; this.mark(F, t); if (cb) cb(t, S.size); });
+    F.grid = null; this.ver = ++this.vm;
+  }
+  /* Dreiecke eines Modells (volle Stufe), für die Anzeige beim Ausdünnen */
+  dreiecke(t) { const g = this.geoOf(t); return (g.index ? g.index.count : g.attributes.position.count) / 3; }
   // Pflanzen, die jetzt auf der Straße stehen, entfernen. box (v0.30.2, optional): nur in diesem Rechteck prüfen
   clearRoad(box, nah) {
     const w = this.world, weg = (x, z, rot) => !(box && (x < box[0] || x > box[2] || z < box[1] || z > box[3])) && (dec(rot).free ? !!nah && w.feldDist(x, z) < -0.3 : w.roadDist(x, z) < 1.5 || !!(w.onPlot && w.onPlot(x, z, 1)));

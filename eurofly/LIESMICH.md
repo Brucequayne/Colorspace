@@ -900,3 +900,11 @@ Durch die neuen Versionsnummern gelten sie bei jedem einmal neu, eigene gespeich
 - LOD in `Bauten.lodStadt`: volles Modell bis „Häuser: volles Modell bis“ (Boston) oder „Büros und Hochhäuser: volles Modell bis“ (die anderen), danach Fern-Modell 1 bis zum Vierfachen, dann Fern-Modell 2. In dichten Städten schrumpft der Umkreis (`stF`), Grenze: „Häuser: höchstens so viele volle Modelle“ × 5.000 Dreiecke.
 - Nachtfenster: Kennung und Standort werden jetzt ohne Verlauf (`flat`) an den Shader gegeben, sonst flimmerten einzelne Scheiben.
 - Die Original-.glb (102 MB) liegen nicht im Repo. Neue Modelle in diesem Stil müssen erst umgerechnet werden.
+
+## v0.79 · MAINMAP 0.52, Vegetation ausdünnen, neuer Standard-Look
+
+- **Map**: MAINMAP 0.52, sieben Dateien `maps/MAINMAP_052_1…7.txt.gz` (zusammen 49 MB, `STD_FILE`/`STD_NAME` in `sceneio.js`). Zwei Uploads nötig (unter 30 MB je Upload): erst Teile 1 bis 4, dann 5 bis 7 mit dem Rest. `MAINMAP_05_*` wird nicht mehr geladen.
+- **Ausdünnen** (Vegetation, `vmode: "thin"`): `Editor.duennen()` ruft fünfmal je Sekunde `Vegetation.duenne()`. Gemalte Pflanzen werden gelöscht, zuerst die mit dem engsten Nachbarn (`duenneFeld`). In Feldern mit mehr als 3 Pflanzen bleiben mindestens 4 stehen, sonst würden dort gewachsene Pflanzen nachrücken.
+- **Gewachsene Pflanzen** (`procveg.js`): Karte der Restdichte `dn` (16-m-Felder in Blöcken zu 1024 m, in der Map unter `veg.proc.dn` als base64). `bleibt()` vergleicht sie mit dem festen Rang des Platzes (`rang()`, R2-Folge). `lichte()` nimmt Pflanzen aus schon gezeichneten Kacheln heraus, ohne sie neu zu erzeugen.
+- Die Bodendecke (`bodendecke.js`) wird nicht ausgedünnt, sie hält den Boden in der Ferne geschlossen.
+- **`stilstd.js`**: neuer Standard-Look, `STD_STYLE_VER` 0.79 (Umrisse 24 → 6, Comic 4 → 10 in der nahen Ebene).

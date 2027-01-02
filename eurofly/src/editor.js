@@ -81,7 +81,9 @@ addTexts({
   walkAll: L2("Gehweg-Einstellung auf alle Punkte übertragen", "Apply sidewalk settings to all points"), snap: L2("Auf Gelände setzen", "Snap to terrain"), del: L2("Punkt löschen", "Delete point"),
   closed: L2("Rundkurs (geschlossen)", "Circuit (closed)"), fall: L2("Böschung", "Embankment"), snapAll: L2("Alle Punkte auf Gelände", "All points to terrain"), smoothH: L2("Höhenverlauf glätten", "Smooth height profile"),
   roadDel: L2("Straße löschen", "Delete road"), roadLen: L2("Länge {l} m · {n} Punkte", "Length {l} m · {n} points"),
-  vPaint: L2("Pinseln", "Paint"), vErase: L2("Radieren", "Erase"), vOnly: L2("Radierer nur für diese Gruppe", "Eraser only for this group"), vGroups: L2("Pinsel-Gruppen", "Brush groups"),
+  vPaint: L2("Pinseln", "Paint"), vErase: L2("Radieren", "Erase"), vThin: L2("Ausdünnen", "Thin out"), vdT: L2("Tempo je Sekunde", "Speed per second"), vdM: L2("Mindestens übrig lassen", "Always leave at least"),
+  vdN: L2("Hier noch {r} % der Dichte · in diesem Strich {n} Pflanzen weg (rund {d} Dreiecke aus der Nähe)", "{r} % of the density left here · {n} plants removed in this stroke (about {d} triangles up close)"),
+  vdH: L2("Maustaste gedrückt halten: Gras, Büsche, Bäume und Felsen werden gleichmäßig weniger, am Rand des Pinsels weich auslaufend. Zuerst verschwinden Pflanzen, die dicht an einer anderen stehen. Strg+Z nimmt den letzten Strich zurück.", "Hold the mouse button: grass, bushes, trees and rocks thin out evenly, fading towards the edge of the brush. Plants standing close to another one go first. Ctrl+Z undoes the last stroke."), vOnly: L2("Radierer nur für diese Gruppe", "Eraser only for this group"), vGroups: L2("Pinsel-Gruppen", "Brush groups"),
   vNew: L2("Neue Gruppe", "New group"), vDelG: L2("Gruppe löschen", "Delete group"), vAdd: L2("+ Typ hinzufügen", "+ Add type"), vDens: L2("Dichte (je 100 m²)", "Density (per 100 m²)"),
   slMin: L2("Hangneigung von", "Slope from"), slMax: L2("Hangneigung bis", "Slope to"), vSlopeMin: L2("Min. Hangneigung", "Min. slope"),
   hSlope: L2("Mit „Hangneigung von/bis“ malst du nur Gelände in diesem Neigungsbereich, z. B. 25–90° für alle Hänge.", "With “slope from/to” you only paint terrain within that slope range, e.g. 25–90° for all slopes."),
@@ -157,7 +159,7 @@ export class Editor {
   constructor(app) {
     this.app = app; this.world = app.world; this.eng = app.engine;
     const u = store.get(KEYS.ui, {});
-    this.s = Object.assign({ tool: "terrain", tmode: "raise", er: 40, ea: 50, tr: 22, ts: 0.5, layer: 0, pr: 12, psmin: 0, psmax: 90, vg: 0, vmode: "paint", vr: 18, vonly: false, rmode: "straight", rtyp: "zwei-gw", ok: "hangar1", sk: "mittel", sauto: true, oa: 0, oauto: true, rterr: 1, rh: 0, bstil: "europa", bmode: "paint", br: 60, bgap: 4, bdens: 20, brot: 0, bsmin: 90, bsmax: 115, bonly: false, bw: {}, rhard: 60, stw: 45, hk: "starter", ha: 0, gk: "start" }, u.ed || {});
+    this.s = Object.assign({ tool: "terrain", tmode: "raise", er: 40, ea: 50, tr: 22, ts: 0.5, layer: 0, pr: 12, psmin: 0, psmax: 90, vg: 0, vmode: "paint", vr: 18, vdr: 80, vdt: 10, vdm: 30, vonly: false, rmode: "straight", rtyp: "zwei-gw", ok: "hangar1", sk: "mittel", sauto: true, oa: 0, oauto: true, rterr: 1, rh: 0, bstil: "europa", bmode: "paint", br: 60, bgap: 4, bdens: 20, brot: 0, bsmin: 90, bsmax: 115, bonly: false, bw: {}, rhard: 60, stw: 45, hk: "starter", ha: 0, gk: "start" }, u.ed || {});
     if (!OBJEKTE[this.s.ok] || !OBJEKTE[this.s.ok].kat) this.s.ok = "hangar1";   /* alte Assets stehen nicht mehr zur Wahl (v0.25.1) */
     if (!this.s.pr20) { this.s.pr = Math.min(1600, (this.s.pr || 12) * 20); this.s.pr20 = 1; }   /* Bodenpinsel 20-mal so groß (v0.17.6), gespeicherten Wert einmal mit 20 malen */
     if (!this.s.vr2) { this.s.vr = Math.min(160, (this.s.vr || 18) * 2); this.s.vr2 = 1; }   /* Vegetationspinsel doppelt so groß (v0.17.6), gespeicherten Wert einmal verdoppeln */
@@ -272,9 +274,11 @@ export class Editor {
       h += "<h4>" + t("spList") + '</h4><div class="ef-splist">' + (w.apInfo || []).map((f) => { const n = w.objs.hl.filter((o) => { const q = airportAt(w, o.e.x, o.e.z); return q && q.ap.id === f.ap.id; }).length; return "<div><span>" + esc(f.ap.name) + '</span><b class="' + (n ? "ef-gut" : "ef-dim") + '">' + (n ? "✓ " + t("spJa") : t("spNein")) + "</b></div>"; }).join("") + "</div><p>" + t("spHelp") + "</p>";
     } else if (s.tool === "veg") {
       const V = w.veg, G = V.groups, g = G[clamp(s.vg, 0, G.length - 1)];
-      h = "<h3>" + t("tVeg") + "</h3>" + seg("vmode", [["paint", t("vPaint")], ["erase", t("vErase")]], s.vmode) + sl("vr", t("radius"), 4, 160, 1, s.vr, " m") + chk("vonly", t("vOnly"), s.vonly) +
-        '<h4>' + t("vGroups") + '</h4><div class="ef-groups">' + G.map((x, i) => '<button data-seg="vg" data-v="' + i + '" aria-pressed="' + (i === s.vg) + '">' + esc(x.n) + "</button>").join("") + '<button data-e="gnew">+ ' + t("vNew") + "</button></div>";
-      if (g) {
+      h = "<h3>" + t("tVeg") + "</h3>" + seg("vmode", [["paint", t("vPaint")], ["thin", t("vThin")], ["erase", t("vErase")]], s.vmode) + (s.vmode === "thin" ?
+        sl("vdr", t("radius"), 10, 600, 5, s.vdr, " m") + sl("vdt", t("vdT"), 2, 50, 1, s.vdt, " %") + sl("vdm", t("vdM"), 0, 90, 5, s.vdm, " %") + '<p class="ef-dim" id="ef-vdn">' + this.duennText() + "</p><p>" + t("vdH") + "</p>" :
+        sl("vr", t("radius"), 4, 160, 1, s.vr, " m") + chk("vonly", t("vOnly"), s.vonly)) + (s.vmode === "thin" ? "" :
+        '<h4>' + t("vGroups") + '</h4><div class="ef-groups">' + G.map((x, i) => '<button data-seg="vg" data-v="' + i + '" aria-pressed="' + (i === s.vg) + '">' + esc(x.n) + "</button>").join("") + '<button data-e="gnew">+ ' + t("vNew") + "</button></div>");
+      if (g && s.vmode !== "thin") {
         h += '<div class="ef-box"><label class="ef-row"><span>' + t("vName") + '</span><input type="text" data-k="gname" value="' + esc(g.n) + '"></label>' +
           g.items.map((it, i) => '<div class="ef-item"><span>' + (TYPES[it.t] ? tl(TYPES[it.t].n) : it.t) + ' <em id="pv-gi' + i + '">' + it.p + ' %</em></span><input type="range" data-k="gi' + i + '" min="0" max="100" step="1" value="' + it.p + '"><button data-e="gix' + i + '" title="×">×</button></div>').join("") +
           '<select data-k="gadd"><option value="">' + t("vAdd") + "</option>" + Object.keys(TYPES).filter((k) => !g.items.some((it) => it.t === k)).map((k) => '<option value="' + k + '">' + tl(TYPES[k].n) + "</option>").join("") + "</select>" +
@@ -681,6 +685,13 @@ export class Editor {
   // ---------- Rückgängig ----------
   /* Rückgängig (v0.39): Ein Schritt merkt sich keinen Text der ganzen Map mehr, sondern nur die Teile, die sich danach ändern (Blöcke werden vor der Änderung kopiert). Kostet wenige ms, deshalb 40 Schritte */
   push() { this.undo.push(this.world.stand()); while (this.undo.length > 40) this.undo.shift(); { const M = new Set(); for (let k = this.undo.length - 1; k >= 0; k--) { this.undo[k].T.forEach((q) => M.add(q.t)); if (M.size > 30) { this.undo.splice(0, k); break; } } }   /* v0.68: höchstens rund 30 Gelände-Stände (je 5 MB) */ this.redo = []; this.world.ed = true; }
+  /* Ausdünnen (v0.79): fünfmal je Sekunde ein kleiner Schritt, Tempo in % je Sekunde */
+  duennen(hp, dt) {
+    const s = this.s, V = this.world.veg, D = this.vd || (this.vd = { t: 0, f: 0, n: 0, d: 0 }); D.t += Math.min(dt, 0.1); D.f += dt; D.x = hp.x; D.z = hp.z; if (D.t < 0.2) return;
+    const fern = D.f > 0.9; if (fern) D.f = 0; V.duenne(hp.x, hp.z, s.vdr, 1 - Math.pow(1 - s.vdt / 100, D.t), s.vdm / 100, fern, (t, n) => { D.n += n; D.d += n * V.dreiecke(t); }); D.t = 0;
+    const tx = this.duennText(), c = this.root.querySelector("#ef-vdn"); if (c) c.textContent = tx; this.status(tx);
+  }
+  duennText() { const D = this.vd, V = this.world.veg, z = (n) => Math.round(n).toLocaleString(PR.lang === "en" ? "en" : "de"); return D && D.x != null ? fmt(t("vdN"), { r: Math.round(V.proc.rest(D.x, D.z) * 100), n: z(D.n), d: z(D.d) }) : fmt(t("vCount"), { n: V.count() }); }
   doUndo() { if (!this.undo.length) return; const u = this.undo.pop(), C = this.world.stand(); this.redo.push(C); this.world.standHolen(u, C); this.after(); }
   doRedo() { if (!this.redo.length) return; const u = this.redo.pop(), C = this.world.stand(); this.undo.push(C); this.world.standHolen(u, C); this.after(); }
   after() { this.stAfter(); this.apNew = false; this.apDraw = null; this.apDrag = null; this.apSel = Math.min(this.apSel, this.world.airports.length - 1); this.gsel = null; this.hsel = null; this.hdrag = null; this.hmove = null; this.osel = null; this.odrag = null; if (!this.rd()) this.selNone(); else if (this.sel >= this.rd().pts.length) this.sel = -1; this.rebuildHandles(); this.panel(); autosave(this.world); }
@@ -1021,7 +1032,7 @@ export class Editor {
     }
     if (s.tool === "terrain" || s.tool === "paint" || s.tool === "veg" || s.tool === "bau" || s.tool === "staedte") {
       if (s.tool === "staedte" && !this.sgDown(e)) return;
-      this.push(); this.painting = true; this.pbox = null; this.bacc = 1; this.hit = this.groundHit(e.clientX, e.clientY);
+      this.push(); this.painting = true; this.pbox = null; this.bacc = 1; this.vd = null; this.hit = this.groundHit(e.clientX, e.clientY);
       if (this.hit && s.tool === "terrain") this.flatY = w.terrain.heightAt(this.hit.x, this.hit.z, true);
     }
   }
@@ -1061,6 +1072,7 @@ export class Editor {
   }
   panelPoint() { const p = this.pt(), i = this.root.querySelector('[data-k="py"]'), v = this.root.querySelector("#pv-py"); if (p && i) { i.value = p.y; v.textContent = p.y.toFixed(1) + " m"; } }
   up(e) {
+    if (this.painting && this.s.tool === "veg" && this.s.vmode === "thin" && this.vd && this.vd.x != null) this.world.veg.proc.lichte(this.pbox ? (this.pbox[0] + this.pbox[2]) / 2 : this.vd.x, this.pbox ? (this.pbox[1] + this.pbox[3]) / 2 : this.vd.z, this.pbox ? Math.max(this.pbox[2] - this.pbox[0], this.pbox[3] - this.pbox[1]) / 2 : this.s.vdr, true);   /* Fern-Kacheln nachziehen */
     if (this.stDrag) this.stUp();
     if (this.btn === 2 && this.stOn() && this.stNew && this.d0 && Math.hypot(e.clientX - this.d0[0], e.clientY - this.d0[1]) < 5) this.stClose();
     if (this.apDrag) { if (this.apDrag.moved) { this.world.zonesChanged(); autosave(this.world); this.panel(); } else this.undo.pop(); this.apDrag = null; }
@@ -1156,7 +1168,7 @@ export class Editor {
     this.world.malt = !!this.painting; { const ab = +this.s.ab || 0; this.world.sichtEd = ab ? ab + c.dist : clamp(c.dist * 5 + 2500, 4000, 45000); }   /* Arbeitsbereich (v0.39): Umkreis um die Kamera */
     this.sgZeigen();
     // Pinsel-Kreis
-    const s = this.s, rad = s.tool === "terrain" ? s.tr : s.tool === "paint" ? s.pr : s.tool === "bau" ? s.br : s.tool === "staedte" ? s.sr_ : s.vr, h = this.btn < 0 || this.btn === 0 ? this.groundHit(this.cx || 0, this.cy || 0) : null;
+    const s = this.s, rad = s.tool === "terrain" ? s.tr : s.tool === "paint" ? s.pr : s.tool === "bau" ? s.br : s.tool === "staedte" ? s.sr_ : s.tool === "veg" && s.vmode === "thin" ? s.vdr : s.vr, h = this.btn < 0 || this.btn === 0 ? this.groundHit(this.cx || 0, this.cy || 0) : null;
     if (this.ring.visible && h) {
       const a = this.ring.geometry.attributes.position;
       for (let i = 0; i <= 64; i++) { const an = i / 64 * Math.PI * 2, x = h.x + Math.cos(an) * rad, z = h.z + Math.sin(an) * rad; a.setXYZ(i, x, T.heightAt(x, z) + 0.4, z); }
@@ -1172,6 +1184,7 @@ export class Editor {
       } else if (s.tool === "paint") { const box = T.paintAt(s.layer, hp.x, hp.z, s.pr, Math.min(s.psmin, s.psmax), Math.max(s.psmin, s.psmax)); w.gelaendeRect(T.boxToWorld(box), true); if (s.layer === ASPHALT) w.veg.erase(hp.x, hp.z, s.pr); }   /* v0.67: auf Asphalt wächst nichts, auch gesetzte Pflanzen kommen weg */
       else if (s.tool === "veg") {
         const g = w.veg.groups[s.vg]; if (!g) return;
+        if (s.vmode === "thin") { this.duennen(hp, dt); return; }
         if (s.vmode === "erase" || inp.k("ShiftLeft", "ShiftRight")) w.veg.erase(hp.x, hp.z, s.vr, s.vonly ? g.items.map((it) => it.t) : null);
         else w.veg.paint(g, hp.x, hp.z, s.vr, Math.min(dt, 0.05), Math.random);
         this.status(fmt(t("vCount"), { n: w.veg.count() }));

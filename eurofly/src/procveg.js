@@ -41,9 +41,14 @@ function pick(m, r) { const M = MIX[m], v = r * M.sum; for (let i = 0; i < M.len
 const STEIL = 0.82;   /* v0.23: ab ca. 35° Hangneigung (Normalen-y unter 0,82) wächst nichts mehr – auch keine Steine und Felsbrocken. Von Hand gesetzte bleiben. */
 const kk = (cx, cz) => (cx + 4096) * 8192 + cz + 4096, KART = 67108864, n2 = (a, b) => (a + 8192) * 16384 + b + 8192, ALT = 61440, nk = (x, z) => (Math.floor(x / 32) + 1024) * 2048 + Math.floor(z / 32) + 1024;
 
+/* Ausdünnen (v0.79): fester Rang 0…1 je Gitterplatz (sp Meter). Benachbarte Plätze haben weit auseinanderliegende Ränge (R2-Folge), darum bleiben beim Ausdünnen keine Löcher.
+   Der Rang hängt nur am Ort: Eine Pflanze, die einmal weg ist, kommt bei weniger Dichte nicht wieder, und alle Entfernungs-Ringe rechnen gleich */
+function rang(x, z, sp) { const i = Math.floor(x / sp), j = Math.floor(z / sp), h = Math.imul(i, 0x9E3779B1) ^ Math.imul(j, 0x85EBCA77), v = i * 0.7548776662466927 + j * 0.5698402909980532 + ((h ^ (h >>> 15)) & 255) / 255 * 0.18; return v - Math.floor(v); }
+const DB = 64, DC = 16;   /* Dichte-Karte: Felder von 16 m, in Blöcken zu 64 × 64 (1024 m). 1 = volle Dichte */
+const b64 = (f) => { let s = ""; for (let i = 0; i < f.length; i++) s += String.fromCharCode(Math.round(f[i] * 255)); return btoa(s); };
 export class ProcVeg {
   constructor(veg, TYPES) {
-    this.veg = veg; this.TYPES = TYPES; this.on = false; this.d = 1; this.wd = 1; this.no = new Set(); this.noN = new Set(); this.cells = new Map(); this.group = new THREE.Group(); this.group.name = "procveg"; statisch(this.group); veg.group.add(this.group); this.buF = new Buendel(this.group, 2048); this.buX = new Buendel(this.group, 512);   /* v0.40: ferne Bäume und fernes Gras zusammengefasst */
+    this.veg = veg; this.TYPES = TYPES; this.on = false; this.d = 1; this.wd = 1; this.no = new Set(); this.noN = new Set(); this.dn = new Map(); this.cells = new Map(); this.group = new THREE.Group(); this.group.name = "procveg"; statisch(this.group); veg.group.add(this.group); this.buF = new Buendel(this.group, 2048); this.buX = new Buendel(this.group, 512);   /* v0.40: ferne Bäume und fernes Gras zusammengefasst */
     this.last = ""; this.aps = null; this.R = { b: 0, s: 0, f: 0, m: 0, x: 0 };
   }
   setOn(v) { v = !!v; if (v !== this.on) { this.on = v; this.reset(); } }
@@ -70,9 +75,38 @@ export class ProcVeg {
   }
   /* gesperrtes Feld? no = Sperren bis v0.66 (nur im alten 5 × 5-Bereich eindeutig), noN = seit dem 8 × 8-Raster (v0.67) */
   zu(x, z) { return this.noN.has(n2(Math.floor(x / 32), Math.floor(z / 32))) || (this.no.size > 0 && Math.abs(x) < ALT && Math.abs(z) < ALT && this.no.has(nk(x, z))); }
+  // ---------- Ausdünnen (v0.79) ----------
+  /* Restdichte 0…1 an einer Stelle, weich zwischen den 16-m-Feldern */
+  rest(x, z) {
+    if (!this.dn.size) return 1; const u = x / DC - 0.5, v = z / DC - 0.5, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, w = (p, q) => { const B = this.dn.get(n2(Math.floor(p / DB), Math.floor(q / DB))); return B ? B[((p % DB + DB) % DB) * DB + (q % DB + DB) % DB] : 1; };
+    return (w(i, j) * (1 - a) + w(i + 1, j) * a) * (1 - b) + (w(i, j + 1) * (1 - a) + w(i + 1, j + 1) * a) * b;
+  }
+  /* Karte im Kreis senken: g(x, z) = Anteil, der jetzt weggeht (0…1). min = weniger bleibt nie stehen */
+  senke(x, z, r, g, min) {
+    for (let i = Math.floor((x - r) / DC); i <= Math.floor((x + r) / DC); i++) for (let j = Math.floor((z - r) / DC); j <= Math.floor((z + r) / DC); j++) {
+      const k = g((i + 0.5) * DC, (j + 0.5) * DC); if (k <= 0) continue; const key = n2(Math.floor(i / DB), Math.floor(j / DB)); let B = this.dn.get(key); if (!B) this.dn.set(key, (B = new Float32Array(DB * DB).fill(1)));
+      const o = ((i % DB + DB) % DB) * DB + (j % DB + DB) % DB; if (B[o] > min) B[o] = Math.max(min, B[o] * (1 - k));
+    }
+  }
+  bleibt(x, z, kind) { const f = this.rest(x, z); return f >= 0.999 || rang(x, z, kind === 0 || kind === 2 ? SP_B : SP_S) < f; }
+  /* schon gezeichnete Kacheln im Kreis an die Karte anpassen: nicht neu erzeugen (das würde kurz ein Loch reißen), sondern nur die weggefallenen Pflanzen herausnehmen. fern = auch die zusammengefassten Fern-Kacheln. cb(typ, anzahl) */
+  lichte(x, z, r, fern, cb) {
+    this.cells.forEach((c) => {
+      if (Math.abs(c.x - x) > c.h + r || Math.abs(c.z - z) > c.h + r || (this.bu(c) && !fern)) return; let weg = 0;
+      Object.keys(c.tm).forEach((t) => {
+        const m = c.tm[t], A = m.instanceMatrix.array, n = m.count, neu = c.trees && this.TYPES[t].col ? new Map() : null; let o = 0;
+        for (let i = 0; i < n; i++) { const k = i * 16; if (!this.bleibt(A[k + 12], A[k + 14], c.kind)) continue; if (neu) neu.set(i, o); if (o !== i) A.copyWithin(o * 16, k, k + 16); o++; }
+        if (o === n) return; c.meshes.forEach((q) => { if (q.instanceMatrix === m.instanceMatrix) q.count = o; }); m.instanceMatrix.needsUpdate = true; weg += n - o; if (cb && c.kind < 2) cb(t, n - o);
+        if (neu) { const T = c.trees, L = []; for (let i = 0; i < T.length; i += 6) { if (T[i] === t) { const q = neu.get(T[i + 5]); if (q == null) continue; L.push(t, T[i + 1], T[i + 2], T[i + 3], T[i + 4], q); } else L.push(T[i], T[i + 1], T[i + 2], T[i + 3], T[i + 4], T[i + 5]); } c.trees = L.length ? L : null; }
+      });
+      if (!weg) return; c.n -= weg; const B = this.bu(c); if (B && c.an) c.meshes.forEach((m) => { B.raus(m); B.rein(m, c.x, c.z, true); });
+    });
+  }
   count() { let n = 0; this.cells.forEach((c) => { n += c.n; }); return n; }
-  toJSON() { return this.on || this.no.size || this.noN.size ? { on: this.on ? 1 : 0, d: this.d, wd: this.wd, no: Array.from(this.no), nn: this.noN.size ? Array.from(this.noN) : undefined } : undefined; }
-  fromJSON(o) { this.on = !!(o && o.on); this.d = clamp(o && o.d || 1, 0.1, 2); this.wd = clamp(o && o.wd || 1, 0.1, 3); this.no = new Set(o && o.no || []); this.noN = new Set(o && o.nn || []); this.reset(); }
+  toJSON() { const dn = {}; this.dn.forEach((B, k) => { if (B.some((v) => v < 0.998)) dn[k] = b64(B); }); const da = Object.keys(dn).length > 0;
+    return this.on || this.no.size || this.noN.size || da ? { dn: da ? dn : undefined, on: this.on ? 1 : 0, d: this.d, wd: this.wd, no: Array.from(this.no), nn: this.noN.size ? Array.from(this.noN) : undefined } : undefined; }
+  fromJSON(o) { this.on = !!(o && o.on); this.d = clamp(o && o.d || 1, 0.1, 2); this.wd = clamp(o && o.wd || 1, 0.1, 3); this.no = new Set(o && o.no || []); this.noN = new Set(o && o.nn || []); this.dn = new Map();
+    if (o && o.dn) Object.keys(o.dn).forEach((k) => { const s = atob(o.dn[k]), B = new Float32Array(DB * DB).fill(1); for (let i = 0; i < B.length && i < s.length; i++) B[i] = s.charCodeAt(i) / 255; this.dn.set(+k, B); }); this.reset(); }
   airports() {
     if (this.aps) return this.aps;
     return (this.aps = (this.veg.world.airports || []).filter((a) => a.poly && a.poly.length >= 3).map((a) => {
@@ -142,7 +176,7 @@ export class ProcVeg {
   baumOk(x, z, wy, nearRoad, bt, ob, hasPl) { const W = this.veg.world, T = W.terrain; if (!T.inside(x, z)) return null; const y = T.heightAt(x, z); return y < wy + 0.3 || T.upAt(x, z) < STEIL || (nearRoad && W.roadDist(x, z) < 5.5) || (bt && bt.belegt(x, z, 2)) || (ob.length && W.objs.belegt(x, z, 3, null, ob)) || (hasPl && W.onPlot(x, z, 2)) || this.inAirport(x, z) ? null : y; }
   gen(q, cam) {
     const V = this.veg, W = V.world, T0 = W.terrain, R = rng(((q.a * 73856093) ^ (q.b * 19349663) ^ (q.kind * 83492791)) >>> 0), CS = q.CS, x0 = q.a * CS, z0 = q.b * CS;
-    const by = {}, push = (t, x, y, z, rot, s) => { (by[t] || (by[t] = [])).push(x, y, z, rot, s); };
+    const by = {}, push = (t, x, y, z, rot, s) => { if (!this.bleibt(x, z, q.kind)) return; (by[t] || (by[t] = [])).push(x, y, z, rot, s); };
     const wy = T0.waterU.value, d = this.d * (q.kind === 0 || q.kind === 2 ? V.q || 1 : V.qg), wd = this.wd, bigCls = q.kind === 0 ? 0 : 1;
     /* Straße in der Nähe der Kachel? Nur dann wird je Pflanze gemessen */
     const cx = x0 + CS / 2, cz = z0 + CS / 2, rd0 = W.roadDist(cx, cz), nearRoad = rd0 < CS * 0.71 + 12, hasPl = W.houses && W.houses.length > 0, bt = W.bauten, ob = W.objs ? W.objs.nahe(cx, cz, CS * 0.71 + 24) : [];
