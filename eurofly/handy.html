@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>EuroFly · Handy-Lenkrad</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0D1F28">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#0D1F28;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;font:15px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#EEF5F8}
+button,input{font:inherit;color:inherit}[hidden]{display:none!important}
+#app{--l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px);--o:env(safe-area-inset-top,0px);--u:env(safe-area-inset-bottom,0px);position:fixed;left:0;top:0;width:100vw;height:100vh;height:100dvh;padding:calc(6px + var(--o)) calc(10px + var(--r)) calc(8px + var(--u)) calc(10px + var(--l));display:flex;flex-direction:column;gap:8px;background:radial-gradient(120% 110% at 50% 42%,#1C4355 0%,#102732 58%,#0B1A22 100%)}
+/* Handy steht hochkant (Drehsperre): die Oberfläche liegt trotzdem quer, oben = rechte Handykante */
+#app.dreh{--l:env(safe-area-inset-top,0px);--r:env(safe-area-inset-bottom,0px);--o:env(safe-area-inset-right,0px);--u:env(safe-area-inset-left,0px);width:100vh;width:100dvh;height:100vw;transform-origin:0 0;transform:rotate(90deg) translateY(-100%)}
+header{display:flex;align-items:stretch;gap:7px;height:44px;flex:none}
+header button{display:flex;align-items:center;justify-content:center;gap:7px;min-width:46px;padding:0 13px;border:1px solid rgba(205,228,239,.16);border-radius:10px;background:rgba(205,228,239,.07);font-weight:650;font-size:14px;white-space:nowrap}
+header button:active{background:rgba(205,228,239,.18)}header button[aria-expanded=true]{background:#29647F;border-color:#5F9DB8}
+header svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#st{display:flex;align-items:center;gap:8px;flex:1;min-width:0;padding-left:4px;font-size:13px;color:rgba(205,228,239,.75)}#st i{flex:none;width:9px;height:9px;border-radius:50%;background:#F2B391}#st.ok i{background:#5FD884}#st.no i{background:#ED6A5E}#st span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+main{position:relative;flex:1;min-height:0;display:flex;justify-content:space-between;gap:14px}
+.seite{display:flex;gap:10px;flex:none}
+.heb{position:relative;display:flex;flex-direction:column;align-items:center;width:84px;padding:7px 0 6px;border:1px solid rgba(205,228,239,.13);border-radius:16px;background:rgba(9,22,29,.55);touch-action:none}
+.heb.thr{width:118px}.heb>b{font-size:12.5px;font-weight:650;color:rgba(205,228,239,.72)}.heb>em{font-style:normal;font-weight:800;font-size:16px;font-variant-numeric:tabular-nums;height:22px}
+.bahn{position:relative;flex:1;width:100%;margin:22px 0 20px}.bahn:before{content:"";position:absolute;left:50%;top:-4px;bottom:-4px;width:10px;margin-left:-5px;border-radius:5px;background:#071218;box-shadow:inset 0 0 0 1px rgba(205,228,239,.16)}
+.thr .bahn:after{content:"";position:absolute;left:50%;bottom:-4px;height:calc(20% + 4px);width:10px;margin-left:-5px;border-radius:0 0 5px 5px;background:rgba(237,106,94,.45)}
+.bahn i{position:absolute;right:calc(50% + 31px);transform:translateY(50%);font:700 11px/1 system-ui,sans-serif;color:rgba(205,228,239,.55)}.bahn i:after{content:"";position:absolute;left:calc(100% + 3px);top:50%;width:0;height:1px;background:rgba(205,228,239,.4)}
+.heb:not(.thr) .bahn i{right:auto;left:5px}.thr .bahn i{right:auto;left:6px}
+.griff{position:absolute;z-index:1;left:50%;width:48px;height:34px;margin:0 0 -17px -12px;border-radius:9px;background:linear-gradient(#F3F6F8,#B8C4CC);box-shadow:0 4px 12px rgba(0,0,0,.5),inset 0 -2px 0 rgba(0,0,0,.18)}.griff:after{content:"";position:absolute;left:9px;right:9px;top:50%;height:2px;margin-top:-1px;background:rgba(12,24,32,.5);box-shadow:0 -6px 0 rgba(12,24,32,.22),0 6px 0 rgba(12,24,32,.22)}
+.thr .griff{width:74px;height:46px;margin:0 0 -23px -24px;background:linear-gradient(#F08A7E,#CF4E43)}.sb .griff{background:linear-gradient(#8DBAC6,#4E808D)}.sb.arm .griff{background:linear-gradient(#9AD8A5,#5AA268)}.sb.arm>em{color:#A9E3B3}.heb.zieh .griff{filter:brightness(1.14)}
+.zu .heb{opacity:.45}
+#mitte{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px}
+#lage{width:min(100%,calc(100% - 0px),210px);flex:0 1 auto;min-height:0;aspect-ratio:1;max-height:calc(100% - 92px)}#lage svg{display:block;width:100%;height:100%}
+#werte{display:flex;gap:16px;font-variant-numeric:tabular-nums}#werte div{text-align:center;font-weight:800;font-size:18px;line-height:1.1}#werte small{display:block;font-weight:600;font-size:11px;color:rgba(205,228,239,.6)}
+#tasten{display:flex;gap:8px}#tasten button,.chips button,.gross,#feld button{border:1px solid rgba(205,228,239,.18);border-radius:10px;background:rgba(205,228,239,.08);padding:9px 14px;font-weight:650;font-size:13.5px}#tasten button:active,.chips button:active{background:rgba(205,228,239,.2)}#ap{background:#C38D74!important;border-color:#E0B29C!important;color:#1C110B}
+.auf{position:absolute;z-index:5;left:50%;top:0;transform:translateX(-50%);width:min(520px,calc(100% - 8px));padding:14px 16px 16px;border-radius:16px;background:rgba(13,31,40,.97);border:1px solid rgba(205,228,239,.22);box-shadow:0 18px 50px rgba(0,0,0,.55)}
+.auf h2{display:flex;justify-content:space-between;margin:0 0 10px;font-size:15px}.auf h2 em{font-style:normal;font-variant-numeric:tabular-nums;color:#F2B391}.auf p{margin:8px 0 0;font-size:13px;color:rgba(205,228,239,.7)}
+.reg{position:relative;height:42px;touch-action:none}.reg:before{content:"";position:absolute;left:0;right:0;top:17px;height:8px;border-radius:4px;background:rgba(205,228,239,.16)}.reg u{position:absolute;left:0;top:17px;height:8px;border-radius:4px;background:#337895}.reg b{position:absolute;top:5px;width:32px;height:32px;margin-left:-16px;border-radius:50%;background:#EEF5F8;box-shadow:0 3px 10px rgba(0,0,0,.45)}
+.chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}.chips button{flex:1 0 auto}.chips button[aria-pressed=true]{background:#29647F;border-color:#5F9DB8}
+.um{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:14px}.um input{width:22px;height:22px;accent-color:#337895}
+#start{position:absolute;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;text-align:center;background:radial-gradient(120% 110% at 50% 42%,#1C4355 0%,#102732 58%,#0B1A22 100%)}
+#start h1{margin:0;font-size:24px;letter-spacing:-.01em}#start p{margin:0;max-width:46ch;color:rgba(205,228,239,.78);font-size:14.5px}.gross{padding:15px 30px!important;font-size:17px!important;background:#C38D74!important;border-color:#E0B29C!important;color:#1C110B!important;border-radius:13px!important}
+#feld{display:flex;gap:8px}#feld input{width:150px;padding:11px 14px;border-radius:10px;border:1px solid rgba(205,228,239,.3);background:rgba(0,0,0,.25);text-align:center;letter-spacing:.2em;text-transform:uppercase;font-weight:700;font-size:16px;-webkit-user-select:text;user-select:text}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+(function () { var v = location.search.replace(/^\?/, "").replace(/[^\w.-]/g, ""), s = document.createElement("script"); s.type = "module"; s.src = "src/handyseite.js" + (v ? "?v=" + v : ""); document.body.appendChild(s); })();
+</script>
+</body>
+</html>

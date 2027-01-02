@@ -12,7 +12,7 @@ import { Editor } from "ef/editor.js";
 import { PlaneEditor } from "ef/planeeditor.js";
 import { Flight } from "ef/flight.js";
 import { SP_CSS } from "ef/spielstand.js";
-import { MAUS_CSS } from "ef/maus.js"; import { INNEN_CSS } from "ef/innenraum.js"; import { SV_CSS } from "ef/service.js"; import { PL_CSS } from "ef/pistenlinie.js"; import { GR_CSS } from "ef/gross.js"; import { LIV_CSS } from "ef/liveryui.js"; import { CK_CSS } from "ef/cockpiteditor.js";
+import { MAUS_CSS } from "ef/maus.js"; import { HANDY_CSS } from "ef/handy.js"; import { INNEN_CSS } from "ef/innenraum.js"; import { SV_CSS } from "ef/service.js"; import { PL_CSS } from "ef/pistenlinie.js"; import { GR_CSS } from "ef/gross.js"; import { LIV_CSS } from "ef/liveryui.js"; import { CK_CSS } from "ef/cockpiteditor.js";
 import { ZU_CSS } from "ef/zuschauen.js"; import { WolkenModus, WK_CSS } from "ef/wolkenui.js";   /* Wolken-Editor (v0.70) */
 import { MP, MP_CSS } from "ef/multiplayer.js";   /* Zusammen spielen (v0.52) */
 import { Gruendung } from "ef/gruenden.js";   /* Neue Karriere (v0.43) */
@@ -719,7 +719,7 @@ button.ef-slot2.ef-wot{width:auto;height:auto;min-height:72px;flex-direction:col
 .ef-lslot{position:relative;width:12px;height:150px;background:#0E0F11;border:1px solid #44474D;margin:14px 0 10px}
 .ef-lslot i{position:absolute;left:30px;transform:translateY(50%);font-size:10px;color:#8A8E96;font-weight:700;white-space:nowrap;font-style:normal}
 .ef-lhandle{position:absolute;left:-15px;width:40px;height:18px;background:#C6C5B9;border:1px solid #fff;box-shadow:0 2px 0 #000}
-.ef-lev[data-lev=thr] .ef-lhandle{background:#ED6A5E;border-color:#F6A49B}.ef-lev[data-lev=sb] .ef-lhandle{background:#62929E;border-color:#9CC3CC}
+.ef-lev[data-lev=thr] .ef-lhandle{background:#ED6A5E;border-color:#F6A49B}.ef-lev[data-lev=sb] .ef-lhandle{background:#62929E;border-color:#9CC3CC}.ef-lev.ef-arm .ef-lhandle{background:#7FC08A;border-color:#BCE6C3}.ef-lev.ef-arm em{color:#A9E3B3}
 .ef-gwheel{border-radius:50%!important;width:26px;height:26px;left:-8px;background:#E8E6DF}
 .ef-lgear{cursor:pointer}.ef-glights{display:flex;gap:4px}.ef-glights span{width:14px;height:14px;background:#2A2C30;border:1px solid #44474D}
 .ef-glights .ef-gok{background:#5FCB6E;border-color:#9BE7A5}.ef-glights .ef-gmov{background:#ED6A5E;border-color:#F6A49B}
@@ -833,7 +833,7 @@ let A = null;
 export function mount(host, lang, stamp) {
   if (A) unmount();
   PR.lang = lang === "en" ? "en" : "de"; PR.stamp = stamp || "";
-  if (!document.getElementById("ef-css")) { const s = document.createElement("style"); s.id = "ef-css"; s.textContent = thema(CSS) + LAP_CSS + PF_CSS + LADE_CSS + TASTEN_CSS + SV_CSS + PL_CSS + GR_CSS + MP_CSS + WK_CSS + GF_CSS + ZU_CSS + SP_CSS + MAUS_CSS + INNEN_CSS + LIV_CSS + CK_CSS; document.head.appendChild(s); }
+  if (!document.getElementById("ef-css")) { const s = document.createElement("style"); s.id = "ef-css"; s.textContent = thema(CSS) + LAP_CSS + PF_CSS + LADE_CSS + TASTEN_CSS + HANDY_CSS + SV_CSS + PL_CSS + GR_CSS + MP_CSS + WK_CSS + GF_CSS + ZU_CSS + SP_CSS + MAUS_CSS + INNEN_CSS + LIV_CSS + CK_CSS; document.head.appendChild(s); }
   host.innerHTML = "";
   const root = el("div", "ef-root"); host.appendChild(root);
   const engine = new Engine(root), ui = el("div", "ef-ui"); root.appendChild(ui);

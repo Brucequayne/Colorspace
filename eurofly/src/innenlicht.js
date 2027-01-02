@@ -17,7 +17,20 @@ const DECL = `
 uniform highp sampler2D uSoT; uniform mat4 uSoM; uniform vec4 uSoP; uniform vec4 uSoK; uniform ivec2 uSoN; uniform vec3 uSoX, uSoY, uSoR, uSoF;   /* P: an | Tiefe (m) | Schattenpunkt (m) | frei · K: 1/Breite, 1/Höhe (1/m) */
 uniform vec3 uHiF, uHiB; uniform vec4 uHiW, uHiV;   /* Himmel, Streulicht · W: halbe Breite, Höhe der Fenster, z der Frontscheibe (0 = keine), Wegfall je m² · V: Unterkante und z des Instrumentenbretts, halbe Breite der Frontscheibe */
 uniform highp sampler2D uHiT; uniform mat4 uHiM; uniform vec4 uHiP;   /* zweite Karte, Blick von der Frontscheibe nach hinten. P: an | nah | fern | 1 ÷ halbe Bildbreite je Meter Tiefe */
+uniform vec3 uLaD, uLaS, uLaB; uniform vec4 uLaY, uLaG, uLaZ;   /* v0.74 Kabinenlampen · D: Decke, S: Lichtleisten über den Fenstern, B: Leuchtstreifen am Boden · Y: Boden, Decke, ±x der Deckenleuchten, ±x der Leisten (0 = keine Kabine) · G: Mitte und halbe Breite der Gänge · Z: Streifen von, bis, Cockpitwand, Höhe der Leisten */
 varying vec3 vSoV;
+/* lange Leuchte längs der Kabine: Licht nimmt mit dem Abstand ab */
+float laLin(vec2 p, vec2 n, vec2 l, float k) { vec2 L = l - p; float d = dot(L, L) + 0.015; return max(0.0, dot(n, L / sqrt(d)) * 0.72 + 0.28) / (1.0 + d * k); }
+vec3 laLicht(vec3 p, vec3 n) {
+  if (uLaY.w <= 0.0 || p.z > uLaZ.z) return vec3(0.0);
+  float y = p.y - uLaY.x, H = uLaY.y - uLaY.x, h = clamp(y / H, 0.0, 1.0), oben = h * h * h, f = 5.8 / (H * H);   /* in niedrigen Kabinen fällt das Licht auf kürzerem Weg ab, sonst wären kleine Flugzeuge überstrahlt */
+  float d = 0.5 * (laLin(p.xy, n.xy, vec2(uLaY.z, uLaY.y), 0.95 * f) + laLin(p.xy, n.xy, vec2(-uLaY.z, uLaY.y), 0.95 * f)) + 0.05 + 0.42 * oben * (0.45 + 0.55 * exp(-2.2 * abs(abs(p.x) - uLaY.z)));
+  float s = laLin(p.xy, n.xy, vec2(uLaY.w, uLaZ.w), 3.2 * f) + laLin(p.xy, n.xy, vec2(-uLaY.w, uLaZ.w), 3.2 * f) + 0.03;
+  vec2 g = abs(vec2(p.x - uLaG.x, p.x - uLaG.z)) - uLaG.yw; float reihe = smoothstep(uLaZ.x + 0.1, uLaZ.x - 0.4, p.z) * smoothstep(uLaZ.y - 0.1, uLaZ.y + 0.4, p.z);
+  float zu = mix(1.0, mix(0.3, 1.0, smoothstep(0.0, 0.62, y)), smoothstep(-0.02, 0.2, min(g.x, g.y)) * reihe);   /* unter den Sitzen ist es dunkler */
+  g = abs(g); float q = min(g.x, g.y); q = q * q + y * y; float b = (0.85 / (1.0 + q * 160.0) + 0.1 / (1.0 + q * 9.0)) * reihe;
+  return (uLaD * d + uLaS * s) * zu + uLaB * b;
+}
 vec2 soV(int i, int n, float a) { float r = sqrt((float(i) + 0.5) / float(n)), t = float(i) * 2.39996323 + a; return vec2(cos(t), sin(t)) * r; }
 float soVis(vec3 p, vec3 n) {
   float nz = dot(n, uSoR); if (nz <= 0.0) return 0.0;
@@ -51,14 +64,15 @@ vec3 soHimmel(vec3 p, vec3 n) {
 }
 `;
 const LAMBERT = `
+mat3 soI = transpose(mat3(viewMatrix)); vec3 soP = cameraPosition + soI * vSoV, soN = normalize(soI * normal);
+reflectedLight.directDiffuse += vColor.rgb * laLicht(soP, soN);
 if (uSoP.x > 0.5) {
-  mat3 soI = transpose(mat3(viewMatrix)); vec3 soP = cameraPosition + soI * vSoV, soN = normalize(soI * normal);
   float soS = max(0.0, dot(soN, uSoR)); if (soS > 0.0) soS *= soVis(soP, soN);   /* dunkle Flächen bekommen mehr ab als helle, sonst sähe man Sonnenflecken auf dem grauen Instrumentenbrett kaum */
   reflectedLight.directDiffuse += vColor.rgb * (soHimmel(soP, soN) + uSoF * soS * 1.5 / (0.38 + dot(vColor.rgb, vec3(0.3, 0.6, 0.1))));
 }
 `;
 /* helle Stellen weich begrenzen statt hart abschneiden */
-const KNIE = `if (uSoP.x > 0.5) { vec3 soC = min(outgoingLight, 0.5) + 0.5 * (1.0 - exp(-max(outgoingLight - 0.5, 0.0) * 2.0)); float soH = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)), soG = soH > 0.5 ? (0.5 + 0.5 * (1.0 - exp(-(soH - 0.5) * 2.0))) / soH : 1.0; outgoingLight = mix(soC, outgoingLight * soG, 0.65); }\n#include <opaque_fragment>`;
+const KNIE = `if (uSoP.x > 0.5 || uLaY.w > 0.0) { vec3 soC = min(outgoingLight, 0.5) + 0.5 * (1.0 - exp(-max(outgoingLight - 0.5, 0.0) * 2.0)); float soH = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)), soG = soH > 0.5 ? (0.5 + 0.5 * (1.0 - exp(-(soH - 0.5) * 2.0))) / soH : 1.0; outgoingLight = mix(soC, outgoingLight * soG, 0.65); }\n#include <opaque_fragment>`;
 /* Bildschirme und Schilder leuchten selbst; pralle Sonne bleicht sie etwas aus */
 const BASIC = `if (uSoP.x > 0.5) { mat3 soI = transpose(mat3(viewMatrix)); vec3 soP = cameraPosition + soI * vSoV, soN = normalize(soI * cross(dFdx(vSoV), dFdy(vSoV))); outgoingLight += uSoF * 0.075 * (max(0.0, dot(soN, uSoR)) * soVis(soP, soN)); }\n#include <opaque_fragment>`;
 
@@ -81,14 +95,16 @@ export class InnenLicht {
     const L = Math.max(1, A.zs - A.zA), anteil = clamp(A.fenster.length * 0.3 / (L * 0.42), A.klein ? 0.8 : 0.12, 1); this.fen = anteil;
     this.HK = { uHiF: { value: v3() }, uHiB: { value: v3() }, uHiW: { value: new THREE.Vector4(Math.max(0.5, A.wand(fy, zm)), fy, 0, 0.42) }, uHiV: { value: new THREE.Vector4(yb, zb, 0.5, 0) } };
     this.HC = { uHiF: { value: v3() }, uHiB: { value: v3() }, uHiW: { value: new THREE.Vector4(wc, A.auge.y + 0.05, A.zf + 0.15, 0.7) }, uHiV: { value: new THREE.Vector4(yb, zb, Math.max(0.2, wc * 0.6), 0) } };
-    this.netz = null;
+    /* Kabinenlampen (v0.74): Die Lichtleisten sitzen unter den Gepäckfächern über den Fenstern, die Deckenleuchten über den Gängen */
+    const la = (an) => { const yD = A.decke(zm) - 0.02, G = A.gaenge || [], g0 = G[0], g1 = G[1] || g0, r = A.streif || [zm, zm], yS = Math.max(A.yF + 1.46, yD - 0.64); return { uLaD: { value: v3() }, uLaS: { value: v3() }, uLaB: { value: v3() }, uLaY: { value: new THREE.Vector4(A.yF, yD, G.length > 1 ? Math.abs(g0.x) : A.mil ? A.wand(A.yF + 1.4, zm) * 0.42 : 0, an ? Math.max(0.3, A.wand(yS, zm) - 0.06) : 0) }, uLaG: { value: g0 ? new THREE.Vector4(g0.x, g0.w / 2 - 0.04, g1.x, g1.w / 2 - 0.04) : new THREE.Vector4(0, 50, 0, 50) }, uLaZ: { value: new THREE.Vector4(r[0], r[1], A.zc + 0.025, yS) } }; };
+    this.laK = A.mil ? 1.25 : A.klein ? 0.5 : A.gaenge && A.gaenge.length > 1 ? 1 : 0.76; Object.assign(this.HK, la(true)); Object.assign(this.HC, la(false)); this.netz = null;
   }
   /* Material erweitern; H = HK (Kabine) oder HC (Cockpit) */
   patch(m, H) {
     const U = Object.assign({}, this.U, H), basic = m.isMeshBasicMaterial; m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, U); s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vSoV;").replace("#include <project_vertex>", "#include <project_vertex>\nvSoV = mvPosition.xyz;");
       s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\n" + DECL); if (basic) s.fragmentShader = s.fragmentShader.replace("#include <opaque_fragment>", BASIC); else s.fragmentShader = s.fragmentShader.replace("#include <aomap_fragment>", LAMBERT + "#include <aomap_fragment>").replace("#include <opaque_fragment>", KNIE);
-    }; m.customProgramCacheKey = () => (basic ? "efso1b" : "efso1"); m.needsUpdate = true; return m;
+    }; m.customProgramCacheKey = () => (basic ? "efso2b" : "efso2"); m.needsUpdate = true; return m;
   }
   /* o: { stufe, dir: [x, y, z], farbe: [r, g, b] } oder null = keine Sonne, altes Grundlicht */
   setze(o) { const S = o && STUFE[o.stufe]; this.S = S || null; this.an = !!S; this.U.uSoP.value.x = S ? 1 : 0; if (!S) return; this.U.uSoR.value.set(o.dir[0], o.dir[1], o.dir[2]).normalize(); this.U.uSoF.value.set(o.farbe[0], o.farbe[1], o.farbe[2]); this.U.uSoN.value[0] = S.such; this.U.uSoN.value[1] = S.n; }

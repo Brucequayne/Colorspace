@@ -835,3 +835,17 @@ Wartung, Versicherung, Passagier-Bewertungen. Klappen, Luftbremsen und Ruder als
 
 - `stylepost.js`: `wPos` und `dist` sind wieder wortgleich mit v0.72, nur die Kantenfunktionen (`edgeDN`, `nrmAt`) benutzen die genaueren `vPos`/`dFein`. Keine von Bildpunkt zu Bildpunkt wechselnde Verzweigung um Texturzugriffe.
 - `pruefen()`: Wächter in `step()`. Nicht übersetzbare Shader und Durchgänge, die nur Schwarz liefern (5 Punkte beim 3., 40. und 400. Mal), werden ausgelassen, in `post.fehler` gesammelt und über das Ereignis `ef-grafik` gemeldet (Meldung in `main.js`).
+
+## v0.74 · Handling: Handy-Lenkrad, Luftbremsen ARM, freie Sitzwahl, Kabinenlicht
+
+**Handy-Lenkrad** (`handy.js`, `handyseite.js`, `qr.js`, `../handy.html`)
+- Pausenmenü → „Handy-Lenkrad“: QR-Code mit `handy.html?<Stand>#<CODE>[-en]`. Die Verbindung läuft über `netz.js` (direkt von Gerät zu Gerät, eigener Code, unabhängig vom Multiplayer). Der PC ist Host, das Handy Gast. Die Verbindung gehört zur Seite, nicht zum Flug; `settings.efHandy = { code, an }`. War ein Handy verbunden, wartet jeder neue Flug wieder auf denselben Code.
+- Handy → PC: `a` (Lage, 50 Hz, schneller Kanal), `thr`, `fl`, `sb` (−1 = ARM), `cam`, `zeit`, `wet`, `ap`. PC → Handy: `s` (Zustand, 10 Hz). Nur das zuletzt verbundene Handy lenkt. Ohne Nachricht gehen die Ruder nach 0,6 s in die Mitte.
+- Rollen und Nicken kommen aus der Schwerkraft (`winkel()`), sie wandern nicht. Seitenruder = Schwenken nach Kreisel, die Mitte zieht langsam mit, die ersten 7° zählen nicht. Achsen wirken wie beim Gamepad (Ausschlag = Ruder), am Boden lenkt Drehen das Bugrad. Tasten und Autopilot gehen je Achse vor.
+- Hält das Handy die Seite hochkant (Drehsperre), legt sich die Oberfläche selbst quer.
+
+**Luftbremsen ARM** (`flight.js`: `sbSetze`, `sbSchritt`, `sbScharf`): `sbA` = scharf. Öffnet ganz, sobald nach dem Flug ein Hauptfahrwerk am Boden ist. Schub über 60 % danach = wieder ein. Taste B in der Luft: ARM → halb → ganz → ein, am Boden ohne ARM. Im Multiplayer Befehl `sb` mit −1, Zustand Bit 32.
+
+**Sitze** (`innenraum.js`: `suche`, `blickZu`, `prOrt`): Es zählt der freie Sitz im Blick (bis 2,5 m), die Taste steht über dem Sitz.
+
+**Kabinenlicht** (`innenlicht.js`: `laLicht`, `innenbild.js`: `MODI`, `lampen`): Deckenleuchten und Lichtleisten als lange Leuchten mit Abfall, unter den Sitzen dunkler, Leuchtstreifen im Gang mit Schein auf dem Boden. Lichtarten 0 aus, 1 hell, 2 rot, 3 warm, 4 Abend, 5 Nacht und Dimmer in `efLichtI = [Cockpit, Kabine, Helligkeit]`. Schalter: `innenbau.js` `T.schalter`, Fenster `liMenu`.

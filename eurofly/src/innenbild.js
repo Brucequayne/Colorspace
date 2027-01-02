@@ -30,15 +30,17 @@ function paxGeos() { if (!PAXG) PAXG = Array.from({ length: VAR }, (_, i) => { c
 
 /* ---------- Bild ---------- */
 export const LICHT = { aus: 0, an: 1, rot: 2 };
+/* Lichtarten der Kabine (v0.74): d = Deckenleuchten, s = Lichtleisten über den Fenstern, k = Stärke. 1 hell, 2 rot, 3 warm, 4 Abend, 5 Nacht */
+const MODI = [{ d: [0, 0, 0], s: [0, 0, 0], k: 0 }, { d: [1, 0.96, 0.89], s: [1, 0.97, 0.92], k: 1 }, { d: [0.95, 0.08, 0.05], s: [0.85, 0.06, 0.04], k: 0.55 }, { d: [1, 0.7, 0.4], s: [1, 0.6, 0.3], k: 0.8 }, { d: [1, 0.42, 0.24], s: [0.5, 0.26, 0.95], k: 0.66 }, { d: [0.14, 0.23, 0.8], s: [0.1, 0.2, 0.95], k: 0.42 }];
 export class InnenBild {
   constructor(d, o) {
     o = o || {}; this.d = d; const A = this.A = aufteilung(d); A.nEng = anzahlTriebwerke(d.mdl); this.nurCockpit = !!o.nurCockpit; this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(60, 1, 0.03, 120); this.wdet = null;
     this.hemi = new THREE.HemisphereLight(0xffffff, 0xC9C5BE, Math.PI); this.dir = new THREE.DirectionalLight(0xffffff, Math.PI * 0.42); this.dir.position.set(0.3, 1, 0.4); this.scene.add(this.hemi, this.dir, this.dir.target); this.hemi.layers.enableAll(); this.dir.layers.enableAll();
     const L = this.L = new InnenLicht(A, this.scene); this.leute = [];   /* v0.64.1: Sonne und Schatten */
-    const satz = () => { const L = () => new THREE.MeshLambertMaterial({ vertexColors: true }), B = () => new THREE.MeshBasicMaterial({ vertexColors: true }); return { m: L(), l: B(), l2: B(), gurt: B(), w: B(), g: new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.07, depthWrite: false, side: THREE.DoubleSide }) }; };
+    const satz = () => { const L = () => new THREE.MeshLambertMaterial({ vertexColors: true }), B = () => new THREE.MeshBasicMaterial({ vertexColors: true }); return { m: L(), l: B(), l2: B(), gurt: B(), w: B(), bl: B(), g: new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.07, depthWrite: false, side: THREE.DoubleSide }) }; };
     this.K = satz(); this.C = satz(); L.patch(this.K.m, L.HK); L.patch(this.C.m, L.HC); L.patch(this.C.w, L.HC); this.K.m.side = this.C.m.side = THREE.FrontSide; this.kab = new THREE.Group(); this.scene.add(this.kab); this.weg = []; this.stand = { kab: 1, cock: 1, gurt: true };
     /* Kabine */
-    this.T = kabineBauen(A); ["m", "l", "l2", "gurt", "w"].forEach((k) => this.netz(this.T.netz, k, this.K[k], this.kab));
+    this.T = kabineBauen(A); if (A.streif) { L.HK.uLaZ.value.x = A.streif[0]; L.HK.uLaZ.value.y = A.streif[1]; } ["m", "l", "l2", "gurt", "w", "bl"].forEach((k) => this.netz(this.T.netz, k, this.K[k], this.kab));
     this.tueren = this.T.tueren.map((T) => { const n = new THREE.Group(), g = T.netz.geo("m"), H = T.D.H, k = T.sx ? -1 : 1; g.translate(-k * H[0], -H[1], -H[2]); const m = new THREE.Mesh(g, this.K.m); m.frustumCulled = false; n.add(m); this.kab.add(n); this.weg.push(g); tuerStellen(n, T.D, 0, 0, T.sx); return { node: n, D: T.D, sx: T.sx }; });
     /* Sitze */
     const S = A.sitze, M4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), eins = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3(); this.mat = (x, y, z, ry, s, rx) => M4.compose(v.set(x, y, z), q.setFromEuler(e.set(rx || 0, ry || 0, 0, "YXZ")), eins.setScalar(s || 1));
@@ -73,20 +75,25 @@ export class InnenBild {
   licht(o) {
     const S = Object.assign(this.stand, o), tag = S.tag, far = (h, lamp, f) => (lamp === 1 ? [h + f[0], h + f[1], h + f[2]] : lamp === 2 ? [h + 0.42, h + 0.035, h + 0.02] : [h, h, h]), kl = (c) => c.map((v) => Math.min(1.12, v)), T = S.tint || [1, 1, 1], st = (m, c) => m.color.setRGB(c[0], c[1], c[2], THREE.LinearSRGBColorSpace);
     this.L.setze(S.stufe && S.sonne && S.sf ? { stufe: S.stufe, dir: S.sonne, farbe: S.sf } : null); if (this.L.an) { this.sonnig(S, tag, far, kl, T, st); return; }
-    const hk = 0.012 + tag * (this.A.art === "fracht" || this.A.mil ? 0.2 : 0.46), hc = 0.012 + tag * 0.72, nacht = 1 - tag, k = kl(far(hk, S.kab, [0.5 - 0.06 * nacht, 0.49 - 0.07 * nacht, 0.475 - 0.1 * nacht])), c = kl(far(hc, S.cock, [0.32, 0.31, 0.29])); st(this.K.m, k.map((v, i) => v * T[i])); st(this.C.m, c.map((v, i) => v * T[i]));
+    const hk = 0.012 + tag * (this.A.art === "fracht" || this.A.mil ? 0.2 : 0.46), hc = 0.012 + tag * 0.72, nacht = 1 - tag, k = kl(far(hk, 0, [0, 0, 0])), c = kl(far(hc, S.cock, [0.32, 0.31, 0.29])); st(this.K.m, k.map((v, i) => v * T[i])); st(this.C.m, c.map((v, i) => v * T[i]));
     this.lampen(S, tag, st);
     if (S.sonne) { const s = S.sonne; this.dir.position.set(s[0], Math.max(0.25, s[1]), s[2]); this.dir.intensity = Math.PI * (0.2 + 0.24 * tag); this.hemi.intensity = Math.PI * (0.98 - 0.14 * tag); }
   }
-  lampen(S, tag, st) {
-    const an = S.kab === 1 ? [1, 0.98, 0.94] : S.kab === 2 ? [0.9, 0.1, 0.06] : [0.12 + 0.3 * tag, 0.12 + 0.3 * tag, 0.12 + 0.3 * tag]; st(this.K.l, an); st(this.K.l2, S.kab === 1 ? [1, 1, 1] : S.kab === 2 ? [0.7, 0.06, 0.04] : [0.1 + 0.4 * tag, 0.1 + 0.4 * tag, 0.1 + 0.4 * tag]); const cl = S.cock === 1 ? 1 : S.cock === 2 ? 0.5 : 0.35; st(this.C.l, [cl, cl, cl]); st(this.C.w, S.cock === 2 ? [0.9, 0.35, 0.25] : [1, 1, 1]); st(this.K.gurt, S.gurt ? [1, 0.78, 0.35] : [0.07, 0.07, 0.07]);
+  /* v0.74: Die Lampen leuchten wirklich in den Raum (innenlicht.js: laLicht): oben hell, zum Boden hin dunkler. lam = Anteil gegen das Tageslicht */
+  lampen(S, tag, st, lam) {
+    const Mo = MODI[S.kab] || MODI[1], dim = S.dim == null ? 1 : S.dim, e = Mo.k * dim, H = this.L.HK, p = 1.55 * this.L.laK * e * (lam == null ? 1 - 0.5 * tag : lam), nacht = clamp((0.5 - tag) / 0.3, 0, 1), bo = nacht * (1 - 0.62 * Math.min(1, e)), aus = 0.1 + 0.3 * tag, hell = S.kab ? 0.4 + 0.6 * Math.sqrt(dim) : 0;
+    H.uLaD.value.fromArray(Mo.d).multiplyScalar(p); H.uLaS.value.fromArray(Mo.s).multiplyScalar(p * 0.62); H.uLaB.value.set(0.36, 0.95, 0.55).multiplyScalar(0.5 * bo); st(this.K.bl, [0.2 + 0.1 * tag + 0.5 * bo, 0.24 + 0.12 * tag + 0.9 * bo, 0.2 + 0.1 * tag + 0.62 * bo]);
+    st(this.K.l, Mo.d.map((v) => Math.max(aus, v * hell))); st(this.K.l2, Mo.s.map((v) => Math.max(aus * 0.9, v * hell))); const cl = S.cock === 1 ? 1 : S.cock === 2 ? 0.5 : 0.35; st(this.C.l, [cl, cl, cl]); st(this.C.w, S.cock === 2 ? [0.9, 0.35, 0.25] : [1, 1, 1]); st(this.K.gurt, S.gurt ? [1, 0.78, 0.35] : [0.07, 0.07, 0.07]);
   }
   /* Tageslicht kommt durch die Fenster und von der Sonne, die Lampen zählen am Tag nur halb */
   sonnig(S, tag, far, kl, T, st) {
     const L = this.L, t = tag * (S.raum == null ? 1 : S.raum), lam = 1 - 0.5 * t, f = (q, v) => q.map((x) => x * lam * v), H = S.himmel || [1, 1, 1], R = S.sonne, sf = S.sf, b = 0.05 * Math.max(0, R[2]) + 0.07 * Math.abs(R[0]) + 0.02, mi = L.fen;
-    st(this.K.m, kl(far(0.012 + t * (0.05 + 0.13 * mi), S.kab, f([0.5, 0.49, 0.47], 0.92))).map((v, i) => v * T[i])); st(this.C.m, kl(far(0.012 + t * 0.14, S.cock, f([0.32, 0.31, 0.29], 0.8))).map((v, i) => v * T[i]));
-    L.HK.uHiF.value.fromArray(H).multiplyScalar(t * 1.0 * mi); L.HC.uHiF.value.fromArray(H).multiplyScalar(t * 0.95); L.HK.uHiB.value.fromArray(sf).multiplyScalar(b * mi); L.HC.uHiB.value.fromArray(sf).multiplyScalar(b * 1.3); this.lampen(S, tag, st);
+    st(this.K.m, kl(far(0.012 + t * (0.05 + 0.13 * mi), 0, [0, 0, 0])).map((v, i) => v * T[i])); st(this.C.m, kl(far(0.012 + t * 0.14, S.cock, f([0.32, 0.31, 0.29], 0.8))).map((v, i) => v * T[i]));
+    L.HK.uHiF.value.fromArray(H).multiplyScalar(t * 1.0 * mi); L.HC.uHiF.value.fromArray(H).multiplyScalar(t * 0.95); L.HK.uHiB.value.fromArray(sf).multiplyScalar(b * mi); L.HC.uHiB.value.fromArray(sf).multiplyScalar(b * 1.3); this.lampen(S, tag, st, lam);
     this.dir.position.set(0.25, 1, -0.45); this.dir.intensity = Math.PI * 0.14; this.hemi.intensity = Math.PI * 0.95;
   }
+  /* ungefähre Helligkeit in der Kabine (für selbst gemalte Flächen wie den Servicewagen) */
+  helligkeit() { const S = this.stand, Mo = MODI[S.kab] || MODI[1], e = Mo.k * (S.dim == null ? 1 : S.dim), h = 0.08 + 0.55 * S.tag; return Mo.d.map((v) => Math.min(0.95, h * (1 - 0.5 * e) + v * e * 0.85)); }
   zeichnen(r, breite, hoehe) { const c = this.cam, a = breite / hoehe; if (Math.abs(c.aspect - a) > 1e-4) { c.aspect = a; } c.updateProjectionMatrix(); this.L.karte(r, c, [this.sitzM, this.fr, this.wg].concat(this.paxM || [], this.leute)); const alt = r.autoClear; r.autoClear = false; r.clearDepth(); r.render(this.scene, c); r.autoClear = alt; }
   dispose() { this.L.dispose(); this.cock.dispose(); this.weg.forEach((g) => g.dispose()); if (this.fr) this.fr.children.forEach((m) => m.geometry.dispose()); this.scene.traverse((o) => { if (o.geometry && !(PAXG && PAXG.indexOf(o.geometry) >= 0)) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); [this.K, this.C].forEach((S) => Object.values(S).forEach((m) => m.dispose())); }
 }

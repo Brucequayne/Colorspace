@@ -182,6 +182,8 @@ export function kabineBauen(A) {
   if (A.zc - zh > 0.5) { if (!A.klein) trennwand(A, N, A.zc, A.stufe ? A.yK : yF, true, T); trennwand(A, N, zh, yF, false, T); }
   if (A.stufe) treppe(A, N);
   TU.forEach((o) => tuer(A, o, T, N));
+  /* v0.74: Lichtschalter der Flugbegleiter an der Cockpitwand neben der Tür: Tafel mit sechs Farbtasten (Lichtart) und Balken (Helligkeit) */
+  if (!A.klein && A.zc - zh > 0.5) { const y = yF + 1.38, x = Math.min((A.stufe > 1.2 ? 0.36 : 0.34) + 0.26, A.wand(y + 0.15, A.zc - 0.02) - 0.14), z = A.zc - 0.014; T.schalter = [x, y, z]; N.box(x, y, z, 0.22, 0.3, 0.022, "#20262D"); N.box(x, y, z - 0.012, 0.2, 0.28, 0.006, "#2E3740"); ["#FFF6E8", "#FFC27A", "#F07A55", "#3F6BE0", "#F0503A", "#56616D"].forEach((f, i) => N.box(x + 0.056 - (i % 3) * 0.056, y + 0.075 - Math.floor(i / 3) * 0.056, z - 0.018, 0.042, 0.042, 0.01, f, { k: "w" })); N.box(x, y - 0.06, z - 0.016, 0.16, 0.018, 0.006, "#0E1216"); N.box(x + 0.025, y - 0.06, z - 0.02, 0.11, 0.012, 0.006, "#F2D9A8", { k: "w" }); N.box(x, y - 0.105, z - 0.017, 0.07, 0.022, 0.008, "#8FA0AE"); }
   if (A.kueche.length) A.kueche.forEach((k) => kueche(A, N, k, T));
   if (A.art === "truppe") truppeGestell(A, N);
   return T;
@@ -198,7 +200,7 @@ function bodenDecke(A, N, Z, yT, zv) {
   /* Lichtbänder */
   const zz0 = Z[0] - 0.4, zz1 = Z[Z.length - 1] + 0.4; if (A.klein) { N.box(0, A.decke((zz0 + zz1) / 2) - 0.01, (zz0 + zz1) / 2, 0.1, 0.02, 0.3, "#FFFFFF", { k: "l" }); return; }
   for (let z = zz0; z > zz1; z -= 1.5) { const l = Math.min(1.36, z - zz1), zm = z - l / 2, y = Math.min(A.decke(z), A.decke(z - l)) - 0.012; if (mil) { const x = A.wand(A.yF + 1.4, zm) * 0.42; [x, -x].forEach((q) => { N.box(q, y - 0.05, zm, 0.16, 0.06, 0.5, ton(F.decke, 0.6)); N.box(q, y - 0.085, zm, 0.12, 0.02, 0.44, "#FFFFFF", { k: "l" }); }); } else (A.gaenge.length > 1 ? A.gaenge.map((g) => g.x) : [0]).forEach((q) => { N.box(q, y, zm, 0.22, 0.02, l, "#FFFFFF", { k: "l" }); }); }
-  if (A.art === "pax" && A.reihen.length) { const a = A.reihen[0].z + 0.5, b = A.reihen[A.reihen.length - 1].z - 0.5; G.forEach((g) => { for (let z = a; z > b; z -= 0.6) [g[0] + 0.012, g[1] - 0.012].forEach((x) => N.box(x, yF + 0.006, z - 0.12, 0.02, 0.012, 0.24, "#BFE8C8", { k: "w" })); }); }   /* Leuchtstreifen am Boden */
+  if (A.art === "pax" && A.reihen.length) { const a = A.reihen[0].z + 0.5, b = A.reihen[A.reihen.length - 1].z - 0.5; G.forEach((g) => { [g[0] + 0.02, g[1] - 0.02].forEach((x) => N.box(x, yF + 0.005, (a + b) / 2, 0.028, 0.01, a - b, "#FFFFFF", { k: "bl" })); }); A.streif = [a, b]; }   /* Leuchtstreifen am Boden; v0.74: durchgehend, eigener Kanal, leuchtet nachts (innenbild.js: lampen) */
 }
 /* Gepäckfächer über den Sitzen mit Klappen, Leseleuchten und Schildern */
 function ablagen(A, N, T) {
